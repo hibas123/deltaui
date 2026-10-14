@@ -216,7 +216,9 @@ impl Harness {
                 .into_iter()
                 .find_map(|child| find(child, label))
         }
-        find(self.root.get_layer_root(0), label)
+        self.layer_roots()
+            .into_iter()
+            .find_map(|root| find(self.widget(root), label))
     }
 
     /// Clicks the interactive widget that shows `label` (e.g. a button with that text).
@@ -243,7 +245,12 @@ impl Harness {
                 .into_iter()
                 .find_map(|child| find(child, label, interactive))
         }
-        let target = find(self.root.get_layer_root(0), label, None)
+        // Topmost layers first, like the pointer would.
+        let target = self
+            .layer_roots()
+            .into_iter()
+            .rev()
+            .find_map(|root| find(self.widget(root), label, None))
             .unwrap_or_else(|| panic!("no widget with text {label:?}"));
         self.click(target);
     }
@@ -290,7 +297,9 @@ impl Harness {
             }
         }
         let mut out = Vec::new();
-        collect::<W>(self.root.get_layer_root(0), &mut out);
+        for root in self.layer_roots() {
+            collect::<W>(self.widget(root), &mut out);
+        }
         out
     }
 
@@ -359,6 +368,17 @@ impl Harness {
     }
 
     // --- MARK: Inspection
+
+    /// The base layer's root followed by overlay layers (modals, popovers).
+    pub fn layer_roots(&self) -> Vec<WidgetId> {
+        let mut roots = vec![self.root.get_layer_root(0).id()];
+        roots.extend(
+            bridge::overlay_layers()
+                .into_iter()
+                .filter(|id| self.root.has_widget(*id)),
+        );
+        roots
+    }
 
     #[track_caller]
     pub fn widget(&self, id: WidgetId) -> WidgetRef<'_, dyn Widget> {

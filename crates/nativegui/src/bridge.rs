@@ -12,9 +12,10 @@ use std::sync::Arc;
 use anymore::AnyDebug;
 use masonry::app::RenderRoot;
 use masonry::core::{
-    DefaultProperties, FromDynWidget, PropertyStack, PropertyStackId, Widget, WidgetId, WidgetMut,
-    WidgetRef,
+    DefaultProperties, FromDynWidget, NewWidget, PropertyStack, PropertyStackId, Widget, WidgetId,
+    WidgetMut, WidgetRef,
 };
+use masonry::kurbo::Point;
 use nativegui_reactive::{Effect, batch, on_cleanup};
 
 /// A mutation of a single widget.
@@ -31,6 +32,8 @@ type TreeActionHandler = Rc<RefCell<dyn FnMut(&dyn AnyDebug, &mut dyn WidgetTree
 thread_local! {
     static OPS: RefCell<Vec<Op>> = const { RefCell::new(Vec::new()) };
     static HANDLERS: RefCell<HashMap<WidgetId, Vec<ActionHandler>>> = RefCell::new(HashMap::new());
+    /// Root ids of overlay layers added through [`WidgetTree::add_layer`].
+    static LAYERS: RefCell<Vec<WidgetId>> = const { RefCell::new(Vec::new()) };
     static TREE_HANDLERS: RefCell<HashMap<WidgetId, TreeActionHandler>> = RefCell::new(HashMap::new());
 }
 
@@ -42,6 +45,8 @@ pub trait WidgetTree {
     fn replace_property_stack(&mut self, id: PropertyStackId, stack: PropertyStack);
     fn remove_property_stack(&mut self, id: PropertyStackId);
     fn set_default_properties(&mut self, defaults: Arc<DefaultProperties>);
+    fn add_layer(&mut self, root: NewWidget<dyn Widget>, pos: Point);
+    fn remove_layer(&mut self, root: WidgetId);
 }
 
 impl WidgetTree for RenderRoot {
@@ -68,6 +73,23 @@ impl WidgetTree for RenderRoot {
     fn set_default_properties(&mut self, defaults: Arc<DefaultProperties>) {
         RenderRoot::set_default_properties(self, defaults);
     }
+
+    fn add_layer(&mut self, root: NewWidget<dyn Widget>, pos: Point) {
+        LAYERS.with(|l| l.borrow_mut().push(root.id()));
+        RenderRoot::add_layer(self, root, pos);
+    }
+
+    fn remove_layer(&mut self, root: WidgetId) {
+        LAYERS.with(|l| l.borrow_mut().retain(|id| *id != root));
+        if RenderRoot::has_widget(self, root) {
+            RenderRoot::remove_layer(self, root);
+        }
+    }
+}
+
+/// Root ids of the overlay layers currently shown (bottom to top).
+pub fn overlay_layers() -> Vec<WidgetId> {
+    LAYERS.with(|l| l.borrow().clone())
 }
 
 /// Queues a mutation of the widget `id`. Skipped if the widget no longer exists.
