@@ -1,0 +1,207 @@
+# nativegui
+
+A GUI library for Rust with **SolidJS-style fine-grained reactivity**, built on
+[Masonry](https://github.com/linebender/xilem/tree/main/masonry) (Linebender's widget
+toolkit: Vello rendering, Parley text, AccessKit).
+
+- **Components run once.** No virtual DOM, no diffing: when a signal changes, exactly the
+  widgets that read it are updated.
+- **Async built in.** Resources, actions, suspense, timers – all cancelled automatically
+  when the component that started them goes away.
+- **Typed styles, no CSS.** `.style(|s| s.padding(8.0).hover(|s| …))`, themes with dark and
+  light mode, switchable at runtime.
+- **One codebase for Linux (Wayland), Windows and the web.** The web backend renders into a
+  canvas and needs no WebGPU.
+- **Testable.** A headless harness clicks, types and renders PNGs, without a window or a GPU.
+
+| | | |
+|---|---|---|
+| ![Counter](docs/screenshots/counter.png) | ![Inputs](docs/screenshots/inputs.png) | ![To-dos](docs/screenshots/todos.png) |
+| ![Dialog](docs/screenshots/dialog.png) | ![Layout](docs/screenshots/layout.png) | ![Light theme](docs/screenshots/light.png) |
+
+## Quick start
+
+```toml
+[dependencies]
+nativegui = { path = "crates/nativegui" }
+```
+
+```rust
+use nativegui::prelude::*;
+
+fn counter() -> impl View {
+    let count = signal(0);
+    column((
+        text(move || format!("Count: {}", count.get())).size(32.0).bold(),
+        row((
+            button("−").on_click(move || count.update(|c| *c -= 1)),
+            button("+").on_click(move || count.update(|c| *c += 1)),
+        )),
+        show(move || count.get() >= 10, || text("That's a lot!")),
+    ))
+    .style(|s| s.padding(24.0).gap(12.0))
+}
+
+fn main() {
+    App::new("Counter").size(400.0, 300.0).run(counter).unwrap();
+}
+```
+
+Run the gallery, which shows every feature:
+
+```sh
+cargo run -p gallery                      # desktop
+cd crates/gallery && trunk serve --open   # browser
+```
+
+## Concepts
+
+### Components and signals
+
+A component is a plain function that returns `impl View`. It runs **once**. Dynamic parts
+are closures that read signals:
+
+```rust
+fn greeting(name: Signal<String>) -> impl View {
+    text(move || format!("Hello, {}!", name.get()))   // re-runs when `name` changes
+}
+```
+
+| Primitive | Purpose |
+|---|---|
+| `signal(v)` | A reactive value. `Copy`, so move it into as many closures as you like. |
+| `memo(f)` | A cached derived value; notifies readers only when the result changes. |
+| `effect(f)` | A side effect that re-runs when its dependencies change. |
+| `batch(f)` | Apply several writes, then update once. |
+| `provide_context` / `use_context` | Dependency injection down the component tree. |
+| `on_cleanup(f)` | Runs when the owning component is removed. |
+
+### Stores
+
+`#[derive(Store)]` turns a struct into one signal per field. Nested stores and lists of
+stores (`StoreVec`) keep updates fine-grained:
+
+```rust
+#[derive(Store, Clone)]
+struct Todo { title: String, done: bool }
+
+#[derive(Store, Clone)]
+struct State { filter: Filter, #[store(nested)] todos: Vec<Todo> }
+
+let state = store(State { filter: Filter::All, todos: vec![] });
+state.todos.push(Todo { title: "Write docs".into(), done: false });
+for_each(move || state.todos.items(), |t| *t, |todo: TodoStore| {
+    checkbox(todo.done, move || todo.title.get())   // toggling one item updates one row
+})
+```
+
+### Control flow
+
+| View | |
+|---|---|
+| `show(cond, view).fallback(other)` | Conditional rendering |
+| `dynamic(source, render)` | Re-render when `source` changes |
+| `for_each(items, key, view)` | Keyed list: items keep their state when reordered |
+| `switcher(index, (a, b, c))` | Tabs: all children stay alive, one is visible |
+| `suspense(fallback, content)` | Fallback until the resources inside have loaded |
+| `virtual_list(len, item)` | Only builds visible rows (100 000+ items) |
+
+### Async
+
+```rust
+let user = resource(move || user_id.get(), |id| async move { api::user(id).await });
+text(move || match user.get() { Some(u) => u.name, None => "Loading…".into() })
+
+let save = action(|user: User| async move { api::save(user).await });
+button("Save").on_click(move || save.dispatch(current())).disabled(move || save.pending())
+```
+
+- Futures run on the UI thread (`spawn_local`) and belong to the current component.
+  They are cancelled when it is removed, or when a resource's input changes.
+- `sleep`, `interval`, `timeout`, `debounced(delay, source)` and `tween(duration, easing,
+  target)` for animations.
+- Heavy work: `unblock(|| …).await` runs a closure on a thread. To write a signal from
+  another thread, use `signal.remote_setter()`.
+
+### Styling and themes
+
+```rust
+button("Save").style(|s| {
+    s.background(theme().accent)
+        .color(theme().on_accent)             // text color is inherited by labels inside
+        .radius(8.0)
+        .hover(|s| s.background(theme().accent_hover))
+        .pressed(|s| s.background(theme().accent_active))
+        .disabled(|s| s.background(theme().control_disabled))
+})
+```
+
+- Styles are typed: `padding`, `background`, `border`, `radius`, `shadow`, `width`,
+  `height`, `gap`, `color`, … plus `hover`, `pressed`, `focused` and `disabled` variants.
+- A style closure that reads signals is reactive: `s.when(selected.get(), |s| …)`.
+- `Theme::dark()` and `Theme::light()` hold the design tokens. `set_theme(...)` restyles the
+  whole app at runtime, and styles reading `theme()` follow automatically.
+
+### Layout
+
+`row`, `column` (flex, `.flex(1.0)` to grow, `spacer()`), `grid` with `Px`, `Fr`,
+`Percent` and `Auto` tracks and spans, `zstack` with `.align_self(UnitPoint::…)`,
+`scroll`, `split`, `center`, `align` and `container`.
+
+### Widgets
+
+Text and input: `text`, `selectable_text`, `text_input`, `text_area`, `number_input`.
+
+Choice controls: `checkbox`, `switch`, `radio_group`, `select`, `slider`.
+
+Display: `progress`, `spinner`, `badge`, `divider`, `image`, `canvas` (custom drawing that
+re-runs when signals change).
+
+Disclosure and overlays: `collapsible`, `modal`, `popover`.
+
+All inputs bind two-way to a signal.
+
+### Testing
+
+Enable the `testing` feature:
+
+```rust
+use nativegui::testing::Harness;
+
+let mut h = Harness::new(counter);
+h.click_text("+");
+assert!(h.find_text("Count: 1").is_some());
+h.render().save("counter.png")?;          // CPU rasterizer, no GPU needed
+```
+
+Any app can render a screenshot headlessly, which is useful for docs and CI:
+
+```sh
+NATIVEGUI_SCREENSHOT=out.png NATIVEGUI_SCRIPT="click:Inputs;input:0;type:Hi;enter" \
+  cargo run -p gallery --features testing
+```
+
+## Platforms
+
+| Platform | Status |
+|---|---|
+| Linux (Wayland) | ✅ via `masonry_winit` (wgpu + Vello) |
+| Windows | ✅ builds and runs (checked with MinGW + Wine) |
+| Web (wasm32) | ✅ canvas + CPU rasterizer, DOM events, IME through a hidden textarea, ~1.2 MB gzipped |
+| macOS | should work (`masonry_winit`), untested |
+| Android | planned (see [PLAN.md](PLAN.md)) |
+
+On the web only bundled fonts exist (Roboto is built in). Add more with
+`App::font(include_bytes!("…"))`. Registered fonts also act as fallback for missing
+glyphs (symbols, CJK, emoji).
+
+## Workspace
+
+| Crate | |
+|---|---|
+| `crates/reactive` | `nativegui_reactive`: signals, stores, executor. No GUI dependency. |
+| `crates/macros` | `#[derive(Store)]` |
+| `crates/nativegui` | Views, styles, themes, desktop and web backends, test harness |
+| `crates/gallery` | Showcase app (desktop + web) |
+
+`scripts/screenshots.sh` regenerates the screenshots above.

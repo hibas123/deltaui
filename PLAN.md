@@ -91,30 +91,29 @@ Kern-Anforderungen:
 - Bietet Masonrys Property-/Selector-System genug für unsere Style-API, oder brauchen wir eine eigene Schicht?
 - Hat Masonrys Grid alles, was wir brauchen (Grid-Areas, auto-placement)? Sonst taffy integrieren.
 
-## Stand Phase 0a (2026-10-15)
+## Stand (2026-10-15)
 
-Umgesetzt:
+Phase 0a (Masonry-Spike) ist abgeschlossen: **Masonry passt**. Darauf aufbauend ist eine
+funktionsfähige 0.1 entstanden:
 
-- `crates/reactive` (`nativegui_reactive`): Signal, Memo, Effect, StoredValue, Owner/Cleanup/Context,
-  Batch/Untrack, lokaler Executor mit Wake-Hook, `spawn_local` (an Owner gebunden), `Resource`,
-  `Action`, `RemoteSetter`, `unblock`. 14 Unit-Tests.
-- `crates/nativegui`: Brücke zu Masonry (Widget-Op-Queue, Action-Routing per `WidgetId`, `bind`),
-  Views `text`, `button`, `checkbox`, `text_input`, `row`/`column`, `spacer`, Modifier
-  `.style()`, `.flex()`, `.disabled()`, Kontrollfluss `show`, `dynamic`, keyed `for_each`,
-  `App::run` auf `masonry_winit`. 4 headless End-to-End-Tests mit Masonrys `TestHarness`.
-- Beispiele: `cargo run -p nativegui --example counter|todo|async_fetch`
+| Bereich | Stand |
+|---|---|
+| Reaktivität | Signal, Memo, Effect, Owner/Cleanup/Context, Batch, `#[derive(Store)]` + `StoreVec` |
+| Async | Executor in der Event-Loop, `spawn_local`, `Resource`, `Action`, `suspense`, `sleep`/`interval`/`timeout`, `debounced`, `tween`, `unblock`, `RemoteSetter` |
+| Views | Text, Button, Checkbox, Switch, Radio, Select, Slider, TextInput, TextArea, NumberInput, Progress, Spinner, Badge, Divider, Image, Canvas, SelectableText |
+| Layout | Row/Column (Flex), Grid (Tracks/Spans), ZStack, Scroll, Split, Switcher (Tabs), Collapsible, Center/Align/Container |
+| Kontrollfluss | `show`, `dynamic`, keyed `for_each`, `virtual_list`, `suspense` |
+| Overlays | `modal`, `popover` (eigene Layer-Widgets) |
+| Styles | typisiert, Varianten hover/pressed/focused/disabled, Farbvererbung, Themes dunkel/hell, Laufzeit-Wechsel |
+| Plattformen | Linux/Wayland ✅, Windows ✅ (MinGW + Wine geprüft), Web ✅ (Canvas + vello_cpu, IME, Paste) |
+| Testen | `nativegui::testing::Harness` (headless, Input-Simulation, PNG), Screenshot-Modus für jede App |
+| Doku | README, Galerie-App (Desktop + Web), `scripts/screenshots.sh` |
 
-Erkenntnisse:
+### Bekannte Lücken / nächste Schritte
 
-- Masonrys `WidgetMut`-API passt gut zu feingranularen Updates; kein Diffing nötig.
-- `NewWidget::id()` ist vor dem Einfügen bekannt → Handler/Effekte lassen sich beim Bauen registrieren.
-- Actions kommen teils von inneren Widgets (z. B. `TextArea` in `TextInput`) → pro Widget wissen, wo man lauscht.
-- `Show`/`Dynamic` brauchen einen Container (`Passthrough`), `For` einen eigenen `Flex`. Echte
-  Fragmente (Kinder direkt im Eltern-Container) wären schöner → Phase 1.
-
-Nächste Schritte:
-
-1. Hover/Pressed/Focus-Varianten im Style (Masonry-Selektoren / Property-Stacks prüfen)
-2. Stores mit Derive-Makro (feingranulare Felder)
-3. `Suspense`, `ErrorBoundary`, Fragmente
-4. Phase 0b: Web-Shell um `RenderRoot`
+1. **A11y im Web**: Desktop hat AccessKit über masonry_winit, im Web fehlt noch ein DOM-Spiegel des Accessibility-Baums.
+2. **GPU im Web** (vello_hybrid/WebGL2) als Option. vello_cpu schafft aktuell ca. 11 ms für einen 4K-Frame.
+3. Echte Fragmente für `show`/`for_each` (derzeit ein Container pro Kontrollfluss-Knoten).
+4. Globale Tastenkürzel, Mehrfenster, Fenster-API (Titel/Größe reaktiv).
+5. `view!`-Makro (optional), mehr Theme-Tokens (Schriftgrößen, Abstände).
+6. Android (Phase 4).

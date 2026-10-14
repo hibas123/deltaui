@@ -158,11 +158,11 @@ impl Theme {
             ),
         ]);
 
-        // Checkbox
+        // Checkbox and radio paint `Background` behind box *and* label, so keep it clear.
         b.props::<Checkbox>()
             .with(CornerRadius::all(4.px()))
             .with(BorderWidth::all(border))
-            .with(Background::Color(t.control))
+            .with(Background::Color(Color::TRANSPARENT))
             .with(BorderColor::new(t.border_input))
             .with(CheckmarkStrokeWidth { width: 2.0 })
             .with(CheckmarkColor { color: t.text });
@@ -173,30 +173,20 @@ impl Theme {
             ),
             (focused(), PropertySet::one(BorderColor::new(t.focus))),
             (
-                active(),
-                PropertySet::one(Background::Color(t.control_active)),
-            ),
-            (
                 disabled(),
-                PropertySet::new()
-                    .with(Background::Color(t.control_disabled))
-                    .with(CheckmarkColor {
-                        color: t.text_disabled,
-                    }),
+                PropertySet::one(CheckmarkColor {
+                    color: t.text_disabled,
+                }),
             ),
         ]);
 
         // RadioButton
         b.props::<RadioButton>()
             .with(BorderWidth::all(border))
-            .with(Background::Color(t.control))
+            .with(Background::Color(Color::TRANSPARENT))
             .with(BorderColor::new(t.border_input))
             .with(CheckmarkColor { color: t.accent });
         b.stack::<RadioButton>(&[
-            (
-                active(),
-                PropertySet::one(Background::Color(t.control_active)),
-            ),
             (
                 hovered(),
                 PropertySet::one(BorderColor::new(t.border_hover)),
@@ -204,11 +194,9 @@ impl Theme {
             (focused(), PropertySet::one(BorderColor::new(t.focus))),
             (
                 disabled(),
-                PropertySet::new()
-                    .with(CheckmarkColor {
-                        color: t.text_disabled,
-                    })
-                    .with(Background::Color(t.control_disabled)),
+                PropertySet::one(CheckmarkColor {
+                    color: t.text_disabled,
+                }),
             ),
         ]);
 

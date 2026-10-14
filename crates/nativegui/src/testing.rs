@@ -274,10 +274,12 @@ impl Harness {
                 "click" => self.click_text(arg),
                 "input" => {
                     let n: usize = arg.parse().unwrap_or(0);
+                    // Only inputs that are actually shown (not on a hidden tab).
                     let id = self
                         .find_all::<TextInput>()
-                        .get(n)
-                        .copied()
+                        .into_iter()
+                        .filter(|id| !self.widget(*id).ctx().is_stashed())
+                        .nth(n)
                         .expect("no such text input");
                     self.focus(id);
                 }
