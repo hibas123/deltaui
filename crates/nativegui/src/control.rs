@@ -79,6 +79,7 @@ impl<S: PartialEq + Clone + 'static, V: View> View for Dynamic<S, V> {
         Element {
             widget: widget.erased(),
             flex: first.flex,
+            align: first.align,
         }
     }
 }

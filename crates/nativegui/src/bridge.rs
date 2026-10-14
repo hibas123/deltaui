@@ -26,10 +26,12 @@ enum Op {
     Tree(TreeEdit),
 }
 type ActionHandler = Rc<RefCell<dyn FnMut(&dyn AnyDebug)>>;
+type TreeActionHandler = Rc<RefCell<dyn FnMut(&dyn AnyDebug, &mut dyn WidgetTree)>>;
 
 thread_local! {
     static OPS: RefCell<Vec<Op>> = const { RefCell::new(Vec::new()) };
     static HANDLERS: RefCell<HashMap<WidgetId, Vec<ActionHandler>>> = RefCell::new(HashMap::new());
+    static TREE_HANDLERS: RefCell<HashMap<WidgetId, TreeActionHandler>> = RefCell::new(HashMap::new());
 }
 
 /// Something that holds a widget tree: Masonry's [`RenderRoot`], or a test harness.
@@ -134,16 +136,33 @@ pub fn on_typed_action<A: AnyDebug>(id: WidgetId, mut handler: impl FnMut(&A) + 
     });
 }
 
+/// Registers a handler that gets direct access to the widget tree. Needed for widgets
+/// whose protocol requires an immediate answer (e.g. `VirtualScroll`). One per widget.
+pub fn on_action_with_tree(
+    id: WidgetId,
+    handler: impl FnMut(&dyn AnyDebug, &mut dyn WidgetTree) + 'static,
+) {
+    let handler: TreeActionHandler = Rc::new(RefCell::new(handler));
+    TREE_HANDLERS.with(|h| h.borrow_mut().insert(id, handler));
+    on_cleanup(move || {
+        TREE_HANDLERS.with(|h| h.borrow_mut().remove(&id));
+    });
+}
+
 /// Routes a widget action to its handlers. Signal writes inside handlers are batched.
-pub fn dispatch_action(id: WidgetId, action: &dyn AnyDebug) {
+pub fn dispatch_action(id: WidgetId, action: &dyn AnyDebug, tree: &mut dyn WidgetTree) {
     let handlers = HANDLERS.with(|h| h.borrow().get(&id).cloned());
-    if let Some(handlers) = handlers {
-        batch(|| {
-            for handler in handlers {
-                (handler.borrow_mut())(action);
-            }
-        });
-    }
+    let tree_handler = TREE_HANDLERS.with(|h| h.borrow().get(&id).cloned());
+    batch(|| {
+        for handler in handlers.into_iter().flatten() {
+            (handler.borrow_mut())(action);
+        }
+        if let Some(handler) = tree_handler {
+            // Pending ops must land first: the handler expects an up-to-date tree.
+            apply_ops(tree);
+            (handler.borrow_mut())(action, tree);
+        }
+    });
 }
 
 /// Runs `compute` in an effect. The first value is returned (to initialize the widget),
@@ -164,4 +183,44 @@ pub fn bind<T: 'static>(compute: impl Fn() -> T + 'static, update: impl Fn(T) + 
     initial
         .take()
         .expect("effect runs synchronously on creation")
+}
+
+/// A widget id that is known only after the widget was created, but is needed by
+/// reactive updates set up before that.
+#[derive(Clone, Default)]
+pub struct LazyId(Rc<Cell<Option<WidgetId>>>);
+
+impl LazyId {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn set(&self, id: WidgetId) {
+        self.0.set(Some(id));
+    }
+
+    pub fn get(&self) -> Option<WidgetId> {
+        self.0.get()
+    }
+}
+
+/// [`bind`] + [`queue_edit`]: computes a value reactively; later values are applied to
+/// widget `id` (once known) with `apply`.
+pub fn bind_widget<W, T>(
+    id: &LazyId,
+    compute: impl Fn() -> T + 'static,
+    apply: impl Fn(&mut WidgetMut<'_, W>, T) + 'static,
+) -> T
+where
+    W: Widget + FromDynWidget + ?Sized,
+    T: 'static,
+{
+    let id = id.clone();
+    let apply = Rc::new(apply);
+    bind(compute, move |value| {
+        if let Some(id) = id.get() {
+            let apply = apply.clone();
+            queue_edit::<W>(id, move |mut w| apply(&mut w, value));
+        }
+    })
 }

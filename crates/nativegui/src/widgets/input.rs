@@ -1,0 +1,284 @@
+//! Input controls bound two-way to signals.
+
+use std::sync::Arc;
+
+use masonry::core::{NewWidget, StyleProperty};
+use masonry::widgets::{
+    Flex, InsertNewline, RadioButton, RadioButtonSelected, RadioGroup, SelectionChanged, Selector,
+    Slider, SliderMoved, Step, StepInput, Steppable, Switch, SwitchToggled, TextAction, TextArea,
+    TextInput,
+};
+use nativegui_reactive::Signal;
+
+use crate::bridge::{self, LazyId, bind_widget};
+use crate::view::{Element, IntoText, TextSource, View};
+
+// --- MARK: Slider
+
+pub struct SliderView {
+    value: Signal<f64>,
+    min: f64,
+    max: f64,
+    step: Option<f64>,
+}
+
+/// A slider bound two-way to `value`, within `min..=max`.
+pub fn slider(value: Signal<f64>, min: f64, max: f64) -> SliderView {
+    SliderView {
+        value,
+        min,
+        max,
+        step: None,
+    }
+}
+
+impl SliderView {
+    /// Snaps the value to multiples of `step`.
+    pub fn step(mut self, step: f64) -> Self {
+        self.step = Some(step);
+        self
+    }
+}
+
+impl View for SliderView {
+    fn build(self) -> Element {
+        let value = self.value;
+        let id = LazyId::new();
+        let initial =
+            bind_widget::<Slider, _>(&id, move || value.get(), |w, v| Slider::set_value(w, v));
+        let mut slider = Slider::new(self.min, self.max, initial);
+        if let Some(step) = self.step {
+            slider = slider.with_step(step);
+        }
+        let widget = NewWidget::new(slider);
+        id.set(widget.id());
+        bridge::on_typed_action::<SliderMoved>(widget.id(), move |moved| {
+            value.set_if_changed(moved.value)
+        });
+        Element::new(widget)
+    }
+}
+
+// --- MARK: Switch
+
+/// An on/off switch bound two-way to `on`.
+pub fn switch(on: Signal<bool>) -> SwitchView {
+    SwitchView { on }
+}
+
+pub struct SwitchView {
+    on: Signal<bool>,
+}
+
+impl View for SwitchView {
+    fn build(self) -> Element {
+        let on = self.on;
+        let id = LazyId::new();
+        let initial = bind_widget::<Switch, _>(&id, move || on.get(), |w, v| Switch::set_on(w, v));
+        let widget = NewWidget::new(Switch::new(initial));
+        id.set(widget.id());
+        bridge::on_typed_action::<SwitchToggled>(widget.id(), move |t| on.set_if_changed(t.0));
+        Element::new(widget)
+    }
+}
+
+// --- MARK: Radio group
+
+/// A group of radio buttons; `selected` holds the value of the chosen option.
+pub fn radio_group<T: PartialEq + Clone + 'static>(
+    selected: Signal<T>,
+    options: impl IntoIterator<Item = (T, &'static str)>,
+) -> RadioGroupView<T> {
+    RadioGroupView {
+        selected,
+        options: options.into_iter().collect(),
+        horizontal: false,
+    }
+}
+
+pub struct RadioGroupView<T> {
+    selected: Signal<T>,
+    options: Vec<(T, &'static str)>,
+    horizontal: bool,
+}
+
+impl<T> RadioGroupView<T> {
+    pub fn horizontal(mut self) -> Self {
+        self.horizontal = true;
+        self
+    }
+}
+
+impl<T: PartialEq + Clone + 'static> View for RadioGroupView<T> {
+    fn build(self) -> Element {
+        let selected = self.selected;
+        let mut flex = if self.horizontal {
+            Flex::row()
+        } else {
+            Flex::column()
+        };
+        for (value, label) in self.options {
+            let id = LazyId::new();
+            let option = value.clone();
+            let checked = bind_widget::<RadioButton, _>(
+                &id,
+                move || selected.with(|s| *s == option),
+                |w, v| RadioButton::set_checked(w, v),
+            );
+            let widget = NewWidget::new(RadioButton::new(checked, label));
+            id.set(widget.id());
+            bridge::on_typed_action::<RadioButtonSelected>(widget.id(), move |_| {
+                selected.set(value.clone());
+            });
+            flex = flex.with_fixed(widget);
+        }
+        Element::new(NewWidget::new(RadioGroup::new(NewWidget::new(flex))))
+    }
+}
+
+// --- MARK: Select (dropdown)
+
+/// A dropdown; `selected` holds the index of the chosen option.
+pub fn select(
+    selected: Signal<usize>,
+    options: impl IntoIterator<Item = impl Into<String>>,
+) -> SelectView {
+    SelectView {
+        selected,
+        options: options.into_iter().map(Into::into).collect(),
+    }
+}
+
+pub struct SelectView {
+    selected: Signal<usize>,
+    options: Vec<String>,
+}
+
+impl View for SelectView {
+    fn build(self) -> Element {
+        let selected = self.selected;
+        let id = LazyId::new();
+        let initial = bind_widget::<Selector, _>(
+            &id,
+            move || selected.get(),
+            |w, i| Selector::select_option(w, i),
+        );
+        let widget = NewWidget::new(Selector::new(self.options).with_selected_option(initial));
+        id.set(widget.id());
+        bridge::on_typed_action::<SelectionChanged>(widget.id(), move |c| {
+            selected.set_if_changed(c.index)
+        });
+        Element::new(widget)
+    }
+}
+
+// --- MARK: Text area
+
+/// A multi-line text field bound two-way to `value`.
+pub fn text_area(value: Signal<String>) -> TextAreaView {
+    TextAreaView {
+        value,
+        placeholder: None,
+        size: None,
+    }
+}
+
+pub struct TextAreaView {
+    value: Signal<String>,
+    placeholder: Option<TextSource>,
+    size: Option<f32>,
+}
+
+impl TextAreaView {
+    pub fn placeholder(mut self, text: impl IntoText) -> Self {
+        self.placeholder = Some(text.into_text());
+        self
+    }
+
+    pub fn font_size(mut self, size: f32) -> Self {
+        self.size = Some(size);
+        self
+    }
+}
+
+impl View for TextAreaView {
+    fn build(self) -> Element {
+        let value = self.value;
+        let mut area = TextArea::new_editable(&value.get_untracked())
+            .with_insert_newline(InsertNewline::OnEnter)
+            .with_word_wrap(true);
+        if let Some(size) = self.size {
+            area = area.with_style(StyleProperty::FontSize(size));
+        }
+        let area = NewWidget::new(area);
+        let area_id = area.id();
+        let mut input = TextInput::from_text_area(area);
+        let id = LazyId::new();
+        if let Some(placeholder) = self.placeholder {
+            let placeholder = placeholder.bind({
+                let id = id.clone();
+                move |text: Arc<str>| {
+                    if let Some(id) = id.get() {
+                        bridge::queue_edit::<TextInput>(id, move |mut w| {
+                            TextInput::set_placeholder(&mut w, text)
+                        });
+                    }
+                }
+            });
+            input = input.with_placeholder(placeholder);
+        }
+        let widget = NewWidget::new(input);
+        id.set(widget.id());
+        bind_widget::<TextInput, _>(
+            &id,
+            move || value.get(),
+            |w, text: String| {
+                let mut area = TextInput::text_mut(w);
+                if area.widget.text() != text.as_str() {
+                    TextArea::reset_text(&mut area, &text);
+                }
+            },
+        );
+        bridge::on_typed_action::<TextAction>(area_id, move |action| {
+            if let TextAction::Changed(text) = action {
+                value.set_if_changed(text.clone());
+            }
+        });
+        Element::new(widget)
+    }
+}
+
+// --- MARK: Step input
+
+/// A numeric input with −/+ steppers, bound two-way to `value`.
+pub fn number_input<T: Steppable>(value: Signal<T>, step: T, min: T, max: T) -> NumberInputView<T> {
+    NumberInputView {
+        value,
+        step,
+        min,
+        max,
+    }
+}
+
+pub struct NumberInputView<T> {
+    value: Signal<T>,
+    step: T,
+    min: T,
+    max: T,
+}
+
+impl<T: Steppable> View for NumberInputView<T> {
+    fn build(self) -> Element {
+        let value = self.value;
+        let id = LazyId::new();
+        let initial = bind_widget::<StepInput<T>, _>(
+            &id,
+            move || value.get(),
+            |w, v| StepInput::set_base(w, v),
+        );
+        let widget = NewWidget::new(StepInput::new(initial, self.step, self.min, self.max));
+        id.set(widget.id());
+        bridge::on_typed_action::<Step<T>>(widget.id(), move |s| value.set_if_changed(s.value));
+        Element::new(widget)
+    }
+}

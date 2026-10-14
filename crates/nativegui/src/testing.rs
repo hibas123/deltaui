@@ -100,7 +100,7 @@ impl Harness {
             self.process_signals();
             let mut progressed = false;
             while let Some((action, id)) = self.actions.pop_front() {
-                bridge::dispatch_action(id, &*action);
+                bridge::dispatch_action(id, &*action, &mut self.root);
                 progressed = true;
             }
             run_tasks();
@@ -249,7 +249,8 @@ impl Harness {
     }
 
     /// Runs a tiny input script, steps separated by `;`:
-    /// `click:<label>`, `input:<n>` (focus the n-th text input), `type:<text>`, `enter`, `tab`.
+    /// `click:<label>`, `input:<n>` (focus the n-th text input), `type:<text>`, and the keys
+    /// `enter`, `tab`, `end`, `home`, `backspace`.
     ///
     /// Used by the screenshot mode (`NATIVEGUI_SCRIPT`), handy in tests too.
     #[track_caller]
@@ -270,6 +271,9 @@ impl Harness {
                 "type" => self.type_text(arg),
                 "enter" => self.press_key(NamedKey::Enter),
                 "tab" => self.press_key(NamedKey::Tab),
+                "end" => self.press_key(NamedKey::End),
+                "home" => self.press_key(NamedKey::Home),
+                "backspace" => self.press_key(NamedKey::Backspace),
                 other => panic!("unknown script command {other:?}"),
             }
         }

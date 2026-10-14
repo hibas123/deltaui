@@ -36,10 +36,7 @@ pub use control::{Dynamic, For, Show, dynamic, for_each, show};
 pub use style::{Style, Variant, rgb, rgba};
 pub use theme::{Theme, set_theme, theme, theme_with, update_theme};
 pub use view::{AnyView, Element, IntoText, TextSource, View, ViewExt, ViewSeq};
-pub use widgets::{
-    Align, ButtonView, CheckboxView, Justify, Stack, Text, TextInputView, button, checkbox, column,
-    empty, row, spacer, text, text_input,
-};
+pub use widgets::*;
 
 pub use masonry;
 pub use masonry::peniko::Color;
@@ -48,12 +45,13 @@ pub use nativegui_reactive as reactive;
 pub use nativegui_reactive::{Store, StoreVec, store};
 
 pub mod prelude {
+    pub use crate::widgets::*;
     pub use crate::{
-        Align, App, Color, Justify, Style, Theme, View, ViewExt, button, checkbox, column, dynamic,
-        empty, for_each, rgb, rgba, row, set_theme, show, spacer, text, text_input, theme,
-        theme_with, update_theme,
+        App, Color, Style, Theme, View, ViewExt, dynamic, for_each, rgb, rgba, set_theme, show,
+        theme, theme_with, update_theme,
     };
     pub use crate::{Store, StoreVec, store};
+    pub use masonry::layout::UnitPoint;
     #[cfg(not(target_arch = "wasm32"))]
     pub use nativegui_reactive::unblock;
     pub use nativegui_reactive::{

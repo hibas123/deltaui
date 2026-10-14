@@ -15,6 +15,8 @@ pub struct Element {
     pub widget: NewWidget<dyn Widget>,
     /// Flex factor inside a row/column. `None` means "fixed" (sized by content).
     pub flex: Option<f64>,
+    /// Alignment inside an overlay (`zstack`).
+    pub align: Option<masonry::layout::UnitPoint>,
 }
 
 impl Element {
@@ -22,6 +24,7 @@ impl Element {
         Self {
             widget: widget.erased(),
             flex: None,
+            align: None,
         }
     }
 
@@ -87,6 +90,11 @@ pub trait ViewExt: View + Sized {
             inner: self,
             disabled: Box::new(f),
         }
+    }
+
+    /// Where this view sits inside an overlay ([`zstack`](crate::zstack)).
+    fn align_self(self, align: masonry::layout::UnitPoint) -> Aligned<Self> {
+        Aligned { inner: self, align }
     }
 
     fn into_any(self) -> AnyView {
@@ -182,6 +190,19 @@ impl StyleState {
             let old_local = old_local.clone();
             bridge::queue_edit::<dyn Widget>(id, move |mut w| new.apply_diff(&old_local, &mut w));
         }
+    }
+}
+
+pub struct Aligned<V> {
+    inner: V,
+    align: masonry::layout::UnitPoint,
+}
+
+impl<V: View> View for Aligned<V> {
+    fn build(self) -> Element {
+        let mut element = self.inner.build();
+        element.align = Some(self.align);
+        element
     }
 }
 

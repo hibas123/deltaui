@@ -133,7 +133,7 @@ impl AppDriver for Driver {
         widget_id: WidgetId,
         action: ErasedAction,
     ) {
-        bridge::dispatch_action(widget_id, &*action);
+        bridge::dispatch_action(widget_id, &*action, ctx.render_root(window_id));
         self.flush(window_id, ctx);
     }
 
