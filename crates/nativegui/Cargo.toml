@@ -28,7 +28,7 @@ web-sys = { version = "0.3", features = [
     "EventTarget", "AddEventListenerOptions", "KeyboardEvent", "MouseEvent", "PointerEvent",
     "WheelEvent", "TouchEvent", "InputEvent", "CompositionEvent", "ClipboardEvent",
     "DataTransfer", "FocusEvent", "Navigator", "Clipboard", "ResizeObserver",
-    "ResizeObserverEntry", "MediaQueryList", "Performance", "console",
+    "ResizeObserverEntry", "MediaQueryList", "Performance", "console", "Location",
 ] }
 
 [features]

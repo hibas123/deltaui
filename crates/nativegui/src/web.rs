@@ -56,6 +56,8 @@ thread_local! {
     static FRAME_SCHEDULED: Cell<bool> = const { Cell::new(false) };
     static TICK_SCHEDULED: Cell<bool> = const { Cell::new(false) };
     static COMPOSING: Cell<bool> = const { Cell::new(false) };
+    /// Logs frame times to the console when the URL contains `nativegui-timing`.
+    static DEBUG_TIMING: bool = window().location().href().is_ok_and(|h| h.contains("nativegui-timing"));
 }
 
 fn with_shell<R>(f: impl FnOnce(&mut Shell) -> R) -> Option<R> {
@@ -332,6 +334,16 @@ impl Shell {
     }
 
     fn paint(&mut self) {
+        let start = window().performance().map(|p| p.now());
+        self.paint_inner();
+        if let (Some(start), Some(perf)) = (start, window().performance())
+            && DEBUG_TIMING.with(|d| *d)
+        {
+            web_sys::console::log_1(&format!("nativegui frame: {:.1} ms", perf.now() - start).into());
+        }
+    }
+
+    fn paint_inner(&mut self) {
         let (layers, _access) = self.root.redraw();
         let (width, height) = (self.size.width, self.size.height);
         let mut scene = Scene::new();
