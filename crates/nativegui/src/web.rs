@@ -35,6 +35,7 @@ use crate::app::{App, Error};
 use crate::bridge;
 use crate::theme::{self, theme_with};
 use crate::view::View;
+use crate::web_a11y::A11yMirror;
 
 const DEFAULT_FONT: &[u8] = include_bytes!("../assets/fonts/Roboto-Regular.ttf");
 
@@ -48,6 +49,7 @@ struct Shell {
     scale: f64,
     size: PhysicalSize<u32>,
     last_frame: Option<f64>,
+    a11y: Option<A11yMirror>,
     _owner: Owner,
 }
 
@@ -139,7 +141,8 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
     input.set_attribute("autocapitalize", "off").ok();
     input.set_attribute("autocomplete", "off").ok();
     input.set_attribute("spellcheck", "false").ok();
-    input.set_attribute("aria-hidden", "true").ok();
+    input.set_attribute("role", "application").ok();
+    input.set_attribute("aria-label", &app.title).ok();
     container.append_child(&input).map_err(js_err)?;
 
     let context: CanvasRenderingContext2d = canvas
@@ -187,11 +190,13 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
             scale,
             size,
             last_frame: None,
+            a11y: A11yMirror::new(&document, &container),
             _owner: owner,
         });
     });
 
     install_listeners(&canvas, &input);
+    install_a11y_listener();
     with_shell(Shell::pump);
     request_frame();
     Ok(())
@@ -349,7 +354,11 @@ impl Shell {
     }
 
     fn paint_inner(&mut self) {
-        let (layers, _access) = self.root.redraw();
+        let (layers, access) = self.root.redraw();
+        if let (Some(update), Some(a11y)) = (access, self.a11y.as_mut()) {
+            let focused = a11y.update(update);
+            let _ = self.input.set_attribute("aria-activedescendant", &focused);
+        }
         let (width, height) = (self.size.width, self.size.height);
         let mut scene = Scene::new();
         {
@@ -417,6 +426,39 @@ fn offset_pointer(event: &mut PointerEvent, dx: f64, dy: f64) {
 }
 
 // --- MARK: Listeners
+
+/// Screen readers activate mirrored elements with a click; forward it to Masonry.
+fn install_a11y_listener() {
+    let Some(container) = with_shell(|s| s.a11y.as_ref().map(|a| a.container().clone())).flatten()
+    else {
+        return;
+    };
+    let target: &web_sys::EventTarget = container.as_ref();
+    listen::<Event>(target, "click", false, |e| {
+        let Some(element) = e
+            .target()
+            .and_then(|t| t.dyn_into::<web_sys::Element>().ok())
+        else {
+            return;
+        };
+        let Some(node) = crate::web_a11y::node_id_of(&element.id()) else {
+            return;
+        };
+        e.prevent_default();
+        with_shell(|shell| {
+            shell
+                .root
+                .handle_access_event(masonry::accesskit::ActionRequest {
+                    action: masonry::accesskit::Action::Click,
+                    target_tree: masonry::accesskit::TreeId::ROOT,
+                    target_node: node,
+                    data: None,
+                });
+            shell.pump();
+            request_frame();
+        });
+    });
+}
 
 fn install_listeners(canvas: &HtmlCanvasElement, input: &HtmlTextAreaElement) {
     let canvas_target: &web_sys::EventTarget = canvas.as_ref();

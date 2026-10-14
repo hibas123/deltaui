@@ -187,7 +187,7 @@ NATIVEGUI_SCREENSHOT=out.png NATIVEGUI_SCRIPT="click:Inputs;input:0;type:Hi;ente
 |---|---|
 | Linux (Wayland) | ✅ via `masonry_winit` (wgpu + Vello) |
 | Windows | ✅ builds and runs (checked with MinGW + Wine) |
-| Web (wasm32) | ✅ canvas + CPU rasterizer, DOM events, IME through a hidden textarea, ~1.2 MB gzipped |
+| Web (wasm32) | ✅ canvas + CPU rasterizer, DOM events, IME through a hidden textarea, accessibility through an ARIA mirror of the AccessKit tree, ~1.2 MB gzipped |
 | macOS | should work (`masonry_winit`), untested |
 | Android | planned (see [PLAN.md](PLAN.md)) |
 
