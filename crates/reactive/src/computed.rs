@@ -1,0 +1,143 @@
+use std::any::Any;
+use std::cell::RefCell;
+use std::fmt;
+use std::marker::PhantomData;
+use std::rc::Rc;
+
+use crate::runtime::{Computation, Kind, NodeId, with_runtime};
+
+// --- MARK: Memo
+
+/// A derived value that is recomputed only when its sources change, and only notifies
+/// its own subscribers if the new value differs (`PartialEq`).
+pub struct Memo<T> {
+    id: NodeId,
+    _marker: PhantomData<*const T>,
+}
+
+/// Creates a [`Memo`]. The computation runs immediately and then whenever a source changes.
+pub fn memo<T: PartialEq + 'static>(f: impl FnMut() -> T + 'static) -> Memo<T> {
+    Memo::new(f)
+}
+
+struct MemoComputation<T, F> {
+    f: F,
+    value: Rc<RefCell<Option<T>>>,
+}
+
+impl<T: PartialEq, F: FnMut() -> T> Computation for MemoComputation<T, F> {
+    fn run(&mut self) -> bool {
+        let new = (self.f)();
+        let mut value = self.value.borrow_mut();
+        if value.as_ref() == Some(&new) {
+            false
+        } else {
+            *value = Some(new);
+            true
+        }
+    }
+}
+
+impl<T: PartialEq + 'static> Memo<T> {
+    pub fn new(f: impl FnMut() -> T + 'static) -> Self {
+        let value = Rc::new(RefCell::new(None));
+        let computation = Rc::new(RefCell::new(MemoComputation {
+            f,
+            value: value.clone(),
+        }));
+        let erased: Rc<dyn Any> = value;
+        let id = with_runtime(|rt| rt.create_computed(Kind::Memo, Some(erased), computation));
+        Self {
+            id,
+            _marker: PhantomData,
+        }
+    }
+}
+
+impl<T: 'static> Memo<T> {
+    pub fn try_with<R>(&self, f: impl FnOnce(&T) -> R) -> Option<R> {
+        let value = with_runtime(|rt| {
+            rt.update_if_necessary(self.id);
+            rt.track(self.id);
+            rt.value(self.id)
+        })?;
+        let value = value
+            .downcast::<RefCell<Option<T>>>()
+            .unwrap_or_else(|_| unreachable!("memo value has unexpected type"));
+        let value = value.borrow();
+        Some(f(value.as_ref().expect("memo read during its own first run")))
+    }
+
+    #[track_caller]
+    pub fn with<R>(&self, f: impl FnOnce(&T) -> R) -> R {
+        self.try_with(f).expect("memo was disposed")
+    }
+
+    pub fn dispose(self) {
+        with_runtime(|rt| rt.dispose(self.id));
+    }
+}
+
+impl<T: Clone + 'static> Memo<T> {
+    #[track_caller]
+    pub fn get(&self) -> T {
+        self.with(T::clone)
+    }
+}
+
+impl<T> Clone for Memo<T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<T> Copy for Memo<T> {}
+
+impl<T> fmt::Debug for Memo<T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("Memo").field(&self.id).finish()
+    }
+}
+
+// --- MARK: Effect
+
+/// A side effect that re-runs whenever a signal or memo it read changes.
+///
+/// Effects own everything created while they run: nested effects, signals, cleanups
+/// and spawned tasks are disposed before each re-run and when the effect is disposed.
+#[derive(Clone, Copy, Debug)]
+pub struct Effect {
+    id: NodeId,
+}
+
+/// Creates an [`Effect`] and runs it immediately.
+pub fn effect(f: impl FnMut() + 'static) -> Effect {
+    Effect::new(f)
+}
+
+struct EffectComputation<F>(F);
+
+impl<F: FnMut()> Computation for EffectComputation<F> {
+    fn run(&mut self) -> bool {
+        (self.0)();
+        true
+    }
+}
+
+impl Effect {
+    pub fn new(f: impl FnMut() + 'static) -> Self {
+        let computation = Rc::new(RefCell::new(EffectComputation(f)));
+        let id = with_runtime(|rt| rt.create_computed(Kind::Effect, None, computation));
+        Self { id }
+    }
+
+    /// Like [`Effect::new`], but the closure receives the value returned by its previous run.
+    pub fn with_prev<T: 'static>(mut f: impl FnMut(Option<T>) -> T + 'static) -> Self {
+        let mut prev = None;
+        Self::new(move || prev = Some(f(prev.take())))
+    }
+
+    pub fn dispose(self) {
+        with_runtime(|rt| rt.dispose(self.id));
+    }
+}

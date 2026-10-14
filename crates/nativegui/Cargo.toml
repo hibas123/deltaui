@@ -1,0 +1,15 @@
+[package]
+name = "nativegui"
+description = "A fine-grained reactive GUI library on top of Masonry."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+nativegui_reactive.workspace = true
+masonry.workspace = true
+masonry_winit.workspace = true
+anymore = "1.0"
+
+[dev-dependencies]
+masonry = { workspace = true, features = ["testing"] }

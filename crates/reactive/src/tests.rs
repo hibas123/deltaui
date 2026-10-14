@@ -1,0 +1,295 @@
+use std::cell::{Cell, RefCell};
+use std::future::Future;
+use std::rc::Rc;
+use std::task::{Poll, Waker};
+
+use crate::*;
+
+fn counter() -> (Rc<Cell<u32>>, impl Fn() + Clone) {
+    let count = Rc::new(Cell::new(0));
+    let c = count.clone();
+    (count, move || c.set(c.get() + 1))
+}
+
+#[test]
+fn effect_reruns_on_signal_change() {
+    let (runs, inc) = counter();
+    let ((), owner) = create_root(|| {
+        let a = signal(1);
+        let seen = Rc::new(Cell::new(0));
+        let s = seen.clone();
+        effect(move || {
+            s.set(a.get());
+            inc();
+        });
+        assert_eq!(seen.get(), 1);
+        a.set(5);
+        assert_eq!(seen.get(), 5);
+    });
+    assert_eq!(runs.get(), 2);
+    owner.dispose();
+}
+
+#[test]
+fn memo_only_propagates_real_changes() {
+    let (runs, inc) = counter();
+    create_root(|| {
+        let n = signal(0);
+        let even = memo(move || n.get() % 2 == 0);
+        effect(move || {
+            even.get();
+            inc();
+        });
+        n.set(2);
+        n.set(4);
+        assert_eq!(runs.get(), 1);
+        n.set(5);
+        assert_eq!(runs.get(), 2);
+    });
+}
+
+#[test]
+fn diamond_runs_effect_once_and_glitch_free() {
+    create_root(|| {
+        let a = signal(1);
+        let b = memo(move || a.get() * 2);
+        let c = memo(move || a.get() * 3);
+        let log = Rc::new(RefCell::new(Vec::new()));
+        let l = log.clone();
+        effect(move || l.borrow_mut().push((b.get(), c.get())));
+        a.set(2);
+        assert_eq!(*log.borrow(), vec![(2, 3), (4, 6)]);
+    });
+}
+
+#[test]
+fn batch_defers_effects() {
+    let (runs, inc) = counter();
+    create_root(|| {
+        let a = signal(0);
+        let b = signal(0);
+        effect(move || {
+            a.get();
+            b.get();
+            inc();
+        });
+        batch(|| {
+            a.set(1);
+            b.set(1);
+        });
+    });
+    assert_eq!(runs.get(), 2);
+}
+
+#[test]
+fn dynamic_dependencies() {
+    let (runs, inc) = counter();
+    create_root(|| {
+        let cond = signal(true);
+        let a = signal(0);
+        let b = signal(0);
+        effect(move || {
+            if cond.get() { a.get() } else { b.get() };
+            inc();
+        });
+        cond.set(false); // 2
+        a.set(1); // no longer a dependency
+        assert_eq!(runs.get(), 2);
+        b.set(1); // 3
+        assert_eq!(runs.get(), 3);
+    });
+}
+
+#[test]
+fn nested_effects_and_cleanups_are_disposed_on_rerun() {
+    let (inner_runs, inc) = counter();
+    let (cleanups, inc_cleanup) = counter();
+    create_root(|| {
+        let outer = signal(0);
+        let inner = signal(0);
+        effect(move || {
+            outer.get();
+            let inc = inc.clone();
+            effect(move || {
+                inner.get();
+                inc();
+            });
+            on_cleanup(inc_cleanup.clone());
+        });
+        assert_eq!(inner_runs.get(), 1);
+        outer.set(1); // old inner effect disposed, new one created
+        assert_eq!((inner_runs.get(), cleanups.get()), (2, 1));
+        inner.set(1); // only one inner effect alive
+        assert_eq!(inner_runs.get(), 3);
+    });
+}
+
+#[test]
+fn dispose_frees_all_nodes_and_runs_cleanups() {
+    let (cleanups, inc) = counter();
+    let before = runtime::with_runtime(|rt| rt.node_count());
+    let ((), owner) = create_root(|| {
+        let a = signal(1);
+        let m = memo(move || a.get() + 1);
+        effect(move || {
+            m.get();
+        });
+        on_cleanup(inc);
+    });
+    owner.dispose();
+    assert_eq!(cleanups.get(), 1);
+    assert_eq!(runtime::with_runtime(|rt| rt.node_count()), before);
+}
+
+#[test]
+fn context_is_inherited() {
+    create_root(|| {
+        provide_context(42u32);
+        let child = Owner::new();
+        child.with(|| {
+            assert_eq!(use_context::<u32>(), Some(42));
+            assert_eq!(use_context::<i64>(), None);
+        });
+    });
+}
+
+#[test]
+fn effect_writing_other_signal() {
+    create_root(|| {
+        let a = signal(1);
+        let doubled = signal(0);
+        effect(move || doubled.set(a.get() * 2));
+        a.set(3);
+        assert_eq!(doubled.get_untracked(), 6);
+    });
+}
+
+// --- MARK: Async
+
+/// A future that completes when `complete` is called.
+#[derive(Clone, Default)]
+struct Oneshot<T>(Rc<RefCell<(Option<T>, Option<Waker>)>>);
+
+impl<T> Oneshot<T> {
+    fn complete(&self, value: T) {
+        let waker = {
+            let mut state = self.0.borrow_mut();
+            state.0 = Some(value);
+            state.1.take()
+        };
+        if let Some(w) = waker {
+            w.wake()
+        }
+    }
+
+    fn wait(&self) -> impl Future<Output = T> + use<T>
+    where
+        T: 'static,
+    {
+        let state = self.0.clone();
+        std::future::poll_fn(move |cx| {
+            let mut state = state.borrow_mut();
+            match state.0.take() {
+                Some(v) => Poll::Ready(v),
+                None => {
+                    state.1 = Some(cx.waker().clone());
+                    Poll::Pending
+                }
+            }
+        })
+    }
+}
+
+#[test]
+fn spawned_task_updates_signal() {
+    create_root(|| {
+        let value = signal(0);
+        let shot = Oneshot::<i32>::default();
+        let wait = shot.wait();
+        spawn_local(async move { value.set(wait.await) });
+        run_tasks();
+        assert_eq!(value.get_untracked(), 0);
+        shot.complete(7);
+        run_tasks();
+        assert_eq!(value.get_untracked(), 7);
+    });
+}
+
+#[test]
+fn task_is_aborted_when_owner_is_disposed() {
+    let shot = Oneshot::<()>::default();
+    let finished = Rc::new(Cell::new(false));
+    let f = finished.clone();
+    let wait = shot.wait();
+    let (handle, owner) = create_root(|| {
+        spawn_local(async move {
+            wait.await;
+            f.set(true);
+        })
+    });
+    run_tasks();
+    owner.dispose();
+    assert!(handle.is_finished());
+    shot.complete(());
+    run_tasks();
+    assert!(!finished.get());
+}
+
+#[test]
+fn resource_refetches_and_cancels_stale_requests() {
+    create_root(|| {
+        let id = signal(1);
+        let shots: Rc<RefCell<Vec<Oneshot<String>>>> = Rc::default();
+        let s = shots.clone();
+        let res = resource(
+            move || id.get(),
+            move |id| {
+                let shot = Oneshot::default();
+                s.borrow_mut().push(shot.clone());
+                let wait = shot.wait();
+                async move { format!("{id}: {}", wait.await) }
+            },
+        );
+        run_tasks();
+        assert!(res.loading());
+        id.set(2); // cancels fetch #1
+        run_tasks();
+        shots.borrow()[0].complete("stale".into());
+        run_tasks();
+        assert_eq!(res.get(), None);
+        shots.borrow()[1].complete("fresh".into());
+        run_tasks();
+        assert_eq!(res.get().as_deref(), Some("2: fresh"));
+        assert!(!res.loading());
+    });
+}
+
+#[test]
+fn action_tracks_pending_and_value() {
+    create_root(|| {
+        let shot = Oneshot::<u32>::default();
+        let s = shot.clone();
+        let double = action(move |x: u32| {
+            let wait = s.wait();
+            async move { x * 2 + wait.await }
+        });
+        double.dispatch(10);
+        run_tasks();
+        assert!(double.pending());
+        shot.complete(1);
+        run_tasks();
+        assert!(!double.pending());
+        assert_eq!(double.value(), Some(21));
+    });
+}
+
+#[test]
+fn remote_setter_from_thread() {
+    create_root(|| {
+        let value = signal(0);
+        let setter = value.remote_setter();
+        std::thread::spawn(move || setter.set(99)).join().unwrap();
+        run_tasks();
+        assert_eq!(value.get_untracked(), 99);
+    });
+}

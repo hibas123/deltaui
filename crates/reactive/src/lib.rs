@@ -1,0 +1,32 @@
+//! Fine-grained reactivity in the style of SolidJS.
+//!
+//! - [`Signal`]: a reactive value. `Copy`, so it can be moved into closures freely.
+//! - [`Memo`]: a cached derived value.
+//! - [`Effect`]: a side effect that re-runs when its dependencies change.
+//! - [`Owner`]: a scope; disposing it cleans up everything created inside.
+//! - [`spawn_local`], [`Resource`], [`Action`]: async integration.
+//!
+//! The reactive graph is thread-local and meant to live on the UI thread.
+
+mod computed;
+mod executor;
+mod owner;
+mod resource;
+mod runtime;
+mod signal;
+
+pub use computed::{Effect, Memo, effect, memo};
+pub use executor::{
+    RemoteSetter, TaskHandle, UiDispatcher, has_pending_work, run_tasks, set_wake_handler,
+    spawn_local, yield_now,
+};
+#[cfg(not(target_arch = "wasm32"))]
+pub use executor::unblock;
+pub use owner::{
+    Owner, batch, create_root, expect_context, on_cleanup, provide_context, untrack, use_context,
+};
+pub use resource::{Action, Resource, action, resource};
+pub use signal::{Signal, StoredValue, signal};
+
+#[cfg(test)]
+mod tests;

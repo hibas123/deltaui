@@ -1,0 +1,187 @@
+use std::any::Any;
+use std::cell::RefCell;
+use std::fmt;
+use std::marker::PhantomData;
+use std::rc::Rc;
+
+use crate::runtime::{Kind, NodeId, with_runtime};
+
+/// A reactive value. Reading it inside a memo or effect subscribes to it.
+///
+/// `Signal` is `Copy`, so it can be moved into any number of closures. It is tied to the
+/// thread that created it (`!Send`); use [`Signal::remote_setter`] to write from another thread.
+pub struct Signal<T> {
+    pub(crate) id: NodeId,
+    _marker: PhantomData<*const T>,
+}
+
+/// Creates a new [`Signal`] owned by the current owner.
+pub fn signal<T: 'static>(value: T) -> Signal<T> {
+    Signal::new(value)
+}
+
+impl<T: 'static> Signal<T> {
+    pub fn new(value: T) -> Self {
+        let value: Rc<dyn Any> = Rc::new(RefCell::new(value));
+        let id = with_runtime(|rt| rt.create_node(Kind::Signal, Some(value)));
+        Self::from_id(id)
+    }
+
+    pub(crate) fn from_id(id: NodeId) -> Self {
+        Self {
+            id,
+            _marker: PhantomData,
+        }
+    }
+
+    fn cell(&self) -> Option<Rc<RefCell<T>>> {
+        let value = with_runtime(|rt| rt.value(self.id))?;
+        Some(
+            value
+                .downcast::<RefCell<T>>()
+                .unwrap_or_else(|_| unreachable!("signal value has unexpected type")),
+        )
+    }
+
+    /// Borrows the value and subscribes to it. Returns `None` if the signal was disposed.
+    pub fn try_with<R>(&self, f: impl FnOnce(&T) -> R) -> Option<R> {
+        with_runtime(|rt| rt.track(self.id));
+        self.try_with_untracked(f)
+    }
+
+    pub fn try_with_untracked<R>(&self, f: impl FnOnce(&T) -> R) -> Option<R> {
+        let cell = self.cell()?;
+        let value = cell.borrow();
+        Some(f(&value))
+    }
+
+    /// Borrows the value and subscribes to it.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the signal was disposed.
+    #[track_caller]
+    pub fn with<R>(&self, f: impl FnOnce(&T) -> R) -> R {
+        self.try_with(f).expect("signal was disposed")
+    }
+
+    #[track_caller]
+    pub fn with_untracked<R>(&self, f: impl FnOnce(&T) -> R) -> R {
+        self.try_with_untracked(f).expect("signal was disposed")
+    }
+
+    /// Mutates the value in place and notifies subscribers.
+    /// Returns `false` if the signal was disposed.
+    pub fn try_update<R>(&self, f: impl FnOnce(&mut T) -> R) -> Option<R> {
+        let cell = self.cell()?;
+        let result = f(&mut cell.borrow_mut());
+        with_runtime(|rt| rt.mark_changed(self.id));
+        Some(result)
+    }
+
+    #[track_caller]
+    pub fn update<R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
+        self.try_update(f).expect("signal was disposed")
+    }
+
+    #[track_caller]
+    pub fn set(&self, value: T) {
+        self.update(|v| *v = value);
+    }
+
+    /// Sets the value and notifies subscribers only if it differs from the current one.
+    #[track_caller]
+    pub fn set_if_changed(&self, value: T)
+    where
+        T: PartialEq,
+    {
+        if self.with_untracked(|v| *v != value) {
+            self.set(value);
+        }
+    }
+
+    pub fn is_disposed(&self) -> bool {
+        !with_runtime(|rt| rt.exists(self.id))
+    }
+
+    pub fn dispose(self) {
+        with_runtime(|rt| rt.dispose(self.id));
+    }
+}
+
+impl<T: Clone + 'static> Signal<T> {
+    /// Returns a clone of the value and subscribes to it.
+    #[track_caller]
+    pub fn get(&self) -> T {
+        self.with(T::clone)
+    }
+
+    #[track_caller]
+    pub fn get_untracked(&self) -> T {
+        self.with_untracked(T::clone)
+    }
+}
+
+impl<T> Clone for Signal<T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<T> Copy for Signal<T> {}
+
+impl<T> PartialEq for Signal<T> {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+}
+
+impl<T> Eq for Signal<T> {}
+
+impl<T> fmt::Debug for Signal<T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("Signal").field(&self.id).finish()
+    }
+}
+
+/// A value stored in the reactive arena without change tracking.
+///
+/// Useful for giving `Copy` closures access to non-`Copy` data (callbacks, caches, …)
+/// whose lifetime should follow the current owner.
+pub struct StoredValue<T>(Signal<T>);
+
+impl<T: 'static> StoredValue<T> {
+    pub fn new(value: T) -> Self {
+        Self(Signal::new(value))
+    }
+
+    #[track_caller]
+    pub fn with_value<R>(&self, f: impl FnOnce(&T) -> R) -> R {
+        self.0.with_untracked(f)
+    }
+
+    pub fn try_with_value<R>(&self, f: impl FnOnce(&T) -> R) -> Option<R> {
+        self.0.try_with_untracked(f)
+    }
+
+    #[track_caller]
+    pub fn update_value<R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
+        let cell = self.0.cell().expect("stored value was disposed");
+        f(&mut cell.borrow_mut())
+    }
+}
+
+impl<T: Clone + 'static> StoredValue<T> {
+    #[track_caller]
+    pub fn get_value(&self) -> T {
+        self.with_value(T::clone)
+    }
+}
+
+impl<T> Clone for StoredValue<T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<T> Copy for StoredValue<T> {}
