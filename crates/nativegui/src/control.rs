@@ -163,7 +163,7 @@ impl<T, K, V> For<T, K, V> {
 enum ListOp {
     Remove(usize),
     Swap(usize, usize),
-    Insert(usize, Element),
+    Insert(usize, Box<Element>),
 }
 
 impl<T: 'static, K: Eq + Hash + Clone + 'static, V: View> View for For<T, K, V> {
@@ -216,7 +216,7 @@ impl<T: 'static, K: Eq + Hash + Clone + 'static, V: View> View for For<T, K, V> 
                     rows.swap(i, i + j);
                 } else {
                     let (owner, element) = render_item(item);
-                    ops.push(ListOp::Insert(i, element));
+                    ops.push(ListOp::Insert(i, Box::new(element)));
                     rows.insert(i, (k, owner));
                 }
             }
@@ -227,7 +227,7 @@ impl<T: 'static, K: Eq + Hash + Clone + 'static, V: View> View for For<T, K, V> 
                         match op {
                             ListOp::Remove(i) => Flex::remove(&mut flex, i),
                             ListOp::Swap(a, b) => Flex::swap(&mut flex, a, b),
-                            ListOp::Insert(i, element) => flex_insert(&mut flex, i, element),
+                            ListOp::Insert(i, element) => flex_insert(&mut flex, i, *element),
                         }
                     }
                 });

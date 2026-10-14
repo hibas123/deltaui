@@ -4,14 +4,14 @@ use std::sync::{Arc, Mutex};
 use masonry::core::{ErasedAction, WidgetId};
 use masonry::dpi::LogicalSize;
 use masonry::peniko::Color;
-use masonry::theme::default_property_set;
 use masonry_winit::app::{
-    AppDriver, DriverCtx, EventLoop, MasonryUserEvent, NewWindow, WindowId,
+    AppDriver, DriverCtx, EventLoop, MasonryState, MasonryUserEvent, NewWindow, WindowId,
 };
 use masonry_winit::winit::window::Window;
-use nativegui_reactive::{Owner, run_tasks, set_wake_handler};
+use nativegui_reactive::{Owner, run_tasks, set_wake_handler, untrack};
 
-use crate::bridge;
+use crate::theme::{self, theme_with};
+use crate::{Theme, bridge};
 use crate::view::View;
 
 /// Marker action used to wake the event loop for async work.
@@ -22,7 +22,6 @@ struct Wake;
 pub struct App {
     title: String,
     size: (f64, f64),
-    background: Color,
 }
 
 impl App {
@@ -30,7 +29,6 @@ impl App {
         Self {
             title: title.into(),
             size: (800.0, 600.0),
-            background: Color::from_rgb8(0x18, 0x18, 0x1b),
         }
     }
 
@@ -39,8 +37,9 @@ impl App {
         self
     }
 
-    pub fn background(mut self, color: Color) -> Self {
-        self.background = color;
+    /// Sets the initial theme (it can be changed later with [`set_theme`](crate::set_theme)).
+    pub fn theme(self, theme: Theme) -> Self {
+        crate::set_theme(theme);
         self
     }
 
@@ -69,28 +68,36 @@ impl App {
             .with_title(self.title)
             .with_inner_size(LogicalSize::new(self.size.0, self.size.1));
         let window = NewWindow::new_with_id(window_id, attributes, element.widget)
-            .with_base_color(self.background);
+            .with_base_color(theme_with(|t| t.background));
 
         let driver = Driver {
             owner,
             wake_pending,
+            background: theme_with(|t| t.background),
         };
         // Flush anything queued while building (ops, tasks) once the loop runs.
         nativegui_reactive::UiDispatcher::current().dispatch(|| {});
 
-        masonry_winit::app::run_with(event_loop, vec![window], driver, default_property_set())
+        masonry_winit::app::run_with(event_loop, vec![window], driver, theme::default_properties())
     }
 }
 
 struct Driver {
     owner: Owner,
     wake_pending: Arc<AtomicBool>,
+    background: Color,
 }
 
 impl Driver {
     fn flush(&mut self, window_id: WindowId, ctx: &mut DriverCtx<'_>) {
         run_tasks();
         bridge::apply_ops(ctx.render_root(window_id));
+        let background = untrack(|| theme_with(|t| t.background));
+        if background != self.background {
+            self.background = background;
+            *ctx.window(window_id).base_color() = background;
+            ctx.window(window_id).handle().request_redraw();
+        }
     }
 }
 
@@ -109,6 +116,14 @@ impl AppDriver for Driver {
     fn on_async_action(&mut self, window_id: WindowId, ctx: &mut DriverCtx<'_>, _: ErasedAction) {
         self.wake_pending.store(false, Ordering::Release);
         self.flush(window_id, ctx);
+    }
+
+    fn on_start(&mut self, state: &mut MasonryState) {
+        // Apply everything queued while building (e.g. property stacks) before the first frame.
+        run_tasks();
+        for root in state.roots() {
+            bridge::apply_ops(root);
+        }
     }
 
     fn on_close_requested(&mut self, _: WindowId, ctx: &mut DriverCtx<'_>) {

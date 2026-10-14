@@ -1,17 +1,24 @@
-use masonry::core::{PropertySet, Widget, WidgetMut};
+use masonry::core::{PropertySet, PropertyStack, Selector, Widget, WidgetMut};
 use masonry::layout::{Dim, Length};
 use masonry::peniko::Color;
 use masonry::properties::{
-    Background, BorderColor, BorderWidth, ContentColor, CornerRadius, Dimensions, Gap, Padding,
+    Background, BorderColor, BorderWidth, BoxShadow, ContentColor, CornerRadius, Dimensions, Gap,
+    Padding,
 };
 
 /// Typed visual properties of a widget. Built with chained setters:
 ///
 /// ```ignore
-/// view.style(|s| s.padding(8.0).background(rgb(30, 30, 40)).radius(6.0))
+/// view.style(|s| {
+///     s.padding(8.0)
+///         .background(rgb(30, 30, 40))
+///         .radius(6.0)
+///         .hover(|s| s.background(rgb(50, 50, 60)))
+///         .pressed(|s| s.background(rgb(20, 20, 30)))
+/// })
 /// ```
 ///
-/// Fields that are not set fall back to the theme defaults.
+/// Fields that are not set fall back to the theme.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Style {
     padding: Option<Padding>,
@@ -19,10 +26,32 @@ pub struct Style {
     border_color: Option<BorderColor>,
     border_width: Option<BorderWidth>,
     corner_radius: Option<CornerRadius>,
+    shadow: Option<BoxShadow>,
     width: Option<Dim>,
     height: Option<Dim>,
     gap: Option<Gap>,
     color: Option<ContentColor>,
+    variants: Vec<(Variant, Style)>,
+}
+
+/// Interaction states a style can react to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Variant {
+    Hovered,
+    Focused,
+    Pressed,
+    Disabled,
+}
+
+impl Variant {
+    fn selector(self) -> Selector {
+        match self {
+            Variant::Hovered => Selector::new().with_hovered(true),
+            Variant::Focused => Selector::new().with_focused(true),
+            Variant::Pressed => Selector::new().with_active(true),
+            Variant::Disabled => Selector::new().with_disabled(true),
+        }
+    }
 }
 
 pub fn rgb(r: u8, g: u8, b: u8) -> Color {
@@ -44,6 +73,16 @@ impl Style {
         self
     }
 
+    pub fn padding_each(mut self, top: f64, right: f64, bottom: f64, left: f64) -> Self {
+        self.padding = Some(Padding {
+            top: Length::px(top),
+            right: Length::px(right),
+            bottom: Length::px(bottom),
+            left: Length::px(left),
+        });
+        self
+    }
+
     pub fn background(mut self, color: Color) -> Self {
         self.background = Some(Background::Color(color));
         self
@@ -55,8 +94,21 @@ impl Style {
         self
     }
 
+    pub fn border_color(mut self, color: Color) -> Self {
+        self.border_color = Some(BorderColor::new(color));
+        self
+    }
+
     pub fn radius(mut self, px: f64) -> Self {
         self.corner_radius = Some(CornerRadius::all(Length::px(px)));
+        self
+    }
+
+    /// A drop shadow: offset, blur radius and color.
+    pub fn shadow(mut self, x: f64, y: f64, blur: f64, color: Color) -> Self {
+        let mut shadow = BoxShadow::new(color, (x, y));
+        shadow.blur_radius = Length::px(blur);
+        self.shadow = Some(shadow);
         self
     }
 
@@ -70,6 +122,10 @@ impl Style {
         self
     }
 
+    pub fn size(self, width: f64, height: f64) -> Self {
+        self.width(width).height(height)
+    }
+
     /// Fills the available width.
     pub fn fill_width(mut self) -> Self {
         self.width = Some(Dim::Stretch);
@@ -79,6 +135,12 @@ impl Style {
     /// Fills the available height.
     pub fn fill_height(mut self) -> Self {
         self.height = Some(Dim::Stretch);
+        self
+    }
+
+    /// Width as a fraction (0.0–1.0) of the available width.
+    pub fn width_ratio(mut self, ratio: f64) -> Self {
+        self.width = Some(Dim::Ratio(ratio));
         self
     }
 
@@ -94,10 +156,41 @@ impl Style {
         self
     }
 
-    /// Applies `f` only if `condition` holds. Handy for state-dependent styles:
+    /// Applies `f` only if `condition` holds:
     /// `s.when(selected.get(), |s| s.background(ACCENT))`.
     pub fn when(self, condition: bool, f: impl FnOnce(Self) -> Self) -> Self {
         if condition { f(self) } else { self }
+    }
+
+    /// Overrides applied while the pointer is over the widget.
+    pub fn hover(self, f: impl FnOnce(Self) -> Self) -> Self {
+        self.variant(Variant::Hovered, f)
+    }
+
+    /// Overrides applied while the widget has keyboard focus.
+    pub fn focused(self, f: impl FnOnce(Self) -> Self) -> Self {
+        self.variant(Variant::Focused, f)
+    }
+
+    /// Overrides applied while the widget is being pressed.
+    pub fn pressed(self, f: impl FnOnce(Self) -> Self) -> Self {
+        self.variant(Variant::Pressed, f)
+    }
+
+    /// Overrides applied while the widget is disabled.
+    pub fn disabled(self, f: impl FnOnce(Self) -> Self) -> Self {
+        self.variant(Variant::Disabled, f)
+    }
+
+    pub fn variant(mut self, variant: Variant, f: impl FnOnce(Self) -> Self) -> Self {
+        let style = f(Style::default());
+        self.variants.retain(|(v, _)| *v != variant);
+        self.variants.push((variant, style));
+        self
+    }
+
+    pub(crate) fn has_variants(&self) -> bool {
+        !self.variants.is_empty()
     }
 
     fn dimensions(&self) -> Option<Dimensions> {
@@ -108,6 +201,13 @@ impl Style {
             self.width.unwrap_or(Dim::Auto),
             self.height.unwrap_or(Dim::Auto),
         ))
+    }
+
+    /// The base properties (without variants).
+    pub(crate) fn property_set(&self) -> PropertySet {
+        let mut props = PropertySet::new();
+        self.write_to(&mut props);
+        props
     }
 
     pub(crate) fn write_to(&self, props: &mut PropertySet) {
@@ -124,13 +224,25 @@ impl Style {
             self.border_color,
             self.border_width,
             self.corner_radius,
+            self.shadow,
             self.dimensions(),
             self.gap,
             self.color
         );
     }
 
-    /// Updates only the properties that differ from `old`.
+    /// Appends this style's layers (base, then variants in a fixed order) to `stack`.
+    pub(crate) fn push_layers(&self, stack: &mut PropertyStack) {
+        stack.push_layer(Selector::new(), self.property_set());
+        // Later layers win: pressed beats hover, disabled beats everything.
+        for variant in [Variant::Hovered, Variant::Focused, Variant::Pressed, Variant::Disabled] {
+            if let Some((_, style)) = self.variants.iter().find(|(v, _)| *v == variant) {
+                stack.push_layer(variant.selector(), style.property_set());
+            }
+        }
+    }
+
+    /// Updates only the local properties that differ from `old`.
     pub(crate) fn apply_diff(&self, old: &Style, widget: &mut WidgetMut<'_, dyn Widget>) {
         macro_rules! diff {
             ($($ty:ty => $new:expr, $old:expr;)*) => {$(
@@ -149,6 +261,7 @@ impl Style {
             BorderColor => self.border_color, old.border_color;
             BorderWidth => self.border_width, old.border_width;
             CornerRadius => self.corner_radius, old.corner_radius;
+            BoxShadow => self.shadow, old.shadow;
             Dimensions => self.dimensions(), old.dimensions();
             Gap => self.gap, old.gap;
             ContentColor => self.color, old.color;

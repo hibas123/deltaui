@@ -1,96 +1,17 @@
 //! Headless end-to-end tests of the reactive layer driving real Masonry widgets.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use masonry::core::{NewWidget, Widget, WidgetId, WidgetMut};
-use masonry::testing::TestHarness;
-use masonry::theme::default_property_set;
-use masonry::widgets::{Label, Passthrough, TextInput};
-use nativegui::bridge::{self, WidgetTree};
+use masonry::properties::{Background, BorderColor};
 use nativegui::Element;
 use nativegui::prelude::*;
-use nativegui::reactive::{has_pending_work, run_tasks};
+use nativegui::testing::Harness;
 
-struct Harness {
-    inner: TestHarness<Passthrough>,
-    _owner: Owner,
-}
-
-struct Tree<'a>(&'a mut TestHarness<Passthrough>);
-
-impl WidgetTree for Tree<'_> {
-    fn has_widget(&self, id: WidgetId) -> bool {
-        self.0.try_get_widget(id).is_some()
-    }
-
-    fn edit_widget(&mut self, id: WidgetId, f: Box<dyn FnOnce(WidgetMut<'_, dyn Widget>) + '_>) {
-        self.0.edit_widget_with_id(id, f);
-    }
-}
-
-impl Harness {
-    fn new(view: impl FnOnce() -> Element) -> Self {
-        let owner = Owner::new_root();
-        let element = owner.with(view);
-        let root = NewWidget::new(Passthrough::new(element.widget));
-        let inner = TestHarness::create_with_size(default_property_set(), root, (480, 400));
-        let mut harness = Self { inner, _owner: owner };
-        harness.pump();
-        harness
-    }
-
-    /// Routes actions to handlers, runs async tasks and applies widget ops until idle.
-    fn pump(&mut self) {
-        loop {
-            let mut progressed = false;
-            while let Some((action, id)) = self.inner.pop_action_erased() {
-                bridge::dispatch_action(id, &*action);
-                progressed = true;
-            }
-            run_tasks();
-            if bridge::has_pending_ops() {
-                bridge::apply_ops(&mut Tree(&mut self.inner));
-                progressed = true;
-            }
-            if !progressed && !has_pending_work() {
-                break;
-            }
-        }
-    }
-
-    fn click(&mut self, id: WidgetId) {
-        self.inner.mouse_click_on(id, None);
-        self.pump();
-    }
-
-    fn label(&self, id: WidgetId) -> String {
-        self.inner.get_widget_with_id(id).downcast::<Label>().unwrap().inner().text().to_string()
-    }
-
-    fn is_disabled(&self, id: WidgetId) -> bool {
-        self.inner.get_widget_with_id(id).ctx().is_disabled()
-    }
-
-    /// Texts of all labels below `id`, in tree order.
-    fn labels_below(&mut self, id: WidgetId) -> Vec<String> {
-        fn collect(widget: masonry::core::WidgetRef<'_, dyn Widget>, out: &mut Vec<String>) {
-            if let Some(label) = widget.downcast::<Label>() {
-                out.push(label.inner().text().to_string());
-            }
-            for child in widget.children() {
-                collect(child, out);
-            }
-        }
-        let mut out = Vec::new();
-        collect(self.inner.get_widget_with_id(id), &mut out);
-        out
-    }
-
-    fn snapshot(&mut self, name: &str) {
-        let dir = std::env::var("SNAPSHOT_DIR").unwrap_or_else(|_| format!("{}/snapshots", env!("CARGO_TARGET_TMPDIR")));
-        std::fs::create_dir_all(&dir).unwrap();
-        self.inner.render().save(format!("{dir}/{name}.png")).unwrap();
-    }
+fn snapshot(h: &mut Harness, name: &str) {
+    let dir = std::env::var("SNAPSHOT_DIR")
+        .unwrap_or_else(|_| format!("{}/snapshots", env!("CARGO_TARGET_TMPDIR")));
+    std::fs::create_dir_all(&dir).unwrap();
+    h.render().save(format!("{dir}/{name}.png")).unwrap();
 }
 
 #[test]
@@ -107,35 +28,36 @@ fn counter_updates_only_what_changed() {
             .build();
         let hint = show(move || big.get(), || text("big!")).build();
         ids = Some((label.id(), plus.id(), reset.id(), hint.id()));
-        column((label, row((plus, reset)).style(|s| s.gap(8.0)), hint))
-            .style(move |s| s.padding(16.0).gap(12.0).border(2.0, if big.get() { rgb(239, 68, 68) } else { rgb(80, 80, 90) }))
-            .build()
+        column((label, row((plus, reset)).style(|s| s.gap(8.0)), hint)).style(move |s| {
+            s.padding(16.0)
+                .gap(12.0)
+                .border(2.0, if big.get() { rgb(239, 68, 68) } else { rgb(80, 80, 90) })
+        })
     });
     let (label, plus, reset, hint) = ids.unwrap();
 
-    assert_eq!(h.label(label), "Count: 0");
+    assert_eq!(h.text_of(label), "Count: 0");
     assert!(h.is_disabled(reset));
-    assert!(h.labels_below(hint).is_empty());
-    h.snapshot("counter_0");
+    assert!(h.texts(hint).is_empty());
+    snapshot(&mut h, "counter_0");
 
     h.click(plus);
     h.click(plus);
-    assert_eq!(h.label(label), "Count: 2");
+    assert_eq!(h.text_of(label), "Count: 2");
     assert!(!h.is_disabled(reset));
 
     h.click(plus);
-    assert_eq!(h.labels_below(hint), ["big!"]);
-    h.snapshot("counter_3");
+    assert_eq!(h.texts(hint), ["big!"]);
+    snapshot(&mut h, "counter_3");
 
     h.click(reset);
-    assert_eq!(h.label(label), "Count: 0");
-    assert!(h.labels_below(hint).is_empty());
+    assert_eq!(h.text_of(label), "Count: 0");
+    assert!(h.texts(hint).is_empty());
 }
 
 #[test]
 fn keyed_list_keeps_and_reorders_items() {
-    let mut list_id = None;
-    let mut buttons = None;
+    let mut ids = None;
     let renders = std::rc::Rc::new(std::cell::Cell::new(0));
     let r = renders.clone();
     let mut h = Harness::new(|| {
@@ -150,22 +72,28 @@ fn keyed_list_keeps_and_reorders_items() {
         )
         .build();
         let reverse = button("reverse").on_click(move || items.update(|l| l.reverse())).build();
-        let push = button("push").on_click(move || items.update(|l| l.push(l.len() as i32 + 1))).build();
-        let pop_front = button("pop").on_click(move || items.update(|l| { l.remove(0); })).build();
-        list_id = Some(list.id());
-        buttons = Some((reverse.id(), push.id(), pop_front.id()));
-        column((list, row((reverse, push, pop_front)))).build()
+        let push = button("push")
+            .on_click(move || items.update(|l| l.push(l.len() as i32 + 1)))
+            .build();
+        let pop_front = button("pop")
+            .on_click(move || {
+                items.update(|l| {
+                    l.remove(0);
+                })
+            })
+            .build();
+        ids = Some((list.id(), reverse.id(), push.id(), pop_front.id()));
+        column((list, row((reverse, push, pop_front))))
     });
-    let (reverse, push, pop_front) = buttons.unwrap();
-    let list_id = list_id.unwrap();
+    let (list, reverse, push, pop_front) = ids.unwrap();
 
-    assert_eq!(h.labels_below(list_id), ["item 1", "item 2", "item 3"]);
+    assert_eq!(h.texts(list), ["item 1", "item 2", "item 3"]);
     h.click(reverse);
-    assert_eq!(h.labels_below(list_id), ["item 3", "item 2", "item 1"]);
+    assert_eq!(h.texts(list), ["item 3", "item 2", "item 1"]);
     h.click(push);
-    assert_eq!(h.labels_below(list_id), ["item 3", "item 2", "item 1", "item 4"]);
+    assert_eq!(h.texts(list), ["item 3", "item 2", "item 1", "item 4"]);
     h.click(pop_front);
-    assert_eq!(h.labels_below(list_id), ["item 2", "item 1", "item 4"]);
+    assert_eq!(h.texts(list), ["item 2", "item 1", "item 4"]);
     // 3 initial + 1 pushed: reordering and removing never re-renders existing items.
     assert_eq!(renders.get(), 4);
 }
@@ -177,33 +105,38 @@ fn text_input_and_checkbox_are_two_way_bound() {
     let mut h = Harness::new(|| {
         let draft = signal(String::new());
         let done = signal(false);
-        signals = Some((draft, done));
-        let input = text_input(draft).placeholder("type here").build();
+        let submitted = signal(String::new());
+        signals = Some((draft, done, submitted));
+        let input = text_input(draft)
+            .placeholder("type here")
+            .on_submit(move |t| submitted.set(t))
+            .build();
         let echo = text(move || format!("draft = {:?}", draft.get())).build();
         let check = checkbox(done, move || if done.get() { "done" } else { "open" }).build();
         let clear = button("clear").on_click(move || draft.set(String::new())).build();
         ids = Some((input.id(), echo.id(), check.id(), clear.id()));
-        column((input, echo, check, clear)).style(|s| s.padding(16.0).gap(8.0)).build()
+        column((input, echo, check, clear)).style(|s| s.padding(16.0).gap(8.0))
     });
     let (input, echo, check, clear) = ids.unwrap();
-    let (draft, done) = signals.unwrap();
+    let (draft, done, submitted) = signals.unwrap();
 
-    // Keyboard focus goes to the text area inside the TextInput (as a click would do).
-    let area = h.inner.get_widget_with_id(input).downcast::<TextInput>().unwrap().inner().area_pod().id();
-    h.inner.focus_on(Some(area));
-    h.inner.keyboard_type_chars("hello");
-    h.pump();
+    h.focus(input);
+    h.type_text("hello");
     assert_eq!(draft.get_untracked(), "hello");
-    assert_eq!(h.label(echo), "draft = \"hello\"");
+    assert_eq!(h.text_of(echo), "draft = \"hello\"");
+
+    h.press_key(masonry::core::keyboard::NamedKey::Enter);
+    assert_eq!(submitted.get_untracked(), "hello");
 
     h.click(check);
     assert!(done.get_untracked());
-    h.snapshot("form");
+    assert_eq!(h.text_of(check), "done");
+    snapshot(&mut h, "form");
 
     // Signal → widget direction.
     h.click(clear);
-    assert_eq!(h.label(echo), "draft = \"\"");
-    assert!(h.labels_below(input).iter().any(|l| l == "type here"));
+    assert_eq!(h.text_of(echo), "draft = \"\"");
+    assert_eq!(h.input_text(input), "");
 }
 
 #[test]
@@ -213,10 +146,12 @@ fn resource_loads_asynchronously_and_cancels_stale_fetches() {
         let id = signal(1u32);
         let user = resource(
             move || id.get(),
-            |id| unblock(move || {
-                std::thread::sleep(Duration::from_millis(50));
-                format!("user {id}")
-            }),
+            |id| {
+                unblock(move || {
+                    std::thread::sleep(Duration::from_millis(50));
+                    format!("user {id}")
+                })
+            },
         );
         let label = text(move || match user.get() {
             None => "loading".to_string(),
@@ -226,24 +161,70 @@ fn resource_loads_asynchronously_and_cancels_stale_fetches() {
         .build();
         let next = button("next").on_click(move || id.update(|i| *i += 1)).build();
         ids = Some((label.id(), next.id()));
-        column((label, next)).build()
+        column((label, next))
     });
     let (label, next) = ids.unwrap();
+    let timeout = Duration::from_secs(5);
 
-    let wait_for = |h: &mut Harness, expected: &str| {
-        let start = Instant::now();
-        while h.label(label) != expected {
-            assert!(start.elapsed() < Duration::from_secs(5), "timed out waiting for {expected:?}, got {:?}", h.label(label));
-            std::thread::sleep(Duration::from_millis(5));
-            h.pump();
-        }
-    };
-
-    assert_eq!(h.label(label), "loading");
-    wait_for(&mut h, "user 1");
+    assert_eq!(h.text_of(label), "loading");
+    h.pump_until(timeout, |h| h.text_of(label) == "user 1");
     h.click(next);
     h.click(next);
-    assert_eq!(h.label(label), "user 1 (refreshing)");
+    assert_eq!(h.text_of(label), "user 1 (refreshing)");
     // The fetch for id 2 was cancelled; we go straight to 3.
-    wait_for(&mut h, "user 3");
+    h.pump_until(timeout, |h| h.text_of(label) == "user 3");
+}
+
+#[test]
+fn style_variants_react_to_hover_and_press() {
+    let mut id = None;
+    let mut h = Harness::new(|| {
+        let b: Element = button("Hover me")
+            .style(|s| {
+                s.background(rgb(10, 10, 10))
+                    .hover(|s| s.background(rgb(20, 20, 20)))
+                    .pressed(|s| s.background(rgb(30, 30, 30)))
+            })
+            .build();
+        id = Some(b.id());
+        column((b,)).style(|s| s.padding(20.0))
+    });
+    let id = id.unwrap();
+    let bg = |h: &Harness| h.property::<Background>(id);
+
+    assert_eq!(bg(&h), Background::Color(rgb(10, 10, 10)));
+    h.hover(id);
+    assert_eq!(bg(&h), Background::Color(rgb(20, 20, 20)));
+    h.mouse_down();
+    assert_eq!(bg(&h), Background::Color(rgb(30, 30, 30)));
+    h.mouse_up();
+    h.mouse_move((470.0, 390.0));
+    assert_eq!(bg(&h), Background::Color(rgb(10, 10, 10)));
+    // Theme layers that the custom style doesn't override still apply: the click focused
+    // the button, so it shows the theme's focus border.
+    assert_eq!(h.property::<BorderColor>(id), BorderColor::new(theme().focus));
+}
+
+#[test]
+fn theme_switch_restyles_everything() {
+    let mut ids = None;
+    let mut h = Harness::new(|| {
+        let plain = button("plain").build();
+        let custom = button("custom")
+            .style(|s| s.border(2.0, theme().accent).hover(|s| s.background(theme().accent_hover)))
+            .build();
+        ids = Some((plain.id(), custom.id()));
+        column((plain, custom)).style(|s| s.padding(16.0))
+    });
+    let (plain, custom) = ids.unwrap();
+    assert_eq!(h.property::<Background>(plain), Background::Color(Theme::dark().control));
+    assert_eq!(h.property::<BorderColor>(custom), BorderColor::new(Theme::dark().accent));
+    snapshot(&mut h, "theme_dark");
+
+    set_theme(Theme::light());
+    h.pump();
+    assert_eq!(h.property::<Background>(plain), Background::Color(Theme::light().control));
+    assert_eq!(h.property::<BorderColor>(custom), BorderColor::new(Theme::light().accent));
+    snapshot(&mut h, "theme_light");
+    set_theme(Theme::dark());
 }

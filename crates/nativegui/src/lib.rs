@@ -24,12 +24,16 @@ mod app;
 pub mod bridge;
 mod control;
 mod style;
+#[cfg(feature = "testing")]
+pub mod testing;
+mod theme;
 mod view;
 mod widgets;
 
 pub use app::App;
 pub use control::{Dynamic, For, Show, dynamic, for_each, show};
-pub use style::{Style, rgb, rgba};
+pub use style::{Style, Variant, rgb, rgba};
+pub use theme::{Theme, set_theme, theme, theme_with, update_theme};
 pub use view::{AnyView, Element, IntoText, TextSource, View, ViewExt, ViewSeq};
 pub use widgets::{
     Align, ButtonView, CheckboxView, Justify, Stack, Text, TextInputView, button, checkbox,
@@ -42,7 +46,8 @@ pub use nativegui_reactive as reactive;
 
 pub mod prelude {
     pub use crate::{
-        Align, App, Color, Justify, Style, View, ViewExt, button, checkbox, column, dynamic,
+        Align, App, Color, Justify, Style, Theme, View, ViewExt, set_theme, theme, theme_with,
+        update_theme, button, checkbox, column, dynamic,
         empty, for_each, rgb, rgba, row, show, spacer, text, text_input,
     };
     pub use nativegui_reactive::{

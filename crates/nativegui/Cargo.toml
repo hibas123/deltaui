@@ -10,6 +10,12 @@ nativegui_reactive.workspace = true
 masonry.workspace = true
 masonry_winit.workspace = true
 anymore = "1.0"
+imaging_vello_cpu = { version = "0.0.1", optional = true }
+image = { version = "0.25.10", default-features = false, features = ["png"], optional = true }
+
+[features]
+## Headless test harness (`nativegui::testing`).
+testing = ["masonry/testing", "dep:imaging_vello_cpu", "dep:image"]
 
 [dev-dependencies]
-masonry = { workspace = true, features = ["testing"] }
+nativegui = { path = ".", features = ["testing"] }

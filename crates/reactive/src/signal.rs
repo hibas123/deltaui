@@ -43,6 +43,16 @@ impl<T: 'static> Signal<T> {
         )
     }
 
+    /// Subscribes the current observer to this signal without reading it.
+    pub fn track(&self) {
+        with_runtime(|rt| rt.track(self.id));
+    }
+
+    /// Notifies subscribers without changing the value.
+    pub fn notify(&self) {
+        with_runtime(|rt| rt.mark_changed(self.id));
+    }
+
     /// Borrows the value and subscribes to it. Returns `None` if the signal was disposed.
     pub fn try_with<R>(&self, f: impl FnOnce(&T) -> R) -> Option<R> {
         with_runtime(|rt| rt.track(self.id));

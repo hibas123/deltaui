@@ -1966,8 +1966,11 @@ name = "nativegui"
 version = "0.0.1"
 dependencies = [
  "anymore",
+ "image",
+ "imaging_vello_cpu",
  "masonry",
  "masonry_winit",
+ "nativegui",
  "nativegui_reactive",
 ]
 

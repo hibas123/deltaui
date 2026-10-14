@@ -7,24 +7,37 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use masonry::app::RenderRoot;
-use masonry::core::{FromDynWidget, Widget, WidgetId, WidgetMut};
+use masonry::core::{
+    DefaultProperties, FromDynWidget, PropertyStack, PropertyStackId, Widget, WidgetId, WidgetMut,
+};
 use anymore::AnyDebug;
 use nativegui_reactive::{Effect, batch, on_cleanup};
 
-type WidgetOp = (WidgetId, Box<dyn FnOnce(WidgetMut<'_, dyn Widget>)>);
+/// A mutation of a single widget.
+pub type WidgetEdit<'a> = Box<dyn FnOnce(WidgetMut<'_, dyn Widget>) + 'a>;
+type TreeEdit = Box<dyn FnOnce(&mut dyn WidgetTree)>;
+
+enum Op {
+    Widget(WidgetId, WidgetEdit<'static>),
+    Tree(TreeEdit),
+}
 type ActionHandler = Rc<RefCell<dyn FnMut(&dyn AnyDebug)>>;
 
 thread_local! {
-    static OPS: RefCell<Vec<WidgetOp>> = const { RefCell::new(Vec::new()) };
+    static OPS: RefCell<Vec<Op>> = const { RefCell::new(Vec::new()) };
     static HANDLERS: RefCell<HashMap<WidgetId, Vec<ActionHandler>>> = RefCell::new(HashMap::new());
 }
 
 /// Something that holds a widget tree: Masonry's [`RenderRoot`], or a test harness.
 pub trait WidgetTree {
     fn has_widget(&self, id: WidgetId) -> bool;
-    fn edit_widget(&mut self, id: WidgetId, f: Box<dyn FnOnce(WidgetMut<'_, dyn Widget>) + '_>);
+    fn edit_widget(&mut self, id: WidgetId, f: WidgetEdit<'_>);
+    fn replace_property_stack(&mut self, id: PropertyStackId, stack: PropertyStack);
+    fn remove_property_stack(&mut self, id: PropertyStackId);
+    fn set_default_properties(&mut self, defaults: Arc<DefaultProperties>);
 }
 
 impl WidgetTree for RenderRoot {
@@ -32,8 +45,20 @@ impl WidgetTree for RenderRoot {
         RenderRoot::has_widget(self, id)
     }
 
-    fn edit_widget(&mut self, id: WidgetId, f: Box<dyn FnOnce(WidgetMut<'_, dyn Widget>) + '_>) {
+    fn edit_widget(&mut self, id: WidgetId, f: WidgetEdit<'_>) {
         RenderRoot::edit_widget(self, id, f);
+    }
+
+    fn replace_property_stack(&mut self, id: PropertyStackId, stack: PropertyStack) {
+        RenderRoot::replace_property_stack(self, id, stack);
+    }
+
+    fn remove_property_stack(&mut self, id: PropertyStackId) {
+        RenderRoot::remove_property_stack(self, id);
+    }
+
+    fn set_default_properties(&mut self, defaults: Arc<DefaultProperties>) {
+        RenderRoot::set_default_properties(self, defaults);
     }
 }
 
@@ -42,21 +67,31 @@ pub fn queue_edit<W: Widget + FromDynWidget + ?Sized>(
     id: WidgetId,
     f: impl FnOnce(WidgetMut<'_, W>) + 'static,
 ) {
-    let op: Box<dyn FnOnce(WidgetMut<'_, dyn Widget>)> =
+    let op: WidgetEdit<'static> =
         Box::new(move |mut widget| f(widget.downcast::<W>()));
-    OPS.with(|ops| ops.borrow_mut().push((id, op)));
+    OPS.with(|ops| ops.borrow_mut().push(Op::Widget(id, op)));
+}
+
+/// Queues an operation on the whole tree (property stacks, default properties, …).
+pub fn queue_tree_op(f: impl FnOnce(&mut dyn WidgetTree) + 'static) {
+    OPS.with(|ops| ops.borrow_mut().push(Op::Tree(Box::new(f))));
 }
 
 /// Applies all queued widget ops.
-pub fn apply_ops(tree: &mut impl WidgetTree) {
+pub fn apply_ops(tree: &mut dyn WidgetTree) {
     loop {
         let ops = OPS.with(|ops| std::mem::take(&mut *ops.borrow_mut()));
         if ops.is_empty() {
             break;
         }
-        for (id, op) in ops {
-            if tree.has_widget(id) {
-                tree.edit_widget(id, op);
+        for op in ops {
+            match op {
+                Op::Widget(id, f) => {
+                    if tree.has_widget(id) {
+                        tree.edit_widget(id, f);
+                    }
+                }
+                Op::Tree(f) => f(tree),
             }
         }
     }

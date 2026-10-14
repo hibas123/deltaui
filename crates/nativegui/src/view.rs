@@ -1,10 +1,14 @@
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::sync::Arc;
 
-use masonry::core::{NewWidget, Widget, WidgetId};
+use masonry::core::{NewWidget, PropertyStackId, Widget, WidgetId};
+use nativegui_reactive::on_cleanup;
 use masonry::widgets::Label;
 
 use crate::bridge;
 use crate::style::Style;
+use crate::theme;
 
 /// A built widget plus layout hints for its parent.
 pub struct Element {
@@ -101,19 +105,72 @@ impl<V: View> View for Styled<V> {
     fn build(self) -> Element {
         let mut element = self.inner.build();
         let id = element.id();
+        let type_id = {
+            let widget: &dyn std::any::Any = &*element.widget.widget;
+            widget.type_id()
+        };
+        let state = Rc::new(RefCell::new(StyleState::default()));
+        let update_state = state.clone();
         let style_fn = self.style;
-        let previous = std::rc::Rc::new(std::cell::RefCell::new(Style::default()));
-        let prev = previous.clone();
         let initial = bridge::bind(
             move || style_fn(Style::default()),
-            move |style: Style| {
-                let old = prev.replace(style.clone());
-                bridge::queue_edit::<dyn Widget>(id, move |mut w| style.apply_diff(&old, &mut w));
-            },
+            move |style: Style| update_state.borrow_mut().update(id, type_id, style, false),
         );
-        initial.write_to(&mut element.widget.properties);
-        *previous.borrow_mut() = initial;
+
+        // Initial style: local props are written directly into the new widget.
+        if initial.has_variants() {
+            let stack_id = PropertyStackId::next();
+            element.widget.property_stack_id = Some(stack_id);
+            theme::set_styled_stack(stack_id, type_id, initial.clone());
+            state.borrow_mut().stack = Some(stack_id);
+        } else {
+            initial.write_to(&mut element.widget.properties);
+        }
+        state.borrow_mut().current = initial;
+
+        let cleanup_state = state;
+        on_cleanup(move || {
+            if let Some(stack_id) = cleanup_state.borrow().stack {
+                theme::remove_styled_stack(stack_id);
+            }
+        });
         element
+    }
+}
+
+/// Where a styled widget's properties currently live.
+#[derive(Default)]
+struct StyleState {
+    current: Style,
+    /// Set once the style had variants; stays assigned to the widget afterwards.
+    stack: Option<PropertyStackId>,
+}
+
+impl StyleState {
+    fn update(&mut self, id: WidgetId, type_id: std::any::TypeId, new: Style, _initial: bool) {
+        let old = std::mem::replace(&mut self.current, new.clone());
+        // Styles without variants live in local properties (cheap). Styles with variants
+        // live in a property stack, because local properties would override the variants.
+        let empty = Style::default();
+        let old_local = if old.has_variants() { &empty } else { &old };
+        if new.has_variants() {
+            let assign = self.stack.is_none();
+            let stack_id = *self.stack.get_or_insert_with(PropertyStackId::next);
+            theme::set_styled_stack(stack_id, type_id, new);
+            let old_local = old_local.clone();
+            bridge::queue_edit::<dyn Widget>(id, move |mut w| {
+                Style::default().apply_diff(&old_local, &mut w);
+                if assign {
+                    w.ctx.set_property_stack(stack_id);
+                }
+            });
+        } else {
+            if let Some(stack_id) = self.stack {
+                theme::remove_styled_stack(stack_id);
+            }
+            let old_local = old_local.clone();
+            bridge::queue_edit::<dyn Widget>(id, move |mut w| new.apply_diff(&old_local, &mut w));
+        }
     }
 }
 
