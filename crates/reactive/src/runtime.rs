@@ -16,7 +16,13 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use indexmap::IndexSet;
+use rustc_hash::FxBuildHasher;
 use slotmap::{SlotMap, new_key_type};
+
+/// Ordered set with O(1) insert, lookup and (swap-)removal: dependency lists can get
+/// large (e.g. thousands of effects reading the theme signal).
+type NodeSet = IndexSet<NodeId, FxBuildHasher>;
 
 new_key_type! {
     pub(crate) struct NodeId;
@@ -48,10 +54,10 @@ pub(crate) struct Node {
     /// Typed value storage. Signals hold `RefCell<T>`, memos hold `RefCell<Option<T>>`.
     value: Option<Rc<dyn Any>>,
     computation: Option<Rc<RefCell<dyn Computation>>>,
-    sources: Vec<NodeId>,
-    subscribers: Vec<NodeId>,
+    sources: NodeSet,
+    subscribers: NodeSet,
     parent: Option<NodeId>,
-    children: Vec<NodeId>,
+    children: NodeSet,
     cleanups: Vec<Box<dyn FnOnce()>>,
     contexts: HashMap<TypeId, Box<dyn Any>>,
 }
@@ -63,10 +69,10 @@ impl Node {
             state: State::Clean,
             value: None,
             computation: None,
-            sources: Vec::new(),
-            subscribers: Vec::new(),
+            sources: NodeSet::default(),
+            subscribers: NodeSet::default(),
             parent,
-            children: Vec::new(),
+            children: NodeSet::default(),
             cleanups: Vec::new(),
             contexts: HashMap::new(),
         }
@@ -109,7 +115,7 @@ impl Runtime {
         node.value = value;
         let id = nodes.insert(node);
         if let Some(parent) = parent.and_then(|p| nodes.get_mut(p)) {
-            parent.children.push(id);
+            parent.children.insert(id);
         }
         id
     }
@@ -161,9 +167,8 @@ impl Runtime {
         let Some(obs) = nodes.get_mut(observer) else {
             return;
         };
-        if !obs.sources.contains(&source) {
-            obs.sources.push(source);
-            nodes[source].subscribers.push(observer);
+        if obs.sources.insert(source) {
+            nodes[source].subscribers.insert(observer);
         }
     }
 
@@ -183,8 +188,8 @@ impl Runtime {
 
     /// Called after a signal's value was written.
     pub(crate) fn mark_changed(&self, id: NodeId) {
-        let subscribers = match self.nodes.borrow().get(id) {
-            Some(node) => node.subscribers.clone(),
+        let subscribers: Vec<NodeId> = match self.nodes.borrow().get(id) {
+            Some(node) => node.subscribers.iter().copied().collect(),
             None => return,
         };
         for sub in subscribers {
@@ -217,7 +222,9 @@ impl Runtime {
     /// Brings a memo or effect up to date, re-running it only if a source changed.
     pub(crate) fn update_if_necessary(&self, id: NodeId) {
         let (state, sources) = match self.nodes.borrow().get(id) {
-            Some(node) if node.state == State::Check => (State::Check, node.sources.clone()),
+            Some(node) if node.state == State::Check => {
+                (State::Check, node.sources.iter().copied().collect())
+            }
             Some(node) => (node.state, Vec::new()),
             None => return,
         };
@@ -267,7 +274,7 @@ impl Runtime {
                 return;
             };
             if changed && node.kind == Kind::Memo {
-                node.subscribers.clone()
+                node.subscribers.iter().copied().collect()
             } else {
                 Vec::new()
             }
@@ -347,7 +354,7 @@ impl Runtime {
         let mut nodes = self.nodes.borrow_mut();
         for source in sources {
             if let Some(source) = nodes.get_mut(source) {
-                source.subscribers.retain(|&s| s != id);
+                source.subscribers.swap_remove(&id);
             }
         }
     }
@@ -363,11 +370,11 @@ impl Runtime {
                 return;
             };
             if let Some(parent) = node.parent.and_then(|p| nodes.get_mut(p)) {
-                parent.children.retain(|&c| c != id);
+                parent.children.swap_remove(&id);
             }
             for &sub in &node.subscribers {
                 if let Some(sub) = nodes.get_mut(sub) {
-                    sub.sources.retain(|&s| s != id);
+                    sub.sources.swap_remove(&id);
                 }
             }
             node
