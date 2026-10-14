@@ -106,7 +106,9 @@ funktionsfähige 0.1 entstanden:
 | Overlays | `modal`, `popover` (eigene Layer-Widgets) |
 | Styles | typisiert, Varianten hover/pressed/focused/disabled, Farbvererbung, Themes dunkel/hell, Laufzeit-Wechsel |
 | Plattformen | Linux/Wayland ✅, Windows ✅ (MinGW + Wine geprüft), Web ✅ (Canvas + vello_cpu, IME, Paste) |
-| Testen | `nativegui::testing::Harness` (headless, Input-Simulation, PNG), Screenshot-Modus für jede App |
+| Testen | `nativegui::testing::Harness` (headless, Input-Simulation, PNG), Screenshot-Modus für jede App, 42 Tests |
+| Tastatur | `on_shortcut`/`on_key` (komponentengebunden, nur für unbehandelte Tasten) |
+| Performance | Reaktiv-Graph linear (100k Effects: ~14 ms/Update), Web-Frame 4K ~11 ms (CPU) |
 | Doku | README, Galerie-App (Desktop + Web), `scripts/screenshots.sh` |
 
 ### Bekannte Lücken / nächste Schritte
@@ -114,6 +116,8 @@ funktionsfähige 0.1 entstanden:
 1. ~~A11y im Web~~ ✅ ARIA-DOM-Spiegel des AccessKit-Baums (Rollen, Namen, Zustände, Screenreader-Klicks). Offen: Textauswahl/Caret für Screenreader, Live-Regions.
 2. **GPU im Web** (vello_hybrid/WebGL2) als Option. vello_cpu schafft aktuell ca. 11 ms für einen 4K-Frame.
 3. Echte Fragmente für `show`/`for_each` (derzeit ein Container pro Kontrollfluss-Knoten).
-4. Globale Tastenkürzel, Mehrfenster, Fenster-API (Titel/Größe reaktiv).
+4. ~~Globale Tastenkürzel~~ ✅. Offen: Mehrfenster, Fenster-API (Titel/Größe reaktiv).
+7. Interaktiver Test des Desktop-Fensters (GPU-Pfad) von Hand. Automatisiert ist nur die Headless-Variante getestet.
+8. Gesten (Pinch/Pan) als eigene Recognizer, Drag & Drop.
 5. `view!`-Makro (optional), mehr Theme-Tokens (Schriftgrößen, Abstände).
 6. Android (Phase 4).
