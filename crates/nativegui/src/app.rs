@@ -11,8 +11,8 @@ use masonry_winit::winit::window::Window;
 use nativegui_reactive::{Owner, run_tasks, set_wake_handler, untrack};
 
 use crate::theme::{self, theme_with};
-use crate::{Theme, bridge};
 use crate::view::View;
+use crate::{Theme, bridge};
 
 /// Marker action used to wake the event loop for async work.
 #[derive(Debug)]
@@ -44,7 +44,26 @@ impl App {
     }
 
     /// Builds the root component and runs the event loop until the window is closed.
-    pub fn run<V: View>(self, root: impl FnOnce() -> V) -> Result<(), masonry_winit::winit::error::EventLoopError> {
+    pub fn run<V: View>(
+        self,
+        root: impl FnOnce() -> V,
+    ) -> Result<(), masonry_winit::winit::error::EventLoopError> {
+        // Headless screenshot mode, e.g. for docs and CI:
+        // `NATIVEGUI_SCREENSHOT=out.png cargo run --example todo --features testing`
+        #[cfg(feature = "testing")]
+        if let Ok(path) = std::env::var("NATIVEGUI_SCREENSHOT") {
+            let mut harness =
+                crate::testing::Harness::with_size(self.size.0 as u32, self.size.1 as u32, root);
+            if let Ok(script) = std::env::var("NATIVEGUI_SCRIPT") {
+                harness.run_script(&script);
+            }
+            harness
+                .render()
+                .save(&path)
+                .expect("failed to save screenshot");
+            return Ok(());
+        }
+
         let event_loop = EventLoop::with_user_event().build()?;
         let window_id = WindowId::next();
 
@@ -78,7 +97,12 @@ impl App {
         // Flush anything queued while building (ops, tasks) once the loop runs.
         nativegui_reactive::UiDispatcher::current().dispatch(|| {});
 
-        masonry_winit::app::run_with(event_loop, vec![window], driver, theme::default_properties())
+        masonry_winit::app::run_with(
+            event_loop,
+            vec![window],
+            driver,
+            theme::default_properties(),
+        )
     }
 }
 

@@ -133,83 +133,154 @@ impl Theme {
 
         // Button
         b.props::<Button>()
-                .with(Padding::from_vh(6.px(), 14.px()))
-                .with(CornerRadius::all(radius))
-                .with(BorderWidth::all(border))
-                .with(Background::Color(t.control))
-                .with(BorderColor::new(t.border));
+            .with(Padding::from_vh(6.px(), 14.px()))
+            .with(CornerRadius::all(radius))
+            .with(BorderWidth::all(border))
+            .with(Background::Color(t.control))
+            .with(BorderColor::new(t.border));
         b.stack::<Button>(&[
-            (hovered(), PropertySet::new().with(Background::Color(t.control_hover)).with(BorderColor::new(t.border_hover))),
+            (
+                hovered(),
+                PropertySet::new()
+                    .with(Background::Color(t.control_hover))
+                    .with(BorderColor::new(t.border_hover)),
+            ),
             (focused(), PropertySet::one(BorderColor::new(t.focus))),
-            (active(), PropertySet::one(Background::Color(t.control_active))),
-            (disabled(), PropertySet::new().with(Background::Color(t.control_disabled)).with(BorderColor::new(t.border))),
+            (
+                active(),
+                PropertySet::one(Background::Color(t.control_active)),
+            ),
+            (
+                disabled(),
+                PropertySet::new()
+                    .with(Background::Color(t.control_disabled))
+                    .with(BorderColor::new(t.border)),
+            ),
         ]);
 
         // Checkbox
         b.props::<Checkbox>()
-                .with(CornerRadius::all(4.px()))
-                .with(BorderWidth::all(border))
-                .with(Background::Color(t.control))
-                .with(BorderColor::new(t.border_input))
-                .with(CheckmarkStrokeWidth { width: 2.0 })
-                .with(CheckmarkColor { color: t.text });
+            .with(CornerRadius::all(4.px()))
+            .with(BorderWidth::all(border))
+            .with(Background::Color(t.control))
+            .with(BorderColor::new(t.border_input))
+            .with(CheckmarkStrokeWidth { width: 2.0 })
+            .with(CheckmarkColor { color: t.text });
         b.stack::<Checkbox>(&[
-            (hovered(), PropertySet::one(BorderColor::new(t.border_hover))),
+            (
+                hovered(),
+                PropertySet::one(BorderColor::new(t.border_hover)),
+            ),
             (focused(), PropertySet::one(BorderColor::new(t.focus))),
-            (active(), PropertySet::one(Background::Color(t.control_active))),
-            (disabled(), PropertySet::new().with(Background::Color(t.control_disabled)).with(CheckmarkColor { color: t.text_disabled })),
+            (
+                active(),
+                PropertySet::one(Background::Color(t.control_active)),
+            ),
+            (
+                disabled(),
+                PropertySet::new()
+                    .with(Background::Color(t.control_disabled))
+                    .with(CheckmarkColor {
+                        color: t.text_disabled,
+                    }),
+            ),
         ]);
 
         // RadioButton
         b.props::<RadioButton>()
-                .with(BorderWidth::all(border))
-                .with(Background::Color(t.control))
-                .with(BorderColor::new(t.border_input))
-                .with(CheckmarkColor { color: t.accent });
+            .with(BorderWidth::all(border))
+            .with(Background::Color(t.control))
+            .with(BorderColor::new(t.border_input))
+            .with(CheckmarkColor { color: t.accent });
         b.stack::<RadioButton>(&[
-            (active(), PropertySet::one(Background::Color(t.control_active))),
-            (hovered(), PropertySet::one(BorderColor::new(t.border_hover))),
+            (
+                active(),
+                PropertySet::one(Background::Color(t.control_active)),
+            ),
+            (
+                hovered(),
+                PropertySet::one(BorderColor::new(t.border_hover)),
+            ),
             (focused(), PropertySet::one(BorderColor::new(t.focus))),
-            (disabled(), PropertySet::new().with(CheckmarkColor { color: t.text_disabled }).with(Background::Color(t.control_disabled))),
+            (
+                disabled(),
+                PropertySet::new()
+                    .with(CheckmarkColor {
+                        color: t.text_disabled,
+                    })
+                    .with(Background::Color(t.control_disabled)),
+            ),
         ]);
 
         // Switch
         b.props::<Switch>()
-                .with(CornerRadius::all(10.px()))
-                .with(BorderWidth::all(border))
-                .with(Background::Color(t.control_active))
-                .with(BorderColor::new(t.border))
-                .with(ThumbColor(Color::WHITE))
-                .with(ThumbRadius(8.px()))
-                .with(TrackThickness(20.px()));
+            .with(CornerRadius::all(10.px()))
+            .with(BorderWidth::all(border))
+            .with(Background::Color(t.control_active))
+            .with(BorderColor::new(t.border))
+            .with(ThumbColor(Color::WHITE))
+            .with(ThumbRadius(8.px()))
+            .with(TrackThickness(20.px()));
         b.stack::<Switch>(&[
-            (hovered(), PropertySet::one(BorderColor::new(t.border_hover))),
+            (
+                hovered(),
+                PropertySet::one(BorderColor::new(t.border_hover)),
+            ),
             (focused(), PropertySet::one(BorderColor::new(t.focus))),
-            (Selector::classes(&["#toggled"]), PropertySet::new().with(Background::Color(t.accent)).with(BorderColor::new(t.accent))),
-            (active(), PropertySet::one(Background::Color(t.accent_active))),
-            (disabled(), PropertySet::one(Background::Color(t.control_disabled))),
+            (
+                Selector::classes(&["#toggled"]),
+                PropertySet::new()
+                    .with(Background::Color(t.accent))
+                    .with(BorderColor::new(t.accent)),
+            ),
+            (
+                active(),
+                PropertySet::one(Background::Color(t.accent_active)),
+            ),
+            (
+                disabled(),
+                PropertySet::one(Background::Color(t.control_disabled)),
+            ),
         ]);
 
         // Selector (dropdown) and its items
         b.props::<masonry::widgets::Selector>()
-                .with(Padding::from_vh(6.px(), 14.px()))
-                .with(CornerRadius::all(radius))
-                .with(BorderWidth::all(border))
-                .with(Background::Color(t.control))
-                .with(BorderColor::new(t.border));
+            .with(Padding::from_vh(6.px(), 14.px()))
+            .with(CornerRadius::all(radius))
+            .with(BorderWidth::all(border))
+            .with(Background::Color(t.control))
+            .with(BorderColor::new(t.border));
         b.stack::<masonry::widgets::Selector>(&[
-            (active(), PropertySet::one(Background::Color(t.control_active))),
-            (disabled(), PropertySet::one(Background::Color(t.control_disabled))),
-            (hovered(), PropertySet::one(BorderColor::new(t.border_hover))),
+            (
+                active(),
+                PropertySet::one(Background::Color(t.control_active)),
+            ),
+            (
+                disabled(),
+                PropertySet::one(Background::Color(t.control_disabled)),
+            ),
+            (
+                hovered(),
+                PropertySet::one(BorderColor::new(t.border_hover)),
+            ),
             (focused(), PropertySet::one(BorderColor::new(t.focus))),
         ]);
         b.props::<SelectorItem>()
-                .with(Padding::from_vh(6.px(), 14.px()))
-                .with(Background::Color(t.surface));
+            .with(Padding::from_vh(6.px(), 14.px()))
+            .with(Background::Color(t.surface));
         b.stack::<SelectorItem>(&[
-            (hovered(), PropertySet::one(Background::Color(t.control_hover))),
-            (active(), PropertySet::one(Background::Color(t.control_active))),
-            (disabled(), PropertySet::one(Background::Color(t.control_disabled))),
+            (
+                hovered(),
+                PropertySet::one(Background::Color(t.control_hover)),
+            ),
+            (
+                active(),
+                PropertySet::one(Background::Color(t.control_active)),
+            ),
+            (
+                disabled(),
+                PropertySet::one(Background::Color(t.control_disabled)),
+            ),
         ]);
 
         // Layout containers
@@ -218,19 +289,32 @@ impl Theme {
 
         // TextInput and TextArea
         b.props::<TextInput>()
-                .with(Padding::from_vh(6.px(), 10.px()))
-                .with(CornerRadius::all(radius))
-                .with(BorderWidth::all(border))
-                .with(BorderColor::new(t.border_input))
-                .with(PlaceholderColor::new(t.placeholder))
-                .with(CaretColor { color: t.text })
-                .with(SelectionColor { color: t.accent.with_alpha(0.45) })
-                .with(Background::Color(t.input_background));
+            .with(Padding::from_vh(6.px(), 10.px()))
+            .with(CornerRadius::all(radius))
+            .with(BorderWidth::all(border))
+            .with(BorderColor::new(t.border_input))
+            .with(PlaceholderColor::new(t.placeholder))
+            .with(CaretColor { color: t.text })
+            .with(SelectionColor {
+                color: t.accent.with_alpha(0.45),
+            })
+            .with(Background::Color(t.input_background));
         b.stack::<TextInput>(&[
-            (Selector::classes(&["#unfocused"]), PropertySet::one(SelectionColor { color: t.text_disabled.with_alpha(0.45) })),
-            (hovered(), PropertySet::one(BorderColor::new(t.border_hover))),
+            (
+                Selector::classes(&["#unfocused"]),
+                PropertySet::one(SelectionColor {
+                    color: t.text_disabled.with_alpha(0.45),
+                }),
+            ),
+            (
+                hovered(),
+                PropertySet::one(BorderColor::new(t.border_hover)),
+            ),
             (focused(), PropertySet::one(BorderColor::new(t.focus))),
-            (disabled(), PropertySet::one(Background::Color(t.control_disabled))),
+            (
+                disabled(),
+                PropertySet::one(Background::Color(t.control_disabled)),
+            ),
         ]);
         for editable in [false, true] {
             macro_rules! text_area {
@@ -238,8 +322,13 @@ impl Theme {
                     b.props::<$ty>()
                         .with(ContentColor::new(t.text))
                         .with(CaretColor { color: t.text })
-                        .with(SelectionColor { color: t.accent.with_alpha(0.45) });
-                    b.stack::<$ty>(&[(disabled(), PropertySet::one(ContentColor::new(t.text_disabled)))]);
+                        .with(SelectionColor {
+                            color: t.accent.with_alpha(0.45),
+                        });
+                    b.stack::<$ty>(&[(
+                        disabled(),
+                        PropertySet::one(ContentColor::new(t.text_disabled)),
+                    )]);
                 };
             }
             if editable {
@@ -251,40 +340,55 @@ impl Theme {
 
         // Text
         b.props::<Label>().with(ContentColor::new(t.text));
-        b.stack::<Label>(&[(disabled(), PropertySet::one(ContentColor::new(t.text_disabled)))]);
+        b.stack::<Label>(&[(
+            disabled(),
+            PropertySet::one(ContentColor::new(t.text_disabled)),
+        )]);
         b.props::<Prose>().with(ContentColor::new(t.text));
 
         // Indicators
         b.props::<ProgressBar>()
-                .with(CornerRadius::all(4.px()))
-                .with(BorderWidth::all(border))
-                .with(Background::Color(t.control))
-                .with(BorderColor::new(t.border))
-                .with(BarColor(t.accent));
+            .with(CornerRadius::all(4.px()))
+            .with(BorderWidth::all(border))
+            .with(Background::Color(t.control))
+            .with(BorderColor::new(t.border))
+            .with(BarColor(t.accent));
         b.props::<Slider>()
-                .with(TrackThickness(4.px()))
-                .with(TrackColor { active: t.accent, inactive: t.control_active })
-                .with(ThumbColor(t.text))
-                .with(ThumbRadius(7.px()));
+            .with(TrackThickness(4.px()))
+            .with(TrackColor {
+                active: t.accent,
+                inactive: t.control_active,
+            })
+            .with(ThumbColor(t.text))
+            .with(ThumbRadius(7.px()));
         b.stack::<Slider>(&[
-            (hovered(), PropertySet::one(BorderColor::new(t.border_hover))),
+            (
+                hovered(),
+                PropertySet::one(BorderColor::new(t.border_hover)),
+            ),
             (focused(), PropertySet::one(BorderColor::new(t.focus))),
         ]);
         b.props::<Spinner>()
-                .with(TrackColor { active: t.text, inactive: Color::TRANSPARENT })
-                .with(TrackThickness(4.px()))
-                .with(AnimationDuration { seconds: 1.2 });
+            .with(TrackColor {
+                active: t.text,
+                inactive: Color::TRANSPARENT,
+            })
+            .with(TrackThickness(4.px()))
+            .with(AnimationDuration { seconds: 1.2 });
         b.props::<Badge>()
-                .with(Padding::from_vh(2.px(), 6.px()))
-                .with(CornerRadius::all(999.px()))
-                .with(BorderWidth::all(0.px()))
-                .with(Background::Color(t.accent))
-                .with(ContentColor::new(t.on_accent));
+            .with(Padding::from_vh(2.px(), 6.px()))
+            .with(CornerRadius::all(999.px()))
+            .with(BorderWidth::all(0.px()))
+            .with(Background::Color(t.accent))
+            .with(ContentColor::new(t.on_accent));
         b.props::<Divider>().with(ContentColor::new(t.border));
         b.props::<DisclosureButton>()
-                .with(ContentColor::new(t.text_muted))
-                .with(Dimensions::fixed(Length::const_px(16.), Length::const_px(16.)))
-                .with(Padding::all(4.px()));
+            .with(ContentColor::new(t.text_muted))
+            .with(Dimensions::fixed(
+                Length::const_px(16.),
+                Length::const_px(16.),
+            ))
+            .with(Padding::all(4.px()));
 
         macro_rules! step_inputs {
             ($($ty:ty),*) => {$(
@@ -382,7 +486,9 @@ fn theme_signal() -> Signal<Theme> {
                     let stacks: Vec<_> = STYLED.with(|s| {
                         s.borrow()
                             .iter()
-                            .map(|(id, (type_id, style))| (*id, compose_stack(&built, *type_id, style)))
+                            .map(|(id, (type_id, style))| {
+                                (*id, compose_stack(&built, *type_id, style))
+                            })
                             .collect()
                     });
                     for (id, stack) in stacks {

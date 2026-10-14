@@ -7,6 +7,7 @@ license.workspace = true
 
 [dependencies]
 nativegui_reactive.workspace = true
+nativegui_macros.workspace = true
 masonry.workspace = true
 masonry_winit.workspace = true
 anymore = "1.0"

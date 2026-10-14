@@ -1971,7 +1971,17 @@ dependencies = [
  "masonry",
  "masonry_winit",
  "nativegui",
+ "nativegui_macros",
  "nativegui_reactive",
+]
+
+[[package]]
+name = "nativegui_macros"
+version = "0.0.1"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]

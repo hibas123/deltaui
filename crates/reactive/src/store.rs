@@ -1,0 +1,235 @@
+//! Stores: structs whose fields are individually reactive.
+//!
+//! `#[derive(Store)]` (from `nativegui`) generates a `Copy` "fields" struct with one
+//! [`Signal`] per field. Reading `user.name.get()` only subscribes to `name`, so changing
+//! `age` does not re-run anything that only displays the name.
+
+use std::fmt;
+use std::hash::{Hash, Hasher};
+
+use crate::owner::{Owner, batch};
+use crate::signal::Signal;
+
+/// A type that can be split into per-field signals. Usually derived.
+pub trait Store: Sized + 'static {
+    /// The reactive counterpart: one signal (or nested store) per field.
+    type Fields: Copy + 'static;
+
+    /// Creates the signals for `self` in the current owner.
+    fn into_fields(self) -> Self::Fields;
+
+    /// Reads all fields (subscribing to each) and reassembles the value.
+    fn from_fields(fields: &Self::Fields) -> Self;
+
+    /// Reads all fields without subscribing.
+    fn from_fields_untracked(fields: &Self::Fields) -> Self;
+
+    /// Writes all fields.
+    fn set_fields(fields: &Self::Fields, value: Self);
+
+    /// Disposes all signals of `fields`.
+    fn dispose_fields(fields: Self::Fields);
+}
+
+/// Creates a store from a value: `let state = store(AppState::default());`
+pub fn store<T: Store>(value: T) -> T::Fields {
+    value.into_fields()
+}
+
+// --- MARK: StoreVec
+
+/// A reactive list of stores. The list structure is one signal; every item has its own
+/// field signals, so editing one item doesn't notify readers of other items.
+///
+/// Items are `Copy` handles with identity, so they work as keys in `for_each`.
+pub struct StoreVec<T: Store> {
+    items: Signal<Vec<T::Fields>>,
+    owner: Option<Owner>,
+}
+
+impl<T: Store> StoreVec<T> {
+    pub fn new(values: Vec<T>) -> Self {
+        let owner = Owner::current();
+        let items = values.into_iter().map(T::into_fields).collect();
+        Self {
+            items: Signal::new(items),
+            owner,
+        }
+    }
+
+    fn create(&self, value: T) -> T::Fields {
+        // Items belong to the list's owner, not to whatever effect or handler adds them.
+        match self.owner {
+            Some(owner) if !owner.is_disposed() => owner.with(|| value.into_fields()),
+            _ => value.into_fields(),
+        }
+    }
+
+    /// The item handles (subscribes to the list structure, not to the items' fields).
+    pub fn items(&self) -> Vec<T::Fields> {
+        self.items.get()
+    }
+
+    pub fn items_untracked(&self) -> Vec<T::Fields> {
+        self.items.get_untracked()
+    }
+
+    pub fn with<R>(&self, f: impl FnOnce(&[T::Fields]) -> R) -> R {
+        self.items.with(|items| f(items))
+    }
+
+    pub fn len(&self) -> usize {
+        self.items.with(Vec::len)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    pub fn get(&self, index: usize) -> Option<T::Fields> {
+        self.items.with(|items| items.get(index).copied())
+    }
+
+    pub fn push(&self, value: T) -> T::Fields {
+        let fields = self.create(value);
+        self.items.update(|items| items.push(fields));
+        fields
+    }
+
+    pub fn insert(&self, index: usize, value: T) -> T::Fields {
+        let fields = self.create(value);
+        self.items.update(|items| items.insert(index, fields));
+        fields
+    }
+
+    /// Removes the item at `index` and returns its last value.
+    pub fn remove(&self, index: usize) -> T {
+        let fields = self.items.update(|items| items.remove(index));
+        let value = T::from_fields_untracked(&fields);
+        T::dispose_fields(fields);
+        value
+    }
+
+    /// Keeps only the items for which `keep` returns `true`.
+    pub fn retain(&self, mut keep: impl FnMut(&T::Fields) -> bool) {
+        let mut removed = Vec::new();
+        let current = self.items.get_untracked();
+        let kept: Vec<_> = crate::owner::untrack(|| {
+            current
+                .into_iter()
+                .filter(|item| {
+                    let k = keep(item);
+                    if !k {
+                        removed.push(*item);
+                    }
+                    k
+                })
+                .collect()
+        });
+        if removed.is_empty() {
+            return;
+        }
+        self.items.set(kept);
+        for fields in removed {
+            T::dispose_fields(fields);
+        }
+    }
+
+    pub fn clear(&self) {
+        let old = self.items.update(std::mem::take);
+        for fields in old {
+            T::dispose_fields(fields);
+        }
+    }
+
+    /// Moves an item from one position to another.
+    pub fn move_item(&self, from: usize, to: usize) {
+        self.items.update(|items| {
+            let item = items.remove(from);
+            items.insert(to, item);
+        });
+    }
+
+    /// Sorts the items by a key read (untracked) from their fields.
+    pub fn sort_by_key<K: Ord>(&self, mut key: impl FnMut(&T::Fields) -> K) {
+        self.items
+            .update(|items| crate::owner::untrack(|| items.sort_by_key(|item| key(item))));
+    }
+
+    /// Reads every item (subscribing to all fields of all items).
+    pub fn snapshot(&self) -> Vec<T> {
+        self.items
+            .with(|items| items.iter().map(T::from_fields).collect())
+    }
+
+    pub fn snapshot_untracked(&self) -> Vec<T> {
+        self.items
+            .with_untracked(|items| items.iter().map(T::from_fields_untracked).collect())
+    }
+
+    /// Replaces all items.
+    pub fn set(&self, values: Vec<T>) {
+        let new: Vec<_> = values.into_iter().map(|v| self.create(v)).collect();
+        let old = self.items.update(|items| std::mem::replace(items, new));
+        for fields in old {
+            T::dispose_fields(fields);
+        }
+    }
+
+    pub fn dispose(self) {
+        self.clear();
+        self.items.dispose();
+    }
+}
+
+impl<T: Store> Store for Vec<T> {
+    type Fields = StoreVec<T>;
+
+    fn into_fields(self) -> Self::Fields {
+        StoreVec::new(self)
+    }
+
+    fn from_fields(fields: &Self::Fields) -> Self {
+        fields.snapshot()
+    }
+
+    fn from_fields_untracked(fields: &Self::Fields) -> Self {
+        fields.snapshot_untracked()
+    }
+
+    fn set_fields(fields: &Self::Fields, value: Self) {
+        batch(|| fields.set(value));
+    }
+
+    fn dispose_fields(fields: Self::Fields) {
+        fields.dispose();
+    }
+}
+
+impl<T: Store> Clone for StoreVec<T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<T: Store> Copy for StoreVec<T> {}
+
+impl<T: Store> PartialEq for StoreVec<T> {
+    fn eq(&self, other: &Self) -> bool {
+        self.items == other.items
+    }
+}
+
+impl<T: Store> Eq for StoreVec<T> {}
+
+impl<T: Store> Hash for StoreVec<T> {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.items.hash(state);
+    }
+}
+
+impl<T: Store> fmt::Debug for StoreVec<T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("StoreVec").field(&self.items).finish()
+    }
+}

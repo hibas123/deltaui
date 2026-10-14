@@ -89,7 +89,11 @@ fn dynamic_dependencies() {
         let a = signal(0);
         let b = signal(0);
         effect(move || {
-            if cond.get() { a.get() } else { b.get() };
+            if cond.get() {
+                a.get()
+            } else {
+                b.get()
+            };
             inc();
         });
         cond.set(false); // 2

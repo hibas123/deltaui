@@ -20,8 +20,12 @@ fn counter_updates_only_what_changed() {
     let mut h = Harness::new(|| {
         let count = signal(0);
         let big = memo(move || count.get() >= 3);
-        let label = text(move || format!("Count: {}", count.get())).size(28.0).build();
-        let plus = button("+").on_click(move || count.update(|c| *c += 1)).build();
+        let label = text(move || format!("Count: {}", count.get()))
+            .size(28.0)
+            .build();
+        let plus = button("+")
+            .on_click(move || count.update(|c| *c += 1))
+            .build();
         let reset = button("Reset")
             .on_click(move || count.set(0))
             .disabled(move || count.get() == 0)
@@ -29,9 +33,14 @@ fn counter_updates_only_what_changed() {
         let hint = show(move || big.get(), || text("big!")).build();
         ids = Some((label.id(), plus.id(), reset.id(), hint.id()));
         column((label, row((plus, reset)).style(|s| s.gap(8.0)), hint)).style(move |s| {
-            s.padding(16.0)
-                .gap(12.0)
-                .border(2.0, if big.get() { rgb(239, 68, 68) } else { rgb(80, 80, 90) })
+            s.padding(16.0).gap(12.0).border(
+                2.0,
+                if big.get() {
+                    rgb(239, 68, 68)
+                } else {
+                    rgb(80, 80, 90)
+                },
+            )
         })
     });
     let (label, plus, reset, hint) = ids.unwrap();
@@ -71,7 +80,9 @@ fn keyed_list_keeps_and_reorders_items() {
             },
         )
         .build();
-        let reverse = button("reverse").on_click(move || items.update(|l| l.reverse())).build();
+        let reverse = button("reverse")
+            .on_click(move || items.update(|l| l.reverse()))
+            .build();
         let push = button("push")
             .on_click(move || items.update(|l| l.push(l.len() as i32 + 1)))
             .build();
@@ -113,7 +124,9 @@ fn text_input_and_checkbox_are_two_way_bound() {
             .build();
         let echo = text(move || format!("draft = {:?}", draft.get())).build();
         let check = checkbox(done, move || if done.get() { "done" } else { "open" }).build();
-        let clear = button("clear").on_click(move || draft.set(String::new())).build();
+        let clear = button("clear")
+            .on_click(move || draft.set(String::new()))
+            .build();
         ids = Some((input.id(), echo.id(), check.id(), clear.id()));
         column((input, echo, check, clear)).style(|s| s.padding(16.0).gap(8.0))
     });
@@ -159,7 +172,9 @@ fn resource_loads_asynchronously_and_cancels_stale_fetches() {
             Some(name) => name,
         })
         .build();
-        let next = button("next").on_click(move || id.update(|i| *i += 1)).build();
+        let next = button("next")
+            .on_click(move || id.update(|i| *i += 1))
+            .build();
         ids = Some((label.id(), next.id()));
         column((label, next))
     });
@@ -202,7 +217,10 @@ fn style_variants_react_to_hover_and_press() {
     assert_eq!(bg(&h), Background::Color(rgb(10, 10, 10)));
     // Theme layers that the custom style doesn't override still apply: the click focused
     // the button, so it shows the theme's focus border.
-    assert_eq!(h.property::<BorderColor>(id), BorderColor::new(theme().focus));
+    assert_eq!(
+        h.property::<BorderColor>(id),
+        BorderColor::new(theme().focus)
+    );
 }
 
 #[test]
@@ -211,20 +229,66 @@ fn theme_switch_restyles_everything() {
     let mut h = Harness::new(|| {
         let plain = button("plain").build();
         let custom = button("custom")
-            .style(|s| s.border(2.0, theme().accent).hover(|s| s.background(theme().accent_hover)))
+            .style(|s| {
+                s.border(2.0, theme().accent)
+                    .hover(|s| s.background(theme().accent_hover))
+            })
             .build();
         ids = Some((plain.id(), custom.id()));
         column((plain, custom)).style(|s| s.padding(16.0))
     });
     let (plain, custom) = ids.unwrap();
-    assert_eq!(h.property::<Background>(plain), Background::Color(Theme::dark().control));
-    assert_eq!(h.property::<BorderColor>(custom), BorderColor::new(Theme::dark().accent));
+    assert_eq!(
+        h.property::<Background>(plain),
+        Background::Color(Theme::dark().control)
+    );
+    assert_eq!(
+        h.property::<BorderColor>(custom),
+        BorderColor::new(Theme::dark().accent)
+    );
     snapshot(&mut h, "theme_dark");
 
     set_theme(Theme::light());
     h.pump();
-    assert_eq!(h.property::<Background>(plain), Background::Color(Theme::light().control));
-    assert_eq!(h.property::<BorderColor>(custom), BorderColor::new(Theme::light().accent));
+    assert_eq!(
+        h.property::<Background>(plain),
+        Background::Color(Theme::light().control)
+    );
+    assert_eq!(
+        h.property::<BorderColor>(custom),
+        BorderColor::new(Theme::light().accent)
+    );
     snapshot(&mut h, "theme_light");
     set_theme(Theme::dark());
+}
+
+#[test]
+fn text_color_is_inherited() {
+    use masonry::properties::ContentColor;
+    let mut ids = None;
+    let mut h = Harness::new(|| {
+        let items = signal(vec![1]);
+        let primary = button("Primary").style(|s| s.color(rgb(255, 0, 0))).build();
+        let own = text("own").style(|s| s.color(rgb(0, 255, 0))).build();
+        let list = for_each(move || items.get(), |n| *n, |n| text(format!("item {n}"))).build();
+        let add = button("add")
+            .on_click(move || items.update(|l| l.push(l.len() + 1)))
+            .build();
+        ids = Some((primary.id(), own.id(), add.id()));
+        column((primary, column((own, list)), add)).style(|s| s.color(rgb(0, 0, 255)))
+    });
+    let (primary, own, add) = ids.unwrap();
+    let color_of = |h: &Harness, label: &str| {
+        h.property::<ContentColor>(h.find_text(label).unwrap())
+            .color
+    };
+
+    // The button's own color wins over the outer column's.
+    assert_eq!(color_of(&h, "Primary"), rgb(255, 0, 0));
+    assert_eq!(h.property::<ContentColor>(own).color, rgb(0, 255, 0));
+    assert_eq!(color_of(&h, "item 1"), rgb(0, 0, 255));
+    // Items added later inherit as well.
+    h.click(add);
+    assert_eq!(color_of(&h, "item 2"), rgb(0, 0, 255));
+    let _ = primary;
 }

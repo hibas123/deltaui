@@ -14,19 +14,21 @@ mod owner;
 mod resource;
 mod runtime;
 mod signal;
+mod store;
 
 pub use computed::{Effect, Memo, effect, memo};
+#[cfg(not(target_arch = "wasm32"))]
+pub use executor::unblock;
 pub use executor::{
     RemoteSetter, TaskHandle, UiDispatcher, has_pending_work, run_tasks, set_wake_handler,
     spawn_local, yield_now,
 };
-#[cfg(not(target_arch = "wasm32"))]
-pub use executor::unblock;
 pub use owner::{
     Owner, batch, create_root, expect_context, on_cleanup, provide_context, untrack, use_context,
 };
 pub use resource::{Action, Resource, action, resource};
 pub use signal::{Signal, StoredValue, signal};
+pub use store::{Store, StoreVec, store};
 
 #[cfg(test)]
 mod tests;

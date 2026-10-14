@@ -69,7 +69,10 @@ impl Style {
     }
 
     pub fn padding_xy(mut self, horizontal: f64, vertical: f64) -> Self {
-        self.padding = Some(Padding::from_vh(Length::px(vertical), Length::px(horizontal)));
+        self.padding = Some(Padding::from_vh(
+            Length::px(vertical),
+            Length::px(horizontal),
+        ));
         self
     }
 
@@ -189,6 +192,19 @@ impl Style {
         self
     }
 
+    /// The text color, if set (inherited by text below this widget).
+    pub(crate) fn text_color(&self) -> Option<Color> {
+        self.color.map(|c| c.color)
+    }
+
+    /// The text color of a variant, if set.
+    pub(crate) fn variant_text_color(&self, variant: Variant) -> Option<Color> {
+        self.variants
+            .iter()
+            .find(|(v, _)| *v == variant)
+            .and_then(|(_, s)| s.text_color())
+    }
+
     pub(crate) fn has_variants(&self) -> bool {
         !self.variants.is_empty()
     }
@@ -235,7 +251,12 @@ impl Style {
     pub(crate) fn push_layers(&self, stack: &mut PropertyStack) {
         stack.push_layer(Selector::new(), self.property_set());
         // Later layers win: pressed beats hover, disabled beats everything.
-        for variant in [Variant::Hovered, Variant::Focused, Variant::Pressed, Variant::Disabled] {
+        for variant in [
+            Variant::Hovered,
+            Variant::Focused,
+            Variant::Pressed,
+            Variant::Disabled,
+        ] {
             if let Some((_, style)) = self.variants.iter().find(|(v, _)| *v == variant) {
                 stack.push_layer(variant.selector(), style.property_set());
             }

@@ -7,9 +7,9 @@ use masonry::core::{CollectionWidget, NewWidget, WidgetId};
 use masonry::widgets::{Flex, Passthrough};
 use nativegui_reactive::{Effect, Memo, Owner};
 
-use crate::bridge;
 use crate::view::{AnyView, Element, View, ViewExt};
 use crate::widgets::{empty, flex_insert};
+use crate::{bridge, inherit};
 
 /// Creates a child owner of `parent` (or a root owner if there is none).
 fn child_owner(parent: Option<Owner>) -> Owner {
@@ -69,6 +69,7 @@ impl<S: PartialEq + Clone + 'static, V: View> View for Dynamic<S, V> {
                     bridge::queue_edit::<Passthrough>(id, move |mut p| {
                         Passthrough::set_child(&mut p, element.widget);
                     });
+                    inherit::refresh(id);
                 }
             },
         );
@@ -85,10 +86,7 @@ impl<S: PartialEq + Clone + 'static, V: View> View for Dynamic<S, V> {
 // --- MARK: Show
 
 /// Renders `then` while `when` is true, otherwise the fallback (or nothing).
-pub fn show<V: View>(
-    when: impl Fn() -> bool + 'static,
-    then: impl Fn() -> V + 'static,
-) -> Show {
+pub fn show<V: View>(when: impl Fn() -> bool + 'static, then: impl Fn() -> V + 'static) -> Show {
     Show {
         when: Box::new(when),
         then: Box::new(move || then().into_any()),
@@ -231,6 +229,7 @@ impl<T: 'static, K: Eq + Hash + Clone + 'static, V: View> View for For<T, K, V> 
                         }
                     }
                 });
+                inherit::refresh(id);
             }
         });
 

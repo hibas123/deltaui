@@ -9,11 +9,12 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use anymore::AnyDebug;
 use masonry::app::RenderRoot;
 use masonry::core::{
     DefaultProperties, FromDynWidget, PropertyStack, PropertyStackId, Widget, WidgetId, WidgetMut,
+    WidgetRef,
 };
-use anymore::AnyDebug;
 use nativegui_reactive::{Effect, batch, on_cleanup};
 
 /// A mutation of a single widget.
@@ -34,6 +35,7 @@ thread_local! {
 /// Something that holds a widget tree: Masonry's [`RenderRoot`], or a test harness.
 pub trait WidgetTree {
     fn has_widget(&self, id: WidgetId) -> bool;
+    fn widget(&self, id: WidgetId) -> Option<WidgetRef<'_, dyn Widget>>;
     fn edit_widget(&mut self, id: WidgetId, f: WidgetEdit<'_>);
     fn replace_property_stack(&mut self, id: PropertyStackId, stack: PropertyStack);
     fn remove_property_stack(&mut self, id: PropertyStackId);
@@ -43,6 +45,10 @@ pub trait WidgetTree {
 impl WidgetTree for RenderRoot {
     fn has_widget(&self, id: WidgetId) -> bool {
         RenderRoot::has_widget(self, id)
+    }
+
+    fn widget(&self, id: WidgetId) -> Option<WidgetRef<'_, dyn Widget>> {
+        RenderRoot::get_widget(self, id)
     }
 
     fn edit_widget(&mut self, id: WidgetId, f: WidgetEdit<'_>) {
@@ -67,8 +73,7 @@ pub fn queue_edit<W: Widget + FromDynWidget + ?Sized>(
     id: WidgetId,
     f: impl FnOnce(WidgetMut<'_, W>) + 'static,
 ) {
-    let op: WidgetEdit<'static> =
-        Box::new(move |mut widget| f(widget.downcast::<W>()));
+    let op: WidgetEdit<'static> = Box::new(move |mut widget| f(widget.downcast::<W>()));
     OPS.with(|ops| ops.borrow_mut().push(Op::Widget(id, op)));
 }
 
@@ -156,5 +161,7 @@ pub fn bind<T: 'static>(compute: impl Fn() -> T + 'static, update: impl Fn(T) + 
             update(value);
         }
     });
-    initial.take().expect("effect runs synchronously on creation")
+    initial
+        .take()
+        .expect("effect runs synchronously on creation")
 }

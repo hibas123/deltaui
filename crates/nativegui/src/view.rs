@@ -3,12 +3,12 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use masonry::core::{NewWidget, PropertyStackId, Widget, WidgetId};
-use nativegui_reactive::on_cleanup;
 use masonry::widgets::Label;
+use nativegui_reactive::on_cleanup;
 
 use crate::bridge;
-use crate::style::Style;
-use crate::theme;
+use crate::style::{Style, Variant};
+use crate::{inherit, theme};
 
 /// A built widget plus layout hints for its parent.
 pub struct Element {
@@ -126,6 +126,10 @@ impl<V: View> View for Styled<V> {
         } else {
             initial.write_to(&mut element.widget.properties);
         }
+        if let Some(color) = initial.text_color() {
+            let disabled = initial.variant_text_color(Variant::Disabled);
+            inherit::set_color(id, Some(color), disabled);
+        }
         state.borrow_mut().current = initial;
 
         let cleanup_state = state;
@@ -133,6 +137,7 @@ impl<V: View> View for Styled<V> {
             if let Some(stack_id) = cleanup_state.borrow().stack {
                 theme::remove_styled_stack(stack_id);
             }
+            inherit::forget(id);
         });
         element
     }
@@ -149,6 +154,12 @@ struct StyleState {
 impl StyleState {
     fn update(&mut self, id: WidgetId, type_id: std::any::TypeId, new: Style, _initial: bool) {
         let old = std::mem::replace(&mut self.current, new.clone());
+        let disabled = new.variant_text_color(Variant::Disabled);
+        if new.text_color() != old.text_color()
+            || disabled != old.variant_text_color(Variant::Disabled)
+        {
+            inherit::set_color(id, new.text_color(), disabled);
+        }
         // Styles without variants live in local properties (cheap). Styles with variants
         // live in a property stack, because local properties would override the variants.
         let empty = Style::default();
@@ -287,9 +298,7 @@ impl TextSource {
     pub(crate) fn bind(self, update: impl Fn(Arc<str>) + 'static) -> Arc<str> {
         match self {
             TextSource::Static(text) => text,
-            TextSource::Dynamic(f) => {
-                bridge::bind(move || Arc::<str>::from(f()), update)
-            }
+            TextSource::Dynamic(f) => bridge::bind(move || Arc::<str>::from(f()), update),
         }
     }
 }

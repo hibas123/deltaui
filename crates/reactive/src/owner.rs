@@ -6,7 +6,7 @@ use crate::runtime::{Kind, NodeId, with_runtime};
 ///
 /// Disposing an owner disposes everything created inside it. Components, `Show` branches
 /// and list items each get their own owner.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Owner {
     id: NodeId,
 }

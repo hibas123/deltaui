@@ -244,7 +244,11 @@ impl Runtime {
     }
 
     fn run(&self, id: NodeId) {
-        let Some(computation) = self.nodes.borrow().get(id).and_then(|n| n.computation.clone())
+        let Some(computation) = self
+            .nodes
+            .borrow()
+            .get(id)
+            .and_then(|n| n.computation.clone())
         else {
             return;
         };

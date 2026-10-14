@@ -9,7 +9,10 @@ use nativegui::prelude::*;
 async fn fetch_user(id: u32) -> String {
     unblock(move || {
         std::thread::sleep(Duration::from_millis(600));
-        format!("User #{id}: {}", ["Ada", "Grace", "Linus", "Margaret", "Ken"][id as usize % 5])
+        format!(
+            "User #{id}: {}",
+            ["Ada", "Grace", "Linus", "Margaret", "Ken"][id as usize % 5]
+        )
     })
     .await
 }
@@ -37,13 +40,15 @@ fn app() -> impl View {
             (Some(name), false) => name,
         })
         .size(20.0),
-        button(text(move || if save.pending() { "Saving…" } else { "Save" }))
-            .on_click(move || {
-                if let Some(name) = user.get() {
-                    save.dispatch(name);
-                }
-            })
-            .disabled(move || save.pending() || user.loading()),
+        button(text(
+            move || if save.pending() { "Saving…" } else { "Save" },
+        ))
+        .on_click(move || {
+            if let Some(name) = user.get() {
+                save.dispatch(name);
+            }
+        })
+        .disabled(move || save.pending() || user.loading()),
         text(move || save.value().unwrap_or_default()),
     ))
     .style(|s| s.padding(24.0).gap(12.0))

@@ -1,73 +1,157 @@
-//! A to-do list: keyed `for_each`, two-way bound text input, derived counts.
+//! A to-do list built on a store: per-item reactivity, keyed lists, filters,
+//! a two-way bound text input and a theme toggle.
 
 use nativegui::prelude::*;
 
-#[derive(Clone)]
-struct Todo {
-    id: u64,
-    title: String,
-    done: Signal<bool>,
+#[derive(Clone, Copy, PartialEq)]
+enum Filter {
+    All,
+    Open,
+    Done,
 }
 
-fn todo_item(todo: Todo, todos: Signal<Vec<Todo>>) -> impl View {
-    let id = todo.id;
-    let done = todo.done;
+#[derive(Store, Clone)]
+struct Todo {
+    title: String,
+    done: bool,
+}
+
+#[derive(Store, Clone)]
+struct State {
+    filter: Filter,
+    draft: String,
+    #[store(nested)]
+    todos: Vec<Todo>,
+}
+
+fn todo_item(todo: TodoStore, state: StateStore) -> impl View {
     row((
-        checkbox(done, todo.title).flex(1.0),
-        button("✕").on_click(move || todos.update(|list| list.retain(|t| t.id != id))),
+        checkbox(todo.done, move || todo.title.get()),
+        spacer(),
+        button("×")
+            .on_click(move || state.todos.retain(|t| *t != todo))
+            .style(|s| {
+                s.padding_xy(8.0, 2.0)
+                    .background(Color::TRANSPARENT)
+                    .border_color(Color::TRANSPARENT)
+                    .hover(|s| s.background(theme().danger).border_color(theme().danger))
+            }),
     ))
     .align(Align::Center)
     .style(move |s| {
-        s.padding_xy(8.0, 4.0)
-            .gap(8.0)
-            .radius(6.0)
-            .when(done.get(), |s| s.background(rgb(20, 83, 45)))
+        s.padding_xy(10.0, 6.0)
+            .radius(theme().radius)
+            .background(theme().surface)
+            .when(todo.done.get(), |s| s.background(theme().control_disabled))
     })
 }
 
+fn filter_button(state: StateStore, filter: Filter, label: &'static str) -> impl View {
+    button(label)
+        .on_click(move || state.filter.set(filter))
+        .style(move |s| {
+            s.when(state.filter.get() == filter, |s| {
+                s.background(theme().accent)
+                    .border_color(theme().accent)
+                    .color(theme().on_accent)
+                    .hover(|s| s.background(theme().accent_hover))
+            })
+        })
+}
+
 fn app() -> impl View {
-    let todos: Signal<Vec<Todo>> = signal(Vec::new());
-    let draft = signal(String::new());
-    let next_id = StoredValue::new(0u64);
+    let state = store(State {
+        filter: Filter::All,
+        draft: String::new(),
+        todos: vec![],
+    });
 
     let add = move || {
-        let title = draft.get_untracked().trim().to_string();
-        if title.is_empty() {
-            return;
+        let title = state.draft.get_untracked().trim().to_string();
+        if !title.is_empty() {
+            batch(|| {
+                state.todos.push(Todo { title, done: false });
+                state.draft.set(String::new());
+            });
         }
-        let id = next_id.update_value(|n| {
-            *n += 1;
-            *n
-        });
-        batch(|| {
-            todos.update(|list| list.push(Todo { id, title, done: signal(false) }));
-            draft.set(String::new());
-        });
     };
 
-    let remaining = memo(move || todos.with(|l| l.iter().filter(|t| !t.done.get()).count()));
+    let visible = move || {
+        let filter = state.filter.get();
+        state.todos.with(|todos| {
+            todos
+                .iter()
+                .copied()
+                .filter(|t| match filter {
+                    Filter::All => true,
+                    Filter::Open => !t.done.get(),
+                    Filter::Done => t.done.get(),
+                })
+                .collect::<Vec<_>>()
+        })
+    };
+    let remaining = memo(move || {
+        state
+            .todos
+            .with(|l| l.iter().filter(|t| !t.done.get()).count())
+    });
 
     column((
-        text("To-dos").size(28.0).bold(),
         row((
-            text_input(draft)
+            text("To-dos").size(28.0).bold().flex(1.0),
+            button(text(move || {
+                if theme().is_dark {
+                    "Light mode"
+                } else {
+                    "Dark mode"
+                }
+            }))
+            .on_click(|| {
+                set_theme(if theme().is_dark {
+                    Theme::light()
+                } else {
+                    Theme::dark()
+                })
+            }),
+        ))
+        .align(Align::Center),
+        row((
+            text_input(state.draft)
                 .placeholder("What needs to be done?")
                 .on_submit(move |_| add())
                 .flex(1.0),
             button("Add")
                 .on_click(add)
-                .disabled(move || draft.with(|d| d.trim().is_empty())),
-        ))
-        .style(|s| s.gap(8.0)),
-        for_each(move || todos.get(), |t| t.id, move |t| todo_item(t, todos))
-            .style(|s| s.gap(4.0)),
-        show(move || todos.with(Vec::is_empty), || text("Nothing to do 🎉")),
+                .disabled(move || state.draft.with(|d| d.trim().is_empty()))
+                .style(|s| {
+                    s.background(theme().accent)
+                        .border_color(theme().accent)
+                        .color(theme().on_accent)
+                        .hover(|s| s.background(theme().accent_hover))
+                        .pressed(|s| s.background(theme().accent_active))
+                        .disabled(|s| {
+                            s.background(theme().control_disabled)
+                                .color(theme().text_disabled)
+                        })
+                }),
+        )),
         row((
-            text(move || format!("{} remaining", remaining.get())),
+            filter_button(state, Filter::All, "All"),
+            filter_button(state, Filter::Open, "Open"),
+            filter_button(state, Filter::Done, "Done"),
+        )),
+        for_each(visible, |t| *t, move |t| todo_item(t, state)).style(|s| s.gap(6.0)),
+        show(
+            move || state.todos.is_empty(),
+            || text("Nothing to do 🎉").style(|s| s.color(theme().text_muted)),
+        ),
+        row((
+            text(move || format!("{} remaining", remaining.get()))
+                .style(|s| s.color(theme().text_muted)),
             spacer(),
             button("Clear completed")
-                .on_click(move || todos.update(|l| l.retain(|t| !t.done.get_untracked())))
-                .disabled(move || remaining.get() == todos.with(Vec::len)),
+                .on_click(move || state.todos.retain(|t| !t.done.get_untracked()))
+                .disabled(move || remaining.get() == state.todos.len()),
         ))
         .align(Align::Center),
     ))
@@ -75,5 +159,5 @@ fn app() -> impl View {
 }
 
 fn main() {
-    App::new("To-dos").size(480.0, 560.0).run(app).unwrap();
+    App::new("To-dos").size(520.0, 600.0).run(app).unwrap();
 }

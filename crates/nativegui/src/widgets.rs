@@ -44,7 +44,6 @@ impl Text {
         self.weight = Some(FontWeight::new(weight));
         self
     }
-
 }
 
 impl View for Text {
@@ -133,7 +132,11 @@ impl View for CheckboxView {
         id_cell.set(Some(id));
         bridge::bind(
             move || checked.get(),
-            move |value| bridge::queue_edit::<Checkbox>(id, move |mut cb| Checkbox::set_checked(&mut cb, value)),
+            move |value| {
+                bridge::queue_edit::<Checkbox>(id, move |mut cb| {
+                    Checkbox::set_checked(&mut cb, value)
+                })
+            },
         );
         bridge::on_typed_action::<CheckboxToggled>(id, move |toggled| checked.set(toggled.0));
         Element::new(widget)

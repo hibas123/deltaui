@@ -7,7 +7,9 @@ fn counter(initial: i32) -> impl View {
     let is_big = memo(move || count.get().abs() >= 10);
 
     column((
-        text(move || format!("Count: {}", count.get())).size(32.0).bold(),
+        text(move || format!("Count: {}", count.get()))
+            .size(32.0)
+            .bold(),
         row((
             button("−").on_click(move || count.update(|c| *c -= 1)),
             button("+").on_click(move || count.update(|c| *c += 1)),
@@ -22,13 +24,20 @@ fn counter(initial: i32) -> impl View {
     .align(Align::Center)
     // Reactive style: the border turns red once the count is big.
     .style(move |s| {
-        s.padding(24.0)
-            .gap(16.0)
-            .radius(12.0)
-            .border(2.0, if is_big.get() { rgb(239, 68, 68) } else { rgb(63, 63, 70) })
+        s.padding(24.0).gap(16.0).radius(12.0).border(
+            2.0,
+            if is_big.get() {
+                rgb(239, 68, 68)
+            } else {
+                rgb(63, 63, 70)
+            },
+        )
     })
 }
 
 fn main() {
-    App::new("Counter").size(420.0, 320.0).run(|| counter(0)).unwrap();
+    App::new("Counter")
+        .size(420.0, 320.0)
+        .run(|| counter(0))
+        .unwrap();
 }

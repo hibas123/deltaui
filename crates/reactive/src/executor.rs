@@ -249,7 +249,9 @@ impl<T> Clone for RemoteSetter<T> {
 
 /// Runs a blocking function on a new thread and awaits its result.
 #[cfg(not(target_arch = "wasm32"))]
-pub fn unblock<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> impl Future<Output = T> {
+pub fn unblock<T: Send + 'static>(
+    f: impl FnOnce() -> T + Send + 'static,
+) -> impl Future<Output = T> {
     struct State<T> {
         result: Option<T>,
         waker: Option<Waker>,

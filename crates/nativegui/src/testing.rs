@@ -86,7 +86,9 @@ impl Harness {
             mouse: PointerState::default(),
             renderer: None,
         };
-        harness.root.handle_window_event(WindowEvent::EnableAccessTree);
+        harness
+            .root
+            .handle_window_event(WindowEvent::EnableAccessTree);
         harness.pump();
         harness.root.redraw();
         harness
@@ -116,14 +118,21 @@ impl Harness {
     /// Like [`pump`](Self::pump), but keeps going until `condition` holds (for async work
     /// that finishes on other threads). Panics after `timeout`.
     #[track_caller]
-    pub fn pump_until(&mut self, timeout: std::time::Duration, mut condition: impl FnMut(&mut Self) -> bool) {
+    pub fn pump_until(
+        &mut self,
+        timeout: std::time::Duration,
+        mut condition: impl FnMut(&mut Self) -> bool,
+    ) {
         let start = std::time::Instant::now();
         loop {
             self.pump();
             if condition(self) {
                 return;
             }
-            assert!(start.elapsed() < timeout, "condition not met within {timeout:?}");
+            assert!(
+                start.elapsed() < timeout,
+                "condition not met within {timeout:?}"
+            );
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
     }
@@ -145,12 +154,13 @@ impl Harness {
     pub fn mouse_move(&mut self, pos: impl Into<Point>) {
         let pos = pos.into();
         self.mouse.position = PhysicalPosition::new(pos.x, pos.y);
-        self.root.handle_pointer_event(PointerEvent::Move(PointerUpdate {
-            pointer: MOUSE,
-            current: self.mouse.clone(),
-            coalesced: vec![],
-            predicted: vec![],
-        }));
+        self.root
+            .handle_pointer_event(PointerEvent::Move(PointerUpdate {
+                pointer: MOUSE,
+                current: self.mouse.clone(),
+                coalesced: vec![],
+                predicted: vec![],
+            }));
         self.pump();
     }
 
@@ -166,20 +176,22 @@ impl Harness {
     }
 
     pub fn mouse_down(&mut self) {
-        self.root.handle_pointer_event(PointerEvent::Down(PointerButtonEvent {
-            pointer: MOUSE,
-            button: None,
-            state: self.mouse.clone(),
-        }));
+        self.root
+            .handle_pointer_event(PointerEvent::Down(PointerButtonEvent {
+                pointer: MOUSE,
+                button: None,
+                state: self.mouse.clone(),
+            }));
         self.pump();
     }
 
     pub fn mouse_up(&mut self) {
-        self.root.handle_pointer_event(PointerEvent::Up(PointerButtonEvent {
-            pointer: MOUSE,
-            button: None,
-            state: self.mouse.clone(),
-        }));
+        self.root
+            .handle_pointer_event(PointerEvent::Up(PointerButtonEvent {
+                pointer: MOUSE,
+                button: None,
+                state: self.mouse.clone(),
+            }));
         self.pump();
     }
 
@@ -191,6 +203,93 @@ impl Harness {
         self.mouse_up();
     }
 
+    /// Finds the first widget showing exactly `label` (a label, or a button containing it).
+    pub fn find_text(&self, label: &str) -> Option<WidgetId> {
+        fn find(widget: WidgetRef<'_, dyn Widget>, label: &str) -> Option<WidgetId> {
+            if let Some(l) = widget.downcast::<Label>()
+                && l.inner().text().as_ref() == label
+            {
+                return Some(widget.id());
+            }
+            widget
+                .children()
+                .into_iter()
+                .find_map(|child| find(child, label))
+        }
+        find(self.root.get_layer_root(0), label)
+    }
+
+    /// Clicks the interactive widget that shows `label` (e.g. a button with that text).
+    #[track_caller]
+    pub fn click_text(&mut self, label: &str) {
+        // Labels don't take pointer events: click the closest interactive ancestor.
+        fn find(
+            widget: WidgetRef<'_, dyn Widget>,
+            label: &str,
+            interactive: Option<WidgetId>,
+        ) -> Option<WidgetId> {
+            let interactive = if widget.ctx().accepts_pointer_interaction() {
+                Some(widget.id())
+            } else {
+                interactive
+            };
+            if let Some(l) = widget.downcast::<Label>()
+                && l.inner().text().as_ref() == label
+            {
+                return Some(interactive.unwrap_or(widget.id()));
+            }
+            widget
+                .children()
+                .into_iter()
+                .find_map(|child| find(child, label, interactive))
+        }
+        let target = find(self.root.get_layer_root(0), label, None)
+            .unwrap_or_else(|| panic!("no widget with text {label:?}"));
+        self.click(target);
+    }
+
+    /// Runs a tiny input script, steps separated by `;`:
+    /// `click:<label>`, `input:<n>` (focus the n-th text input), `type:<text>`, `enter`, `tab`.
+    ///
+    /// Used by the screenshot mode (`NATIVEGUI_SCRIPT`), handy in tests too.
+    #[track_caller]
+    pub fn run_script(&mut self, script: &str) {
+        for step in script.split(';').map(str::trim).filter(|s| !s.is_empty()) {
+            let (command, arg) = step.split_once(':').unwrap_or((step, ""));
+            match command {
+                "click" => self.click_text(arg),
+                "input" => {
+                    let n: usize = arg.parse().unwrap_or(0);
+                    let id = self
+                        .find_all::<TextInput>()
+                        .get(n)
+                        .copied()
+                        .expect("no such text input");
+                    self.focus(id);
+                }
+                "type" => self.type_text(arg),
+                "enter" => self.press_key(NamedKey::Enter),
+                "tab" => self.press_key(NamedKey::Tab),
+                other => panic!("unknown script command {other:?}"),
+            }
+        }
+    }
+
+    /// Ids of all widgets of type `W`, in tree order.
+    pub fn find_all<W: Widget>(&self) -> Vec<WidgetId> {
+        fn collect<W: Widget>(widget: WidgetRef<'_, dyn Widget>, out: &mut Vec<WidgetId>) {
+            if widget.downcast::<W>().is_some() {
+                out.push(widget.id());
+            }
+            for child in widget.children() {
+                collect::<W>(child, out);
+            }
+        }
+        let mut out = Vec::new();
+        collect::<W>(self.root.get_layer_root(0), &mut out);
+        out
+    }
+
     /// Gives keyboard focus to `id`. For text inputs, focus goes to the inner text area.
     #[track_caller]
     pub fn focus(&mut self, id: WidgetId) {
@@ -199,27 +298,32 @@ impl Harness {
             .downcast::<TextInput>()
             .map(|input| input.inner().area_pod().id())
             .unwrap_or(id);
-        assert!(self.root.focus_on(Some(target)), "widget {id} can't be focused");
+        assert!(
+            self.root.focus_on(Some(target)),
+            "widget {id} can't be focused"
+        );
         self.pump();
     }
 
     /// Types `text` into the focused widget.
     pub fn type_text(&mut self, text: &str) {
         for c in text.chars() {
-            self.root.handle_text_event(TextEvent::Ime(Ime::Commit(c.to_string())));
+            self.root
+                .handle_text_event(TextEvent::Ime(Ime::Commit(c.to_string())));
         }
         self.pump();
     }
 
     pub fn press_key(&mut self, key: NamedKey) {
         for state in [KeyState::Down, KeyState::Up] {
-            self.root.handle_text_event(TextEvent::Keyboard(KeyboardEvent {
-                state,
-                key: Key::Named(key),
-                code: Code::Unidentified,
-                modifiers: Modifiers::empty(),
-                ..KeyboardEvent::default()
-            }));
+            self.root
+                .handle_text_event(TextEvent::Keyboard(KeyboardEvent {
+                    state,
+                    key: Key::Named(key),
+                    code: Code::Unidentified,
+                    modifiers: Modifiers::empty(),
+                    ..KeyboardEvent::default()
+                }));
         }
         self.pump();
     }
@@ -237,7 +341,8 @@ impl Harness {
 
     pub fn resize(&mut self, width: u32, height: u32) {
         self.size = PhysicalSize::new(width, height);
-        self.root.handle_window_event(WindowEvent::Resize(self.size));
+        self.root
+            .handle_window_event(WindowEvent::Resize(self.size));
         self.pump();
     }
 
@@ -319,14 +424,19 @@ impl Harness {
         {
             let mut painter = Painter::new(&mut scene);
             let background = theme::theme_with(|t| t.background);
-            painter.fill_rect(Rect::new(0.0, 0.0, f64::from(width), f64::from(height)), background);
+            painter.fill_rect(
+                Rect::new(0.0, 0.0, f64::from(width), f64::from(height)),
+                background,
+            );
             for layer in &layers.layers {
                 if let VisualLayerKind::Scene(layer_scene) = &layer.kind {
                     replay_transformed(layer_scene, &mut scene, layer.transform);
                 }
             }
         }
-        let renderer = self.renderer.get_or_insert_with(|| VelloCpuRenderer::new(1, 1));
+        let renderer = self
+            .renderer
+            .get_or_insert_with(|| VelloCpuRenderer::new(1, 1));
         let image = renderer
             .render_source(&mut scene, width, height)
             .expect("rendering failed");

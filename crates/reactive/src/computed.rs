@@ -65,7 +65,9 @@ impl<T: 'static> Memo<T> {
             .downcast::<RefCell<Option<T>>>()
             .unwrap_or_else(|_| unreachable!("memo value has unexpected type"));
         let value = value.borrow();
-        Some(f(value.as_ref().expect("memo read during its own first run")))
+        Some(f(value
+            .as_ref()
+            .expect("memo read during its own first run")))
     }
 
     #[track_caller]
