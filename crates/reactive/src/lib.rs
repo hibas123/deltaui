@@ -15,6 +15,7 @@ mod resource;
 mod runtime;
 mod signal;
 mod store;
+mod time;
 
 pub use computed::{Effect, Memo, effect, memo};
 #[cfg(not(target_arch = "wasm32"))]
@@ -26,9 +27,10 @@ pub use executor::{
 pub use owner::{
     Owner, batch, create_root, expect_context, on_cleanup, provide_context, untrack, use_context,
 };
-pub use resource::{Action, Resource, action, resource};
+pub use resource::{Action, Resource, SuspenseContext, action, resource};
 pub use signal::{Signal, StoredValue, signal};
 pub use store::{Store, StoreVec, store};
+pub use time::{Easing, Instant, Sleep, debounced, interval, sleep, timeout, tween};
 
 #[cfg(test)]
 mod tests;

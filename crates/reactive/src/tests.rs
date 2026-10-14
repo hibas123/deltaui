@@ -297,3 +297,66 @@ fn remote_setter_from_thread() {
         assert_eq!(value.get_untracked(), 99);
     });
 }
+
+#[test]
+fn sleep_and_interval_fire() {
+    use std::time::Duration;
+    create_root(|| {
+        let ticks = signal(0);
+        let done = signal(false);
+        interval(Duration::from_millis(5), move || ticks.update(|t| *t += 1));
+        spawn_local(async move {
+            sleep(Duration::from_millis(30)).await;
+            done.set(true);
+        });
+        let start = std::time::Instant::now();
+        while !done.get_untracked() {
+            assert!(start.elapsed() < Duration::from_secs(2));
+            std::thread::sleep(Duration::from_millis(2));
+            run_tasks();
+        }
+        assert!(
+            ticks.get_untracked() >= 3,
+            "ticks = {}",
+            ticks.get_untracked()
+        );
+    });
+}
+
+#[test]
+fn tween_reaches_target() {
+    use std::time::Duration;
+    create_root(|| {
+        let open = signal(false);
+        let width = tween(Duration::from_millis(40), Easing::EaseOut, move || {
+            if open.get() { 100.0 } else { 0.0 }
+        });
+        assert_eq!(width.get_untracked(), 0.0);
+        open.set(true);
+        let mut seen_between = false;
+        let start = std::time::Instant::now();
+        while width.get_untracked() < 100.0 {
+            assert!(start.elapsed() < Duration::from_secs(2));
+            std::thread::sleep(Duration::from_millis(3));
+            run_tasks();
+            let w = width.get_untracked();
+            seen_between |= w > 0.0 && w < 100.0;
+        }
+        assert!(seen_between);
+    });
+}
+
+#[test]
+fn suspense_counts_loading_resources() {
+    create_root(|| {
+        let suspense = SuspenseContext::provide();
+        let shot = Oneshot::<u32>::default();
+        let s = shot.clone();
+        let _res = resource(|| (), move |_| s.wait());
+        run_tasks();
+        assert_eq!(suspense.pending(), 1);
+        shot.complete(1);
+        run_tasks();
+        assert_eq!(suspense.pending(), 0);
+    });
+}

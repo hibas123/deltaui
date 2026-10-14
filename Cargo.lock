@@ -1988,7 +1988,10 @@ dependencies = [
 name = "nativegui_reactive"
 version = "0.0.1"
 dependencies = [
+ "js-sys",
  "slotmap",
+ "wasm-bindgen",
+ "web-time",
 ]
 
 [[package]]

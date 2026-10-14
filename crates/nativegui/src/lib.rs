@@ -32,7 +32,7 @@ mod view;
 mod widgets;
 
 pub use app::App;
-pub use control::{Dynamic, For, Show, dynamic, for_each, show};
+pub use control::{Dynamic, For, Show, dynamic, for_each, show, suspense};
 pub use style::{Style, Variant, rgb, rgba};
 pub use theme::{Theme, set_theme, theme, theme_with, update_theme};
 pub use view::{AnyView, Element, IntoText, TextSource, View, ViewExt, ViewSeq};
@@ -48,15 +48,16 @@ pub mod prelude {
     pub use crate::widgets::*;
     pub use crate::{
         App, Color, Style, Theme, View, ViewExt, dynamic, for_each, rgb, rgba, set_theme, show,
-        theme, theme_with, update_theme,
+        suspense, theme, theme_with, update_theme,
     };
     pub use crate::{Store, StoreVec, store};
     pub use masonry::layout::UnitPoint;
     #[cfg(not(target_arch = "wasm32"))]
     pub use nativegui_reactive::unblock;
     pub use nativegui_reactive::{
-        Action, Effect, Memo, Owner, Resource, Signal, StoredValue, action, batch, effect,
-        expect_context, memo, on_cleanup, provide_context, resource, signal, spawn_local, untrack,
-        use_context,
+        Action, Easing, Effect, Memo, Owner, Resource, Signal, StoredValue, action, batch,
+        debounced, effect, expect_context, interval, memo, on_cleanup, provide_context, resource,
+        signal, sleep, spawn_local, timeout, tween, untrack, use_context,
     };
+    pub use std::time::Duration;
 }

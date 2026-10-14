@@ -246,3 +246,30 @@ impl<T: 'static, K: Eq + Hash + Clone + 'static, V: View> View for For<T, K, V> 
         Element::new(widget)
     }
 }
+
+// --- MARK: Suspense
+
+/// Shows `fallback` until every [`resource`](nativegui_reactive::resource) created inside
+/// `content` has loaded for the first time. Later reloads keep showing the content
+/// (use `resource.loading()` for inline indicators).
+pub fn suspense<F: View, V: View>(
+    fallback: impl FnOnce() -> F,
+    content: impl FnOnce() -> V,
+) -> Element {
+    let owner = Owner::new();
+    let (ctx, content) = owner.with(|| {
+        let ctx = nativegui_reactive::SuspenseContext::provide();
+        (ctx, content().build())
+    });
+    let fallback = fallback().build();
+    let resolved = Cell::new(false);
+    crate::widgets::switcher(
+        move || {
+            if !resolved.get() && ctx.pending() == 0 {
+                resolved.set(true);
+            }
+            usize::from(resolved.get())
+        },
+        (fallback, content),
+    )
+}

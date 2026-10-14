@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use crate::computed::Effect;
 use crate::executor::spawn_local;
-use crate::owner::{Owner, batch, untrack};
+use crate::owner::{Owner, batch, on_cleanup, provide_context, untrack, use_context};
 use crate::signal::{Signal, StoredValue};
 
 // --- MARK: Resource
@@ -36,6 +36,24 @@ where
     let value = Signal::new(None);
     let loading = Signal::new(false);
     let version = Signal::new(0u64);
+    // Report loading state to the nearest suspense boundary.
+    if let Some(suspense) = use_context::<SuspenseContext>() {
+        let mut counted = false;
+        Effect::new(move || {
+            let is_loading = loading.get();
+            if is_loading != counted {
+                counted = is_loading;
+                suspense
+                    .pending
+                    .update(|p| if is_loading { *p += 1 } else { *p -= 1 });
+            }
+        });
+        on_cleanup(move || {
+            if loading.try_with_untracked(|l| *l).unwrap_or(false) {
+                suspense.pending.try_update(|p| *p = p.saturating_sub(1));
+            }
+        });
+    }
     Effect::new(move || {
         version.with(|_| ());
         let input = source();
@@ -91,6 +109,31 @@ impl<T> Clone for Resource<T> {
 }
 
 impl<T> Copy for Resource<T> {}
+
+// --- MARK: Suspense
+
+/// Counts the resources below a suspense boundary that are still loading.
+/// Provided as a context by `suspense` views; resources register automatically.
+#[derive(Clone, Copy)]
+pub struct SuspenseContext {
+    pending: Signal<usize>,
+}
+
+impl SuspenseContext {
+    /// Creates a boundary and provides it to the current owner's descendants.
+    pub fn provide() -> Self {
+        let ctx = Self {
+            pending: Signal::new(0),
+        };
+        provide_context(ctx);
+        ctx
+    }
+
+    /// Number of resources currently loading.
+    pub fn pending(&self) -> usize {
+        self.pending.get()
+    }
+}
 
 // --- MARK: Action
 
