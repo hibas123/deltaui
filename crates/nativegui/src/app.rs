@@ -13,6 +13,7 @@ pub struct App {
     pub(crate) size: (f64, f64),
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
     pub(crate) mount: Option<String>,
+    pub(crate) fonts: Vec<&'static [u8]>,
 }
 
 impl App {
@@ -21,6 +22,7 @@ impl App {
             title: title.into(),
             size: (800.0, 600.0),
             mount: None,
+            fonts: Vec::new(),
         }
     }
 
@@ -34,6 +36,14 @@ impl App {
     /// Sets the initial theme (it can be changed later with [`set_theme`](crate::set_theme)).
     pub fn theme(self, theme: Theme) -> Self {
         crate::set_theme(theme);
+        self
+    }
+
+    /// Adds a font (TTF/OTF/TTC bytes), e.g. `include_bytes!("Inter.ttf")`. Fonts are
+    /// available by family name and as fallback for missing glyphs. On the web, only
+    /// bundled fonts exist (plus a default Roboto), so add what your app needs.
+    pub fn font(mut self, data: &'static [u8]) -> Self {
+        self.fonts.push(data);
         self
     }
 
@@ -54,6 +64,9 @@ impl App {
         if let Ok(path) = std::env::var("NATIVEGUI_SCREENSHOT") {
             let mut harness =
                 crate::testing::Harness::with_size(self.size.0 as u32, self.size.1 as u32, root);
+            for font in &self.fonts {
+                harness.register_font(font);
+            }
             if let Ok(script) = std::env::var("NATIVEGUI_SCRIPT") {
                 harness.run_script(&script);
             }

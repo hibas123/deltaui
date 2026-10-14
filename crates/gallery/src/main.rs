@@ -1,163 +1,123 @@
-//! A to-do list built on a store: per-item reactivity, keyed lists, filters,
-//! a two-way bound text input and a theme toggle.
+//! The nativegui gallery: one app that shows every feature, on desktop and on the web.
+//!
+//! - Desktop: `cargo run -p gallery`
+//! - Web:     `cd crates/gallery && trunk serve`
+
+mod pages;
 
 use nativegui::prelude::*;
 
 #[derive(Clone, Copy, PartialEq)]
-enum Filter {
-    All,
-    Open,
-    Done,
+enum Page {
+    Counter,
+    Inputs,
+    Layout,
+    Todos,
+    Lists,
+    Async,
+    Overlays,
+    Canvas,
 }
 
-#[derive(Store, Clone)]
-struct Todo {
-    title: String,
-    done: bool,
+const PAGES: [(Page, &str); 8] = [
+    (Page::Counter, "Counter"),
+    (Page::Inputs, "Inputs"),
+    (Page::Layout, "Layout"),
+    (Page::Todos, "To-dos"),
+    (Page::Lists, "Big lists"),
+    (Page::Async, "Async"),
+    (Page::Overlays, "Overlays"),
+    (Page::Canvas, "Canvas"),
+];
+
+fn nav_item(current: Signal<Page>, page: Page, label: &'static str) -> impl View {
+    button(row((text(label), spacer())))
+        .on_click(move || current.set(page))
+        .style(move |s| {
+            let selected = current.get() == page;
+            s.fill_width()
+                .padding_xy(12.0, 8.0)
+                .radius(theme().radius)
+                .border(0.0, Color::TRANSPARENT)
+                .background(Color::TRANSPARENT)
+                .color(theme().text_muted)
+                .hover(|s| s.background(theme().control_hover))
+                .pressed(|s| s.background(theme().control_active))
+                .when(selected, |s| {
+                    s.background(theme().accent)
+                        .color(theme().on_accent)
+                        .hover(|s| s.background(theme().accent_hover))
+                })
+        })
 }
 
-#[derive(Store, Clone)]
-struct State {
-    filter: Filter,
-    draft: String,
-    #[store(nested)]
-    todos: Vec<Todo>,
-}
-
-fn todo_item(todo: TodoStore, state: StateStore) -> impl View {
-    row((
-        checkbox(todo.done, move || todo.title.get()),
+fn sidebar(current: Signal<Page>) -> impl View {
+    let items: Vec<_> = PAGES
+        .iter()
+        .map(|&(page, label)| nav_item(current, page, label))
+        .collect();
+    column((
+        text("nativegui").size(20.0).bold(),
+        text("gallery").style(|s| s.color(theme().text_muted)),
+        column(items).style(|s| s.gap(2.0).padding_each(12.0, 0.0, 12.0, 0.0)),
         spacer(),
-        button("×")
-            .on_click(move || state.todos.retain(|t| *t != todo))
-            .style(|s| {
-                s.padding_xy(8.0, 2.0)
-                    .background(Color::TRANSPARENT)
-                    .border_color(Color::TRANSPARENT)
-                    .hover(|s| s.background(theme().danger).border_color(theme().danger))
-            }),
+        row((text("Dark"), switch_theme())).align(Align::Center),
     ))
-    .align(Align::Center)
-    .style(move |s| {
-        s.padding_xy(10.0, 6.0)
-            .radius(theme().radius)
+    .align(Align::Start)
+    .style(|s| {
+        s.width(190.0)
+            .fill_height()
+            .padding(16.0)
+            .gap(4.0)
             .background(theme().surface)
-            .when(todo.done.get(), |s| s.background(theme().control_disabled))
     })
 }
 
-fn filter_button(state: StateStore, filter: Filter, label: &'static str) -> impl View {
-    button(label)
-        .on_click(move || state.filter.set(filter))
-        .style(move |s| {
-            s.when(state.filter.get() == filter, |s| {
-                s.background(theme().accent)
-                    .border_color(theme().accent)
-                    .color(theme().on_accent)
-                    .hover(|s| s.background(theme().accent_hover))
-            })
+fn switch_theme() -> impl View {
+    let dark = signal(theme().is_dark);
+    effect(move || {
+        set_theme(if dark.get() {
+            Theme::dark()
+        } else {
+            Theme::light()
         })
+    });
+    switch(dark)
 }
 
 fn app() -> impl View {
-    let state = store(State {
-        filter: Filter::All,
-        draft: String::new(),
-        todos: vec![],
-    });
-
-    let add = move || {
-        let title = state.draft.get_untracked().trim().to_string();
-        if !title.is_empty() {
-            batch(|| {
-                state.todos.push(Todo { title, done: false });
-                state.draft.set(String::new());
-            });
-        }
-    };
-
-    let visible = move || {
-        let filter = state.filter.get();
-        state.todos.with(|todos| {
-            todos
-                .iter()
-                .copied()
-                .filter(|t| match filter {
-                    Filter::All => true,
-                    Filter::Open => !t.done.get(),
-                    Filter::Done => t.done.get(),
-                })
-                .collect::<Vec<_>>()
-        })
-    };
-    let remaining = memo(move || {
-        state
-            .todos
-            .with(|l| l.iter().filter(|t| !t.done.get()).count())
-    });
-
-    column((
-        row((
-            text("To-dos").size(28.0).bold().flex(1.0),
-            button(text(move || {
-                if theme().is_dark {
-                    "Light mode"
-                } else {
-                    "Dark mode"
-                }
-            }))
-            .on_click(|| {
-                set_theme(if theme().is_dark {
-                    Theme::light()
-                } else {
-                    Theme::dark()
-                })
-            }),
-        ))
-        .align(Align::Center),
-        row((
-            text_input(state.draft)
-                .placeholder("What needs to be done?")
-                .on_submit(move |_| add())
-                .flex(1.0),
-            button("Add")
-                .on_click(add)
-                .disabled(move || state.draft.with(|d| d.trim().is_empty()))
-                .style(|s| {
-                    s.background(theme().accent)
-                        .border_color(theme().accent)
-                        .color(theme().on_accent)
-                        .hover(|s| s.background(theme().accent_hover))
-                        .pressed(|s| s.background(theme().accent_active))
-                        .disabled(|s| {
-                            s.background(theme().control_disabled)
-                                .color(theme().text_disabled)
-                        })
-                }),
-        )),
-        row((
-            filter_button(state, Filter::All, "All"),
-            filter_button(state, Filter::Open, "Open"),
-            filter_button(state, Filter::Done, "Done"),
-        )),
-        for_each(visible, |t| *t, move |t| todo_item(t, state)).style(|s| s.gap(6.0)),
-        show(
-            move || state.todos.is_empty(),
-            || text("Nothing to do 🎉").style(|s| s.color(theme().text_muted)),
-        ),
-        row((
-            text(move || format!("{} remaining", remaining.get()))
-                .style(|s| s.color(theme().text_muted)),
-            spacer(),
-            button("Clear completed")
-                .on_click(move || state.todos.retain(|t| !t.done.get_untracked()))
-                .disabled(move || remaining.get() == state.todos.len()),
-        ))
-        .align(Align::Center),
+    let current = signal(Page::Counter);
+    row((
+        sidebar(current),
+        scroll(
+            switcher(
+                move || {
+                    PAGES
+                        .iter()
+                        .position(|(p, _)| *p == current.get())
+                        .unwrap_or(0)
+                },
+                (
+                    pages::counter(),
+                    pages::inputs(),
+                    pages::layout(),
+                    pages::todos(),
+                    pages::lists(),
+                    pages::async_page(),
+                    pages::overlays(),
+                    pages::canvas(),
+                ),
+            )
+            .style(|s| s.padding(24.0)),
+        )
+        .flex(1.0),
     ))
-    .style(|s| s.padding(20.0).gap(12.0))
+    .style(|s| s.gap(0.0).fill_width().fill_height())
 }
 
 fn main() {
-    App::new("To-dos").size(520.0, 600.0).run(app).unwrap();
+    App::new("nativegui gallery")
+        .size(980.0, 680.0)
+        .run(app)
+        .unwrap();
 }

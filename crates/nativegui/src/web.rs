@@ -169,6 +169,9 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
             test_font: Some(Blob::new(Arc::new(DEFAULT_FONT))),
         },
     );
+    for font in &app.fonts {
+        crate::fonts::register_font(&mut render_root, font);
+    }
     render_root.handle_window_event(WindowEvent::EnableAccessTree);
     canvas.set_width(size.width);
     canvas.set_height(size.height);
@@ -339,7 +342,9 @@ impl Shell {
         if let (Some(start), Some(perf)) = (start, window().performance())
             && DEBUG_TIMING.with(|d| *d)
         {
-            web_sys::console::log_1(&format!("nativegui frame: {:.1} ms", perf.now() - start).into());
+            web_sys::console::log_1(
+                &format!("nativegui frame: {:.1} ms", perf.now() - start).into(),
+            );
         }
     }
 

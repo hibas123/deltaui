@@ -218,17 +218,21 @@ pub struct Stack<C> {
 }
 
 /// Children laid out vertically.
+///
+/// Children are aligned to the start (left) by default; see [`Stack::align`].
 pub fn column<C: ViewSeq>(children: C) -> Stack<C> {
     Stack {
-        flex: Flex::column(),
+        flex: Flex::column().cross_axis_alignment(CrossAxisAlignment::Start),
         children,
     }
 }
 
 /// Children laid out horizontally.
+///
+/// Children are centered vertically by default; see [`Stack::align`].
 pub fn row<C: ViewSeq>(children: C) -> Stack<C> {
     Stack {
-        flex: Flex::row(),
+        flex: Flex::row().cross_axis_alignment(CrossAxisAlignment::Center),
         children,
     }
 }

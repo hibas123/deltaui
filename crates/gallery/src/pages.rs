@@ -1,0 +1,568 @@
+//! The gallery's pages. Each one is an ordinary component.
+
+use nativegui::prelude::*;
+
+fn page(title: &'static str, intro: &'static str, content: impl View) -> impl View {
+    column((
+        text(title).size(26.0).bold(),
+        text(intro).style(|s| s.color(theme().text_muted)),
+        content,
+    ))
+    .align(Align::Start)
+    .style(|s| s.gap(14.0).fill_width())
+}
+
+fn card(content: impl View) -> impl View {
+    container(content).style(|s| {
+        s.padding(16.0)
+            .radius(10.0)
+            .background(theme().surface)
+            .border(1.0, theme().border)
+    })
+}
+
+fn primary(label: &'static str) -> ButtonView {
+    button(label)
+}
+
+fn primary_style(s: Style) -> Style {
+    s.background(theme().accent)
+        .border_color(theme().accent)
+        .color(theme().on_accent)
+        .hover(|s| s.background(theme().accent_hover))
+        .pressed(|s| s.background(theme().accent_active))
+        .disabled(|s| {
+            s.background(theme().control_disabled)
+                .color(theme().text_disabled)
+        })
+}
+
+// --- MARK: Counter
+
+pub fn counter() -> impl View {
+    let count = signal(0i32);
+    let doubled = memo(move || count.get() * 2);
+    let big = memo(move || count.get().abs() >= 10);
+    page(
+        "Counter",
+        "Components run once. Only the text that depends on `count` updates.",
+        card(
+            column((
+                text(move || count.get().to_string()).size(48.0).bold(),
+                text(move || format!("doubled: {}", doubled.get()))
+                    .style(|s| s.color(theme().text_muted)),
+                row((
+                    button("−1").on_click(move || count.update(|c| *c -= 1)),
+                    primary("+1")
+                        .on_click(move || count.update(|c| *c += 1))
+                        .style(primary_style),
+                    button("Reset")
+                        .on_click(move || count.set(0))
+                        .disabled(move || count.get() == 0),
+                )),
+                show(
+                    move || big.get(),
+                    || text("That's a big number!").style(|s| s.color(theme().warning)),
+                ),
+            ))
+            .align(Align::Center)
+            .style(|s| s.gap(10.0).width(320.0)),
+        ),
+    )
+}
+
+// --- MARK: Inputs
+
+pub fn inputs() -> impl View {
+    let name = signal(String::from("Ada"));
+    let bio = signal(String::new());
+    let volume = signal(0.4);
+    let notifications = signal(true);
+    let newsletter = signal(false);
+    let plan = signal("pro");
+    let country = signal(0usize);
+    let seats = signal(3i32);
+    const COUNTRIES: [&str; 4] = ["Germany", "France", "Japan", "Brazil"];
+
+    let summary = move || {
+        format!(
+            "{} · {} · {:.0}% volume · notifications {} · newsletter {} · {} plan · {} seats",
+            name.get(),
+            COUNTRIES[country.get()],
+            volume.get() * 100.0,
+            if notifications.get() { "on" } else { "off" },
+            if newsletter.get() { "yes" } else { "no" },
+            plan.get(),
+            seats.get(),
+        )
+    };
+
+    let label = |t: &'static str| text(t).style(|s| s.color(theme().text_muted));
+    page(
+        "Inputs",
+        "Every control is bound two-way to a signal.",
+        column((
+            card(
+                grid([Track::Px(130.0), Track::Fr(1.0)], [Track::Auto; 7])
+                    .cell(0, 0, label("Name"))
+                    .cell(1, 0, text_input(name).placeholder("Your name"))
+                    .cell(0, 1, label("Country"))
+                    .cell(1, 1, select(country, COUNTRIES))
+                    .cell(0, 2, label("Volume"))
+                    .cell(1, 2, slider(volume, 0.0, 1.0).step(0.05))
+                    .cell(0, 3, label("Notifications"))
+                    .cell(1, 3, switch(notifications))
+                    .cell(0, 4, label("Plan"))
+                    .cell(
+                        1,
+                        4,
+                        radio_group(plan, [("free", "Free"), ("pro", "Pro"), ("team", "Team")])
+                            .horizontal(),
+                    )
+                    .cell(0, 5, label("Seats"))
+                    .cell(1, 5, number_input(seats, 1, 1, 50))
+                    .cell(0, 6, label("Bio"))
+                    .cell(
+                        1,
+                        6,
+                        text_area(bio)
+                            .placeholder("Tell us about yourself")
+                            .style(|s| s.height(90.0)),
+                    )
+                    .style(|s| s.gap(10.0).width(560.0)),
+            ),
+            checkbox(newsletter, "Subscribe to the newsletter"),
+            progress(move || Some(volume.get())).style(|s| s.width(560.0)),
+            text(summary).style(|s| s.color(theme().accent)),
+        )),
+    )
+}
+
+// --- MARK: Layout
+
+pub fn layout() -> impl View {
+    let tab = signal(0usize);
+    let tab_button = move |i: usize, label: &'static str| {
+        button(label)
+            .on_click(move || tab.set(i))
+            .style(move |s| s.when(tab.get() == i, primary_style))
+    };
+    let swatch = |c: Color, label: &'static str| {
+        container(text(label).style(|s| s.color(rgb(255, 255, 255))))
+            .style(move |s| s.padding(14.0).background(c).radius(8.0))
+    };
+    page(
+        "Layout",
+        "Rows, columns, grids, overlays, tabs and split panes.",
+        column((
+            row((
+                tab_button(0, "Grid"),
+                tab_button(1, "Overlay"),
+                tab_button(2, "Split"),
+            )),
+            switcher(
+                move || tab.get(),
+                (
+                    card(
+                        uniform_grid(3, 2)
+                            .cell(0, 0, swatch(rgb(59, 130, 246), "1"))
+                            .cell(1, 0, swatch(rgb(16, 185, 129), "2"))
+                            .cell(2, 0, swatch(rgb(245, 158, 11), "3"))
+                            .span(
+                                0,
+                                1,
+                                2,
+                                1,
+                                swatch(rgb(239, 68, 68), "4 (spans two columns)"),
+                            )
+                            .cell(2, 1, swatch(rgb(139, 92, 246), "5"))
+                            .style(|s| s.gap(8.0).width(480.0)),
+                    ),
+                    card(zstack((
+                        container(empty()).style(|s| {
+                            s.size(240.0, 120.0)
+                                .background(theme().control)
+                                .radius(12.0)
+                        }),
+                        badge("new").align_self(UnitPoint::TOP_RIGHT),
+                        text("zstack: layered children").align_self(UnitPoint::CENTER),
+                        text("bottom left")
+                            .align_self(UnitPoint::BOTTOM_LEFT)
+                            .style(|s| s.padding(8.0)),
+                    ))),
+                    card(
+                        split(
+                            center(text("Drag the divider →")),
+                            center(text("Right pane")),
+                        )
+                        .fraction(0.4)
+                        .style(|s| s.size(480.0, 160.0)),
+                    ),
+                ),
+            ),
+            collapsible(
+                "Details (collapsible)",
+                true,
+                text("Collapsible sections keep their content alive."),
+            ),
+            divider(),
+            row((
+                spinner(),
+                text("A spinner, a divider above and selectable text below."),
+            ))
+            .align(Align::Center),
+            selectable_text("You can select and copy this text."),
+        )),
+    )
+}
+
+// --- MARK: To-dos
+
+#[derive(Clone, Copy, PartialEq)]
+enum Filter {
+    All,
+    Open,
+    Done,
+}
+
+#[derive(Store, Clone)]
+struct Todo {
+    title: String,
+    done: bool,
+}
+
+#[derive(Store, Clone)]
+struct TodoState {
+    filter: Filter,
+    draft: String,
+    #[store(nested)]
+    todos: Vec<Todo>,
+}
+
+pub fn todos() -> impl View {
+    let state = store(TodoState {
+        filter: Filter::All,
+        draft: String::new(),
+        todos: vec![
+            Todo {
+                title: "Try the gallery".into(),
+                done: true,
+            },
+            Todo {
+                title: "Read the docs".into(),
+                done: false,
+            },
+        ],
+    });
+    let add = move || {
+        let title = state.draft.get_untracked().trim().to_string();
+        if !title.is_empty() {
+            batch(|| {
+                state.todos.push(Todo { title, done: false });
+                state.draft.set(String::new());
+            });
+        }
+    };
+    let visible = move || {
+        let filter = state.filter.get();
+        state.todos.with(|todos| {
+            todos
+                .iter()
+                .copied()
+                .filter(|t| match filter {
+                    Filter::All => true,
+                    Filter::Open => !t.done.get(),
+                    Filter::Done => t.done.get(),
+                })
+                .collect::<Vec<_>>()
+        })
+    };
+    let remaining = memo(move || {
+        state
+            .todos
+            .with(|l| l.iter().filter(|t| !t.done.get()).count())
+    });
+    let filter_button = move |filter: Filter, label: &'static str| {
+        button(label)
+            .on_click(move || state.filter.set(filter))
+            .style(move |s| s.when(state.filter.get() == filter, primary_style))
+    };
+
+    page(
+        "To-dos",
+        "A store with a nested list: editing one item only updates that item.",
+        card(
+            column((
+                row((
+                    text_input(state.draft)
+                        .placeholder("What needs to be done?")
+                        .on_submit(move |_| add())
+                        .flex(1.0),
+                    primary("Add")
+                        .on_click(add)
+                        .disabled(move || state.draft.with(|d| d.trim().is_empty()))
+                        .style(primary_style),
+                )),
+                row((
+                    filter_button(Filter::All, "All"),
+                    filter_button(Filter::Open, "Open"),
+                    filter_button(Filter::Done, "Done"),
+                )),
+                for_each(
+                    visible,
+                    |t| *t,
+                    move |todo: TodoStore| {
+                        row((
+                            checkbox(todo.done, move || todo.title.get()),
+                            spacer(),
+                            button("×").on_click(move || state.todos.retain(|t| *t != todo)),
+                        ))
+                        .align(Align::Center)
+                    },
+                )
+                .style(|s| s.gap(6.0)),
+                text(move || format!("{} remaining", remaining.get()))
+                    .style(|s| s.color(theme().text_muted)),
+            ))
+            .style(|s| s.gap(10.0).width(480.0)),
+        ),
+    )
+}
+
+// --- MARK: Big lists
+
+pub fn lists() -> impl View {
+    let count = signal(100_000usize);
+    page(
+        "Big lists",
+        "virtual_list only builds the rows that are visible.",
+        column((
+            row((
+                button("10").on_click(move || count.set(10)),
+                button("1 000").on_click(move || count.set(1_000)),
+                button("100 000").on_click(move || count.set(100_000)),
+                text(move || format!("{} rows", count.get())),
+            ))
+            .align(Align::Center),
+            card(
+                virtual_list(
+                    move || count.get(),
+                    |i| {
+                        row((
+                            text(format!("#{i}"))
+                                .style(|s| s.width(80.0).color(theme().text_muted)),
+                            text(format!("Row number {i}")),
+                        ))
+                        .style(|s| s.padding_xy(8.0, 6.0))
+                    },
+                )
+                .style(|s| s.size(480.0, 360.0)),
+            ),
+        )),
+    )
+}
+
+// --- MARK: Async
+
+const NAMES: [&str; 8] = [
+    "Ada", "Grace", "Linus", "Margaret", "Ken", "Barbara", "Dennis", "Radia",
+];
+
+async fn fetch_user(id: usize) -> String {
+    sleep(Duration::from_millis(500)).await;
+    format!("User #{id}: {}", NAMES[id % NAMES.len()])
+}
+
+pub fn async_page() -> impl View {
+    let user_id = signal(1usize);
+    let user = resource(move || user_id.get(), fetch_user);
+    let query = signal(String::new());
+    let debounced_query = debounced(Duration::from_millis(250), move || query.get());
+    let results = resource(
+        move || debounced_query.get(),
+        |q| async move {
+            sleep(Duration::from_millis(200)).await;
+            let q = q.to_lowercase();
+            NAMES
+                .iter()
+                .copied()
+                .filter(|n| n.to_lowercase().contains(&q))
+                .collect::<Vec<_>>()
+        },
+    );
+    let save = action(|name: String| async move {
+        sleep(Duration::from_millis(900)).await;
+        format!("Saved “{name}”")
+    });
+    let elapsed = signal(0u32);
+    interval(Duration::from_secs(1), move || elapsed.update(|e| *e += 1));
+
+    page(
+        "Async",
+        "Resources re-fetch and cancel stale requests; actions track pending state.",
+        column((
+            card(
+                column((
+                    row((
+                        button("Previous")
+                            .on_click(move || user_id.update(|id| *id = id.saturating_sub(1))),
+                        text(move || format!("id = {}", user_id.get())),
+                        button("Next").on_click(move || user_id.update(|id| *id += 1)),
+                        show(move || user.loading(), spinner),
+                    ))
+                    .align(Align::Center),
+                    text(move || user.get().unwrap_or_else(|| "Loading…".into())).size(20.0),
+                    row((
+                        primary("Save")
+                            .on_click(move || {
+                                if let Some(name) = user.get() {
+                                    save.dispatch(name);
+                                }
+                            })
+                            .disabled(move || save.pending() || user.loading())
+                            .style(primary_style),
+                        show(move || save.pending(), spinner),
+                        text(move || save.value().unwrap_or_default())
+                            .style(|s| s.color(theme().success)),
+                    ))
+                    .align(Align::Center),
+                ))
+                .style(|s| s.gap(10.0).width(420.0)),
+            ),
+            card(
+                column((
+                    text_input(query).placeholder("Search (debounced)…"),
+                    text(move || match (results.get(), results.loading()) {
+                        (_, true) => "Searching…".to_string(),
+                        (Some(r), false) if r.is_empty() => "No matches".to_string(),
+                        (Some(r), false) => r.join(", "),
+                        (None, false) => String::new(),
+                    })
+                    .style(|s| s.color(theme().text_muted)),
+                ))
+                .style(|s| s.gap(8.0).width(420.0)),
+            ),
+            text(move || {
+                format!(
+                    "This page has been open for {} s (interval).",
+                    elapsed.get()
+                )
+            })
+            .style(|s| s.color(theme().text_muted)),
+        )),
+    )
+}
+
+// --- MARK: Overlays
+
+pub fn overlays() -> impl View {
+    let dialog = signal(false);
+    let menu_open = signal(false);
+    let last = signal(String::from("nothing yet"));
+    let menu = button("Options")
+        .on_click(move || menu_open.update(|o| *o = !*o))
+        .build();
+    let anchor = menu.id();
+    page(
+        "Overlays",
+        "Modal dialogs and popovers live in their own layer. Click outside or press Escape to close.",
+        column((
+            row((
+                primary("Open dialog")
+                    .on_click(move || dialog.set(true))
+                    .style(primary_style),
+                menu,
+            )),
+            text(move || format!("Last choice: {}", last.get())),
+            modal(dialog, move || {
+                card(
+                    column((
+                        text("Delete everything?").size(18.0).bold(),
+                        text("This dialog is a modal layer above the app.")
+                            .style(|s| s.color(theme().text_muted)),
+                        row((
+                            spacer(),
+                            button("Cancel").on_click(move || {
+                                last.set("cancel".into());
+                                dialog.set(false);
+                            }),
+                            button("Delete")
+                                .on_click(move || {
+                                    last.set("delete".into());
+                                    dialog.set(false);
+                                })
+                                .style(|s| {
+                                    s.background(theme().danger)
+                                        .border_color(theme().danger)
+                                        .color(rgb(255, 255, 255))
+                                }),
+                        )),
+                    ))
+                    .style(|s| s.gap(12.0).width(340.0)),
+                )
+                .style(|s| s.shadow(0.0, 12.0, 32.0, rgba(0, 0, 0, 140)))
+            }),
+            popover(menu_open, anchor, move || {
+                let item = move |label: &'static str| {
+                    button(label)
+                        .on_click(move || {
+                            last.set(label.to_lowercase());
+                            menu_open.set(false);
+                        })
+                        .style(|s| {
+                            s.fill_width()
+                                .background(Color::TRANSPARENT)
+                                .border(0.0, Color::TRANSPARENT)
+                                .hover(|s| s.background(theme().control_hover))
+                        })
+                };
+                card(
+                    column((item("Copy"), item("Paste"), item("Duplicate")))
+                        .style(|s| s.gap(2.0).width(160.0)),
+                )
+                .style(|s| s.padding(6.0).shadow(0.0, 8.0, 24.0, rgba(0, 0, 0, 120)))
+            }),
+        )),
+    )
+}
+
+// --- MARK: Canvas
+
+pub fn canvas() -> impl View {
+    use nativegui::masonry::kurbo::{Circle, Point, Rect};
+    let speed = signal(1.0);
+    let t = signal(0.0f64);
+    interval(Duration::from_millis(16), move || {
+        t.update(|t| *t += 0.016 * speed.get_untracked())
+    });
+    page(
+        "Canvas",
+        "Custom drawing re-runs when the signals it reads change (here: a timer).",
+        column((
+            row((
+                text("Speed"),
+                slider(speed, 0.0, 4.0).style(|s| s.width(200.0)),
+            ))
+            .align(Align::Center),
+            card(
+                nativegui::canvas(move |p, size| {
+                    let theme = theme();
+                    p.fill_rect(Rect::from_origin_size(Point::ZERO, size), theme.control);
+                    let t = t.get();
+                    let center = Point::new(size.width / 2.0, size.height / 2.0);
+                    for i in 0..12 {
+                        let angle = t + i as f64 * std::f64::consts::TAU / 12.0;
+                        let radius = size.height.min(size.width) * 0.35;
+                        let pos = Point::new(
+                            center.x + radius * angle.cos(),
+                            center.y + radius * angle.sin(),
+                        );
+                        let color = theme.accent.with_alpha(0.3 + 0.7 * (i as f32 / 12.0));
+                        p.fill(Circle::new(pos, 6.0 + i as f64), color).draw();
+                    }
+                })
+                .style(|s| s.size(480.0, 300.0)),
+            ),
+        )),
+    )
+}

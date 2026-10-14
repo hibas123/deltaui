@@ -48,6 +48,7 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
         .with_base_color(theme_with(|t| t.background));
 
     let driver = Driver {
+        fonts: app.fonts,
         owner,
         wake_pending,
         background: theme_with(|t| t.background),
@@ -65,6 +66,7 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
 }
 
 struct Driver {
+    fonts: Vec<&'static [u8]>,
     owner: Owner,
     wake_pending: Arc<AtomicBool>,
     background: Color,
@@ -104,6 +106,9 @@ impl AppDriver for Driver {
         // Apply everything queued while building (e.g. property stacks) before the first frame.
         run_tasks();
         for root in state.roots() {
+            for font in &self.fonts {
+                crate::fonts::register_font(root, font);
+            }
             bridge::apply_ops(root);
         }
     }

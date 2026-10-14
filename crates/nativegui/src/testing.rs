@@ -149,6 +149,12 @@ impl Harness {
         }
     }
 
+    /// Adds a font, like [`App::font`](crate::App::font).
+    pub fn register_font(&mut self, data: &'static [u8]) {
+        crate::fonts::register_font(&mut self.root, data);
+        self.pump();
+    }
+
     // --- MARK: Input
 
     pub fn mouse_move(&mut self, pos: impl Into<Point>) {

@@ -25,6 +25,7 @@ pub mod bridge;
 mod control;
 #[cfg(not(target_arch = "wasm32"))]
 mod desktop;
+mod fonts;
 mod inherit;
 mod style;
 #[cfg(feature = "testing")]
