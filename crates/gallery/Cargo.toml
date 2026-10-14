@@ -1,0 +1,13 @@
+[package]
+name = "gallery"
+description = "Showcase of nativegui, runs on desktop and in the browser."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+nativegui = { path = "../nativegui" }
+
+[features]
+testing = ["nativegui/testing"]

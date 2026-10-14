@@ -1,0 +1,515 @@
+//! Web backend: renders into a `<canvas>` and translates DOM events.
+//!
+//! - Rendering: the CPU rasterizer (`vello_cpu`) draws the frame, which is copied to a 2D
+//!   canvas with `putImageData`. No WebGPU/WebGL required.
+//! - Input: pointer, wheel and touch events on the canvas; keyboard, IME (composition
+//!   events) and paste go through a hidden `<textarea>`, which also brings up virtual
+//!   keyboards on phones.
+//! - Scheduling: frames are drawn with `requestAnimationFrame` only when Masonry asks for
+//!   it; async wake-ups run on a `setTimeout(0)` tick.
+
+use std::cell::{Cell, RefCell};
+use std::sync::{Arc, mpsc};
+
+use imaging_vello_cpu::VelloCpuRenderer;
+use masonry::app::{
+    RenderRoot, RenderRootOptions, RenderRootSignal, VisualLayerKind, WindowSizePolicy,
+};
+use masonry::core::keyboard::{Key, KeyState};
+use masonry::core::{ErasedAction, Ime, NewWidget, PointerEvent, TextEvent, WidgetId, WindowEvent};
+use masonry::dpi::{PhysicalPosition, PhysicalSize};
+use masonry::imaging::record::{Scene, replay_transformed};
+use masonry::imaging::{ImageRenderer as _, Painter};
+use masonry::kurbo::Rect;
+use masonry::peniko::Blob;
+use masonry::widgets::Passthrough;
+use nativegui_reactive::{Owner, run_tasks, set_wake_handler};
+use wasm_bindgen::prelude::*;
+use wasm_bindgen::{Clamped, JsCast};
+use web_sys::{
+    CanvasRenderingContext2d, CompositionEvent, Event, HtmlCanvasElement, HtmlElement,
+    HtmlTextAreaElement, InputEvent, KeyboardEvent as WebKeyboardEvent,
+};
+
+use crate::app::{App, Error};
+use crate::bridge;
+use crate::theme::{self, theme_with};
+use crate::view::View;
+
+const DEFAULT_FONT: &[u8] = include_bytes!("../assets/fonts/Roboto-Regular.ttf");
+
+struct Shell {
+    root: RenderRoot,
+    signals: mpsc::Receiver<RenderRootSignal>,
+    canvas: HtmlCanvasElement,
+    context: CanvasRenderingContext2d,
+    input: HtmlTextAreaElement,
+    renderer: Option<VelloCpuRenderer>,
+    scale: f64,
+    size: PhysicalSize<u32>,
+    last_frame: Option<f64>,
+    _owner: Owner,
+}
+
+thread_local! {
+    static SHELL: RefCell<Option<Shell>> = const { RefCell::new(None) };
+    static FRAME_SCHEDULED: Cell<bool> = const { Cell::new(false) };
+    static TICK_SCHEDULED: Cell<bool> = const { Cell::new(false) };
+    static COMPOSING: Cell<bool> = const { Cell::new(false) };
+}
+
+fn with_shell<R>(f: impl FnOnce(&mut Shell) -> R) -> Option<R> {
+    SHELL.with(|s| s.borrow_mut().as_mut().map(f))
+}
+
+fn window() -> web_sys::Window {
+    web_sys::window().expect("no window")
+}
+
+fn style(element: &HtmlElement, css: &str) {
+    element
+        .set_attribute("style", css)
+        .expect("failed to set style");
+}
+
+fn listen<E: JsCast + 'static>(
+    target: &web_sys::EventTarget,
+    event: &str,
+    passive: bool,
+    mut f: impl FnMut(E) + 'static,
+) {
+    let closure = Closure::<dyn FnMut(Event)>::new(move |e: Event| f(e.unchecked_into::<E>()));
+    let options = web_sys::AddEventListenerOptions::new();
+    options.set_passive(passive);
+    target
+        .add_event_listener_with_callback_and_add_event_listener_options(
+            event,
+            closure.as_ref().unchecked_ref(),
+            &options,
+        )
+        .expect("failed to add event listener");
+    // Listeners live as long as the page.
+    closure.forget();
+}
+
+pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Error> {
+    console_error_panic_hook::set_once();
+    let document = window()
+        .document()
+        .ok_or_else(|| Error::new("no document"))?;
+    document.set_title(&app.title);
+
+    // --- DOM setup
+    let container: HtmlElement = match &app.mount {
+        Some(id) => document
+            .get_element_by_id(id)
+            .ok_or_else(|| Error::new(format!("no element with id {id:?}")))?
+            .unchecked_into(),
+        None => {
+            let html: HtmlElement = document.document_element().unwrap().unchecked_into();
+            style(&html, "height:100%;margin:0;padding:0;overflow:hidden;");
+            let body = document.body().ok_or_else(|| Error::new("no body"))?;
+            style(&body, "height:100%;margin:0;padding:0;overflow:hidden;");
+            body
+        }
+    };
+    let canvas: HtmlCanvasElement = document
+        .create_element("canvas")
+        .map_err(js_err)?
+        .unchecked_into();
+    style(
+        &canvas,
+        "display:block;width:100%;height:100%;touch-action:none;outline:none;user-select:none;-webkit-user-select:none;",
+    );
+    canvas.set_tab_index(-1);
+    container.append_child(&canvas).map_err(js_err)?;
+
+    // Off-screen text field for keyboard, IME and paste.
+    let input: HtmlTextAreaElement = document
+        .create_element("textarea")
+        .map_err(js_err)?
+        .unchecked_into();
+    style(
+        &input,
+        "position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;border:0;padding:0;resize:none;\
+         overflow:hidden;pointer-events:none;caret-color:transparent;font-size:16px;",
+    );
+    input.set_attribute("autocapitalize", "off").ok();
+    input.set_attribute("autocomplete", "off").ok();
+    input.set_attribute("spellcheck", "false").ok();
+    input.set_attribute("aria-hidden", "true").ok();
+    container.append_child(&input).map_err(js_err)?;
+
+    let context: CanvasRenderingContext2d = canvas
+        .get_context("2d")
+        .map_err(js_err)?
+        .ok_or_else(|| Error::new("2d canvas not supported"))?
+        .unchecked_into();
+
+    // --- Masonry
+    set_wake_handler(schedule_tick);
+    let owner = Owner::new_root();
+    let element = owner.with(|| root().build());
+    let scale = window().device_pixel_ratio();
+    let size = css_size(&canvas, scale);
+    let (sender, signals) = mpsc::channel();
+    let mut render_root = RenderRoot::new(
+        NewWidget::new(Passthrough::new(element.widget)),
+        move |signal| {
+            let _ = sender.send(signal);
+        },
+        RenderRootOptions {
+            default_properties: Arc::new(theme::default_properties()),
+            use_system_fonts: false,
+            size_policy: WindowSizePolicy::User,
+            size,
+            scale_factor: scale,
+            test_font: Some(Blob::new(Arc::new(DEFAULT_FONT))),
+        },
+    );
+    render_root.handle_window_event(WindowEvent::EnableAccessTree);
+    canvas.set_width(size.width);
+    canvas.set_height(size.height);
+
+    SHELL.with(|s| {
+        *s.borrow_mut() = Some(Shell {
+            root: render_root,
+            signals,
+            canvas: canvas.clone(),
+            context,
+            input: input.clone(),
+            renderer: None,
+            scale,
+            size,
+            last_frame: None,
+            _owner: owner,
+        });
+    });
+
+    install_listeners(&canvas, &input);
+    with_shell(Shell::pump);
+    request_frame();
+    Ok(())
+}
+
+fn js_err(err: JsValue) -> Error {
+    Error::new(format!("{err:?}"))
+}
+
+fn css_size(canvas: &HtmlCanvasElement, scale: f64) -> PhysicalSize<u32> {
+    let rect = canvas.get_bounding_client_rect();
+    PhysicalSize::new(
+        ((rect.width() * scale).round() as u32).max(1),
+        ((rect.height() * scale).round() as u32).max(1),
+    )
+}
+
+// --- MARK: Scheduling
+
+/// Called by the executor (possibly often); runs async work on the next tick.
+fn schedule_tick() {
+    if TICK_SCHEDULED.with(|t| t.replace(true)) {
+        return;
+    }
+    let callback = Closure::once_into_js(|| {
+        TICK_SCHEDULED.with(|t| t.set(false));
+        with_shell(Shell::pump);
+    });
+    let _ =
+        window().set_timeout_with_callback_and_timeout_and_arguments_0(callback.unchecked_ref(), 0);
+}
+
+fn request_frame() {
+    if FRAME_SCHEDULED.with(|f| f.replace(true)) {
+        return;
+    }
+    let callback = Closure::once_into_js(|timestamp: f64| {
+        FRAME_SCHEDULED.with(|f| f.set(false));
+        with_shell(|shell| shell.frame(timestamp));
+    });
+    let _ = window().request_animation_frame(callback.unchecked_ref());
+}
+
+// --- MARK: Shell
+
+impl Shell {
+    /// Processes signals, dispatches actions, runs tasks and applies widget ops until idle.
+    fn pump(&mut self) {
+        loop {
+            let actions = self.process_signals();
+            let had_actions = !actions.is_empty();
+            for (action, id) in actions {
+                bridge::dispatch_action(id, &*action, &mut self.root);
+            }
+            run_tasks();
+            let had_ops = bridge::has_pending_ops();
+            if had_ops {
+                bridge::apply_ops(&mut self.root);
+                request_frame();
+            }
+            if !had_actions && !had_ops {
+                break;
+            }
+        }
+    }
+
+    fn process_signals(&mut self) -> Vec<(ErasedAction, WidgetId)> {
+        let mut actions = Vec::new();
+        while let Ok(signal) = self.signals.try_recv() {
+            match signal {
+                RenderRootSignal::Action(action, id) => actions.push((action, id)),
+                RenderRootSignal::RequestRedraw | RenderRootSignal::RequestAnimFrame => {
+                    request_frame()
+                }
+                RenderRootSignal::SetCursor(cursor) => {
+                    let _ = self.canvas.style().set_property("cursor", cursor.name());
+                }
+                RenderRootSignal::SetTitle(title) => {
+                    if let Some(doc) = window().document() {
+                        doc.set_title(&title);
+                    }
+                }
+                RenderRootSignal::ClipboardStore(text) => {
+                    let _ = window().navigator().clipboard().write_text(&text);
+                }
+                RenderRootSignal::StartIme => {
+                    let _ = self.input.focus();
+                }
+                RenderRootSignal::EndIme => {}
+                RenderRootSignal::ImeMoved(pos, size) => {
+                    // Keep the hidden field under the caret so IME popups appear there.
+                    let rect = self.canvas.get_bounding_client_rect();
+                    let style = self.input.style();
+                    let _ = style.set_property("left", &format!("{}px", rect.left() + pos.x));
+                    let _ = style
+                        .set_property("top", &format!("{}px", rect.top() + pos.y + size.height));
+                }
+                RenderRootSignal::TakeFocus => {
+                    let _ = self.input.focus();
+                }
+                RenderRootSignal::NewLayer(_, root, pos) => self.root.add_layer(root, pos),
+                RenderRootSignal::RemoveLayer(id) => self.root.remove_layer(id),
+                RenderRootSignal::RepositionLayer(id, pos) => self.root.reposition_layer(id, pos),
+                _ => {}
+            }
+        }
+        actions
+    }
+
+    fn frame(&mut self, timestamp: f64) {
+        self.resize_if_needed();
+        if self.root.needs_anim() {
+            let elapsed = self
+                .last_frame
+                .map_or(0.0, |last| (timestamp - last).max(0.0));
+            self.root.handle_window_event(WindowEvent::AnimFrame(
+                masonry::util::Duration::from_micros((elapsed * 1000.0) as u64),
+            ));
+        }
+        self.last_frame = Some(timestamp);
+        self.pump();
+        self.paint();
+        if self.root.needs_anim() {
+            request_frame();
+        } else {
+            self.last_frame = None;
+        }
+    }
+
+    fn resize_if_needed(&mut self) {
+        let scale = window().device_pixel_ratio();
+        if scale != self.scale {
+            self.scale = scale;
+            self.root.handle_window_event(WindowEvent::Rescale(scale));
+        }
+        let size = css_size(&self.canvas, scale);
+        if size != self.size {
+            self.size = size;
+            self.canvas.set_width(size.width);
+            self.canvas.set_height(size.height);
+            self.root.handle_window_event(WindowEvent::Resize(size));
+        }
+    }
+
+    fn paint(&mut self) {
+        let (layers, _access) = self.root.redraw();
+        let (width, height) = (self.size.width, self.size.height);
+        let mut scene = Scene::new();
+        {
+            let mut painter = Painter::new(&mut scene);
+            let background = theme_with(|t| t.background);
+            painter.fill_rect(
+                Rect::new(0.0, 0.0, f64::from(width), f64::from(height)),
+                background,
+            );
+            for layer in &layers.layers {
+                if let VisualLayerKind::Scene(layer_scene) = &layer.kind {
+                    replay_transformed(layer_scene, &mut scene, layer.transform);
+                }
+            }
+        }
+        let renderer = self
+            .renderer
+            .get_or_insert_with(|| VelloCpuRenderer::new(1, 1));
+        let Ok(image) = renderer.render_source(&mut scene, width, height) else {
+            web_sys::console::error_1(&"nativegui: rendering failed".into());
+            return;
+        };
+        match web_sys::ImageData::new_with_u8_clamped_array_and_sh(
+            Clamped(&image.data),
+            image.width,
+            image.height,
+        ) {
+            Ok(data) => {
+                let _ = self.context.put_image_data(&data, 0.0, 0.0);
+            }
+            Err(err) => web_sys::console::error_1(&err),
+        }
+    }
+
+    fn pointer(&mut self, mut event: PointerEvent) {
+        // DOM coordinates are relative to the viewport; Masonry wants canvas-relative ones.
+        let rect = self.canvas.get_bounding_client_rect();
+        let (dx, dy) = (rect.left() * self.scale, rect.top() * self.scale);
+        offset_pointer(&mut event, dx, dy);
+        self.root.handle_pointer_event(event);
+        self.pump();
+    }
+
+    fn text(&mut self, event: TextEvent) {
+        self.root.handle_text_event(event);
+        self.pump();
+    }
+}
+
+fn offset_pointer(event: &mut PointerEvent, dx: f64, dy: f64) {
+    let shift = |p: &mut PhysicalPosition<f64>| {
+        p.x -= dx;
+        p.y -= dy;
+    };
+    match event {
+        PointerEvent::Down(e) | PointerEvent::Up(e) => shift(&mut e.state.position),
+        PointerEvent::Move(e) => {
+            shift(&mut e.current.position);
+            e.coalesced.iter_mut().for_each(|s| shift(&mut s.position));
+            e.predicted.iter_mut().for_each(|s| shift(&mut s.position));
+        }
+        PointerEvent::Scroll(e) => shift(&mut e.state.position),
+        _ => {}
+    }
+}
+
+// --- MARK: Listeners
+
+fn install_listeners(canvas: &HtmlCanvasElement, input: &HtmlTextAreaElement) {
+    let canvas_target: &web_sys::EventTarget = canvas.as_ref();
+    for name in [
+        "pointerdown",
+        "pointermove",
+        "pointerup",
+        "pointercancel",
+        "pointerleave",
+        "wheel",
+    ] {
+        let passive = name != "wheel" && name != "pointerdown";
+        let canvas_ref = canvas.clone();
+        let input_ref = input.clone();
+        listen::<Event>(canvas_target, name, passive, move |e| {
+            let scale = window().device_pixel_ratio();
+            let opts = ui_events_web::pointer::Options::default().with_scale(scale);
+            let Some(event) = ui_events_web::pointer::pointer_event_from_dom_event(&e, &opts)
+            else {
+                return;
+            };
+            match e.type_().as_str() {
+                "pointerdown" => {
+                    if let Some(pe) = e.dyn_ref::<web_sys::PointerEvent>() {
+                        let _ = canvas_ref.set_pointer_capture(pe.pointer_id());
+                    }
+                    // Keep keyboard focus on the hidden field (and avoid focusing the canvas).
+                    e.prevent_default();
+                    let _ = input_ref.focus();
+                }
+                "wheel" => e.prevent_default(),
+                _ => {}
+            }
+            with_shell(|shell| shell.pointer(event));
+        });
+    }
+    listen::<Event>(canvas_target, "contextmenu", false, |e| e.prevent_default());
+
+    let input_target: &web_sys::EventTarget = input.as_ref();
+    listen::<WebKeyboardEvent>(input_target, "keydown", false, |e| {
+        if e.is_composing() || e.key() == "Process" || e.key_code() == 229 {
+            return; // Delivered through composition/input events.
+        }
+        let event = ui_events_web::keyboard::from_web_keydown_event(&e);
+        let action_mod = event.modifiers.ctrl() || event.modifiers.meta();
+        if let Key::Character(c) = &event.key
+            && action_mod
+            && c.eq_ignore_ascii_case("v")
+        {
+            return; // Let the browser fire a `paste` event.
+        }
+        e.prevent_default();
+        with_shell(|shell| shell.text(TextEvent::Keyboard(event)));
+    });
+    listen::<WebKeyboardEvent>(input_target, "keyup", false, |e| {
+        if e.is_composing() {
+            return;
+        }
+        let event = ui_events_web::keyboard::from_web_keyup_event(&e);
+        debug_assert_eq!(event.state, KeyState::Up);
+        with_shell(|shell| shell.text(TextEvent::Keyboard(event)));
+    });
+    listen::<CompositionEvent>(input_target, "compositionstart", true, |_| {
+        COMPOSING.with(|c| c.set(true));
+        with_shell(|shell| shell.text(TextEvent::Ime(Ime::Enabled)));
+    });
+    listen::<CompositionEvent>(input_target, "compositionupdate", true, |e| {
+        let text = e.data().unwrap_or_default();
+        let len = text.len();
+        with_shell(|shell| shell.text(TextEvent::Ime(Ime::Preedit(text, Some((len, len))))));
+    });
+    let input_clear = input.clone();
+    listen::<CompositionEvent>(input_target, "compositionend", true, move |e| {
+        COMPOSING.with(|c| c.set(false));
+        let text = e.data().unwrap_or_default();
+        input_clear.set_value("");
+        with_shell(|shell| {
+            shell.text(TextEvent::Ime(Ime::Preedit(String::new(), None)));
+            if !text.is_empty() {
+                shell.text(TextEvent::Ime(Ime::Commit(text)));
+            }
+        });
+    });
+    let input_clear = input.clone();
+    listen::<InputEvent>(input_target, "input", true, move |e| {
+        // Virtual keyboards often skip keydown and only send `input`.
+        if COMPOSING.with(Cell::get) || e.is_composing() {
+            return;
+        }
+        let text = e.data().unwrap_or_default();
+        input_clear.set_value("");
+        if e.input_type() == "insertText" && !text.is_empty() {
+            with_shell(|shell| shell.text(TextEvent::Ime(Ime::Commit(text))));
+        }
+    });
+    listen::<web_sys::ClipboardEvent>(input_target, "paste", false, |e| {
+        e.prevent_default();
+        let text = e
+            .clipboard_data()
+            .and_then(|d| d.get_data("text").ok())
+            .unwrap_or_default();
+        with_shell(|shell| shell.text(TextEvent::ClipboardPaste(text)));
+    });
+
+    let win: web_sys::EventTarget = window().unchecked_into();
+    listen::<Event>(&win, "resize", true, |_| request_frame());
+    listen::<Event>(&win, "focus", true, |_| {
+        with_shell(|s| s.text(TextEvent::WindowFocusChange(true)));
+    });
+    listen::<Event>(&win, "blur", true, |_| {
+        with_shell(|s| s.text(TextEvent::WindowFocusChange(false)));
+    });
+}

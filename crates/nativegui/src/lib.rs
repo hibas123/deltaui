@@ -23,15 +23,19 @@
 mod app;
 pub mod bridge;
 mod control;
+#[cfg(not(target_arch = "wasm32"))]
+mod desktop;
 mod inherit;
 mod style;
 #[cfg(feature = "testing")]
 pub mod testing;
 mod theme;
 mod view;
+#[cfg(target_arch = "wasm32")]
+mod web;
 mod widgets;
 
-pub use app::App;
+pub use app::{App, Error};
 pub use control::{Dynamic, For, Show, dynamic, for_each, show, suspense};
 pub use style::{Style, Variant, rgb, rgba};
 pub use theme::{Theme, set_theme, theme, theme_with, update_theme};

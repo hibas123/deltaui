@@ -1120,6 +1120,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "gallery"
+version = "0.0.1"
+dependencies = [
+ "nativegui",
+]
+
+[[package]]
 name = "gethostname"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1966,13 +1973,18 @@ name = "nativegui"
 version = "0.0.1"
 dependencies = [
  "anymore",
+ "console_error_panic_hook",
  "image",
  "imaging_vello_cpu",
+ "js-sys",
  "masonry",
  "masonry_winit",
  "nativegui",
  "nativegui_macros",
  "nativegui_reactive",
+ "ui-events-web",
+ "wasm-bindgen",
+ "web-sys",
 ]
 
 [[package]]
@@ -3603,6 +3615,18 @@ dependencies = [
  "dpi",
  "keyboard-types",
  "kurbo",
+]
+
+[[package]]
+name = "ui-events-web"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e0cfdc8b924968ede205c46222a4392cc817ee11b250168d2aefe81b5b1b8ead"
+dependencies = [
+ "dpi",
+ "js-sys",
+ "ui-events",
+ "web-sys",
 ]
 
 [[package]]
