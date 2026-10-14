@@ -16,7 +16,7 @@ use masonry::app::{
     RenderRoot, RenderRootOptions, RenderRootSignal, VisualLayerKind, WindowSizePolicy,
 };
 use masonry::core::keyboard::{Key, KeyState};
-use masonry::core::{ErasedAction, Ime, NewWidget, PointerEvent, TextEvent, WidgetId, WindowEvent};
+use masonry::core::{ErasedAction, Ime, PointerEvent, TextEvent, WidgetId, WindowEvent};
 use masonry::dpi::{PhysicalPosition, PhysicalSize};
 use masonry::imaging::record::{Scene, replay_transformed};
 use masonry::imaging::{ImageRenderer as _, Painter};
