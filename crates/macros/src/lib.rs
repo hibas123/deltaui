@@ -21,8 +21,8 @@ use syn::{Data, DeriveInput, Fields, LitStr, Path, parse_macro_input};
 /// #[derive(Store, Clone)]
 /// struct App { filter: Filter, #[store(nested)] todos: Vec<Todo> }
 ///
-/// let app = store(App { … });
-/// app.todos.push(Todo { … });
+/// let app = store(App { filter: Filter::All, todos: vec![] });
+/// app.todos.push(Todo { title: "Docs".into(), done: false });
 /// text(move || app.filter.get().label())
 /// ```
 #[proc_macro_derive(Store, attributes(store))]
