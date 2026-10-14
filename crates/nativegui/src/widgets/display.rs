@@ -17,7 +17,7 @@ use crate::view::{Element, IntoText, View};
 /// A progress bar. `None` shows an indeterminate bar; `Some(0.0..=1.0)` the progress.
 pub fn progress(value: impl Fn() -> Option<f64> + 'static) -> Element {
     let id = LazyId::new();
-    let initial = bind_widget::<ProgressBar, _>(&id, value, |w, v| ProgressBar::set_progress(w, v));
+    let initial = bind_widget::<ProgressBar, _>(&id, value, ProgressBar::set_progress);
     let widget = NewWidget::new(ProgressBar::new(initial));
     id.set(widget.id());
     Element::new(widget)

@@ -18,16 +18,16 @@ use masonry::app::{
 };
 use masonry::core::keyboard::{Code, Key, KeyState, NamedKey};
 use masonry::core::{
-    ErasedAction, Ime, KeyboardEvent, Modifiers, NewWidget, PointerButtonEvent, PointerEvent,
-    PointerId, PointerInfo, PointerState, PointerType, PointerUpdate, TextEvent, Widget, WidgetId,
-    WidgetRef, WindowEvent,
+    ErasedAction, Ime, KeyboardEvent, Modifiers, PointerButtonEvent, PointerEvent, PointerId,
+    PointerInfo, PointerState, PointerType, PointerUpdate, TextEvent, Widget, WidgetId, WidgetRef,
+    WindowEvent,
 };
 use masonry::dpi::{PhysicalPosition, PhysicalSize};
 use masonry::imaging::record::{Scene, replay_transformed};
 use masonry::imaging::{ImageRenderer as _, Painter};
 use masonry::kurbo::{Point, Rect};
 use masonry::peniko::Blob;
-use masonry::widgets::{Label, Passthrough, TextInput};
+use masonry::widgets::{Label, TextInput};
 use nativegui_reactive::{Owner, has_pending_work, run_tasks};
 
 use crate::bridge;
@@ -59,11 +59,12 @@ impl Harness {
 
     pub fn with_size<V: View>(width: u32, height: u32, view: impl FnOnce() -> V) -> Self {
         let owner = Owner::new_root();
-        let element = owner.with(|| view().build());
+        let root_widget = owner.with(|| crate::shortcuts::wrap_root(view().build().widget));
+        let root_id = root_widget.id();
         let (sender, signals) = mpsc::channel();
         let size = PhysicalSize::new(width, height);
         let root = RenderRoot::new(
-            NewWidget::new(Passthrough::new(element.widget)),
+            root_widget,
             move |signal| {
                 let _ = sender.send(signal);
             },
@@ -89,6 +90,7 @@ impl Harness {
         harness
             .root
             .handle_window_event(WindowEvent::EnableAccessTree);
+        harness.root.set_focus_fallback(Some(root_id));
         harness.pump();
         harness.root.redraw();
         harness
@@ -331,6 +333,21 @@ impl Harness {
         for c in text.chars() {
             self.root
                 .handle_text_event(TextEvent::Ime(Ime::Commit(c.to_string())));
+        }
+        self.pump();
+    }
+
+    /// Presses a character key with modifiers, e.g. `press_char("s", Modifiers::CONTROL)`.
+    pub fn press_char(&mut self, c: &str, modifiers: Modifiers) {
+        for state in [KeyState::Down, KeyState::Up] {
+            self.root
+                .handle_text_event(TextEvent::Keyboard(KeyboardEvent {
+                    state,
+                    key: Key::Character(c.into()),
+                    code: Code::Unidentified,
+                    modifiers,
+                    ..KeyboardEvent::default()
+                }));
         }
         self.pump();
     }

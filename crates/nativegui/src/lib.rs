@@ -27,6 +27,7 @@ mod control;
 mod desktop;
 mod fonts;
 mod inherit;
+mod shortcuts;
 mod style;
 #[cfg(feature = "testing")]
 pub mod testing;
@@ -40,6 +41,7 @@ mod widgets;
 
 pub use app::{App, Error};
 pub use control::{Dynamic, For, Show, dynamic, for_each, show, suspense};
+pub use shortcuts::{Shortcut, ShortcutKey, on_key, on_shortcut};
 pub use style::{Style, Variant, rgb, rgba};
 pub use theme::{Theme, set_theme, theme, theme_with, update_theme};
 pub use view::{AnyView, Element, IntoText, TextSource, View, ViewExt, ViewSeq};
@@ -54,10 +56,12 @@ pub use nativegui_reactive::{Store, StoreVec, store};
 pub mod prelude {
     pub use crate::widgets::*;
     pub use crate::{
-        App, Color, Style, Theme, View, ViewExt, dynamic, for_each, rgb, rgba, set_theme, show,
-        suspense, theme, theme_with, update_theme,
+        App, Color, Shortcut, Style, Theme, View, ViewExt, dynamic, for_each, on_key, on_shortcut,
+        rgb, rgba, set_theme, show, suspense, theme, theme_with, update_theme,
     };
     pub use crate::{Store, StoreVec, store};
+    pub use masonry::core::Modifiers;
+    pub use masonry::core::keyboard::NamedKey;
     pub use masonry::layout::UnitPoint;
     #[cfg(not(target_arch = "wasm32"))]
     pub use nativegui_reactive::unblock;

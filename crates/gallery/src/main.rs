@@ -75,6 +75,10 @@ fn sidebar(current: Signal<Page>) -> impl View {
 
 fn switch_theme() -> impl View {
     let dark = signal(theme().is_dark);
+    // Ctrl+D (Cmd+D on macOS) toggles dark mode from anywhere in the app.
+    on_shortcut(Shortcut::cmd_or_ctrl("d"), move || {
+        dark.update(|d| *d = !*d)
+    });
     effect(move || {
         set_theme(if dark.get() {
             Theme::dark()

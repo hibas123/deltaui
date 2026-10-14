@@ -161,6 +161,17 @@ Disclosure and overlays: `collapsible`, `modal`, `popover`.
 
 All inputs bind two-way to a signal.
 
+### Keyboard shortcuts
+
+```rust
+on_shortcut(Shortcut::cmd_or_ctrl("s"), move || save());      // Ctrl+S, or Cmd+S on macOS
+on_shortcut(Shortcut::key(NamedKey::Escape), move || close());
+```
+
+Shortcuts belong to the component that registers them, and they only fire for keys that no
+focused widget handled. For example, typing "s" in a text field doesn't trigger
+`Shortcut::key("s")`.
+
 ### Testing
 
 Enable the `testing` feature:

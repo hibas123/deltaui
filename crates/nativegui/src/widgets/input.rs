@@ -44,8 +44,7 @@ impl View for SliderView {
     fn build(self) -> Element {
         let value = self.value;
         let id = LazyId::new();
-        let initial =
-            bind_widget::<Slider, _>(&id, move || value.get(), |w, v| Slider::set_value(w, v));
+        let initial = bind_widget::<Slider, _>(&id, move || value.get(), Slider::set_value);
         let mut slider = Slider::new(self.min, self.max, initial);
         if let Some(step) = self.step {
             slider = slider.with_step(step);
@@ -74,7 +73,7 @@ impl View for SwitchView {
     fn build(self) -> Element {
         let on = self.on;
         let id = LazyId::new();
-        let initial = bind_widget::<Switch, _>(&id, move || on.get(), |w, v| Switch::set_on(w, v));
+        let initial = bind_widget::<Switch, _>(&id, move || on.get(), Switch::set_on);
         let widget = NewWidget::new(Switch::new(initial));
         id.set(widget.id());
         bridge::on_typed_action::<SwitchToggled>(widget.id(), move |t| on.set_if_changed(t.0));
@@ -123,7 +122,7 @@ impl<T: PartialEq + Clone + 'static> View for RadioGroupView<T> {
             let checked = bind_widget::<RadioButton, _>(
                 &id,
                 move || selected.with(|s| *s == option),
-                |w, v| RadioButton::set_checked(w, v),
+                RadioButton::set_checked,
             );
             let widget = NewWidget::new(RadioButton::new(checked, label));
             id.set(widget.id());
@@ -158,11 +157,8 @@ impl View for SelectView {
     fn build(self) -> Element {
         let selected = self.selected;
         let id = LazyId::new();
-        let initial = bind_widget::<Selector, _>(
-            &id,
-            move || selected.get(),
-            |w, i| Selector::select_option(w, i),
-        );
+        let initial =
+            bind_widget::<Selector, _>(&id, move || selected.get(), Selector::select_option);
         let widget = NewWidget::new(Selector::new(self.options).with_selected_option(initial));
         id.set(widget.id());
         bridge::on_typed_action::<SelectionChanged>(widget.id(), move |c| {

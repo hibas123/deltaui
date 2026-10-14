@@ -39,15 +39,17 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
     });
 
     let owner = Owner::new_root();
-    let element = owner.with(|| root().build());
+    let root_widget = owner.with(|| crate::shortcuts::wrap_root(root().build().widget));
+    let root_id = root_widget.id();
 
     let attributes = Window::default_attributes()
         .with_title(app.title)
         .with_inner_size(LogicalSize::new(app.size.0, app.size.1));
-    let window = NewWindow::new_with_id(window_id, attributes, element.widget)
+    let window = NewWindow::new_with_id(window_id, attributes, root_widget.erased())
         .with_base_color(theme_with(|t| t.background));
 
     let driver = Driver {
+        root_id,
         fonts: app.fonts,
         owner,
         wake_pending,
@@ -66,6 +68,7 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
 }
 
 struct Driver {
+    root_id: WidgetId,
     fonts: Vec<&'static [u8]>,
     owner: Owner,
     wake_pending: Arc<AtomicBool>,
@@ -110,6 +113,8 @@ impl AppDriver for Driver {
                 crate::fonts::register_font(root, font);
             }
             bridge::apply_ops(root);
+            // Keys pressed while nothing is focused reach the shortcut handlers.
+            root.set_focus_fallback(Some(self.root_id));
         }
     }
 

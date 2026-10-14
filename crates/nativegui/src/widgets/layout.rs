@@ -221,8 +221,7 @@ pub fn switcher<C: ViewSeq>(active: impl Fn() -> usize + 'static, children: C) -
     let mut built = Vec::new();
     children.build_seq(&mut built);
     let id = LazyId::new();
-    let initial =
-        bind_widget::<IndexedStack, _>(&id, active, |w, i| IndexedStack::set_active_child(w, i));
+    let initial = bind_widget::<IndexedStack, _>(&id, active, IndexedStack::set_active_child);
     let mut stack = IndexedStack::new();
     for child in built {
         stack = stack.with(child.widget);

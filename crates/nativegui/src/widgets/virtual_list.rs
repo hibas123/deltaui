@@ -23,8 +23,7 @@ pub fn virtual_list<V: View>(
 ) -> Element {
     let parent = Owner::current();
     let id = LazyId::new();
-    let initial_len =
-        bind_widget::<VirtualScroll, _>(&id, len, |w, len| VirtualScroll::set_len(w, len));
+    let initial_len = bind_widget::<VirtualScroll, _>(&id, len, VirtualScroll::set_len);
     let widget = NewWidget::new(VirtualScroll::new(0, initial_len));
     let widget_id = widget.id();
     id.set(widget_id);

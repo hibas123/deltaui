@@ -22,7 +22,6 @@ use masonry::imaging::record::{Scene, replay_transformed};
 use masonry::imaging::{ImageRenderer as _, Painter};
 use masonry::kurbo::Rect;
 use masonry::peniko::Blob;
-use masonry::widgets::Passthrough;
 use nativegui_reactive::{Owner, run_tasks, set_wake_handler};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::{Clamped, JsCast};
@@ -154,12 +153,13 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
     // --- Masonry
     set_wake_handler(schedule_tick);
     let owner = Owner::new_root();
-    let element = owner.with(|| root().build());
+    let root_widget = owner.with(|| crate::shortcuts::wrap_root(root().build().widget));
+    let root_id = root_widget.id();
     let scale = window().device_pixel_ratio();
     let size = css_size(&canvas, scale);
     let (sender, signals) = mpsc::channel();
     let mut render_root = RenderRoot::new(
-        NewWidget::new(Passthrough::new(element.widget)),
+        root_widget,
         move |signal| {
             let _ = sender.send(signal);
         },
@@ -176,6 +176,7 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
         crate::fonts::register_font(&mut render_root, font);
     }
     render_root.handle_window_event(WindowEvent::EnableAccessTree);
+    render_root.set_focus_fallback(Some(root_id));
     canvas.set_width(size.width);
     canvas.set_height(size.height);
 

@@ -131,16 +131,16 @@ pub(crate) fn refresh(container: WidgetId) {
                 Some((depth, stack))
             })
             .min_by_key(|(depth, _)| *depth);
-        if let Some((_, stack)) = nearest {
-            if let Some(widget) = tree.widget(container) {
-                let mut targets = Vec::new();
-                if is_text(&widget) {
-                    targets.push(container);
-                }
-                collect_targets(widget, &mut targets);
-                for id in targets {
-                    assign(tree, id, Some(stack));
-                }
+        if let Some((_, stack)) = nearest
+            && let Some(widget) = tree.widget(container)
+        {
+            let mut targets = Vec::new();
+            if is_text(&widget) {
+                targets.push(container);
+            }
+            collect_targets(widget, &mut targets);
+            for id in targets {
+                assign(tree, id, Some(stack));
             }
         }
     });
