@@ -15,8 +15,8 @@ use masonry::properties::ContentColor;
 
 use crate::view::Element;
 
-/// The available icons.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// An icon: one of the built-in shapes or an SVG ([`Icon::svg`]).
+#[derive(Clone, Debug, PartialEq)]
 pub enum Icon {
     /// ✓
     Check,
@@ -32,11 +32,18 @@ pub enum Icon {
     Dot,
     /// Nothing (keeps the space).
     None,
+    /// An SVG icon; `currentColor` and black take the text color.
+    Svg(crate::widgets::SvgSource),
 }
 
 impl Icon {
+    /// An SVG icon, e.g. `Icon::svg(include_str!("icons/save.svg"))`.
+    pub fn svg(source: impl Into<crate::widgets::SvgSource>) -> Self {
+        Icon::Svg(source.into())
+    }
+
     /// The icon in a 16×16 box, as (path, filled).
-    fn path(self) -> (BezPath, bool) {
+    fn path(&self) -> (BezPath, bool) {
         let mut p = BezPath::new();
         let filled = match self {
             Icon::Check => {
@@ -75,7 +82,7 @@ impl Icon {
                 p = masonry::kurbo::Shape::to_path(&circle, 0.1);
                 true
             }
-            Icon::None => false,
+            Icon::None | Icon::Svg(_) => false,
         };
         (p, filled)
     }
@@ -127,11 +134,24 @@ impl Widget for IconWidget {
         props: &PropertiesRef<'_>,
         painter: &mut Painter<'_>,
     ) {
+        let color = props.get::<ContentColor>(ctx.property_cache()).color;
+        if let Icon::Svg(source) = &self.icon {
+            let scale = ctx.scale_factor();
+            let rect = ctx.content_box();
+            crate::widgets::svg::paint_svg(
+                painter,
+                source,
+                rect,
+                color,
+                crate::widgets::svg::ColorMode::Icon,
+                scale,
+            );
+            return;
+        }
         let (path, filled) = self.icon.path();
         if path.elements().is_empty() {
             return;
         }
-        let color = props.get::<ContentColor>(ctx.property_cache()).color;
         let content = ctx.content_box();
         let scale = content.width().min(content.height()) / 16.0;
         let offset = content.center().to_vec2() - masonry::kurbo::Vec2::new(8.0, 8.0) * scale;
@@ -169,6 +189,16 @@ pub fn icon(icon: Icon) -> Element {
 /// An icon of `size` logical px.
 pub fn icon_sized(icon: Icon, size: f64) -> Element {
     Element::new(NewWidget::new(IconWidget { icon, size }))
+}
+
+/// A 16 px SVG icon in the current text color (`currentColor` and black parts take it;
+/// other colors stay). For SVGs in their own colors and sizes, use [`svg`](crate::svg).
+///
+/// ```ignore
+/// button(row((svg_icon(include_str!("icons/save.svg")), text("Save"))))
+/// ```
+pub fn svg_icon(source: impl Into<crate::widgets::SvgSource>) -> Element {
+    icon(Icon::svg(source))
 }
 
 /// An icon that follows `f`.

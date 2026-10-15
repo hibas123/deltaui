@@ -13,9 +13,25 @@ const SCRIPTS: &[[u8; 4]] = &[
     *b"Hani", *b"Hira", *b"Kana", *b"Hang",
 ];
 
+thread_local! {
+    /// Every font registered so far (also used for text inside SVGs).
+    static REGISTERED: std::cell::RefCell<Vec<&'static [u8]>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// The fonts registered with [`register_font`], oldest first.
+pub(crate) fn registered_fonts() -> Vec<&'static [u8]> {
+    REGISTERED.with(|r| r.borrow().clone())
+}
+
 /// Registers `data` with the root's font collection and appends its families to the
 /// fallback chains, so text in any font can use it for glyphs it lacks.
 pub(crate) fn register_font(root: &mut RenderRoot, data: &'static [u8]) {
+    REGISTERED.with(|r| {
+        let mut r = r.borrow_mut();
+        if !r.iter().any(|d| std::ptr::eq(*d, data)) {
+            r.push(data);
+        }
+    });
     let families: Vec<_> = root
         .register_fonts(Blob::new(Arc::new(data)))
         .into_iter()

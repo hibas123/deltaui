@@ -1982,6 +1982,7 @@ dependencies = [
  "nativegui",
  "nativegui_macros",
  "nativegui_reactive",
+ "resvg",
  "tracing",
  "ui-events-web",
  "understory_virtual_list",

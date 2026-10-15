@@ -356,6 +356,8 @@ impl Theme {
             disabled(),
             PropertySet::one(ContentColor::new(t.text_disabled)),
         )]);
+        b.props::<crate::widgets::SvgWidget>()
+            .with(ContentColor::new(t.text));
 
         // Indicators
         b.props::<ProgressBar>()

@@ -10,6 +10,7 @@ nativegui_reactive.workspace = true
 nativegui_macros.workspace = true
 masonry.workspace = true
 understory_virtual_list = "0.1.2"
+resvg = "0.47"
 tracing = "0.1"
 anymore = "1.0"
 imaging_vello_cpu = { version = "0.0.1", optional = true }
@@ -47,6 +48,7 @@ testing = ["masonry/testing", "dep:imaging_vello_cpu", "dep:image"]
 [dev-dependencies]
 nativegui = { path = ".", features = ["testing"] }
 image = { version = "0.25.10", default-features = false, features = ["png"] }
+resvg = "0.47"
 
 [package.metadata.docs.rs]
 all-features = true

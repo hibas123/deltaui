@@ -188,6 +188,25 @@ Structure and data: `tabs`, `table`, `tree`, `menu_bar`, `menu_button`, `context
 Icons: `icon(Icon::Check)` and friends are drawn as vectors in the current text color, so
 they work with any font.
 
+### SVG
+
+```rust
+const SAVE: &str = include_str!("icons/save.svg");   // parsed once, cached
+
+button(row((svg_icon(SAVE), text("Save"))));          // icon in the text color
+svg(include_str!("logo.svg")).height(32.0).alt("Logo"); // image in its own colors
+icon_dynamic(move || if playing.get() { Icon::svg(PAUSE) } else { Icon::svg(PLAY) });
+```
+
+SVGs are parsed with `usvg` and drawn as vector paths (fills, strokes, dashes, gradients,
+transforms, clip paths, group opacity), so they're sharp at any size and DPI, also on the
+web. `svg_icon` gives `currentColor` and black (the SVG default) the current text color, so
+icon sets like Lucide, Tabler or Material Symbols follow the theme, hover and disabled
+states; other colors stay. `svg` keeps the colors (only `currentColor` follows the text).
+Filters, masks, patterns and embedded images are rendered to pixels at the window's real
+resolution instead. Text in SVGs only renders with fonts installed on the system (convert
+text to paths for icons).
+
 All inputs bind two-way to a signal.
 
 ### Menus, tooltips and toasts

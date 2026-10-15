@@ -175,6 +175,8 @@ pub use widgets::{
     TableColumn, TableView, TabsView, Toast, ToastKind, TreeView, table, table_column, tabs, toast,
     tree,
 };
+// SVG
+pub use widgets::{SvgError, SvgSource, SvgView, svg, svg_dynamic, svg_icon};
 // Overlays, menus, tooltips
 pub use widgets::{
     ContextMenu, Menu, MenuBar, MenuItem, Tooltip, menu, menu_bar, menu_button, menu_item, modal,
@@ -190,6 +192,7 @@ pub use widgets::{
 pub mod raw {
     /// The virtual list behind [`virtual_list`](crate::virtual_list), [`table`](crate::table)
     /// and [`tree`](crate::tree): Masonry's `VirtualScroll` with fixes.
+    pub use crate::widgets::SvgWidget;
     pub use crate::widgets::virtual_scroll::{
         ScrollDirection, VirtualScroll, VirtualScrollAction, VirtualScrollFetchAction,
         VirtualScrollScrollAction,
@@ -246,6 +249,8 @@ pub mod prelude {
         split, switch, switcher, text, text_area, text_input, uniform_grid, vertical_divider,
         virtual_list, zstack,
     };
+    // SVG
+    pub use crate::{svg, svg_icon};
     // Overlays and menus
     pub use crate::{Menu, menu, menu_bar, menu_button, menu_item, modal, popover};
     // Tabs, toasts, tables and trees
