@@ -187,6 +187,26 @@ column((
 - The web has no OS windows, so a window is shown there as a floating panel with a title
   bar.
 
+`use_window()` returns a handle to the window the component lives in:
+
+```rust
+let win = use_window();
+text(move || format!("{:.0} × {:.0}", win.width(), win.height()))   // reactive
+button("Compact").on_click(move || win.set_size(420.0, 300.0))
+```
+
+| Reactive state | Controls |
+|---|---|
+| `size()`, `width()`, `height()` (logical px) | `set_size`, `set_min_size`, `set_max_size` |
+| `scale_factor()` | `set_position` (not on Wayland) |
+| `is_focused()` | `set_maximized`, `minimize`, `focus` |
+| `is_maximized()` | `set_resizable`, `set_title`, `close` |
+| `position()` (`None` on Wayland and the web) | |
+
+`WindowOptions` also takes `.position(x, y)`, `.min_size`, `.max_size` and `.maximized(true)`.
+The window manager has the last word: tiling compositors like Hyprland or Sway ignore
+size requests for tiled windows, and `size()` always reports the actual size.
+
 ### Keyboard shortcuts
 
 ```rust

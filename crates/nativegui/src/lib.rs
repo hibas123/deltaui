@@ -47,7 +47,7 @@ pub use style::{Style, Variant, rgb, rgba};
 pub use theme::{Theme, set_theme, theme, theme_with, update_theme};
 pub use view::{AnyView, Element, IntoText, TextSource, View, ViewExt, ViewSeq};
 pub use widgets::*;
-pub use window::{WindowOptions, close_window, window};
+pub use window::{WindowHandle, WindowOptions, close_window, use_window, window};
 
 pub use masonry;
 pub use masonry::peniko::Color;
@@ -62,7 +62,7 @@ pub mod prelude {
         rgb, rgba, set_theme, show, suspense, theme, theme_with, update_theme,
     };
     pub use crate::{Store, StoreVec, store};
-    pub use crate::{WindowOptions, close_window, window};
+    pub use crate::{WindowHandle, WindowOptions, close_window, use_window, window};
     pub use masonry::core::Modifiers;
     pub use masonry::core::keyboard::NamedKey;
     pub use masonry::layout::UnitPoint;

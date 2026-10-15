@@ -123,3 +123,81 @@ fn theme_applies_to_all_windows() {
     set_theme(Theme::dark());
     h.pump();
 }
+
+#[test]
+fn window_handle_reports_size_focus_and_applies_changes() {
+    let mut handle = None;
+    let mut h = Harness::with_size(500, 400, || {
+        let win = use_window();
+        handle = Some(win);
+        column((
+            text(move || format!("{:.0}x{:.0}", win.width(), win.height())),
+            text(move || {
+                if win.is_focused() {
+                    "focused"
+                } else {
+                    "unfocused"
+                }
+            }),
+            button("Compact").on_click(move || win.set_size(320.0, 240.0)),
+            button("Maximize").on_click(move || win.set_maximized(true)),
+        ))
+    });
+    let win = handle.unwrap();
+    assert!(h.find_text("500x400").is_some());
+    assert_eq!(win.scale_factor(), 1.0);
+
+    // Resized by the user / window manager.
+    h.resize(640, 480);
+    assert!(h.find_text("640x480").is_some());
+
+    // Resized by the app.
+    h.click_text("Compact");
+    assert_eq!(
+        win.size(),
+        nativegui::masonry::kurbo::Size::new(320.0, 240.0)
+    );
+    assert!(h.find_text("320x240").is_some());
+
+    // Focus.
+    h.set_window_focus(false);
+    assert!(h.find_text("unfocused").is_some());
+    h.set_window_focus(true);
+    assert!(h.find_text("focused").is_some());
+
+    // Maximize and position (reported back by the backend).
+    assert!(!win.is_maximized());
+    h.click_text("Maximize");
+    assert!(win.is_maximized());
+    assert_eq!(win.position(), None);
+    win.set_position(10.0, 20.0);
+    h.pump();
+    assert_eq!(
+        win.position(),
+        Some(nativegui::masonry::kurbo::Point::new(10.0, 20.0))
+    );
+}
+
+#[test]
+fn each_window_has_its_own_handle() {
+    let mut h = Harness::new(|| {
+        let open = signal(true);
+        column((
+            text(move || format!("main {:.0}", use_window().width())),
+            window(open, WindowOptions::new("Tool").size(300.0, 200.0), || {
+                let win = use_window();
+                column((
+                    text(move || format!("tool {:.0}x{:.0}", win.width(), win.height())),
+                    button("Grow").on_click(move || win.set_size(360.0, 260.0)),
+                ))
+            }),
+        ))
+    });
+    assert!(h.find_text("main 480").is_some());
+    h.switch_to_window("Tool");
+    assert!(h.find_text("tool 300x200").is_some());
+    h.click_text("Grow");
+    assert!(h.find_text("tool 360x260").is_some());
+    h.switch_to_window("main");
+    assert!(h.find_text("main 480").is_some());
+}

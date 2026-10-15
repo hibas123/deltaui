@@ -137,7 +137,8 @@ impl Harness {
 
     pub fn with_size<V: View>(width: u32, height: u32, view: impl FnOnce() -> V) -> Self {
         let owner = Owner::new_root();
-        let root_widget = owner.with(|| window::build_root(MAIN_WINDOW, view));
+        let root_widget = owner
+            .with(|| window::build_root(MAIN_WINDOW, (width as f64, height as f64), false, view));
         let size = PhysicalSize::new(width, height);
         let (root, signals) = new_render_root(root_widget, size);
         let mut harness = Self {
@@ -250,6 +251,32 @@ impl Harness {
                     }
                     self.others.retain(|w| w.key != key);
                 }
+                WindowOp::SetSize(key, size) => {
+                    let size = PhysicalSize::new(size.width as u32, size.height as u32);
+                    if self.key == key {
+                        self.size = size;
+                        self.root.handle_window_event(WindowEvent::Resize(size));
+                    } else if let Some(w) = self.others.iter_mut().find(|w| w.key == key) {
+                        w.size = size;
+                        w.root.handle_window_event(WindowEvent::Resize(size));
+                    }
+                }
+                WindowOp::SetMaximized(key, maximized) => {
+                    if let Some(handle) = window::handle_of(key) {
+                        handle.report_maximized(maximized);
+                    }
+                }
+                WindowOp::SetPosition(key, position) => {
+                    if let Some(handle) = window::handle_of(key) {
+                        handle.report_position(Some(position));
+                    }
+                }
+                // Not observable without a real window manager.
+                WindowOp::SetMinSize(..)
+                | WindowOp::SetMaxSize(..)
+                | WindowOp::Minimize(..)
+                | WindowOp::Focus(..)
+                | WindowOp::SetResizable(..) => {}
                 WindowOp::SetTitle(key, title) => {
                     if self.key == key {
                         self.title = title;
@@ -565,6 +592,13 @@ impl Harness {
             target_node: id.into(),
             data: None,
         });
+        self.pump();
+    }
+
+    /// Simulates the active window gaining or losing focus.
+    pub fn set_window_focus(&mut self, focused: bool) {
+        self.root
+            .handle_text_event(TextEvent::WindowFocusChange(focused));
         self.pump();
     }
 

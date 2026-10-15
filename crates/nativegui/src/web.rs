@@ -153,7 +153,8 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
     // --- Masonry
     set_wake_handler(schedule_tick);
     let owner = Owner::new_root();
-    let root_widget = owner.with(|| crate::window::build_root(crate::window::MAIN_WINDOW, root));
+    let root_widget =
+        owner.with(|| crate::window::build_root(crate::window::MAIN_WINDOW, app.size, false, root));
     let root_id = root_widget.id();
     let scale = window().device_pixel_ratio();
     let size = css_size(&canvas, scale);

@@ -11,8 +11,9 @@ use std::rc::Rc;
 use masonry::accesskit::{Node, Role};
 use masonry::core::keyboard::{Key, KeyState, NamedKey};
 use masonry::core::{
-    AccessCtx, ChildrenIds, EventCtx, KeyboardEvent, LayoutCtx, MeasureCtx, Modifiers, NewWidget,
-    PaintCtx, PropertiesMut, PropertiesRef, RegisterCtx, TextEvent, UpdateCtx, Widget, WidgetPod,
+    AccessCtx, ChildrenIds, ComposeCtx, EventCtx, KeyboardEvent, LayoutCtx, MeasureCtx, Modifiers,
+    NewWidget, PaintCtx, PropertiesMut, PropertiesRef, RegisterCtx, TextEvent, UpdateCtx, Widget,
+    WidgetPod,
 };
 use masonry::imaging::Painter;
 use masonry::kurbo::{Axis, Point, Size};
@@ -21,25 +22,37 @@ use nativegui_reactive::{batch, on_cleanup};
 
 // --- MARK: Root widget
 
-/// Emitted by [`AppRoot`] for key presses nobody handled.
+/// Window-level events reported by [`AppRoot`].
 #[derive(Debug)]
-pub(crate) struct UnhandledKey(pub KeyboardEvent);
+pub(crate) enum RootEvent {
+    /// A key press nobody handled.
+    Key(KeyboardEvent),
+    /// The window's content size (logical px) or scale factor changed.
+    Resized { size: Size, scale: f64 },
+    /// The window gained or lost focus.
+    Focus(bool),
+}
 
-/// The root of every nativegui window: lays out its child and reports unhandled keys.
+/// The root of every nativegui window: lays out its child and reports window events
+/// (unhandled keys, size, focus).
 pub(crate) struct AppRoot {
     child: WidgetPod<dyn Widget>,
+    size: Size,
+    reported: Option<(Size, f64)>,
 }
 
 impl AppRoot {
     pub(crate) fn new(child: NewWidget<dyn Widget>) -> Self {
         Self {
             child: child.to_pod(),
+            size: Size::ZERO,
+            reported: None,
         }
     }
 }
 
 impl Widget for AppRoot {
-    type Action = UnhandledKey;
+    type Action = RootEvent;
 
     fn on_text_event(
         &mut self,
@@ -47,11 +60,14 @@ impl Widget for AppRoot {
         _: &mut PropertiesMut<'_>,
         event: &TextEvent,
     ) {
-        if let TextEvent::Keyboard(key) = event
-            && key.state == KeyState::Down
-            && !ctx.is_handled()
-        {
-            ctx.submit_action::<UnhandledKey>(UnhandledKey(key.clone()));
+        match event {
+            TextEvent::Keyboard(key) if key.state == KeyState::Down && !ctx.is_handled() => {
+                ctx.submit_action::<RootEvent>(RootEvent::Key(key.clone()));
+            }
+            TextEvent::WindowFocusChange(focused) => {
+                ctx.submit_action::<RootEvent>(RootEvent::Focus(*focused));
+            }
+            _ => {}
         }
     }
 
@@ -73,9 +89,22 @@ impl Widget for AppRoot {
     }
 
     fn layout(&mut self, ctx: &mut LayoutCtx<'_>, _: &PropertiesRef<'_>, size: Size) {
+        self.size = size;
         ctx.run_layout(&mut self.child, size);
         ctx.place_child(&mut self.child, Point::ORIGIN);
         ctx.derive_baselines(&self.child);
+    }
+
+    fn compose(&mut self, ctx: &mut ComposeCtx<'_>) {
+        // Report size changes here: unlike layout, compose knows the scale factor.
+        let current = (self.size, ctx.scale_factor());
+        if self.reported != Some(current) {
+            self.reported = Some(current);
+            ctx.submit_action::<RootEvent>(RootEvent::Resized {
+                size: current.0,
+                scale: current.1,
+            });
+        }
     }
 
     fn paint(&mut self, _: &mut PaintCtx<'_>, _: &PropertiesRef<'_>, _: &mut Painter<'_>) {}
@@ -95,7 +124,11 @@ impl Widget for AppRoot {
 /// Returns the new root widget; hosts should make it the focus fallback.
 pub(crate) fn wrap_root(child: NewWidget<dyn Widget>) -> NewWidget<AppRoot> {
     let root = NewWidget::new(AppRoot::new(child));
-    crate::bridge::on_typed_action::<UnhandledKey>(root.id(), |key| dispatch(&key.0));
+    crate::bridge::on_typed_action::<RootEvent>(root.id(), |event| {
+        if let RootEvent::Key(key) = event {
+            dispatch(key);
+        }
+    });
     root
 }
 

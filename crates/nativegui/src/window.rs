@@ -22,12 +22,13 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use masonry::core::NewWidget;
+use masonry::kurbo::{Point, Size};
 use nativegui_reactive::{
     Effect, Owner, Signal, on_cleanup, provide_context, untrack, use_context,
 };
 
 use crate::bridge::{self, LazyId};
-use crate::shortcuts::AppRoot;
+use crate::shortcuts::{AppRoot, RootEvent};
 use crate::view::{Element, IntoText, TextSource, View};
 
 /// Identifies a window across platforms.
@@ -51,6 +52,9 @@ pub struct WindowOptions {
     title: Rc<dyn Fn() -> String>,
     size: (f64, f64),
     min_size: Option<(f64, f64)>,
+    max_size: Option<(f64, f64)>,
+    position: Option<(f64, f64)>,
+    maximized: bool,
     resizable: bool,
 }
 
@@ -65,6 +69,9 @@ impl WindowOptions {
             title,
             size: (480.0, 360.0),
             min_size: None,
+            max_size: None,
+            position: None,
+            maximized: false,
             resizable: true,
         }
     }
@@ -77,6 +84,24 @@ impl WindowOptions {
 
     pub fn min_size(mut self, width: f64, height: f64) -> Self {
         self.min_size = Some((width, height));
+        self
+    }
+
+    pub fn max_size(mut self, width: f64, height: f64) -> Self {
+        self.max_size = Some((width, height));
+        self
+    }
+
+    /// Initial position of the window's top-left corner on screen (logical px).
+    /// Ignored where the platform doesn't allow it (Wayland).
+    pub fn position(mut self, x: f64, y: f64) -> Self {
+        self.position = Some((x, y));
+        self
+    }
+
+    /// Opens the window maximized.
+    pub fn maximized(mut self, maximized: bool) -> Self {
+        self.maximized = maximized;
         self
     }
 
@@ -95,11 +120,22 @@ pub(crate) enum WindowOp {
         title: String,
         size: (f64, f64),
         min_size: Option<(f64, f64)>,
+        max_size: Option<(f64, f64)>,
+        position: Option<(f64, f64)>,
+        maximized: bool,
         resizable: bool,
         root: Box<NewWidget<AppRoot>>,
     },
     Close(WindowKey),
     SetTitle(WindowKey, String),
+    SetSize(WindowKey, Size),
+    SetMinSize(WindowKey, Option<Size>),
+    SetMaxSize(WindowKey, Option<Size>),
+    SetPosition(WindowKey, Point),
+    SetMaximized(WindowKey, bool),
+    Minimize(WindowKey),
+    Focus(WindowKey),
+    SetResizable(WindowKey, bool),
 }
 
 type CloseHandler = Rc<dyn Fn()>;
@@ -147,6 +183,165 @@ pub(crate) fn request_close(key: WindowKey) -> bool {
 struct WindowContext {
     key: WindowKey,
     root: LazyId,
+    handle: WindowHandle,
+}
+
+thread_local! {
+    /// Handles of open windows, so backends can report state they poll (position, …).
+    static HANDLES: RefCell<HashMap<WindowKey, WindowHandle>> = RefCell::new(HashMap::new());
+}
+
+/// Reactive state and controls of a window. Get it with [`use_window`].
+///
+/// ```ignore
+/// let win = use_window();
+/// text(move || format!("{:.0} × {:.0}", win.width(), win.height()))
+/// button("Compact").on_click(move || win.set_size(400.0, 300.0))
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WindowHandle {
+    key: WindowKey,
+    size: Signal<Size>,
+    scale: Signal<f64>,
+    focused: Signal<bool>,
+    position: Signal<Option<Point>>,
+    maximized: Signal<bool>,
+}
+
+impl WindowHandle {
+    fn new(key: WindowKey, initial_size: Size, maximized: bool) -> Self {
+        Self {
+            key,
+            size: Signal::new(initial_size),
+            scale: Signal::new(1.0),
+            focused: Signal::new(true),
+            position: Signal::new(None),
+            maximized: Signal::new(maximized),
+        }
+    }
+
+    // Reading (reactive)
+
+    /// Content size in logical pixels.
+    pub fn size(&self) -> Size {
+        self.size.get()
+    }
+
+    pub fn width(&self) -> f64 {
+        self.size.with(|s| s.width)
+    }
+
+    pub fn height(&self) -> f64 {
+        self.size.with(|s| s.height)
+    }
+
+    /// Physical pixels per logical pixel (e.g. 2.0 on HiDPI screens).
+    pub fn scale_factor(&self) -> f64 {
+        self.scale.get()
+    }
+
+    /// Whether the window has keyboard focus.
+    pub fn is_focused(&self) -> bool {
+        self.focused.get()
+    }
+
+    /// Top-left corner on screen (logical px). `None` where the platform doesn't report
+    /// window positions (Wayland, the web).
+    pub fn position(&self) -> Option<Point> {
+        self.position.get()
+    }
+
+    pub fn is_maximized(&self) -> bool {
+        self.maximized.get()
+    }
+
+    // Controlling
+
+    /// Requests a new content size (logical px). The window manager may adjust it;
+    /// [`size`](Self::size) reports what was applied.
+    pub fn set_size(&self, width: f64, height: f64) {
+        queue(WindowOp::SetSize(self.key, Size::new(width, height)));
+    }
+
+    pub fn set_min_size(&self, size: Option<(f64, f64)>) {
+        queue(WindowOp::SetMinSize(self.key, size.map(Size::from)));
+    }
+
+    pub fn set_max_size(&self, size: Option<(f64, f64)>) {
+        queue(WindowOp::SetMaxSize(self.key, size.map(Size::from)));
+    }
+
+    /// Moves the window (logical px). Ignored where not supported (Wayland).
+    pub fn set_position(&self, x: f64, y: f64) {
+        queue(WindowOp::SetPosition(self.key, Point::new(x, y)));
+    }
+
+    pub fn set_maximized(&self, maximized: bool) {
+        queue(WindowOp::SetMaximized(self.key, maximized));
+    }
+
+    pub fn minimize(&self) {
+        queue(WindowOp::Minimize(self.key));
+    }
+
+    /// Brings the window to the front and focuses it (if the platform allows).
+    pub fn focus(&self) {
+        queue(WindowOp::Focus(self.key));
+    }
+
+    pub fn set_resizable(&self, resizable: bool) {
+        queue(WindowOp::SetResizable(self.key, resizable));
+    }
+
+    pub fn set_title(&self, title: impl Into<String>) {
+        queue(WindowOp::SetTitle(self.key, title.into()));
+    }
+
+    /// Closes the window, like its close button. For the main window this quits the app.
+    pub fn close(&self) {
+        if !request_close(self.key) {
+            queue(WindowOp::Close(self.key));
+        }
+    }
+
+    // Backend side
+
+    pub(crate) fn report_resized(&self, size: Size, scale: f64) {
+        self.size.set_if_changed(size);
+        self.scale.set_if_changed(scale);
+    }
+
+    pub(crate) fn report_focus(&self, focused: bool) {
+        self.focused.set_if_changed(focused);
+    }
+
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    pub(crate) fn report_position(&self, position: Option<Point>) {
+        self.position.set_if_changed(position);
+    }
+
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    pub(crate) fn report_maximized(&self, maximized: bool) {
+        self.maximized.set_if_changed(maximized);
+    }
+}
+
+/// The window the current component lives in.
+///
+/// # Panics
+///
+/// Panics outside of a window (e.g. in a test without a harness).
+#[track_caller]
+pub fn use_window() -> WindowHandle {
+    use_context::<WindowContext>()
+        .expect("use_window() must be called inside a window's component tree")
+        .handle
+}
+
+/// Handle of an open window, for backends reporting polled state.
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+pub(crate) fn handle_of(key: WindowKey) -> Option<WindowHandle> {
+    HANDLES.with(|h| h.borrow().get(&key).copied())
 }
 
 /// The root widget of the window the current component lives in (known once built).
@@ -158,14 +353,27 @@ pub(crate) fn current_window_root() -> Option<LazyId> {
 /// the app root widget (keyboard shortcuts, focus fallback).
 pub(crate) fn build_root<V: View>(
     key: WindowKey,
+    initial_size: (f64, f64),
+    maximized: bool,
     content: impl FnOnce() -> V,
 ) -> NewWidget<AppRoot> {
+    let handle = WindowHandle::new(key, Size::from(initial_size), maximized);
     let ctx = WindowContext {
         key,
         root: LazyId::new(),
+        handle,
     };
     provide_context(ctx.clone());
+    HANDLES.with(|h| h.borrow_mut().insert(key, handle));
+    on_cleanup(move || {
+        HANDLES.with(|h| h.borrow_mut().remove(&key));
+    });
     let root = crate::shortcuts::wrap_root(content().build().widget);
+    bridge::on_typed_action::<RootEvent>(root.id(), move |event| match event {
+        RootEvent::Resized { size, scale } => handle.report_resized(*size, *scale),
+        RootEvent::Focus(focused) => handle.report_focus(*focused),
+        RootEvent::Key(_) => {}
+    });
     ctx.root.set(root.id());
     root
 }
@@ -226,7 +434,7 @@ pub fn window<V: View>(
             };
             let options = options.clone();
             let (root, title) = owner.with(|| {
-                let root = build_root(key, &content);
+                let root = build_root(key, options.size, options.maximized, &content);
                 let title_fn = options.title.clone();
                 let title = bridge::bind(
                     move || title_fn(),
@@ -242,6 +450,9 @@ pub fn window<V: View>(
                 title,
                 size: options.size,
                 min_size: options.min_size,
+                max_size: options.max_size,
+                position: options.position,
+                maximized: options.maximized,
                 resizable: options.resizable,
                 root: Box::new(root),
             });
@@ -268,6 +479,7 @@ pub fn window<V: View>(
         provide_context(WindowContext {
             key,
             root: LazyId::new(),
+            handle: WindowHandle::new(key, Size::from(options.size), false),
         });
         CLOSE_HANDLERS.with(|h| h.borrow_mut().insert(key, Rc::new(move || open.set(false))));
         on_cleanup(move || {

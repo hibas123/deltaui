@@ -581,6 +581,7 @@ pub fn windows() -> impl View {
     let editor_open = signal(false);
     let stats_open = signal(false);
     let words = memo(move || notes.with(|n| n.split_whitespace().count()));
+    let win = use_window();
     page(
         "Windows",
         "Each window is a signal and shares state with its component. On the web: floating panels.",
@@ -598,6 +599,41 @@ pub fn windows() -> impl View {
                 }))
                 .on_click(move || stats_open.update(|o| *o = !*o)),
             )),
+            card(
+                column((
+                    text(move || {
+                        let position = match win.position() {
+                            Some(p) => format!("at {:.0}, {:.0}", p.x, p.y),
+                            None => "position not reported by this platform".into(),
+                        };
+                        format!(
+                            "This window: {:.0} × {:.0} · scale {} · {} · {}",
+                            win.width(),
+                            win.height(),
+                            win.scale_factor(),
+                            if win.is_focused() {
+                                "focused"
+                            } else {
+                                "not focused"
+                            },
+                            position
+                        )
+                    }),
+                    row((
+                        button("Resize to 900 × 600").on_click(move || win.set_size(900.0, 600.0)),
+                        button(text(move || {
+                            if win.is_maximized() {
+                                "Restore"
+                            } else {
+                                "Maximize"
+                            }
+                        }))
+                        .on_click(move || win.set_maximized(!win.is_maximized())),
+                        button("Minimize").on_click(move || win.minimize()),
+                    )),
+                ))
+                .style(|s| s.gap(8.0)),
+            ),
             card(text_area(notes).style(|s| s.size(460.0, 100.0))),
             text(move || format!("{} words", words.get())).style(|s| s.color(theme().text_muted)),
             window(

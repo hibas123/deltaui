@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use masonry::app::RenderRoot;
 use masonry::core::{ErasedAction, WidgetId};
-use masonry::dpi::LogicalSize;
+use masonry::dpi::{LogicalPosition, LogicalSize};
 use masonry::peniko::Color;
 use masonry_winit::app::{
     AppDriver, DriverCtx, EventLoop, MasonryState, MasonryUserEvent, NewWindow, WindowId,
@@ -42,7 +42,7 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
     });
 
     let owner = Owner::new_root();
-    let root_widget = owner.with(|| window::build_root(MAIN_WINDOW, root));
+    let root_widget = owner.with(|| window::build_root(MAIN_WINDOW, app.size, false, root));
     let root_id = root_widget.id();
 
     let attributes = Window::default_attributes()
@@ -127,6 +127,9 @@ impl Driver {
                     title,
                     size,
                     min_size,
+                    max_size,
+                    position,
+                    maximized,
                     resizable,
                     root,
                 } => {
@@ -135,9 +138,16 @@ impl Driver {
                     let mut attributes = Window::default_attributes()
                         .with_title(title)
                         .with_inner_size(LogicalSize::new(size.0, size.1))
-                        .with_resizable(resizable);
+                        .with_resizable(resizable)
+                        .with_maximized(maximized);
                     if let Some((w, h)) = min_size {
                         attributes = attributes.with_min_inner_size(LogicalSize::new(w, h));
+                    }
+                    if let Some((w, h)) = max_size {
+                        attributes = attributes.with_max_inner_size(LogicalSize::new(w, h));
+                    }
+                    if let Some((x, y)) = position {
+                        attributes = attributes.with_position(LogicalPosition::new(x, y));
                     }
                     let background = theme_with(|t| t.background);
                     ctx.create_window(
@@ -157,11 +167,80 @@ impl Driver {
                     }
                 }
                 WindowOp::SetTitle(key, title) => {
-                    if let Some((id, _)) = self.windows.get(&key) {
-                        ctx.window(*id).handle().set_title(&title);
+                    if let Some(w) = self.handle(ctx, key) {
+                        w.set_title(&title);
+                    }
+                }
+                WindowOp::SetSize(key, size) => {
+                    if let Some(w) = self.handle(ctx, key) {
+                        let _ = w.request_inner_size(LogicalSize::new(size.width, size.height));
+                    }
+                }
+                WindowOp::SetMinSize(key, size) => {
+                    if let Some(w) = self.handle(ctx, key) {
+                        w.set_min_inner_size(size.map(|s| LogicalSize::new(s.width, s.height)));
+                    }
+                }
+                WindowOp::SetMaxSize(key, size) => {
+                    if let Some(w) = self.handle(ctx, key) {
+                        w.set_max_inner_size(size.map(|s| LogicalSize::new(s.width, s.height)));
+                    }
+                }
+                WindowOp::SetPosition(key, pos) => {
+                    if let Some(w) = self.handle(ctx, key) {
+                        w.set_outer_position(LogicalPosition::new(pos.x, pos.y));
+                    }
+                }
+                WindowOp::SetMaximized(key, maximized) => {
+                    if let Some(w) = self.handle(ctx, key) {
+                        w.set_maximized(maximized);
+                    }
+                }
+                WindowOp::Minimize(key) => {
+                    if let Some(w) = self.handle(ctx, key) {
+                        w.set_minimized(true);
+                    }
+                }
+                WindowOp::Focus(key) => {
+                    if let Some(w) = self.handle(ctx, key) {
+                        w.focus_window();
+                    }
+                }
+                WindowOp::SetResizable(key, resizable) => {
+                    if let Some(w) = self.handle(ctx, key) {
+                        w.set_resizable(resizable);
                     }
                 }
             }
+        }
+    }
+
+    /// The winit window for `key`, if it is open.
+    fn handle<'c>(
+        &self,
+        ctx: &'c mut DriverCtx<'_>,
+        key: WindowKey,
+    ) -> Option<&'c masonry_winit::winit::window::Window> {
+        let (id, _) = self.windows.get(&key)?;
+        Some(ctx.window(*id).handle())
+    }
+
+    /// Reports window state that winit only offers by polling (position, maximized).
+    fn poll_window_state(&self, ctx: &mut DriverCtx<'_>) {
+        for (key, (id, _)) in &self.windows {
+            let Some(handle) = window::handle_of(*key) else {
+                continue;
+            };
+            let w = ctx.window(*id).handle();
+            let scale = w.scale_factor();
+            // Wayland doesn't expose window positions: reported as `None`.
+            let position = w
+                .outer_position()
+                .ok()
+                .map(|p| p.to_logical::<f64>(scale))
+                .map(|p| masonry::kurbo::Point::new(p.x, p.y));
+            handle.report_position(position);
+            handle.report_maximized(w.is_maximized());
         }
     }
 
@@ -169,6 +248,7 @@ impl Driver {
         loop {
             run_tasks();
             self.apply_window_ops(ctx);
+            self.poll_window_state(ctx);
             let ids = self.window_ids();
             bridge::apply_ops(&mut MultiTree(Roots { ctx, ids }));
             if !window::has_pending_ops()
