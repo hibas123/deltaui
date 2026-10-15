@@ -50,6 +50,8 @@ struct Shell {
     scale: f64,
     size: PhysicalSize<u32>,
     last_frame: Option<f64>,
+    /// Masonry asked for a repaint since the last rendered frame.
+    needs_paint: bool,
     a11y: Option<A11yMirror>,
     _owner: Owner,
 }
@@ -194,6 +196,7 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
             scale,
             size,
             last_frame: None,
+            needs_paint: true,
             a11y: A11yMirror::new(&document, &container),
             _owner: owner,
         });
@@ -272,9 +275,13 @@ impl Shell {
         while let Ok(signal) = self.signals.try_recv() {
             match signal {
                 RenderRootSignal::Action(action, id) => actions.push((action, id)),
-                RenderRootSignal::RequestRedraw | RenderRootSignal::RequestAnimFrame => {
-                    request_frame()
+                RenderRootSignal::RequestRedraw => {
+                    self.needs_paint = true;
+                    request_frame();
                 }
+                // Animation ticks don't imply a visual change (e.g. a blinking caret
+                // only repaints twice per second).
+                RenderRootSignal::RequestAnimFrame => request_frame(),
                 RenderRootSignal::SetCursor(cursor) => {
                     let _ = self.canvas.style().set_property("cursor", cursor.name());
                 }
@@ -322,7 +329,10 @@ impl Shell {
         }
         self.last_frame = Some(timestamp);
         self.pump();
-        self.paint();
+        // Rendering (CPU rasterization) only when something actually changed.
+        if std::mem::take(&mut self.needs_paint) || self.root.needs_accessibility() {
+            self.paint();
+        }
         if self.root.needs_anim() {
             request_frame();
         } else {
@@ -335,6 +345,7 @@ impl Shell {
         if scale != self.scale {
             self.scale = scale;
             self.root.handle_window_event(WindowEvent::Rescale(scale));
+            self.needs_paint = true;
         }
         let size = css_size(&self.canvas, scale);
         if size != self.size {
@@ -342,6 +353,7 @@ impl Shell {
             self.canvas.set_width(size.width);
             self.canvas.set_height(size.height);
             self.root.handle_window_event(WindowEvent::Resize(size));
+            self.needs_paint = true;
         }
     }
 

@@ -356,6 +356,13 @@ impl Theme {
             ),
             (focused(), PropertySet::one(BorderColor::new(t.focus))),
         ]);
+        b.props::<crate::widgets::SpinnerWidget>()
+            .with(TrackColor {
+                active: t.accent,
+                inactive: t.control_active,
+            })
+            .with(TrackThickness(3.px()))
+            .with(AnimationDuration { seconds: 0.9 });
         b.props::<Spinner>()
             .with(TrackColor {
                 active: t.text,

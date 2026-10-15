@@ -7,7 +7,7 @@ use masonry::imaging::Painter;
 use masonry::kurbo::Size;
 use masonry::peniko::{ImageAlphaType, ImageBrush, ImageData, ImageFormat};
 use masonry::widgets::{
-    Badge, Canvas, CanvasSizeChanged, Divider, Image, ProgressBar, Prose, Spinner, TextArea,
+    Badge, Canvas, CanvasSizeChanged, Divider, Image, ProgressBar, Prose, TextArea,
 };
 use nativegui_reactive::Signal;
 
@@ -24,8 +24,9 @@ pub fn progress(value: impl Fn() -> Option<f64> + 'static) -> Element {
 }
 
 /// A loading spinner.
+/// It only animates while visible.
 pub fn spinner() -> Element {
-    Element::new(NewWidget::new(Spinner::new()))
+    Element::new(NewWidget::new(crate::widgets::SpinnerWidget::default()))
 }
 
 /// A horizontal separator line.

@@ -8,6 +8,7 @@ mod gesture;
 mod input;
 mod layout;
 mod overlay;
+mod spinner;
 mod virtual_list;
 
 pub use basic::*;
@@ -19,4 +20,5 @@ pub use gesture::*;
 pub use input::*;
 pub use layout::*;
 pub use overlay::*;
+pub use spinner::SpinnerWidget;
 pub use virtual_list::*;

@@ -19,3 +19,6 @@ masonry_winit = { git = "https://github.com/linebender/xilem", rev = "271a27a6d4
 # compile them optimized even in dev builds, keep our own crates debuggable.
 [profile.dev.package."*"]
 opt-level = 2
+# Debug info of dependencies makes every test binary hundreds of MB and linking slow;
+# keep it only for our own crates.
+debug = false
