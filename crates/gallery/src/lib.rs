@@ -16,12 +16,14 @@ pub(crate) enum Page {
     Lists,
     Async,
     Overlays,
+    Menus,
+    TableTree,
     Canvas,
     Gestures,
     Windows,
 }
 
-const PAGES: [(Page, &str); 10] = [
+const PAGES: [(Page, &str); 12] = [
     (Page::Counter, "Counter"),
     (Page::Inputs, "Inputs"),
     (Page::Layout, "Layout"),
@@ -29,6 +31,8 @@ const PAGES: [(Page, &str); 10] = [
     (Page::Lists, "Big lists"),
     (Page::Async, "Async"),
     (Page::Overlays, "Overlays"),
+    (Page::Menus, "Menus & tabs"),
+    (Page::TableTree, "Table & tree"),
     (Page::Canvas, "Canvas"),
     (Page::Gestures, "Gestures & drop"),
     (Page::Windows, "Windows"),
@@ -121,6 +125,8 @@ pub fn app() -> impl View {
                     pages::lists(),
                     pages::async_page(),
                     pages::overlays(),
+                    pages::menus(),
+                    pages::table_tree(),
                     pages::canvas(),
                     pages::gestures(),
                     pages::windows(),

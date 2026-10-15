@@ -4,7 +4,8 @@
 use std::time::Instant;
 
 use nativegui::masonry::core::Widget;
-use nativegui::masonry::widgets::{Split, VirtualScroll};
+use nativegui::masonry::widgets::Split;
+use nativegui::raw::VirtualScroll;
 use nativegui::testing::Harness;
 
 fn per_step(label: &str, steps: usize, mut f: impl FnMut(usize)) -> f64 {

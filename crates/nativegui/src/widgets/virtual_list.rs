@@ -4,8 +4,8 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use crate::widgets::virtual_scroll::{VirtualScroll, VirtualScrollAction};
 use masonry::core::NewWidget;
-use masonry::widgets::{VirtualScroll, VirtualScrollAction};
 use nativegui_reactive::Owner;
 
 use crate::bridge::{self, LazyId, bind_widget};

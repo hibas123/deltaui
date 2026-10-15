@@ -9,6 +9,8 @@ license.workspace = true
 nativegui_reactive.workspace = true
 nativegui_macros.workspace = true
 masonry.workspace = true
+understory_virtual_list = "0.1.2"
+tracing = "0.1"
 anymore = "1.0"
 imaging_vello_cpu = { version = "0.0.1", optional = true }
 image = { version = "0.25.10", default-features = false, features = ["png"], optional = true }

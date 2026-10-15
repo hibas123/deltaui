@@ -13,7 +13,9 @@ fn snapshot(h: &mut Harness, name: &str) {
 }
 
 fn focused_text(h: &Harness) -> String {
-    h.focused().map(|id| h.texts(id).join(" ")).unwrap_or_default()
+    h.focused()
+        .map(|id| h.texts(id).join(" "))
+        .unwrap_or_default()
 }
 
 #[test]
@@ -40,7 +42,11 @@ fn tabs_switch_build_lazily_and_keep_state() {
             .style(|s| s.padding(12.0))
     });
     let (tab, built) = state.unwrap();
-    assert_eq!(built.get_untracked(), ["general"], "only the shown tab is built");
+    assert_eq!(
+        built.get_untracked(),
+        ["general"],
+        "only the shown tab is built"
+    );
     snapshot(&mut h, "tabs");
 
     h.run_script("input:0;type:Ada");
@@ -101,7 +107,8 @@ fn toasts_show_stack_and_expire() {
     // Toasts sit at the bottom center, newest last.
     let saved = h.find_text("Saved").unwrap();
     let error = h.find_text("Couldn't reach the server").unwrap();
-    let y = |h: &Harness, id| (h.widget(id).ctx().window_transform() * masonry::kurbo::Point::ORIGIN).y;
+    let y =
+        |h: &Harness, id| (h.widget(id).ctx().window_transform() * masonry::kurbo::Point::ORIGIN).y;
     assert!(y(&h, saved) < y(&h, error));
     assert!(y(&h, error) > 200.0);
 
@@ -117,9 +124,14 @@ fn toasts_show_stack_and_expire() {
     h.hover(message);
     std::thread::sleep(Duration::from_millis(500));
     h.pump();
-    assert!(h.find_text("3 files deleted").is_some(), "kept while hovered");
+    assert!(
+        h.find_text("3 files deleted").is_some(),
+        "kept while hovered"
+    );
     h.mouse_move((5.0, 5.0));
-    h.pump_until(Duration::from_secs(4), |h| h.find_text("3 files deleted").is_none());
+    h.pump_until(Duration::from_secs(4), |h| {
+        h.find_text("3 files deleted").is_none()
+    });
 
     // The close button.
     let close_buttons = h.find_all::<masonry::widgets::Button>().len();

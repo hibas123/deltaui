@@ -44,8 +44,8 @@ pub enum NavKey {
 /// What happened to an [`InteractWidget`].
 #[derive(Clone, Debug, PartialEq)]
 pub enum InteractAction {
-    /// Clicked or tapped (with the click count), or activated by Enter, Space or a screen
-    /// reader (count 1).
+    /// Clicked or tapped (with the click count: 1, 2 for a double click, …), or activated by
+    /// Enter, Space or a screen reader (count 0).
     Activate(u8),
     /// Context menu requested: right click, long press on touch, the Menu key or
     /// Shift+F10.
@@ -257,7 +257,7 @@ impl Widget for InteractWidget {
         if self.flags.activate
             && (key.key == Key::Named(NamedKey::Enter) || key.key == Key::Character(" ".into()))
         {
-            ctx.submit_action::<InteractAction>(InteractAction::Activate(1));
+            ctx.submit_action::<InteractAction>(InteractAction::Activate(0));
             ctx.set_handled();
             return;
         }
@@ -286,7 +286,7 @@ impl Widget for InteractWidget {
     ) {
         match event.action {
             Action::Click if self.flags.activate => {
-                ctx.submit_action::<InteractAction>(InteractAction::Activate(1));
+                ctx.submit_action::<InteractAction>(InteractAction::Activate(0));
             }
             Action::ShowContextMenu if self.flags.context_menu => {
                 self.context_menu_at_center(ctx);

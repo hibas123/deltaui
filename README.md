@@ -181,9 +181,72 @@ Choice controls: `checkbox`, `switch`, `radio_group`, `select`, `slider`.
 Display: `progress`, `spinner`, `badge`, `divider`, `image`, `canvas` (custom drawing that
 re-runs when signals change).
 
-Disclosure and overlays: `collapsible`, `modal`, `popover`, `window`.
+Disclosure and overlays: `collapsible`, `modal`, `popover`, `window`, `tooltip`, `toast`.
+
+Structure and data: `tabs`, `table`, `tree`, `menu_bar`, `menu_button`, `context_menu`.
+
+Icons: `icon(Icon::Check)` and friends are drawn as vectors in the current text color, so
+they work with any font.
 
 All inputs bind two-way to a signal.
+
+### Menus, tooltips and toasts
+
+```rust
+// Menus are built when they open; the same builder serves context menus, menu buttons
+// and menu bars. Arrow keys, Home/End, Enter and Escape work everywhere.
+let wrap = signal(true);
+let sort = signal(Sort::Name);
+file_row
+    .context_menu(move || {
+        menu()
+            .item(menu_item("Rename").shortcut(Shortcut::key(NamedKey::F2)), rename)
+            .item(menu_item("Delete").disabled(move || read_only.get()), delete)
+            .separator()
+            .check("Word wrap", wrap)
+            .submenu("Sort by", move || {
+                menu().radio("Name", sort, Sort::Name).radio("Size", sort, Sort::Size)
+            })
+    })
+    .tooltip("Right-click for options");
+
+menu_bar()
+    .menu("File", || menu().item("Open…", open).item("Quit", quit))
+    .menu("Edit", || menu().item("Undo", undo));
+
+toast("Saved");
+toast(Toast::new("3 files deleted").action("Undo", restore));
+toast(Toast::error("Couldn't reach the server"));
+```
+
+Overlays never leave the window: they flip to the other side of their anchor or shift
+inward. Context menus open on right click, long press (touch), the Menu key and
+Shift+F10. Shortcut hints are only labels; register the shortcut with `on_shortcut`.
+
+### Tabs, tables and trees
+
+```rust
+tabs(selected_tab)
+    .tab("General", general)      // built the first time it's shown, then kept
+    .tab("Network", network);
+
+table(move || files.get())
+    .column(table_column("Name", |f: &File| text(f.name.clone())).sort_by_key(|f| f.name.clone()))
+    .column(table_column("Size", |f: &File| text(size(f))).width(90.0).sort_by_key(|f| f.size))
+    .selection(selected)                 // Signal<Option<File>>
+    .on_activate(open)                   // double click or Enter
+    .row_menu(|f| menu().item("Delete", move || delete(&f)));
+
+tree(roots, |dir: &Entry| list(dir), |e: &Entry| text(e.name.clone()))
+    .has_children(|e| e.is_dir)          // children are only listed when expanded
+    .selection(selected_entry)
+    .on_activate(open);
+```
+
+Tables and trees are virtualized (only visible rows exist), keep the selection by value
+when data changes or is re-sorted, and scroll the focused row into view during keyboard
+navigation. Column headers sort on click; dragging the gap next to a fixed-width column
+resizes it.
 
 ### Windows
 

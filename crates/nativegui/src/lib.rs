@@ -170,8 +170,11 @@ pub use widgets::{
     icon_dynamic, icon_sized, image, progress, selectable_text, spinner, vertical_divider,
     virtual_list,
 };
-// Tabs and toasts
-pub use widgets::{TabsView, Toast, ToastKind, tabs, toast};
+// Tabs, toasts, tables and trees
+pub use widgets::{
+    TableColumn, TableView, TabsView, Toast, ToastKind, TreeView, table, table_column, tabs, toast,
+    tree,
+};
 // Overlays, menus, tooltips
 pub use widgets::{
     ContextMenu, Menu, MenuBar, MenuItem, Tooltip, menu, menu_bar, menu_button, menu_item, modal,
@@ -185,6 +188,12 @@ pub use widgets::{
 /// The Masonry widgets nativegui implements itself, e.g. to find them in tests
 /// (`harness.find_all::<raw::CollapsibleWidget>()`) or to use them in custom integrations.
 pub mod raw {
+    /// The virtual list behind [`virtual_list`](crate::virtual_list), [`table`](crate::table)
+    /// and [`tree`](crate::tree): Masonry's `VirtualScroll` with fixes.
+    pub use crate::widgets::virtual_scroll::{
+        ScrollDirection, VirtualScroll, VirtualScrollAction, VirtualScrollFetchAction,
+        VirtualScrollScrollAction,
+    };
     pub use crate::widgets::{
         CollapsibleToggled, CollapsibleWidget, Dismissed, GestureAction, GestureWidget, IconWidget,
         InteractAction, InteractFlags, InteractState, InteractWidget, NavKey, SpinnerWidget,
@@ -239,8 +248,8 @@ pub mod prelude {
     };
     // Overlays and menus
     pub use crate::{Menu, menu, menu_bar, menu_button, menu_item, modal, popover};
-    // Tabs and toasts
-    pub use crate::{Toast, tabs, toast};
+    // Tabs, toasts, tables and trees
+    pub use crate::{Toast, table, table_column, tabs, toast, tree};
     // Input, gestures, drag & drop, files
     pub use crate::{
         DragData, DragPhase, DroppedFile, Modifiers, NamedKey, Shortcut, is_dragging, on_file_drop,

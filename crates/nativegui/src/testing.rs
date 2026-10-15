@@ -547,6 +547,16 @@ impl Harness {
         self.mouse_up();
     }
 
+    /// Double-clicks the center of widget `id` (the second click has a click count of 2).
+    #[track_caller]
+    pub fn double_click(&mut self, id: WidgetId) {
+        self.click(id);
+        self.mouse.count = 2;
+        self.mouse_down();
+        self.mouse_up();
+        self.mouse.count = 1;
+    }
+
     /// Finds the first widget showing exactly `label` (a label, or a button containing it).
     pub fn find_text(&self, label: &str) -> Option<WidgetId> {
         fn find(widget: WidgetRef<'_, dyn Widget>, label: &str) -> Option<WidgetId> {

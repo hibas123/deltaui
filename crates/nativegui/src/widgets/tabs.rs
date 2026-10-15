@@ -8,9 +8,9 @@ use masonry::core::{NewWidget, WidgetId};
 use nativegui_reactive::{Effect, Signal};
 
 use crate::bridge::{self, LazyId, bind_widget};
+use crate::control::dynamic;
 use crate::theme::theme;
 use crate::view::{AnyView, Element, IntoText, TextSource, View, ViewExt};
-use crate::control::dynamic;
 use crate::widgets::{
     InteractAction, InteractFlags, InteractState, InteractWidget, NavKey, column, container, empty,
     row, switcher, text,
@@ -42,7 +42,11 @@ pub struct TabsView {
 
 impl TabsView {
     /// Adds a tab. `content` runs when the tab is shown for the first time.
-    pub fn tab<V: View>(mut self, title: impl IntoText, content: impl FnOnce() -> V + 'static) -> Self {
+    pub fn tab<V: View>(
+        mut self,
+        title: impl IntoText,
+        content: impl FnOnce() -> V + 'static,
+    ) -> Self {
         self.tabs
             .push((title.into_text(), Box::new(move || content().into_any())));
         self
@@ -65,9 +69,10 @@ impl View for TabsView {
                         .when(!is_selected(), |s| s.color(theme().text_muted))
                 }),
                 container(empty()).style(move |s| {
-                    s.height(2.0).fill_width().radius(1.0).when(is_selected(), |s| {
-                        s.background(theme().accent)
-                    })
+                    s.height(2.0)
+                        .fill_width()
+                        .radius(1.0)
+                        .when(is_selected(), |s| s.background(theme().accent))
                 }),
             ))
             .build();
@@ -114,7 +119,10 @@ impl View for TabsView {
             });
             titles.push(
                 Element::new(widget)
-                    .style(|s| s.hovered(|s| s.background(theme().control_hover)).radius(4.0))
+                    .style(|s| {
+                        s.hovered(|s| s.background(theme().control_hover))
+                            .radius(4.0)
+                    })
                     .into_any(),
             );
 

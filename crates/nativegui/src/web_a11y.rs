@@ -78,7 +78,18 @@ fn aria_role(role: Role) -> Option<&'static str> {
         Role::Link => "link",
         Role::Group => "group",
         Role::Menu => "menu",
+        Role::MenuBar => "menubar",
         Role::MenuItem => "menuitem",
+        Role::MenuItemCheckBox => "menuitemcheckbox",
+        Role::MenuItemRadio => "menuitemradio",
+        Role::Table => "table",
+        Role::Row => "row",
+        Role::Cell => "cell",
+        Role::ColumnHeader => "columnheader",
+        Role::Tree => "tree",
+        Role::TreeItem => "treeitem",
+        Role::Status => "status",
+        Role::Log => "log",
         Role::Tooltip => "tooltip",
         Role::Splitter => "separator",
         Role::Grid => "grid",
@@ -270,6 +281,16 @@ fn attrs_of(node: &Node) -> Attrs {
         node.max_numeric_value().map(|v| v.to_string()),
     ));
     attributes.push(("aria-description", node.description().map(str::to_owned)));
+    attributes.push(("aria-level", node.level().map(|l| l.to_string())));
+    attributes.push((
+        "aria-live",
+        node.live().map(|live| match live {
+            masonry::accesskit::Live::Off => "off".into(),
+            masonry::accesskit::Live::Polite => "polite".into(),
+            masonry::accesskit::Live::Assertive => "assertive".into(),
+        }),
+    ));
+    attributes.push(("aria-haspopup", node.has_popup().map(|_| "menu".into())));
     attributes.push(("aria-modal", (role == Role::Dialog).then(|| "true".into())));
     Attrs { attributes, text }
 }

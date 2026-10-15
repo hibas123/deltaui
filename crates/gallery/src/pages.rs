@@ -851,3 +851,217 @@ pub fn gestures() -> impl View {
         )),
     )
 }
+
+// --- MARK: Menus, tabs, tooltips, toasts
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Align3 {
+    Left,
+    Center,
+    Right,
+}
+
+pub fn menus() -> impl View {
+    let log = signal(String::from("nothing yet"));
+    let wrap = signal(true);
+    let align = signal(Align3::Left);
+    let tab = signal(0);
+    let say = move |what: &'static str| move || log.set(what.into());
+    page(
+        "Menus & tabs",
+        "Menus with submenus and full keyboard support; tooltips, toasts and tabs.",
+        column((
+            card(
+                menu_bar()
+                    .menu("File", move || {
+                        menu()
+                            .item(
+                                menu_item("New").shortcut(Shortcut::cmd_or_ctrl("n")),
+                                say("new"),
+                            )
+                            .item(
+                                menu_item("Open…").shortcut(Shortcut::cmd_or_ctrl("o")),
+                                say("open"),
+                            )
+                            .submenu("Open recent", move || {
+                                menu()
+                                    .item("notes.md", say("notes.md"))
+                                    .item("plan.md", say("plan.md"))
+                            })
+                            .separator()
+                            .item(menu_item("Close").disabled(|| true), say("close"))
+                    })
+                    .menu("Edit", move || {
+                        menu()
+                            .item(
+                                menu_item("Undo").shortcut(Shortcut::cmd_or_ctrl("z")),
+                                say("undo"),
+                            )
+                            .item(
+                                menu_item("Redo").shortcut(Shortcut::cmd_or_ctrl("z").shift()),
+                                say("redo"),
+                            )
+                    })
+                    .menu("View", move || {
+                        menu()
+                            .check("Word wrap", wrap)
+                            .separator()
+                            .submenu("Align", move || {
+                                menu()
+                                    .radio("Left", align, Align3::Left)
+                                    .radio("Center", align, Align3::Center)
+                                    .radio("Right", align, Align3::Right)
+                            })
+                    }),
+            )
+            .style(|s| s.padding(4.0)),
+            row((
+                card(text("Right-click me (or long-press, or Menu key)")).context_menu(move || {
+                    menu()
+                        .item("Copy", say("copy"))
+                        .item("Paste", say("paste"))
+                        .separator()
+                        .check("Word wrap", wrap)
+                }),
+                menu_button("Export", move || {
+                    menu()
+                        .item("PNG", say("export png"))
+                        .item("SVG", say("export svg"))
+                }),
+                button("Hover me").tooltip("Tooltips also show on keyboard focus"),
+            ))
+            .style(|s| s.gap(12.0)),
+            text(move || {
+                format!(
+                    "Last action: {} · word wrap {} · align {:?}",
+                    log.get(),
+                    if wrap.get() { "on" } else { "off" },
+                    align.get()
+                )
+            })
+            .style(|s| s.color(theme().text_muted)),
+            row((
+                button("Info toast").on_click(|| toast("Saved to notes.md")),
+                button("Success").on_click(|| toast(Toast::success("Upload finished"))),
+                button("With action").on_click(move || {
+                    toast(Toast::new("3 files deleted").action("Undo", say("undo delete")))
+                }),
+                button("Error").on_click(|| toast(Toast::error("Couldn't reach the server"))),
+            ))
+            .style(|s| s.gap(8.0)),
+            card(
+                tabs(tab)
+                    .tab("General", || {
+                        let name = signal(String::from("Ada"));
+                        column((text("Display name"), text_input(name)))
+                            .style(|s| s.gap(6.0).padding_xy(0.0, 8.0))
+                    })
+                    .tab("Appearance", || {
+                        text("Panels are built when first shown and keep their state.")
+                            .style(|s| s.padding_xy(0.0, 8.0))
+                    })
+                    .tab("About", || {
+                        text("nativegui gallery").style(|s| s.padding_xy(0.0, 8.0))
+                    }),
+            )
+            .style(|s| s.width(520.0)),
+        ))
+        .align(Align::Start)
+        .style(|s| s.gap(16.0)),
+    )
+}
+
+// --- MARK: Table & tree
+
+#[derive(Clone, PartialEq, Debug)]
+struct FileRow {
+    name: String,
+    kind: &'static str,
+    size: u64,
+}
+
+fn human_size(bytes: u64) -> String {
+    match bytes {
+        b if b >= 1 << 20 => format!("{:.1} MB", b as f64 / (1 << 20) as f64),
+        b if b >= 1 << 10 => format!("{:.1} KB", b as f64 / (1 << 10) as f64),
+        b => format!("{b} B"),
+    }
+}
+
+fn folder_children(path: &str) -> Vec<String> {
+    let depth = path.matches('/').count();
+    if depth >= 4 || path.ends_with(".txt") {
+        return Vec::new();
+    }
+    let mut out: Vec<String> = (1..=3).map(|i| format!("{path}/folder {i}")).collect();
+    out.extend((1..=2).map(|i| format!("{path}/file {i}.txt")));
+    out
+}
+
+pub fn table_tree() -> impl View {
+    let kinds = ["Document", "Image", "Archive", "Audio"];
+    let files: Vec<FileRow> = (0..2000)
+        .map(|i| FileRow {
+            name: format!("file {i:04}.{}", ["md", "png", "zip", "ogg"][i % 4]),
+            kind: kinds[i % 4],
+            size: (i as u64 * 7919) % 5_000_000,
+        })
+        .collect();
+    let files = signal(files);
+    let selected = signal(None::<FileRow>);
+    let selected_path = signal(None::<String>);
+    page(
+        "Table & tree",
+        "2000 virtualized rows: sort, resize, keyboard, double-click, right-click.",
+        row((
+            card(
+                table(move || files.get())
+                    .column(
+                        table_column("Name", |f: &FileRow| text(f.name.clone()))
+                            .sort_by_key(|f: &FileRow| f.name.clone()),
+                    )
+                    .column(
+                        table_column("Kind", |f: &FileRow| text(f.kind))
+                            .width(110.0)
+                            .sort_by_key(|f: &FileRow| f.kind),
+                    )
+                    .column(
+                        table_column("Size", |f: &FileRow| text(human_size(f.size)))
+                            .width(100.0)
+                            .sort_by_key(|f: &FileRow| f.size),
+                    )
+                    .selection(selected)
+                    .on_activate(|f: FileRow| toast(format!("Opened {}", f.name)))
+                    .row_menu(move |f: FileRow| {
+                        let name = f.name.clone();
+                        menu()
+                            .item("Open", move || toast(format!("Opened {name}")))
+                            .item("Delete", move || {
+                                files.update(|all| all.retain(|x| *x != f));
+                                toast(Toast::new(format!("Deleted {}", f.name)))
+                            })
+                    })
+                    .style(|s| s.height(380.0).width(540.0)),
+            )
+            .style(|s| s.padding(8.0)),
+            card(
+                tree(
+                    || vec!["Home".to_string(), "Projects".to_string()],
+                    |path: &String| folder_children(path),
+                    |path: &String| {
+                        let name = path.rsplit('/').next().unwrap_or(path).to_string();
+                        let is_file = name.ends_with(".txt");
+                        text(name).style(move |s| s.when(is_file, |s| s.color(theme().text_muted)))
+                    },
+                )
+                .has_children(|path: &String| !path.ends_with(".txt"))
+                .selection(selected_path)
+                .on_activate(|path: String| toast(format!("Opened {path}")))
+                .style(|s| s.height(380.0).width(260.0)),
+            )
+            .style(|s| s.padding(8.0)),
+        ))
+        .align(Align::Start)
+        .style(|s| s.gap(16.0)),
+    )
+}

@@ -180,6 +180,8 @@ struct BuiltMenu {
 }
 
 type NavList = Rc<RefCell<Vec<(WidgetId, Option<Rc<dyn Fn() -> bool>>)>>>;
+/// The submenu entries of a menu: (index, open).
+type Submenus = Rc<RefCell<Vec<(usize, Signal<bool>)>>>;
 
 /// Moves focus within a menu. `from` is the index in `items` (None: the menu itself).
 fn navigate(items: &NavList, from: Option<usize>, key: NavKey) {
@@ -220,7 +222,7 @@ fn build_menu(menu: Menu, cx: MenuCtx) -> BuiltMenu {
     // Index (in `nav`) of the entry that has focus.
     let focused: StoredValue<Option<usize>> = StoredValue::new(None);
     let hovered: StoredValue<Option<usize>> = StoredValue::new(None);
-    let submenus: Rc<RefCell<Vec<(usize, Signal<bool>)>>> = Rc::default();
+    let submenus: Submenus = Rc::default();
     let has_marks = menu
         .entries
         .iter()
@@ -450,7 +452,7 @@ fn build_menu(menu: Menu, cx: MenuCtx) -> BuiltMenu {
         children.push(
             Element::new(widget)
                 .style(item_style)
-                .disabled(move || is_disabled_view())
+                .disabled(is_disabled_view)
                 .into_any(),
         );
     }
@@ -510,7 +512,7 @@ fn build_menu(menu: Menu, cx: MenuCtx) -> BuiltMenu {
 
 /// Where a menu opens.
 #[derive(Clone, Copy)]
-enum MenuAnchor {
+pub(crate) enum MenuAnchor {
     /// At a point (context menus).
     Point(Point),
     /// Below a widget (menu buttons, menu bars).
@@ -518,7 +520,7 @@ enum MenuAnchor {
 }
 
 /// Shows `menu` in a layer while `open` is true.
-fn menu_layer(
+pub(crate) fn menu_layer(
     open: Signal<bool>,
     anchor: Rc<Cell<MenuAnchor>>,
     menu: Rc<dyn Fn() -> Menu>,

@@ -16,10 +16,10 @@ use masonry::core::{NewWidget, WidgetId};
 use nativegui_reactive::{Owner, Signal, batch, timeout};
 
 use crate::bridge;
+use crate::control::for_each;
 use crate::theme::theme;
 use crate::view::{Element, View, ViewExt};
 use crate::widgets::overlay::{FloatingLayer, LayerRoot, Placement, Side, layer_view};
-use crate::control::for_each;
 use crate::widgets::{
     Icon, InteractAction, InteractFlags, InteractState, InteractWidget, button, container, empty,
     icon, row, text,
@@ -211,7 +211,17 @@ fn create_host(root: Option<WidgetId>) -> Host {
                 let list = for_each(
                     move || toasts.get(),
                     |(id, _)| *id,
-                    move |(id, entry)| toast_view(Host { toasts, owner, root }, id, entry),
+                    move |(id, entry)| {
+                        toast_view(
+                            Host {
+                                toasts,
+                                owner,
+                                root,
+                            },
+                            id,
+                            entry,
+                        )
+                    },
                 )
                 .style(|s| s.gap(8.0))
                 .build();
@@ -298,7 +308,12 @@ fn toast_view(host: Host, id: u64, entry: Rc<ToastEntry>) -> Element {
                 .background(t.surface)
                 .border(1.0, t.border)
                 .radius(8.0)
-                .shadow(0.0, 6.0, 20.0, masonry::peniko::Color::BLACK.with_alpha(0.3))
+                .shadow(
+                    0.0,
+                    6.0,
+                    20.0,
+                    masonry::peniko::Color::BLACK.with_alpha(0.3),
+                )
                 .color(t.text)
         })
         .build()

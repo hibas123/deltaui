@@ -1,0 +1,357 @@
+//! A tree view: nested items that expand and collapse, virtualized like a list, with
+//! selection, keyboard navigation and context menus.
+//!
+//! ```ignore
+//! tree(
+//!     move || vec![root_dir.clone()],
+//!     move |dir: &Entry| list_children(dir),
+//!     |entry: &Entry| text(entry.name.clone()),
+//! )
+//! .has_children(|entry| entry.is_dir)
+//! .selection(selected)
+//! .on_activate(move |entry| open(entry))
+//! ```
+
+use std::cell::{Cell, RefCell};
+use std::collections::HashSet;
+use std::hash::Hash;
+use std::rc::Rc;
+
+use masonry::accesskit::Role;
+use masonry::core::NewWidget;
+use masonry::kurbo::Point;
+use nativegui_reactive::{Memo, Signal};
+
+use crate::bridge::{self, LazyId, bind_widget};
+use crate::control::dynamic;
+use crate::theme::theme;
+use crate::view::{AnyView, Element, View, ViewExt};
+use crate::widgets::menu::{Menu, MenuAnchor, menu_layer};
+use crate::widgets::rows::{RowNav, nav_target};
+use crate::widgets::{
+    Icon, InteractAction, InteractFlags, InteractState, InteractWidget, NavKey, empty,
+    icon_dynamic, row, virtual_list,
+};
+
+/// Indentation per level.
+const INDENT: f64 = 16.0;
+
+/// A tree of items: `roots` are the top level, `children` lists an item's children and
+/// `label` builds an item's row content. Items identify themselves by value (`Eq + Hash`),
+/// e.g. a path or an id. Children are only asked for when an item is expanded.
+pub fn tree<T, V>(
+    roots: impl Fn() -> Vec<T> + 'static,
+    children: impl Fn(&T) -> Vec<T> + 'static,
+    label: impl Fn(&T) -> V + 'static,
+) -> TreeView<T>
+where
+    T: Clone + Eq + Hash + 'static,
+    V: View,
+{
+    TreeView {
+        roots: Rc::new(roots),
+        children: Rc::new(children),
+        label: Rc::new(move |item| label(item).into_any()),
+        has_children: None,
+        expanded: None,
+        selection: None,
+        on_activate: None,
+        row_menu: None,
+    }
+}
+
+type Activate<T> = Rc<RefCell<dyn FnMut(T)>>;
+type Children<T> = Rc<dyn Fn(&T) -> Vec<T>>;
+type HasChildren<T> = Rc<dyn Fn(&T) -> bool>;
+
+/// A tree; see [`tree`].
+pub struct TreeView<T> {
+    roots: Rc<dyn Fn() -> Vec<T>>,
+    children: Children<T>,
+    label: Rc<dyn Fn(&T) -> AnyView>,
+    has_children: Option<HasChildren<T>>,
+    expanded: Option<Signal<HashSet<T>>>,
+    selection: Option<Signal<Option<T>>>,
+    on_activate: Option<Activate<T>>,
+    row_menu: Option<Rc<dyn Fn(T) -> Menu>>,
+}
+
+impl<T: Clone + Eq + Hash + 'static> TreeView<T> {
+    /// Whether an item can be expanded, without listing its children (e.g. "is a
+    /// directory"). By default, items with a non-empty `children` list can.
+    pub fn has_children(mut self, f: impl Fn(&T) -> bool + 'static) -> Self {
+        self.has_children = Some(Rc::new(f));
+        self
+    }
+
+    /// The expanded items (read and write it to expand from outside).
+    pub fn expanded(mut self, expanded: Signal<HashSet<T>>) -> Self {
+        self.expanded = Some(expanded);
+        self
+    }
+
+    /// The selected item (set by clicks and arrow keys; can be set from outside).
+    pub fn selection(mut self, selected: Signal<Option<T>>) -> Self {
+        self.selection = Some(selected);
+        self
+    }
+
+    /// Called on double click or Enter.
+    pub fn on_activate(mut self, f: impl FnMut(T) + 'static) -> Self {
+        self.on_activate = Some(Rc::new(RefCell::new(f)));
+        self
+    }
+
+    /// A context menu for items (right click, long press, Menu key). The item is selected
+    /// first.
+    pub fn row_menu(mut self, menu: impl Fn(T) -> Menu + 'static) -> Self {
+        self.row_menu = Some(Rc::new(menu));
+        self
+    }
+}
+
+/// A visible row of the tree.
+#[derive(Clone, PartialEq)]
+struct Node<T> {
+    item: T,
+    depth: usize,
+    has_children: bool,
+    expanded: bool,
+}
+
+impl<T: Clone + Eq + Hash + 'static> View for TreeView<T> {
+    fn build(self) -> Element {
+        let (roots, children, label) = (self.roots, self.children, self.label);
+        let has_children: HasChildren<T> = self.has_children.unwrap_or_else(|| {
+            let children = children.clone();
+            Rc::new(move |item| !children(item).is_empty())
+        });
+        let expanded = self.expanded.unwrap_or_else(|| Signal::new(HashSet::new()));
+        let selection = self.selection.unwrap_or_else(|| Signal::new(None));
+
+        // The visible rows: a depth-first walk through the expanded items.
+        let flat = {
+            let has_children = has_children.clone();
+            Memo::new(move || {
+                fn walk<T: Clone + Eq + Hash>(
+                    items: Vec<T>,
+                    depth: usize,
+                    children: &dyn Fn(&T) -> Vec<T>,
+                    has_children: &dyn Fn(&T) -> bool,
+                    expanded: &HashSet<T>,
+                    out: &mut Vec<Node<T>>,
+                ) {
+                    for item in items {
+                        let can_expand = has_children(&item);
+                        let is_expanded = can_expand && expanded.contains(&item);
+                        out.push(Node {
+                            item: item.clone(),
+                            depth,
+                            has_children: can_expand,
+                            expanded: is_expanded,
+                        });
+                        if is_expanded {
+                            walk(
+                                children(&item),
+                                depth + 1,
+                                children,
+                                has_children,
+                                expanded,
+                                out,
+                            );
+                        }
+                    }
+                }
+                let mut out = Vec::new();
+                expanded.with(|expanded| {
+                    walk(roots(), 0, &*children, &*has_children, expanded, &mut out)
+                });
+                out
+            })
+        };
+        let set_expanded = move |item: &T, open: bool| {
+            if expanded.with_untracked(|e| e.contains(item)) != open {
+                expanded.update(|e| {
+                    if open {
+                        e.insert(item.clone());
+                    } else {
+                        e.remove(item);
+                    }
+                });
+            }
+        };
+
+        let nav = Rc::new(RowNav::default());
+        let menu_item: Rc<RefCell<Option<T>>> = Rc::default();
+        let menu_open = Signal::new(false);
+        let menu_anchor = Rc::new(Cell::new(MenuAnchor::Point(Point::ORIGIN)));
+        let menu_focus_first = Rc::new(Cell::new(false));
+        if let Some(row_menu) = self.row_menu.clone() {
+            let item = menu_item.clone();
+            menu_layer(
+                menu_open,
+                menu_anchor.clone(),
+                Rc::new(move || match item.borrow().clone() {
+                    Some(item) => row_menu(item),
+                    None => crate::widgets::menu::menu(),
+                }),
+                None,
+                menu_focus_first.clone(),
+            );
+        }
+        let has_menu = self.row_menu.is_some();
+        let on_activate = self.on_activate;
+        let nav_rows = nav.clone();
+
+        let list = virtual_list(
+            move || flat.with(|v| v.len()),
+            move |index| {
+                let label = label.clone();
+                let node_at = move || flat.with(|v| v.get(index).cloned());
+                let content = dynamic(node_at, move |node: Option<Node<T>>| {
+                    let Some(node) = node else {
+                        return empty().into_any();
+                    };
+                    let (can_expand, is_expanded) = (node.has_children, node.expanded);
+                    let toggle_item = node.item.clone();
+                    let chevron = icon_dynamic(move || match (can_expand, is_expanded) {
+                        (true, true) => Icon::ChevronDown,
+                        (true, false) => Icon::ChevronRight,
+                        _ => Icon::None,
+                    })
+                    .style(|s| s.color(theme().text_muted))
+                    .on_tap(move |_| {
+                        if can_expand {
+                            set_expanded(&toggle_item, !is_expanded);
+                        }
+                    });
+                    row((
+                        empty().style(move |s| s.width(node.depth as f64 * INDENT)),
+                        chevron,
+                        label(&node.item).flex(1.0),
+                    ))
+                    .style(|s| s.gap(4.0).fill_width())
+                    .into_any()
+                })
+                .build();
+
+                let is_selected = move || {
+                    let item = flat.with(|v| v.get(index).map(|n| n.item.clone()));
+                    item.is_some() && selection.with(|s| *s == item)
+                };
+                let id = LazyId::new();
+                let initial = bind_widget::<InteractWidget, _>(
+                    &id,
+                    move || {
+                        let node = node_at();
+                        InteractState {
+                            selected: Some(is_selected()),
+                            expanded: node
+                                .as_ref()
+                                .and_then(|n| n.has_children.then_some(n.expanded)),
+                            level: node.map(|n| n.depth + 1),
+                            ..InteractState::default()
+                        }
+                    },
+                    InteractWidget::set_state,
+                );
+                let widget = NewWidget::new(InteractWidget::new(
+                    content.widget,
+                    Role::TreeItem,
+                    InteractFlags {
+                        focusable: true,
+                        activate: true,
+                        nav_keys: true,
+                        context_menu: has_menu,
+                        ..InteractFlags::default()
+                    },
+                    initial,
+                ));
+                let row_id = widget.id();
+                id.set(row_id);
+                nav_rows.register(index, row_id);
+
+                let (nav, on_activate, menu_item, menu_anchor, menu_focus_first) = (
+                    nav_rows.clone(),
+                    on_activate.clone(),
+                    menu_item.clone(),
+                    menu_anchor.clone(),
+                    menu_focus_first.clone(),
+                );
+                let go_to = move |target: usize| {
+                    if let Some(node) = flat.with_untracked(|v| v.get(target).cloned()) {
+                        selection.set(Some(node.item));
+                        nav.focus(target);
+                    }
+                };
+                bridge::on_typed_action::<InteractAction>(row_id, move |action| {
+                    let Some(node) = node_at() else { return };
+                    match action {
+                        InteractAction::Activate(count) => {
+                            selection.set(Some(node.item.clone()));
+                            if *count == 2 && node.has_children {
+                                set_expanded(&node.item, !node.expanded);
+                            }
+                            if *count != 1
+                                && let Some(f) = &on_activate
+                            {
+                                (f.borrow_mut())(node.item);
+                            } else if *count == 0 && node.has_children {
+                                set_expanded(&node.item, !node.expanded);
+                            }
+                        }
+                        InteractAction::Nav(NavKey::Right) => {
+                            if node.has_children && !node.expanded {
+                                set_expanded(&node.item, true);
+                            } else if node.expanded {
+                                go_to(index + 1);
+                            }
+                        }
+                        InteractAction::Nav(NavKey::Left) => {
+                            if node.expanded {
+                                set_expanded(&node.item, false);
+                            } else if node.depth > 0 {
+                                let parent = flat.with_untracked(|v| {
+                                    v[..index].iter().rposition(|n| n.depth < node.depth)
+                                });
+                                if let Some(parent) = parent {
+                                    go_to(parent);
+                                }
+                            }
+                        }
+                        InteractAction::Nav(key) => {
+                            let len = flat.with_untracked(|v| v.len());
+                            if let Some(target) = nav_target(*key, index, len) {
+                                go_to(target);
+                            }
+                        }
+                        InteractAction::ContextMenu { at, keyboard } => {
+                            selection.set(Some(node.item.clone()));
+                            *menu_item.borrow_mut() = Some(node.item);
+                            menu_anchor.set(MenuAnchor::Point(*at));
+                            menu_focus_first.set(*keyboard);
+                            menu_open.set(false);
+                            menu_open.set(true);
+                        }
+                        _ => {}
+                    }
+                });
+                Element::new(widget).style(move |s| {
+                    let t = theme();
+                    s.fill_width()
+                        .padding_xy(6.0, 3.0)
+                        .radius(4.0)
+                        .hovered(|s| s.background(t.control_hover))
+                        .when(is_selected(), |s| s.background(t.accent.with_alpha(0.28)))
+                })
+            },
+        );
+        nav.set_scroll(list.id());
+        Element::new(NewWidget::new(InteractWidget::new(
+            list.widget,
+            Role::Tree,
+            InteractFlags::default(),
+            InteractState::default(),
+        )))
+    }
+}
