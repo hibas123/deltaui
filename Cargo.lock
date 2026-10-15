@@ -1985,6 +1985,8 @@ dependencies = [
  "ui-events-web",
  "wasm-bindgen",
  "wasm-bindgen-futures",
+ "wayland-backend",
+ "wayland-client",
  "web-sys",
 ]
 

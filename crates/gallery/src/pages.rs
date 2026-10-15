@@ -664,3 +664,163 @@ pub fn windows() -> impl View {
         )),
     )
 }
+
+// --- MARK: Gestures & drag and drop
+
+pub fn gestures() -> impl View {
+    use nativegui::masonry::kurbo::{Circle, Line, Point, Rect, Stroke, Vec2};
+
+    // Pan & zoom canvas.
+    let offset = signal(Vec2::ZERO);
+    let zoom = signal(1.0f64);
+    let board = nativegui::canvas(move |p, size| {
+        let t = theme();
+        p.fill_rect(
+            Rect::from_origin_size(Point::ZERO, size),
+            t.input_background,
+        );
+        let (o, z) = (offset.get(), zoom.get());
+        let grid = 40.0 * z;
+        let stroke = Stroke::new(1.0);
+        let mut x = o.x.rem_euclid(grid);
+        while x < size.width {
+            p.stroke(Line::new((x, 0.0), (x, size.height)), &stroke, t.border)
+                .draw();
+            x += grid;
+        }
+        let mut y = o.y.rem_euclid(grid);
+        while y < size.height {
+            p.stroke(Line::new((0.0, y), (size.width, y)), &stroke, t.border)
+                .draw();
+            y += grid;
+        }
+        let center = Point::new(size.width / 2.0, size.height / 2.0) + o;
+        p.fill(Circle::new(center, 30.0 * z), t.accent).draw();
+    })
+    .style(|s| s.size(460.0, 220.0).radius(8.0))
+    .on_drag(move |d| offset.update(|o| *o += d.delta))
+    .on_pinch(move |p| zoom.update(|z| *z = (*z * p.scale).clamp(0.2, 8.0)))
+    .on_tap(move |t| {
+        if t.count >= 2 {
+            batch(|| {
+                offset.set(Vec2::ZERO);
+                zoom.set(1.0);
+            });
+        }
+    });
+
+    // Sortable list with a trash target.
+    let tasks = signal(vec!["Design", "Build", "Test", "Ship", "Celebrate"]);
+    let trash_over = signal(false);
+    let list = for_each(
+        move || tasks.get(),
+        |t| *t,
+        move |task: &'static str| {
+            let over = signal(false);
+            container(row((
+                text("::").style(|s| s.color(theme().text_muted)),
+                text(task),
+            )))
+            .style(move |s| {
+                s.padding_xy(12.0, 8.0)
+                    .fill_width()
+                    .radius(6.0)
+                    .background(theme().control)
+                    .border(
+                        1.0,
+                        if over.get() {
+                            theme().accent
+                        } else {
+                            theme().border
+                        },
+                    )
+            })
+            .draggable(move || task)
+            .drag_preview(move || {
+                container(text(task)).style(|s| {
+                    s.padding_xy(12.0, 6.0)
+                        .radius(6.0)
+                        .background(theme().accent)
+                        .color(theme().on_accent)
+                        .shadow(0.0, 6.0, 16.0, rgba(0, 0, 0, 100))
+                })
+            })
+            .drop_target(move |dragged: &'static str| {
+                tasks.update(|list| {
+                    list.retain(|t| *t != dragged);
+                    let at = list.iter().position(|t| *t == task).unwrap_or(list.len());
+                    list.insert(at, dragged);
+                });
+            })
+            .drag_over(over)
+        },
+    )
+    .style(|s| s.gap(6.0).width(220.0));
+    let trash = container(text("Drop here to delete"))
+        .style(move |s| {
+            s.padding(16.0)
+                .width(200.0)
+                .radius(8.0)
+                .border(
+                    2.0,
+                    if trash_over.get() {
+                        theme().danger
+                    } else {
+                        theme().border
+                    },
+                )
+                .color(if trash_over.get() {
+                    theme().danger
+                } else {
+                    theme().text_muted
+                })
+        })
+        .drop_target(move |dragged: &'static str| tasks.update(|l| l.retain(|t| *t != dragged)))
+        .drag_over(trash_over);
+
+    // Files from the OS.
+    let win = use_window();
+    let dropped = signal(Vec::<String>::new());
+    on_file_drop(move |files| {
+        for file in files {
+            spawn_local(async move {
+                let size = match file.read().await {
+                    Ok(bytes) => format!("{} bytes", bytes.len()),
+                    Err(error) => error,
+                };
+                dropped.update(|l| l.insert(0, format!("{} ({size})", file.name())));
+            });
+        }
+    });
+    let drop_zone = container(text(move || {
+        if win.is_file_hovering() {
+            "Release to drop".to_string()
+        } else if dropped.with(Vec::is_empty) {
+            "Drag files from your file manager onto this window".to_string()
+        } else {
+            dropped.with(|l| l.iter().take(4).cloned().collect::<Vec<_>>().join("\n"))
+        }
+    }))
+    .style(move |s| {
+        s.padding(16.0).width(460.0).radius(8.0).border(
+            2.0,
+            if win.is_file_hovering() {
+                theme().accent
+            } else {
+                theme().border
+            },
+        )
+    });
+
+    page(
+        "Gestures & drop",
+        "Drag to pan, pinch or Ctrl+wheel to zoom, double-tap to reset. Reorder by dragging.",
+        column((
+            board,
+            row((list, trash))
+                .align(Align::Start)
+                .style(|s| s.gap(20.0)),
+            drop_zone,
+        )),
+    )
+}

@@ -209,6 +209,30 @@ Wayland, tiled windows can't resize themselves. Hyprland marks *every* window as
 (floating ones too), so `set_size` has no effect there. Use Hyprland's own resize
 dispatchers or window rules instead.
 
+### Gestures and drag & drop
+
+```rust
+canvas_view
+    .on_drag(move |d| offset.update(|o| *o += d.delta))          // start / move / end
+    .on_pinch(move |p| zoom.update(|z| *z *= p.scale))           // 2 fingers, touchpad, Ctrl+wheel
+    .on_tap(move |t| if t.count == 2 { reset() })
+    .on_long_press(move |pos| show_menu(pos))
+
+// Typed drag & drop inside the app:
+row_view.draggable(move || item.id).drag_preview(move || text(item.title.clone()))
+trash.drop_target(move |id: ItemId| delete(id)).drag_over(hovering)
+
+// Files from the OS (file manager, desktop, browser):
+on_file_drop(move |files| for f in files { spawn_local(async move { let bytes = f.read().await; }) });
+text(move || if use_window().is_file_hovering() { "Release to drop" } else { "Drop files here" })
+```
+
+When a child handles the pointer itself (a button, slider or text field), the gesture
+belongs to that child. Dragging a slider inside a draggable card moves the slider, not the
+card. File drops work on Wayland (we implement `wl_data_device` ourselves, since winit
+doesn't), on Windows, macOS and X11 (through winit), and in the browser, where `path()`
+is `None` and `read()` uses the File API.
+
 ### Keyboard shortcuts
 
 ```rust

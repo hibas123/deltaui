@@ -1,6 +1,7 @@
 //! Desktop backend: masonry_winit (Wayland, Windows, macOS).
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -11,11 +12,17 @@ use masonry::peniko::Color;
 use masonry_winit::app::{
     AppDriver, DriverCtx, EventLoop, MasonryState, MasonryUserEvent, NewWindow, WindowId,
 };
-use masonry_winit::winit::window::Window;
+use masonry_winit::winit::application::ApplicationHandler;
+use masonry_winit::winit::event::{
+    DeviceEvent, DeviceId, StartCause, WindowEvent as WinitWindowEvent,
+};
+use masonry_winit::winit::event_loop::ActiveEventLoop;
+use masonry_winit::winit::window::{Window, WindowId as WinitWindowId};
 use nativegui_reactive::{Owner, run_tasks, set_wake_handler, untrack};
 
 use crate::app::{App, Error};
 use crate::bridge::{self, MultiTree, RootSet};
+use crate::files::DroppedFile;
 use crate::theme::{self, theme_with};
 use crate::view::View;
 use crate::window::{self, MAIN_WINDOW, WindowKey, WindowOp};
@@ -53,6 +60,12 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
 
     let driver = Driver {
         windows: HashMap::from([(MAIN_WINDOW, (main_id, root_id))]),
+        winit_ids: HashMap::new(),
+        #[cfg(all(
+            unix,
+            not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+        ))]
+        wayland: None,
         fonts: app.fonts,
         owner,
         wake_pending,
@@ -61,13 +74,141 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
     // Flush anything queued while building (ops, tasks) once the loop runs.
     nativegui_reactive::UiDispatcher::current().dispatch(|| {});
 
-    masonry_winit::app::run_with(event_loop, vec![main], driver, theme::default_properties())
-        .map_err(Error::new)
+    let _ = masonry::app::try_init_tracing();
+    let mut host = Host {
+        state: MasonryState::new(
+            event_loop.create_proxy(),
+            vec![main],
+            theme::default_properties(),
+        ),
+        driver,
+        dropped: Vec::new(),
+    };
+    event_loop.run_app(&mut host).map_err(Error::new)
+}
+
+// --- MARK: Event loop
+
+/// Our winit application: forwards everything to Masonry, and additionally handles the
+/// window events Masonry ignores (file drops, window moves).
+struct Host {
+    state: MasonryState,
+    driver: Driver,
+    /// Files dropped since the last `about_to_wait` (winit sends one event per file).
+    dropped: Vec<(WindowKey, PathBuf)>,
+}
+
+/// Wakes the event loop so the driver flushes the updates caused by our own events.
+fn wake() {
+    nativegui_reactive::UiDispatcher::current().dispatch(|| {});
+}
+
+impl ApplicationHandler<MasonryUserEvent> for Host {
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        self.state.handle_resumed(event_loop, &mut self.driver);
+    }
+
+    fn suspended(&mut self, event_loop: &ActiveEventLoop) {
+        self.state.handle_suspended(event_loop);
+    }
+
+    fn window_event(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        id: WinitWindowId,
+        event: WinitWindowEvent,
+    ) {
+        if let Some(key) = self.driver.winit_ids.get(&id).copied() {
+            match &event {
+                WinitWindowEvent::HoveredFile(_) => {
+                    crate::files::hover(key, true);
+                    wake();
+                }
+                WinitWindowEvent::HoveredFileCancelled => {
+                    crate::files::hover(key, false);
+                    wake();
+                }
+                WinitWindowEvent::DroppedFile(path) => self.dropped.push((key, path.clone())),
+                WinitWindowEvent::Moved(position) => {
+                    if let Some(handle) = window::handle_of(key) {
+                        let scale = untrack(|| handle.scale_factor());
+                        let p = position.to_logical::<f64>(scale);
+                        handle.report_position(Some(masonry::kurbo::Point::new(p.x, p.y)));
+                        wake();
+                    }
+                }
+                _ => {}
+            }
+        }
+        self.state
+            .handle_window_event(event_loop, id, event, &mut self.driver);
+    }
+
+    fn device_event(&mut self, event_loop: &ActiveEventLoop, id: DeviceId, event: DeviceEvent) {
+        self.state
+            .handle_device_event(event_loop, id, event, &mut self.driver);
+    }
+
+    fn user_event(&mut self, event_loop: &ActiveEventLoop, event: MasonryUserEvent) {
+        self.state
+            .handle_user_event(event_loop, event, &mut self.driver);
+    }
+
+    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        #[cfg(all(
+            unix,
+            not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+        ))]
+        if let Some(wayland) = &mut self.driver.wayland {
+            let events = wayland.poll();
+            if !events.is_empty() {
+                for crate::wayland_dnd::DndEvent::Hover(key, hovering) in events {
+                    crate::files::hover(key, hovering);
+                }
+                wake();
+            }
+        }
+        if !self.dropped.is_empty() {
+            let mut by_window: Vec<(WindowKey, Vec<DroppedFile>)> = Vec::new();
+            for (key, path) in self.dropped.drain(..) {
+                let file = DroppedFile::from_path(path);
+                match by_window.iter_mut().find(|(k, _)| *k == key) {
+                    Some((_, files)) => files.push(file),
+                    None => by_window.push((key, vec![file])),
+                }
+            }
+            for (key, files) in by_window {
+                crate::files::deliver(key, files);
+            }
+            wake();
+        }
+        self.state.handle_about_to_wait(event_loop);
+    }
+
+    fn new_events(&mut self, event_loop: &ActiveEventLoop, cause: StartCause) {
+        self.state.handle_new_events(event_loop, cause);
+    }
+
+    fn exiting(&mut self, event_loop: &ActiveEventLoop) {
+        self.state.handle_exiting(event_loop);
+    }
+
+    fn memory_warning(&mut self, event_loop: &ActiveEventLoop) {
+        self.state.handle_memory_warning(event_loop);
+    }
 }
 
 struct Driver {
     /// Open windows: our key → (masonry window id, root widget id).
     windows: HashMap<WindowKey, (WindowId, WidgetId)>,
+    /// winit's window ids, to route the raw window events Masonry doesn't handle.
+    winit_ids: HashMap<WinitWindowId, WindowKey>,
+    /// File drops on Wayland (winit doesn't support them there).
+    #[cfg(all(
+        unix,
+        not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+    ))]
+    wayland: Option<crate::wayland_dnd::WaylandDnd>,
     fonts: Vec<&'static [u8]>,
     owner: Owner,
     wake_pending: Arc<AtomicBool>,
@@ -255,10 +396,38 @@ impl Driver {
         }
     }
 
+    fn sync_winit_ids(&mut self, ctx: &mut DriverCtx<'_>) {
+        if self.winit_ids.len() == self.windows.len() {
+            return;
+        }
+        self.winit_ids.clear();
+        for (key, (id, _)) in &self.windows {
+            self.winit_ids.insert(ctx.window(*id).handle().id(), *key);
+        }
+        #[cfg(all(
+            unix,
+            not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+        ))]
+        {
+            if self.wayland.is_none()
+                && let Some((id, _)) = self.windows.get(&MAIN_WINDOW)
+            {
+                self.wayland = crate::wayland_dnd::WaylandDnd::new(ctx.window(*id).handle());
+            }
+            if let Some(wayland) = &mut self.wayland {
+                wayland.forget_windows();
+                for (key, (id, _)) in &self.windows {
+                    wayland.add_window(ctx.window(*id).handle(), *key);
+                }
+            }
+        }
+    }
+
     fn flush(&mut self, ctx: &mut DriverCtx<'_>) {
         loop {
             run_tasks();
             self.apply_window_ops(ctx);
+            self.sync_winit_ids(ctx);
             self.poll_window_state(ctx);
             let ids = self.window_ids();
             bridge::apply_ops(&mut MultiTree(Roots { ctx, ids }));

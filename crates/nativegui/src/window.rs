@@ -206,6 +206,7 @@ pub struct WindowHandle {
     focused: Signal<bool>,
     position: Signal<Option<Point>>,
     maximized: Signal<bool>,
+    file_hover: Signal<bool>,
 }
 
 impl WindowHandle {
@@ -217,6 +218,7 @@ impl WindowHandle {
             focused: Signal::new(true),
             position: Signal::new(None),
             maximized: Signal::new(maximized),
+            file_hover: Signal::new(false),
         }
     }
 
@@ -253,6 +255,12 @@ impl WindowHandle {
 
     pub fn is_maximized(&self) -> bool {
         self.maximized.get()
+    }
+
+    /// `true` while files from the OS are dragged over the window (see
+    /// [`on_file_drop`](crate::on_file_drop)). Not every platform reports hovering.
+    pub fn is_file_hovering(&self) -> bool {
+        self.file_hover.get()
     }
 
     // Controlling
@@ -320,6 +328,10 @@ impl WindowHandle {
         self.position.set_if_changed(position);
     }
 
+    pub(crate) fn report_file_hover(&self, hovering: bool) {
+        self.file_hover.set_if_changed(hovering);
+    }
+
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     pub(crate) fn report_maximized(&self, maximized: bool) {
         self.maximized.set_if_changed(maximized);
@@ -342,6 +354,11 @@ pub fn use_window() -> WindowHandle {
 #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub(crate) fn handle_of(key: WindowKey) -> Option<WindowHandle> {
     HANDLES.with(|h| h.borrow().get(&key).copied())
+}
+
+/// The window the current component lives in.
+pub(crate) fn current_window_key() -> Option<WindowKey> {
+    use_context::<WindowContext>().map(|ctx| ctx.key)
 }
 
 /// The root widget of the window the current component lives in (known once built).

@@ -683,6 +683,22 @@ impl Harness {
         self.pump();
     }
 
+    /// Simulates files from the OS being dragged over the active window.
+    pub fn hover_files(&mut self, hovering: bool) {
+        crate::files::hover(self.key, hovering);
+        self.pump();
+    }
+
+    /// Simulates files from the OS being dropped onto the active window.
+    pub fn drop_files(&mut self, paths: impl IntoIterator<Item = impl Into<std::path::PathBuf>>) {
+        let files = paths
+            .into_iter()
+            .map(|p| crate::files::DroppedFile::from_path(p.into()))
+            .collect();
+        crate::files::deliver(self.key, files);
+        self.pump();
+    }
+
     /// Simulates the active window gaining or losing focus.
     pub fn set_window_focus(&mut self, focused: bool) {
         self.root

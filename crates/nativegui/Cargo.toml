@@ -16,6 +16,11 @@ image = { version = "0.25.10", default-features = false, features = ["png"], opt
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 masonry_winit.workspace = true
 
+# Wayland file drops (winit doesn't support them): we attach to winit's own connection.
+[target.'cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android", target_arch = "wasm32"))))'.dependencies]
+wayland-client = "0.31.10"
+wayland-backend = { version = "0.3.10", features = ["client_system"] }
+
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 imaging_vello_cpu = "0.0.1"
 ui-events-web = "0.3"

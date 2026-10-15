@@ -25,6 +25,7 @@ pub mod bridge;
 mod control;
 #[cfg(not(target_arch = "wasm32"))]
 mod desktop;
+mod files;
 mod fonts;
 mod inherit;
 mod shortcuts;
@@ -33,6 +34,12 @@ mod style;
 pub mod testing;
 mod theme;
 mod view;
+#[cfg(all(
+    not(target_arch = "wasm32"),
+    unix,
+    not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+))]
+mod wayland_dnd;
 #[cfg(target_arch = "wasm32")]
 mod web;
 #[cfg(target_arch = "wasm32")]
@@ -42,6 +49,7 @@ mod window;
 
 pub use app::{App, Error};
 pub use control::{Dynamic, For, Show, dynamic, for_each, show, suspense};
+pub use files::{DroppedFile, on_file_drop};
 pub use shortcuts::{Shortcut, ShortcutKey, on_key, on_shortcut};
 pub use style::{Style, Variant, rgb, rgba};
 pub use theme::{Theme, set_theme, theme, theme_with, update_theme};
@@ -61,6 +69,7 @@ pub mod prelude {
         App, Color, Shortcut, Style, Theme, View, ViewExt, dynamic, for_each, on_key, on_shortcut,
         rgb, rgba, set_theme, show, suspense, theme, theme_with, update_theme,
     };
+    pub use crate::{DroppedFile, on_file_drop};
     pub use crate::{Store, StoreVec, store};
     pub use crate::{WindowHandle, WindowOptions, close_window, use_window, window};
     pub use masonry::core::Modifiers;

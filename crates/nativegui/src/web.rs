@@ -516,6 +516,35 @@ fn install_listeners(canvas: &HtmlCanvasElement, input: &HtmlTextAreaElement) {
     }
     listen::<Event>(canvas_target, "contextmenu", false, |e| e.prevent_default());
 
+    // Files dragged in from the OS.
+    use crate::window::MAIN_WINDOW;
+    listen::<web_sys::DragEvent>(canvas_target, "dragover", false, |e| {
+        // Required to allow dropping.
+        e.prevent_default();
+        if let Some(dt) = e.data_transfer() {
+            dt.set_drop_effect("copy");
+        }
+        crate::files::hover(MAIN_WINDOW, true);
+        with_shell(Shell::pump);
+    });
+    listen::<web_sys::DragEvent>(canvas_target, "dragleave", true, |_| {
+        crate::files::hover(MAIN_WINDOW, false);
+        with_shell(Shell::pump);
+    });
+    listen::<web_sys::DragEvent>(canvas_target, "drop", false, |e| {
+        e.prevent_default();
+        let mut files = Vec::new();
+        if let Some(list) = e.data_transfer().and_then(|dt| dt.files()) {
+            for i in 0..list.length() {
+                if let Some(file) = list.get(i) {
+                    files.push(crate::files::DroppedFile::from_web(file));
+                }
+            }
+        }
+        crate::files::deliver(MAIN_WINDOW, files);
+        with_shell(Shell::pump);
+    });
+
     let input_target: &web_sys::EventTarget = input.as_ref();
     listen::<WebKeyboardEvent>(input_target, "keydown", false, |e| {
         if e.is_composing() || e.key() == "Process" || e.key_code() == 229 {

@@ -1,0 +1,63 @@
+//! The "Gestures & drop" page, end to end.
+
+use nativegui::masonry::kurbo::{Point, Vec2};
+use nativegui::testing::Harness;
+
+fn center(h: &Harness, label: &str) -> Point {
+    let id = h.find_text(label).unwrap_or_else(|| panic!("no {label:?}"));
+    let w = h.widget(id);
+    w.ctx()
+        .window_transform()
+        .transform_rect_bbox(w.ctx().border_box())
+        .center()
+}
+
+fn task_order(h: &Harness) -> Vec<String> {
+    let mut tasks: Vec<(f64, String)> = ["Design", "Build", "Test", "Ship", "Celebrate"]
+        .iter()
+        .filter_map(|t| h.find_text(t).map(|_| (center(h, t).y, t.to_string())))
+        .collect();
+    tasks.sort_by(|a, b| a.0.total_cmp(&b.0));
+    tasks.into_iter().map(|(_, t)| t).collect()
+}
+
+#[test]
+fn reorder_delete_and_drop_files() {
+    let mut h = Harness::with_size(980, 680, gallery::app);
+    h.click_text("Gestures & drop");
+    assert_eq!(
+        task_order(&h),
+        ["Design", "Build", "Test", "Ship", "Celebrate"]
+    );
+
+    // Drag "Ship" onto "Build": it moves in front of it.
+    h.drag(center(&h, "Ship"), center(&h, "Build"), 12);
+    assert_eq!(
+        task_order(&h),
+        ["Design", "Ship", "Build", "Test", "Celebrate"]
+    );
+
+    // Drag "Test" into the trash.
+    h.drag(center(&h, "Test"), center(&h, "Drop here to delete"), 12);
+    assert_eq!(task_order(&h), ["Design", "Ship", "Build", "Celebrate"]);
+
+    // Files dropped on the window are listed with their size.
+    let path = std::env::temp_dir().join(format!("gallery-drop-{}.txt", std::process::id()));
+    std::fs::write(&path, "12345").unwrap();
+    h.hover_files(true);
+    assert!(h.find_text("Release to drop").is_some());
+    h.drop_files([&path]);
+    let name = path.file_name().unwrap().to_string_lossy().to_string();
+    let expected = format!("{name} (5 bytes)");
+    h.pump_until(std::time::Duration::from_secs(2), |h| {
+        h.find_text(&expected).is_some()
+    });
+    std::fs::remove_file(path).ok();
+
+    // Panning the board doesn't break anything and the page stays interactive.
+    let board = center(&h, "Gestures & drop") + Vec2::new(200.0, 150.0);
+    h.drag(board, board + Vec2::new(60.0, 30.0), 6);
+    h.mouse_move(board);
+    h.scroll_wheel_with(0.0, 120.0, nativegui::masonry::core::Modifiers::CONTROL);
+    h.render();
+}
