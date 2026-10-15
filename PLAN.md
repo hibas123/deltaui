@@ -118,6 +118,6 @@ funktionsfähige 0.1 entstanden:
 3. Echte Fragmente für `show`/`for_each` (derzeit ein Container pro Kontrollfluss-Knoten).
 4. ~~Globale Tastenkürzel~~ ✅. ~~Mehrfenster~~ ✅ (`window(open, WindowOptions, view)`, reaktive Titel, `close_window()`, Web: Panels). ~~Fenstergröße/-position, Fenster-Events als Signale~~ ✅ (`use_window()`: Größe, Scale, Fokus, Maximiert, Position + Setter). Position wird jetzt live über eigene winit-Event-Behandlung (`Moved`) aktualisiert.
 7. Interaktiver Test des Desktop-Fensters (GPU-Pfad) von Hand. Automatisiert ist nur die Headless-Variante getestet.
-8. ~~Gesten, Drag & Drop~~ ✅ (`on_tap/on_long_press/on_drag/on_pinch`, `draggable/drop_target`, `on_file_drop` inkl. eigener Wayland-DnD-Implementierung). Offen: Wayland-Dateidrop nur manuell getestet; Drag aus der App heraus ins OS.
+8. ~~Gesten, Drag & Drop~~ ✅ (`on_tap/on_long_press/on_drag/on_pinch`, `draggable/drop_target`, `on_file_drop` inkl. eigener Wayland-DnD-Implementierung). Wayland-Dateidrop manuell unter Hyprland bestätigt. Offen: Drag aus der App heraus ins OS.
 5. `view!`-Makro (optional), mehr Theme-Tokens (Schriftgrößen, Abstände).
 6. Android (Phase 4).
