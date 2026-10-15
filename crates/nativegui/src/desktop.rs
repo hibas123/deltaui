@@ -141,6 +141,21 @@ impl Host {
         m
     }
 
+    /// Ctrl+C or Ctrl+X (Cmd on macOS) while the Wayland clipboard needs the copy forwarded.
+    fn copy_shortcut(&self, event: &masonry_winit::winit::event::KeyEvent) -> bool {
+        use masonry_winit::winit::keyboard::Key;
+        let action = if cfg!(target_os = "macos") {
+            self.modifiers.super_key()
+        } else {
+            self.modifiers.control_key()
+        };
+        crate::clipboard::backend::handles_paste()
+            && action
+            && event.state.is_pressed()
+            && matches!(&event.logical_key, Key::Character(c)
+                if c.eq_ignore_ascii_case("c") || c.eq_ignore_ascii_case("x"))
+    }
+
     /// Ctrl+V (Cmd+V on macOS) while paste is ours to handle.
     fn paste_shortcut(&self, event: &masonry_winit::winit::event::KeyEvent) -> bool {
         use masonry_winit::winit::keyboard::Key;
@@ -183,6 +198,7 @@ impl ApplicationHandler<MasonryUserEvent> for Host {
                 }
                 WinitWindowEvent::DroppedFile(path) => self.dropped.push((key, path.clone())),
                 WinitWindowEvent::ModifiersChanged(modifiers) => self.modifiers = modifiers.state(),
+                WinitWindowEvent::Focused(true) => crate::clipboard::backend::forget_forwarded(),
                 WinitWindowEvent::KeyboardInput {
                     event: key_event, ..
                 } if key_event.state.is_pressed()
@@ -229,8 +245,13 @@ impl ApplicationHandler<MasonryUserEvent> for Host {
                 _ => {}
             }
         }
+        let copied = matches!(&event, WinitWindowEvent::KeyboardInput { event: e, .. }
+            if self.copy_shortcut(e));
         self.state
             .handle_window_event(event_loop, id, event, &mut self.driver);
+        if copied {
+            crate::clipboard::backend::forward_x11_to_wayland();
+        }
     }
 
     fn device_event(&mut self, event_loop: &ActiveEventLoop, id: DeviceId, event: DeviceEvent) {

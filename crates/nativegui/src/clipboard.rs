@@ -84,6 +84,40 @@ pub(crate) mod backend {
         WAYLAND.with(|w| w.get())
     }
 
+    thread_local! {
+        static X11: RefCell<Option<copypasta::ClipboardContext>> = const { RefCell::new(None) };
+        static FORWARDED: RefCell<Option<String>> = const { RefCell::new(None) };
+    }
+
+    /// Copy and cut in Masonry's text fields only reach the X11 clipboard. After such a key
+    /// press, take what they put there and publish it on the Wayland clipboard too.
+    pub(crate) fn forward_x11_to_wayland() {
+        if !WAYLAND.with(|w| w.get()) {
+            return;
+        }
+        let text = X11.with(|x| {
+            let mut x = x.borrow_mut();
+            if x.is_none() {
+                *x = copypasta::ClipboardContext::new().ok();
+            }
+            x.as_mut().and_then(|c| c.get_contents().ok())
+        });
+        let Some(text) = text.filter(|t| !t.is_empty()) else {
+            return;
+        };
+        if FORWARDED.with(|f| f.borrow().as_deref() == Some(text.as_str())) {
+            return;
+        }
+        FORWARDED.with(|f| *f.borrow_mut() = Some(text.clone()));
+        write(&text);
+    }
+
+    /// Other apps may have copied something since: the next copy is forwarded even if the
+    /// text equals the last one.
+    pub(crate) fn forget_forwarded() {
+        FORWARDED.with(|f| *f.borrow_mut() = None);
+    }
+
     pub(crate) fn write(text: &str) -> bool {
         SYSTEM.with(|s| {
             s.borrow_mut()
