@@ -94,11 +94,38 @@ pub(crate) mod backend {
 
     /// `None`: no system clipboard.
     pub(crate) fn read_now() -> Option<Option<String>> {
+        #[cfg(all(
+            unix,
+            not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+        ))]
+        if WAYLAND.with(|w| w.get())
+            && let Some(text) = read_data_control()
+        {
+            return Some(Some(text).filter(|t| !t.is_empty()));
+        }
         SYSTEM.with(|s| {
             s.borrow_mut()
                 .as_mut()
                 .map(|c| c.get_contents().ok().filter(|t| !t.is_empty()))
         })
+    }
+
+    /// Some compositors (Hyprland) hand the selection only to one of an app's data devices,
+    /// so the focus-based path often sees nothing. The data-control protocol has no such
+    /// limit; compositors without it (GNOME) fall back to the focus-based path.
+    #[cfg(all(
+        unix,
+        not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+    ))]
+    fn read_data_control() -> Option<String> {
+        use std::io::Read;
+
+        use wl_clipboard_rs::paste::{ClipboardType, MimeType, Seat, get_contents};
+        let (mut pipe, _) =
+            get_contents(ClipboardType::Regular, Seat::Unspecified, MimeType::Text).ok()?;
+        let mut text = String::new();
+        pipe.read_to_string(&mut text).ok()?;
+        Some(text)
     }
 
     pub(crate) async fn read() -> Option<Option<String>> {

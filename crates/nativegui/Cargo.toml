@@ -31,6 +31,8 @@ open = "5"
 [target.'cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android", target_arch = "wasm32"))))'.dependencies]
 wayland-client = "0.31.10"
 wayland-backend = { version = "0.3.10", features = ["client_system"] }
+# Reading the clipboard through the data-control protocol, which doesn't depend on focus.
+wl-clipboard-rs = "0.9.4"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 rfd = { version = "0.17", features = ["file-handle-inner"] }
