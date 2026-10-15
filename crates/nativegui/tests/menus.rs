@@ -338,3 +338,45 @@ fn tooltips_show_after_a_delay_and_hide() {
     h.mouse_up();
     assert!(h.find_text("Save the document (Ctrl+S)").is_none());
 }
+
+const SAVE_SVG: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/></svg>"#;
+
+#[test]
+fn menu_items_with_icons_line_up() {
+    let mut h = Harness::with_size(400, 300, || {
+        text("target").context_menu(|| {
+            menu()
+                .item(menu_item("Save").icon(Icon::svg(SAVE_SVG)), || {})
+                .item(menu_item("Close").icon(Icon::Close), || {})
+                .item("Plain", || {})
+                .item(
+                    menu_item("Locked").icon(Icon::Check).disabled(|| true),
+                    || {},
+                )
+        })
+    });
+    let target = h.find_text("target").unwrap();
+    h.right_click(target);
+    snapshot(&mut h, "menu_icons");
+    let x = |h: &Harness, label: &str| {
+        let id = h.find_text(label).unwrap();
+        (h.widget(id).ctx().window_transform() * masonry::kurbo::Point::ORIGIN).x
+    };
+    let save = x(&h, "Save");
+    assert_eq!(
+        save,
+        x(&h, "Plain"),
+        "entries without icon keep the icon column"
+    );
+    assert_eq!(save, x(&h, "Close"));
+    let icons = h.find_all::<nativegui::raw::IconWidget>();
+    assert_eq!(icons.len(), 4, "one icon slot per entry");
+    let locked_icon = icons[3];
+    assert!(
+        h.is_disabled(locked_icon),
+        "icons of disabled entries look disabled"
+    );
+
+    // Menus without icons don't reserve the column.
+    h.press_key(NamedKey::Escape);
+}

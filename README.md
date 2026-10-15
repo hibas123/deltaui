@@ -219,7 +219,7 @@ let sort = signal(Sort::Name);
 file_row
     .context_menu(move || {
         menu()
-            .item(menu_item("Rename").shortcut(Shortcut::key(NamedKey::F2)), rename)
+            .item(menu_item("Rename").icon(Icon::svg(EDIT)).shortcut(Shortcut::key(NamedKey::F2)), rename)
             .item(menu_item("Delete").disabled(move || read_only.get()), delete)
             .separator()
             .check("Word wrap", wrap)

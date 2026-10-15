@@ -88,6 +88,12 @@ impl Icon {
     }
 }
 
+impl From<crate::widgets::SvgSource> for Icon {
+    fn from(source: crate::widgets::SvgSource) -> Self {
+        Icon::Svg(source)
+    }
+}
+
 /// The widget behind [`icon`].
 pub struct IconWidget {
     icon: Icon,

@@ -47,6 +47,7 @@ const SUBMENU_DELAY: Duration = Duration::from_millis(250);
 /// A menu entry's label and decorations; see [`menu_item`].
 pub struct MenuItem {
     label: TextSource,
+    icon: Option<Icon>,
     shortcut: Option<String>,
     disabled: Option<Rc<dyn Fn() -> bool>>,
 }
@@ -55,12 +56,20 @@ pub struct MenuItem {
 pub fn menu_item(label: impl IntoText) -> MenuItem {
     MenuItem {
         label: label.into_text(),
+        icon: None,
         shortcut: None,
         disabled: None,
     }
 }
 
 impl MenuItem {
+    /// An icon before the label: `Icon::svg(include_str!("save.svg"))` or a built-in one.
+    /// Entries of a menu line up whether or not they have an icon.
+    pub fn icon(mut self, icon: impl Into<Icon>) -> Self {
+        self.icon = Some(icon.into());
+        self
+    }
+
     /// Shows the key combination next to the label. This is only a hint: register the
     /// shortcut itself with [`on_shortcut`](crate::on_shortcut).
     pub fn shortcut(mut self, shortcut: Shortcut) -> Self {
@@ -227,6 +236,10 @@ fn build_menu(menu: Menu, cx: MenuCtx) -> BuiltMenu {
         .entries
         .iter()
         .any(|e| matches!(e, Entry::Item(_, Kind::Check(_) | Kind::Radio(..))));
+    let has_icons = menu
+        .entries
+        .iter()
+        .any(|e| matches!(e, Entry::Item(item, _) if item.icon.is_some()));
 
     let mut children: Vec<AnyView> = Vec::new();
     for entry in menu.entries {
@@ -268,8 +281,10 @@ fn build_menu(menu: Menu, cx: MenuCtx) -> BuiltMenu {
                 _ => Icon::None,
             })
         });
+        let item_icon = has_icons.then(|| icon(item.icon.clone().unwrap_or(Icon::None)));
         let content = row((
             mark,
+            item_icon,
             text(item.label).flex(1.0),
             item.shortcut.map(|shortcut| {
                 text(shortcut).style(|s| {

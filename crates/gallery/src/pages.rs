@@ -887,8 +887,16 @@ pub fn menus() -> impl View {
                     .menu("File", move || {
                         menu()
                             .item(
-                                menu_item("New").shortcut(Shortcut::cmd_or_ctrl("n")),
-                                say("new"),
+                                menu_item("Save")
+                                    .icon(Icon::svg(ICON_SAVE))
+                                    .shortcut(Shortcut::cmd_or_ctrl("s")),
+                                say("save"),
+                            )
+                            .item(
+                                menu_item("Find")
+                                    .icon(Icon::svg(ICON_SEARCH))
+                                    .shortcut(Shortcut::cmd_or_ctrl("f")),
+                                say("find"),
                             )
                             .item(
                                 menu_item("Open…").shortcut(Shortcut::cmd_or_ctrl("o")),
@@ -929,8 +937,13 @@ pub fn menus() -> impl View {
             row((
                 card(text("Right-click me (or long-press, or Menu key)")).context_menu(move || {
                     menu()
+                        .item(menu_item("Save").icon(Icon::svg(ICON_SAVE)), say("save"))
                         .item("Copy", say("copy"))
                         .item("Paste", say("paste"))
+                        .item(
+                            menu_item("Delete").icon(Icon::svg(ICON_TRASH)),
+                            say("delete"),
+                        )
                         .separator()
                         .check("Word wrap", wrap)
                 }),
