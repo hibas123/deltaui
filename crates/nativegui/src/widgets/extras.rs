@@ -783,6 +783,7 @@ pub fn pagination(page: Signal<usize>, page_count: impl Fn() -> usize + 'static)
                         }
                     })
                     .disabled(move || !enabled)
+                    .style(|s| s.padding_xy(6.0, 4.0))
                     .tooltip(tip)
                     .into_any()
             };
@@ -807,7 +808,7 @@ pub fn pagination(page: Signal<usize>, page_count: impl Fn() -> usize + 'static)
                         .on_click(move || page.set(p))
                         .style(move |s| {
                             let t = theme();
-                            s.when(is_current, |s| {
+                            s.padding_xy(9.0, 4.0).when(is_current, |s| {
                                 s.background(t.accent)
                                     .border_color(t.accent)
                                     .color(t.on_accent)
@@ -821,7 +822,7 @@ pub fn pagination(page: Signal<usize>, page_count: impl Fn() -> usize + 'static)
                 (current < count).then(|| current + 1),
                 "Next page",
             ));
-            row(items).style(|s| s.gap(4.0)).into_any()
+            wrap(items).gap(4.0).into_any()
         },
     )
     .build()

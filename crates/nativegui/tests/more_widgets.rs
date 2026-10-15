@@ -228,3 +228,23 @@ fn drawer_slides_in_and_closes() {
     h.press_key(NamedKey::Escape);
     assert!(!open.get_untracked());
 }
+
+#[test]
+fn pagination_wraps_instead_of_overflowing() {
+    let mut h = Harness::with_size(240, 120, || {
+        column((pagination(signal(10usize), || 20),)).style(|s| s.padding(8.0).width(240.0))
+    });
+    snapshot(&mut h, "pagination_narrow");
+    let right = h
+        .find_all::<masonry::widgets::Button>()
+        .into_iter()
+        .map(|id| {
+            let w = h.widget(id);
+            w.ctx()
+                .window_transform()
+                .transform_rect_bbox(w.ctx().border_box())
+                .x1
+        })
+        .fold(0.0, f64::max);
+    assert!(right <= 240.0, "buttons stay inside the box: {right}");
+}
