@@ -16,7 +16,9 @@ use masonry::app::{
     RenderRoot, RenderRootOptions, RenderRootSignal, VisualLayerKind, WindowSizePolicy,
 };
 use masonry::core::keyboard::{Key, KeyState};
-use masonry::core::{ErasedAction, Ime, PointerEvent, TextEvent, WidgetId, WindowEvent};
+use masonry::core::{
+    ErasedAction, Ime, PointerEvent, ScrollDelta, TextEvent, WidgetId, WindowEvent,
+};
 use masonry::dpi::{PhysicalPosition, PhysicalSize};
 use masonry::imaging::record::{Scene, replay_transformed};
 use masonry::imaging::{ImageRenderer as _, Painter};
@@ -359,7 +361,11 @@ impl Shell {
         let (layers, access) = self.root.redraw();
         if let (Some(update), Some(a11y)) = (access, self.a11y.as_mut()) {
             let focused = a11y.update(update);
-            let _ = self.input.set_attribute("aria-activedescendant", &focused);
+            if self.input.get_attribute("aria-activedescendant").as_deref()
+                != Some(focused.as_str())
+            {
+                let _ = self.input.set_attribute("aria-activedescendant", &focused);
+            }
         }
         let (width, height) = (self.size.width, self.size.height);
         let mut scene = Scene::new();
@@ -422,7 +428,18 @@ fn offset_pointer(event: &mut PointerEvent, dx: f64, dy: f64) {
             e.coalesced.iter_mut().for_each(|s| shift(&mut s.position));
             e.predicted.iter_mut().for_each(|s| shift(&mut s.position));
         }
-        PointerEvent::Scroll(e) => shift(&mut e.state.position),
+        PointerEvent::Scroll(e) => {
+            shift(&mut e.state.position);
+            // DOM wheel deltas point the other way than winit's, which Masonry expects
+            // (DOM: positive y = scroll down; winit: positive y = content moves down).
+            e.delta = match e.delta {
+                ScrollDelta::PixelDelta(p) => {
+                    ScrollDelta::PixelDelta(PhysicalPosition::new(-p.x, -p.y))
+                }
+                ScrollDelta::LineDelta(x, y) => ScrollDelta::LineDelta(-x, -y),
+                ScrollDelta::PageDelta(x, y) => ScrollDelta::PageDelta(-x, -y),
+            };
+        }
         _ => {}
     }
 }

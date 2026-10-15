@@ -1984,6 +1984,7 @@ dependencies = [
  "nativegui_reactive",
  "ui-events-web",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
 ]
 

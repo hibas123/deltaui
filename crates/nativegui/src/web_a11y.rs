@@ -19,8 +19,23 @@ const ID_PREFIX: &str = "ng-a11y-";
 pub(crate) struct A11yMirror {
     document: Document,
     container: HtmlElement,
-    nodes: HashMap<NodeId, (Node, HtmlElement)>,
+    nodes: HashMap<NodeId, Mirrored>,
     root: Option<NodeId>,
+}
+
+/// One mirrored node: its element plus what was last written to the DOM, so updates only
+/// touch what changed (Masonry re-sends nodes often, e.g. for every scroll frame).
+struct Mirrored {
+    element: HtmlElement,
+    attrs: Attrs,
+    children: Vec<NodeId>,
+}
+
+/// The DOM-relevant part of an AccessKit node.
+#[derive(Default, PartialEq)]
+struct Attrs {
+    attributes: Vec<(&'static str, Option<String>)>,
+    text: Option<String>,
 }
 
 fn element_id(id: NodeId) -> String {
@@ -101,10 +116,22 @@ impl A11yMirror {
         if let Some(tree) = &update.tree {
             self.root = Some(tree.root);
         }
-        let changed: Vec<NodeId> = update.nodes.iter().map(|(id, _)| *id).collect();
+        let mut structure_changed = false;
+        let mut reorder = Vec::new();
         for (id, node) in update.nodes {
-            let element = match self.nodes.remove(&id) {
-                Some((_, element)) => element,
+            let attrs = attrs_of(&node);
+            let children = node.children().to_vec();
+            match self.nodes.get_mut(&id) {
+                Some(mirrored) => {
+                    if mirrored.attrs != attrs {
+                        apply_attrs(&mirrored.element, &mirrored.attrs, &attrs);
+                        mirrored.attrs = attrs;
+                    }
+                    if mirrored.children != children {
+                        mirrored.children = children;
+                        reorder.push(id);
+                    }
+                }
                 None => {
                     let element: HtmlElement = self
                         .document
@@ -112,32 +139,58 @@ impl A11yMirror {
                         .unwrap()
                         .unchecked_into();
                     element.set_id(&element_id(id));
-                    element
+                    apply_attrs(&element, &Attrs::default(), &attrs);
+                    self.nodes.insert(
+                        id,
+                        Mirrored {
+                            element,
+                            attrs,
+                            children,
+                        },
+                    );
+                    reorder.push(id);
                 }
-            };
-            apply_attributes(&element, &node);
-            self.nodes.insert(id, (node, element));
+            }
         }
-        // Re-parent children of every changed node (appendChild moves existing elements).
-        for id in &changed {
-            let Some((node, element)) = self.nodes.get(id) else {
+        // Put children in place, moving only those that aren't already where they belong.
+        for id in reorder {
+            structure_changed = true;
+            let Some(parent) = self.nodes.get(&id) else {
                 continue;
             };
-            let children: Vec<NodeId> = node.children().to_vec();
-            let element = element.clone();
-            for child in children {
-                if let Some((_, child_element)) = self.nodes.get(&child) {
-                    let _ = element.append_child(child_element);
+            let element = parent.element.clone();
+            let children = parent.children.clone();
+            // First detach elements that are no longer children, so the ones that stay
+            // keep their positions (e.g. rows scrolling out of a virtual list).
+            let wanted: HashSet<String> = children.iter().map(|c| element_id(*c)).collect();
+            let mut i = 0;
+            while let Some(existing) = element.children().item(i) {
+                if wanted.contains(&existing.id()) {
+                    i += 1;
+                } else {
+                    let _ = element.remove_child(&existing);
+                }
+            }
+            for (index, child) in children.iter().enumerate() {
+                let Some(child) = self.nodes.get(child) else {
+                    continue;
+                };
+                let current = element.children().item(index as u32);
+                if current.as_ref() != Some(child.element.as_ref()) {
+                    let _ =
+                        element.insert_before(&child.element, current.as_ref().map(|c| c.as_ref()));
                 }
             }
         }
         if let Some(root) = self.root
-            && let Some((_, element)) = self.nodes.get(&root)
-            && element.parent_element().is_none()
+            && let Some(mirrored) = self.nodes.get(&root)
+            && mirrored.element.parent_element().is_none()
         {
-            let _ = self.container.append_child(element);
+            let _ = self.container.append_child(&mirrored.element);
         }
-        self.remove_unreachable();
+        if structure_changed {
+            self.remove_unreachable();
+        }
         element_id(update.focus)
     }
 
@@ -148,79 +201,99 @@ impl A11yMirror {
         let mut stack = vec![root];
         while let Some(id) = stack.pop() {
             if reachable.insert(id)
-                && let Some((node, _)) = self.nodes.get(&id)
+                && let Some(mirrored) = self.nodes.get(&id)
             {
-                stack.extend(node.children().iter().copied());
+                stack.extend(mirrored.children.iter().copied());
             }
         }
-        self.nodes.retain(|id, (_, element)| {
+        self.nodes.retain(|id, mirrored| {
             let keep = reachable.contains(id);
             if !keep {
-                element.remove();
+                mirrored.element.remove();
             }
             keep
         });
     }
 }
 
-fn apply_attributes(element: &HtmlElement, node: &Node) {
-    let set = |name: &str, value: Option<String>| match value {
-        Some(value) => {
-            let _ = element.set_attribute(name, &value);
-        }
-        None => {
-            let _ = element.remove_attribute(name);
-        }
-    };
+fn attrs_of(node: &Node) -> Attrs {
     let role = node.role();
-    set("role", aria_role(role).map(str::to_owned));
+    let mut attributes: Vec<(&'static str, Option<String>)> = Vec::with_capacity(16);
+    attributes.push(("role", aria_role(role).map(str::to_owned)));
     let is_text = matches!(role, Role::Label | Role::Paragraph | Role::TextRun);
     let label = node.label().map(str::to_owned);
     let value = node.value().map(str::to_owned);
+    let mut text = None;
     if is_text {
-        // Plain text: expose it as content so it is read in document order.
-        let text = label.or(value.clone()).unwrap_or_default();
-        if element.text_content().as_deref() != Some(text.as_str())
-            && element.child_element_count() == 0
-        {
-            element.set_text_content(Some(&text));
-        }
-        set("aria-label", None);
+        // Plain text: exposed as content so it is read in document order.
+        text = Some(label.or(value.clone()).unwrap_or_default());
+        attributes.push(("aria-label", None));
     } else {
-        set("aria-label", label.or_else(|| value.clone()));
+        attributes.push(("aria-label", label.or_else(|| value.clone())));
     }
-    if matches!(
+    let is_input = matches!(
         role,
         Role::TextInput | Role::MultilineTextInput | Role::SearchInput
-    ) {
-        set("aria-valuetext", value);
-        set("aria-placeholder", node.placeholder().map(str::to_owned));
-        set(
-            "aria-multiline",
-            matches!(role, Role::MultilineTextInput).then(|| "true".into()),
-        );
-    }
-    set(
+    );
+    attributes.push(("aria-valuetext", if is_input { value } else { None }));
+    attributes.push((
+        "aria-placeholder",
+        if is_input {
+            node.placeholder().map(str::to_owned)
+        } else {
+            None
+        },
+    ));
+    attributes.push((
+        "aria-multiline",
+        (role == Role::MultilineTextInput).then(|| "true".into()),
+    ));
+    attributes.push((
         "aria-checked",
         node.toggled().map(|t| match t {
             Toggled::True => "true".into(),
             Toggled::False => "false".into(),
             Toggled::Mixed => "mixed".into(),
         }),
-    );
-    set("aria-disabled", node.is_disabled().then(|| "true".into()));
-    set("aria-hidden", node.is_hidden().then(|| "true".into()));
-    set("aria-expanded", node.is_expanded().map(|e| e.to_string()));
-    set("aria-selected", node.is_selected().map(|s| s.to_string()));
-    set("aria-valuenow", node.numeric_value().map(|v| v.to_string()));
-    set(
+    ));
+    attributes.push(("aria-disabled", node.is_disabled().then(|| "true".into())));
+    attributes.push(("aria-hidden", node.is_hidden().then(|| "true".into())));
+    attributes.push(("aria-expanded", node.is_expanded().map(|e| e.to_string())));
+    attributes.push(("aria-selected", node.is_selected().map(|s| s.to_string())));
+    attributes.push(("aria-valuenow", node.numeric_value().map(|v| v.to_string())));
+    attributes.push((
         "aria-valuemin",
         node.min_numeric_value().map(|v| v.to_string()),
-    );
-    set(
+    ));
+    attributes.push((
         "aria-valuemax",
         node.max_numeric_value().map(|v| v.to_string()),
-    );
-    set("aria-description", node.description().map(str::to_owned));
-    set("aria-modal", (role == Role::Dialog).then(|| "true".into()));
+    ));
+    attributes.push(("aria-description", node.description().map(str::to_owned)));
+    attributes.push(("aria-modal", (role == Role::Dialog).then(|| "true".into())));
+    Attrs { attributes, text }
+}
+
+/// Writes only the attributes (and text) that differ between `old` and `new`.
+fn apply_attrs(element: &HtmlElement, old: &Attrs, new: &Attrs) {
+    for (i, (name, value)) in new.attributes.iter().enumerate() {
+        let previous = old.attributes.get(i).map(|(_, v)| v);
+        if previous == Some(value) || (previous.is_none() && value.is_none()) {
+            continue;
+        }
+        match value {
+            Some(value) => {
+                let _ = element.set_attribute(name, value);
+            }
+            None => {
+                let _ = element.remove_attribute(name);
+            }
+        }
+    }
+    if new.text != old.text
+        && let Some(text) = &new.text
+        && element.child_element_count() == 0
+    {
+        element.set_text_content(Some(text));
+    }
 }
