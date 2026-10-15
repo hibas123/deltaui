@@ -410,6 +410,94 @@ impl Harness {
         self.pump();
     }
 
+    /// Drags with the mouse from `from` to `to` in `steps` moves (window coordinates).
+    pub fn drag(&mut self, from: impl Into<Point>, to: impl Into<Point>, steps: usize) {
+        let (from, to) = (from.into(), to.into());
+        self.mouse_move(from);
+        self.mouse_down();
+        for i in 1..=steps.max(1) {
+            let t = i as f64 / steps.max(1) as f64;
+            self.mouse_move(from.lerp(to, t));
+        }
+        self.mouse_up();
+    }
+
+    fn touch_info(finger: u64) -> PointerInfo {
+        PointerInfo {
+            pointer_id: PointerId::new(finger + 100),
+            persistent_device_id: None,
+            pointer_type: PointerType::Touch,
+        }
+    }
+
+    fn touch_state(pos: Point, pressed: bool) -> PointerState {
+        let mut state = PointerState {
+            position: PhysicalPosition::new(pos.x, pos.y),
+            count: 1,
+            ..PointerState::default()
+        };
+        if pressed {
+            state.buttons.insert(masonry::core::PointerButton::Primary);
+        }
+        state
+    }
+
+    /// Puts finger `finger` down at `pos` (window coordinates).
+    pub fn touch_down(&mut self, finger: u64, pos: impl Into<Point>) {
+        self.root
+            .handle_pointer_event(PointerEvent::Down(PointerButtonEvent {
+                pointer: Self::touch_info(finger),
+                button: Some(masonry::core::PointerButton::Primary),
+                state: Self::touch_state(pos.into(), true),
+            }));
+        self.pump();
+    }
+
+    pub fn touch_move(&mut self, finger: u64, pos: impl Into<Point>) {
+        self.root
+            .handle_pointer_event(PointerEvent::Move(PointerUpdate {
+                pointer: Self::touch_info(finger),
+                current: Self::touch_state(pos.into(), true),
+                coalesced: vec![],
+                predicted: vec![],
+            }));
+        self.pump();
+    }
+
+    pub fn touch_up(&mut self, finger: u64, pos: impl Into<Point>) {
+        self.root
+            .handle_pointer_event(PointerEvent::Up(PointerButtonEvent {
+                pointer: Self::touch_info(finger),
+                button: Some(masonry::core::PointerButton::Primary),
+                state: Self::touch_state(pos.into(), false),
+            }));
+        self.pump();
+    }
+
+    /// A touchpad pinch at the mouse position (`delta` > 0 zooms in).
+    pub fn touchpad_pinch(&mut self, delta: f32) {
+        self.root
+            .handle_pointer_event(PointerEvent::Gesture(masonry::core::PointerGestureEvent {
+                pointer: MOUSE,
+                gesture: masonry::core::PointerGesture::Pinch(delta),
+                state: self.mouse.clone(),
+            }));
+        self.pump();
+    }
+
+    /// Scrolls the mouse wheel with modifier keys held (e.g. Ctrl + wheel to zoom).
+    pub fn scroll_wheel_with(&mut self, dx: f64, dy: f64, modifiers: Modifiers) {
+        let mut state = self.mouse.clone();
+        state.modifiers = modifiers;
+        self.root
+            .handle_pointer_event(PointerEvent::Scroll(masonry::core::PointerScrollEvent {
+                pointer: MOUSE,
+                delta: masonry::core::ScrollDelta::PixelDelta(PhysicalPosition::new(dx, dy)),
+                state,
+            }));
+        self.pump();
+    }
+
     /// Scrolls the mouse wheel by `(dx, dy)` pixels at the current mouse position.
     pub fn scroll_wheel(&mut self, dx: f64, dy: f64) {
         self.root

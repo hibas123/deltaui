@@ -97,6 +97,29 @@ pub trait ViewExt: View + Sized {
         Aligned { inner: self, align }
     }
 
+    /// Calls `f` on a tap or click on this view. See [`Gestures`](crate::Gestures).
+    fn on_tap(self, f: impl FnMut(crate::TapEvent) + 'static) -> crate::Gestures<Self> {
+        crate::Gestures::new(self).on_tap(f)
+    }
+
+    /// Calls `f` when this view is pressed and held.
+    fn on_long_press(
+        self,
+        f: impl FnMut(masonry::kurbo::Point) + 'static,
+    ) -> crate::Gestures<Self> {
+        crate::Gestures::new(self).on_long_press(f)
+    }
+
+    /// Calls `f` while this view is dragged.
+    fn on_drag(self, f: impl FnMut(crate::DragEvent) + 'static) -> crate::Gestures<Self> {
+        crate::Gestures::new(self).on_drag(f)
+    }
+
+    /// Calls `f` while this view is pinched (zoom gesture).
+    fn on_pinch(self, f: impl FnMut(crate::PinchEvent) + 'static) -> crate::Gestures<Self> {
+        crate::Gestures::new(self).on_pinch(f)
+    }
+
     fn into_any(self) -> AnyView {
         AnyView(Box::new(move || self.build()))
     }
