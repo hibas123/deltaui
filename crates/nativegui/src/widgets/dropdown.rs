@@ -42,10 +42,10 @@ const TYPE_AHEAD: Duration = Duration::from_millis(800);
 /// An option of a [`dropdown`].
 #[derive(Clone)]
 pub struct DropdownOption<T> {
-    value: T,
-    label: String,
-    icon: Option<Icon>,
-    disabled: bool,
+    pub(crate) value: T,
+    pub(crate) label: String,
+    pub(crate) icon: Option<Icon>,
+    pub(crate) disabled: bool,
 }
 
 impl<T> DropdownOption<T> {

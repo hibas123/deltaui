@@ -155,6 +155,18 @@ pub use theme::{Theme, set_theme, theme, theme_with, update_theme};
 pub use view::{AnyView, Element, IntoText, TextSource, View, ViewExt, ViewSeq};
 // Forms
 pub use widgets::{FieldView, Form, Validation, field, validate};
+// Bars and navigation
+pub use widgets::{
+    SegmentedView, SidebarView, ToolbarView, segmented, sidebar, status_bar, toolbar,
+};
+// Rich text and links
+pub use widgets::{Span, link, markdown, open_url, rich_text, span};
+// Dates and times
+pub use widgets::{CalendarView, Date, DatePickerView, Time, calendar, date_picker, time_input};
+// Lists
+pub use widgets::reorderable_list;
+// Dialogs
+pub use widgets::{AlertDialog, ConfirmDialog, DialogFuture, PromptDialog, alert, confirm, prompt};
 // Dropdowns
 pub use widgets::{ComboboxView, DropdownOption, DropdownView, combobox, dropdown};
 // Text and buttons
@@ -210,7 +222,7 @@ pub mod raw {
     };
     /// The virtual list behind [`virtual_list`](crate::virtual_list), [`table`](crate::table)
     /// and [`tree`](crate::tree): Masonry's `VirtualScroll` with fixes.
-    pub use crate::widgets::{PasswordAction, PasswordWidget, SvgWidget};
+    pub use crate::widgets::{PasswordAction, PasswordWidget, RichTextWidget, SvgWidget};
 }
 
 /// Building blocks for integrating your own Masonry widgets as views.
@@ -268,6 +280,14 @@ pub mod prelude {
         DropdownOption, FileDialog, Form, clipboard, combobox, dropdown, field, password_input,
         search_field, validate,
     };
+    // Lists
+    pub use crate::reorderable_list;
+    // Dates and times
+    pub use crate::{Date, Time, calendar, date_picker, time_input};
+    // Dialogs, links, rich text
+    pub use crate::{alert, confirm, link, markdown, open_url, prompt, rich_text, span};
+    // Bars and navigation
+    pub use crate::{segmented, sidebar, status_bar, toolbar};
     // Tabs, toasts, tables and trees
     pub use crate::{Toast, dynamic_tabs, table, table_column, tabs, toast, tree};
     // Input, gestures, drag & drop, files

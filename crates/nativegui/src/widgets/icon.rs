@@ -22,6 +22,8 @@ pub enum Icon {
     Check,
     /// ›
     ChevronRight,
+    /// ‹
+    ChevronLeft,
     /// ⌄
     ChevronDown,
     /// ⌃
@@ -30,6 +32,8 @@ pub enum Icon {
     Close,
     /// A small dot (radio menu entries).
     Dot,
+    /// Six dots: a drag handle.
+    Grip,
     /// An eye (show password).
     Eye,
     /// A crossed-out eye (hide password).
@@ -62,6 +66,12 @@ impl Icon {
                 p.move_to((6.0, 3.5));
                 p.line_to((10.5, 8.0));
                 p.line_to((6.0, 12.5));
+                false
+            }
+            Icon::ChevronLeft => {
+                p.move_to((10.0, 3.5));
+                p.line_to((5.5, 8.0));
+                p.line_to((10.0, 12.5));
                 false
             }
             Icon::ChevronDown => {
@@ -106,6 +116,22 @@ impl Icon {
                 p.move_to((10.5, 10.5));
                 p.line_to((13.5, 13.5));
                 false
+            }
+            Icon::Grip => {
+                for (x, y) in [
+                    (6.0, 4.0),
+                    (10.0, 4.0),
+                    (6.0, 8.0),
+                    (10.0, 8.0),
+                    (6.0, 12.0),
+                    (10.0, 12.0),
+                ] {
+                    p.extend(masonry::kurbo::Shape::path_elements(
+                        &masonry::kurbo::Circle::new((x, y), 1.1),
+                        0.1,
+                    ));
+                }
+                true
             }
             Icon::Dot => {
                 let circle = masonry::kurbo::Circle::new((8.0, 8.0), 3.0);

@@ -11,6 +11,9 @@ nativegui_macros.workspace = true
 masonry.workspace = true
 understory_virtual_list = "0.1.2"
 resvg = "0.47"
+# Today's date in the local time zone (desktop and web).
+chrono = { version = "0.4", default-features = false, features = ["clock", "wasmbind"] }
+pulldown-cmark = { version = "0.13", default-features = false }
 tracing = "0.1"
 anymore = "1.0"
 imaging_vello_cpu = { version = "0.0.1", optional = true }
@@ -22,6 +25,7 @@ masonry_winit.workspace = true
 # Same clipboard crate as masonry_winit; we add its Wayland backend.
 copypasta = "0.10.2"
 rfd = "0.17"
+open = "5"
 
 # Wayland file drops (winit doesn't support them): we attach to winit's own connection.
 [target.'cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android", target_arch = "wasm32"))))'.dependencies]

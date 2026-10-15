@@ -532,26 +532,30 @@ pub(crate) fn window_rect(tree: &mut dyn bridge::WidgetTree, id: WidgetId) -> Op
 pub fn modal<V: View>(open: Signal<bool>, content: impl Fn() -> V + 'static) -> Element {
     layer_view(
         open,
-        |element, _tree| {
-            let theme_dim = if crate::theme::theme_with(|t| t.is_dark) {
-                0.55
-            } else {
-                0.35
-            };
-            let backdrop = NewWidget::new(Backdrop {
-                child: element.widget.to_pod(),
-            })
-            .with_props(
-                PropertySet::new()
-                    .with(Background::Color(
-                        masonry::peniko::Color::BLACK.with_alpha(theme_dim),
-                    ))
-                    .with(Dimensions::new(Dim::Stretch, Dim::Stretch)),
-            );
-            Some(LayerRoot::new(backdrop.erased()))
-        },
+        |element, _tree| Some(LayerRoot::new(backdrop(element))),
         Rc::new(move || content().build()),
     )
+}
+
+/// `element` centered on a dimmed, window-filling backdrop (closes on Escape or a click
+/// outside).
+pub(crate) fn backdrop(element: Element) -> NewWidget<dyn Widget> {
+    let dim = if crate::theme::theme_with(|t| t.is_dark) {
+        0.55
+    } else {
+        0.35
+    };
+    NewWidget::new(Backdrop {
+        child: element.widget.to_pod(),
+    })
+    .with_props(
+        PropertySet::new()
+            .with(Background::Color(
+                masonry::peniko::Color::BLACK.with_alpha(dim),
+            ))
+            .with(Dimensions::new(Dim::Stretch, Dim::Stretch)),
+    )
+    .erased()
 }
 
 /// A floating panel anchored below `anchor` while `open` is true. Clicking elsewhere or

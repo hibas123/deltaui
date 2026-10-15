@@ -317,7 +317,7 @@ impl Widget for InteractWidget {
             return;
         }
         let plain = key.modifiers.is_empty();
-        if self.flags.nav_keys && (plain || (self.flags.modifiers && !key.modifiers.alt())) {
+        if self.flags.nav_keys && (plain || self.flags.modifiers) {
             let nav = match &key.key {
                 Key::Named(NamedKey::ArrowUp) => NavKey::Up,
                 Key::Named(NamedKey::ArrowDown) => NavKey::Down,

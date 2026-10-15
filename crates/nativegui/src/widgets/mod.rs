@@ -1,7 +1,10 @@
 //! Built-in views.
 
+mod bars;
 mod basic;
 mod collapsible;
+mod date;
+mod dialogs;
 mod display;
 mod dnd;
 mod dropdown;
@@ -14,7 +17,8 @@ mod interact;
 mod layout;
 pub(crate) mod menu;
 pub(crate) mod overlay;
-mod rows;
+mod rich_text;
+pub(crate) mod rows;
 mod spinner;
 pub(crate) mod svg;
 mod table;
@@ -25,8 +29,11 @@ mod tree;
 mod virtual_list;
 pub(crate) mod virtual_scroll;
 
+pub use bars::{SegmentedView, SidebarView, ToolbarView, segmented, sidebar, status_bar, toolbar};
 pub use basic::*;
 pub use collapsible::*;
+pub use date::{CalendarView, Date, DatePickerView, Time, calendar, date_picker, time_input};
+pub use dialogs::{AlertDialog, ConfirmDialog, DialogFuture, PromptDialog, alert, confirm, prompt};
 pub use display::*;
 pub use dnd::{Draggable, DropTarget, is_dragging};
 pub(crate) use dnd::{draggable, drop_target};
@@ -44,6 +51,8 @@ pub use layout::*;
 pub(crate) use menu::context_menu;
 pub use menu::{ContextMenu, Menu, MenuBar, MenuItem, menu, menu_bar, menu_button, menu_item};
 pub use overlay::*;
+pub use rich_text::{RichTextWidget, Span, link, markdown, open_url, rich_text, span};
+pub use rows::reorderable_list;
 pub use spinner::SpinnerWidget;
 pub use svg::{SvgError, SvgSource, SvgView, SvgWidget, svg, svg_dynamic};
 pub use table::{TableColumn, TableView, table, table_column};

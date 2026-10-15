@@ -203,3 +203,114 @@ impl<T: Clone + PartialEq + 'static> MultiSelect<T> {
         self.selected.set(items.to_vec());
     }
 }
+
+// --- MARK: Reorderable list
+
+/// The drag payload of a reorderable list: the dragged row's index.
+#[derive(Clone, Copy, Debug)]
+struct DraggedRow(usize);
+
+/// A list the user can reorder by dragging rows (or Alt+↑/↓ on the focused row);
+/// `items` is changed in place.
+///
+/// ```ignore
+/// reorderable_list(tasks, |t: &Task| t.id, |t: Task| text(t.title))
+/// ```
+pub fn reorderable_list<T, K, V>(
+    items: nativegui_reactive::Signal<Vec<T>>,
+    key: impl Fn(&T) -> K + 'static,
+    row_view: impl Fn(T) -> V + 'static,
+) -> crate::view::Element
+where
+    T: Clone + 'static,
+    K: Clone + Eq + std::hash::Hash + 'static,
+    V: crate::view::View,
+{
+    use masonry::accesskit::Role;
+    use masonry::core::NewWidget;
+
+    use crate::theme::theme;
+    use crate::view::{Element, View, ViewExt};
+    use crate::widgets::{
+        Icon, InteractAction, InteractFlags, InteractState, InteractWidget, icon, row,
+    };
+
+    let key = Rc::new(key);
+    let position_key = key.clone();
+    let position =
+        move |k: &K| items.with_untracked(|v| v.iter().position(|i| position_key(i) == *k));
+    let move_item = move |from: usize, to: usize| {
+        items.update(|v| {
+            if from < v.len() && to < v.len() && from != to {
+                let item = v.remove(from);
+                v.insert(to, item);
+            }
+        })
+    };
+    let row_key = key.clone();
+    crate::control::for_each(
+        move || items.get(),
+        move |item: &T| key(item),
+        move |item: T| {
+            let k = row_key(&item);
+            let over = nativegui_reactive::Signal::new(false);
+            let content = row((
+                icon(Icon::Grip).style(|s| s.color(theme().text_muted)),
+                row_view(item).flex(1.0),
+            ))
+            .style(|s| s.gap(8.0).fill_width())
+            .build();
+            let widget = NewWidget::new(InteractWidget::new(
+                content.widget,
+                Role::ListItem,
+                InteractFlags {
+                    focusable: true,
+                    nav_keys: true,
+                    modifiers: true,
+                    ..InteractFlags::default()
+                },
+                InteractState::default(),
+            ));
+            let (action_key, drag_key, drop_key) = (k.clone(), k.clone(), k);
+            let action_position = position.clone();
+            bridge::on_typed_action::<InteractAction>(widget.id(), move |action| {
+                if let InteractAction::NavWith(nav, modifiers) = action
+                    && modifiers.alt()
+                    && let Some(from) = action_position(&action_key)
+                {
+                    match nav {
+                        NavKey::Up if from > 0 => move_item(from, from - 1),
+                        NavKey::Down => move_item(from, from + 1),
+                        _ => {}
+                    }
+                }
+            });
+            let (drag_position, drop_position) = (position.clone(), position.clone());
+            Element::new(widget)
+                .style(move |s| {
+                    let t = theme();
+                    let s = s
+                        .fill_width()
+                        .padding_xy(8.0, 6.0)
+                        .radius(6.0)
+                        .hovered(|s| s.background(t.control_hover))
+                        .focused(|s| s.border(1.0, t.focus));
+                    // Where the dragged row will land.
+                    if over.get() {
+                        s.border(2.0, t.accent)
+                    } else {
+                        s
+                    }
+                })
+                .draggable(move || DraggedRow(drag_position(&drag_key).unwrap_or(0)))
+                .drop_target(move |dragged: DraggedRow| {
+                    if let Some(to) = drop_position(&drop_key) {
+                        move_item(dragged.0, to);
+                    }
+                })
+                .drag_over(over)
+        },
+    )
+    .style(|s| s.gap(2.0).fill_width())
+    .build()
+}

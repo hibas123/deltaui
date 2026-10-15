@@ -379,6 +379,12 @@ impl Theme {
             disabled(),
             PropertySet::one(ContentColor::new(t.text_disabled)),
         )]);
+        b.props::<crate::widgets::RichTextWidget>()
+            .with(ContentColor::new(t.text));
+        b.stack::<crate::widgets::RichTextWidget>(&[(
+            disabled(),
+            PropertySet::one(ContentColor::new(t.text_disabled)),
+        )]);
         b.props::<crate::widgets::SvgWidget>()
             .with(ContentColor::new(t.text));
 
