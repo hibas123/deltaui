@@ -56,6 +56,27 @@ cargo run -p gallery                      # desktop
 cd crates/gallery && trunk serve --open   # browser
 ```
 
+### Examples
+
+Small, single-file programs, one per topic (`cargo run -p nativegui --example <name>`):
+
+| Example | Shows |
+| --- | --- |
+| `counter` | signals, buttons, reactive text |
+| `todo` | stores, keyed lists, text input, filtering |
+| `async_fetch` | `resource`, `action`, `suspense`, loading and error states |
+| `multi_window` | opening, closing and controlling windows |
+| `styling` | styles, hover/pressed variants, reactive styles, light/dark themes |
+| `inputs` | slider, switch, radio group, select, number input, text area, checkbox |
+| `layout` | grid with spans, `zstack`, rows with spacers, split pane, scrolling |
+| `lists` | `for_each` (keyed, reorderable) and a 1,000,000-row `virtual_list` |
+| `overlays` | modal dialog and anchored popover menu |
+| `gestures` | drag, pinch (Ctrl+wheel), double tap and long press on a canvas |
+| `drag_and_drop` | typed in-app drag and drop, dragging a file out, dropping files in |
+| `shortcuts` | component-scoped keyboard shortcuts |
+| `canvas` | custom drawing, `interval`, `tween` animation |
+| `custom_widget` | wrapping your own Masonry widget with `nativegui::custom` |
+
 ## Concepts
 
 ### Components and signals

@@ -4,6 +4,7 @@ use std::hash::Hash;
 use std::rc::Rc;
 
 use masonry::core::{CollectionWidget, NewWidget, WidgetId};
+use masonry::properties::types::CrossAxisAlignment;
 use masonry::widgets::{Flex, Passthrough};
 use nativegui_reactive::{Effect, Memo, Owner};
 
@@ -143,7 +144,7 @@ where
         items: Box::new(items),
         key: Box::new(key),
         view: Box::new(view),
-        flex: Flex::column(),
+        flex: Flex::column().cross_axis_alignment(CrossAxisAlignment::Start),
     }
 }
 
@@ -156,9 +157,16 @@ pub struct For<T, K, V> {
 }
 
 impl<T, K, V> For<T, K, V> {
-    /// Lays the items out horizontally instead of vertically.
+    /// Lays the items out horizontally instead of vertically (like [`row`](crate::row)).
     pub fn horizontal(mut self) -> Self {
-        self.flex = Flex::row();
+        self.flex = Flex::row().cross_axis_alignment(CrossAxisAlignment::Center);
+        self
+    }
+
+    /// How items are aligned across the list; like [`StackView::align`](crate::StackView::align).
+    /// Default: start (left) for vertical lists, center for horizontal ones.
+    pub fn align(mut self, align: CrossAxisAlignment) -> Self {
+        self.flex = self.flex.cross_axis_alignment(align);
         self
     }
 }
