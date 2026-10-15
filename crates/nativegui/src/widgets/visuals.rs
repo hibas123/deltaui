@@ -686,7 +686,7 @@ impl View for AvatarGroupView {
                         let t = theme();
                         s.size(size, size)
                             .radius(size / 2.0)
-                            .background(t.control)
+                            .background(t.control_active)
                             .border(2.0, ring)
                             .color(t.text)
                     })
@@ -769,8 +769,12 @@ impl View for CircularProgressView {
                 let radius = area.width.min(area.height) / 2.0 - thickness / 2.0;
                 let stroke = Stroke::new(thickness).with_caps(Cap::Round);
                 let radii = Vec2::splat(radius);
-                p.stroke(Arc::new(center, radii, 0.0, TAU, 0.0), &stroke, t.control)
-                    .draw();
+                p.stroke(
+                    Arc::new(center, radii, 0.0, TAU, 0.0),
+                    &stroke,
+                    t.control_active,
+                )
+                .draw();
                 let fraction = ring().unwrap_or(0.0).clamp(0.0, 1.0);
                 if fraction > 0.0 {
                     p.stroke(
@@ -813,7 +817,7 @@ pub fn segmented_progress(done: impl Fn() -> usize + 'static, total: usize) -> E
                     s.height(6.0).radius(3.0).background(if done() > i {
                         t.accent
                     } else {
-                        t.control
+                        t.control_active
                     })
                 })
                 .flex(1.0)
