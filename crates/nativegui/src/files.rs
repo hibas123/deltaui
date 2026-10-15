@@ -22,7 +22,7 @@ use nativegui_reactive::{Owner, batch, on_cleanup};
 
 use crate::window::{self, WindowKey};
 
-/// A file dropped onto a window.
+/// A file the user gave the app: dropped onto a window or chosen in a [`FileDialog`](crate::FileDialog).
 #[derive(Clone, Debug)]
 pub struct DroppedFile {
     name: String,

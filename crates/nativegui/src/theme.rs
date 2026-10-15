@@ -304,6 +304,29 @@ impl Theme {
                 color: t.accent.with_alpha(0.45),
             })
             .with(Background::Color(t.input_background));
+        b.props::<crate::widgets::PasswordWidget>()
+            .with(PlaceholderColor::new(t.placeholder))
+            .with(Padding::from_vh(6.px(), 10.px()))
+            .with(CornerRadius::all(radius))
+            .with(BorderWidth::all(border))
+            .with(BorderColor::new(t.border_input))
+            .with(ContentColor::new(t.text))
+            .with(CaretColor { color: t.text })
+            .with(SelectionColor {
+                color: t.accent.with_alpha(0.45),
+            })
+            .with(Background::Color(t.input_background));
+        b.stack::<crate::widgets::PasswordWidget>(&[
+            (
+                hovered(),
+                PropertySet::one(BorderColor::new(t.border_hover)),
+            ),
+            (focused(), PropertySet::one(BorderColor::new(t.focus))),
+            (
+                disabled(),
+                PropertySet::one(Background::Color(t.control_disabled)),
+            ),
+        ]);
         b.stack::<TextInput>(&[
             (
                 Selector::classes(&["#unfocused"]),

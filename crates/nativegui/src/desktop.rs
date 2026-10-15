@@ -82,6 +82,7 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
             theme::default_properties(),
         ),
         driver,
+        modifiers: Default::default(),
         dropped: Vec::new(),
     };
     event_loop.run_app(&mut host).map_err(Error::new)
@@ -94,6 +95,8 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
 struct Host {
     state: MasonryState,
     driver: Driver,
+    /// Keyboard modifiers (winit reports them separately from key presses).
+    modifiers: masonry_winit::winit::keyboard::ModifiersState,
     /// Files dropped since the last `about_to_wait` (winit sends one event per file).
     dropped: Vec<(WindowKey, PathBuf)>,
 }
@@ -101,6 +104,22 @@ struct Host {
 /// Wakes the event loop so the driver flushes the updates caused by our own events.
 fn wake() {
     nativegui_reactive::UiDispatcher::current().dispatch(|| {});
+}
+
+impl Host {
+    /// Ctrl+V (Cmd+V on macOS) while paste is ours to handle.
+    fn paste_shortcut(&self, event: &masonry_winit::winit::event::KeyEvent) -> bool {
+        use masonry_winit::winit::keyboard::Key;
+        let action = if cfg!(target_os = "macos") {
+            self.modifiers.super_key()
+        } else {
+            self.modifiers.control_key()
+        };
+        crate::clipboard::backend::handles_paste()
+            && action
+            && event.state.is_pressed()
+            && matches!(&event.logical_key, Key::Character(c) if c.eq_ignore_ascii_case("v"))
+    }
 }
 
 impl ApplicationHandler<MasonryUserEvent> for Host {
@@ -129,6 +148,20 @@ impl ApplicationHandler<MasonryUserEvent> for Host {
                     wake();
                 }
                 WinitWindowEvent::DroppedFile(path) => self.dropped.push((key, path.clone())),
+                WinitWindowEvent::ModifiersChanged(modifiers) => self.modifiers = modifiers.state(),
+                WinitWindowEvent::KeyboardInput {
+                    event: key_event, ..
+                } if self.paste_shortcut(key_event) => {
+                    // Masonry's own clipboard is X11-only: paste from Wayland ourselves.
+                    if let Some(Some(text)) = crate::clipboard::backend::read_now()
+                        && let Some((_, root_widget)) = self.driver.windows.get(&key)
+                        && let Some(root) = self.state.roots().find(|r| r.has_widget(*root_widget))
+                    {
+                        root.handle_text_event(masonry::core::TextEvent::ClipboardPaste(text));
+                        wake();
+                    }
+                    return;
+                }
                 WinitWindowEvent::Moved(position) => {
                     if let Some(handle) = window::handle_of(key) {
                         let scale = untrack(|| handle.scale_factor());
@@ -410,6 +443,9 @@ impl Driver {
         self.winit_ids.clear();
         for (key, (id, _)) in &self.windows {
             self.winit_ids.insert(ctx.window(*id).handle().id(), *key);
+        }
+        if let Some((id, _)) = self.windows.get(&MAIN_WINDOW) {
+            crate::clipboard::backend::init(ctx.window(*id).handle());
         }
         #[cfg(all(
             unix,

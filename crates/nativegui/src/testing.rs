@@ -700,13 +700,18 @@ impl Harness {
 
     /// Presses and releases a named key, e.g. `NamedKey::Enter`.
     pub fn press_key(&mut self, key: NamedKey) {
+        self.press_key_with(key, Modifiers::empty());
+    }
+
+    /// Presses and releases a named key with modifiers, e.g. Shift+ArrowLeft.
+    pub fn press_key_with(&mut self, key: NamedKey, modifiers: Modifiers) {
         for state in [KeyState::Down, KeyState::Up] {
             self.root
                 .handle_text_event(TextEvent::Keyboard(KeyboardEvent {
                     state,
                     key: Key::Named(key),
                     code: Code::Unidentified,
-                    modifiers: Modifiers::empty(),
+                    modifiers,
                     ..KeyboardEvent::default()
                 }));
         }

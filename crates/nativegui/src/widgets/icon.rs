@@ -30,6 +30,12 @@ pub enum Icon {
     Close,
     /// A small dot (radio menu entries).
     Dot,
+    /// An eye (show password).
+    Eye,
+    /// A crossed-out eye (hide password).
+    EyeOff,
+    /// A magnifying glass (search).
+    Search,
     /// Nothing (keeps the space).
     None,
     /// An SVG icon; `currentColor` and black take the text color.
@@ -75,6 +81,30 @@ impl Icon {
                 p.line_to((12.0, 12.0));
                 p.move_to((12.0, 4.0));
                 p.line_to((4.0, 12.0));
+                false
+            }
+            Icon::Eye | Icon::EyeOff => {
+                p.move_to((1.5, 8.0));
+                p.quad_to((8.0, 1.0), (14.5, 8.0));
+                p.quad_to((8.0, 15.0), (1.5, 8.0));
+                p.close_path();
+                p.extend(masonry::kurbo::Shape::path_elements(
+                    &masonry::kurbo::Circle::new((8.0, 8.0), 2.3),
+                    0.1,
+                ));
+                if self == &Icon::EyeOff {
+                    p.move_to((2.5, 2.5));
+                    p.line_to((13.5, 13.5));
+                }
+                false
+            }
+            Icon::Search => {
+                p.extend(masonry::kurbo::Shape::path_elements(
+                    &masonry::kurbo::Circle::new((7.0, 7.0), 4.5),
+                    0.1,
+                ));
+                p.move_to((10.5, 10.5));
+                p.line_to((13.5, 13.5));
                 false
             }
             Icon::Dot => {

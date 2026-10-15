@@ -5,12 +5,15 @@
 // - rows that leave the materialized range are stashed until the driver removes them;
 //   Masonry kept laying them out (a panic if a layout pass ran before the fetch was
 //   handled) and never unstashed rows that came back into range;
-// - `scroll_into_view` scrolls just enough to show a row (keyboard navigation).
+// - `scroll_into_view` scrolls just enough to show a row (keyboard navigation);
+// - an overlay scrollbar (drag the thumb, click the track to page).
 
 #![allow(dead_code, reason = "kept close to the original")]
 
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::ops::Range;
+use std::rc::Rc;
 
 use understory_virtual_list::{ScrollAlign, SparsePrefixSumExtentModel, VirtualList};
 
@@ -240,6 +243,9 @@ pub struct VirtualScroll {
     direction: ScrollDirection,
 
     scrolling: bool,
+
+    scrollbar: WidgetPod<OverlayScrollBar>,
+    scrollbar_state: Rc<ScrollBarState>,
 }
 
 impl std::fmt::Debug for VirtualScroll {
@@ -280,7 +286,14 @@ impl VirtualScroll {
             0.,
         );
         virtual_list.scroll_to_index(initial_anchor, ScrollAlign::Start);
+        let scrollbar_state = Rc::new(ScrollBarState::default());
         Self {
+            scrollbar: WidgetPod::new(OverlayScrollBar {
+                state: scrollbar_state.clone(),
+                grab: None,
+                hovered: false,
+            }),
+            scrollbar_state,
             virtual_list,
             // This range starts intentionally empty, as no items have been loaded.
             active_range: initial_anchor..initial_anchor,
@@ -695,6 +708,7 @@ impl Widget for VirtualScroll {
         for child in self.items.values_mut() {
             ctx.register_child(child);
         }
+        ctx.register_child(&mut self.scrollbar);
     }
 
     fn update(&mut self, ctx: &mut UpdateCtx<'_>, _props: &mut PropertiesMut<'_>, event: &Update) {
@@ -743,6 +757,15 @@ impl Widget for VirtualScroll {
 
     fn layout(&mut self, ctx: &mut LayoutCtx<'_>, _props: &PropertiesRef<'_>, size: Size) {
         ctx.set_clip_path(size.to_rect());
+
+        // The scrollbar was dragged: jump to the requested offset.
+        if let Some(offset) = self.scrollbar_state.request.take() {
+            self.virtual_list.set_scroll_offset(offset);
+            self.virtual_list.clamp_scroll_to_content();
+            self.anchor_index = self
+                .virtual_list
+                .index_at_offset(self.virtual_list.scroll_offset());
+        }
 
         let offset_of_anchor_re_viewport = self.scroll_offset_from_anchor();
 
@@ -809,6 +832,26 @@ impl Widget for VirtualScroll {
                 ctx.place_child(child, self.direction.axis().pack_point(PARKED, 0.));
             }
         }
+
+        // The overlay scrollbar (vertical lists only).
+        let state = &self.scrollbar_state;
+        if self.direction.axis() == Axis::Vertical {
+            state.total.set(self.virtual_list.total_extent());
+            state.viewport.set(size.height);
+            state.offset.set(self.virtual_list.scroll_offset());
+        } else {
+            state.total.set(0.0);
+        }
+        let bar_size = if state.overflows() {
+            Size::new(SCROLLBAR_WIDTH, size.height)
+        } else {
+            Size::ZERO
+        };
+        ctx.run_layout(&mut self.scrollbar, bar_size);
+        ctx.place_child(
+            &mut self.scrollbar,
+            masonry::kurbo::Point::new(size.width - bar_size.width, 0.0),
+        );
     }
 
     fn compose(&mut self, ctx: &mut ComposeCtx<'_>) {
@@ -924,7 +967,12 @@ impl Widget for VirtualScroll {
     }
 
     fn children_ids(&self) -> ChildrenIds {
-        self.items.values().map(|pod| pod.id()).collect()
+        // The scrollbar last: on top of the rows.
+        self.items
+            .values()
+            .map(|pod| pod.id())
+            .chain(std::iter::once(self.scrollbar.id()))
+            .collect()
     }
 
     fn accepts_text_input(&self) -> bool {
@@ -976,4 +1024,169 @@ fn compute_pan_range(mut viewport: Range<f64>, target: Range<f64>) -> Range<f64>
     }
 
     viewport
+}
+
+// --- MARK: Overlay scrollbar
+
+const SCROLLBAR_WIDTH: f64 = 12.0;
+const MIN_THUMB: f64 = 24.0;
+
+/// Shared between the list and its scrollbar.
+#[derive(Default)]
+struct ScrollBarState {
+    total: Cell<f64>,
+    viewport: Cell<f64>,
+    offset: Cell<f64>,
+    /// A scroll offset the scrollbar asks for (applied in the list's next layout).
+    request: Cell<Option<f64>>,
+}
+
+impl ScrollBarState {
+    fn overflows(&self) -> bool {
+        self.total.get() > self.viewport.get() + 0.5
+    }
+
+    /// The thumb's (start, length) along a track of `track` px.
+    fn thumb(&self, track: f64) -> (f64, f64) {
+        let (total, viewport) = (self.total.get(), self.viewport.get());
+        let length = (viewport / total * track).clamp(MIN_THUMB.min(track), track);
+        let progress = (self.offset.get() / (total - viewport)).clamp(0.0, 1.0);
+        (progress * (track - length), length)
+    }
+}
+
+/// A thin scrollbar over the right edge of the list; wider while hovered.
+struct OverlayScrollBar {
+    state: Rc<ScrollBarState>,
+    /// Dragging: the pointer's distance from the thumb's start.
+    grab: Option<f64>,
+    hovered: bool,
+}
+
+impl OverlayScrollBar {
+    fn request(&self, ctx: &mut EventCtx<'_>, offset: f64) {
+        let max = (self.state.total.get() - self.state.viewport.get()).max(0.0);
+        self.state.request.set(Some(offset.clamp(0.0, max)));
+        // Layout requests reach the parent list, which applies the offset.
+        ctx.request_layout();
+    }
+}
+
+impl Widget for OverlayScrollBar {
+    type Action = ();
+
+    fn on_pointer_event(
+        &mut self,
+        ctx: &mut EventCtx<'_>,
+        _: &mut PropertiesMut<'_>,
+        event: &PointerEvent,
+    ) {
+        let track = ctx.content_box().height();
+        match event {
+            PointerEvent::Down(e) => {
+                let y = ctx.local_position(e.state.position).y;
+                let (start, length) = self.state.thumb(track);
+                if (start..start + length).contains(&y) {
+                    self.grab = Some(y - start);
+                } else {
+                    // Page towards the click.
+                    let page = self.state.viewport.get() * 0.9;
+                    let offset = self.state.offset.get();
+                    self.request(
+                        ctx,
+                        if y < start {
+                            offset - page
+                        } else {
+                            offset + page
+                        },
+                    );
+                }
+                ctx.capture_pointer();
+                ctx.request_paint_only();
+                ctx.set_handled();
+            }
+            PointerEvent::Move(e) => {
+                if let Some(grab) = self.grab {
+                    let y = ctx.local_position(e.current.position).y;
+                    let (_, length) = self.state.thumb(track);
+                    let progress = ((y - grab) / (track - length).max(1.0)).clamp(0.0, 1.0);
+                    let range = self.state.total.get() - self.state.viewport.get();
+                    self.request(ctx, progress * range);
+                    ctx.set_handled();
+                }
+            }
+            PointerEvent::Up(_) | PointerEvent::Cancel(_) => {
+                self.grab = None;
+                ctx.request_paint_only();
+            }
+            _ => {}
+        }
+    }
+
+    fn update(&mut self, ctx: &mut UpdateCtx<'_>, _: &mut PropertiesMut<'_>, event: &Update) {
+        if let Update::HoveredChanged(hovered) = event {
+            self.hovered = *hovered;
+            ctx.request_paint_only();
+        }
+    }
+
+    fn register_children(&mut self, _: &mut RegisterCtx<'_>) {}
+
+    fn measure(
+        &mut self,
+        _: &mut MeasureCtx<'_>,
+        _: &PropertiesRef<'_>,
+        _: Axis,
+        _: LenReq,
+        _: Option<Length>,
+    ) -> Length {
+        Length::ZERO
+    }
+
+    fn layout(&mut self, _: &mut LayoutCtx<'_>, _: &PropertiesRef<'_>, _: Size) {}
+
+    fn paint(&mut self, ctx: &mut PaintCtx<'_>, _: &PropertiesRef<'_>, painter: &mut Painter<'_>) {
+        if !self.state.overflows() {
+            return;
+        }
+        let bounds = ctx.content_box();
+        let (start, length) = self.state.thumb(bounds.height());
+        let active = self.hovered || self.grab.is_some();
+        let width = if active { 8.0 } else { 4.0 };
+        let thumb = masonry::kurbo::Rect::new(
+            bounds.x1 - 2.0 - width,
+            bounds.y0 + start + 2.0,
+            bounds.x1 - 2.0,
+            bounds.y0 + start + length - 2.0,
+        )
+        .to_rounded_rect(width / 2.0);
+        // Gray at partial opacity reads on light and dark backgrounds.
+        let alpha = if active { 0.7 } else { 0.45 };
+        painter
+            .fill(
+                thumb,
+                masonry::peniko::Color::from_rgb8(140, 140, 150).with_alpha(alpha),
+            )
+            .draw();
+    }
+
+    fn accessibility_role(&self) -> masonry::accesskit::Role {
+        masonry::accesskit::Role::ScrollBar
+    }
+
+    fn accessibility(
+        &mut self,
+        _: &mut AccessCtx<'_>,
+        _: &PropertiesRef<'_>,
+        node: &mut masonry::accesskit::Node,
+    ) {
+        // The list itself exposes scrolling to assistive technology.
+        node.set_hidden();
+    }
+
+    fn children_ids(&self) -> ChildrenIds {
+        ChildrenIds::from_slice(&[])
+    }
+
+    fn property_changed(&mut self, _: &mut UpdateCtx<'_>, _: std::any::TypeId) {}
 }

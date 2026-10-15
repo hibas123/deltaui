@@ -200,9 +200,17 @@ impl View for TextInputView {
         let widget = NewWidget::new(input);
         let id = widget.id();
 
+        // What the field reported last: writing that back (e.g. after two quick key presses
+        // in one frame) would undo the newer edit.
+        let reported = std::rc::Rc::new(std::cell::RefCell::new(value.get_untracked()));
+        let reported_bind = reported.clone();
         bridge::bind(
             move || value.get(),
             move |text: String| {
+                if *reported_bind.borrow() == text {
+                    return;
+                }
+                *reported_bind.borrow_mut() = text.clone();
                 bridge::queue_edit::<TextInput>(id, move |mut input| {
                     let mut area = TextInput::text_mut(&mut input);
                     if area.widget.text() != text.as_str() {
@@ -213,7 +221,10 @@ impl View for TextInputView {
         );
         let mut on_submit = self.on_submit;
         bridge::on_typed_action::<TextAction>(area_id, move |action| match action {
-            TextAction::Changed(text) => value.set_if_changed(text.clone()),
+            TextAction::Changed(text) => {
+                *reported.borrow_mut() = text.clone();
+                value.set_if_changed(text.clone());
+            }
             TextAction::Entered(text) => {
                 if let Some(f) = on_submit.as_mut() {
                     f(text.clone());

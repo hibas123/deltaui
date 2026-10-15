@@ -135,7 +135,61 @@ pub fn inputs() -> impl View {
             checkbox(newsletter, "Subscribe to the newsletter"),
             progress(move || Some(volume.get())).style(|s| s.width(560.0)),
             text(summary).style(|s| s.color(theme().accent)),
+            files_and_clipboard(),
         )),
+    )
+}
+
+fn files_and_clipboard() -> impl View {
+    let password = signal(String::new());
+    let opened = signal(String::from("No file opened"));
+    let pasted = signal(String::new());
+    card(
+        column((
+            text("Password, files and clipboard").bold(),
+            password_input(password).placeholder("Password"),
+            text(move || format!("{} characters", password.with(|p| p.chars().count())))
+                .style(|s| s.color(theme().text_muted)),
+            row((
+                button("Open…").on_click(move || {
+                    spawn_local(async move {
+                        let file = FileDialog::new()
+                            .title("Open a file")
+                            .filter("Text", &["txt", "md", "rs"])
+                            .open_file()
+                            .await;
+                        if let Some(file) = file {
+                            let size = file.read().await.map(|b| b.len()).unwrap_or(0);
+                            opened.set(format!("{} ({size} bytes)", file.name()));
+                        }
+                    });
+                }),
+                button("Save…").on_click(|| {
+                    spawn_local(async {
+                        let saved = FileDialog::new()
+                            .file_name("notes.txt")
+                            .save("Saved from the nativegui gallery\n")
+                            .await;
+                        if saved {
+                            toast(Toast::success("Saved"));
+                        }
+                    });
+                }),
+                button("Copy password length").on_click(move || {
+                    clipboard::write_text(format!("{} characters", password.get_untracked().len()));
+                    toast("Copied");
+                }),
+                button("Paste").on_click(move || {
+                    spawn_local(async move {
+                        pasted.set(clipboard::read_text().await.unwrap_or_default());
+                    });
+                }),
+            ))
+            .style(|s| s.gap(8.0)),
+            text(move || opened.get()),
+            text(move || format!("Pasted: {}", pasted.get())),
+        ))
+        .style(|s| s.gap(8.0).width(560.0)),
     )
 }
 

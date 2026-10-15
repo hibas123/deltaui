@@ -102,7 +102,20 @@ impl WidgetTree for RenderRoot {
     }
 
     fn focus(&mut self, id: WidgetId) -> bool {
-        RenderRoot::has_widget(self, id) && self.focus_on(Some(id))
+        // The widget itself if it takes focus, else the first descendant that does (e.g. a
+        // text input's inner text area).
+        fn first_focusable(widget: masonry::core::WidgetRef<'_, dyn Widget>) -> Option<WidgetId> {
+            let ctx = widget.ctx();
+            if ctx.is_stashed() || ctx.is_disabled() {
+                return None;
+            }
+            if ctx.accepts_focus() {
+                return Some(widget.id());
+            }
+            widget.children().into_iter().find_map(first_focusable)
+        }
+        let target = RenderRoot::get_widget(self, id).and_then(first_focusable);
+        target.is_some_and(|target| self.focus_on(Some(target)))
     }
 
     fn focused(&mut self, _near: WidgetId) -> Option<WidgetId> {
@@ -204,9 +217,25 @@ impl<S: RootSet> WidgetTree for MultiTree<S> {
     }
 }
 
-/// Moves keyboard focus to the widget `id` (once it exists).
+/// Runs `f` once the widget `id` exists: also when it's only about to be inserted by
+/// operations queued after this one (e.g. by `dynamic`).
+pub(crate) fn queue_when_exists(id: WidgetId, f: impl FnOnce(&mut dyn WidgetTree) + 'static) {
+    type TreeOp = Box<dyn FnOnce(&mut dyn WidgetTree)>;
+    fn attempt(id: WidgetId, tries: u8, f: TreeOp) {
+        queue_tree_op(move |tree| {
+            if tree.has_widget(id) {
+                f(tree);
+            } else if tries > 0 {
+                attempt(id, tries - 1, f);
+            }
+        });
+    }
+    attempt(id, 3, Box::new(f));
+}
+
+/// Moves keyboard focus to the widget `id` (or the first focusable widget inside it).
 pub(crate) fn queue_focus(id: WidgetId) {
-    queue_tree_op(move |tree| {
+    queue_when_exists(id, move |tree| {
         tree.focus(id);
     });
 }

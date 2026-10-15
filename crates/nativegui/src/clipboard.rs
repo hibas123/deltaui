@@ -1,0 +1,131 @@
+//! The system clipboard (text).
+//!
+//! ```ignore
+//! menu().item("Copy link", move || clipboard::write_text(url.clone()))
+//!
+//! spawn_local(async move {
+//!     if let Some(text) = clipboard::read_text().await {
+//!         paste_into_document(text);
+//!     }
+//! });
+//! ```
+//!
+//! On the web, reading needs the user's permission (browsers ask, or only allow it during
+//! a paste shortcut).
+
+use std::cell::RefCell;
+
+thread_local! {
+    /// Used when there's no system clipboard (tests, or no clipboard service).
+    static MEMORY: RefCell<Option<String>> = const { RefCell::new(None) };
+}
+
+/// Puts `text` on the clipboard.
+pub fn write_text(text: impl Into<String>) {
+    let text = text.into();
+    if !backend::write(&text) {
+        MEMORY.with(|m| *m.borrow_mut() = Some(text));
+    }
+}
+
+/// The text on the clipboard, if any.
+pub async fn read_text() -> Option<String> {
+    match backend::read().await {
+        Some(result) => result,
+        None => MEMORY.with(|m| m.borrow().clone()),
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) mod backend {
+    use std::cell::RefCell;
+
+    use copypasta::ClipboardProvider;
+
+    thread_local! {
+        static SYSTEM: RefCell<Option<Box<dyn ClipboardProvider>>> = const { RefCell::new(None) };
+        /// Whether `SYSTEM` talks to Wayland directly (then we also handle paste in text fields).
+        static WAYLAND: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+
+    /// Connects to the system clipboard; called by the desktop host once a window exists.
+    pub(crate) fn init(window: &masonry_winit::winit::window::Window) {
+        if SYSTEM.with(|s| s.borrow().is_some()) {
+            return;
+        }
+        #[cfg(all(
+            unix,
+            not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+        ))]
+        {
+            use masonry_winit::winit::raw_window_handle::{HasDisplayHandle, RawDisplayHandle};
+            if let Ok(handle) = window.display_handle()
+                && let RawDisplayHandle::Wayland(display) = handle.as_raw()
+            {
+                // SAFETY: the display belongs to winit and outlives the event loop.
+                let (_, clipboard) = unsafe {
+                    copypasta::wayland_clipboard::create_clipboards_from_external(
+                        display.display.as_ptr(),
+                    )
+                };
+                SYSTEM.with(|s| *s.borrow_mut() = Some(Box::new(clipboard)));
+                WAYLAND.with(|w| w.set(true));
+                return;
+            }
+        }
+        let _ = window;
+        if let Ok(context) = copypasta::ClipboardContext::new() {
+            SYSTEM.with(|s| *s.borrow_mut() = Some(Box::new(context)));
+        }
+    }
+
+    /// Whether paste in text fields should read from us (Masonry's own clipboard is X11).
+    pub(crate) fn handles_paste() -> bool {
+        WAYLAND.with(|w| w.get())
+    }
+
+    pub(crate) fn write(text: &str) -> bool {
+        SYSTEM.with(|s| {
+            s.borrow_mut()
+                .as_mut()
+                .is_some_and(|c| c.set_contents(text.to_owned()).is_ok())
+        })
+    }
+
+    /// `None`: no system clipboard.
+    pub(crate) fn read_now() -> Option<Option<String>> {
+        SYSTEM.with(|s| {
+            s.borrow_mut()
+                .as_mut()
+                .map(|c| c.get_contents().ok().filter(|t| !t.is_empty()))
+        })
+    }
+
+    pub(crate) async fn read() -> Option<Option<String>> {
+        read_now()
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) mod backend {
+    use wasm_bindgen_futures::JsFuture;
+
+    pub(crate) fn write(text: &str) -> bool {
+        let Some(window) = web_sys::window() else {
+            return false;
+        };
+        let _ = window.navigator().clipboard().write_text(text);
+        true
+    }
+
+    pub(crate) async fn read() -> Option<Option<String>> {
+        let window = web_sys::window()?;
+        let promise = window.navigator().clipboard().read_text();
+        Some(
+            JsFuture::from(promise)
+                .await
+                .ok()
+                .and_then(|v| v.as_string()),
+        )
+    }
+}

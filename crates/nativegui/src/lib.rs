@@ -116,9 +116,11 @@
 
 mod app;
 pub(crate) mod bridge;
+pub mod clipboard;
 mod control;
 #[cfg(not(target_arch = "wasm32"))]
 mod desktop;
+mod dialog;
 mod drag_out;
 mod files;
 mod fonts;
@@ -144,6 +146,7 @@ mod window;
 
 pub use app::{App, Error};
 pub use control::{Dynamic, For, Show, dynamic, for_each, show, suspense};
+pub use dialog::FileDialog;
 pub use drag_out::{DragData, DragOut};
 pub use files::{DroppedFile, on_file_drop};
 pub use shortcuts::{Shortcut, ShortcutKey, on_key, on_shortcut};
@@ -154,6 +157,7 @@ pub use view::{AnyView, Element, IntoText, TextSource, View, ViewExt, ViewSeq};
 pub use widgets::{
     ButtonView, CheckboxView, TextInputView, TextView, button, checkbox, text, text_input,
 };
+pub use widgets::{PasswordInputView, password_input};
 // Layout
 pub use widgets::{
     Align, GridView, Justify, ScrollView, SplitView, StackView, Track, center, column, container,
@@ -190,9 +194,6 @@ pub use widgets::{
 /// The Masonry widgets nativegui implements itself, e.g. to find them in tests
 /// (`harness.find_all::<raw::CollapsibleWidget>()`) or to use them in custom integrations.
 pub mod raw {
-    /// The virtual list behind [`virtual_list`](crate::virtual_list), [`table`](crate::table)
-    /// and [`tree`](crate::tree): Masonry's `VirtualScroll` with fixes.
-    pub use crate::widgets::SvgWidget;
     pub use crate::widgets::virtual_scroll::{
         ScrollDirection, VirtualScroll, VirtualScrollAction, VirtualScrollFetchAction,
         VirtualScrollScrollAction,
@@ -201,6 +202,9 @@ pub mod raw {
         CollapsibleToggled, CollapsibleWidget, Dismissed, GestureAction, GestureWidget, IconWidget,
         InteractAction, InteractFlags, InteractState, InteractWidget, NavKey, SpinnerWidget,
     };
+    /// The virtual list behind [`virtual_list`](crate::virtual_list), [`table`](crate::table)
+    /// and [`tree`](crate::tree): Masonry's `VirtualScroll` with fixes.
+    pub use crate::widgets::{PasswordAction, PasswordWidget, SvgWidget};
 }
 
 /// Building blocks for integrating your own Masonry widgets as views.
@@ -253,6 +257,8 @@ pub mod prelude {
     pub use crate::{svg, svg_icon};
     // Overlays and menus
     pub use crate::{Menu, menu, menu_bar, menu_button, menu_item, modal, popover};
+    // Fields, dialogs, clipboard
+    pub use crate::{FileDialog, clipboard, password_input};
     // Tabs, toasts, tables and trees
     pub use crate::{Toast, table, table_column, tabs, toast, tree};
     // Input, gestures, drag & drop, files

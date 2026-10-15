@@ -260,3 +260,33 @@ fn tree_expands_navigates_and_activates() {
     assert!(!expanded.get_untracked().contains("/music"));
     assert!(h.find_text("rock").is_none());
 }
+
+#[test]
+fn long_tables_have_a_draggable_scrollbar() {
+    let (mut h, _) = files_table(500);
+    let list = h.find_all::<nativegui::raw::VirtualScroll>()[0];
+    let rect = {
+        let w = h.widget(list);
+        w.ctx()
+            .window_transform()
+            .transform_rect_bbox(w.ctx().border_box())
+    };
+    snapshot(&mut h, "table_scrollbar");
+    // The thumb starts at the top of the right edge; drag it to the bottom.
+    let x = rect.x1 - 5.0;
+    h.drag((x, rect.y0 + 8.0), (x, rect.y1 + 40.0), 10);
+    h.pump();
+    assert!(h.find_text("file499.dat").is_some(), "dragged to the end");
+    assert!(h.find_text("notes.txt").is_none());
+    snapshot(&mut h, "table_scrollbar_end");
+    // Clicking the track above the thumb pages up.
+    let before = y_of(&h, "file499.dat");
+    h.mouse_move((x, rect.y0 + 10.0));
+    h.mouse_down();
+    h.mouse_up();
+    h.pump();
+    let moved = h
+        .find_text("file499.dat")
+        .map_or(f64::MAX, |_| y_of(&h, "file499.dat"));
+    assert!(moved > before + 100.0 || moved == f64::MAX, "paged up");
+}

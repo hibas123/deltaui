@@ -209,6 +209,27 @@ text to paths for icons).
 
 All inputs bind two-way to a signal.
 
+### Files, clipboard, passwords
+
+```rust
+spawn_local(async move {
+    if let Some(file) = FileDialog::new().filter("Images", &["png", "jpg"]).open_file().await {
+        let bytes = file.read().await?;            // same type as dropped files
+    }
+    FileDialog::new().file_name("report.csv").save(csv_bytes).await;  // web: a download
+});
+
+clipboard::write_text("copied");
+let text = clipboard::read_text().await;
+
+password_input(password).placeholder("Password").on_submit(login);
+```
+
+Dialogs are the system's (XDG portal on Linux, native on Windows, the browser's picker on
+the web) and don't block the UI. The clipboard talks to Wayland directly (text fields
+paste from it too). Password fields draw dots themselves, block copying, and have a
+show/hide button. Virtual lists, tables and trees show an overlay scrollbar.
+
 ### Menus, tooltips and toasts
 
 ```rust
