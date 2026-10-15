@@ -279,6 +279,11 @@ impl Harness {
         std::mem::swap(&mut self.size, &mut other.size);
     }
 
+    /// Distinct property stacks created for custom styles; identical styles share one.
+    pub fn shared_style_stacks(&self) -> usize {
+        theme::shared_stack_count()
+    }
+
     // --- MARK: Windows
 
     /// Titles of all open windows, the active one first.

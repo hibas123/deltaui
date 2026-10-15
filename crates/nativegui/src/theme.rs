@@ -453,8 +453,9 @@ pub(crate) struct BuiltTheme {
 thread_local! {
     static THEME: RefCell<Option<Signal<Theme>>> = const { RefCell::new(None) };
     static BUILT: RefCell<Option<(Theme, Rc<BuiltTheme>)>> = const { RefCell::new(None) };
-    /// Custom stacks of widgets whose style has variants; rebuilt when the theme changes.
-    static STYLED: RefCell<HashMap<PropertyStackId, (TypeId, Style)>> = RefCell::new(HashMap::new());
+    /// Property stacks for custom styles, shared between widgets with identical styles
+    /// (reference counted) and rebuilt when the theme changes.
+    static STYLED: RefCell<Vec<SharedStack>> = const { RefCell::new(Vec::new()) };
 }
 
 fn theme_signal() -> Signal<Theme> {
@@ -477,9 +478,7 @@ fn theme_signal() -> Signal<Theme> {
                     let stacks: Vec<_> = STYLED.with(|s| {
                         s.borrow()
                             .iter()
-                            .map(|(id, (type_id, style))| {
-                                (*id, compose_stack(&built, *type_id, style))
-                            })
+                            .map(|e| (e.id, compose_stack(&built, e.type_id, &e.style)))
                             .collect()
                     });
                     for (id, stack) in stacks {
@@ -542,16 +541,56 @@ fn compose_stack(built: &BuiltTheme, type_id: TypeId, style: &Style) -> Property
     stack
 }
 
-/// Registers (or updates) a custom stack for a widget whose style has variants.
-pub(crate) fn set_styled_stack(id: PropertyStackId, type_id: TypeId, style: Style) {
-    let stack = compose_stack(&built_theme(), type_id, &style);
-    STYLED.with(|s| s.borrow_mut().insert(id, (type_id, style)));
-    bridge::queue_tree_op(move |tree| tree.replace_property_stack(id, stack));
+struct SharedStack {
+    id: PropertyStackId,
+    type_id: TypeId,
+    style: Style,
+    refs: usize,
 }
 
-/// Removes a custom stack; the widget falls back to the theme's stack for its type.
-pub(crate) fn remove_styled_stack(id: PropertyStackId) {
-    if STYLED.with(|s| s.borrow_mut().remove(&id)).is_some() {
+/// Returns a property stack for widgets of `type_id` with `style`, layered on the theme's
+/// stack for that type. Identical (type, style) pairs share one stack, because adding a
+/// stack makes Masonry re-run its passes over the whole tree. Pair with [`release_stack`].
+pub(crate) fn acquire_stack(type_id: TypeId, style: &Style) -> PropertyStackId {
+    let existing = STYLED.with(|s| {
+        let mut stacks = s.borrow_mut();
+        let entry = stacks
+            .iter_mut()
+            .find(|e| e.type_id == type_id && e.style == *style)?;
+        entry.refs += 1;
+        Some(entry.id)
+    });
+    if let Some(id) = existing {
+        return id;
+    }
+    let id = PropertyStackId::next();
+    let stack = compose_stack(&built_theme(), type_id, style);
+    STYLED.with(|s| {
+        s.borrow_mut().push(SharedStack {
+            id,
+            type_id,
+            style: style.clone(),
+            refs: 1,
+        });
+    });
+    bridge::queue_tree_op(move |tree| tree.replace_property_stack(id, stack));
+    id
+}
+
+/// Number of distinct custom style stacks currently alive (for tests and diagnostics).
+pub fn shared_stack_count() -> usize {
+    STYLED.with(|s| s.borrow().len())
+}
+
+/// Gives up one reference to a stack from [`acquire_stack`]; unused stacks are removed.
+pub(crate) fn release_stack(id: PropertyStackId) {
+    let unused = STYLED.with(|s| {
+        let mut stacks = s.borrow_mut();
+        let index = stacks.iter().position(|e| e.id == id)?;
+        stacks[index].refs -= 1;
+        (stacks[index].refs == 0).then(|| stacks.swap_remove(index))
+    });
+    if unused.is_some() {
         bridge::queue_tree_op(move |tree| tree.remove_property_stack(id));
     }
 }

@@ -74,26 +74,26 @@ fn assign(tree: &mut dyn WidgetTree, id: WidgetId, stack: Option<PropertyStackId
 /// Sets (or clears) the inherited text color of `root`'s subtree.
 /// `disabled` is the color used while the text is disabled (defaults to the theme's).
 pub(crate) fn set_color(root: WidgetId, color: Option<Color>, disabled: Option<Color>) {
-    let existing = COLOR_ROOTS.with(|r| r.borrow().get(&root).copied());
+    let existing = COLOR_ROOTS.with(|r| r.borrow_mut().remove(&root));
     match color {
         Some(color) => {
-            let entry = existing.unwrap_or_else(|| ColorRoot {
-                stack: PropertyStackId::next(),
-            });
             let disabled = disabled.unwrap_or_else(|| theme::theme_with(|t| t.text_disabled));
             let style = Style::default()
                 .color(color)
                 .disabled(|s| s.color(disabled));
-            theme::set_styled_stack(entry.stack, TypeId::of::<Label>(), style);
-            COLOR_ROOTS.with(|r| r.borrow_mut().insert(root, entry));
-            if existing.is_none() {
-                bridge::queue_tree_op(move |tree| apply(tree, root, Some(entry.stack)));
+            // Shared between all subtrees with the same colors.
+            let stack = theme::acquire_stack(TypeId::of::<Label>(), &style);
+            COLOR_ROOTS.with(|r| r.borrow_mut().insert(root, ColorRoot { stack }));
+            if existing.map(|e| e.stack) != Some(stack) {
+                bridge::queue_tree_op(move |tree| apply(tree, root, Some(stack)));
+            }
+            if let Some(old) = existing {
+                theme::release_stack(old.stack);
             }
         }
         None => {
-            if let Some(entry) = existing {
-                forget(root);
-                theme::remove_styled_stack(entry.stack);
+            if let Some(old) = existing {
+                theme::release_stack(old.stack);
                 bridge::queue_tree_op(move |tree| apply(tree, root, None));
             }
         }
@@ -102,7 +102,7 @@ pub(crate) fn set_color(root: WidgetId, color: Option<Color>, disabled: Option<C
 
 pub(crate) fn forget(root: WidgetId) {
     if let Some(entry) = COLOR_ROOTS.with(|r| r.borrow_mut().remove(&root)) {
-        theme::remove_styled_stack(entry.stack);
+        theme::release_stack(entry.stack);
     }
 }
 

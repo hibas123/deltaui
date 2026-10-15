@@ -122,14 +122,13 @@ impl<V: View> View for Styled<V> {
         let style_fn = self.style;
         let initial = bridge::bind(
             move || style_fn(Style::default()),
-            move |style: Style| update_state.borrow_mut().update(id, type_id, style, false),
+            move |style: Style| update_state.borrow_mut().update(id, type_id, style),
         );
 
         // Initial style: local props are written directly into the new widget.
         if initial.has_variants() {
-            let stack_id = PropertyStackId::next();
+            let stack_id = theme::acquire_stack(type_id, &initial);
             element.widget.property_stack_id = Some(stack_id);
-            theme::set_styled_stack(stack_id, type_id, initial.clone());
             state.borrow_mut().stack = Some(stack_id);
         } else {
             initial.write_to(&mut element.widget.properties);
@@ -142,8 +141,8 @@ impl<V: View> View for Styled<V> {
 
         let cleanup_state = state;
         on_cleanup(move || {
-            if let Some(stack_id) = cleanup_state.borrow().stack {
-                theme::remove_styled_stack(stack_id);
+            if let Some(stack_id) = cleanup_state.borrow_mut().stack.take() {
+                theme::release_stack(stack_id);
             }
             inherit::forget(id);
         });
@@ -155,12 +154,12 @@ impl<V: View> View for Styled<V> {
 #[derive(Default)]
 struct StyleState {
     current: Style,
-    /// Set once the style had variants; stays assigned to the widget afterwards.
+    /// The shared property stack in use while the style has variants.
     stack: Option<PropertyStackId>,
 }
 
 impl StyleState {
-    fn update(&mut self, id: WidgetId, type_id: std::any::TypeId, new: Style, _initial: bool) {
+    fn update(&mut self, id: WidgetId, type_id: std::any::TypeId, new: Style) {
         let old = std::mem::replace(&mut self.current, new.clone());
         let disabled = new.variant_text_color(Variant::Disabled);
         if new.text_color() != old.text_color()
@@ -169,26 +168,31 @@ impl StyleState {
             inherit::set_color(id, new.text_color(), disabled);
         }
         // Styles without variants live in local properties (cheap). Styles with variants
-        // live in a property stack, because local properties would override the variants.
+        // live in a (shared) property stack, because local properties would override them.
         let empty = Style::default();
-        let old_local = if old.has_variants() { &empty } else { &old };
+        let old_local = if old.has_variants() { &empty } else { &old }.clone();
+        let old_stack = self.stack.take();
         if new.has_variants() {
-            let assign = self.stack.is_none();
-            let stack_id = *self.stack.get_or_insert_with(PropertyStackId::next);
-            theme::set_styled_stack(stack_id, type_id, new);
-            let old_local = old_local.clone();
+            let stack = theme::acquire_stack(type_id, &new);
+            self.stack = Some(stack);
+            let changed = old_stack != Some(stack);
             bridge::queue_edit::<dyn Widget>(id, move |mut w| {
                 Style::default().apply_diff(&old_local, &mut w);
-                if assign {
-                    w.ctx.set_property_stack(stack_id);
+                if changed {
+                    w.ctx.set_property_stack(stack);
                 }
             });
         } else {
-            if let Some(stack_id) = self.stack {
-                theme::remove_styled_stack(stack_id);
-            }
-            let old_local = old_local.clone();
-            bridge::queue_edit::<dyn Widget>(id, move |mut w| new.apply_diff(&old_local, &mut w));
+            bridge::queue_edit::<dyn Widget>(id, move |mut w| {
+                new.apply_diff(&old_local, &mut w);
+                if old_stack.is_some() {
+                    // An unknown id falls back to the theme's stack for the widget type.
+                    w.ctx.set_property_stack(PropertyStackId::next());
+                }
+            });
+        }
+        if let Some(old_stack) = old_stack {
+            theme::release_stack(old_stack);
         }
     }
 }

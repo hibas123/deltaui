@@ -292,3 +292,52 @@ fn text_color_is_inherited() {
     assert_eq!(color_of(&h, "item 2"), rgb(0, 0, 255));
     let _ = primary;
 }
+
+#[test]
+fn identical_styles_share_one_stack() {
+    let mut s = None;
+    let mut h = Harness::new(|| {
+        let show_list = signal(true);
+        s = Some(show_list);
+        show(
+            move || show_list.get(),
+            || {
+                column(
+                    (0..200)
+                        .map(|i| {
+                            button(text(format!("b{i}"))).style(|s| {
+                                s.color(rgb(250, 250, 250))
+                                    .background(rgb(10, 10, 10))
+                                    .hover(|s| s.background(rgb(20, 20, 20)))
+                            })
+                        })
+                        .collect::<Vec<_>>(),
+                )
+            },
+        )
+    });
+    let show_list = s.unwrap();
+    let base = h.shared_style_stacks();
+    assert!(
+        base <= 2,
+        "200 identical styles should share stacks, got {base}"
+    );
+
+    // Hover variant still applies per widget.
+    let b7 = h.find_all::<masonry::widgets::Button>()[7];
+    h.hover(b7);
+    assert_eq!(
+        h.property::<Background>(b7),
+        Background::Color(rgb(20, 20, 20))
+    );
+    let b8 = h.find_all::<masonry::widgets::Button>()[8];
+    assert_eq!(
+        h.property::<Background>(b8),
+        Background::Color(rgb(10, 10, 10))
+    );
+
+    // Removing the widgets releases the shared stacks.
+    show_list.set(false);
+    h.pump();
+    assert_eq!(h.shared_style_stacks(), 0);
+}

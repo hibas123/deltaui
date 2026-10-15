@@ -84,3 +84,21 @@ fn idle_pump() {
         h.render();
     });
 }
+
+#[test]
+fn virtual_list_fast_scroll() {
+    let mut h = Harness::with_size(980, 680, gallery::app);
+    h.click_text("Big lists");
+    let id = h.find_all::<VirtualScroll>()[0];
+    let (x0, y, width) = center_of(&h, id);
+    h.mouse_move((x0 + width / 2.0, y));
+    for px in [120.0, 600.0, 2400.0] {
+        per_step(&format!("fast scroll: wheel {px}px"), 30, |_| {
+            h.scroll_wheel(0.0, -px)
+        });
+        per_step(&format!("fast scroll: wheel {px}px + render"), 30, |_| {
+            h.scroll_wheel(0.0, -px);
+            h.render();
+        });
+    }
+}
