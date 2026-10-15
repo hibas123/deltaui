@@ -2,7 +2,7 @@
 //! the result as Rust code.
 
 use nativegui::prelude::*;
-use nativegui::reactive::untrack;
+use nativegui::reactive::{StoredValue, debounced, untrack};
 use nativegui::{AnyView, ButtonView};
 
 type Getter = fn(&Theme) -> Color;
@@ -62,17 +62,17 @@ fn accent_button(label: &'static str) -> ButtonView {
     button(label)
 }
 
-fn token_row(index: usize, selected: Signal<usize>) -> impl View {
+fn token_row(index: usize, selected: Signal<usize>, draft: Signal<Theme>) -> impl View {
     let (name, get, _) = TOKENS[index];
     row((
         container(empty()).style(move |s| {
             s.size(22.0, 22.0)
                 .radius(5.0)
-                .background(get(&theme()))
+                .background(draft.with(get))
                 .border(1.0, theme().border_hover)
         }),
         text(name).flex(1.0),
-        text(move || color_hex(get(&theme()))).style(|s| s.color(theme().text_muted)),
+        text(move || color_hex(draft.with(get))).style(|s| s.color(theme().text_muted)),
     ))
     .style(move |s| {
         s.padding_xy(8.0, 5.0)
@@ -127,46 +127,66 @@ fn preview() -> impl View {
 
 pub fn theme_editor() -> impl View {
     let selected = signal(0usize);
+    // What is being edited. The theme follows it after a short pause: re-styling the whole app
+    // on every mouse move while dragging in the picker would lag.
+    let draft = signal(untrack(theme));
+    let applied = StoredValue::new(untrack(theme));
     let color = signal(untrack(|| TOKENS[0].1(&theme())));
     let radius = signal(untrack(|| theme().radius));
     let is_dark = signal(untrack(|| theme().is_dark));
 
-    // The editor follows the theme (e.g. when the sidebar switches to dark or light)...
+    // The theme changed from elsewhere (the sidebar's dark switch, the presets): start over.
     effect(move || {
         let t = theme();
-        color.set_if_changed(TOKENS[selected.get()].1(&t));
-        radius.set_if_changed(t.radius);
-        is_dark.set_if_changed(t.is_dark);
+        untrack(|| {
+            if t != applied.get_value() {
+                applied.update_value(|a| *a = t.clone());
+                draft.set(t);
+            }
+        });
     });
-    // ...and the theme follows the editor.
+    // The draft is applied once it stopped changing.
+    let settled = debounced(Duration::from_millis(80), move || draft.get());
+    effect(move || {
+        let d = settled.get();
+        untrack(|| {
+            if d != applied.get_value() {
+                applied.update_value(|a| *a = d.clone());
+                set_theme(d);
+            }
+        });
+    });
+    // The controls follow the draft...
+    effect(move || {
+        let d = draft.get();
+        color.set_if_changed(TOKENS[selected.get()].1(&d));
+        radius.set_if_changed(d.radius);
+        is_dark.set_if_changed(d.is_dark);
+    });
+    // ...and the draft follows the controls.
     effect(move || {
         let c = color.get();
         untrack(|| {
             let (_, get, set) = TOKENS[selected.get_untracked()];
-            if get(&theme()) != c {
-                update_theme(|t| set(t, c));
+            if draft.with(get) != c {
+                draft.update(|d| set(d, c));
             }
         });
     });
     effect(move || {
-        let r = radius.get();
+        let (r, dark) = (radius.get(), is_dark.get());
         untrack(|| {
-            if theme().radius != r {
-                update_theme(|t| t.radius = r);
-            }
-        });
-    });
-    effect(move || {
-        let d = is_dark.get();
-        untrack(|| {
-            if theme().is_dark != d {
-                update_theme(|t| t.is_dark = d);
+            if draft.with(|d| (d.radius, d.is_dark)) != (r, dark) {
+                draft.update(|d| {
+                    d.radius = r;
+                    d.is_dark = dark;
+                });
             }
         });
     });
 
     let rows: Vec<AnyView> = (0..TOKENS.len())
-        .map(|i| token_row(i, selected).into_any())
+        .map(|i| token_row(i, selected, draft).into_any())
         .collect();
 
     column((
@@ -226,13 +246,13 @@ pub fn theme_editor() -> impl View {
                     row((
                         text("Rust code").bold(),
                         spacer(),
-                        button("Copy theme").on_click(|| {
-                            clipboard::write_text(theme().to_rust());
+                        button("Copy theme").on_click(move || {
+                            clipboard::write_text(draft.get_untracked().to_rust());
                             toast(Toast::success("Theme copied to the clipboard"));
                         }),
                     ))
                     .style(|s| s.width(320.0)),
-                    scroll(selectable_text(move || theme().to_rust()))
+                    scroll(selectable_text(move || draft.with(Theme::to_rust)))
                         .style(|s| s.size(320.0, 260.0)),
                 ))
                 .style(|s| s.gap(10.0)),

@@ -44,6 +44,11 @@ fn edit_a_color_and_copy_the_theme() {
     h.focus(hex);
     h.press_char("a", nativegui::Modifiers::CONTROL);
     h.type_text("#ff0000");
+    // The theme follows after a short pause (see the debounce in the page).
+    h.pump_until(std::time::Duration::from_secs(2), |_| {
+        let c = nativegui::theme().border.to_rgba8();
+        (c.r, c.g, c.b) == (255, 0, 0)
+    });
     let accent = nativegui::theme().border.to_rgba8();
     assert_eq!((accent.r, accent.g, accent.b), (255, 0, 0), "{accent:?}");
 
@@ -53,5 +58,53 @@ fn edit_a_color_and_copy_the_theme() {
     assert!(copied.starts_with("Theme {"), "{copied}");
     assert!(copied.contains("border: hex(0xff0000),"), "{copied}");
     assert!(copied.contains("radius: 6.0,"), "{copied}");
+    nativegui::set_theme(nativegui::Theme::dark());
+}
+
+#[test]
+fn dragging_in_the_picker_restyles_only_once_things_settle() {
+    use nativegui::prelude::*;
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    nativegui::set_theme(nativegui::Theme::dark());
+    let changes = Rc::new(Cell::new(0usize));
+    let counter = changes.clone();
+    let mut h = Harness::with_size(980, 1300, move || {
+        let counter = counter.clone();
+        effect(move || {
+            let _ = theme();
+            counter.set(counter.get() + 1);
+        });
+        gallery::app()
+    });
+    h.click_text("Theme editor");
+    h.click_text("border");
+    let before = changes.get();
+    // Drag across the saturation/brightness area in many small steps.
+    let area: Vec<_> = h
+        .find_all::<nativegui::masonry::widgets::Canvas>()
+        .into_iter()
+        .filter(|id| !h.widget(*id).ctx().is_stashed())
+        .collect();
+    let rect = {
+        let w = h.widget(area[0]);
+        w.ctx()
+            .window_transform()
+            .transform_rect_bbox(w.ctx().border_box())
+    };
+    h.drag(
+        (rect.x0 + 10.0, rect.y0 + 10.0),
+        (rect.x1 - 10.0, rect.y1 - 10.0),
+        60,
+    );
+    h.pump_until(std::time::Duration::from_secs(2), |_| {
+        changes.get() > before
+    });
+    let during = changes.get() - before;
+    assert!(
+        during <= 3,
+        "the theme was applied {during} times during one drag"
+    );
     nativegui::set_theme(nativegui::Theme::dark());
 }
