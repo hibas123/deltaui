@@ -409,3 +409,40 @@ fn icons_and_check_marks_share_one_column() {
     // Exactly one leading slot per entry (plus nothing else).
     assert_eq!(h.find_all::<nativegui::raw::IconWidget>().len(), 4);
 }
+
+#[test]
+fn menus_without_icons_or_marks_have_no_leading_column() {
+    let mut h = Harness::with_size(400, 320, || {
+        column((
+            text("plain").context_menu(|| menu().item("Copy", || {}).item("Paste", || {})),
+            text("checks")
+                .context_menu(move || menu().item("Copy", || {}).check("Wrap", signal(false))),
+        ))
+    });
+    let indent = |h: &mut Harness, target: &str| {
+        let target = h.find_text(target).unwrap();
+        // The menu opens at the pointer: the label's distance from it is the indent.
+        let pointer_x = {
+            let w = h.widget(target);
+            (w.ctx().window_transform() * w.ctx().border_box().center()).x
+        };
+        h.right_click(target);
+        let copy = h.find_text("Copy").unwrap();
+        let menu_x =
+            (h.widget(copy).ctx().window_transform() * masonry::kurbo::Point::ORIGIN).x - pointer_x;
+        let icons = h.find_all::<nativegui::raw::IconWidget>().len();
+        h.press_key(NamedKey::Escape);
+        (menu_x, icons)
+    };
+    let (plain, plain_icons) = indent(&mut h, "plain");
+    let (checks, check_icons) = indent(&mut h, "checks");
+    assert_eq!(plain_icons, 0, "no leading slots without icons or marks");
+    assert_eq!(
+        check_icons, 2,
+        "a slot per entry when there are check entries"
+    );
+    assert!(
+        checks > plain + 15.0,
+        "labels move right only for the mark column: {plain} vs {checks}"
+    );
+}
