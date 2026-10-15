@@ -1,0 +1,305 @@
+//! Toasts: short notifications at the bottom of the window that disappear on their own.
+//!
+//! ```ignore
+//! toast("Saved");
+//! toast(Toast::error("Couldn't reach the server"));
+//! toast(Toast::new("3 files deleted").action("Undo", move || restore()));
+//! ```
+
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::rc::Rc;
+use std::time::Duration;
+
+use masonry::accesskit::Role;
+use masonry::core::{NewWidget, WidgetId};
+use nativegui_reactive::{Owner, Signal, batch, timeout};
+
+use crate::bridge;
+use crate::theme::theme;
+use crate::view::{Element, View, ViewExt};
+use crate::widgets::overlay::{FloatingLayer, LayerRoot, Placement, Side, layer_view};
+use crate::control::for_each;
+use crate::widgets::{
+    Icon, InteractAction, InteractFlags, InteractState, InteractWidget, button, container, empty,
+    icon, row, text,
+};
+
+/// How long a toast stays by default.
+const DEFAULT_DURATION: Duration = Duration::from_secs(4);
+/// At most this many toasts are shown; older ones make room.
+const MAX_SHOWN: usize = 4;
+
+/// The kind of a toast; sets its color.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ToastKind {
+    /// Neutral information.
+    #[default]
+    Info,
+    /// Something worked.
+    Success,
+    /// Something needs attention.
+    Warning,
+    /// Something failed.
+    Error,
+}
+
+/// A notification; see [`toast`].
+pub struct Toast {
+    message: String,
+    kind: ToastKind,
+    action: Option<(String, Box<dyn FnMut()>)>,
+    duration: Option<Duration>,
+}
+
+impl Toast {
+    /// An informational toast.
+    pub fn new(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            kind: ToastKind::Info,
+            action: None,
+            duration: Some(DEFAULT_DURATION),
+        }
+    }
+
+    /// A success toast.
+    pub fn success(message: impl Into<String>) -> Self {
+        Self::new(message).kind(ToastKind::Success)
+    }
+
+    /// A warning toast.
+    pub fn warning(message: impl Into<String>) -> Self {
+        Self::new(message).kind(ToastKind::Warning)
+    }
+
+    /// An error toast. Errors stay longer (8 s).
+    pub fn error(message: impl Into<String>) -> Self {
+        Self::new(message)
+            .kind(ToastKind::Error)
+            .duration(Duration::from_secs(8))
+    }
+
+    /// Sets the kind.
+    pub fn kind(mut self, kind: ToastKind) -> Self {
+        self.kind = kind;
+        self
+    }
+
+    /// A button in the toast (e.g. "Undo"); clicking it runs `f` and closes the toast.
+    pub fn action(mut self, label: impl Into<String>, f: impl FnMut() + 'static) -> Self {
+        self.action = Some((label.into(), Box::new(f)));
+        self
+    }
+
+    /// How long the toast stays (it also stays while the pointer is on it).
+    pub fn duration(mut self, duration: Duration) -> Self {
+        self.duration = Some(duration);
+        self
+    }
+
+    /// Stays until closed.
+    pub fn sticky(mut self) -> Self {
+        self.duration = None;
+        self
+    }
+}
+
+impl From<&str> for Toast {
+    fn from(message: &str) -> Self {
+        Toast::new(message)
+    }
+}
+
+impl From<String> for Toast {
+    fn from(message: String) -> Self {
+        Toast::new(message)
+    }
+}
+
+struct ToastEntry {
+    toast: RefCell<Toast>,
+    /// The pointer is on it: don't close it now.
+    hovered: Cell<bool>,
+}
+
+type Entry = (u64, Rc<ToastEntry>);
+
+/// The toasts of one window. Its owner lives as long as the app, so timers survive the
+/// component that showed a toast.
+#[derive(Clone, Copy)]
+struct Host {
+    toasts: Signal<Vec<Entry>>,
+    owner: Owner,
+    root: Option<WidgetId>,
+}
+
+thread_local! {
+    static HOSTS: RefCell<HashMap<crate::window::WindowKey, Host>> = RefCell::new(HashMap::new());
+    static NEXT_ID: Cell<u64> = const { Cell::new(0) };
+}
+
+/// Shows a toast at the bottom of the window the current component lives in.
+pub fn toast(toast: impl Into<Toast>) {
+    let toast = toast.into();
+    let key = crate::window::current_window_key().unwrap_or(crate::window::MAIN_WINDOW);
+    let root = crate::window::current_window_root().and_then(|r| r.get());
+    let existing = HOSTS.with(|h| {
+        let mut hosts = h.borrow_mut();
+        // A host from a window that no longer exists (e.g. a previous app in tests).
+        hosts.retain(|k, host| *k != key || host.root == root);
+        hosts.get(&key).copied()
+    });
+    let host = existing.unwrap_or_else(|| {
+        let host = create_host(root);
+        HOSTS.with(|h| h.borrow_mut().insert(key, host));
+        host
+    });
+    let id = NEXT_ID.with(|n| {
+        n.set(n.get() + 1);
+        n.get()
+    });
+    let duration = toast.duration;
+    let entry = Rc::new(ToastEntry {
+        toast: RefCell::new(toast),
+        hovered: Cell::new(false),
+    });
+    host.toasts.update(|list| {
+        list.push((id, entry.clone()));
+        let excess = list.len().saturating_sub(MAX_SHOWN);
+        list.drain(..excess);
+    });
+    if let Some(duration) = duration {
+        schedule_close(host, id, entry, duration);
+    }
+}
+
+fn close(toasts: Signal<Vec<Entry>>, id: u64) {
+    if toasts.with_untracked(|l| l.iter().any(|(i, _)| *i == id)) {
+        toasts.update(|l| l.retain(|(i, _)| *i != id));
+    }
+}
+
+/// Closes toast `id` after `after`, unless the pointer is on it then (it closes shortly
+/// after the pointer leaves).
+fn schedule_close(host: Host, id: u64, entry: Rc<ToastEntry>, after: Duration) {
+    host.owner.with(|| {
+        timeout(after, move || {
+            if !entry.hovered.get() {
+                close(host.toasts, id);
+            }
+        })
+    });
+}
+
+/// Creates the layer showing a window's toasts.
+fn create_host(root: Option<WidgetId>) -> Host {
+    let in_window = crate::window::capture_window_context();
+    let owner = Owner::new_root();
+    let toasts = owner.with(move || {
+        in_window();
+        let toasts: Signal<Vec<Entry>> = Signal::new(Vec::new());
+        let open = Signal::new(true);
+        let _ = layer_view(
+            open,
+            |element, _tree| {
+                let placement = Placement::new(masonry::kurbo::Rect::ZERO, Side::WindowBottom);
+                let layer = FloatingLayer::new(element.widget, placement).persistent();
+                Some(LayerRoot::new(layer.into_root()))
+            },
+            Rc::new(move || {
+                let list = for_each(
+                    move || toasts.get(),
+                    |(id, _)| *id,
+                    move |(id, entry)| toast_view(Host { toasts, owner, root }, id, entry),
+                )
+                .style(|s| s.gap(8.0))
+                .build();
+                Element::new(NewWidget::new(InteractWidget::new(
+                    list.widget,
+                    Role::Status,
+                    InteractFlags::default(),
+                    InteractState::default(),
+                )))
+            }),
+        );
+        toasts
+    });
+    Host {
+        toasts,
+        owner,
+        root,
+    }
+}
+
+fn toast_view(host: Host, id: u64, entry: Rc<ToastEntry>) -> Element {
+    let toasts = host.toasts;
+    let (message, kind, action, duration) = {
+        let mut t = entry.toast.borrow_mut();
+        (t.message.clone(), t.kind, t.action.take(), t.duration)
+    };
+    let accent = move || {
+        let t = theme();
+        match kind {
+            ToastKind::Info => t.accent,
+            ToastKind::Success => t.success,
+            ToastKind::Warning => t.warning,
+            ToastKind::Error => t.danger,
+        }
+    };
+    let action = action.map(|(label, f)| {
+        let f = RefCell::new(f);
+        button(label).on_click(move || {
+            batch(|| {
+                close(toasts, id);
+                (f.borrow_mut())();
+            })
+        })
+    });
+    let content = row((
+        container(empty()).style(move |s| s.size(4.0, 20.0).radius(2.0).background(accent())),
+        text(message).flex(1.0),
+        action,
+        button(icon(Icon::Close))
+            .on_click(move || close(toasts, id))
+            .style(|s| {
+                s.padding(2.0)
+                    .background(masonry::peniko::Color::TRANSPARENT)
+                    .border_color(masonry::peniko::Color::TRANSPARENT)
+                    .hovered(|s| s.background(theme().control_hover))
+            })
+            .tooltip("Close"),
+    ))
+    .style(|s| s.gap(10.0))
+    .build();
+    let widget = NewWidget::new(InteractWidget::new(
+        content.widget,
+        Role::GenericContainer,
+        InteractFlags {
+            watch: true,
+            ..InteractFlags::default()
+        },
+        InteractState::default(),
+    ));
+    // Hovering keeps the toast; leaving restarts a short timer.
+    bridge::on_typed_action::<InteractAction>(widget.id(), move |action| {
+        if let InteractAction::Hover(h) = action {
+            entry.hovered.set(*h);
+            if !h && duration.is_some() {
+                schedule_close(host, id, entry.clone(), Duration::from_secs(2));
+            }
+        }
+    });
+    Element::new(widget)
+        .style(|s| {
+            let t = theme();
+            s.padding_each(10.0, 10.0, 10.0, 12.0)
+                .width(360.0)
+                .background(t.surface)
+                .border(1.0, t.border)
+                .radius(8.0)
+                .shadow(0.0, 6.0, 20.0, masonry::peniko::Color::BLACK.with_alpha(0.3))
+                .color(t.text)
+        })
+        .build()
+}

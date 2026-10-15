@@ -125,8 +125,6 @@ impl Widget for Backdrop {
 pub(crate) enum Side {
     /// Below the anchor (flips above if there's no room).
     Below,
-    /// Above the anchor (flips below if there's no room).
-    Above,
     /// Right of the anchor (flips left if there's no room).
     Right,
     /// Centered at the bottom of the window (the anchor is ignored).
@@ -161,11 +159,8 @@ impl Placement {
         let fits_right = a.x1 + gap + w <= win.width - EDGE;
         let fits_left = a.x0 - gap - w >= EDGE;
         let (x, y) = match self.side {
-            Side::Below | Side::Above => {
-                let below = match self.side {
-                    Side::Below => fits_below || !fits_above,
-                    _ => !fits_above && fits_below,
-                };
+            Side::Below => {
+                let below = fits_below || !fits_above;
                 let y = if below { a.y1 + gap } else { a.y0 - gap - h };
                 let x = if self.center {
                     a.center().x - w / 2.0

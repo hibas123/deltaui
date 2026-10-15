@@ -373,6 +373,17 @@ pub(crate) fn current_window_key() -> Option<WindowKey> {
     use_context::<WindowContext>().map(|ctx| ctx.key)
 }
 
+/// Runs `f` with the window context of the current component (if any) provided, e.g. in a
+/// new root owner that should still belong to this window.
+pub(crate) fn capture_window_context() -> impl Fn() + Clone {
+    let ctx = use_context::<WindowContext>();
+    move || {
+        if let Some(ctx) = ctx.clone() {
+            nativegui_reactive::provide_context(ctx);
+        }
+    }
+}
+
 /// The root widget of the window the current component lives in (known once built).
 pub(crate) fn current_window_root() -> Option<LazyId> {
     use_context::<WindowContext>().map(|ctx| ctx.root)

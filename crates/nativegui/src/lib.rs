@@ -170,6 +170,8 @@ pub use widgets::{
     icon_dynamic, icon_sized, image, progress, selectable_text, spinner, vertical_divider,
     virtual_list,
 };
+// Tabs and toasts
+pub use widgets::{TabsView, Toast, ToastKind, tabs, toast};
 // Overlays, menus, tooltips
 pub use widgets::{
     ContextMenu, Menu, MenuBar, MenuItem, Tooltip, menu, menu_bar, menu_button, menu_item, modal,
@@ -237,6 +239,8 @@ pub mod prelude {
     };
     // Overlays and menus
     pub use crate::{Menu, menu, menu_bar, menu_button, menu_item, modal, popover};
+    // Tabs and toasts
+    pub use crate::{Toast, tabs, toast};
     // Input, gestures, drag & drop, files
     pub use crate::{
         DragData, DragPhase, DroppedFile, Modifiers, NamedKey, Shortcut, is_dragging, on_file_drop,

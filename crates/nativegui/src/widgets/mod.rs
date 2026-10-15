@@ -12,6 +12,8 @@ mod layout;
 mod menu;
 pub(crate) mod overlay;
 mod spinner;
+mod tabs;
+mod toast;
 mod tooltip;
 mod virtual_list;
 
@@ -29,6 +31,8 @@ pub(crate) use menu::context_menu;
 pub use menu::{ContextMenu, Menu, MenuBar, MenuItem, menu, menu_bar, menu_button, menu_item};
 pub use overlay::*;
 pub use spinner::SpinnerWidget;
+pub use tabs::{TabsView, tabs};
+pub use toast::{Toast, ToastKind, toast};
 pub use tooltip::Tooltip;
 pub(crate) use tooltip::{tooltip, tooltip_view};
 pub use virtual_list::*;

@@ -407,6 +407,9 @@ impl Widget for InteractWidget {
         if state.has_popup {
             node.set_has_popup(masonry::accesskit::HasPopup::Menu);
         }
+        if matches!(self.role, Role::Status | Role::Log) {
+            node.set_live(masonry::accesskit::Live::Polite);
+        }
         if let Some(description) = &state.description {
             node.set_description(description.clone());
         }
