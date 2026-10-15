@@ -172,8 +172,19 @@ impl Driver {
                     }
                 }
                 WindowOp::SetSize(key, size) => {
-                    if let Some(w) = self.handle(ctx, key) {
-                        let _ = w.request_inner_size(LogicalSize::new(size.width, size.height));
+                    let Some(&(id, _)) = self.windows.get(&key) else {
+                        continue;
+                    };
+                    let window = ctx.window(id).handle();
+                    // Where the app controls the size (e.g. floating windows on Wayland),
+                    // winit applies it immediately and sends *no* `Resized` event, so we
+                    // must tell Masonry ourselves (otherwise it keeps the old surface size).
+                    if let Some(applied) =
+                        window.request_inner_size(LogicalSize::new(size.width, size.height))
+                    {
+                        window.request_redraw();
+                        ctx.render_root(id)
+                            .handle_window_event(masonry::core::WindowEvent::Resize(applied));
                     }
                 }
                 WindowOp::SetMinSize(key, size) => {

@@ -204,8 +204,10 @@ button("Compact").on_click(move || win.set_size(420.0, 300.0))
 | `position()` (`None` on Wayland and the web) | |
 
 `WindowOptions` also takes `.position(x, y)`, `.min_size`, `.max_size` and `.maximized(true)`.
-The window manager has the last word: tiling compositors like Hyprland or Sway ignore
-size requests for tiled windows, and `size()` always reports the actual size.
+The window manager has the last word, and `size()` always reports the actual size. On
+Wayland, tiled windows can't resize themselves. Hyprland marks *every* window as tiled
+(floating ones too), so `set_size` has no effect there. Use Hyprland's own resize
+dispatchers or window rules instead.
 
 ### Keyboard shortcuts
 
