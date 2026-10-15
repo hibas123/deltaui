@@ -578,7 +578,8 @@ pub(crate) fn acquire_stack(type_id: TypeId, style: &Style) -> PropertyStackId {
 }
 
 /// Number of distinct custom style stacks currently alive (for tests and diagnostics).
-pub fn shared_stack_count() -> usize {
+#[cfg_attr(not(feature = "testing"), allow(dead_code))]
+pub(crate) fn shared_stack_count() -> usize {
     STYLED.with(|s| s.borrow().len())
 }
 
