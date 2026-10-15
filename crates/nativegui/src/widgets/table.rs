@@ -25,7 +25,7 @@ use crate::style::Style;
 use crate::theme::theme;
 use crate::view::{AnyView, Element, IntoText, TextSource, View, ViewExt};
 use crate::widgets::menu::{Menu, MenuAnchor, menu_layer};
-use crate::widgets::rows::{RowNav, nav_target};
+use crate::widgets::rows::{MultiSelect, RowNav, action_modifier, nav_target};
 use crate::widgets::{
     DragPhase, Icon, InteractAction, InteractFlags, InteractState, InteractWidget, column,
     container, divider, empty, icon_dynamic, row, text, virtual_list,
@@ -100,6 +100,7 @@ pub fn table<T: Clone + PartialEq + 'static>(rows: impl Fn() -> Vec<T> + 'static
         rows: Rc::new(rows),
         columns: Vec::new(),
         selection: None,
+        multi: None,
         sort: None,
         on_activate: None,
         row_menu: None,
@@ -113,6 +114,7 @@ pub struct TableView<T> {
     rows: Rc<dyn Fn() -> Vec<T>>,
     columns: Vec<TableColumn<T>>,
     selection: Option<Signal<Option<T>>>,
+    multi: Option<Signal<Vec<T>>>,
     sort: Option<Signal<Option<(usize, bool)>>>,
     on_activate: Option<Activate<T>>,
     row_menu: Option<Rc<dyn Fn(T) -> Menu>>,
@@ -128,6 +130,14 @@ impl<T: Clone + PartialEq + 'static> TableView<T> {
     /// The selected row (set by clicks and arrow keys; can be set from outside).
     pub fn selection(mut self, selected: Signal<Option<T>>) -> Self {
         self.selection = Some(selected);
+        self
+    }
+
+    /// Lets the user select several rows: Ctrl+click toggles, Shift+click and Shift+arrows
+    /// select ranges, Ctrl+A selects all. [`selection`](Self::selection) then follows the
+    /// row last clicked or moved to.
+    pub fn multi_selection(mut self, selected: Signal<Vec<T>>) -> Self {
+        self.multi = Some(selected);
         self
     }
 
@@ -179,6 +189,7 @@ impl<T: Clone + PartialEq + 'static> View for TableView<T> {
         let count = columns.len();
         let rows = self.rows;
         let selection = self.selection.unwrap_or_else(|| Signal::new(None));
+        let multi = self.multi.map(MultiSelect::new);
         let sort = self.sort.unwrap_or_else(|| Signal::new(None));
         let widths = Signal::new(columns.iter().map(|c| c.width).collect::<Vec<_>>());
         let sorted = {
@@ -300,7 +311,10 @@ impl<T: Clone + PartialEq + 'static> View for TableView<T> {
                 let item_at = move || sorted.with(|v| v.get(index).cloned());
                 let is_selected = move || {
                     let item = sorted.with(|v| v.get(index).cloned());
-                    item.is_some() && selection.with(|s| *s == item)
+                    match (&item, multi) {
+                        (Some(item), Some(multi)) => multi.contains(item),
+                        _ => item.is_some() && selection.with(|s| *s == item),
+                    }
                 };
                 let id = LazyId::new();
                 let initial = bind_widget::<InteractWidget, _>(
@@ -319,6 +333,7 @@ impl<T: Clone + PartialEq + 'static> View for TableView<T> {
                         activate: true,
                         nav_keys: true,
                         context_menu: has_menu,
+                        modifiers: multi.is_some(),
                         ..InteractFlags::default()
                     },
                     initial,
@@ -352,7 +367,44 @@ impl<T: Clone + PartialEq + 'static> View for TableView<T> {
                                 nav.focus(target);
                             }
                         }
+                        InteractAction::ActivateWith(count, modifiers) => {
+                            let Some(multi) = multi else { return };
+                            let items = sorted.with_untracked(|v| v.clone());
+                            match count {
+                                1 => multi.click(&items, index, *modifiers),
+                                0 if action_modifier(*modifiers) => multi.toggle(&item),
+                                _ => {
+                                    if !multi.selected.with_untracked(|s| s.contains(&item)) {
+                                        multi.only(&item, index);
+                                    }
+                                    if let Some(f) = &on_activate {
+                                        (f.borrow_mut())(item.clone());
+                                    }
+                                }
+                            }
+                            selection.set(Some(item));
+                        }
+                        InteractAction::NavWith(key, modifiers) => {
+                            let Some(multi) = multi else { return };
+                            let items = sorted.with_untracked(|v| v.clone());
+                            if let Some(target) = nav_target(*key, index, items.len()) {
+                                multi.moved(&items, index, target, *modifiers);
+                                selection.set(items.get(target).cloned());
+                                nav.focus(target);
+                            }
+                        }
+                        InteractAction::SelectAll => {
+                            if let Some(multi) = multi {
+                                multi.all(&sorted.with_untracked(|v| v.clone()));
+                            }
+                        }
                         InteractAction::ContextMenu { at, keyboard } => {
+                            // Right-clicking into a multi-selection keeps it.
+                            if let Some(multi) = multi
+                                && !multi.selected.with_untracked(|s| s.contains(&item))
+                            {
+                                multi.only(&item, index);
+                            }
                             selection.set(Some(item.clone()));
                             *menu_item.borrow_mut() = Some(item);
                             menu_anchor.set(MenuAnchor::Point(*at));

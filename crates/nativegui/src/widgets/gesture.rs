@@ -105,6 +105,9 @@ pub(crate) struct GestureFlags {
     pub(crate) long_press: bool,
     pub(crate) drag: bool,
     pub(crate) pinch: bool,
+    /// Drags also start on children that took the pointer for clicks (draggable rows and
+    /// tabs). Plain `on_drag` leaves such children alone (sliders inside a card).
+    pub(crate) drag_through: bool,
 }
 
 struct Press {
@@ -114,6 +117,8 @@ struct Press {
     dragging: bool,
     held_ns: u64,
     long_pressed: bool,
+    /// A child took the pointer: only dragging is ours.
+    child_owned: bool,
 }
 
 /// Wraps a child and turns pointer input on it into gestures.
@@ -184,11 +189,12 @@ impl Widget for GestureWidget {
     ) {
         match event {
             PointerEvent::Down(PointerButtonEvent { pointer, state, .. }) => {
-                // A child that handles the pointer (button, slider, …) owns this gesture.
-                if ctx
+                // A child that handles the pointer (button, slider, …) owns taps and long
+                // presses; dragging still works from it (moving away cancels its click).
+                let child_owned = ctx
                     .pointer_capture_target_id()
-                    .is_some_and(|id| id != ctx.widget_id())
-                {
+                    .is_some_and(|id| id != ctx.widget_id());
+                if child_owned && !(self.flags.drag && self.flags.drag_through) {
                     return;
                 }
                 let pos = Self::local(ctx, state);
@@ -215,9 +221,12 @@ impl Widget for GestureWidget {
                         dragging: false,
                         held_ns: 0,
                         long_pressed: false,
+                        child_owned,
                     });
-                    ctx.capture_pointer();
-                    if self.flags.long_press {
+                    if !child_owned {
+                        ctx.capture_pointer();
+                    }
+                    if self.flags.long_press && !child_owned {
                         ctx.request_anim_frame();
                     }
                     if self.flags.press {
@@ -267,6 +276,8 @@ impl Widget for GestureWidget {
                         last: press.start,
                         ..*press
                     };
+                    // A child that captured the pointer keeps it; its events still reach us
+                    // on their way up.
                     let action = Self::drag_event(ctx, DragPhase::Start, &start, Vec2::ZERO);
                     ctx.submit_action::<GestureAction>(action);
                 }
@@ -287,7 +298,7 @@ impl Widget for GestureWidget {
                 if press.dragging {
                     let action = Self::drag_event(ctx, DragPhase::End, &press, Vec2::ZERO);
                     ctx.submit_action::<GestureAction>(action);
-                } else if self.flags.tap && !press.long_pressed {
+                } else if self.flags.tap && !press.long_pressed && !press.child_owned {
                     let action = GestureAction::Tap(TapEvent {
                         position: Self::local(ctx, state),
                         count: state.count.max(1),
@@ -397,6 +408,7 @@ type Handler<E> = Option<Box<dyn FnMut(E)>>;
 /// friends; chaining more handlers adds them to the same gesture area.
 pub struct Gestures<V> {
     inner: V,
+    drag_through: bool,
     press: Handler<Point>,
     tap: Handler<TapEvent>,
     long_press: Handler<Point>,
@@ -408,12 +420,19 @@ impl<V> Gestures<V> {
     pub(crate) fn new(inner: V) -> Self {
         Self {
             inner,
+            drag_through: false,
             press: None,
             tap: None,
             long_press: None,
             drag: None,
             pinch: None,
         }
+    }
+
+    /// Lets drags start on children that handle clicks themselves (buttons, rows, tabs).
+    pub(crate) fn drag_through(mut self) -> Self {
+        self.drag_through = true;
+        self
     }
 
     /// Called when the view is pressed, before it is known whether this becomes a tap or drag.
@@ -456,6 +475,7 @@ impl<V: View> View for Gestures<V> {
             long_press: self.long_press.is_some(),
             drag: self.drag.is_some(),
             pinch: self.pinch.is_some(),
+            drag_through: self.drag_through,
         };
         let widget = NewWidget::new(GestureWidget::new(element.widget, flags));
         let (mut press, mut tap, mut long_press, mut drag, mut pinch) =

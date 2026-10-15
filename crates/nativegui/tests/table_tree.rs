@@ -290,3 +290,79 @@ fn long_tables_have_a_draggable_scrollbar() {
         .map_or(f64::MAX, |_| y_of(&h, "file499.dat"));
     assert!(moved > before + 100.0 || moved == f64::MAX, "paged up");
 }
+
+#[test]
+fn table_multi_selection() {
+    let mut state = None;
+    let mut h = Harness::with_size(400, 320, || {
+        let rows: Vec<&'static str> = vec!["a", "b", "c", "d", "e", "f"];
+        let selected = signal(Vec::<&'static str>::new());
+        state = Some(selected);
+        table(move || rows.clone())
+            .column(table_column("Name", |r: &&'static str| text(*r)))
+            .multi_selection(selected)
+            .style(|s| s.fill_width().fill_height())
+    });
+    let selected = state.unwrap();
+    let cell = |h: &Harness, name: &str| h.find_text(name).unwrap();
+    h.click(cell(&h, "b"));
+    assert_eq!(selected.get_untracked(), ["b"]);
+    h.click_with(cell(&h, "d"), Modifiers::CONTROL);
+    assert_eq!(selected.get_untracked(), ["b", "d"], "ctrl+click adds");
+    h.click_with(cell(&h, "b"), Modifiers::CONTROL);
+    assert_eq!(selected.get_untracked(), ["d"], "ctrl+click toggles off");
+    // The last ctrl+clicked row is the anchor (also when it was deselected), as in
+    // file managers.
+    h.click_with(cell(&h, "f"), Modifiers::SHIFT);
+    assert_eq!(
+        selected.get_untracked(),
+        ["b", "c", "d", "e", "f"],
+        "shift+click: range"
+    );
+    h.click(cell(&h, "d"));
+    h.click_with(cell(&h, "f"), Modifiers::SHIFT);
+    assert_eq!(selected.get_untracked(), ["d", "e", "f"]);
+    snapshot(&mut h, "table_multi");
+    // Keyboard: Shift+Up shrinks/extends from the anchor, plain arrows select one.
+    h.press_key_with(NamedKey::ArrowUp, Modifiers::SHIFT);
+    assert_eq!(selected.get_untracked(), ["d", "e"]);
+    h.press_key(NamedKey::ArrowUp);
+    assert_eq!(selected.get_untracked(), ["d"]);
+    h.press_char("a", Modifiers::CONTROL);
+    assert_eq!(selected.get_untracked().len(), 6, "ctrl+a");
+}
+
+#[test]
+fn tree_multi_selection() {
+    let mut state = None;
+    let mut h = Harness::with_size(360, 320, || {
+        let selected = signal(Vec::<String>::new());
+        let expanded = signal(HashSet::from(["/docs".to_string()]));
+        state = Some(selected);
+        tree(
+            || children_of("/"),
+            |p: &String| children_of(p),
+            |p: &String| text(name_of(p)),
+        )
+        .expanded(expanded)
+        .multi_selection(selected)
+        .style(|s| s.fill_width().fill_height())
+    });
+    let selected = state.unwrap();
+    let a = h.find_text("a.txt").unwrap();
+    h.click(a);
+    let music = h.find_text("music").unwrap();
+    h.click_with(music, Modifiers::SHIFT);
+    assert_eq!(
+        selected.get_untracked(),
+        ["/docs/a.txt", "/docs/b.txt", "/music"]
+    );
+    let docs = h.find_text("docs").unwrap();
+    h.click_with(docs, Modifiers::CONTROL);
+    assert_eq!(selected.get_untracked().len(), 4);
+    // Left/Right still expand and collapse.
+    h.click(docs);
+    h.press_key(NamedKey::ArrowLeft);
+    assert!(h.find_text("a.txt").is_none());
+    assert_eq!(selected.get_untracked(), ["/docs"]);
+}

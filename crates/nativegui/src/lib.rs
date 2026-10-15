@@ -180,8 +180,8 @@ pub use widgets::{
 };
 // Tabs, toasts, tables and trees
 pub use widgets::{
-    TableColumn, TableView, TabsView, Toast, ToastKind, TreeView, table, table_column, tabs, toast,
-    tree,
+    DynamicTabsView, TableColumn, TableView, TabsView, Toast, ToastKind, TreeView, dynamic_tabs,
+    table, table_column, tabs, toast, tree,
 };
 // Images
 pub use widgets::{AsyncImageView, Fit, ImageError, image_async};
@@ -269,7 +269,7 @@ pub mod prelude {
         search_field, validate,
     };
     // Tabs, toasts, tables and trees
-    pub use crate::{Toast, table, table_column, tabs, toast, tree};
+    pub use crate::{Toast, dynamic_tabs, table, table_column, tabs, toast, tree};
     // Input, gestures, drag & drop, files
     pub use crate::{
         DragData, DragPhase, DroppedFile, Modifiers, NamedKey, Shortcut, is_dragging, on_file_drop,

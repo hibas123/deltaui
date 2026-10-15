@@ -547,6 +547,14 @@ impl Harness {
         self.mouse_up();
     }
 
+    /// Clicks the center of widget `id` while holding `modifiers` (e.g. Ctrl, Shift).
+    #[track_caller]
+    pub fn click_with(&mut self, id: WidgetId, modifiers: Modifiers) {
+        self.mouse.modifiers = modifiers;
+        self.click(id);
+        self.mouse.modifiers = Modifiers::empty();
+    }
+
     /// Double-clicks the center of widget `id` (the second click has a click count of 2).
     #[track_caller]
     pub fn double_click(&mut self, id: WidgetId) {

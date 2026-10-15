@@ -9,9 +9,10 @@ use std::any::TypeId;
 use masonry::accesskit::{Action, Node, Role};
 use masonry::core::keyboard::{Key, KeyState, NamedKey};
 use masonry::core::{
-    AccessCtx, AccessEvent, ChildrenIds, EventCtx, LayoutCtx, MeasureCtx, NewWidget, PaintCtx,
-    PointerButton, PointerButtonEvent, PointerEvent, PointerType, PointerUpdate, PropertiesMut,
-    PropertiesRef, RegisterCtx, TextEvent, Update, UpdateCtx, Widget, WidgetMut, WidgetPod,
+    AccessCtx, AccessEvent, ChildrenIds, EventCtx, LayoutCtx, MeasureCtx, Modifiers, NewWidget,
+    PaintCtx, PointerButton, PointerButtonEvent, PointerEvent, PointerType, PointerUpdate,
+    PropertiesMut, PropertiesRef, RegisterCtx, TextEvent, Update, UpdateCtx, Widget, WidgetMut,
+    WidgetPod,
 };
 use masonry::imaging::Painter;
 use masonry::kurbo::{Axis, Point, Size};
@@ -69,6 +70,14 @@ pub enum InteractAction {
     Escape,
     /// Text typed while focused, if [`InteractFlags::type_ahead`] is set (jump to an option).
     Typed(String),
+    /// Like [`Activate`](Self::Activate), with the modifier keys held (instead of
+    /// `Activate`, if [`InteractFlags::modifiers`] is set): Ctrl/Shift+click selection.
+    ActivateWith(u8, Modifiers),
+    /// Like [`Nav`](Self::Nav), with modifiers (Shift+arrows extend a selection), if
+    /// [`InteractFlags::modifiers`] is set.
+    NavWith(NavKey, Modifiers),
+    /// Ctrl+A (Cmd+A on macOS), if [`InteractFlags::modifiers`] is set.
+    SelectAll,
 }
 
 /// Which behaviors an [`InteractWidget`] has.
@@ -91,6 +100,9 @@ pub struct InteractFlags {
     pub escape: bool,
     /// Reports [`InteractAction::Typed`] for printable keys (and handles them).
     pub type_ahead: bool,
+    /// Reports clicks and navigation keys with modifiers ([`InteractAction::ActivateWith`],
+    /// [`InteractAction::NavWith`], [`InteractAction::SelectAll`]): multi-selection.
+    pub modifiers: bool,
 }
 
 /// Accessibility state of an [`InteractWidget`].
@@ -125,6 +137,8 @@ pub struct InteractWidget {
     flags: InteractFlags,
     state: InteractState,
     touch: Option<TouchPress>,
+    /// Modifiers held when the pointer went down.
+    press_modifiers: Modifiers,
 }
 
 impl InteractWidget {
@@ -140,6 +154,7 @@ impl InteractWidget {
             flags,
             state,
             touch: None,
+            press_modifiers: Modifiers::empty(),
         }
     }
 
@@ -176,6 +191,7 @@ impl Widget for InteractWidget {
                 if self.flags.watch {
                     ctx.submit_action::<InteractAction>(InteractAction::Press);
                 }
+                self.press_modifiers = state.modifiers;
                 let window_pos = ctx.window_transform() * ctx.local_position(state.position);
                 if self.flags.context_menu && *button == Some(PointerButton::Secondary) {
                     ctx.submit_action::<InteractAction>(InteractAction::ContextMenu {
@@ -205,7 +221,8 @@ impl Widget for InteractWidget {
                     if self.flags.focusable {
                         ctx.request_focus();
                     }
-                    ctx.set_handled();
+                    // Not marked as handled: a draggable around it still sees the press
+                    // (parents that want the click check who captured the pointer).
                 }
             }
             PointerEvent::Move(PointerUpdate { current, .. }) => {
@@ -221,13 +238,16 @@ impl Widget for InteractWidget {
             }
             PointerEvent::Up(PointerButtonEvent { state, .. }) => {
                 let long_pressed = self.touch.take().is_some_and(|t| t.fired);
-                if self.flags.activate && ctx.is_active() {
-                    if ctx.is_hovered() && !long_pressed {
-                        let count = state.count.max(1);
-                        ctx.submit_action::<InteractAction>(InteractAction::Activate(count));
-                    }
-                    ctx.set_handled();
+                if self.flags.activate && ctx.is_active() && ctx.is_hovered() && !long_pressed {
+                    let count = state.count.max(1);
+                    let action = if self.flags.modifiers {
+                        InteractAction::ActivateWith(count, self.press_modifiers)
+                    } else {
+                        InteractAction::Activate(count)
+                    };
+                    ctx.submit_action::<InteractAction>(action);
                 }
+                // Not marked as handled: a drag around it ends with this release.
             }
             PointerEvent::Cancel(_) | PointerEvent::Leave(_) => self.touch = None,
             _ => {}
@@ -260,10 +280,28 @@ impl Widget for InteractWidget {
         if !ctx.is_focus_target() {
             return;
         }
+        let action_mod = if cfg!(target_os = "macos") {
+            key.modifiers.meta()
+        } else {
+            key.modifiers.ctrl()
+        };
+        if self.flags.modifiers
+            && action_mod
+            && matches!(&key.key, Key::Character(c) if c.eq_ignore_ascii_case("a"))
+        {
+            ctx.submit_action::<InteractAction>(InteractAction::SelectAll);
+            ctx.set_handled();
+            return;
+        }
         if self.flags.activate
             && (key.key == Key::Named(NamedKey::Enter) || key.key == Key::Character(" ".into()))
         {
-            ctx.submit_action::<InteractAction>(InteractAction::Activate(0));
+            let action = if self.flags.modifiers {
+                InteractAction::ActivateWith(0, key.modifiers)
+            } else {
+                InteractAction::Activate(0)
+            };
+            ctx.submit_action::<InteractAction>(action);
             ctx.set_handled();
             return;
         }
@@ -278,7 +316,8 @@ impl Widget for InteractWidget {
             ctx.set_handled();
             return;
         }
-        if self.flags.nav_keys && key.modifiers.is_empty() {
+        let plain = key.modifiers.is_empty();
+        if self.flags.nav_keys && (plain || (self.flags.modifiers && !key.modifiers.alt())) {
             let nav = match &key.key {
                 Key::Named(NamedKey::ArrowUp) => NavKey::Up,
                 Key::Named(NamedKey::ArrowDown) => NavKey::Down,
@@ -290,7 +329,12 @@ impl Widget for InteractWidget {
                 Key::Named(NamedKey::PageDown) => NavKey::PageDown,
                 _ => return,
             };
-            ctx.submit_action::<InteractAction>(InteractAction::Nav(nav));
+            let action = if self.flags.modifiers {
+                InteractAction::NavWith(nav, key.modifiers)
+            } else {
+                InteractAction::Nav(nav)
+            };
+            ctx.submit_action::<InteractAction>(action);
             ctx.set_handled();
         }
     }

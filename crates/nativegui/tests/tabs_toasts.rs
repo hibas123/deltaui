@@ -160,3 +160,80 @@ fn at_most_four_toasts() {
     assert!(h.find_text("Toast 3").is_some());
     assert!(h.find_text("Toast 6").is_some());
 }
+
+#[test]
+fn dynamic_tabs_open_close_reorder_and_keep_state() {
+    let mut state = None;
+    let mut h = Harness::with_size(520, 260, || {
+        let docs = signal(vec![(1u32, "one.txt"), (2, "two.txt"), (3, "three.txt")]);
+        let current = signal(Some(1u32));
+        let next = StoredValue::new(4u32);
+        state = Some((docs, current));
+        dynamic_tabs(
+            move || docs.get(),
+            |d: &(u32, &'static str)| d.0,
+            |d: &(u32, &'static str)| d.1.to_string(),
+            |d: (u32, &'static str)| {
+                let note = signal(String::new());
+                column((text(format!("Editing {}", d.1)), text_input(note)))
+            },
+            current,
+        )
+        .on_close(move |id| docs.update(|v| v.retain(|d| d.0 != id)))
+        .on_add(move || {
+            let id = next.update_value(|n| {
+                *n += 1;
+                *n - 1
+            });
+            docs.update(|v| v.push((id, "new.txt")));
+            current.set(Some(id));
+        })
+        .on_reorder(move |from, to| {
+            docs.update(|v| {
+                let d = v.remove(from);
+                v.insert(to, d);
+            })
+        })
+        .style(|s| s.padding(12.0))
+    });
+    let (docs, current) = state.unwrap();
+    assert!(h.find_text("Editing one.txt").is_some());
+    snapshot(&mut h, "dynamic_tabs");
+
+    // State survives switching.
+    h.run_script("input:0;type:draft");
+    h.click_text("two.txt");
+    assert_eq!(current.get_untracked(), Some(2));
+    assert!(h.find_text("Editing two.txt").is_some());
+    h.click_text("one.txt");
+    let inputs = h.find_all::<masonry::widgets::TextInput>();
+    let visible: Vec<String> = inputs
+        .iter()
+        .filter(|id| !h.widget(**id).ctx().is_stashed())
+        .map(|id| h.input_text(*id))
+        .collect();
+    assert_eq!(visible, ["draft"], "the first tab kept its input");
+
+    // Closing the selected tab selects its neighbor.
+    let close = h.find_all::<nativegui::raw::IconWidget>()[0];
+    h.click(close);
+    assert_eq!(docs.get_untracked().len(), 2);
+    assert_eq!(current.get_untracked(), Some(2));
+    assert!(h.find_text("Editing two.txt").is_some());
+
+    // Adding.
+    h.click_text("+");
+    assert_eq!(current.get_untracked(), Some(4));
+    assert!(h.find_text("Editing new.txt").is_some());
+
+    // Dragging "new.txt" onto "two.txt" moves it to the front.
+    let center = |h: &Harness, label: &str| {
+        let id = h.find_text(label).unwrap();
+        let w = h.widget(id);
+        w.ctx().window_transform() * w.ctx().border_box().center()
+    };
+    let (from, to) = (center(&h, "new.txt"), center(&h, "two.txt"));
+    h.drag(from, to, 8);
+    let order: Vec<u32> = docs.get_untracked().iter().map(|d| d.0).collect();
+    assert_eq!(order, [4, 2, 3]);
+}

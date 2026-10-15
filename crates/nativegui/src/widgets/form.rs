@@ -185,9 +185,7 @@ impl<V: View> View for FieldView<V> {
             }
             result.with(|r| r.clone().err())
         };
-        let has_error = {
-            move || error().is_some()
-        };
+        let has_error = { move || error().is_some() };
 
         let label_text: String = match &self.label {
             TextSource::Static(s) => s.to_string(),

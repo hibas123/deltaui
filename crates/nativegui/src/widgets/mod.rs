@@ -47,7 +47,7 @@ pub use overlay::*;
 pub use spinner::SpinnerWidget;
 pub use svg::{SvgError, SvgSource, SvgView, SvgWidget, svg, svg_dynamic};
 pub use table::{TableColumn, TableView, table, table_column};
-pub use tabs::{TabsView, tabs};
+pub use tabs::{DynamicTabsView, TabsView, dynamic_tabs, tabs};
 pub use toast::{Toast, ToastKind, toast};
 pub use tooltip::Tooltip;
 pub(crate) use tooltip::{tooltip, tooltip_view};

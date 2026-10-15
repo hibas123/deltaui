@@ -186,7 +186,8 @@ impl<V, T> Draggable<V, T> {
 impl<V: View, T: 'static> View for Draggable<V, T> {
     fn build(self) -> Element {
         let (payload, preview) = (self.payload, self.preview);
-        self.inner
+        crate::widgets::Gestures::new(self.inner)
+            .drag_through()
             .on_drag(move |d: DragEvent| match d.phase {
                 DragPhase::Start => start(
                     Rc::new(payload()),

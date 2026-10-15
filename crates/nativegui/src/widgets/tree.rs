@@ -27,7 +27,7 @@ use crate::control::dynamic;
 use crate::theme::theme;
 use crate::view::{AnyView, Element, View, ViewExt};
 use crate::widgets::menu::{Menu, MenuAnchor, menu_layer};
-use crate::widgets::rows::{RowNav, nav_target};
+use crate::widgets::rows::{MultiSelect, RowNav, action_modifier, nav_target};
 use crate::widgets::{
     Icon, InteractAction, InteractFlags, InteractState, InteractWidget, NavKey, empty,
     icon_dynamic, row, virtual_list,
@@ -55,6 +55,7 @@ where
         has_children: None,
         expanded: None,
         selection: None,
+        multi: None,
         on_activate: None,
         row_menu: None,
     }
@@ -72,6 +73,7 @@ pub struct TreeView<T> {
     has_children: Option<HasChildren<T>>,
     expanded: Option<Signal<HashSet<T>>>,
     selection: Option<Signal<Option<T>>>,
+    multi: Option<Signal<Vec<T>>>,
     on_activate: Option<Activate<T>>,
     row_menu: Option<Rc<dyn Fn(T) -> Menu>>,
 }
@@ -91,6 +93,15 @@ impl<T: Clone + Eq + Hash + 'static> TreeView<T> {
     }
 
     /// The selected item (set by clicks and arrow keys; can be set from outside).
+    /// Lets the user select several items: Ctrl+click toggles, Shift+click and Shift+arrows
+    /// select ranges, Ctrl+A selects all visible items.
+    pub fn multi_selection(mut self, selected: Signal<Vec<T>>) -> Self {
+        self.multi = Some(selected);
+        self
+    }
+
+    /// The selected item (set by clicks and arrow keys; can be set from outside). With
+    /// [`multi_selection`](Self::multi_selection), the item last clicked or moved to.
     pub fn selection(mut self, selected: Signal<Option<T>>) -> Self {
         self.selection = Some(selected);
         self
@@ -128,6 +139,7 @@ impl<T: Clone + Eq + Hash + 'static> View for TreeView<T> {
         });
         let expanded = self.expanded.unwrap_or_else(|| Signal::new(HashSet::new()));
         let selection = self.selection.unwrap_or_else(|| Signal::new(None));
+        let multi = self.multi.map(MultiSelect::new);
 
         // The visible rows: a depth-first walk through the expanded items.
         let flat = {
@@ -237,7 +249,10 @@ impl<T: Clone + Eq + Hash + 'static> View for TreeView<T> {
 
                 let is_selected = move || {
                     let item = flat.with(|v| v.get(index).map(|n| n.item.clone()));
-                    item.is_some() && selection.with(|s| *s == item)
+                    match (&item, multi) {
+                        (Some(item), Some(multi)) => multi.contains(item),
+                        _ => item.is_some() && selection.with(|s| *s == item),
+                    }
                 };
                 let id = LazyId::new();
                 let initial = bind_widget::<InteractWidget, _>(
@@ -263,6 +278,7 @@ impl<T: Clone + Eq + Hash + 'static> View for TreeView<T> {
                         activate: true,
                         nav_keys: true,
                         context_menu: has_menu,
+                        modifiers: multi.is_some(),
                         ..InteractFlags::default()
                     },
                     initial,
@@ -278,15 +294,66 @@ impl<T: Clone + Eq + Hash + 'static> View for TreeView<T> {
                     menu_anchor.clone(),
                     menu_focus_first.clone(),
                 );
+                let items = move || {
+                    flat.with_untracked(|v| v.iter().map(|n| n.item.clone()).collect::<Vec<_>>())
+                };
+                let nav_multi = nav.clone();
                 let go_to = move |target: usize| {
                     if let Some(node) = flat.with_untracked(|v| v.get(target).cloned()) {
+                        if let Some(multi) = multi {
+                            multi.only(&node.item, target);
+                        }
                         selection.set(Some(node.item));
                         nav.focus(target);
                     }
                 };
                 bridge::on_typed_action::<InteractAction>(row_id, move |action| {
                     let Some(node) = node_at() else { return };
-                    match action {
+                    // Multi-selection: the modifier variants, mapped onto the plain ones.
+                    let (action, modifiers) = match action {
+                        InteractAction::ActivateWith(count, m) => {
+                            (InteractAction::Activate(*count), Some(*m))
+                        }
+                        InteractAction::NavWith(key, m) => (InteractAction::Nav(*key), Some(*m)),
+                        other => (other.clone(), None),
+                    };
+                    if let (Some(multi), Some(m)) = (multi, modifiers) {
+                        match &action {
+                            InteractAction::Activate(1) => {
+                                multi.click(&items(), index, m);
+                                selection.set(Some(node.item.clone()));
+                                return;
+                            }
+                            InteractAction::Activate(0) if action_modifier(m) => {
+                                multi.toggle(&node.item);
+                                return;
+                            }
+                            InteractAction::Activate(_) => {
+                                if !multi.selected.with_untracked(|s| s.contains(&node.item)) {
+                                    multi.only(&node.item, index);
+                                }
+                            }
+                            InteractAction::Nav(key)
+                                if !matches!(key, NavKey::Left | NavKey::Right)
+                                    && (m.shift() || action_modifier(m)) =>
+                            {
+                                let all = items();
+                                if let Some(target) = nav_target(*key, index, all.len()) {
+                                    multi.moved(&all, index, target, m);
+                                    selection.set(all.get(target).cloned());
+                                    nav_multi.focus(target);
+                                }
+                                return;
+                            }
+                            _ => {}
+                        }
+                    }
+                    match &action {
+                        InteractAction::SelectAll => {
+                            if let Some(multi) = multi {
+                                multi.all(&items());
+                            }
+                        }
                         InteractAction::Activate(count) => {
                             selection.set(Some(node.item.clone()));
                             if *count == 2 && node.has_children {
@@ -326,6 +393,11 @@ impl<T: Clone + Eq + Hash + 'static> View for TreeView<T> {
                             }
                         }
                         InteractAction::ContextMenu { at, keyboard } => {
+                            if let Some(multi) = multi
+                                && !multi.selected.with_untracked(|s| s.contains(&node.item))
+                            {
+                                multi.only(&node.item, index);
+                            }
                             selection.set(Some(node.item.clone()));
                             *menu_item.borrow_mut() = Some(node.item);
                             menu_anchor.set(MenuAnchor::Point(*at));
