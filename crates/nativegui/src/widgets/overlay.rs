@@ -1,7 +1,8 @@
-//! Overlays: modal dialogs and popovers, rendered in their own layer above the app.
+//! Overlays: modal dialogs, popovers and the floating layer that menus, tooltips and
+//! toasts are built on.
 
 use std::any::TypeId;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use masonry::accesskit::{Node, Role};
@@ -117,16 +118,166 @@ impl Widget for Backdrop {
     }
 }
 
-// --- MARK: Popover widget
+// --- MARK: Floating layer
 
-/// A floating panel; a pointer press outside of it (and outside its anchor) emits [`Dismissed`].
-struct PopoverLayer {
-    child: WidgetPod<dyn Widget>,
-    /// Window-space rect of the anchor; presses there are left to the anchor itself.
-    anchor: Rect,
+/// Where a [`FloatingLayer`] puts its content relative to the anchor.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Side {
+    /// Below the anchor (flips above if there's no room).
+    Below,
+    /// Above the anchor (flips below if there's no room).
+    Above,
+    /// Right of the anchor (flips left if there's no room).
+    Right,
+    /// Centered at the bottom of the window (the anchor is ignored).
+    WindowBottom,
 }
 
-impl Widget for PopoverLayer {
+/// Placement of a [`FloatingLayer`]'s content; rects are in window coordinates.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Placement {
+    pub(crate) anchor: Rect,
+    pub(crate) side: Side,
+    pub(crate) gap: f64,
+    /// Centered on the anchor instead of aligned to its start.
+    pub(crate) center: bool,
+}
+
+impl Placement {
+    pub(crate) fn new(anchor: Rect, side: Side) -> Self {
+        Self {
+            anchor,
+            side,
+            gap: 4.0,
+            center: false,
+        }
+    }
+
+    /// The content's origin for a window of size `win`; content never leaves the window.
+    fn origin(&self, child: Size, win: Size) -> Point {
+        let (a, w, h, gap) = (self.anchor, child.width, child.height, self.gap);
+        let fits_below = a.y1 + gap + h <= win.height - EDGE;
+        let fits_above = a.y0 - gap - h >= EDGE;
+        let fits_right = a.x1 + gap + w <= win.width - EDGE;
+        let fits_left = a.x0 - gap - w >= EDGE;
+        let (x, y) = match self.side {
+            Side::Below | Side::Above => {
+                let below = match self.side {
+                    Side::Below => fits_below || !fits_above,
+                    _ => !fits_above && fits_below,
+                };
+                let y = if below { a.y1 + gap } else { a.y0 - gap - h };
+                let x = if self.center {
+                    a.center().x - w / 2.0
+                } else if a.x0 + w <= win.width - EDGE {
+                    a.x0
+                } else {
+                    // Align the right edges instead (e.g. a menu button at the window edge).
+                    a.x1 - w
+                };
+                (x, y)
+            }
+            Side::Right => {
+                let x = if fits_right || !fits_left {
+                    a.x1 + gap
+                } else {
+                    a.x0 - gap - w
+                };
+                let y = if a.y0 + h <= win.height - EDGE {
+                    a.y0
+                } else {
+                    a.y1 - h
+                };
+                (x, y)
+            }
+            Side::WindowBottom => ((win.width - w) / 2.0, win.height - 4.0 * EDGE - h),
+        };
+        Point::new(
+            x.clamp(EDGE, (win.width - EDGE - w).max(EDGE)),
+            y.clamp(EDGE, (win.height - EDGE - h).max(EDGE)),
+        )
+    }
+}
+
+/// Distance kept from the window edges.
+const EDGE: f64 = 4.0;
+
+/// Content rects of layers that belong together (a menu and its submenus): a press in any
+/// of them doesn't dismiss the others.
+pub(crate) type LayerGroup = Rc<RefCell<Vec<(WidgetId, Rect)>>>;
+
+/// A window-sized layer that places its content next to an anchor, keeping it inside the
+/// window. Only the content takes pointer input; everything else reaches the app below.
+pub(crate) struct FloatingLayer {
+    child: WidgetPod<dyn Widget>,
+    placement: Placement,
+    /// Emit [`Dismissed`] on presses outside the content (and the anchor and group).
+    dismiss_outside: bool,
+    /// Emit [`Dismissed`] on Escape.
+    escape: bool,
+    /// The content takes pointer input (`false` for tooltips).
+    interactive: bool,
+    group: Option<LayerGroup>,
+    role: Role,
+    content: Rect,
+    id: Option<WidgetId>,
+}
+
+impl FloatingLayer {
+    pub(crate) fn new(child: NewWidget<dyn Widget>, placement: Placement) -> Self {
+        Self {
+            child: child.to_pod(),
+            placement,
+            dismiss_outside: true,
+            escape: true,
+            interactive: true,
+            group: None,
+            role: Role::GenericContainer,
+            content: Rect::ZERO,
+            id: None,
+        }
+    }
+
+    pub(crate) fn passive(mut self) -> Self {
+        self.interactive = false;
+        self.dismiss_outside = false;
+        self.escape = false;
+        self
+    }
+
+    pub(crate) fn persistent(mut self) -> Self {
+        self.dismiss_outside = false;
+        self.escape = false;
+        self
+    }
+
+    pub(crate) fn group(mut self, group: LayerGroup) -> Self {
+        self.group = Some(group);
+        self
+    }
+
+    pub(crate) fn role(mut self, role: Role) -> Self {
+        self.role = role;
+        self
+    }
+
+    /// As a layer root: fills the window.
+    pub(crate) fn into_root(self) -> NewWidget<dyn Widget> {
+        NewWidget::new(self)
+            .with_props(PropertySet::new().with(Dimensions::new(Dim::Stretch, Dim::Stretch)))
+            .erased()
+    }
+}
+
+impl Drop for FloatingLayer {
+    fn drop(&mut self) {
+        if let (Some(group), Some(id)) = (&self.group, self.id) {
+            group.borrow_mut().retain(|(other, _)| *other != id);
+        }
+    }
+}
+
+impl Widget for FloatingLayer {
     type Action = Dismissed;
 
     fn on_text_event(
@@ -136,6 +287,7 @@ impl Widget for PopoverLayer {
         event: &TextEvent,
     ) {
         if let TextEvent::Keyboard(key) = event
+            && self.escape
             && key.state == KeyState::Down
             && key.key == Key::Named(NamedKey::Escape)
         {
@@ -169,14 +321,42 @@ impl Widget for PopoverLayer {
     }
 
     fn layout(&mut self, ctx: &mut LayoutCtx<'_>, _: &PropertiesRef<'_>, size: Size) {
-        ctx.run_layout(&mut self.child, size);
-        ctx.place_child(&mut self.child, Point::ORIGIN);
+        let room = Size::new(
+            (size.width - 2.0 * EDGE).max(0.0),
+            (size.height - 2.0 * EDGE).max(0.0),
+        );
+        let preferred = ctx.compute_size(&mut self.child, SizeDef::MAX, room.into());
+        let child_size = if preferred.width > room.width || preferred.height > room.height {
+            ctx.compute_size(&mut self.child, SizeDef::fit(room), room.into())
+        } else {
+            preferred
+        };
+        ctx.run_layout(&mut self.child, child_size);
+        let origin = self.placement.origin(child_size, size);
+        ctx.place_child(&mut self.child, origin);
+        // The layer sits at the window origin, so local coordinates are window coordinates.
+        self.content = Rect::from_origin_size(origin, child_size);
+        let id = ctx.widget_id();
+        self.id = Some(id);
+        if let Some(group) = &self.group {
+            let mut group = group.borrow_mut();
+            group.retain(|(other, _)| *other != id);
+            group.push((id, self.content));
+        }
     }
 
     fn paint(&mut self, _: &mut PaintCtx<'_>, _: &PropertiesRef<'_>, _: &mut Painter<'_>) {}
 
+    fn accepts_pointer_interaction(&self) -> bool {
+        false
+    }
+
+    fn propagates_pointer_interaction(&self) -> bool {
+        self.interactive
+    }
+
     fn accessibility_role(&self) -> Role {
-        Role::Dialog
+        self.role
     }
 
     fn accessibility(&mut self, _: &mut AccessCtx<'_>, _: &PropertiesRef<'_>, _: &mut Node) {}
@@ -190,18 +370,23 @@ impl Widget for PopoverLayer {
     }
 }
 
-impl Layer for PopoverLayer {
+impl Layer for FloatingLayer {
     fn capture_pointer_event(
         &mut self,
         ctx: &mut EventCtx<'_>,
         _: &mut PropertiesMut<'_>,
         event: &PointerEvent,
     ) {
+        if !self.dismiss_outside {
+            return;
+        }
         if let PointerEvent::Down(PointerButtonEvent { state, .. }) = event {
-            // Both in logical window coordinates (the anchor rect is logical too).
-            let local = ctx.local_position(state.position);
-            let window_pos = ctx.window_transform() * local;
-            if !ctx.border_box().contains(local) && !self.anchor.contains(window_pos) {
+            let pos = ctx.window_transform() * ctx.local_position(state.position);
+            let in_group = self
+                .group
+                .as_ref()
+                .is_some_and(|g| g.borrow().iter().any(|(_, rect)| rect.contains(pos)));
+            if !self.content.contains(pos) && !self.placement.anchor.contains(pos) && !in_group {
                 ctx.submit_action::<Dismissed>(Dismissed);
             }
         }
@@ -210,23 +395,53 @@ impl Layer for PopoverLayer {
 
 // --- MARK: Views
 
-type LayerSlot = Rc<Cell<Option<WidgetId>>>;
+/// The root widget of a layer, where to put it, and what to focus once it's shown.
+pub(crate) struct LayerRoot {
+    pub(crate) widget: NewWidget<dyn Widget>,
+    pub(crate) pos: Point,
+    pub(crate) focus: Option<WidgetId>,
+}
+
+impl LayerRoot {
+    pub(crate) fn new(widget: NewWidget<dyn Widget>) -> Self {
+        Self {
+            widget,
+            pos: Point::ORIGIN,
+            focus: None,
+        }
+    }
+
+    pub(crate) fn focus(mut self, id: WidgetId) -> Self {
+        self.focus = Some(id);
+        self
+    }
+}
+
+/// A shown layer: its root id and the widget focused before it opened.
+type LayerSlot = Rc<Cell<Option<(WidgetId, Option<WidgetId>)>>>;
 
 fn remove_layer(slot: &LayerSlot) {
     let slot = slot.clone();
     bridge::queue_tree_op(move |tree| {
-        if let Some(id) = slot.take() {
-            tree.remove_layer(id);
+        let Some((id, previous_focus)) = slot.take() else {
+            return;
+        };
+        let focused = tree.focused(id);
+        tree.remove_layer(id);
+        // Focus was inside the layer: give it back to where it came from.
+        if let (Some(focused), Some(previous)) = (focused, previous_focus)
+            && !tree.has_widget(focused)
+        {
+            tree.focus(previous);
         }
     });
 }
 
 /// Shared logic: show `content` in a layer while `open` is true. `make_root` wraps the
 /// content into the layer's root widget and picks its position (it may inspect the tree).
-fn layer_view(
+pub(crate) fn layer_view(
     open: Signal<bool>,
-    make_root: impl Fn(Element, &mut dyn bridge::WidgetTree) -> Option<(NewWidget<dyn Widget>, Point)>
-    + 'static,
+    make_root: impl Fn(Element, &mut dyn bridge::WidgetTree) -> Option<LayerRoot> + 'static,
     content: Rc<dyn Fn() -> Element>,
 ) -> Element {
     let parent = Owner::current();
@@ -267,20 +482,36 @@ fn layer_view(
                 let Some(element) = element.take() else {
                     return;
                 };
-                let Some((root, pos)) = make_root(element, tree) else {
+                let Some(root) = make_root(element, tree) else {
                     return;
                 };
-                let id = root.id();
+                let id = root.widget.id();
                 owner.with(|| {
                     bridge::on_typed_action::<Dismissed>(id, move |_| open.set(false));
                 });
-                op_slot.set(Some(id));
-                tree.add_layer(window_root.as_ref().and_then(|w| w.get()), root, pos);
+                let near = window_root.as_ref().and_then(|w| w.get());
+                let previous_focus = near.and_then(|near| tree.focused(near));
+                op_slot.set(Some((id, previous_focus)));
+                tree.add_layer(near, root.widget, root.pos);
+                if let Some(focus) = root.focus {
+                    tree.focus(focus);
+                }
             });
             current.set(Some((owner, slot)));
         });
     });
     empty()
+}
+
+/// The window rect of widget `id`.
+pub(crate) fn window_rect(tree: &mut dyn bridge::WidgetTree, id: WidgetId) -> Option<Rect> {
+    let widget = tree.widget(id)?;
+    Some(
+        widget
+            .ctx()
+            .window_transform()
+            .transform_rect_bbox(widget.ctx().border_box()),
+    )
 }
 
 /// A modal dialog shown above the app while `open` is true. Clicking outside of it or
@@ -308,7 +539,7 @@ pub fn modal<V: View>(open: Signal<bool>, content: impl Fn() -> V + 'static) -> 
                     ))
                     .with(Dimensions::new(Dim::Stretch, Dim::Stretch)),
             );
-            Some((backdrop.erased(), Point::ORIGIN))
+            Some(LayerRoot::new(backdrop.erased()))
         },
         Rc::new(move || content().build()),
     )
@@ -331,21 +562,11 @@ pub fn popover<V: View>(
     layer_view(
         open,
         move |element, tree| {
-            let anchor_rect = {
-                let widget = tree.widget(anchor)?;
-                widget
-                    .ctx()
-                    .window_transform()
-                    .transform_rect_bbox(widget.ctx().border_box())
-            };
-            let layer = NewWidget::new(PopoverLayer {
-                child: element.widget.to_pod(),
-                anchor: anchor_rect,
-            });
-            Some((
-                layer.erased(),
-                Point::new(anchor_rect.x0, anchor_rect.y1 + 4.0),
-            ))
+            let anchor_rect = window_rect(tree, anchor)?;
+            let layer =
+                FloatingLayer::new(element.widget, Placement::new(anchor_rect, Side::Below))
+                    .role(Role::Dialog);
+            Some(LayerRoot::new(layer.into_root()))
         },
         Rc::new(move || content().build()),
     )

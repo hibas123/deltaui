@@ -31,6 +31,7 @@ thread_local! {
 
 fn is_text(widget: &WidgetRef<'_, dyn Widget>) -> bool {
     widget.downcast::<Label>().is_some()
+        || widget.downcast::<crate::widgets::IconWidget>().is_some()
         || widget.downcast::<TextArea<true>>().is_some()
         || widget.downcast::<TextArea<false>>().is_some()
 }

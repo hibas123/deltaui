@@ -202,6 +202,42 @@ impl Shortcut {
     }
 }
 
+/// The usual notation: `Ctrl+Shift+S` (`⌘⇧S` on macOS). Shown by menu items.
+impl std::fmt::Display for Shortcut {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mac = cfg!(target_os = "macos");
+        let mut modifiers = self.modifiers;
+        if self.primary {
+            modifiers |= if mac {
+                Modifiers::META
+            } else {
+                Modifiers::CONTROL
+            };
+        }
+        let names: [(Modifiers, &str, &str); 4] = [
+            (Modifiers::CONTROL, "Ctrl+", "⌃"),
+            (Modifiers::ALT, "Alt+", "⌥"),
+            (Modifiers::SHIFT, "Shift+", "⇧"),
+            (Modifiers::META, "Super+", "⌘"),
+        ];
+        for (modifier, name, symbol) in names {
+            if modifiers.contains(modifier) {
+                f.write_str(if mac { symbol } else { name })?;
+            }
+        }
+        match &self.key {
+            Key::Character(c) => f.write_str(&c.to_uppercase()),
+            Key::Named(NamedKey::ArrowUp) => f.write_str("↑"),
+            Key::Named(NamedKey::ArrowDown) => f.write_str("↓"),
+            Key::Named(NamedKey::ArrowLeft) => f.write_str("←"),
+            Key::Named(NamedKey::ArrowRight) => f.write_str("→"),
+            Key::Named(NamedKey::Escape) => f.write_str("Esc"),
+            Key::Named(NamedKey::Delete) => f.write_str("Del"),
+            Key::Named(named) => write!(f, "{named:?}"),
+        }
+    }
+}
+
 /// A key for a [`Shortcut`]: a character (`"s"`) or a named key (`NamedKey::Escape`).
 pub struct ShortcutKey(Key);
 

@@ -52,6 +52,10 @@ pub trait WidgetTree {
     fn add_layer(&mut self, near: Option<WidgetId>, root: NewWidget<dyn Widget>, pos: Point);
     fn remove_layer(&mut self, root: WidgetId);
     fn reposition_layer(&mut self, root: WidgetId, pos: Point);
+    /// Moves keyboard focus to `id` (in its window). Returns false if it can't be focused.
+    fn focus(&mut self, id: WidgetId) -> bool;
+    /// The focused widget of the window containing `near`.
+    fn focused(&mut self, near: WidgetId) -> Option<WidgetId>;
 }
 
 impl WidgetTree for RenderRoot {
@@ -95,6 +99,14 @@ impl WidgetTree for RenderRoot {
         if RenderRoot::has_widget(self, root) {
             RenderRoot::reposition_layer(self, root, pos);
         }
+    }
+
+    fn focus(&mut self, id: WidgetId) -> bool {
+        RenderRoot::has_widget(self, id) && self.focus_on(Some(id))
+    }
+
+    fn focused(&mut self, _near: WidgetId) -> Option<WidgetId> {
+        self.focused_widget()
     }
 }
 
@@ -180,6 +192,23 @@ impl<S: RootSet> WidgetTree for MultiTree<S> {
             WidgetTree::reposition_layer(self.0.root(index), root, pos);
         }
     }
+
+    fn focus(&mut self, id: WidgetId) -> bool {
+        self.find(id)
+            .is_some_and(|index| WidgetTree::focus(self.0.root(index), id))
+    }
+
+    fn focused(&mut self, near: WidgetId) -> Option<WidgetId> {
+        let index = self.find(near)?;
+        self.0.root(index).focused_widget()
+    }
+}
+
+/// Moves keyboard focus to the widget `id` (once it exists).
+pub(crate) fn queue_focus(id: WidgetId) {
+    queue_tree_op(move |tree| {
+        tree.focus(id);
+    });
 }
 
 /// Root ids of the overlay layers currently shown (bottom to top).

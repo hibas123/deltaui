@@ -68,6 +68,16 @@ impl View for String {
 /// Type-erased view, e.g. for returning different views from branches.
 pub struct AnyView(Box<dyn FnOnce() -> Element>);
 
+/// `None` renders nothing: `row((text("Name"), shortcut.map(text)))`.
+impl<V: View> View for Option<V> {
+    fn build(self) -> Element {
+        match self {
+            Some(view) => view.build(),
+            None => crate::widgets::empty(),
+        }
+    }
+}
+
 impl View for AnyView {
     fn build(self) -> Element {
         (self.0)()
@@ -147,6 +157,23 @@ pub trait ViewExt: View + Sized {
     /// See [`DragData`](crate::DragData).
     fn drag_out(self, data: impl Fn() -> crate::DragData + 'static) -> crate::DragOut<Self> {
         crate::drag_out::drag_out(self, data)
+    }
+
+    /// Shows `label` in a tooltip while the pointer rests on this view or it has keyboard
+    /// focus. The text also describes the view to screen readers.
+    fn tooltip(self, label: impl IntoText) -> crate::Tooltip<Self> {
+        crate::widgets::tooltip(self, label)
+    }
+
+    /// Like [`tooltip`](Self::tooltip), with any view as content.
+    fn tooltip_view<T: View>(self, content: impl Fn() -> T + 'static) -> crate::Tooltip<Self> {
+        crate::widgets::tooltip_view(self, content)
+    }
+
+    /// Opens `menu` on right click, long press (touch), the Menu key or Shift+F10.
+    /// See [`menu`](crate::menu()).
+    fn context_menu(self, menu: impl Fn() -> crate::Menu + 'static) -> crate::ContextMenu<Self> {
+        crate::widgets::context_menu(self, menu)
     }
 
     /// Erases the view's type, e.g. to return different views from `if` branches.
@@ -346,6 +373,12 @@ pub enum TextSource {
 pub trait IntoText {
     /// Converts into a [`TextSource`].
     fn into_text(self) -> TextSource;
+}
+
+impl IntoText for TextSource {
+    fn into_text(self) -> TextSource {
+        self
+    }
 }
 
 impl IntoText for &'static str {

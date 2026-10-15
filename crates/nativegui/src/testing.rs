@@ -414,6 +414,30 @@ impl Harness {
         self.pump();
     }
 
+    /// Right-clicks the center of widget `id` (opens context menus).
+    #[track_caller]
+    pub fn right_click(&mut self, id: WidgetId) {
+        self.hover(id);
+        for down in [true, false] {
+            let event = PointerButtonEvent {
+                pointer: MOUSE,
+                button: Some(masonry::core::PointerButton::Secondary),
+                state: self.mouse.clone(),
+            };
+            self.root.handle_pointer_event(if down {
+                PointerEvent::Down(event)
+            } else {
+                PointerEvent::Up(event)
+            });
+            self.pump();
+        }
+    }
+
+    /// The widget with keyboard focus in the active window.
+    pub fn focused(&self) -> Option<WidgetId> {
+        self.root.focused_widget()
+    }
+
     /// Drags with the mouse from `from` to `to` in `steps` moves (window coordinates).
     pub fn drag(&mut self, from: impl Into<Point>, to: impl Into<Point>, steps: usize) {
         let (from, to) = (from.into(), to.into());

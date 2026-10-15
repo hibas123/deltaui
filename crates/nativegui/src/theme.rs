@@ -350,6 +350,12 @@ impl Theme {
             PropertySet::one(ContentColor::new(t.text_disabled)),
         )]);
         b.props::<Prose>().with(ContentColor::new(t.text));
+        b.props::<crate::widgets::IconWidget>()
+            .with(ContentColor::new(t.text));
+        b.stack::<crate::widgets::IconWidget>(&[(
+            disabled(),
+            PropertySet::one(ContentColor::new(t.text_disabled)),
+        )]);
 
         // Indicators
         b.props::<ProgressBar>()

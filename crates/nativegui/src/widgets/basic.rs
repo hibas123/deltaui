@@ -1,5 +1,6 @@
 use std::rc::Rc;
 
+use masonry::core::PointerButton;
 use masonry::core::{CollectionWidget, NewWidget, StyleProperty, Widget};
 use masonry::parley::style::FontWeight;
 use masonry::properties::types::{CrossAxisAlignment, MainAxisAlignment};
@@ -102,7 +103,12 @@ impl View for ButtonView {
     fn build(self) -> Element {
         let widget = NewWidget::new(Button::new(self.child.widget));
         if let Some(mut on_click) = self.on_click {
-            bridge::on_typed_action::<ButtonPress>(widget.id(), move |_| on_click());
+            bridge::on_typed_action::<ButtonPress>(widget.id(), move |press: &ButtonPress| {
+                // Right clicks are for context menus.
+                if matches!(press.button, None | Some(PointerButton::Primary)) {
+                    on_click();
+                }
+            });
         }
         Element::new(widget)
     }

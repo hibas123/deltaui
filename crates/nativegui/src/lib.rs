@@ -150,84 +150,42 @@ pub use shortcuts::{Shortcut, ShortcutKey, on_key, on_shortcut};
 pub use style::{Style, Variant, hex, rgb, rgba};
 pub use theme::{Theme, set_theme, theme, theme_with, update_theme};
 pub use view::{AnyView, Element, IntoText, TextSource, View, ViewExt, ViewSeq};
+// Text and buttons
 pub use widgets::{
-    // Layout
-    Align,
-    // Text and buttons
-    ButtonView,
-    CheckboxView,
-    // Display
-    CollapsibleView,
-    // Gestures and drag & drop
-    DragEvent,
-    DragPhase,
-    Draggable,
-    DropTarget,
-    Gestures,
-    GridView,
-    ImageSource,
-    ImageView,
-    Justify,
-    // Inputs
-    NumberInputView,
-    PinchEvent,
-    RadioGroupView,
-    ScrollView,
-    SelectView,
-    SliderView,
-    SplitView,
-    StackView,
-    SwitchView,
-    TapEvent,
-    TextAreaView,
-    TextInputView,
-    TextView,
-    Track,
-    badge,
-    button,
-    canvas,
-    center,
-    checkbox,
-    collapsible,
-    column,
-    container,
-    divider,
-    empty,
-    grid,
-    image,
-    is_dragging,
-    // Overlays
-    modal,
-    number_input,
-    place,
-    popover,
-    progress,
-    radio_group,
-    row,
-    scroll,
-    select,
-    selectable_text,
-    slider,
-    spacer,
-    spinner,
-    split,
-    switch,
-    switcher,
-    text,
-    text_area,
-    text_input,
-    uniform_grid,
-    vertical_divider,
+    ButtonView, CheckboxView, TextInputView, TextView, button, checkbox, text, text_input,
+};
+// Layout
+pub use widgets::{
+    Align, GridView, Justify, ScrollView, SplitView, StackView, Track, center, column, container,
+    empty, grid, place, row, scroll, spacer, split, switcher, uniform_grid, zstack,
+};
+// Inputs
+pub use widgets::{
+    NumberInputView, RadioGroupView, SelectView, SliderView, SwitchView, TextAreaView,
+    number_input, radio_group, select, slider, switch, text_area,
+};
+// Display
+pub use widgets::{
+    CollapsibleView, Icon, ImageSource, ImageView, badge, canvas, collapsible, divider, icon,
+    icon_dynamic, icon_sized, image, progress, selectable_text, spinner, vertical_divider,
     virtual_list,
-    zstack,
+};
+// Overlays, menus, tooltips
+pub use widgets::{
+    ContextMenu, Menu, MenuBar, MenuItem, Tooltip, menu, menu_bar, menu_button, menu_item, modal,
+    popover,
+};
+// Gestures and drag & drop
+pub use widgets::{
+    DragEvent, DragPhase, Draggable, DropTarget, Gestures, PinchEvent, TapEvent, is_dragging,
 };
 
 /// The Masonry widgets nativegui implements itself, e.g. to find them in tests
 /// (`harness.find_all::<raw::CollapsibleWidget>()`) or to use them in custom integrations.
 pub mod raw {
     pub use crate::widgets::{
-        CollapsibleToggled, CollapsibleWidget, Dismissed, GestureAction, GestureWidget,
-        SpinnerWidget,
+        CollapsibleToggled, CollapsibleWidget, Dismissed, GestureAction, GestureWidget, IconWidget,
+        InteractAction, InteractFlags, InteractState, InteractWidget, NavKey, SpinnerWidget,
     };
 }
 
@@ -262,88 +220,30 @@ pub use nativegui_reactive::{Store, StoreVec, store};
 
 /// Everything an app usually needs: `use nativegui::prelude::*;`
 pub mod prelude {
+    // App, windows, theme, styles
     pub use crate::{
-        // Widgets
-        Align,
-        // App, windows, theme, styles
-        App,
-        Color,
-        // Input, gestures, drag & drop, files
-        DragData,
-        DragPhase,
-        DroppedFile,
-        ImageSource,
-        Justify,
-        Modifiers,
-        NamedKey,
-        Shortcut,
-        // Stores
-        Store,
-        StoreVec,
-        Style,
-        Theme,
-        Track,
-        UnitPoint,
-        // Views and control flow
-        View,
-        ViewExt,
-        WindowHandle,
-        WindowOptions,
-        badge,
-        button,
-        canvas,
-        center,
-        checkbox,
-        close_window,
-        collapsible,
-        column,
-        container,
-        divider,
-        dynamic,
-        empty,
-        for_each,
-        grid,
-        hex,
-        image,
-        is_dragging,
-        modal,
-        number_input,
-        on_file_drop,
-        on_key,
-        on_shortcut,
-        place,
-        popover,
-        progress,
-        radio_group,
-        rgb,
-        rgba,
-        row,
-        scroll,
-        select,
-        selectable_text,
-        set_theme,
-        show,
-        slider,
-        spacer,
-        spinner,
-        split,
-        store,
-        suspense,
-        switch,
-        switcher,
-        text,
-        text_area,
-        text_input,
-        theme,
-        theme_with,
-        uniform_grid,
-        update_theme,
-        use_window,
-        vertical_divider,
-        virtual_list,
-        window,
-        zstack,
+        App, Color, Style, Theme, UnitPoint, WindowHandle, WindowOptions, close_window, hex, rgb,
+        rgba, set_theme, theme, theme_with, update_theme, use_window, window,
     };
+    // Views and control flow
+    pub use crate::{View, ViewExt, dynamic, for_each, show, suspense};
+    // Widgets
+    pub use crate::{
+        Align, Icon, ImageSource, Justify, Track, badge, button, canvas, center, checkbox,
+        collapsible, column, container, divider, empty, grid, icon, image, number_input, place,
+        progress, radio_group, row, scroll, select, selectable_text, slider, spacer, spinner,
+        split, switch, switcher, text, text_area, text_input, uniform_grid, vertical_divider,
+        virtual_list, zstack,
+    };
+    // Overlays and menus
+    pub use crate::{Menu, menu, menu_bar, menu_button, menu_item, modal, popover};
+    // Input, gestures, drag & drop, files
+    pub use crate::{
+        DragData, DragPhase, DroppedFile, Modifiers, NamedKey, Shortcut, is_dragging, on_file_drop,
+        on_key, on_shortcut,
+    };
+    // Stores
+    pub use crate::{Store, StoreVec, store};
     #[cfg(not(target_arch = "wasm32"))]
     pub use nativegui_reactive::unblock;
     pub use nativegui_reactive::{
