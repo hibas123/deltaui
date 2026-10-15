@@ -17,6 +17,9 @@ pub struct Element {
     pub(crate) flex: Option<f64>,
     /// Alignment inside an overlay (`zstack`).
     pub(crate) align: Option<masonry::layout::UnitPoint>,
+    /// Nothing to show (`None` as a view): rows and columns leave it out entirely, so it
+    /// takes no gap.
+    pub(crate) absent: bool,
 }
 
 impl Element {
@@ -24,6 +27,7 @@ impl Element {
     pub fn new(widget: NewWidget<impl Widget + ?Sized>) -> Self {
         Self {
             widget: widget.erased(),
+            absent: false,
             flex: None,
             align: None,
         }
@@ -73,7 +77,11 @@ impl<V: View> View for Option<V> {
     fn build(self) -> Element {
         match self {
             Some(view) => view.build(),
-            None => crate::widgets::empty(),
+            None => {
+                let mut element = crate::widgets::empty();
+                element.absent = true;
+                element
+            }
         }
     }
 }
@@ -358,6 +366,10 @@ impl_view_seq_tuple!(A, B, C, D, E, F, G, H, I);
 impl_view_seq_tuple!(A, B, C, D, E, F, G, H, I, J);
 impl_view_seq_tuple!(A, B, C, D, E, F, G, H, I, J, K);
 impl_view_seq_tuple!(A, B, C, D, E, F, G, H, I, J, K, L);
+impl_view_seq_tuple!(A, B, C, D, E, F, G, H, I, J, K, L, M);
+impl_view_seq_tuple!(A, B, C, D, E, F, G, H, I, J, K, L, M, N);
+impl_view_seq_tuple!(A, B, C, D, E, F, G, H, I, J, K, L, M, N, O);
+impl_view_seq_tuple!(A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P);
 
 // --- MARK: Text sources
 

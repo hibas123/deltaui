@@ -216,6 +216,8 @@ pub(crate) struct FloatingLayer {
     role: Role,
     content: Rect,
     id: Option<WidgetId>,
+    /// At least as wide as the anchor (dropdown lists).
+    match_anchor_width: bool,
 }
 
 impl FloatingLayer {
@@ -230,7 +232,13 @@ impl FloatingLayer {
             role: Role::GenericContainer,
             content: Rect::ZERO,
             id: None,
+            match_anchor_width: false,
         }
+    }
+
+    pub(crate) fn match_anchor_width(mut self) -> Self {
+        self.match_anchor_width = true;
+        self
     }
 
     pub(crate) fn passive(mut self) -> Self {
@@ -321,11 +329,17 @@ impl Widget for FloatingLayer {
             (size.height - 2.0 * EDGE).max(0.0),
         );
         let preferred = ctx.compute_size(&mut self.child, SizeDef::MAX, room.into());
-        let child_size = if preferred.width > room.width || preferred.height > room.height {
+        let mut child_size = if preferred.width > room.width || preferred.height > room.height {
             ctx.compute_size(&mut self.child, SizeDef::fit(room), room.into())
         } else {
             preferred
         };
+        if self.match_anchor_width {
+            child_size.width = child_size
+                .width
+                .max(self.placement.anchor.width())
+                .min(room.width);
+        }
         ctx.run_layout(&mut self.child, child_size);
         let origin = self.placement.origin(child_size, size);
         ctx.place_child(&mut self.child, origin);

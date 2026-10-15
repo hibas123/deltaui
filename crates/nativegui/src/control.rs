@@ -82,6 +82,8 @@ impl<S: PartialEq + Clone + 'static, V: View> View for Dynamic<S, V> {
             widget: widget.erased(),
             flex: first.flex,
             align: first.align,
+
+            absent: false,
         }
     }
 }

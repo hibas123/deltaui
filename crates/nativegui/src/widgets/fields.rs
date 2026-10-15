@@ -576,3 +576,108 @@ fn hidden_field(value: Signal<String>, placeholder: &str, on_submit: Submit) -> 
     });
     Element::new(widget)
 }
+
+// --- MARK: Search field
+
+/// A search field bound to `query`: a magnifier, a clear button while there's text, and
+/// Escape to clear. [`on_search`](SearchFieldView::on_search) runs after typing pauses.
+pub fn search_field(query: Signal<String>) -> SearchFieldView {
+    SearchFieldView {
+        query,
+        placeholder: "Search".into(),
+        on_search: None,
+        delay: std::time::Duration::from_millis(250),
+    }
+}
+
+/// A search field; see [`search_field`].
+pub struct SearchFieldView {
+    query: Signal<String>,
+    placeholder: String,
+    on_search: Option<Rc<dyn Fn(String)>>,
+    delay: std::time::Duration,
+}
+
+impl SearchFieldView {
+    /// Hint text (default: "Search").
+    pub fn placeholder(mut self, text: impl Into<String>) -> Self {
+        self.placeholder = text.into();
+        self
+    }
+
+    /// Called with the query once typing pauses, and right away on Enter or clearing.
+    pub fn on_search(mut self, f: impl Fn(String) + 'static) -> Self {
+        self.on_search = Some(Rc::new(f));
+        self
+    }
+
+    /// How long typing has to pause before [`on_search`](Self::on_search) (default 250 ms).
+    pub fn debounce(mut self, delay: std::time::Duration) -> Self {
+        self.delay = delay;
+        self
+    }
+}
+
+impl View for SearchFieldView {
+    fn build(self) -> Element {
+        let query = self.query;
+        let on_search = self.on_search;
+        // Last query reported, so Enter after the debounce doesn't report twice.
+        let reported = Rc::new(RefCell::new(query.get_untracked()));
+        let report = {
+            let reported = reported.clone();
+            let on_search = on_search.clone();
+            Rc::new(move |text: String| {
+                if *reported.borrow() != text {
+                    *reported.borrow_mut() = text.clone();
+                    if let Some(f) = &on_search {
+                        f(text);
+                    }
+                }
+            })
+        };
+        if on_search.is_some() {
+            let settled = nativegui_reactive::debounced(self.delay, move || query.get());
+            let report = report.clone();
+            nativegui_reactive::Effect::new(move || {
+                let text = settled.get();
+                nativegui_reactive::untrack(|| report(text));
+            });
+        }
+        let (submit, clear) = (report.clone(), report);
+        let input = crate::widgets::text_input(query)
+            .placeholder(self.placeholder)
+            .on_submit(move |text| submit(text))
+            .on_cancel(move || {
+                query.set(String::new());
+                clear(String::new());
+            })
+            .style(|s| s.fill_width().padding_each(6.0, 32.0, 6.0, 32.0));
+        let clear_button = crate::control::show(
+            move || query.with(|q| !q.is_empty()),
+            move || {
+                button(crate::widgets::icon(Icon::Close))
+                    .on_click(move || query.set(String::new()))
+                    .style(|s| {
+                        s.padding(3.0)
+                            .background(masonry::peniko::Color::TRANSPARENT)
+                            .border_color(masonry::peniko::Color::TRANSPARENT)
+                            .color(theme().text_muted)
+                            .hovered(|s| s.background(theme().control_hover))
+                    })
+                    .tooltip("Clear")
+            },
+        );
+        zstack((
+            input,
+            place(
+                UnitPoint::LEFT,
+                crate::widgets::icon(Icon::Search).style(|s| s.color(theme().text_muted)),
+            )
+            .style(|s| s.padding_each(0.0, 0.0, 0.0, 10.0)),
+            place(UnitPoint::RIGHT, clear_button).style(|s| s.padding_each(0.0, 5.0, 0.0, 0.0)),
+        ))
+        .style(|s| s.fill_width())
+        .build()
+    }
+}

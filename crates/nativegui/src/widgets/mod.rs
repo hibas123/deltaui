@@ -4,13 +4,15 @@ mod basic;
 mod collapsible;
 mod display;
 mod dnd;
+mod dropdown;
 mod fields;
+mod form;
 mod gesture;
 mod icon;
 mod input;
 mod interact;
 mod layout;
-mod menu;
+pub(crate) mod menu;
 pub(crate) mod overlay;
 mod rows;
 mod spinner;
@@ -28,7 +30,12 @@ pub use collapsible::*;
 pub use display::*;
 pub use dnd::{Draggable, DropTarget, is_dragging};
 pub(crate) use dnd::{draggable, drop_target};
-pub use fields::{PasswordAction, PasswordInputView, PasswordWidget, password_input};
+pub use dropdown::{ComboboxView, DropdownOption, DropdownView, combobox, dropdown};
+pub use fields::{
+    PasswordAction, PasswordInputView, PasswordWidget, SearchFieldView, password_input,
+    search_field,
+};
+pub use form::{FieldView, Form, Validation, field, validate};
 pub use gesture::*;
 pub use icon::*;
 pub use input::*;

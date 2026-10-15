@@ -261,6 +261,53 @@ impl From<NamedKey> for ShortcutKey {
 
 type KeyHandler = Rc<RefCell<dyn FnMut(&KeyboardEvent) -> bool>>;
 
+// --- MARK: Key capture
+
+type Capture = Rc<dyn Fn(NamedKey, Modifiers) -> bool>;
+
+thread_local! {
+    static CAPTURES: RefCell<Vec<Capture>> = const { RefCell::new(Vec::new()) };
+}
+
+/// While the current component exists, `f` sees navigation keys (arrows, Enter, Escape,
+/// Tab, Home/End, Page Up/Down) *before* the focused widget; returning `true` consumes
+/// the key. Used by popups that are driven from a text field (combobox suggestions).
+pub(crate) fn capture_keys(f: impl Fn(NamedKey, Modifiers) -> bool + 'static) {
+    let owner = nativegui_reactive::Owner::current();
+    let capture: Capture = Rc::new(move |key, modifiers| match owner {
+        Some(owner) if !owner.is_disposed() => owner.with(|| f(key, modifiers)),
+        _ => f(key, modifiers),
+    });
+    let registered = capture.clone();
+    CAPTURES.with(|c| c.borrow_mut().push(capture));
+    on_cleanup(move || {
+        CAPTURES.with(|c| c.borrow_mut().retain(|x| !Rc::ptr_eq(x, &registered)));
+    });
+}
+
+/// Called by the backends for key presses before dispatching them: `true` if captured.
+pub(crate) fn captured(key: NamedKey, modifiers: Modifiers) -> bool {
+    use NamedKey::*;
+    if !matches!(
+        key,
+        ArrowUp
+            | ArrowDown
+            | ArrowLeft
+            | ArrowRight
+            | Enter
+            | Escape
+            | Tab
+            | Home
+            | End
+            | PageUp
+            | PageDown
+    ) {
+        return false;
+    }
+    let captures: Vec<Capture> = CAPTURES.with(|c| c.borrow().clone());
+    batch(|| captures.iter().rev().any(|f| f(key, modifiers)))
+}
+
 thread_local! {
     static HANDLERS: RefCell<Vec<KeyHandler>> = const { RefCell::new(Vec::new()) };
 }

@@ -11,6 +11,7 @@ use nativegui::prelude::*;
 pub(crate) enum Page {
     Counter,
     Inputs,
+    Forms,
     Layout,
     Todos,
     Lists,
@@ -23,9 +24,10 @@ pub(crate) enum Page {
     Windows,
 }
 
-const PAGES: [(Page, &str); 12] = [
+const PAGES: [(Page, &str); 13] = [
     (Page::Counter, "Counter"),
     (Page::Inputs, "Inputs"),
+    (Page::Forms, "Forms"),
     (Page::Layout, "Layout"),
     (Page::Todos, "To-dos"),
     (Page::Lists, "Big lists"),
@@ -120,6 +122,7 @@ pub fn app() -> impl View {
                 (
                     pages::counter(),
                     pages::inputs(),
+                    pages::forms(),
                     pages::layout(),
                     pages::todos(),
                     pages::lists(),

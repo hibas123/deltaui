@@ -4,9 +4,8 @@ use std::sync::Arc;
 
 use masonry::core::{NewWidget, StyleProperty};
 use masonry::widgets::{
-    Flex, InsertNewline, RadioButton, RadioButtonSelected, RadioGroup, SelectionChanged, Selector,
-    Slider, SliderMoved, Step, StepInput, Steppable, Switch, SwitchToggled, TextAction, TextArea,
-    TextInput,
+    Flex, InsertNewline, RadioButton, RadioButtonSelected, RadioGroup, Slider, SliderMoved, Step,
+    StepInput, Steppable, Switch, SwitchToggled, TextAction, TextArea, TextInput,
 };
 use nativegui_reactive::Signal;
 
@@ -141,37 +140,23 @@ impl<T: PartialEq + Clone + 'static> View for RadioGroupView<T> {
 
 // --- MARK: Select (dropdown)
 
-/// A dropdown; `selected` holds the index of the chosen option.
+/// A dropdown; `selected` holds the index of the chosen option. For other value types,
+/// icons or disabled options, see [`dropdown`](crate::dropdown).
 pub fn select(
     selected: Signal<usize>,
     options: impl IntoIterator<Item = impl Into<String>>,
 ) -> SelectView {
-    SelectView {
+    crate::widgets::dropdown(
         selected,
-        options: options.into_iter().map(Into::into).collect(),
-    }
+        options
+            .into_iter()
+            .enumerate()
+            .map(|(i, label)| crate::widgets::DropdownOption::new(i, label)),
+    )
 }
 
-/// A dropdown; see [`select`].
-pub struct SelectView {
-    selected: Signal<usize>,
-    options: Vec<String>,
-}
-
-impl View for SelectView {
-    fn build(self) -> Element {
-        let selected = self.selected;
-        let id = LazyId::new();
-        let initial =
-            bind_widget::<Selector, _>(&id, move || selected.get(), Selector::select_option);
-        let widget = NewWidget::new(Selector::new(self.options).with_selected_option(initial));
-        id.set(widget.id());
-        bridge::on_typed_action::<SelectionChanged>(widget.id(), move |c| {
-            selected.set_if_changed(c.index)
-        });
-        Element::new(widget)
-    }
-}
+/// A dropdown over indices; see [`select`].
+pub type SelectView = crate::widgets::DropdownView<usize>;
 
 // --- MARK: Text area
 

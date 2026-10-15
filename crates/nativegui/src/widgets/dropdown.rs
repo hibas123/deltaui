@@ -1,0 +1,689 @@
+//! Dropdowns (choose one of several values) and comboboxes (a text field with suggestions).
+//!
+//! ```ignore
+//! dropdown(sort, [(Sort::Name, "Name"), (Sort::Size, "Size"), (Sort::Date, "Date")])
+//!
+//! dropdown(language, [
+//!     DropdownOption::new(Lang::En, "English").icon(Icon::svg(FLAG_GB)),
+//!     DropdownOption::new(Lang::De, "Deutsch").icon(Icon::svg(FLAG_DE)),
+//!     DropdownOption::new(Lang::Fr, "Français").disabled(),
+//! ])
+//!
+//! combobox(city, move |typed| cities_starting_with(typed))
+//! ```
+
+use std::rc::Rc;
+use std::time::Duration;
+
+use masonry::accesskit::Role;
+use masonry::core::NewWidget;
+use masonry::core::keyboard::NamedKey;
+use nativegui_reactive::{Memo, Signal, StoredValue, timeout};
+
+use crate::bridge::{self, LazyId, bind_widget};
+use crate::theme::theme;
+use crate::view::{Element, View, ViewExt};
+use crate::widgets::overlay::{FloatingLayer, LayerRoot, Placement, Side, layer_view, window_rect};
+use crate::widgets::rows::{RowNav, nav_target};
+use crate::widgets::{
+    Icon, InteractAction, InteractFlags, InteractState, InteractWidget, NavKey, column, icon,
+    icon_dynamic, row, text, virtual_list,
+};
+
+/// Height of a row in the lists.
+const ROW: f64 = 32.0;
+/// At most this many rows are visible; longer lists scroll.
+const VISIBLE_ROWS: usize = 8;
+/// Typed letters within this time form one search ("ger" → "Germany").
+const TYPE_AHEAD: Duration = Duration::from_millis(800);
+
+// --- MARK: Options
+
+/// An option of a [`dropdown`].
+#[derive(Clone)]
+pub struct DropdownOption<T> {
+    value: T,
+    label: String,
+    icon: Option<Icon>,
+    disabled: bool,
+}
+
+impl<T> DropdownOption<T> {
+    /// An option showing `label`.
+    pub fn new(value: T, label: impl Into<String>) -> Self {
+        Self {
+            value,
+            label: label.into(),
+            icon: None,
+            disabled: false,
+        }
+    }
+
+    /// An icon before the label.
+    pub fn icon(mut self, icon: impl Into<Icon>) -> Self {
+        self.icon = Some(icon.into());
+        self
+    }
+
+    /// Shown, but can't be chosen.
+    pub fn disabled(mut self) -> Self {
+        self.disabled = true;
+        self
+    }
+}
+
+impl<T, L: Into<String>> From<(T, L)> for DropdownOption<T> {
+    fn from((value, label): (T, L)) -> Self {
+        Self::new(value, label)
+    }
+}
+
+/// The next enabled index from `from` in `direction` (wrapping), for keys on a closed
+/// dropdown and in lists.
+fn step<T>(options: &[DropdownOption<T>], from: Option<usize>, forward: bool) -> Option<usize> {
+    let n = options.len();
+    (1..=n)
+        .map(|i| match from {
+            Some(f) if forward => (f + i) % n,
+            Some(f) => (f + n - i % n) % n,
+            None if forward => i - 1,
+            None => n - i,
+        })
+        .find(|&i| !options[i].disabled)
+}
+
+/// Type-ahead: the first enabled option whose label starts with `typed` (case-insensitive),
+/// searching after `current` when the same letter is repeated.
+fn find_typed<T>(
+    options: &[DropdownOption<T>],
+    typed: &str,
+    current: Option<usize>,
+) -> Option<usize> {
+    let typed = typed.to_lowercase();
+    let repeated = typed.chars().count() > 1 && typed.chars().all(|c| typed.starts_with(c));
+    let needle: String = if repeated {
+        typed.chars().take(1).collect()
+    } else {
+        typed
+    };
+    let n = options.len();
+    let start = if repeated {
+        current.map_or(0, |c| c + 1)
+    } else {
+        0
+    };
+    (0..n)
+        .map(|i| (start + i) % n)
+        .find(|&i| !options[i].disabled && options[i].label.to_lowercase().starts_with(&needle))
+}
+
+/// Collects typed characters into one search for a moment.
+#[derive(Clone, Copy)]
+struct TypeAhead {
+    buffer: StoredValue<String>,
+    generation: StoredValue<u64>,
+}
+
+impl TypeAhead {
+    fn new() -> Self {
+        Self {
+            buffer: StoredValue::new(String::new()),
+            generation: StoredValue::new(0),
+        }
+    }
+
+    /// Adds `typed` and returns the search so far.
+    fn push(self, typed: &str) -> String {
+        self.buffer.update_value(|b| b.push_str(typed));
+        let generation = self.generation.update_value(|g| {
+            *g += 1;
+            *g
+        });
+        let this = self;
+        timeout(TYPE_AHEAD, move || {
+            if this.generation.try_with_value(|g| *g) == Some(generation) {
+                this.buffer.update_value(String::clear);
+            }
+        });
+        self.buffer.get_value()
+    }
+}
+
+fn list_style(s: crate::Style) -> crate::Style {
+    let t = theme();
+    s.padding(4.0)
+        .background(t.surface)
+        .border(1.0, t.border)
+        .radius(8.0)
+        .shadow(
+            0.0,
+            6.0,
+            20.0,
+            masonry::peniko::Color::BLACK.with_alpha(0.3),
+        )
+        .color(t.text)
+}
+
+fn row_style(highlighted: bool) -> impl Fn(crate::Style) -> crate::Style {
+    move |s| {
+        let t = theme();
+        s.fill_width()
+            .height(ROW)
+            .padding_xy(10.0, 0.0)
+            .radius(4.0)
+            .when(highlighted, |s| s.background(t.accent.with_alpha(0.28)))
+            .disabled(|s| s.color(t.text_disabled))
+    }
+}
+
+// --- MARK: Dropdown
+
+/// A dropdown choosing one of `options` for `value`. Options are `(value, label)` pairs or
+/// [`DropdownOption`]s (with icons, disabled). Arrow keys change the value while closed;
+/// typing jumps to a matching option.
+pub fn dropdown<T: Clone + PartialEq + 'static>(
+    value: Signal<T>,
+    options: impl IntoIterator<Item = impl Into<DropdownOption<T>>>,
+) -> DropdownView<T> {
+    DropdownView {
+        value,
+        options: options.into_iter().map(Into::into).collect(),
+        placeholder: None,
+    }
+}
+
+/// A dropdown; see [`dropdown`].
+pub struct DropdownView<T> {
+    value: Signal<T>,
+    options: Vec<DropdownOption<T>>,
+    placeholder: Option<String>,
+}
+
+impl<T> DropdownView<T> {
+    /// Shown when the value matches no option.
+    pub fn placeholder(mut self, text: impl Into<String>) -> Self {
+        self.placeholder = Some(text.into());
+        self
+    }
+}
+
+impl<T: Clone + PartialEq + 'static> View for DropdownView<T> {
+    fn build(self) -> Element {
+        let value = self.value;
+        let options = Rc::new(self.options);
+        let placeholder = self.placeholder.unwrap_or_default();
+        let current = {
+            let options = options.clone();
+            move || value.with(|v| options.iter().position(|o| &o.value == v))
+        };
+        let has_icons = options.iter().any(|o| o.icon.is_some());
+        let open = Signal::new(false);
+        let type_ahead = TypeAhead::new();
+
+        let label = {
+            let (options, current) = (options.clone(), current.clone());
+            move || match current() {
+                Some(i) => options[i].label.clone(),
+                None => placeholder.clone(),
+            }
+        };
+        let current_icon = {
+            let (options, current) = (options.clone(), current.clone());
+            move || {
+                current()
+                    .and_then(|i| options[i].icon.clone())
+                    .unwrap_or(Icon::None)
+            }
+        };
+        let content = row((
+            has_icons.then(|| icon_dynamic(current_icon)),
+            text(label).flex(1.0),
+            icon(Icon::ChevronDown).style(|s| s.color(theme().text_muted)),
+        ))
+        .style(|s| s.gap(8.0))
+        .build();
+        let id = LazyId::new();
+        let initial = bind_widget::<InteractWidget, _>(
+            &id,
+            move || InteractState {
+                expanded: Some(open.get()),
+                has_popup: true,
+                ..InteractState::default()
+            },
+            InteractWidget::set_state,
+        );
+        let widget = NewWidget::new(InteractWidget::new(
+            content.widget,
+            Role::ComboBox,
+            InteractFlags {
+                focusable: true,
+                activate: true,
+                nav_keys: true,
+                type_ahead: true,
+                ..InteractFlags::default()
+            },
+            initial,
+        ));
+        let button_id = widget.id();
+        id.set(button_id);
+
+        let choose = {
+            let options = options.clone();
+            move |index: usize| value.set(options[index].value.clone())
+        };
+        {
+            let (options, current, choose) = (options.clone(), current.clone(), choose.clone());
+            bridge::on_typed_action::<InteractAction>(button_id, move |action| match action {
+                InteractAction::Activate(_) => open.update(|o| *o = !*o),
+                InteractAction::Nav(NavKey::Down) => {
+                    if let Some(i) = step(&options, current(), true) {
+                        choose(i);
+                    }
+                }
+                InteractAction::Nav(NavKey::Up) => {
+                    if let Some(i) = step(&options, current(), false) {
+                        choose(i);
+                    }
+                }
+                InteractAction::Typed(typed) => {
+                    let search = type_ahead.push(typed);
+                    if let Some(i) = find_typed(&options, &search, current()) {
+                        choose(i);
+                    }
+                }
+                _ => {}
+            });
+        }
+
+        let (list_options, list_current) = (options.clone(), current.clone());
+        let _ = layer_view(
+            open,
+            move |element, tree| {
+                let anchor = window_rect(tree, button_id)?;
+                let layer = FloatingLayer::new(element.widget, Placement::new(anchor, Side::Below))
+                    .match_anchor_width()
+                    .role(Role::GenericContainer);
+                Some(LayerRoot::new(layer.into_root()))
+            },
+            Rc::new(move || {
+                option_list(
+                    list_options.clone(),
+                    list_current(),
+                    has_icons,
+                    choose.clone(),
+                    open,
+                    type_ahead,
+                )
+            }),
+        );
+        Element::new(widget)
+            .style(crate::widgets::menu::button_style)
+            .build()
+    }
+}
+
+/// The open list of a dropdown; focus starts on the current option.
+fn option_list<T: Clone + PartialEq + 'static>(
+    options: Rc<Vec<DropdownOption<T>>>,
+    current: Option<usize>,
+    has_icons: bool,
+    choose: impl Fn(usize) + Clone + 'static,
+    open: Signal<bool>,
+    type_ahead: TypeAhead,
+) -> Element {
+    let nav = Rc::new(RowNav::default());
+    let count = options.len();
+    let nav_rows = nav.clone();
+    let list = virtual_list(
+        move || count,
+        move |index| {
+            let option = &options[index];
+            let content = row((
+                has_icons.then(|| icon(option.icon.clone().unwrap_or(Icon::None))),
+                text(option.label.clone()).flex(1.0),
+                (Some(index) == current).then(|| icon(Icon::Check)),
+            ))
+            .style(|s| s.gap(8.0))
+            .build();
+            let widget = NewWidget::new(InteractWidget::new(
+                content.widget,
+                Role::ListBoxOption,
+                InteractFlags {
+                    focusable: true,
+                    activate: true,
+                    nav_keys: true,
+                    focus_on_hover: true,
+                    type_ahead: true,
+                    ..InteractFlags::default()
+                },
+                InteractState {
+                    selected: Some(Some(index) == current),
+                    ..InteractState::default()
+                },
+            ));
+            let row_id = widget.id();
+            nav_rows.register(index, row_id);
+            let disabled = option.disabled;
+            let (nav, options, choose) = (nav_rows.clone(), options.clone(), choose.clone());
+            bridge::on_typed_action::<InteractAction>(row_id, move |action| match action {
+                InteractAction::Activate(_) if !options[index].disabled => {
+                    choose(index);
+                    open.set(false);
+                }
+                InteractAction::Nav(key @ (NavKey::Up | NavKey::Down)) => {
+                    if let Some(i) = step(&options, Some(index), *key == NavKey::Down) {
+                        nav.focus(i);
+                    }
+                }
+                InteractAction::Nav(key) => {
+                    if let Some(i) = nav_target(*key, index, options.len()) {
+                        nav.focus(i);
+                    }
+                }
+                InteractAction::Typed(typed) => {
+                    let search = type_ahead.push(typed);
+                    if let Some(i) = find_typed(&options, &search, Some(index)) {
+                        nav.focus(i);
+                    }
+                }
+                _ => {}
+            });
+            let focused = Signal::new(false);
+            bridge::on_typed_action::<InteractAction>(row_id, move |action| {
+                if let InteractAction::Focus(f) = action {
+                    focused.set(*f);
+                }
+            });
+            Element::new(widget)
+                .style(move |s| row_style(focused.get())(s))
+                .disabled(move || disabled)
+        },
+    );
+    nav.set_scroll(list.id());
+    nav.focus(current.unwrap_or(0));
+    let height = count.min(VISIBLE_ROWS) as f64 * ROW;
+    let list = list.style(move |s| s.height(height).fill_width()).build();
+    Element::new(NewWidget::new(InteractWidget::new(
+        column((list,)).style(|s| s.fill_width()).build().widget,
+        Role::ListBox,
+        InteractFlags::default(),
+        InteractState::default(),
+    )))
+    .style(list_style)
+    .build()
+}
+
+// --- MARK: Combobox
+
+/// A text field bound to `value` that suggests completions while typing. Arrow keys move
+/// through the suggestions, Enter or a click takes one, Escape closes them.
+pub fn combobox(
+    value: Signal<String>,
+    suggestions: impl Fn(&str) -> Vec<String> + 'static,
+) -> ComboboxView {
+    ComboboxView {
+        value,
+        suggestions: Rc::new(suggestions),
+        placeholder: None,
+        on_select: None,
+    }
+}
+
+type Suggestions = Rc<dyn Fn(&str) -> Vec<String>>;
+
+/// A combobox; see [`combobox`].
+pub struct ComboboxView {
+    value: Signal<String>,
+    suggestions: Suggestions,
+    placeholder: Option<String>,
+    on_select: Option<Rc<dyn Fn(String)>>,
+}
+
+impl ComboboxView {
+    /// Hint text shown while the field is empty.
+    pub fn placeholder(mut self, text: impl Into<String>) -> Self {
+        self.placeholder = Some(text.into());
+        self
+    }
+
+    /// Called when a suggestion is taken (after `value` was set to it).
+    pub fn on_select(mut self, f: impl Fn(String) + 'static) -> Self {
+        self.on_select = Some(Rc::new(f));
+        self
+    }
+}
+
+impl View for ComboboxView {
+    fn build(self) -> Element {
+        let value = self.value;
+        let suggestions = self.suggestions;
+        let items = Memo::new(move || suggestions(&value.get()));
+        let open = Signal::new(false);
+        let active = Signal::new(None::<usize>);
+        let focused = StoredValue::new(false);
+        // The pointer is on the suggestions (a click there takes the focus from the field
+        // for a moment; that mustn't close them).
+        let over_list = StoredValue::new(false);
+        let field_id: Rc<std::cell::Cell<Option<masonry::core::WidgetId>>> = Rc::default();
+        // Taking a suggestion changes the text: don't reopen for that change.
+        let accepting = StoredValue::new(false);
+        let on_select = self.on_select;
+
+        nativegui_reactive::Effect::new(move || {
+            let has_items = items.with(|i| !i.is_empty());
+            value.with(|_| ());
+            let (is_focused, is_accepting) = (focused.get_value(), accepting.get_value());
+            nativegui_reactive::untrack(|| {
+                if is_accepting {
+                    accepting.update_value(|a| *a = false);
+                    open.set(false);
+                } else {
+                    open.set(is_focused && has_items);
+                    active.set(None);
+                }
+            });
+        });
+
+        let field_for_accept = field_id.clone();
+        let accept = Rc::new(move |index: usize| {
+            if let Some(text) = items.with_untracked(|i| i.get(index).cloned()) {
+                accepting.update_value(|a| *a = true);
+                value.set(text.clone());
+                open.set(false);
+                over_list.update_value(|o| *o = false);
+                if let Some(id) = field_for_accept.get() {
+                    bridge::queue_focus(id);
+                }
+                if let Some(f) = &on_select {
+                    f(text);
+                }
+            }
+        });
+
+        let mut input = crate::widgets::text_input(value);
+        if let Some(placeholder) = self.placeholder {
+            input = input.placeholder(placeholder);
+        }
+        let field = input.build();
+        let wrapper = NewWidget::new(InteractWidget::new(
+            field.widget,
+            Role::GenericContainer,
+            InteractFlags {
+                watch: true,
+                ..InteractFlags::default()
+            },
+            InteractState {
+                has_popup: true,
+                ..InteractState::default()
+            },
+        ));
+        let wrapper_id = wrapper.id();
+        field_id.set(Some(wrapper_id));
+        bridge::on_typed_action::<InteractAction>(wrapper_id, move |action| {
+            if let InteractAction::FocusWithin(f) = action {
+                focused.update_value(|v| *v = *f);
+                if !f && !over_list.get_value() {
+                    open.set(false);
+                }
+            }
+        });
+
+        let _ = layer_view(
+            open,
+            move |element, tree| {
+                let anchor = window_rect(tree, wrapper_id)?;
+                let layer = FloatingLayer::new(element.widget, Placement::new(anchor, Side::Below))
+                    .match_anchor_width();
+                Some(LayerRoot::new(layer.into_root()))
+            },
+            Rc::new(move || suggestion_list(items, active, open, over_list, accept.clone())),
+        );
+        Element::new(wrapper).style(|s| s.fill_width()).build()
+    }
+}
+
+/// The suggestions under a combobox; the text field keeps the focus, arrow keys are
+/// captured while the list is open.
+fn suggestion_list(
+    items: Memo<Vec<String>>,
+    active: Signal<Option<usize>>,
+    open: Signal<bool>,
+    over_list: StoredValue<bool>,
+    accept: Rc<dyn Fn(usize)>,
+) -> Element {
+    let nav = Rc::new(RowNav::default());
+    let accept_key = accept.clone();
+    let nav_keys = nav.clone();
+    crate::shortcuts::capture_keys(move |key, modifiers| {
+        if !modifiers.is_empty() {
+            return false;
+        }
+        let len = items.with_untracked(|i| i.len());
+        let from = active.get_untracked();
+        let target = match key {
+            NamedKey::ArrowDown => Some(from.map_or(0, |a| (a + 1) % len.max(1))),
+            NamedKey::ArrowUp => {
+                Some(from.map_or(len.saturating_sub(1), |a| (a + len - 1) % len.max(1)))
+            }
+            NamedKey::PageDown | NamedKey::PageUp | NamedKey::Home | NamedKey::End => from
+                .and_then(|a| {
+                    let nav_key = match key {
+                        NamedKey::PageDown => NavKey::PageDown,
+                        NamedKey::PageUp => NavKey::PageUp,
+                        NamedKey::Home => NavKey::Home,
+                        _ => NavKey::End,
+                    };
+                    nav_target(nav_key, a, len)
+                }),
+            NamedKey::Enter => {
+                return match from {
+                    Some(index) => {
+                        accept_key(index);
+                        true
+                    }
+                    None => false,
+                };
+            }
+            NamedKey::Escape => {
+                open.set(false);
+                return true;
+            }
+            _ => return false,
+        };
+        if let Some(target) = target
+            && len > 0
+        {
+            active.set(Some(target));
+            nav_keys.reveal(target);
+        }
+        true
+    });
+
+    let nav_rows = nav.clone();
+    let list = virtual_list(
+        move || items.with(|i| i.len()),
+        move |index| {
+            let label = move || items.with(|i| i.get(index).cloned().unwrap_or_default());
+            let content = row((text(label).flex(1.0),)).build();
+            let widget = NewWidget::new(InteractWidget::new(
+                content.widget,
+                Role::ListBoxOption,
+                InteractFlags {
+                    activate: true,
+                    watch: true,
+                    ..InteractFlags::default()
+                },
+                InteractState::default(),
+            ));
+            let row_id = widget.id();
+            nav_rows.register(index, row_id);
+            let accept = accept.clone();
+            bridge::on_typed_action::<InteractAction>(row_id, move |action| match action {
+                InteractAction::Activate(_) => accept(index),
+                InteractAction::Hover(hovered) => {
+                    over_list.update_value(|o| *o = *hovered);
+                    if *hovered {
+                        active.set(Some(index));
+                    }
+                }
+                _ => {}
+            });
+            Element::new(widget).style(move |s| row_style(active.get() == Some(index))(s))
+        },
+    );
+    nav.set_scroll(list.id());
+    let list = list
+        .style(move |s| {
+            let rows = items.with(|i| i.len()).clamp(1, VISIBLE_ROWS);
+            s.height(rows as f64 * ROW).fill_width()
+        })
+        .build();
+    Element::new(NewWidget::new(InteractWidget::new(
+        list.widget,
+        Role::ListBox,
+        InteractFlags::default(),
+        InteractState::default(),
+    )))
+    .style(list_style)
+    .build()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn options() -> Vec<DropdownOption<u8>> {
+        vec![
+            DropdownOption::new(0, "Austria"),
+            DropdownOption::new(1, "Belgium").disabled(),
+            DropdownOption::new(2, "Bulgaria"),
+            DropdownOption::new(3, "Germany"),
+            DropdownOption::new(4, "Greece"),
+        ]
+    }
+
+    #[test]
+    fn stepping_skips_disabled_and_wraps() {
+        let o = options();
+        assert_eq!(step(&o, Some(0), true), Some(2));
+        assert_eq!(step(&o, Some(2), false), Some(0));
+        assert_eq!(step(&o, Some(4), true), Some(0));
+        assert_eq!(step(&o, None, true), Some(0));
+        assert_eq!(step(&o, None, false), Some(4));
+    }
+
+    #[test]
+    fn type_ahead_matches_prefixes_and_cycles() {
+        let o = options();
+        assert_eq!(find_typed(&o, "g", None), Some(3));
+        assert_eq!(find_typed(&o, "gr", None), Some(4));
+        assert_eq!(
+            find_typed(&o, "b", None),
+            Some(2),
+            "skips the disabled Belgium"
+        );
+        // Repeating a letter cycles through the matches.
+        assert_eq!(find_typed(&o, "gg", Some(3)), Some(4));
+        assert_eq!(find_typed(&o, "x", None), None);
+    }
+}

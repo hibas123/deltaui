@@ -69,6 +69,17 @@ impl RowNav {
     }
 }
 
+impl RowNav {
+    /// Scrolls row `index` into view without focusing it.
+    pub(crate) fn reveal(&self, index: usize) {
+        if let Some(scroll) = self.scroll.get() {
+            bridge::queue_edit::<VirtualScroll>(scroll, move |mut list| {
+                VirtualScroll::scroll_into_view(&mut list, index);
+            });
+        }
+    }
+}
+
 /// The row a navigation key moves to from `from` in a list of `len` rows (`None` for keys
 /// the caller handles itself, like left and right).
 pub(crate) fn nav_target(key: NavKey, from: usize, len: usize) -> Option<usize> {

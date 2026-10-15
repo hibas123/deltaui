@@ -230,6 +230,28 @@ the web) and don't block the UI. The clipboard talks to Wayland directly (text f
 paste from it too). Password fields draw dots themselves, block copying, and have a
 show/hide button. Virtual lists, tables and trees show an overlay scrollbar.
 
+### Forms, dropdowns, search, images
+
+```rust
+let form = Form::new();
+field("Email", text_input(email))
+    .required()
+    .help("We'll never share it.")
+    .validate(&form, move || validate::email(&email.get()));
+button("Sign up").on_click(move || if form.submit() { sign_up() });   // shows all errors
+
+dropdown(plan, [(Plan::Free, "Free"), (Plan::Pro, "Pro")]);          // or DropdownOption with icons
+combobox(city, |typed| cities_matching(typed)).placeholder("City");  // suggestions while typing
+search_field(query).on_search(run_search);                            // debounced, Escape clears
+
+image_async(move || ImageSource::load(path.clone())).fit(Fit::Cover);
+let img = ImageSource::decode(&png_bytes)?;                           // PNG, JPEG, WebP, GIF
+```
+
+Errors appear once a field was left, or for all fields after `submit()` (which focuses
+the first invalid one). Dropdowns support arrow keys while closed and type-ahead; combobox
+suggestions are navigated with the arrow keys while the text field keeps the focus.
+
 ### Menus, tooltips and toasts
 
 ```rust

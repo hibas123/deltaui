@@ -153,11 +153,15 @@ pub use shortcuts::{Shortcut, ShortcutKey, on_key, on_shortcut};
 pub use style::{Style, Variant, hex, rgb, rgba};
 pub use theme::{Theme, set_theme, theme, theme_with, update_theme};
 pub use view::{AnyView, Element, IntoText, TextSource, View, ViewExt, ViewSeq};
+// Forms
+pub use widgets::{FieldView, Form, Validation, field, validate};
+// Dropdowns
+pub use widgets::{ComboboxView, DropdownOption, DropdownView, combobox, dropdown};
 // Text and buttons
 pub use widgets::{
     ButtonView, CheckboxView, TextInputView, TextView, button, checkbox, text, text_input,
 };
-pub use widgets::{PasswordInputView, password_input};
+pub use widgets::{PasswordInputView, SearchFieldView, password_input, search_field};
 // Layout
 pub use widgets::{
     Align, GridView, Justify, ScrollView, SplitView, StackView, Track, center, column, container,
@@ -179,6 +183,8 @@ pub use widgets::{
     TableColumn, TableView, TabsView, Toast, ToastKind, TreeView, table, table_column, tabs, toast,
     tree,
 };
+// Images
+pub use widgets::{AsyncImageView, Fit, ImageError, image_async};
 // SVG
 pub use widgets::{SvgError, SvgSource, SvgView, svg, svg_dynamic, svg_icon};
 // Overlays, menus, tooltips
@@ -253,12 +259,15 @@ pub mod prelude {
         split, switch, switcher, text, text_area, text_input, uniform_grid, vertical_divider,
         virtual_list, zstack,
     };
-    // SVG
-    pub use crate::{svg, svg_icon};
+    // Images and SVG
+    pub use crate::{Fit, image_async, svg, svg_icon};
     // Overlays and menus
     pub use crate::{Menu, menu, menu_bar, menu_button, menu_item, modal, popover};
-    // Fields, dialogs, clipboard
-    pub use crate::{FileDialog, clipboard, password_input};
+    // Fields, dropdowns, dialogs, clipboard
+    pub use crate::{
+        DropdownOption, FileDialog, Form, clipboard, combobox, dropdown, field, password_input,
+        search_field, validate,
+    };
     // Tabs, toasts, tables and trees
     pub use crate::{Toast, table, table_column, tabs, toast, tree};
     // Input, gestures, drag & drop, files

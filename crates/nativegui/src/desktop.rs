@@ -106,7 +106,40 @@ fn wake() {
     nativegui_reactive::UiDispatcher::current().dispatch(|| {});
 }
 
+/// The navigation keys popups can capture (see `shortcuts::capture_keys`).
+fn navigation_key(
+    key: &masonry_winit::winit::keyboard::Key,
+) -> Option<masonry::core::keyboard::NamedKey> {
+    use masonry::core::keyboard::NamedKey as N;
+    use masonry_winit::winit::keyboard::{Key, NamedKey as W};
+    let Key::Named(named) = key else { return None };
+    Some(match named {
+        W::ArrowUp => N::ArrowUp,
+        W::ArrowDown => N::ArrowDown,
+        W::ArrowLeft => N::ArrowLeft,
+        W::ArrowRight => N::ArrowRight,
+        W::Enter => N::Enter,
+        W::Escape => N::Escape,
+        W::Tab => N::Tab,
+        W::Home => N::Home,
+        W::End => N::End,
+        W::PageUp => N::PageUp,
+        W::PageDown => N::PageDown,
+        _ => return None,
+    })
+}
+
 impl Host {
+    fn masonry_modifiers(&self) -> masonry::core::Modifiers {
+        use masonry::core::Modifiers as M;
+        let mut m = M::empty();
+        m.set(M::SHIFT, self.modifiers.shift_key());
+        m.set(M::CONTROL, self.modifiers.control_key());
+        m.set(M::ALT, self.modifiers.alt_key());
+        m.set(M::META, self.modifiers.super_key());
+        m
+    }
+
     /// Ctrl+V (Cmd+V on macOS) while paste is ours to handle.
     fn paste_shortcut(&self, event: &masonry_winit::winit::event::KeyEvent) -> bool {
         use masonry_winit::winit::keyboard::Key;
@@ -149,6 +182,16 @@ impl ApplicationHandler<MasonryUserEvent> for Host {
                 }
                 WinitWindowEvent::DroppedFile(path) => self.dropped.push((key, path.clone())),
                 WinitWindowEvent::ModifiersChanged(modifiers) => self.modifiers = modifiers.state(),
+                WinitWindowEvent::KeyboardInput {
+                    event: key_event, ..
+                } if key_event.state.is_pressed()
+                    && let Some(key) = navigation_key(&key_event.logical_key)
+                    && crate::shortcuts::captured(key, self.masonry_modifiers()) =>
+                {
+                    // An open popup took the key (e.g. arrows in combobox suggestions).
+                    wake();
+                    return;
+                }
                 WinitWindowEvent::KeyboardInput {
                     event: key_event, ..
                 } if self.paste_shortcut(key_event) => {

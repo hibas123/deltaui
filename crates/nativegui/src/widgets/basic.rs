@@ -163,6 +163,7 @@ pub struct TextInputView {
     value: Signal<String>,
     placeholder: Option<String>,
     on_submit: Option<Box<dyn FnMut(String)>>,
+    on_cancel: Option<Box<dyn FnMut()>>,
 }
 
 /// A single-line text field bound two-way to `value`.
@@ -171,6 +172,7 @@ pub fn text_input(value: Signal<String>) -> TextInputView {
         value,
         placeholder: None,
         on_submit: None,
+        on_cancel: None,
     }
 }
 
@@ -184,6 +186,12 @@ impl TextInputView {
     /// Called when the user presses Enter.
     pub fn on_submit(mut self, f: impl FnMut(String) + 'static) -> Self {
         self.on_submit = Some(Box::new(f));
+        self
+    }
+
+    /// Called when the user presses Escape.
+    pub fn on_cancel(mut self, f: impl FnMut() + 'static) -> Self {
+        self.on_cancel = Some(Box::new(f));
         self
     }
 }
@@ -220,6 +228,7 @@ impl View for TextInputView {
             },
         );
         let mut on_submit = self.on_submit;
+        let mut on_cancel = self.on_cancel;
         bridge::on_typed_action::<TextAction>(area_id, move |action| match action {
             TextAction::Changed(text) => {
                 *reported.borrow_mut() = text.clone();
@@ -230,7 +239,11 @@ impl View for TextInputView {
                     f(text.clone());
                 }
             }
-            TextAction::Cancelled => {}
+            TextAction::Cancelled => {
+                if let Some(f) = on_cancel.as_mut() {
+                    f();
+                }
+            }
         });
         Element::new(widget)
     }
@@ -292,7 +305,7 @@ impl<C: ViewSeq> View for StackView<C> {
         let mut children = Vec::new();
         self.children.build_seq(&mut children);
         let mut flex = self.flex;
-        for child in children {
+        for child in children.into_iter().filter(|c| !c.absent) {
             flex = match child.flex {
                 Some(factor) => flex.with(child.widget, factor),
                 None => flex.with_fixed(child.widget),

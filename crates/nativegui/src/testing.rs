@@ -705,6 +705,10 @@ impl Harness {
 
     /// Presses and releases a named key with modifiers, e.g. Shift+ArrowLeft.
     pub fn press_key_with(&mut self, key: NamedKey, modifiers: Modifiers) {
+        if crate::shortcuts::captured(key, modifiers) {
+            self.pump();
+            return;
+        }
         for state in [KeyState::Down, KeyState::Up] {
             self.root
                 .handle_text_event(TextEvent::Keyboard(KeyboardEvent {

@@ -471,6 +471,8 @@ impl<V: View> View for Gestures<V> {
             widget: widget.erased(),
             flex: element.flex,
             align: element.align,
+
+            absent: false,
         }
     }
 }

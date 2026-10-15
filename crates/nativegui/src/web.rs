@@ -656,6 +656,12 @@ fn install_listeners(canvas: &HtmlCanvasElement, input: &HtmlTextAreaElement) {
             return; // Let the browser fire a `paste` event.
         }
         e.prevent_default();
+        if let Key::Named(key) = &event.key
+            && crate::shortcuts::captured(*key, event.modifiers)
+        {
+            with_shell(|_| ());
+            return;
+        }
         with_shell(|shell| shell.text(TextEvent::Keyboard(event)));
     });
     listen::<WebKeyboardEvent>(input_target, "keyup", false, |e| {

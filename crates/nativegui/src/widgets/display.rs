@@ -12,7 +12,7 @@ use masonry::widgets::{
 use nativegui_reactive::Signal;
 
 use crate::bridge::{self, LazyId, bind_widget};
-use crate::view::{Element, IntoText, View};
+use crate::view::{Element, IntoText, View, ViewExt};
 
 /// A progress bar. `None` shows an indeterminate bar; `Some(0.0..=1.0)` the progress.
 pub fn progress(value: impl Fn() -> Option<f64> + 'static) -> Element {
@@ -100,17 +100,78 @@ impl ImageSource {
     }
 }
 
+/// Why an image couldn't be decoded or loaded.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ImageError(pub String);
+
+impl std::fmt::Display for ImageError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for ImageError {}
+
+impl ImageSource {
+    /// Decodes PNG, JPEG, WebP or GIF (first frame) data.
+    pub fn decode(bytes: &[u8]) -> Result<Self, ImageError> {
+        let decoded = image::load_from_memory(bytes).map_err(|e| ImageError(e.to_string()))?;
+        let rgba = decoded.into_rgba8();
+        let (width, height) = rgba.dimensions();
+        Ok(Self::from_rgba8(width, height, rgba.into_raw()))
+    }
+
+    /// Reads and decodes an image file (on a background thread).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub async fn load(path: impl Into<std::path::PathBuf>) -> Result<Self, ImageError> {
+        let path = path.into();
+        nativegui_reactive::unblock(move || {
+            let bytes =
+                std::fs::read(&path).map_err(|e| ImageError(format!("{}: {e}", path.display())))?;
+            Self::decode(&bytes)
+        })
+        .await
+    }
+
+    /// Decodes a file the user dropped or picked (desktop: on a background thread).
+    pub async fn from_file(file: &crate::DroppedFile) -> Result<Self, ImageError> {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(path) = file.path() {
+            return Self::load(path.to_path_buf()).await;
+        }
+        let bytes = file.read().await.map_err(ImageError)?;
+        Self::decode(&bytes)
+    }
+
+    /// Width and height in pixels.
+    pub fn size(&self) -> (u32, u32) {
+        (self.0.image.width, self.0.image.height)
+    }
+}
+
+impl std::fmt::Debug for ImageSource {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (w, h) = self.size();
+        write!(f, "ImageSource({w}×{h})")
+    }
+}
+
 impl PartialEq for ImageSource {
     fn eq(&self, other: &Self) -> bool {
         self.0.image.data.id() == other.0.image.data.id()
     }
 }
 
+/// How an image fills its box: `Contain` (default), `Cover`, `Stretch`, `FitWidth`,
+/// `FitHeight`, `ScaleDown`, `None`.
+pub use masonry::properties::ObjectFit as Fit;
+
 /// An image. The source can change reactively.
 pub fn image(source: impl Fn() -> ImageSource + 'static) -> ImageView {
     ImageView {
         source: Box::new(source),
         alt: None,
+        fit: None,
     }
 }
 
@@ -118,12 +179,19 @@ pub fn image(source: impl Fn() -> ImageSource + 'static) -> ImageView {
 pub struct ImageView {
     source: Box<dyn Fn() -> ImageSource>,
     alt: Option<String>,
+    fit: Option<Fit>,
 }
 
 impl ImageView {
     /// Description for screen readers.
     pub fn alt(mut self, alt: impl Into<String>) -> Self {
         self.alt = Some(alt.into());
+        self
+    }
+
+    /// How the image fills its box (default: [`Fit::Contain`]).
+    pub fn fit(mut self, fit: Fit) -> Self {
+        self.fit = Some(fit);
         self
     }
 }
@@ -139,9 +207,121 @@ impl View for ImageView {
             Some(alt) => image.with_alt_text(alt),
             None => image.decorative(true),
         };
-        let widget = NewWidget::new(image);
+        let mut widget = NewWidget::new(image);
+        if let Some(fit) = self.fit {
+            widget = widget.with_props(masonry::core::PropertySet::one(fit));
+        }
         id.set(widget.id());
         Element::new(widget)
+    }
+}
+
+/// The state of an [`image_async`].
+#[derive(Clone, Debug, PartialEq)]
+enum Loading {
+    Pending,
+    Ready(ImageSource),
+    Failed(String),
+}
+
+/// An image that loads asynchronously, with a placeholder meanwhile.
+///
+/// ```ignore
+/// image_async(move || ImageSource::load(path.clone()))
+///     .placeholder(|| container(spinner()))
+///     .fit(Fit::Cover)
+///     .style(|s| s.size(160.0, 120.0))
+/// ```
+pub fn image_async<F>(load: impl FnOnce() -> F + 'static) -> AsyncImageView
+where
+    F: std::future::Future<Output = Result<ImageSource, ImageError>> + 'static,
+{
+    AsyncImageView {
+        load: Box::new(move || Box::pin(load())),
+        placeholder: None,
+        error: None,
+        alt: None,
+        fit: None,
+    }
+}
+
+type LoadImage = Box<
+    dyn FnOnce() -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = Result<ImageSource, ImageError>>>,
+    >,
+>;
+
+/// An image that loads asynchronously; see [`image_async`].
+pub struct AsyncImageView {
+    load: LoadImage,
+    placeholder: Option<Box<dyn Fn() -> crate::view::AnyView>>,
+    error: Option<Box<dyn Fn(String) -> crate::view::AnyView>>,
+    alt: Option<String>,
+    fit: Option<Fit>,
+}
+
+impl AsyncImageView {
+    /// Shown while loading (default: a spinner).
+    pub fn placeholder<V: View>(mut self, view: impl Fn() -> V + 'static) -> Self {
+        self.placeholder = Some(Box::new(move || view().into_any()));
+        self
+    }
+
+    /// Shown if loading failed, with the error (default: nothing).
+    pub fn on_error<V: View>(mut self, view: impl Fn(String) -> V + 'static) -> Self {
+        self.error = Some(Box::new(move |e| view(e).into_any()));
+        self
+    }
+
+    /// Description for screen readers.
+    pub fn alt(mut self, alt: impl Into<String>) -> Self {
+        self.alt = Some(alt.into());
+        self
+    }
+
+    /// How the image fills its box.
+    pub fn fit(mut self, fit: Fit) -> Self {
+        self.fit = Some(fit);
+        self
+    }
+}
+
+impl View for AsyncImageView {
+    fn build(self) -> Element {
+        let state = Signal::new(Loading::Pending);
+        let load = self.load;
+        nativegui_reactive::spawn_local(async move {
+            let result = load().await;
+            state.set(match result {
+                Ok(image) => Loading::Ready(image),
+                Err(e) => Loading::Failed(e.0),
+            });
+        });
+        let (placeholder, error, alt, fit) = (self.placeholder, self.error, self.alt, self.fit);
+        crate::control::dynamic(
+            move || state.get(),
+            move |loading| match loading {
+                Loading::Pending => match &placeholder {
+                    Some(view) => view(),
+                    None => crate::widgets::center(crate::widgets::spinner()).into_any(),
+                },
+                Loading::Ready(source) => {
+                    let mut view = image(move || source.clone());
+                    if let Some(alt) = &alt {
+                        view = view.alt(alt.clone());
+                    }
+                    if let Some(fit) = fit {
+                        view = view.fit(fit);
+                    }
+                    view.into_any()
+                }
+                Loading::Failed(e) => match &error {
+                    Some(view) => view(e),
+                    None => crate::widgets::empty().into_any(),
+                },
+            },
+        )
+        .build()
     }
 }
 

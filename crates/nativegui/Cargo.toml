@@ -14,7 +14,8 @@ resvg = "0.47"
 tracing = "0.1"
 anymore = "1.0"
 imaging_vello_cpu = { version = "0.0.1", optional = true }
-image = { version = "0.25.10", default-features = false, features = ["png"], optional = true }
+# Decoding PNG/JPEG/WebP/GIF for `ImageSource::decode` (and PNG output in tests).
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 masonry_winit.workspace = true
@@ -47,7 +48,7 @@ web-sys = { version = "0.3", features = [
 
 [features]
 ## Headless test harness (`nativegui::testing`).
-testing = ["masonry/testing", "dep:imaging_vello_cpu", "dep:image"]
+testing = ["masonry/testing", "dep:imaging_vello_cpu"]
 
 [dev-dependencies]
 nativegui = { path = ".", features = ["testing"] }

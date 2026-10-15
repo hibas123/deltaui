@@ -1154,3 +1154,142 @@ pub fn table_tree() -> impl View {
         .style(|s| s.gap(16.0)),
     )
 }
+
+// --- MARK: Forms
+
+const LANGUAGES: [&str; 12] = [
+    "C", "C++", "Elixir", "Go", "Haskell", "Java", "Kotlin", "OCaml", "Python", "Ruby", "Rust",
+    "Zig",
+];
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Plan {
+    Free,
+    Pro,
+    Team,
+    Enterprise,
+}
+
+pub fn forms() -> impl View {
+    let form = Form::new();
+    let name = signal(String::new());
+    let email = signal(String::new());
+    let password = signal(String::new());
+    let language = signal(String::new());
+    let plan = signal(Plan::Pro);
+    let query = signal(String::new());
+    let searched = signal(String::new());
+    let picture = signal(None::<nativegui::DroppedFile>);
+    page(
+        "Forms",
+        "Validated fields, dropdowns, a combobox, search and async images.",
+        column((
+            card(
+                column((
+                    field("Name", text_input(name))
+                        .required()
+                        .validate(&form, move || validate::required(&name.get())),
+                    field("Email", text_input(email))
+                        .required()
+                        .help("We'll never share it.")
+                        .validate(&form, move || validate::email(&email.get())),
+                    field("Password", password_input(password))
+                        .required()
+                        .validate(&form, move || validate::min_length(&password.get(), 8)),
+                    field(
+                        "Favorite language",
+                        combobox(language, |typed| {
+                            let typed = typed.to_lowercase();
+                            LANGUAGES
+                                .iter()
+                                .filter(|l| !typed.is_empty() && l.to_lowercase().contains(&typed))
+                                .map(|l| l.to_string())
+                                .collect()
+                        })
+                        .placeholder("Start typing…"),
+                    ),
+                    field(
+                        "Plan",
+                        dropdown(
+                            plan,
+                            [
+                                DropdownOption::new(Plan::Free, "Free"),
+                                DropdownOption::new(Plan::Pro, "Pro"),
+                                DropdownOption::new(Plan::Team, "Team"),
+                                DropdownOption::new(Plan::Enterprise, "Enterprise").disabled(),
+                            ],
+                        ),
+                    ),
+                    row((
+                        button("Create account")
+                            .on_click(move || {
+                                if form.submit() {
+                                    toast(Toast::success(format!(
+                                        "Welcome, {}!",
+                                        name.get_untracked()
+                                    )));
+                                }
+                            })
+                            .style(primary_style),
+                        text(move || {
+                            if form.is_valid() {
+                                "Ready"
+                            } else {
+                                "Incomplete"
+                            }
+                        })
+                        .style(|s| s.color(theme().text_muted)),
+                    ))
+                    .style(|s| s.gap(12.0)),
+                ))
+                .style(|s| s.gap(12.0).width(420.0)),
+            ),
+            card(
+                column((
+                    search_field(query)
+                        .placeholder("Search the docs")
+                        .on_search(move |q| searched.set(q)),
+                    text(move || match searched.get() {
+                        q if q.is_empty() => "Type to search (runs when typing pauses)".to_string(),
+                        q => format!("Searching for “{q}”"),
+                    })
+                    .style(|s| s.color(theme().text_muted)),
+                ))
+                .style(|s| s.gap(8.0).width(420.0)),
+            ),
+            card(
+                column((
+                    button("Choose a picture…").on_click(move || {
+                        spawn_local(async move {
+                            let file = FileDialog::new()
+                                .filter("Images", &["png", "jpg", "jpeg", "webp", "gif"])
+                                .open_file()
+                                .await;
+                            if file.is_some() {
+                                picture.set(file);
+                            }
+                        });
+                    }),
+                    dynamic(
+                        move || picture.get().map(|f| f.name().to_string()),
+                        move |name| {
+                            let file = picture.get_untracked();
+                            match (name, file) {
+                                (Some(_), Some(file)) => image_async(move || async move {
+                                    nativegui::ImageSource::from_file(&file).await
+                                })
+                                .fit(Fit::Cover)
+                                .on_error(|e| text(format!("Couldn't load: {e}")))
+                                .style(|s| s.size(240.0, 160.0).radius(8.0))
+                                .into_any(),
+                                _ => text("No picture yet").into_any(),
+                            }
+                        },
+                    ),
+                ))
+                .style(|s| s.gap(8.0)),
+            ),
+        ))
+        .style(|s| s.gap(16.0)),
+    )
+}

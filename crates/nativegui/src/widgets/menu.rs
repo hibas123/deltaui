@@ -688,7 +688,7 @@ pub fn menu_button(label: impl IntoText, menu: impl Fn() -> Menu + 'static) -> E
     Element::new(widget).style(button_style).build()
 }
 
-fn button_style(s: crate::Style) -> crate::Style {
+pub(crate) fn button_style(s: crate::Style) -> crate::Style {
     let t = theme();
     s.padding_xy(12.0, 6.0)
         .radius(6.0)

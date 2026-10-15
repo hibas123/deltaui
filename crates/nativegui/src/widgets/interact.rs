@@ -67,6 +67,8 @@ pub enum InteractAction {
     Nav(NavKey),
     /// Escape, if [`InteractFlags::escape`] is set.
     Escape,
+    /// Text typed while focused, if [`InteractFlags::type_ahead`] is set (jump to an option).
+    Typed(String),
 }
 
 /// Which behaviors an [`InteractWidget`] has.
@@ -87,6 +89,8 @@ pub struct InteractFlags {
     pub nav_keys: bool,
     /// Reports [`InteractAction::Escape`] (and handles it).
     pub escape: bool,
+    /// Reports [`InteractAction::Typed`] for printable keys (and handles them).
+    pub type_ahead: bool,
 }
 
 /// Accessibility state of an [`InteractWidget`].
@@ -102,8 +106,10 @@ pub struct InteractState {
     pub level: Option<usize>,
     /// Opens a menu (submenu items, menu buttons).
     pub has_popup: bool,
-    /// Text for screen readers (tooltips).
+    /// Text for screen readers (tooltips, form errors).
     pub description: Option<String>,
+    /// Name for screen readers (form field labels).
+    pub label: Option<String>,
 }
 
 struct TouchPress {
@@ -261,6 +267,17 @@ impl Widget for InteractWidget {
             ctx.set_handled();
             return;
         }
+        if self.flags.type_ahead
+            && let Key::Character(text) = &key.key
+            && !key.modifiers.ctrl()
+            && !key.modifiers.alt()
+            && !key.modifiers.meta()
+            && text != " "
+        {
+            ctx.submit_action::<InteractAction>(InteractAction::Typed(text.to_string()));
+            ctx.set_handled();
+            return;
+        }
         if self.flags.nav_keys && key.modifiers.is_empty() {
             let nav = match &key.key {
                 Key::Named(NamedKey::ArrowUp) => NavKey::Up,
@@ -409,6 +426,9 @@ impl Widget for InteractWidget {
         }
         if matches!(self.role, Role::Status | Role::Log) {
             node.set_live(masonry::accesskit::Live::Polite);
+        }
+        if let Some(label) = &state.label {
+            node.set_label(label.clone());
         }
         if let Some(description) = &state.description {
             node.set_description(description.clone());
