@@ -39,6 +39,7 @@ impl<T: PartialEq, F: FnMut() -> T> Computation for MemoComputation<T, F> {
 }
 
 impl<T: PartialEq + 'static> Memo<T> {
+    /// Creates a memo; the computation runs immediately.
     pub fn new(f: impl FnMut() -> T + 'static) -> Self {
         let value = Rc::new(RefCell::new(None));
         let computation = Rc::new(RefCell::new(MemoComputation {
@@ -55,6 +56,7 @@ impl<T: PartialEq + 'static> Memo<T> {
 }
 
 impl<T: 'static> Memo<T> {
+    /// Borrows the current value and subscribes to it; `None` if disposed.
     pub fn try_with<R>(&self, f: impl FnOnce(&T) -> R) -> Option<R> {
         let value = with_runtime(|rt| {
             rt.update_if_necessary(self.id);
@@ -71,6 +73,7 @@ impl<T: 'static> Memo<T> {
     }
 
     #[track_caller]
+    /// Borrows the current value and subscribes to it.
     pub fn with<R>(&self, f: impl FnOnce(&T) -> R) -> R {
         self.try_with(f).expect("memo was disposed")
     }
@@ -81,6 +84,7 @@ impl<T: 'static> Memo<T> {
         crate::owner::untrack(|| self.with(f))
     }
 
+    /// Disposes the memo; reading it afterwards panics.
     pub fn dispose(self) {
         with_runtime(|rt| rt.dispose(self.id));
     }
@@ -88,11 +92,13 @@ impl<T: 'static> Memo<T> {
 
 impl<T: Clone + 'static> Memo<T> {
     #[track_caller]
+    /// Returns a clone of the current value and subscribes to it.
     pub fn get(&self) -> T {
         self.with(T::clone)
     }
 
     #[track_caller]
+    /// Returns a clone of the current value without subscribing.
     pub fn get_untracked(&self) -> T {
         self.with_untracked(T::clone)
     }
@@ -138,6 +144,7 @@ impl<F: FnMut()> Computation for EffectComputation<F> {
 }
 
 impl Effect {
+    /// Creates an effect and runs it immediately.
     pub fn new(f: impl FnMut() + 'static) -> Self {
         let computation = Rc::new(RefCell::new(EffectComputation(f)));
         let id = with_runtime(|rt| rt.create_computed(Kind::Effect, None, computation));
@@ -150,6 +157,7 @@ impl Effect {
         Self::new(move || prev = Some(f(prev.take())))
     }
 
+    /// Stops the effect and disposes everything it owns.
     pub fn dispose(self) {
         with_runtime(|rt| rt.dispose(self.id));
     }

@@ -82,11 +82,13 @@ impl WindowOptions {
         self
     }
 
+    /// The smallest size the user can resize the window to.
     pub fn min_size(mut self, width: f64, height: f64) -> Self {
         self.min_size = Some((width, height));
         self
     }
 
+    /// The largest size the user can resize the window to.
     pub fn max_size(mut self, width: f64, height: f64) -> Self {
         self.max_size = Some((width, height));
         self
@@ -105,6 +107,7 @@ impl WindowOptions {
         self
     }
 
+    /// Whether the user can resize the window (default: yes).
     pub fn resizable(mut self, resizable: bool) -> Self {
         self.resizable = resizable;
         self
@@ -229,10 +232,12 @@ impl WindowHandle {
         self.size.get()
     }
 
+    /// Content width in logical pixels.
     pub fn width(&self) -> f64 {
         self.size.with(|s| s.width)
     }
 
+    /// Content height in logical pixels.
     pub fn height(&self) -> f64 {
         self.size.with(|s| s.height)
     }
@@ -253,6 +258,7 @@ impl WindowHandle {
         self.position.get()
     }
 
+    /// Whether the window is maximized.
     pub fn is_maximized(&self) -> bool {
         self.maximized.get()
     }
@@ -271,10 +277,12 @@ impl WindowHandle {
         queue(WindowOp::SetSize(self.key, Size::new(width, height)));
     }
 
+    /// Changes the minimum size (`None` removes it).
     pub fn set_min_size(&self, size: Option<(f64, f64)>) {
         queue(WindowOp::SetMinSize(self.key, size.map(Size::from)));
     }
 
+    /// Changes the maximum size (`None` removes it).
     pub fn set_max_size(&self, size: Option<(f64, f64)>) {
         queue(WindowOp::SetMaxSize(self.key, size.map(Size::from)));
     }
@@ -284,10 +292,12 @@ impl WindowHandle {
         queue(WindowOp::SetPosition(self.key, Point::new(x, y)));
     }
 
+    /// Maximizes or restores the window.
     pub fn set_maximized(&self, maximized: bool) {
         queue(WindowOp::SetMaximized(self.key, maximized));
     }
 
+    /// Minimizes (iconifies) the window.
     pub fn minimize(&self) {
         queue(WindowOp::Minimize(self.key));
     }
@@ -297,10 +307,12 @@ impl WindowHandle {
         queue(WindowOp::Focus(self.key));
     }
 
+    /// Allows or forbids resizing by the user.
     pub fn set_resizable(&self, resizable: bool) {
         queue(WindowOp::SetResizable(self.key, resizable));
     }
 
+    /// Changes the window title (also see reactive titles in [`WindowOptions::new`]).
     pub fn set_title(&self, title: impl Into<String>) {
         queue(WindowOp::SetTitle(self.key, title.into()));
     }

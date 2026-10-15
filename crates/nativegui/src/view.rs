@@ -20,6 +20,7 @@ pub struct Element {
 }
 
 impl Element {
+    /// Wraps a Masonry widget (for custom views; see [`custom`](crate::custom)).
     pub fn new(widget: NewWidget<impl Widget + ?Sized>) -> Self {
         Self {
             widget: widget.erased(),
@@ -42,6 +43,7 @@ impl Element {
 /// Something that can be turned into a widget. Components are plain functions
 /// returning `impl View`; they run exactly once.
 pub trait View: 'static {
+    /// Creates the widget(s) for this view. Called once.
     fn build(self) -> Element;
 }
 
@@ -147,6 +149,7 @@ pub trait ViewExt: View + Sized {
         crate::drag_out::drag_out(self, data)
     }
 
+    /// Erases the view's type, e.g. to return different views from `if` branches.
     fn into_any(self) -> AnyView {
         AnyView(Box::new(move || self.build()))
     }
@@ -294,6 +297,7 @@ impl<V: View> View for Disabled<V> {
 
 /// A list of children, implemented for tuples and `Vec`s of views.
 pub trait ViewSeq: 'static {
+    /// Builds all views in order into `out`.
     fn build_seq(self, out: &mut Vec<Element>);
 }
 
@@ -332,11 +336,15 @@ impl_view_seq_tuple!(A, B, C, D, E, F, G, H, I, J, K, L);
 
 /// A string that is either static or recomputed reactively.
 pub enum TextSource {
+    /// A fixed string.
     Static(Arc<str>),
+    /// A string recomputed (reactively) by the closure.
     Dynamic(Box<dyn Fn() -> String>),
 }
 
+/// Anything usable as text: `&'static str`, `String`, or a closure returning a string (reactive).
 pub trait IntoText {
+    /// Converts into a [`TextSource`].
     fn into_text(self) -> TextSource;
 }
 

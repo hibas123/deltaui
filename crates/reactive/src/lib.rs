@@ -8,6 +8,8 @@
 //!
 //! The reactive graph is thread-local and meant to live on the UI thread.
 
+#![warn(missing_docs)]
+
 mod computed;
 mod executor;
 mod owner;

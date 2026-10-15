@@ -39,6 +39,7 @@ where
     }
 }
 
+/// A view that re-renders when its source changes; see [`dynamic`].
 pub struct Dynamic<S, V> {
     source: Box<dyn Fn() -> S>,
     render: Box<dyn Fn(S) -> V>,
@@ -95,6 +96,7 @@ pub fn show<V: View>(when: impl Fn() -> bool + 'static, then: impl Fn() -> V + '
     }
 }
 
+/// Conditional rendering; see [`show`].
 pub struct Show {
     when: Box<dyn Fn() -> bool>,
     then: Box<dyn Fn() -> AnyView>,
@@ -102,6 +104,7 @@ pub struct Show {
 }
 
 impl Show {
+    /// What to render while the condition is `false` (default: nothing).
     pub fn fallback<V: View>(mut self, fallback: impl Fn() -> V + 'static) -> Self {
         self.fallback = Some(Box::new(move || fallback().into_any()));
         self
@@ -144,6 +147,7 @@ where
     }
 }
 
+/// A keyed list; see [`for_each`].
 pub struct For<T, K, V> {
     items: Box<dyn Fn() -> Vec<T>>,
     key: Box<dyn Fn(&T) -> K>,

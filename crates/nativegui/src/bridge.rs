@@ -315,14 +315,17 @@ pub fn bind<T: 'static>(compute: impl Fn() -> T + 'static, update: impl Fn(T) + 
 pub struct LazyId(Rc<Cell<Option<WidgetId>>>);
 
 impl LazyId {
+    /// An id that isn't known yet.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Records the widget's id once it exists.
     pub fn set(&self, id: WidgetId) {
         self.0.set(Some(id));
     }
 
+    /// The id, if already set.
     pub fn get(&self) -> Option<WidgetId> {
         self.0.get()
     }

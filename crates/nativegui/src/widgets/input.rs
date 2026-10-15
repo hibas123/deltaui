@@ -15,6 +15,7 @@ use crate::view::{Element, IntoText, TextSource, View};
 
 // --- MARK: Slider
 
+/// A slider; see [`slider`].
 pub struct SliderView {
     value: Signal<f64>,
     min: f64,
@@ -65,6 +66,7 @@ pub fn switch(on: Signal<bool>) -> SwitchView {
     SwitchView { on }
 }
 
+/// An on/off switch; see [`switch`].
 pub struct SwitchView {
     on: Signal<bool>,
 }
@@ -95,6 +97,7 @@ pub fn radio_group<T: PartialEq + Clone + 'static>(
     }
 }
 
+/// A group of radio buttons; see [`radio_group`].
 pub struct RadioGroupView<T> {
     selected: Signal<T>,
     options: Vec<(T, &'static str)>,
@@ -102,6 +105,7 @@ pub struct RadioGroupView<T> {
 }
 
 impl<T> RadioGroupView<T> {
+    /// Lays the options out in a row instead of a column.
     pub fn horizontal(mut self) -> Self {
         self.horizontal = true;
         self
@@ -148,6 +152,7 @@ pub fn select(
     }
 }
 
+/// A dropdown; see [`select`].
 pub struct SelectView {
     selected: Signal<usize>,
     options: Vec<String>,
@@ -179,6 +184,7 @@ pub fn text_area(value: Signal<String>) -> TextAreaView {
     }
 }
 
+/// A multi-line text field; see [`text_area`].
 pub struct TextAreaView {
     value: Signal<String>,
     placeholder: Option<TextSource>,
@@ -186,11 +192,13 @@ pub struct TextAreaView {
 }
 
 impl TextAreaView {
+    /// Hint text shown while the field is empty.
     pub fn placeholder(mut self, text: impl IntoText) -> Self {
         self.placeholder = Some(text.into_text());
         self
     }
 
+    /// Font size in logical pixels.
     pub fn font_size(mut self, size: f32) -> Self {
         self.size = Some(size);
         self
@@ -262,6 +270,7 @@ pub fn number_input<T: Steppable>(
     }
 }
 
+/// A numeric input; see [`number_input`].
 pub struct NumberInputView<T> {
     value: Signal<T>,
     step: T,

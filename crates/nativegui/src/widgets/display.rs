@@ -83,6 +83,7 @@ pub fn selectable_text(text: impl IntoText) -> Element {
 pub struct ImageSource(ImageBrush);
 
 impl ImageSource {
+    /// Pixels in RGBA8 (4 bytes per pixel, row by row, unpremultiplied).
     pub fn from_rgba8(width: u32, height: u32, pixels: Vec<u8>) -> Self {
         assert_eq!(
             pixels.len(),
@@ -113,6 +114,7 @@ pub fn image(source: impl Fn() -> ImageSource + 'static) -> ImageView {
     }
 }
 
+/// An image; see [`image()`](crate::image()).
 pub struct ImageView {
     source: Box<dyn Fn() -> ImageSource>,
     alt: Option<String>,

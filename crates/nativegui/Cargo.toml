@@ -45,3 +45,6 @@ testing = ["masonry/testing", "dep:imaging_vello_cpu", "dep:image"]
 [dev-dependencies]
 nativegui = { path = ".", features = ["testing"] }
 image = { version = "0.25.10", default-features = false, features = ["png"] }
+
+[package.metadata.docs.rs]
+all-features = true

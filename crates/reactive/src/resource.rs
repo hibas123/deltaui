@@ -81,6 +81,7 @@ impl<T: 'static> Resource<T> {
         self.value.with(|v| f(v.as_ref()))
     }
 
+    /// Whether a fetch is running (reactive).
     pub fn loading(&self) -> bool {
         self.loading.get()
     }
@@ -97,6 +98,7 @@ impl<T: 'static> Resource<T> {
 }
 
 impl<T: Clone + 'static> Resource<T> {
+    /// A clone of the latest value (`None` until the first fetch finished).
     pub fn get(&self) -> Option<T> {
         self.value.get()
     }
@@ -185,6 +187,7 @@ impl<I: 'static, O: 'static> Action<I, O> {
         };
     }
 
+    /// Whether a dispatch is still running (reactive).
     pub fn pending(&self) -> bool {
         self.pending.get() > 0
     }
@@ -196,6 +199,7 @@ impl<I: 'static, O: 'static> Action<I, O> {
 }
 
 impl<I: 'static, O: Clone + 'static> Action<I, O> {
+    /// A clone of the result of the most recently finished dispatch.
     pub fn value(&self) -> Option<O> {
         self.value.get()
     }

@@ -44,7 +44,7 @@ const MOUSE: PointerInfo = PointerInfo {
 
 /// A window without a window: drives a view like the real app does.
 ///
-/// Additional windows opened with [`window`](crate::window) are simulated too; input and
+/// Additional windows opened with [`window`](crate::window()) are simulated too; input and
 /// inspection always target the *active* window (see [`Harness::switch_to_window`]).
 pub struct Harness {
     /// The active window.
@@ -135,6 +135,7 @@ impl Harness {
         Self::with_size(480, 400, view)
     }
 
+    /// Builds `view` in a window of `width` × `height` px.
     pub fn with_size<V: View>(width: u32, height: u32, view: impl FnOnce() -> V) -> Self {
         let owner = Owner::new_root();
         let root_widget = owner
@@ -366,6 +367,7 @@ impl Harness {
 
     // --- MARK: Input
 
+    /// Moves the mouse to `pos` (window coordinates).
     pub fn mouse_move(&mut self, pos: impl Into<Point>) {
         let pos = pos.into();
         self.mouse.position = PhysicalPosition::new(pos.x, pos.y);
@@ -390,6 +392,7 @@ impl Harness {
         self.mouse_move(center);
     }
 
+    /// Presses the (primary) mouse button at the current position.
     pub fn mouse_down(&mut self) {
         self.root
             .handle_pointer_event(PointerEvent::Down(PointerButtonEvent {
@@ -400,6 +403,7 @@ impl Harness {
         self.pump();
     }
 
+    /// Releases the mouse button.
     pub fn mouse_up(&mut self) {
         self.root
             .handle_pointer_event(PointerEvent::Up(PointerButtonEvent {
@@ -453,6 +457,7 @@ impl Harness {
         self.pump();
     }
 
+    /// Moves finger `finger` to `pos`.
     pub fn touch_move(&mut self, finger: u64, pos: impl Into<Point>) {
         self.root
             .handle_pointer_event(PointerEvent::Move(PointerUpdate {
@@ -464,6 +469,7 @@ impl Harness {
         self.pump();
     }
 
+    /// Lifts finger `finger` at `pos`.
     pub fn touch_up(&mut self, finger: u64, pos: impl Into<Point>) {
         self.root
             .handle_pointer_event(PointerEvent::Up(PointerButtonEvent {
@@ -658,6 +664,7 @@ impl Harness {
         self.pump();
     }
 
+    /// Presses and releases a named key, e.g. `NamedKey::Enter`.
     pub fn press_key(&mut self, key: NamedKey) {
         for state in [KeyState::Down, KeyState::Up] {
             self.root
@@ -720,6 +727,7 @@ impl Harness {
         self.pump();
     }
 
+    /// Resizes the active window.
     pub fn resize(&mut self, width: u32, height: u32) {
         self.size = PhysicalSize::new(width, height);
         self.root
@@ -749,16 +757,19 @@ impl Harness {
     }
 
     #[track_caller]
+    /// The widget with `id`. Panics if it doesn't exist.
     pub fn widget(&self, id: WidgetId) -> WidgetRef<'_, dyn Widget> {
         self.root
             .get_widget(id)
             .unwrap_or_else(|| panic!("widget {id} not found"))
     }
 
+    /// Whether a widget with `id` exists in the active window.
     pub fn exists(&self, id: WidgetId) -> bool {
         self.root.has_widget(id)
     }
 
+    /// Whether the widget (or an ancestor) is disabled.
     pub fn is_disabled(&self, id: WidgetId) -> bool {
         self.widget(id).ctx().is_disabled()
     }
@@ -801,6 +812,7 @@ impl Harness {
         self.widget(id).get_prop::<P>().clone()
     }
 
+    /// Masonry's render root of the active window, for low-level checks.
     pub fn root(&mut self) -> &mut RenderRoot {
         &mut self.root
     }

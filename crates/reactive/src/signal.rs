@@ -21,6 +21,7 @@ pub fn signal<T: 'static>(value: T) -> Signal<T> {
 }
 
 impl<T: 'static> Signal<T> {
+    /// Creates a signal owned by the current owner.
     pub fn new(value: T) -> Self {
         let value: Rc<dyn Any> = Rc::new(RefCell::new(value));
         let id = with_runtime(|rt| rt.create_node(Kind::Signal, Some(value)));
@@ -59,6 +60,7 @@ impl<T: 'static> Signal<T> {
         self.try_with_untracked(f)
     }
 
+    /// Borrows the value without subscribing; `None` if disposed.
     pub fn try_with_untracked<R>(&self, f: impl FnOnce(&T) -> R) -> Option<R> {
         let cell = self.cell()?;
         let value = cell.borrow();
@@ -76,6 +78,7 @@ impl<T: 'static> Signal<T> {
     }
 
     #[track_caller]
+    /// Borrows the value without subscribing.
     pub fn with_untracked<R>(&self, f: impl FnOnce(&T) -> R) -> R {
         self.try_with_untracked(f).expect("signal was disposed")
     }
@@ -90,11 +93,13 @@ impl<T: 'static> Signal<T> {
     }
 
     #[track_caller]
+    /// Mutates the value in place and notifies subscribers.
     pub fn update<R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
         self.try_update(f).expect("signal was disposed")
     }
 
     #[track_caller]
+    /// Replaces the value and notifies subscribers.
     pub fn set(&self, value: T) {
         self.update(|v| *v = value);
     }
@@ -110,10 +115,12 @@ impl<T: 'static> Signal<T> {
         }
     }
 
+    /// Whether the signal was disposed.
     pub fn is_disposed(&self) -> bool {
         !with_runtime(|rt| rt.exists(self.id))
     }
 
+    /// Disposes the signal; reading it afterwards panics.
     pub fn dispose(self) {
         with_runtime(|rt| rt.dispose(self.id));
     }
@@ -127,6 +134,7 @@ impl<T: Clone + 'static> Signal<T> {
     }
 
     #[track_caller]
+    /// Returns a clone of the value without subscribing.
     pub fn get_untracked(&self) -> T {
         self.with_untracked(T::clone)
     }
@@ -167,20 +175,24 @@ impl<T> fmt::Debug for Signal<T> {
 pub struct StoredValue<T>(Signal<T>);
 
 impl<T: 'static> StoredValue<T> {
+    /// Stores `value`, owned by the current owner.
     pub fn new(value: T) -> Self {
         Self(Signal::new(value))
     }
 
     #[track_caller]
+    /// Borrows the stored value.
     pub fn with_value<R>(&self, f: impl FnOnce(&T) -> R) -> R {
         self.0.with_untracked(f)
     }
 
+    /// Borrows the stored value; `None` if disposed.
     pub fn try_with_value<R>(&self, f: impl FnOnce(&T) -> R) -> Option<R> {
         self.0.try_with_untracked(f)
     }
 
     #[track_caller]
+    /// Mutates the stored value (nobody is notified).
     pub fn update_value<R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
         let cell = self.0.cell().expect("stored value was disposed");
         f(&mut cell.borrow_mut())
@@ -189,6 +201,7 @@ impl<T: 'static> StoredValue<T> {
 
 impl<T: Clone + 'static> StoredValue<T> {
     #[track_caller]
+    /// Returns a clone of the stored value.
     pub fn get_value(&self) -> T {
         self.with_value(T::clone)
     }

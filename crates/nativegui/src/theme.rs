@@ -24,6 +24,7 @@ use crate::style::Style;
 /// Design tokens. Start from [`Theme::dark`] or [`Theme::light`] and adjust fields.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Theme {
+    /// Whether this is a dark theme (e.g. to pick icons).
     pub is_dark: bool,
     /// Window background.
     pub background: Color,
@@ -31,25 +32,43 @@ pub struct Theme {
     pub surface: Color,
     /// Background of controls (buttons, checkboxes, …).
     pub control: Color,
+    /// Control background while hovered.
     pub control_hover: Color,
+    /// Control background while pressed.
     pub control_active: Color,
+    /// Control background while disabled.
     pub control_disabled: Color,
+    /// Default border color.
     pub border: Color,
+    /// Border color while hovered.
     pub border_hover: Color,
+    /// Border color of text inputs.
     pub border_input: Color,
+    /// Background of text inputs.
     pub input_background: Color,
+    /// Primary text color.
     pub text: Color,
+    /// Secondary text (hints, captions).
     pub text_muted: Color,
+    /// Text of disabled controls.
     pub text_disabled: Color,
+    /// Placeholder text in inputs.
     pub placeholder: Color,
+    /// Accent color for primary actions and selection.
     pub accent: Color,
+    /// Accent color while hovered.
     pub accent_hover: Color,
+    /// Accent color while pressed.
     pub accent_active: Color,
     /// Text on accent-colored backgrounds.
     pub on_accent: Color,
+    /// Focus ring color.
     pub focus: Color,
+    /// Destructive actions and errors.
     pub danger: Color,
+    /// Success messages.
     pub success: Color,
+    /// Warnings.
     pub warning: Color,
     /// Corner radius of controls in px.
     pub radius: f64,

@@ -3,22 +3,116 @@
 //! Components are plain functions that run **once**. Dynamic parts are closures that read
 //! signals; when a signal changes, only the widgets depending on it are updated.
 //!
-//! ```ignore
+//! # Getting started
+//!
+//! Add the dependency (from git until Masonry's next release makes a crates.io release
+//! possible):
+//!
+//! ```toml
+//! [dependencies]
+//! nativegui = { git = "https://example.com/your/nativegui.git" }
+//!
+//! # Vello and Parley are very slow unoptimized; optimize dependencies in dev builds.
+//! [profile.dev.package."*"]
+//! opt-level = 2
+//! ```
+//!
+//! A first app:
+//!
+//! ```no_run
 //! use nativegui::prelude::*;
 //!
 //! fn counter() -> impl View {
 //!     let count = signal(0);
 //!     column((
-//!         text(move || format!("Count: {}", count.get())),
-//!         button("+1").on_click(move || count.update(|c| *c += 1)),
+//!         text(move || format!("Count: {}", count.get())).font_size(24.0),
+//!         row((
+//!             button("−").on_click(move || count.update(|c| *c -= 1)),
+//!             button("+").on_click(move || count.update(|c| *c += 1)),
+//!         )),
 //!     ))
 //!     .style(|s| s.padding(16.0).gap(8.0))
 //! }
 //!
 //! fn main() {
-//!     App::new("Counter").run(counter).unwrap();
+//!     App::new("Counter").size(320.0, 200.0).run(counter).unwrap();
 //! }
 //! ```
+//!
+//! # The model in five rules
+//!
+//! 1. A component is a function returning `impl View`. It runs once.
+//! 2. State lives in [`Signal`](reactive::Signal)s (or [`Store`]s). Reading one inside a
+//!    closure (`move || count.get()`) makes that closure reactive.
+//! 3. Views take either a value or a closure: `text("fixed")`, `text(move || …)`.
+//! 4. Event handlers write signals: `.on_click(move || count.set(0))`.
+//! 5. Everything created in a component (effects, timers, async tasks, windows) is cleaned
+//!    up when the component goes away, e.g. when a [`show`] branch hides it.
+//!
+//! # Styling and themes
+//!
+//! ```no_run
+//! # use nativegui::prelude::*;
+//! # fn view() -> impl View {
+//! button("Save").style(|s| {
+//!     s.background(theme().accent)
+//!         .color(theme().on_accent)
+//!         .hovered(|s| s.background(theme().accent_hover))
+//! })
+//! # }
+//! ```
+//!
+//! Styles reading signals or [`theme()`] update automatically. [`set_theme`] switches the
+//! whole app (e.g. `set_theme(Theme::light())`).
+//!
+//! # Async
+//!
+//! ```no_run
+//! # use nativegui::prelude::*;
+//! # async fn fetch_user(id: u32) -> String { String::new() }
+//! # fn view() -> impl View {
+//! let id = signal(1);
+//! let user = resource(move || id.get(), fetch_user);
+//! text(move || user.get().unwrap_or_else(|| "Loading…".into()))
+//! # }
+//! ```
+//!
+//! # Running in the browser
+//!
+//! The same code runs on the web. With [trunk](https://trunkrs.dev), add an `index.html`
+//! next to your `Cargo.toml`:
+//!
+//! ```html
+//! <!doctype html>
+//! <html>
+//!   <head><link data-trunk rel="rust" data-wasm-opt="z" /></head>
+//!   <body></body>
+//! </html>
+//! ```
+//!
+//! and run `trunk serve --open`. Only bundled fonts exist on the web: add them with
+//! [`App::font`].
+//!
+//! # Testing
+//!
+//! With the `testing` feature, `nativegui::testing::Harness` runs a view without a window:
+//!
+//! ```ignore
+//! let mut h = Harness::new(counter);
+//! h.click_text("+");
+//! assert!(h.find_text("Count: 1").is_some());
+//! h.render().save("counter.png")?;
+//! ```
+//!
+//! # Where to look next
+//!
+//! - [`prelude`]: everything apps usually import.
+//! - [`ViewExt`]: modifiers available on every view (style, gestures, drag & drop).
+//! - [`window`] and [`use_window`]: multiple windows and window state.
+//! - [`custom`]: wrapping your own Masonry widgets.
+//! - The `gallery` crate in the repository shows every feature.
+
+#![warn(missing_docs)]
 
 mod app;
 pub(crate) mod bridge;

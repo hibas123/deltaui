@@ -42,6 +42,7 @@ pub fn scroll(child: impl View) -> ScrollView {
     }
 }
 
+/// A scrollable area; see [`scroll`].
 pub struct ScrollView {
     child: Element,
     horizontal: bool,
@@ -125,6 +126,7 @@ pub fn uniform_grid(columns: usize, rows: usize) -> GridView {
     }
 }
 
+/// A grid; see [`grid`] and [`uniform_grid`].
 pub struct GridView {
     grid: Grid,
 }
@@ -178,6 +180,7 @@ pub fn split(first: impl View, second: impl View) -> SplitView {
     }
 }
 
+/// Two resizable panes; see [`split`].
 pub struct SplitView {
     first: Element,
     second: Element,

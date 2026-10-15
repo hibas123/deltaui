@@ -34,10 +34,12 @@ impl Owner {
         with_runtime(|rt| rt.with_owner(Some(self.id), || rt.with_observer(None, f)))
     }
 
+    /// Whether this owner was disposed.
     pub fn is_disposed(&self) -> bool {
         !with_runtime(|rt| rt.exists(self.id))
     }
 
+    /// Disposes the owner and everything it owns (runs cleanups, aborts tasks).
     pub fn dispose(self) {
         with_runtime(|rt| rt.dispose(self.id));
     }

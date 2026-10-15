@@ -122,6 +122,7 @@ pub fn sleep(duration: Duration) -> Sleep {
     }
 }
 
+/// The future returned by [`sleep`].
 pub struct Sleep {
     at: Instant,
     registered: bool,
@@ -201,13 +202,18 @@ pub fn debounced<T: Clone + PartialEq + 'static>(
 /// Easing curves for [`tween`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Easing {
+    /// Constant speed.
     Linear,
+    /// Starts slow, ends fast.
     EaseIn,
+    /// Starts fast, ends slow.
     EaseOut,
+    /// Slow at both ends.
     EaseInOut,
 }
 
 impl Easing {
+    /// Maps progress `t` (0–1) to eased progress.
     pub fn apply(self, t: f64) -> f64 {
         let t = t.clamp(0.0, 1.0);
         match self {

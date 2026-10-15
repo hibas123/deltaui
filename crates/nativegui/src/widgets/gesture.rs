@@ -35,9 +35,13 @@ const LONG_PRESS_NS: u64 = 500_000_000;
 // --- MARK: Events
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The phase of a [`DragEvent`].
 pub enum DragPhase {
+    /// The pointer moved past the drag threshold.
     Start,
+    /// The pointer moved during the drag.
     Move,
+    /// The pointer was released.
     End,
     /// The drag was interrupted (e.g. the window lost focus).
     Cancel,
@@ -47,8 +51,11 @@ pub enum DragPhase {
 /// the window.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DragEvent {
+    /// Which part of the drag this is.
     pub phase: DragPhase,
+    /// Pointer position relative to the view.
     pub position: Point,
+    /// Pointer position relative to the window.
     pub window_position: Point,
     /// Movement since the previous event.
     pub delta: Vec2,
@@ -68,6 +75,7 @@ pub struct PinchEvent {
 /// A tap (click) on the view itself.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TapEvent {
+    /// Where the tap happened, relative to the view.
     pub position: Point,
     /// 1 for a single tap, 2 for a double tap, …
     pub count: u8,
@@ -78,9 +86,13 @@ pub struct TapEvent {
 pub enum GestureAction {
     /// The view was pressed (before any drag threshold).
     Press(Point),
+    /// A tap or click.
     Tap(TapEvent),
+    /// A long press at the given position.
     LongPress(Point),
+    /// A drag step.
     Drag(DragEvent),
+    /// A pinch step.
     Pinch(PinchEvent),
 }
 

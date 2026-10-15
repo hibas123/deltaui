@@ -17,6 +17,7 @@ pub struct App {
 }
 
 impl App {
+    /// Starts configuring an app whose (main) window has the given title.
     pub fn new(title: impl Into<String>) -> Self {
         Self {
             title: title.into(),

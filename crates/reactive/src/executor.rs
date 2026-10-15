@@ -94,6 +94,7 @@ impl TaskHandle {
         drop(removed);
     }
 
+    /// Whether the task completed or was aborted.
     pub fn is_finished(self) -> bool {
         EXECUTOR.with(|ex| !ex.tasks.borrow().contains_key(self.id))
     }

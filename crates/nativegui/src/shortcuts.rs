@@ -161,10 +161,12 @@ impl Shortcut {
         }
     }
 
+    /// Ctrl + key on every platform (prefer [`cmd_or_ctrl`](Self::cmd_or_ctrl) for app commands).
     pub fn ctrl(key: impl Into<ShortcutKey>) -> Self {
         Self::key(key).with(Modifiers::CONTROL)
     }
 
+    /// Alt (Option on macOS) + key.
     pub fn alt(key: impl Into<ShortcutKey>) -> Self {
         Self::key(key).with(Modifiers::ALT)
     }
@@ -174,6 +176,7 @@ impl Shortcut {
         self.with(Modifiers::SHIFT)
     }
 
+    /// Adds more modifier keys.
     pub fn with(mut self, modifiers: Modifiers) -> Self {
         self.modifiers |= modifiers;
         self

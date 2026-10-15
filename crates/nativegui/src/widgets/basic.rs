@@ -14,6 +14,7 @@ use crate::view::{Element, IntoText, View, ViewSeq};
 
 // --- MARK: Text
 
+/// A text label; see [`text`].
 pub struct TextView {
     text: crate::view::TextSource,
     size: Option<f32>,
@@ -36,11 +37,13 @@ impl TextView {
         self
     }
 
+    /// Bold text.
     pub fn bold(mut self) -> Self {
         self.weight = Some(FontWeight::BOLD);
         self
     }
 
+    /// Font weight (100–900, 400 is regular, 700 bold).
     pub fn weight(mut self, weight: f32) -> Self {
         self.weight = Some(FontWeight::new(weight));
         self
@@ -73,6 +76,7 @@ impl View for TextView {
 
 // --- MARK: Button
 
+/// A push button; see [`button`].
 pub struct ButtonView {
     child: Element,
     on_click: Option<Box<dyn FnMut()>>,
@@ -87,6 +91,7 @@ pub fn button(child: impl View) -> ButtonView {
 }
 
 impl ButtonView {
+    /// Called when the button is clicked (or activated by keyboard or screen reader).
     pub fn on_click(mut self, f: impl FnMut() + 'static) -> Self {
         self.on_click = Some(Box::new(f));
         self
@@ -105,6 +110,7 @@ impl View for ButtonView {
 
 // --- MARK: Checkbox
 
+/// A checkbox; see [`checkbox`].
 pub struct CheckboxView {
     checked: Signal<bool>,
     label: crate::view::TextSource,
@@ -146,6 +152,7 @@ impl View for CheckboxView {
 
 // --- MARK: TextInput
 
+/// A single-line text field; see [`text_input`].
 pub struct TextInputView {
     value: Signal<String>,
     placeholder: Option<String>,
@@ -162,6 +169,7 @@ pub fn text_input(value: Signal<String>) -> TextInputView {
 }
 
 impl TextInputView {
+    /// Hint text shown while the field is empty.
     pub fn placeholder(mut self, text: impl Into<String>) -> Self {
         self.placeholder = Some(text.into());
         self
@@ -213,6 +221,7 @@ impl View for TextInputView {
 
 // --- MARK: Flex
 
+/// A row or column; see [`row`] and [`column()`].
 pub struct StackView<C> {
     flex: Flex,
     children: C,
@@ -244,11 +253,13 @@ pub use masonry::properties::types::CrossAxisAlignment as Align;
 pub use masonry::properties::types::MainAxisAlignment as Justify;
 
 impl<C> StackView<C> {
+    /// How children are aligned across the stack (vertically in a row, horizontally in a column).
     pub fn align(mut self, align: CrossAxisAlignment) -> Self {
         self.flex = self.flex.cross_axis_alignment(align);
         self
     }
 
+    /// How children are distributed along the stack.
     pub fn justify(mut self, justify: MainAxisAlignment) -> Self {
         self.flex = self.flex.main_axis_alignment(justify);
         self

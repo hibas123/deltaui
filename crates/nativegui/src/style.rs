@@ -37,9 +37,13 @@ pub struct Style {
 /// Interaction states a style can react to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Variant {
+    /// The pointer is over the widget.
     Hovered,
+    /// The widget has keyboard focus.
     Focused,
+    /// The widget is being pressed.
     Pressed,
+    /// The widget is disabled.
     Disabled,
 }
 
@@ -54,6 +58,7 @@ impl Variant {
     }
 }
 
+/// A color from red, green and blue (0–255).
 pub fn rgb(r: u8, g: u8, b: u8) -> Color {
     Color::from_rgb8(r, g, b)
 }
@@ -63,16 +68,19 @@ pub const fn hex(rgb: u32) -> Color {
     Color::from_rgb8((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8)
 }
 
+/// A color from red, green, blue and alpha (0–255).
 pub fn rgba(r: u8, g: u8, b: u8, a: u8) -> Color {
     Color::from_rgba8(r, g, b, a)
 }
 
 impl Style {
+    /// The same padding on all four sides (logical px).
     pub fn padding(mut self, px: f64) -> Self {
         self.padding = Some(Padding::all(Length::px(px)));
         self
     }
 
+    /// Horizontal (left/right) and vertical (top/bottom) padding.
     pub fn padding_xy(mut self, horizontal: f64, vertical: f64) -> Self {
         self.padding = Some(Padding::from_vh(
             Length::px(vertical),
@@ -81,6 +89,7 @@ impl Style {
         self
     }
 
+    /// Padding per side, in CSS order: top, right, bottom, left.
     pub fn padding_each(mut self, top: f64, right: f64, bottom: f64, left: f64) -> Self {
         self.padding = Some(Padding {
             top: Length::px(top),
@@ -91,22 +100,26 @@ impl Style {
         self
     }
 
+    /// A solid background color.
     pub fn background(mut self, color: Color) -> Self {
         self.background = Some(Background::Color(color));
         self
     }
 
+    /// A border of `width` px in `color`.
     pub fn border(mut self, width: f64, color: Color) -> Self {
         self.border_width = Some(BorderWidth::all(Length::px(width)));
         self.border_color = Some(BorderColor::new(color));
         self
     }
 
+    /// Only the border color (keeps the theme's border width).
     pub fn border_color(mut self, color: Color) -> Self {
         self.border_color = Some(BorderColor::new(color));
         self
     }
 
+    /// Rounded corners with radius `px`.
     pub fn radius(mut self, px: f64) -> Self {
         self.corner_radius = Some(CornerRadius::all(Length::px(px)));
         self
@@ -120,16 +133,19 @@ impl Style {
         self
     }
 
+    /// A fixed width (logical px).
     pub fn width(mut self, px: f64) -> Self {
         self.width = Some(Dim::Fixed(Length::px(px)));
         self
     }
 
+    /// A fixed height (logical px).
     pub fn height(mut self, px: f64) -> Self {
         self.height = Some(Dim::Fixed(Length::px(px)));
         self
     }
 
+    /// A fixed width and height (logical px).
     pub fn size(self, width: f64, height: f64) -> Self {
         self.width(width).height(height)
     }
@@ -190,6 +206,7 @@ impl Style {
         self.variant(Variant::Disabled, f)
     }
 
+    /// Overrides applied in an interaction state; [`hovered`](Self::hovered) and friends are shortcuts.
     pub fn variant(mut self, variant: Variant, f: impl FnOnce(Self) -> Self) -> Self {
         let style = f(Style::default());
         self.variants.retain(|(v, _)| *v != variant);

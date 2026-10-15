@@ -32,6 +32,7 @@ impl DragData {
         Self::files([path])
     }
 
+    /// Several existing files (or directories).
     pub fn files(paths: impl IntoIterator<Item = impl Into<PathBuf>>) -> Self {
         Self {
             files: paths.into_iter().map(Into::into).collect(),

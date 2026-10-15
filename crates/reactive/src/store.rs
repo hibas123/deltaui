@@ -48,6 +48,7 @@ pub struct StoreVec<T: Store> {
 }
 
 impl<T: Store> StoreVec<T> {
+    /// Creates the list in the current owner.
     pub fn new(values: Vec<T>) -> Self {
         let owner = Owner::current();
         let items = values.into_iter().map(T::into_fields).collect();
@@ -70,32 +71,39 @@ impl<T: Store> StoreVec<T> {
         self.items.get()
     }
 
+    /// The item handles, without subscribing.
     pub fn items_untracked(&self) -> Vec<T::Fields> {
         self.items.get_untracked()
     }
 
+    /// Borrows the item handles (subscribes to the list structure).
     pub fn with<R>(&self, f: impl FnOnce(&[T::Fields]) -> R) -> R {
         self.items.with(|items| f(items))
     }
 
+    /// Number of items (reactive).
     pub fn len(&self) -> usize {
         self.items.with(Vec::len)
     }
 
+    /// Whether the list is empty (reactive).
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }
 
+    /// The item handle at `index`.
     pub fn get(&self, index: usize) -> Option<T::Fields> {
         self.items.with(|items| items.get(index).copied())
     }
 
+    /// Appends an item and returns its handle.
     pub fn push(&self, value: T) -> T::Fields {
         let fields = self.create(value);
         self.items.update(|items| items.push(fields));
         fields
     }
 
+    /// Inserts an item at `index` and returns its handle.
     pub fn insert(&self, index: usize, value: T) -> T::Fields {
         let fields = self.create(value);
         self.items.update(|items| items.insert(index, fields));
@@ -135,6 +143,7 @@ impl<T: Store> StoreVec<T> {
         }
     }
 
+    /// Removes (and disposes) all items.
     pub fn clear(&self) {
         let old = self.items.update(std::mem::take);
         for fields in old {
@@ -162,6 +171,7 @@ impl<T: Store> StoreVec<T> {
             .with(|items| items.iter().map(T::from_fields).collect())
     }
 
+    /// Reads every item without subscribing.
     pub fn snapshot_untracked(&self) -> Vec<T> {
         self.items
             .with_untracked(|items| items.iter().map(T::from_fields_untracked).collect())
@@ -176,6 +186,7 @@ impl<T: Store> StoreVec<T> {
         }
     }
 
+    /// Disposes the list and all items.
     pub fn dispose(self) {
         self.clear();
         self.items.dispose();

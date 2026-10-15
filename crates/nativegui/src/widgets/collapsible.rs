@@ -46,6 +46,7 @@ impl CollapsibleWidget {
         }
     }
 
+    /// Opens or closes the section.
     pub fn set_open(this: &mut WidgetMut<'_, Self>, open: bool) {
         if this.widget.open != open {
             this.widget.open = open;
@@ -298,6 +299,7 @@ pub fn collapsible(title: impl IntoText, child: impl View) -> CollapsibleView {
     }
 }
 
+/// A collapsible section; see [`collapsible`].
 pub struct CollapsibleView {
     title: TextSource,
     initially_open: bool,
