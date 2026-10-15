@@ -290,12 +290,12 @@ impl Widget for CollapsibleWidget {
 
 /// A titled section the user can expand and collapse by clicking its header. It starts
 /// open; use [`CollapsibleView::collapsed`] or bind it with [`CollapsibleView::open`].
-pub fn collapsible(title: impl IntoText, child: impl View) -> CollapsibleView {
+pub fn collapsible(title: impl IntoText, child: impl crate::view::IntoChild) -> CollapsibleView {
     CollapsibleView {
         title: title.into_text(),
         initially_open: true,
         open: None,
-        child: child.build(),
+        child: child.into_child().build(),
     }
 }
 

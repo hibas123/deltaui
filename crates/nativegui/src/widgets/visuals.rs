@@ -849,9 +849,9 @@ enum BadgeKind {
 /// ```ignore
 /// badged(button(icon(Icon::Search))).count(move || unread.get())
 /// ```
-pub fn badged(child: impl View) -> BadgedView {
+pub fn badged(child: impl crate::view::IntoChild) -> BadgedView {
     BadgedView {
-        child: child.build(),
+        child: child.into_child().build(),
         kind: BadgeKind::Dot(Rc::new(|| true)),
         max: 99,
         show_zero: false,

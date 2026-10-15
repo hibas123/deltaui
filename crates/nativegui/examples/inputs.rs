@@ -14,31 +14,24 @@ fn app() -> impl View {
     let notes = signal(String::new());
     let agree = signal(false);
 
-    column((
-        text_input(name).placeholder("Name"),
-        slider(volume, 0.0..=1.0).step(0.1),
-        row((switch(dark), text("Dark mode"))),
-        radio_group(size, [("S", "Small"), ("M", "Medium"), ("L", "Large")]).horizontal(),
-        select(color, ["Red", "Green", "Blue"]),
-        number_input(amount, 1..=10),
-        text_area(notes)
-            .placeholder("Notes")
-            .style(|s| s.height(70.0)),
-        checkbox(agree, "I agree"),
-        text(move || {
-            format!(
-                "{} · {:.0}% · {} · {} · {} × {}{}",
-                name.get(),
-                volume.get() * 100.0,
-                if dark.get() { "dark" } else { "light" },
-                size.get(),
-                amount.get(),
-                ["red", "green", "blue"][color.get()],
-                if agree.get() { " · agreed" } else { "" }
-            )
-        }),
-    ))
-    .style(|s| s.padding(20.0).gap(10.0).width(380.0))
+    let theme_name = move || if dark.get() { "dark" } else { "light" };
+    let color_name = move || ["red", "green", "blue"][color.get()];
+    let agreed = move || if agree.get() { " · agreed" } else { "" };
+
+    ui! {
+        column {
+            style { padding: 20.0, gap: 10.0, width: 380.0 },
+            text_input(name, placeholder: "Name"),
+            slider(volume, 0.0..=1.0, step: 0.1),
+            row { switch(dark), text("Dark mode") },
+            radio_group(size, [("S", "Small"), ("M", "Medium"), ("L", "Large")]).horizontal(),
+            select(color, ["Red", "Green", "Blue"]),
+            number_input(amount, 1..=10),
+            text_area(notes, placeholder: "Notes", style: { height: 70.0 }),
+            checkbox(agree, "I agree"),
+            text("{name} · {volume.get() * 100.0:.0}% · {theme_name()} · {size} · {amount} × {color_name()}{agreed()}"),
+        }
+    }
 }
 
 fn main() {

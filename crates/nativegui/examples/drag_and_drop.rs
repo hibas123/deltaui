@@ -24,49 +24,58 @@ fn app() -> impl View {
     });
 
     let fruit = |fruit: Fruit, label: &'static str| {
-        container(text(label))
-            .style(|s| s.padding(10.0).radius(6.0).background(theme().control))
-            .draggable(move || fruit)
-            .drag_preview(move || text(label).style(|s| s.padding(6.0).background(theme().accent)))
+        ui! {
+            container(
+                draggable: move || fruit,
+                drag_preview: move || ui! { text(label, style: { padding: 6.0, background: theme().accent }) },
+            ) {
+                style { padding: 10.0, radius: 6.0, background: theme().control },
+                text(label),
+            }
+        }
     };
+    let basket_list = move || basket.with(|b| b.join(", "));
 
-    column((
-        row((fruit(Fruit::Apple, "Apple"), fruit(Fruit::Pear, "Pear"))),
-        // Accepts `Fruit` payloads; `over` is true while one hovers it.
-        container(text(move || {
-            format!("Basket: {}", basket.with(|b| b.join(", ")))
-        }))
-        .style(move |s| {
-            s.padding(16.0).width(320.0).radius(8.0).border(
-                2.0,
-                if over.get() {
-                    theme().accent
-                } else {
-                    theme().border
+    ui! {
+        column {
+            style { padding: 20.0, gap: 14.0 },
+            row { fruit(Fruit::Apple, "Apple"), fruit(Fruit::Pear, "Pear") },
+            // Accepts `Fruit` payloads; `over` is true while one hovers it.
+            container(
+                drop_target: move |f: Fruit| {
+                    basket.update(|b| b.push(if f == Fruit::Apple { "apple" } else { "pear" }))
                 },
-            )
-        })
-        .drop_target(move |f: Fruit| {
-            basket.update(|b| b.push(if f == Fruit::Apple { "apple" } else { "pear" }))
-        })
-        .drag_over(over),
-        // Out to other apps (Wayland and the browser): a text file created on the fly.
-        container(text("Drag me to your desktop: basket.txt"))
-            .style(|s| {
-                s.padding(10.0)
-                    .radius(6.0)
-                    .background(theme().accent)
-                    .color(theme().on_accent)
-            })
-            .drag_out(move || {
-                let content = basket.get_untracked().join("\n");
-                DragData::file_contents("basket.txt", "text/plain", content.clone().into_bytes())
-                    .with_text(content)
+                drag_over: over,
+            ) {
+                style {
+                    padding: 16.0,
+                    width: 320.0,
+                    radius: 8.0,
+                    border: (2.0, if over.get() { theme().accent } else { theme().border }),
+                },
+                text("Basket: {basket_list()}"),
+            },
+            // Out to other apps (Wayland and the browser): a text file created on the fly.
+            container(
+                drag_out: move || {
+                    let content = basket.get_untracked().join("\n");
+                    DragData::file_contents("basket.txt", "text/plain", content.clone().into_bytes())
+                        .with_text(content)
+                },
+            ) {
+                style {
+                    padding: 10.0,
+                    radius: 6.0,
+                    background: theme().accent,
+                    color: theme().on_accent,
+                },
+                text("Drag me to your desktop: basket.txt"),
+            },
+            text("{dropped_files}", style: {
+                when(win.is_file_hovering()) { color: theme().accent },
             }),
-        text(move || dropped_files.get())
-            .style(move |s| s.when(win.is_file_hovering(), |s| s.color(theme().accent))),
-    ))
-    .style(|s| s.padding(20.0).gap(14.0))
+        }
+    }
 }
 
 fn main() {

@@ -162,6 +162,14 @@ impl<T> std::hash::Hash for Signal<T> {
     }
 }
 
+/// Shows the current value (and subscribes when used inside an effect or a text closure),
+/// so `format!("{count}")` and `ui!`'s `"Count: {count}"` are reactive.
+impl<T: fmt::Display + 'static> fmt::Display for Signal<T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.with(|value| fmt::Display::fmt(value, f))
+    }
+}
+
 impl<T> fmt::Debug for Signal<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_tuple("Signal").field(&self.id).finish()

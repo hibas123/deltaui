@@ -162,3 +162,10 @@ impl Effect {
         with_runtime(|rt| rt.dispose(self.id));
     }
 }
+
+/// Shows the current value (subscribing like [`Memo::get`]).
+impl<T: fmt::Display + PartialEq + 'static> fmt::Display for Memo<T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.with(|value| fmt::Display::fmt(value, f))
+    }
+}

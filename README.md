@@ -168,6 +168,51 @@ button("Save").style(|s| {
 - The gallery's "Theme editor" page edits every token live; `theme().to_rust()` (also behind its
   "Copy theme" button) gives the result as Rust code to paste into your app.
 
+### The `ui!` macro
+
+`ui!` writes view trees declaratively. It is sugar over the builder functions above, so every
+widget and component works in it, and you can mix both styles.
+
+```rust
+fn counter(initial: i32) -> impl View {
+    let count = signal(initial);
+    let is_big = memo(move || count.get().abs() >= 10);
+
+    ui! {
+        column(align: Align::Center) {
+            // Reactive style: the border turns red once the count is big.
+            style {
+                padding: 24.0,
+                gap: 16.0,
+                radius: 12.0,
+                border: (2.0, if is_big.get() { rgb(239, 68, 68) } else { rgb(63, 63, 70) }),
+            },
+            text("Count: {count}").font_size(32.0).bold(),     // interpolated and reactive
+            row {
+                style { gap: 8.0 },
+                button("−", on_click: move || count.update(|c| *c -= 1)),
+                button("+", on_click: move || count.update(|c| *c += 1)),
+                button("Reset", on_click: move || count.set(initial),
+                    disabled: move || count.get() == initial),
+            },
+            if is_big.get() { text("That's a big number!") },
+        }
+    }
+}
+```
+
+- `head(args) { children }`: positional arguments go to the function, `name: value` calls
+  `.name(value)`, the children (comma separated) are passed as the last argument.
+- `style { padding: 8.0, hovered { … }, when(cond) { … } }` is a typed, reactive style.
+- `"{expr}"` in a string is interpolated and follows the signals it reads.
+- `if` / `else if` / `else`, `for x in items, key = *x.id { … }` and `match` replace
+  `show`, `for_each` and `dynamic`; `{ expr }` and `..views` embed your own views.
+- Components take `Children` to hold views: `fn card(content: Children) -> impl View`, used as
+  `card { text("a"), text("b") }`.
+
+rustfmt doesn't format inside `ui! { … }`, so keep blocks small and split them into
+components.
+
 ### Layout
 
 `row`, `column` (flex, `.flex(1.0)` to grow, `spacer()`), `grid` with `Px`, `Fr`,

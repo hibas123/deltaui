@@ -104,20 +104,16 @@ fn swatch(color: impl Fn() -> Color + 'static, mut on_click: impl FnMut() + 'sta
 fn app() -> impl View {
     const COLORS: [u32; 4] = [0x3b82f6, 0x10b981, 0xf59e0b, 0xef4444];
     let index = signal(0usize);
-    column((
-        swatch(
-            move || hex(COLORS[index.get()]),
-            move || index.update(|i| *i = (*i + 1) % COLORS.len()),
-        ),
-        text(move || {
-            format!(
-                "Click the swatch (color {} of {})",
-                index.get() + 1,
-                COLORS.len()
-            )
-        }),
-    ))
-    .style(|s| s.padding(20.0).gap(10.0))
+    ui! {
+        column {
+            style { padding: 20.0, gap: 10.0 },
+            swatch(
+                move || hex(COLORS[index.get()]),
+                move || index.update(|i| *i = (*i + 1) % COLORS.len()),
+            ),
+            text("Click the swatch (color {index.get() + 1} of {COLORS.len()})"),
+        }
+    }
 }
 
 fn main() {

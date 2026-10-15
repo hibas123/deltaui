@@ -21,19 +21,18 @@ fn app() -> impl View {
     });
 
     let notes = signal(String::new());
-    column((
-        text(move || format!("count = {} · saved {} times", count.get(), saved.get()))
-            .font_size(20.0),
-        show(
-            move || show_help.get(),
-            || {
-                text("Press + / − to count, Ctrl+S to save, Escape to hide this help.")
-                    .style(|s| s.color(theme().text_muted))
+    ui! {
+        column {
+            style { padding: 20.0, gap: 12.0 },
+            text("count = {count} · saved {saved} times").font_size(20.0),
+            if show_help.get() {
+                text("Press + / − to count, Ctrl+S to save, Escape to hide this help.",
+                    style: { color: theme().text_muted },
+                )
             },
-        ),
-        text_input(notes).placeholder("Typing here doesn't trigger shortcuts"),
-    ))
-    .style(|s| s.padding(20.0).gap(12.0))
+            text_input(notes, placeholder: "Typing here doesn't trigger shortcuts"),
+        }
+    }
 }
 
 fn main() {

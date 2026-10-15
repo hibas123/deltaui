@@ -1,5 +1,7 @@
 //! Derive macros for nativegui.
 
+mod ui;
+
 use proc_macro::TokenStream;
 use proc_macro2::TokenStream as TokenStream2;
 use quote::{format_ident, quote};
@@ -183,4 +185,68 @@ fn expand(input: DeriveInput) -> syn::Result<TokenStream2> {
             }
         }
     })
+}
+
+/// Declarative view trees. `ui!` is sugar over the builder functions: nothing is
+/// registered, every widget function (and every component of your own) can be used.
+///
+/// ```ignore
+/// ui! {
+///     column(align: Align::Center) {
+///         style { padding: 16.0, gap: 8.0 },
+///         text("Count: {count}").font_size(24.0).bold(),
+///         row {
+///             button("−", on_click: move || count.update(|c| *c -= 1)),
+///             button("+", on_click: move || count.update(|c| *c += 1)),
+///         },
+///         if count.get() > 9 { text("That's a lot!") },
+///     }
+/// }
+/// ```
+///
+/// # Nodes
+///
+/// `head(args) { children }`. The head is any function path (`column`, `my::card`); a head
+/// without parentheses and braces is just an expression, e.g. a view stored in a variable.
+///
+/// * Positional arguments are passed to the function. The children (everything inside
+///   `{ … }`, separated by commas) are passed as one last argument of type
+///   `Children`: `row` and `column` take them as a list, `container`,
+///   `scroll`, `button`, … as their one child (more than one panics). A component can take
+///   `Children` too, and spread them with `..children`.
+/// * `name: value` calls `.name(value)` on the result: `button("Save", on_click: save)`.
+///   Wrappers such as `style`, `flex`, `disabled`, `tooltip`, `on_tap`, `draggable`, … are
+///   applied last, so the order you write them in doesn't matter.
+/// * Method calls can follow the arguments: `text("Hi").bold()`, `grid(…).cell(0, 0, a)`.
+///
+/// # Styles
+///
+/// `style { … }` (as a child) or `style: { … }` (as an argument): `name: value` calls the
+/// `Style` method (a tuple is spread: `padding_xy: (8.0, 2.0)`), a bare `name` calls it
+/// without arguments (`fill_width`), and `hovered { … }`, `focused { … }`, `pressed { … }`,
+/// `disabled { … }` and `when(cond) { … }` nest further style blocks. Values are evaluated
+/// again when the signals they read change.
+///
+/// # Text
+///
+/// A string with `{expr}` (or `{expr:.2}`) is interpolated and follows the signals it reads:
+/// `text("{done} of {total} done")`; `{{` and `}}` are literal braces. It works wherever a
+/// string literal is an argument or child (`tooltip: "…"`, `placeholder: "…"`, …).
+///
+/// # Control flow
+///
+/// * `if cond { Node } else if cond { Node } else { Node }`
+/// * `for pat in items, key = *pat.id { Node }`, optionally `…, style { gap: 4.0 } { Node }`
+/// * `match value { Pattern => Node, … }` (match on everything the choice depends on; guards
+///   are not allowed because they would not be tracked)
+/// * `{ expr }` embeds any view, `Option` of a view or a block; `..seq` spreads a `Vec` of views
+///   or `Children` into the parent.
+///
+/// Each branch holds exactly one node; wrap several in a `row` or `column`.
+#[proc_macro]
+pub fn ui(input: TokenStream) -> TokenStream {
+    match ui::expand(input.into()) {
+        Ok(tokens) => tokens.into(),
+        Err(error) => error.to_compile_error().into(),
+    }
 }

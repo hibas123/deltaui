@@ -19,20 +19,20 @@ use crate::view::{Element, View, ViewSeq};
 // --- MARK: Container
 
 /// Wraps a single child, e.g. to give it a background, border or padding via `.style()`.
-pub fn container(child: impl View) -> Element {
-    let child = child.build();
+pub fn container(child: impl crate::view::IntoChild) -> Element {
+    let child = child.into_child().build();
     Element::new(NewWidget::new(SizedBox::new(child.widget)))
 }
 
 /// Centers its child in the available space.
-pub fn center(child: impl View) -> Element {
-    let child = child.build();
+pub fn center(child: impl crate::view::IntoChild) -> Element {
+    let child = child.into_child().build();
     Element::new(NewWidget::new(AlignWidget::centered(child.widget)))
 }
 
 /// Places its child at `at` within the available space, e.g. `UnitPoint::TOP_RIGHT`.
-pub fn place(at: UnitPoint, child: impl View) -> Element {
-    let child = child.build();
+pub fn place(at: UnitPoint, child: impl crate::view::IntoChild) -> Element {
+    let child = child.into_child().build();
     Element::new(NewWidget::new(Place {
         align: at,
         child: child.widget.to_pod(),
@@ -114,9 +114,9 @@ impl Widget for Place {
 // --- MARK: Scroll
 
 /// A scrollable viewport (vertical by default).
-pub fn scroll(child: impl View) -> ScrollView {
+pub fn scroll(child: impl crate::view::IntoChild) -> ScrollView {
     ScrollView {
-        child: child.build(),
+        child: child.into_child().build(),
         horizontal: false,
         both: false,
     }
@@ -213,13 +213,20 @@ pub struct GridView {
 
 impl GridView {
     /// Places `child` at column `col`, row `row`.
-    pub fn cell(self, col: u16, row: u16, child: impl View) -> Self {
+    pub fn cell(self, col: u16, row: u16, child: impl crate::view::IntoChild) -> Self {
         self.span(col, row, 1, 1, child)
     }
 
     /// Places `child` spanning `width` columns and `height` rows.
-    pub fn span(mut self, col: u16, row: u16, width: u16, height: u16, child: impl View) -> Self {
-        let child = child.build();
+    pub fn span(
+        mut self,
+        col: u16,
+        row: u16,
+        width: u16,
+        height: u16,
+        child: impl crate::view::IntoChild,
+    ) -> Self {
+        let child = child.into_child().build();
         self.grid = self.grid.with(
             child.widget,
             GridParams::pos(col, row).with_span(width, height),

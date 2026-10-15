@@ -371,6 +371,104 @@ impl_view_seq_tuple!(A, B, C, D, E, F, G, H, I, J, K, L, M, N);
 impl_view_seq_tuple!(A, B, C, D, E, F, G, H, I, J, K, L, M, N, O);
 impl_view_seq_tuple!(A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P);
 
+// --- MARK: Children for the `ui!` macro
+
+/// The children written inside `{ … }` of a [`ui!`](crate::ui) node. It is a [`ViewSeq`], so
+/// it can be passed to `row`/`column`, and widgets that take one child
+/// (`container`, `scroll`, `button`, …) accept it too (they panic if it holds more than one).
+/// Components can take `Children` to let callers put views inside them.
+#[derive(Default)]
+pub struct Children(Vec<ChildBuilder>);
+
+type ChildBuilder = Box<dyn FnOnce(&mut Vec<Element>)>;
+
+impl Children {
+    /// No children yet.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Adds one view.
+    pub fn view(mut self, view: impl View) -> Self {
+        self.0.push(Box::new(move |out| out.push(view.build())));
+        self
+    }
+
+    /// Adds all views of a sequence (a `Vec`, a tuple or other `Children`).
+    pub fn seq(mut self, seq: impl ViewSeq) -> Self {
+        self.0.push(Box::new(move |out| seq.build_seq(out)));
+        self
+    }
+}
+
+impl ViewSeq for Children {
+    fn build_seq(self, out: &mut Vec<Element>) {
+        for build in self.0 {
+            build(out);
+        }
+    }
+}
+
+/// What the single-child widgets accept: any [`View`], or [`Children`] holding exactly one.
+pub trait IntoChild {
+    /// The view that builds the child.
+    type View: View;
+    /// Converts into that view.
+    fn into_child(self) -> Self::View;
+}
+
+impl<V: View> IntoChild for V {
+    type View = V;
+    fn into_child(self) -> V {
+        self
+    }
+}
+
+/// [`Children`] used where exactly one child is expected.
+pub struct OneChild(Children);
+
+impl IntoChild for Children {
+    type View = OneChild;
+    fn into_child(self) -> OneChild {
+        OneChild(self)
+    }
+}
+
+impl View for OneChild {
+    fn build(self) -> Element {
+        let mut built = Vec::new();
+        self.0.build_seq(&mut built);
+        match built.len() {
+            0 => View::build(None::<Element>),
+            1 => built.remove(0),
+            n => panic!(
+                "this widget takes exactly one child, but {n} were given; wrap them in a row or column"
+            ),
+        }
+    }
+}
+
+/// An interpolated string from [`ui!`](crate::ui) (`"Count: {count}"`): recomputed whenever
+/// the signals it reads change. It is a text source and a view (a label).
+pub struct Interp<F>(F);
+
+/// Creates an interpolated string; used by the `ui!` macro.
+pub fn interp<F: Fn() -> String + 'static>(f: F) -> Interp<F> {
+    Interp(f)
+}
+
+impl<F: Fn() -> String + 'static> IntoText for Interp<F> {
+    fn into_text(self) -> TextSource {
+        TextSource::Dynamic(Box::new(self.0))
+    }
+}
+
+impl<F: Fn() -> String + 'static> View for Interp<F> {
+    fn build(self) -> Element {
+        View::build(crate::widgets::text(self))
+    }
+}
+
 // --- MARK: Text sources
 
 /// A string that is either static or recomputed reactively.

@@ -98,9 +98,9 @@ pub struct ButtonView {
 }
 
 /// A button. `button("Save")` or `button(text(move || …))`.
-pub fn button(child: impl View) -> ButtonView {
+pub fn button(child: impl crate::view::IntoChild) -> ButtonView {
     ButtonView {
-        child: child.build(),
+        child: child.into_child().build(),
         on_click: None,
     }
 }
