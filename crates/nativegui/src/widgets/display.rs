@@ -143,6 +143,10 @@ impl ImageSource {
         Self::decode(&bytes)
     }
 
+    pub(crate) fn brush(&self) -> &ImageBrush {
+        &self.0
+    }
+
     /// Width and height in pixels.
     pub fn size(&self) -> (u32, u32) {
         (self.0.image.width, self.0.image.height)

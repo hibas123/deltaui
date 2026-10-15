@@ -169,6 +169,14 @@ pub use widgets::{
     banner, breadcrumbs, chip, drawer, load_more, pagination, range_slider, stepper, tag_input,
     wrap,
 };
+// Color picker, avatars, skeletons, progress, badges, timelines
+pub use widgets::{
+    AvatarGroupView, AvatarView, BadgedView, CircularProgressView, ColorPickerView, SkeletonView,
+    TimelineItem, avatar, avatar_group, badged, circular_progress, color_picker,
+    segmented_progress, skeleton, skeleton_circle, skeleton_text, timeline,
+};
+// Carousel and image viewer
+pub use widgets::{CarouselView, carousel, image_viewer, lightbox};
 // Lists
 pub use widgets::reorderable_list;
 // Dialogs
@@ -224,7 +232,8 @@ pub mod raw {
     };
     pub use crate::widgets::{
         CollapsibleToggled, CollapsibleWidget, Dismissed, GestureAction, GestureWidget, IconWidget,
-        InteractAction, InteractFlags, InteractState, InteractWidget, NavKey, SpinnerWidget,
+        InteractAction, InteractFlags, InteractState, InteractWidget, NavKey, SkeletonWidget,
+        SpinnerWidget,
     };
     /// The virtual list behind [`virtual_list`](crate::virtual_list), [`table`](crate::table)
     /// and [`tree`](crate::tree): Masonry's `VirtualScroll` with fixes.
@@ -295,6 +304,13 @@ pub mod prelude {
     };
     // Dates and times
     pub use crate::{Date, Time, calendar, date_picker, time_input};
+    // Color picker, avatars, skeletons, progress, badges, timelines
+    pub use crate::{
+        TimelineItem, avatar, avatar_group, badged, circular_progress, color_picker,
+        segmented_progress, skeleton, skeleton_circle, skeleton_text, timeline,
+    };
+    // Carousel and image viewer
+    pub use crate::{carousel, image_viewer, lightbox};
     // Dialogs, links, rich text
     pub use crate::{alert, confirm, link, markdown, open_url, prompt, rich_text, span};
     // Bars and navigation

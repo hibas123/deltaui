@@ -76,7 +76,13 @@ impl Widget for Place {
     }
 
     fn layout(&mut self, ctx: &mut LayoutCtx<'_>, _: &PropertiesRef<'_>, size: Size) {
-        let child_size = ctx.compute_size(&mut self.child, SizeDef::fit(size), size.into());
+        // The child's natural size (a row would otherwise stretch to all the space), as far
+        // as it fits.
+        let natural = ctx.compute_size(&mut self.child, SizeDef::MAX, size.into());
+        let child_size = Size::new(
+            natural.width.min(size.width),
+            natural.height.min(size.height),
+        );
         ctx.run_layout(&mut self.child, child_size);
         let extra = Rect::new(
             0.0,

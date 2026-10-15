@@ -289,6 +289,30 @@ stepper(step, ["Account", "Profile", "Done"]);
 drawer(menu_open, Edge::Left, sidebar_content);
 ```
 
+### Color, avatars, progress, carousel and more
+
+```rust
+color_picker(color).alpha().swatches([rgb(239, 68, 68), rgb(34, 197, 94)]);  // Signal<Color>
+
+avatar("Ada Lovelace").size(40.0).image(photo);   // initials until/unless there is a picture
+avatar_group(["Ada", "Grace", "Linus", "Alan"], 3);   // overlapping, "+1" for the rest
+badged(button("Inbox")).count(move || unread.get());  // or .dot(|| has_news)
+
+skeleton().width(180.0);  skeleton_circle(44.0);  skeleton_text(3);   // loading placeholders
+circular_progress(move || Some(0.42)).label();    // None spins
+segmented_progress(move || done.get(), 5);        // five separate steps
+
+timeline([
+    TimelineItem::new("Order placed").time("09:12").kind(BannerKind::Success),
+    TimelineItem::new("Shipped").detail("DHL 12345").icon(Icon::Check),
+]);
+
+carousel(photos.len(), move |i| image(move || photos[i].clone()))
+    .height(240.0).autoplay(Duration::from_secs(5));  // arrows, dots, arrow keys
+image_viewer(move || photo.get());                    // drag, pinch/Ctrl+wheel, double-click
+lightbox(open, move || photo.get());                  // the viewer in a dialog
+```
+
 ### Menus, tooltips and toasts
 
 ```rust

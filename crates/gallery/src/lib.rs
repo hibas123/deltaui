@@ -20,12 +20,13 @@ pub(crate) enum Page {
     Menus,
     TableTree,
     More,
+    Visuals,
     Canvas,
     Gestures,
     Windows,
 }
 
-const PAGES: [(Page, &str); 14] = [
+const PAGES: [(Page, &str); 15] = [
     (Page::Counter, "Counter"),
     (Page::Inputs, "Inputs"),
     (Page::Forms, "Forms"),
@@ -37,6 +38,7 @@ const PAGES: [(Page, &str); 14] = [
     (Page::Menus, "Menus & tabs"),
     (Page::TableTree, "Table & tree"),
     (Page::More, "More widgets"),
+    (Page::Visuals, "Visuals & media"),
     (Page::Canvas, "Canvas"),
     (Page::Gestures, "Gestures & drop"),
     (Page::Windows, "Windows"),
@@ -133,6 +135,7 @@ pub fn app() -> impl View {
                     pages::menus(),
                     pages::table_tree(),
                     pages::more_widgets(),
+                    pages::visuals(),
                     pages::canvas(),
                     pages::gestures(),
                     pages::windows(),

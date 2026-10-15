@@ -16,6 +16,7 @@ mod icon;
 mod input;
 mod interact;
 mod layout;
+mod media;
 pub(crate) mod menu;
 pub(crate) mod overlay;
 mod rich_text;
@@ -29,6 +30,7 @@ mod tooltip;
 mod tree;
 mod virtual_list;
 pub(crate) mod virtual_scroll;
+mod visuals;
 
 pub use bars::{SegmentedView, SidebarView, ToolbarView, segmented, sidebar, status_bar, toolbar};
 pub use basic::*;
@@ -54,6 +56,7 @@ pub use icon::*;
 pub use input::*;
 pub use interact::*;
 pub use layout::*;
+pub use media::{CarouselView, carousel, image_viewer, lightbox};
 pub(crate) use menu::context_menu;
 pub use menu::{ContextMenu, Menu, MenuBar, MenuItem, menu, menu_bar, menu_button, menu_item};
 pub use overlay::*;
@@ -68,3 +71,8 @@ pub use tooltip::Tooltip;
 pub(crate) use tooltip::{tooltip, tooltip_view};
 pub use tree::{TreeView, tree};
 pub use virtual_list::*;
+pub use visuals::{
+    AvatarGroupView, AvatarView, BadgedView, CircularProgressView, ColorPickerView, SkeletonView,
+    SkeletonWidget, TimelineItem, avatar, avatar_group, badged, circular_progress, color_picker,
+    segmented_progress, skeleton, skeleton_circle, skeleton_text, timeline,
+};
