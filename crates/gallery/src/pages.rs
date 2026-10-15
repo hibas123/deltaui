@@ -1293,3 +1293,149 @@ pub fn forms() -> impl View {
         .style(|s| s.gap(16.0)),
     )
 }
+
+// --- MARK: More widgets
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Layout3 {
+    List,
+    Grid,
+    Board,
+}
+
+pub fn more_widgets() -> impl View {
+    let layout = signal(Layout3::List);
+    let wrap_text = signal(true);
+    let (low, high) = (signal(20.0), signal(75.0));
+    let tags = signal(vec!["rust".to_string(), "gui".to_string()]);
+    let date = signal(Some(Date::today()));
+    let time = signal(Time::new(9, 30));
+    let page_number = signal(3usize);
+    let step = signal(1usize);
+    let section = signal(Some(0usize));
+    let drawer_open = signal(false);
+    let banner_shown = signal(true);
+    let tasks = signal(vec![
+        "Design the API",
+        "Write the widgets",
+        "Test everything",
+        "Ship it",
+    ]);
+    let path = signal(vec!["Home", "Projects", "nativegui", "crates", "src"]);
+    let log = signal(String::from("—"));
+    page(
+        "More widgets",
+        "Toolbar, dialogs, dates, rich text, sliders, tags, navigation helpers.",
+        column((
+            toolbar()
+                .button(Icon::svg(ICON_SAVE), "Save", move || toast("Saved"))
+                .button(Icon::svg(ICON_SEARCH), "Search", move || log.set("search".into()))
+                .separator()
+                .toggle(Icon::Check, "Wrap text", wrap_text)
+                .labeled(Icon::svg(ICON_TRASH), "Delete…", move || {
+                    spawn_local(async move {
+                        let sure = confirm("Delete 3 files?")
+                            .detail("This can't be undone.")
+                            .danger()
+                            .confirm_label("Delete")
+                            .await;
+                        log.set(format!("delete confirmed: {sure}"));
+                    });
+                })
+                .spacer()
+                .view(segmented(layout, [(Layout3::List, "List"), (Layout3::Grid, "Grid"), (Layout3::Board, "Board")])),
+            show(move || banner_shown.get(), move || {
+                banner(BannerKind::Info, "A new version is available.")
+                    .action("Update", move || toast("Updating…"))
+                    .on_dismiss(move || banner_shown.set(false))
+            }),
+            breadcrumbs(
+                move || path.get().into_iter().enumerate().map(|(i, p)| (i, p.to_string())).collect(),
+                move |i| path.update(|p| p.truncate(i + 1)),
+            ),
+            card(
+                column((
+                    rich_text([
+                        span("Rich text mixes "),
+                        span("bold").bold(),
+                        span(", "),
+                        span("italic").italic(),
+                        span(", "),
+                        span("code").code(),
+                        span(" and "),
+                        span("links").link(move || log.set("link clicked".into())),
+                        span(" in one wrapping paragraph."),
+                    ]),
+                    row((
+                        link("Rename…", move || {
+                            spawn_local(async move {
+                                let name = prompt("Rename").default_text("notes.md").await;
+                                log.set(format!("rename: {name:?}"));
+                            });
+                        }),
+                        text(move || format!("Last action: {}", log.get())).style(|s| s.color(theme().text_muted)),
+                    ))
+                    .style(|s| s.gap(16.0)),
+                ))
+                .style(|s| s.gap(8.0).width(560.0)),
+            ),
+            row((
+                card(
+                    column((
+                        text("Dates").bold(),
+                        date_picker(date),
+                        time_input(time),
+                        text(move || format!("{} at {}", date.get().map(|d| d.to_string()).unwrap_or_default(), time.get())),
+                    ))
+                    .style(|s| s.gap(8.0)),
+                ),
+                card(
+                    column((
+                        text("Range and tags").bold(),
+                        range_slider(low, high, 0.0..=100.0).step(1.0),
+                        text(move || format!("{:.0} – {:.0}", low.get(), high.get())),
+                        tag_input(tags),
+                    ))
+                    .style(|s| s.gap(8.0).width(280.0)),
+                ),
+            ))
+            .align(Align::Start)
+            .style(|s| s.gap(16.0)),
+            row((
+                card(
+                    column((
+                        text("Reorder (drag or Alt+Up/Down)").bold(),
+                        reorderable_list(tasks, |t: &&'static str| *t, |t: &'static str| text(t)),
+                    ))
+                    .style(|s| s.gap(8.0).width(280.0)),
+                ),
+                card(
+                    column((
+                        stepper(step, ["Account", "Profile", "Done"]),
+                        row((
+                            button("Back").on_click(move || step.update(|s| *s = s.saturating_sub(1))),
+                            button("Next").on_click(move || step.update(|s| *s = (*s + 1).min(2))),
+                        ))
+                        .style(|s| s.gap(8.0)),
+                        accordion(section)
+                            .section("Shipping", || text("Standard, 3–5 days"))
+                            .section("Payment", || text("Card ending in 4242")),
+                        pagination(page_number, || 12),
+                        button("Open drawer").on_click(move || drawer_open.set(true)),
+                    ))
+                    .style(|s| s.gap(12.0).width(300.0)),
+                ),
+            ))
+            .align(Align::Start)
+            .style(|s| s.gap(16.0)),
+            drawer(drawer_open, Edge::Left, move || {
+                column((
+                    text("Drawer").font_size(18.0).bold(),
+                    markdown("Slides in from the edge. Press **Escape** or click outside to close.\n\n- Inbox\n- Settings"),
+                ))
+                .style(|s| s.gap(12.0))
+            }),
+        ))
+        .style(|s| s.gap(16.0)),
+    )
+}

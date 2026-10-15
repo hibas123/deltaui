@@ -163,6 +163,12 @@ pub use widgets::{
 pub use widgets::{Span, link, markdown, open_url, rich_text, span};
 // Dates and times
 pub use widgets::{CalendarView, Date, DatePickerView, Time, calendar, date_picker, time_input};
+// More widgets
+pub use widgets::{
+    AccordionView, BannerKind, BannerView, ChipView, Edge, RangeSliderView, WrapView, accordion,
+    banner, breadcrumbs, chip, drawer, load_more, pagination, range_slider, stepper, tag_input,
+    wrap,
+};
 // Lists
 pub use widgets::reorderable_list;
 // Dialogs
@@ -222,7 +228,9 @@ pub mod raw {
     };
     /// The virtual list behind [`virtual_list`](crate::virtual_list), [`table`](crate::table)
     /// and [`tree`](crate::tree): Masonry's `VirtualScroll` with fixes.
-    pub use crate::widgets::{PasswordAction, PasswordWidget, RichTextWidget, SvgWidget};
+    pub use crate::widgets::{
+        PasswordAction, PasswordWidget, RangeChanged, RangeSliderWidget, RichTextWidget, SvgWidget,
+    };
 }
 
 /// Building blocks for integrating your own Masonry widgets as views.
@@ -280,8 +288,11 @@ pub mod prelude {
         DropdownOption, FileDialog, Form, clipboard, combobox, dropdown, field, password_input,
         search_field, validate,
     };
-    // Lists
-    pub use crate::reorderable_list;
+    // Lists and more
+    pub use crate::{
+        BannerKind, Edge, accordion, banner, breadcrumbs, chip, drawer, load_more, pagination,
+        range_slider, reorderable_list, stepper, tag_input, wrap,
+    };
     // Dates and times
     pub use crate::{Date, Time, calendar, date_picker, time_input};
     // Dialogs, links, rich text

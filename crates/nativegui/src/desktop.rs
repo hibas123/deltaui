@@ -125,6 +125,7 @@ fn navigation_key(
         W::End => N::End,
         W::PageUp => N::PageUp,
         W::PageDown => N::PageDown,
+        W::Backspace => N::Backspace,
         _ => return None,
     })
 }

@@ -252,6 +252,43 @@ Errors appear once a field was left, or for all fields after `submit()` (which f
 the first invalid one). Dropdowns support arrow keys while closed and type-ahead; combobox
 suggestions are navigated with the arrow keys while the text field keeps the focus.
 
+### Navigation, dialogs, text, dates and more
+
+```rust
+toolbar()                                         // items that don't fit go into a menu
+    .button(Icon::svg(SAVE), "Save", save)
+    .toggle(Icon::svg(BOLD), "Bold", bold)
+    .spacer()
+    .view(segmented(layout, [(Layout::List, "List"), (Layout::Grid, "Grid")]));
+sidebar(page).item(Page::Inbox, Icon::svg(INBOX), "Inbox").section("Labels").collapsed(narrow);
+status_bar((text("Ready"), spacer(), text("UTF-8")));
+breadcrumbs(move || path(), open_folder);         // long paths collapse into "…"
+pagination(page, || page_count);
+
+if confirm("Delete 3 files?").danger().confirm_label("Delete").await { delete() }
+let name = prompt("Rename").default_text("notes.md").await;   // Option<String>
+alert("Done").await;
+
+rich_text([span("Read the "), span("docs").link_url("https://docs.rs"), span(" or "), span("Ctrl+K").code()]);
+markdown("## Notes\n\nSome **bold** text and a [link](https://example.com).");
+link("Privacy", || open_url("https://example.com/privacy"));
+
+date_picker(due).min(Date::today());              // Date/Time types, keyboard navigation
+time_input(at);
+range_slider(low, high, 0.0..=100.0).step(1.0);
+tag_input(tags);                                  // Enter or comma adds, Backspace removes
+wrap((chip("Open").on_click(..), chip("Closed")));
+reorderable_list(tasks, |t| t.id, |t| text(t.title));   // drag or Alt+Up/Down
+dynamic_tabs(move || docs.get(), |d| d.id, |d| d.title.clone(), editor, current)
+    .on_close(close_doc).on_add(new_doc).on_reorder(move_doc);
+table(rows).multi_selection(selected);            // Ctrl/Shift+click, Shift+arrows, Ctrl+A
+
+banner(BannerKind::Warning, "You're offline.").action("Retry", retry).on_dismiss(hide);
+accordion(open).section("Shipping", shipping).section("Payment", payment);
+stepper(step, ["Account", "Profile", "Done"]);
+drawer(menu_open, Edge::Left, sidebar_content);
+```
+
 ### Menus, tooltips and toasts
 
 ```rust

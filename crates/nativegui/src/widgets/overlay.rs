@@ -32,7 +32,25 @@ pub struct Dismissed;
 /// child) or pressing Escape emits [`Dismissed`].
 struct Backdrop {
     child: WidgetPod<dyn Widget>,
+    /// Docked to an edge (drawers) instead of centered.
+    edge: Option<Edge>,
+    /// Slide-in progress 0..=1 for edges.
+    progress: f64,
 }
+
+/// Where a drawer docks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Edge {
+    /// The left side, full height.
+    Left,
+    /// The right side, full height.
+    Right,
+    /// The bottom, full width (a bottom sheet).
+    Bottom,
+}
+
+/// How long a drawer takes to slide in.
+const SLIDE_NS: f64 = 180_000_000.0;
 
 impl Widget for Backdrop {
     type Action = Dismissed;
@@ -64,6 +82,11 @@ impl Widget for Backdrop {
             ctx.submit_action::<Dismissed>(Dismissed);
             ctx.set_handled();
         }
+    }
+
+    fn accepts_focus(&self) -> bool {
+        // Focused on open, so Escape reaches it even without focusable content.
+        true
     }
 
     fn register_children(&mut self, ctx: &mut RegisterCtx<'_>) {
@@ -98,9 +121,47 @@ impl Widget for Backdrop {
         } else {
             preferred
         };
+        let Some(edge) = self.edge else {
+            ctx.run_layout(&mut self.child, child_size);
+            let origin = ((size - child_size).to_vec2() * 0.5).to_point();
+            ctx.place_child(&mut self.child, origin);
+            return;
+        };
+        // Docked: full height (or width) along the edge, sliding in.
+        let child_size = match edge {
+            Edge::Left | Edge::Right => Size::new(child_size.width, size.height),
+            Edge::Bottom => Size::new(size.width, child_size.height),
+        };
         ctx.run_layout(&mut self.child, child_size);
-        let origin = ((size - child_size).to_vec2() * 0.5).to_point();
+        let hidden = 1.0 - self.progress * (2.0 - self.progress); // ease out
+        let origin = match edge {
+            Edge::Left => Point::new(-child_size.width * hidden, 0.0),
+            Edge::Right => Point::new(size.width - child_size.width * (1.0 - hidden), 0.0),
+            Edge::Bottom => Point::new(0.0, size.height - child_size.height * (1.0 - hidden)),
+        };
         ctx.place_child(&mut self.child, origin);
+    }
+
+    fn update(
+        &mut self,
+        ctx: &mut UpdateCtx<'_>,
+        _: &mut PropertiesMut<'_>,
+        event: &masonry::core::Update,
+    ) {
+        if matches!(event, masonry::core::Update::WidgetAdded) && self.edge.is_some() {
+            ctx.request_anim_frame();
+        }
+    }
+
+    fn on_anim_frame(&mut self, ctx: &mut UpdateCtx<'_>, _: &mut PropertiesMut<'_>, interval: u64) {
+        if self.edge.is_none() || self.progress >= 1.0 {
+            return;
+        }
+        self.progress = (self.progress + interval as f64 / SLIDE_NS).min(1.0);
+        ctx.request_layout();
+        if self.progress < 1.0 {
+            ctx.request_anim_frame();
+        }
     }
 
     fn paint(&mut self, _: &mut PaintCtx<'_>, _: &PropertiesRef<'_>, _: &mut Painter<'_>) {}
@@ -523,6 +584,37 @@ pub(crate) fn window_rect(tree: &mut dyn bridge::WidgetTree, id: WidgetId) -> Op
     )
 }
 
+/// A panel sliding in from `edge` while `open` is true, above a dimmed app. Clicking
+/// outside or pressing Escape closes it.
+///
+/// ```ignore
+/// drawer(menu_open, Edge::Left, || column((link("Home", go_home), link("Settings", settings))))
+/// ```
+pub fn drawer<V: View>(
+    open: Signal<bool>,
+    edge: Edge,
+    content: impl Fn() -> V + 'static,
+) -> Element {
+    layer_view(
+        open,
+        move |element, _tree| {
+            let root = backdrop_at(element, Some(edge));
+            let id = root.id();
+            Some(LayerRoot::new(root).focus(id))
+        },
+        Rc::new(move || {
+            crate::view::ViewExt::style(content(), |s| {
+                let t = crate::theme::theme();
+                s.padding(16.0)
+                    .background(t.surface)
+                    .color(t.text)
+                    .width(300.0)
+            })
+            .build()
+        }),
+    )
+}
+
 /// A modal dialog shown above the app while `open` is true. Clicking outside of it or
 /// pressing Escape closes it (sets `open` to false).
 ///
@@ -532,7 +624,11 @@ pub(crate) fn window_rect(tree: &mut dyn bridge::WidgetTree, id: WidgetId) -> Op
 pub fn modal<V: View>(open: Signal<bool>, content: impl Fn() -> V + 'static) -> Element {
     layer_view(
         open,
-        |element, _tree| Some(LayerRoot::new(backdrop(element))),
+        |element, _tree| {
+            let root = backdrop(element);
+            let id = root.id();
+            Some(LayerRoot::new(root).focus(id))
+        },
         Rc::new(move || content().build()),
     )
 }
@@ -540,6 +636,11 @@ pub fn modal<V: View>(open: Signal<bool>, content: impl Fn() -> V + 'static) -> 
 /// `element` centered on a dimmed, window-filling backdrop (closes on Escape or a click
 /// outside).
 pub(crate) fn backdrop(element: Element) -> NewWidget<dyn Widget> {
+    backdrop_at(element, None)
+}
+
+/// Like [`backdrop`], docked to `edge` (drawers).
+pub(crate) fn backdrop_at(element: Element, edge: Option<Edge>) -> NewWidget<dyn Widget> {
     let dim = if crate::theme::theme_with(|t| t.is_dark) {
         0.55
     } else {
@@ -547,6 +648,8 @@ pub(crate) fn backdrop(element: Element) -> NewWidget<dyn Widget> {
     };
     NewWidget::new(Backdrop {
         child: element.widget.to_pod(),
+        edge,
+        progress: if edge.is_some() { 0.0 } else { 1.0 },
     })
     .with_props(
         PropertySet::new()

@@ -164,6 +164,11 @@ pub struct RichTextWidget {
 }
 
 impl RichTextWidget {
+    /// The text without styles.
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+
     fn new(spans: Vec<Span>, size: f32) -> Self {
         let mut text = String::new();
         let mut ranges = Vec::new();

@@ -8,6 +8,7 @@ mod dialogs;
 mod display;
 mod dnd;
 mod dropdown;
+mod extras;
 mod fields;
 mod form;
 mod gesture;
@@ -38,6 +39,11 @@ pub use display::*;
 pub use dnd::{Draggable, DropTarget, is_dragging};
 pub(crate) use dnd::{draggable, drop_target};
 pub use dropdown::{ComboboxView, DropdownOption, DropdownView, combobox, dropdown};
+pub use extras::{
+    AccordionView, BannerKind, BannerView, ChipView, RangeChanged, RangeSliderView,
+    RangeSliderWidget, WrapView, accordion, banner, breadcrumbs, chip, load_more, pagination,
+    range_slider, stepper, tag_input, wrap,
+};
 pub use fields::{
     PasswordAction, PasswordInputView, PasswordWidget, SearchFieldView, password_input,
     search_field,

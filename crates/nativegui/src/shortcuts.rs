@@ -270,7 +270,7 @@ thread_local! {
 }
 
 /// While the current component exists, `f` sees navigation keys (arrows, Enter, Escape,
-/// Tab, Home/End, Page Up/Down) *before* the focused widget; returning `true` consumes
+/// Tab, Home/End, Page Up/Down, Backspace) *before* the focused widget; returning `true` consumes
 /// the key. Used by popups that are driven from a text field (combobox suggestions).
 pub(crate) fn capture_keys(f: impl Fn(NamedKey, Modifiers) -> bool + 'static) {
     let owner = nativegui_reactive::Owner::current();
@@ -301,6 +301,7 @@ pub(crate) fn captured(key: NamedKey, modifiers: Modifiers) -> bool {
             | End
             | PageUp
             | PageDown
+            | Backspace
     ) {
         return false;
     }

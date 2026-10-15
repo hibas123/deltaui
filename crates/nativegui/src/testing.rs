@@ -573,6 +573,11 @@ impl Harness {
             {
                 return Some(widget.id());
             }
+            if let Some(r) = widget.downcast::<crate::widgets::RichTextWidget>()
+                && r.inner().text() == label
+            {
+                return Some(widget.id());
+            }
             widget
                 .children()
                 .into_iter()
@@ -599,6 +604,11 @@ impl Harness {
             };
             if let Some(l) = widget.downcast::<Label>()
                 && l.inner().text().as_ref() == label
+            {
+                return Some(interactive.unwrap_or(widget.id()));
+            }
+            if let Some(r) = widget.downcast::<crate::widgets::RichTextWidget>()
+                && r.inner().text() == label
             {
                 return Some(interactive.unwrap_or(widget.id()));
             }
@@ -830,6 +840,9 @@ impl Harness {
         fn collect(widget: WidgetRef<'_, dyn Widget>, out: &mut Vec<String>) {
             if let Some(label) = widget.downcast::<Label>() {
                 out.push(label.inner().text().to_string());
+            }
+            if let Some(rich) = widget.downcast::<crate::widgets::RichTextWidget>() {
+                out.push(rich.inner().text().to_string());
             }
             for child in widget.children() {
                 collect(child, out);
