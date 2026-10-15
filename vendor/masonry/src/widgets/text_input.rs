@@ -431,13 +431,17 @@ impl Widget for TextInput {
         if max_y <= 0.5 || view.height() <= 0.0 {
             return;
         }
-        let color = props.get::<ContentColor>(ctx.property_cache()).color;
+        // The placeholder color is a muted text color that follows the theme.
+        let color = props.get::<PlaceholderColor>(ctx.property_cache()).color;
         let thumb = (view.height() * view.height() / self.content_size.height)
             .clamp(20.0_f64.min(view.height()), view.height());
         let y = view.y0 + self.viewport.y / max_y * (view.height() - thumb);
         let x1 = view.x1 - 2.0;
-        let bar = crate::kurbo::RoundedRect::new(x1 - 4.0, y, x1, y + thumb, 2.0);
-        painter.fill(bar, color.with_alpha(0.5)).draw();
+        // A faint track and a clearly visible thumb.
+        let track = crate::kurbo::RoundedRect::new(x1 - 6.0, view.y0, x1, view.y1, 3.0);
+        painter.fill(track, color.with_alpha(0.15)).draw();
+        let bar = crate::kurbo::RoundedRect::new(x1 - 6.0, y, x1, y + thumb, 3.0);
+        painter.fill(bar, color.with_alpha(0.9)).draw();
     }
 
     fn accessibility_role(&self) -> Role {
