@@ -197,12 +197,24 @@ impl ApplicationHandler<MasonryUserEvent> for Host {
                     event: key_event, ..
                 } if self.paste_shortcut(key_event) => {
                     // Masonry's own clipboard is X11-only: paste from Wayland ourselves.
+                    let mut pasted = false;
                     if let Some(Some(text)) = crate::clipboard::backend::read_now()
                         && let Some((_, root_widget)) = self.driver.windows.get(&key)
                         && let Some(root) = self.state.roots().find(|r| r.has_widget(*root_widget))
                     {
                         root.handle_text_event(masonry::core::TextEvent::ClipboardPaste(text));
+                        pasted = true;
+                    }
+                    if pasted {
                         wake();
+                        // Masonry only applies the edit's signals (redraw, text changed)
+                        // after an event it handles itself: send it a harmless one.
+                        self.state.handle_window_event(
+                            event_loop,
+                            id,
+                            WinitWindowEvent::ModifiersChanged(self.modifiers.into()),
+                            &mut self.driver,
+                        );
                     }
                     return;
                 }

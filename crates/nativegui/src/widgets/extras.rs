@@ -1152,4 +1152,6 @@ pub fn stepper(
         InteractFlags::default(),
         InteractState::default(),
     )))
+    .style(|s| s.fill_width())
+    .build()
 }

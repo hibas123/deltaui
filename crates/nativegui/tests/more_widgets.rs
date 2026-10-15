@@ -248,3 +248,20 @@ fn pagination_wraps_instead_of_overflowing() {
         .fold(0.0, f64::max);
     assert!(right <= 240.0, "buttons stay inside the box: {right}");
 }
+
+#[test]
+fn stepper_fills_the_width() {
+    let mut h = Harness::with_size(420, 80, || {
+        column((stepper(signal(1usize), ["Account", "Profile", "Done"]),))
+            .style(|s| s.padding(8.0).width(420.0))
+    });
+    snapshot(&mut h, "stepper_wide");
+    let done = h.find_text("Done").unwrap();
+    let w = h.widget(done);
+    let right = w
+        .ctx()
+        .window_transform()
+        .transform_rect_bbox(w.ctx().border_box())
+        .x1;
+    assert!(right > 380.0, "the last step sits at the far end: {right}");
+}
