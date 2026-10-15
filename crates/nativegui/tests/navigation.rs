@@ -323,15 +323,17 @@ fn calendar_and_date_picker() {
     // Time input follows its signal both ways.
     time.set(Time::new(14, 5));
     h.pump();
-    let shown: Vec<String> = h
-        .layer_roots()
-        .into_iter()
-        .flat_map(|r| h.texts(r))
-        .collect();
-    assert!(
-        shown.iter().any(|t| t == "14") && shown.iter().any(|t| t == "5"),
-        "{shown:?}"
-    );
+    let field = |h: &Harness, i: usize| {
+        let id = h.find_all::<masonry::widgets::TextArea<true>>()[i];
+        h.widget(id)
+            .downcast::<masonry::widgets::TextArea<true>>()
+            .unwrap()
+            .inner()
+            .text()
+            .to_string()
+    };
+    assert_eq!((field(&h, 0), field(&h, 1)), ("14".into(), "05".into()));
+    // Typing and the step buttons write back.
 }
 
 #[test]

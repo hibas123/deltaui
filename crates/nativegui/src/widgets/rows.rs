@@ -248,12 +248,15 @@ where
         })
     };
     let row_key = key.clone();
+    let row_view = Rc::new(row_view);
     crate::control::for_each(
         move || items.get(),
         move |item: &T| key(item),
         move |item: T| {
             let k = row_key(&item);
             let over = nativegui_reactive::Signal::new(false);
+            let preview_item = item.clone();
+            let preview_view = row_view.clone();
             let content = row((
                 icon(Icon::Grip).style(|s| s.color(theme().text_muted)),
                 row_view(item).flex(1.0),
@@ -303,6 +306,27 @@ where
                     }
                 })
                 .draggable(move || DraggedRow(drag_position(&drag_key).unwrap_or(0)))
+                .drag_preview(move || {
+                    // A lifted copy of the row follows the pointer.
+                    row((
+                        icon(Icon::Grip).style(|s| s.color(theme().text_muted)),
+                        preview_view(preview_item.clone()),
+                    ))
+                    .style(|s| {
+                        let t = theme();
+                        s.gap(8.0)
+                            .padding_xy(12.0, 8.0)
+                            .radius(6.0)
+                            .background(t.surface)
+                            .border(1.0, t.accent)
+                            .shadow(
+                                0.0,
+                                6.0,
+                                16.0,
+                                masonry::peniko::Color::from_rgba8(0, 0, 0, 100),
+                            )
+                    })
+                })
                 .drop_target(move |dragged: DraggedRow| {
                     if let Some(to) = drop_position(&drop_key) {
                         move_item(dragged.0, to);

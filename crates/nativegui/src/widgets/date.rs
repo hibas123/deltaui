@@ -22,7 +22,7 @@ use crate::view::{Element, View, ViewExt};
 use crate::widgets::overlay::{FloatingLayer, LayerRoot, Placement, Side, layer_view, window_rect};
 use crate::widgets::{
     Icon, InteractAction, InteractFlags, InteractState, InteractWidget, NavKey, button, column,
-    icon, number_input, row, text,
+    icon, row, text,
 };
 
 // --- MARK: Date
@@ -209,11 +209,64 @@ pub fn time_input(value: Signal<Time>) -> Element {
         nativegui_reactive::untrack(|| value.set_if_changed(t));
     });
     row((
-        number_input(hour, 0..=23).style(|s| s.width(90.0)),
+        spin_field(hour, 23),
         text(":").bold(),
-        number_input(minute, 0..=59).style(|s| s.width(90.0)),
+        spin_field(minute, 59),
     ))
     .style(|s| s.gap(6.0))
+    .build()
+}
+
+/// A two-digit field for `0..=max` with a small step button at each outer edge; stepping
+/// wraps around.
+fn spin_field(value: Signal<i64>, max: i64) -> Element {
+    let digits = Signal::new(format!("{:02}", value.get_untracked()));
+    // The field follows `value` unless it already shows it (so typing "9" isn't rewritten).
+    nativegui_reactive::Effect::new(move || {
+        let v = value.get();
+        nativegui_reactive::untrack(|| {
+            if digits.with(|d| d.parse::<i64>().ok()) != Some(v) {
+                digits.set(format!("{v:02}"));
+            }
+        });
+    });
+    nativegui_reactive::Effect::new(move || {
+        let parsed = digits.with(|d| d.parse::<i64>().ok());
+        if let Some(n) = parsed.filter(|n| (0..=max).contains(n)) {
+            nativegui_reactive::untrack(|| value.set_if_changed(n));
+        }
+    });
+    let step = move |by: i64| {
+        value.set((value.get_untracked() + by).rem_euclid(max + 1));
+        digits.set(format!("{:02}", value.get_untracked()));
+    };
+    let edge = move |glyph: Icon, by: i64, label: &'static str| {
+        button(icon(glyph))
+            .on_click(move || step(by))
+            .style(|s| {
+                s.padding(3.0)
+                    .background(masonry::peniko::Color::TRANSPARENT)
+                    .border_color(masonry::peniko::Color::TRANSPARENT)
+                    .color(theme().text_muted)
+                    .hovered(|s| s.background(theme().control_hover))
+            })
+            .tooltip(label)
+    };
+    crate::widgets::zstack((
+        crate::widgets::text_input(digits)
+            .style(|s| s.fill_width().padding_each(6.0, 26.0, 6.0, 26.0)),
+        crate::widgets::place(
+            masonry::layout::UnitPoint::LEFT,
+            edge(Icon::ChevronDown, -1, "Decrease"),
+        )
+        .style(|s| s.padding_each(0.0, 0.0, 0.0, 3.0)),
+        crate::widgets::place(
+            masonry::layout::UnitPoint::RIGHT,
+            edge(Icon::ChevronUp, 1, "Increase"),
+        )
+        .style(|s| s.padding_each(0.0, 3.0, 0.0, 0.0)),
+    ))
+    .style(|s| s.width(96.0))
     .build()
 }
 

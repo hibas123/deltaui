@@ -1068,13 +1068,14 @@ pub fn stepper(
                     .style(move |s| {
                         let t = theme();
                         s.height(2.0)
-                            .width(32.0)
+                            .width(12.0)
                             .background(if current.get() >= index {
                                 t.accent
                             } else {
                                 t.border
                             })
                     })
+                    .flex(1.0)
                     .into_any(),
             );
         }
@@ -1143,7 +1144,7 @@ pub fn stepper(
         parts.push(Element::new(widget).into_any());
     }
     let _ = count;
-    let list = row(parts).style(|s| s.gap(8.0)).build();
+    let list = row(parts).style(|s| s.gap(8.0).fill_width()).build();
     Element::new(NewWidget::new(InteractWidget::new(
         list.widget,
         Role::List,
