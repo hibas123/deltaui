@@ -16,7 +16,7 @@ use crate::core::{
 use crate::imaging::{Composite, GroupRef, Painter};
 use crate::kurbo::{Axis, Point, Rect, Size, Stroke};
 use crate::layout::{AsUnit, LenReq, Length};
-use crate::properties::Collapsible;
+use crate::properties::{BorderColor, Collapsible, ContentColor};
 use crate::theme;
 use crate::widgets::AnimatedF32;
 
@@ -173,6 +173,8 @@ impl ScrollBar {
 }
 
 impl UsesProperty<Collapsible> for ScrollBar {}
+// PATCH (nativegui): the thumb takes its colors from properties, so themes can set them.
+impl UsesProperty<ContentColor> for ScrollBar {}
 
 // --- MARK: IMPL WIDGET
 impl Widget for ScrollBar {
@@ -399,6 +401,8 @@ impl Widget for ScrollBar {
     ) {
         let cache = ctx.property_cache();
         let collapsible = props.get::<Collapsible>(cache).0;
+        let thumb_color = props.get::<ContentColor>(cache).color;
+        let edge_color = props.get::<BorderColor>(cache).color;
 
         if self.opacity.value() != 1. {
             painter.push_fill_clip(ctx.border_box());
@@ -427,12 +431,12 @@ impl Widget for ScrollBar {
             .inset((-inset_x0, -inset_y0, -inset_x1, -inset_y1))
             .to_rounded_rect(radius);
 
-        painter.fill(cursor_rect, theme::SCROLLBAR_COLOR).draw();
+        painter.fill(cursor_rect, thumb_color).draw();
         painter
             .stroke(
                 cursor_rect,
                 &Stroke::new(edge_width),
-                theme::SCROLLBAR_BORDER_COLOR,
+                edge_color,
             )
             .draw();
 

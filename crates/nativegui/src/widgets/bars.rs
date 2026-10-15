@@ -345,7 +345,7 @@ impl View for ToolbarView {
         let more = crate::widgets::button(icon(Icon::ChevronDown))
             .on_click(move || menu_open.update(|o| *o = !*o))
             .style(flat_button)
-            .tooltip("More")
+            .tooltip(crate::i18n::ui("more"))
             .build();
         let more_id = more.id();
         let entries = Rc::new(entries);

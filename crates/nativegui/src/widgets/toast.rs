@@ -278,7 +278,7 @@ fn toast_view(host: Host, id: u64, entry: Rc<ToastEntry>) -> Element {
                     .border_color(masonry::peniko::Color::TRANSPARENT)
                     .hovered(|s| s.background(theme().control_hover))
             })
-            .tooltip("Close"),
+            .tooltip(crate::i18n::ui("close")),
     ))
     .style(|s| s.gap(10.0))
     .build();

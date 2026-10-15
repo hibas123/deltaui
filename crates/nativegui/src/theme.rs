@@ -449,6 +449,10 @@ impl Theme {
             .with(Background::Color(t.control))
             .with(BorderColor::new(t.border))
             .with(BarColor(t.accent));
+        // Scroll bars (also the one inside multi-line text fields).
+        b.props::<masonry::widgets::ScrollBar>()
+            .with(ContentColor::new(t.border_hover.with_alpha(0.85)))
+            .with(BorderColor::new(t.border));
         b.props::<Slider>()
             .with(TrackThickness(4.px()))
             .with(TrackColor {

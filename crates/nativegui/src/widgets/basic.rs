@@ -10,8 +10,8 @@ use masonry::widgets::{
 };
 use nativegui_reactive::Signal;
 
-use crate::bridge;
-use crate::view::{Element, IntoText, View, ViewSeq};
+use crate::bridge::{self, LazyId};
+use crate::view::{Element, IntoText, TextSource, View, ViewSeq};
 
 // --- MARK: Text
 
@@ -20,6 +20,7 @@ pub struct TextView {
     text: crate::view::TextSource,
     size: Option<f32>,
     weight: Option<FontWeight>,
+    wrap: bool,
 }
 
 /// A text label. Pass a closure for reactive text: `text(move || format!("{}", count.get()))`.
@@ -28,10 +29,18 @@ pub fn text(text: impl IntoText) -> TextView {
         text: text.into_text(),
         size: None,
         weight: None,
+        wrap: false,
     }
 }
 
 impl TextView {
+    /// Wraps long text onto several lines at the width the label is given (e.g. with
+    /// `.style(|s| s.width(300.0))` or inside a fixed-width container).
+    pub fn wrap(mut self) -> Self {
+        self.wrap = true;
+        self
+    }
+
     /// Font size in logical pixels.
     pub fn font_size(mut self, size: f32) -> Self {
         self.size = Some(size);
@@ -69,7 +78,12 @@ impl View for TextView {
         if let Some(weight) = self.weight {
             label = label.with_style(StyleProperty::FontWeight(weight));
         }
-        let widget = NewWidget::new(label);
+        let mut widget = NewWidget::new(label);
+        if self.wrap {
+            widget = widget.with_props(masonry::core::PropertySet::one(
+                masonry::properties::LineBreaking::WordWrap,
+            ));
+        }
         id_cell.set(Some(widget.id()));
         Element::new(widget)
     }
@@ -161,7 +175,7 @@ impl View for CheckboxView {
 /// A single-line text field; see [`text_input`].
 pub struct TextInputView {
     value: Signal<String>,
-    placeholder: Option<String>,
+    placeholder: Option<TextSource>,
     on_submit: Option<Box<dyn FnMut(String)>>,
     on_cancel: Option<Box<dyn FnMut()>>,
 }
@@ -178,8 +192,8 @@ pub fn text_input(value: Signal<String>) -> TextInputView {
 
 impl TextInputView {
     /// Hint text shown while the field is empty.
-    pub fn placeholder(mut self, text: impl Into<String>) -> Self {
-        self.placeholder = Some(text.into());
+    pub fn placeholder(mut self, text: impl IntoText) -> Self {
+        self.placeholder = Some(text.into_text());
         self
     }
 
@@ -203,13 +217,26 @@ impl View for TextInputView {
         let area =
             NewWidget::new(TextArea::new_editable(&value.get_untracked()).with_word_wrap(false));
         let mut input = TextInput::from_text_area(area);
+        // A translated or otherwise reactive placeholder follows its source.
+        let placeholder_id = LazyId::new();
         if let Some(placeholder) = self.placeholder {
-            input = input.with_placeholder(placeholder);
+            let initial = placeholder.bind({
+                let id = placeholder_id.clone();
+                move |text: std::sync::Arc<str>| {
+                    if let Some(id) = id.get() {
+                        bridge::queue_edit::<TextInput>(id, move |mut w| {
+                            TextInput::set_placeholder(&mut w, text)
+                        });
+                    }
+                }
+            });
+            input = input.with_placeholder(initial);
         }
         // Actions are emitted by the inner text area, not by the TextInput itself.
         let area_id = input.area_pod().id();
         let widget = NewWidget::new(input);
         let id = widget.id();
+        placeholder_id.set(id);
 
         // What the field reported last: writing that back (e.g. after two quick key presses
         // in one frame) would undo the newer edit.

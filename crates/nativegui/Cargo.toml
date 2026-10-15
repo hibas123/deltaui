@@ -15,6 +15,7 @@ resvg = "0.47"
 chrono = { version = "0.4", default-features = false, features = ["clock", "wasmbind"] }
 pulldown-cmark = { version = "0.13", default-features = false }
 tracing = "0.1"
+sys-locale = "0.3"
 anymore = "1.0"
 imaging_vello_cpu = { version = "0.0.1", optional = true }
 # Decoding PNG/JPEG/WebP/GIF for `ImageSource::decode` (and PNG output in tests).

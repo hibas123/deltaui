@@ -124,6 +124,7 @@ mod dialog;
 mod drag_out;
 mod files;
 mod fonts;
+pub mod i18n;
 mod inherit;
 mod shortcuts;
 mod style;
@@ -149,6 +150,7 @@ pub use control::{Dynamic, For, Show, dynamic, for_each, show, suspense};
 pub use dialog::FileDialog;
 pub use drag_out::{DragData, DragOut};
 pub use files::{DroppedFile, on_file_drop};
+pub use i18n::{Plural, Tr, t};
 pub use shortcuts::{Shortcut, ShortcutKey, on_key, on_shortcut};
 pub use style::{Style, Variant, hex, rgb, rgba};
 pub use theme::{Theme, set_theme, theme, theme_with, update_theme};
@@ -182,7 +184,9 @@ pub use widgets::reorderable_list;
 // Dialogs
 pub use widgets::{AlertDialog, ConfirmDialog, DialogFuture, PromptDialog, alert, confirm, prompt};
 // Dropdowns
-pub use widgets::{ComboboxView, DropdownOption, DropdownView, combobox, dropdown};
+pub use widgets::{
+    ComboboxView, DropdownOption, DropdownView, combobox, dropdown, dropdown_dynamic,
+};
 // Text and buttons
 pub use widgets::{
     ButtonView, CheckboxView, TextInputView, TextView, button, checkbox, text, text_input,
@@ -294,8 +298,8 @@ pub mod prelude {
     pub use crate::{Menu, menu, menu_bar, menu_button, menu_item, modal, popover};
     // Fields, dropdowns, dialogs, clipboard
     pub use crate::{
-        DropdownOption, FileDialog, Form, clipboard, combobox, dropdown, field, password_input,
-        search_field, validate,
+        DropdownOption, FileDialog, Form, clipboard, combobox, dropdown, dropdown_dynamic, field,
+        password_input, search_field, validate,
     };
     // Lists and more
     pub use crate::{
@@ -322,6 +326,8 @@ pub mod prelude {
         DragData, DragPhase, DroppedFile, Modifiers, NamedKey, Shortcut, is_dragging, on_file_drop,
         on_key, on_shortcut,
     };
+    // Translations
+    pub use crate::{i18n, t};
     // Stores
     pub use crate::{Store, StoreVec, store};
     #[cfg(not(target_arch = "wasm32"))]

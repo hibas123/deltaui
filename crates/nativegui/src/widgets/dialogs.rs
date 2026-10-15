@@ -166,8 +166,8 @@ pub fn confirm(title: impl Into<String>) -> ConfirmDialog {
     ConfirmDialog {
         title: title.into(),
         detail: None,
-        confirm: "OK".into(),
-        cancel: "Cancel".into(),
+        confirm: crate::i18n::ui("ok").get(),
+        cancel: crate::i18n::ui("cancel").get(),
         danger: false,
     }
 }
@@ -238,7 +238,7 @@ pub fn alert(title: impl Into<String>) -> AlertDialog {
     AlertDialog {
         title: title.into(),
         detail: None,
-        button: "OK".into(),
+        button: crate::i18n::ui("ok").get(),
     }
 }
 
@@ -285,7 +285,7 @@ pub fn prompt(title: impl Into<String>) -> PromptDialog {
         detail: None,
         default: String::new(),
         placeholder: None,
-        confirm: "OK".into(),
+        confirm: crate::i18n::ui("ok").get(),
     }
 }
 
@@ -339,7 +339,7 @@ impl IntoFuture for PromptDialog {
             let input = input.style(|s| s.fill_width()).build();
             focus.set(Some(input.id()));
             let buttons = row((
-                button("Cancel").on_click(move || no(None)),
+                button(crate::i18n::ui("cancel")).on_click(move || no(None)),
                 main_button(self.confirm, false, move || ok(Some(value.get_untracked()))),
             ))
             .style(|s| s.gap(8.0))

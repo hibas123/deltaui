@@ -38,22 +38,6 @@ pub struct Date {
     pub day: u8,
 }
 
-const MONTHS: [&str; 12] = [
-    "January",
-    "February",
-    "March",
-    "April",
-    "May",
-    "June",
-    "July",
-    "August",
-    "September",
-    "October",
-    "November",
-    "December",
-];
-const WEEKDAYS: [&str; 7] = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
-
 impl Date {
     /// A date; `None` if it doesn't exist (e.g. February 30).
     pub fn new(year: i32, month: u8, day: u8) -> Option<Self> {
@@ -121,9 +105,9 @@ impl Date {
         ((self.days_since_epoch() + 3).rem_euclid(7)) as u8
     }
 
-    /// The month's name in English.
-    pub fn month_name(self) -> &'static str {
-        MONTHS[self.month as usize - 1]
+    /// The month's name in the current language (see [`crate::i18n`]).
+    pub fn month_name(self) -> String {
+        crate::i18n::month_name(self.month)
     }
 }
 
@@ -240,7 +224,7 @@ fn spin_field(value: Signal<i64>, max: i64) -> Element {
         value.set((value.get_untracked() + by).rem_euclid(max + 1));
         digits.set(format!("{:02}", value.get_untracked()));
     };
-    let edge = move |glyph: Icon, by: i64, label: &'static str| {
+    let edge = move |glyph: Icon, by: i64, label: crate::i18n::Tr| {
         button(icon(glyph))
             .on_click(move || step(by))
             .style(|s| {
@@ -257,12 +241,12 @@ fn spin_field(value: Signal<i64>, max: i64) -> Element {
             .style(|s| s.fill_width().padding_each(6.0, 26.0, 6.0, 26.0)),
         crate::widgets::place(
             masonry::layout::UnitPoint::LEFT,
-            edge(Icon::ChevronDown, -1, "Decrease"),
+            edge(Icon::ChevronDown, -1, crate::i18n::ui("decrease")),
         )
         .style(|s| s.padding_each(0.0, 0.0, 0.0, 3.0)),
         crate::widgets::place(
             masonry::layout::UnitPoint::RIGHT,
-            edge(Icon::ChevronUp, 1, "Increase"),
+            edge(Icon::ChevronUp, 1, crate::i18n::ui("increase")),
         )
         .style(|s| s.padding_each(0.0, 3.0, 0.0, 0.0)),
     ))
@@ -347,10 +331,10 @@ impl View for CalendarView {
                     shown.set((previous.year, previous.month));
                 })
                 .style(|s| s.padding(4.0))
-                .tooltip("Previous month"),
+                .tooltip(crate::i18n::ui("previous_month")),
             text(move || {
                 let (y, m) = shown.get();
-                format!("{} {y}", MONTHS[m as usize - 1])
+                format!("{} {y}", crate::i18n::month_name(m))
             })
             .bold()
             .flex(1.0)
@@ -367,13 +351,12 @@ impl View for CalendarView {
                     shown.set((next.year, next.month));
                 })
                 .style(|s| s.padding(4.0))
-                .tooltip("Next month"),
+                .tooltip(crate::i18n::ui("next_month")),
         ))
         .style(|s| s.fill_width());
-        let weekdays = row(WEEKDAYS
-            .iter()
+        let weekdays = row((1..=7u8)
             .map(|d| {
-                text(*d)
+                text(move || crate::i18n::weekday_short(d))
                     .font_size(12.0)
                     .style(|s| s.width(36.0).color(theme().text_muted))
                     .into_any()
@@ -452,7 +435,7 @@ fn day_cell(
         &id,
         move || InteractState {
             selected: Some(value.get() == Some(date)),
-            label: Some(format!("{} {}, {}", date.month_name(), date.day, date.year)),
+            label: Some(crate::i18n::format_date(date, crate::i18n::DateStyle::Long)),
             ..InteractState::default()
         },
         InteractWidget::set_state,
@@ -544,7 +527,7 @@ pub fn date_picker(value: Signal<Option<Date>>) -> DatePickerView {
         value,
         min: None,
         max: None,
-        placeholder: "Choose a date".into(),
+        placeholder: crate::view::IntoText::into_text(crate::i18n::ui("pick_date")),
     }
 }
 
@@ -553,7 +536,7 @@ pub struct DatePickerView {
     value: Signal<Option<Date>>,
     min: Option<Date>,
     max: Option<Date>,
-    placeholder: String,
+    placeholder: crate::view::TextSource,
 }
 
 impl DatePickerView {
@@ -570,8 +553,8 @@ impl DatePickerView {
     }
 
     /// Shown while no date is chosen.
-    pub fn placeholder(mut self, text: impl Into<String>) -> Self {
-        self.placeholder = text.into();
+    pub fn placeholder(mut self, text: impl crate::view::IntoText) -> Self {
+        self.placeholder = text.into_text();
         self
     }
 }
@@ -583,8 +566,8 @@ impl View for DatePickerView {
         let placeholder = self.placeholder;
         let content = row((
             text(move || match value.get() {
-                Some(d) => format!("{} {}, {}", d.month_name(), d.day, d.year),
-                None => placeholder.clone(),
+                Some(d) => crate::i18n::format_date(d, crate::i18n::DateStyle::Long),
+                None => placeholder.get(),
             })
             .flex(1.0),
             icon(Icon::ChevronDown).style(|s| s.color(theme().text_muted)),

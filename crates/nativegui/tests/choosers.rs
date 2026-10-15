@@ -310,3 +310,49 @@ fn form_fields_validate_after_leaving_or_submitting() {
     h.click_text("Sign up");
     assert!(sent.get_untracked());
 }
+
+#[test]
+fn dropdown_options_can_change_while_open() {
+    let mut state = None;
+    let mut h = Harness::with_size(400, 360, || {
+        let id = signal(2u32);
+        let names = signal(vec![(1u32, "One".to_string()), (2, "Two".to_string())]);
+        state = Some((id, names));
+        column((
+            dropdown_dynamic(id, move || {
+                names
+                    .get()
+                    .into_iter()
+                    .map(|(i, n)| DropdownOption::new(i, n))
+                    .collect()
+            })
+            .placeholder("Nothing"),
+            text("below"),
+        ))
+        .style(|s| s.padding(16.0))
+    });
+    let (id, names) = state.unwrap();
+    // A closed dropdown follows its options: the label of the chosen value changes.
+    names.set(vec![(1, "Uno".into()), (2, "Dos".into())]);
+    h.pump();
+    assert!(h.find_text("Dos").is_some());
+    // The open list follows too.
+    h.click_text("Dos");
+    assert!(h.find_text("Uno").is_some());
+    names.set(vec![
+        (1, "Uno".into()),
+        (2, "Dos".into()),
+        (3, "Tres".into()),
+    ]);
+    h.pump();
+    assert!(
+        h.find_text("Tres").is_some(),
+        "a new option appears in the open list"
+    );
+    h.click_text("Tres");
+    assert_eq!(id.get_untracked(), 3);
+    // A value that no longer has an option shows the placeholder.
+    names.set(vec![(1, "Uno".into())]);
+    h.pump();
+    assert!(h.find_text("Nothing").is_some());
+}

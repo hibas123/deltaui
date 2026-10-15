@@ -18,7 +18,7 @@ use crate::imaging::Painter;
 use crate::kurbo::{Axis, Point, Size};
 use crate::layout::{AsUnit, LayoutSize, LenDef, LenReq, Length, SizeDef};
 use crate::properties::{CaretColor, ContentColor, LineBreaking, PlaceholderColor, SelectionColor};
-use crate::widgets::{Label, TextArea};
+use crate::widgets::{Label, ScrollBar, TextArea};
 
 /// The text input widget displays text which can be edited by the user,
 /// inside a surrounding box.
@@ -56,6 +56,8 @@ pub struct TextInput {
     viewport: Point,
     /// PATCH (nativegui): the text area's size at the last layout.
     content_size: Size,
+    /// PATCH (nativegui): a vertical scroll bar, shown while the text is taller than the input.
+    scrollbar: WidgetPod<ScrollBar>,
 }
 
 // --- MARK: BUILDERS
@@ -81,6 +83,7 @@ impl TextInput {
             clip: false,
             viewport: Point::ORIGIN,
             content_size: Size::ZERO,
+            scrollbar: NewWidget::new(ScrollBar::new(Axis::Vertical, 0.0, 0.0)).to_pod(),
         }
     }
 
@@ -119,6 +122,16 @@ impl TextInput {
 
 // --- MARK: METHODS
 impl TextInput {
+    /// PATCH (nativegui): takes over the position the user dragged the scroll bar to.
+    fn sync_from_scrollbar(&mut self, ctx: &mut EventCtx<'_>) {
+        let range = (self.content_size.height - ctx.content_box().height()).max(0.0);
+        let (bar, _) = ctx.get_raw_mut(&mut self.scrollbar);
+        if std::mem::take(&mut bar.moved) {
+            self.viewport.y = (bar.cursor_progress * range).clamp(0.0, range);
+            ctx.request_layout();
+        }
+    }
+
     /// Reads the underlying text area.
     ///
     /// Useful for getting its ID, as most actions from the text input will be sent by the child.
@@ -192,6 +205,11 @@ impl Widget for TextInput {
                 // If the user clicks the padding area around the text,
                 // we still want to focus the text area.
                 ctx.set_focus(self.text.id());
+                self.sync_from_scrollbar(ctx);
+            }
+            // PATCH (nativegui): dragging the scroll bar scrolls the text.
+            PointerEvent::Move(_) | PointerEvent::Up(..) => {
+                self.sync_from_scrollbar(ctx);
             }
             // PATCH (nativegui): the mouse wheel scrolls text taller than the input.
             PointerEvent::Scroll(PointerScrollEvent { delta, .. }) => {
@@ -242,6 +260,7 @@ impl Widget for TextInput {
     fn register_children(&mut self, ctx: &mut RegisterCtx<'_>) {
         ctx.register_child(&mut self.text);
         ctx.register_child(&mut self.placeholder);
+        ctx.register_child(&mut self.scrollbar);
     }
 
     fn property_changed(&mut self, ctx: &mut UpdateCtx<'_>, property_type: TypeId) {
@@ -385,6 +404,25 @@ impl Widget for TextInput {
             ctx.place_child(&mut self.placeholder, Point::ORIGIN);
         }
 
+        // PATCH (nativegui): the scroll bar, on top of the text at the right edge.
+        let overflow = max.height > 0.5;
+        ctx.set_stashed(&mut self.scrollbar, !overflow);
+        if overflow {
+            {
+                let (bar, mut bar_ctx) = ctx.get_raw_mut(&mut self.scrollbar);
+                bar.portal_size = size.height;
+                bar.content_size = content_size.height;
+                bar.cursor_progress = self.viewport.y / max.height;
+                bar_ctx.request_render();
+            }
+            let bar_size = ctx.compute_size(&mut self.scrollbar, SizeDef::fit(size), size.into());
+            ctx.run_layout(&mut self.scrollbar, bar_size);
+            ctx.place_child(
+                &mut self.scrollbar,
+                Point::new(size.width - bar_size.width, 0.0),
+            );
+        }
+
         // PATCH (nativegui): always clip, text can be larger than the input.
         let _ = self.clip;
         ctx.set_clip_path(size.to_rect());
@@ -419,31 +457,6 @@ impl Widget for TextInput {
     ) {
     }
 
-    // PATCH (nativegui): a thin scroll bar while the text is taller than the input.
-    fn post_paint(
-        &mut self,
-        ctx: &mut PaintCtx<'_>,
-        props: &PropertiesRef<'_>,
-        painter: &mut Painter<'_>,
-    ) {
-        let view = ctx.content_box();
-        let max_y = self.content_size.height - view.height();
-        if max_y <= 0.5 || view.height() <= 0.0 {
-            return;
-        }
-        // The placeholder color is a muted text color that follows the theme.
-        let color = props.get::<PlaceholderColor>(ctx.property_cache()).color;
-        let thumb = (view.height() * view.height() / self.content_size.height)
-            .clamp(20.0_f64.min(view.height()), view.height());
-        let y = view.y0 + self.viewport.y / max_y * (view.height() - thumb);
-        let x1 = view.x1 - 2.0;
-        // A faint track and a clearly visible thumb.
-        let track = crate::kurbo::RoundedRect::new(x1 - 6.0, view.y0, x1, view.y1, 3.0);
-        painter.fill(track, color.with_alpha(0.15)).draw();
-        let bar = crate::kurbo::RoundedRect::new(x1 - 6.0, y, x1, y + thumb, 3.0);
-        painter.fill(bar, color.with_alpha(0.9)).draw();
-    }
-
     fn accessibility_role(&self) -> Role {
         Role::GenericContainer
     }
@@ -457,7 +470,7 @@ impl Widget for TextInput {
     }
 
     fn children_ids(&self) -> ChildrenIds {
-        ChildrenIds::from_slice(&[self.text.id(), self.placeholder.id()])
+        ChildrenIds::from_slice(&[self.text.id(), self.placeholder.id(), self.scrollbar.id()])
     }
 
     fn make_trace_span(&self, id: WidgetId) -> Span {

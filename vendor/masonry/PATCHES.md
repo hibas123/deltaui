@@ -11,7 +11,10 @@ outside of the input.
 - `text_input.rs`: the text area gets its natural size (wrapped: the input's width and as much
   height as it needs; unwrapped: its natural width). The input shows a window onto it that
   follows the caret, always clips, scrolls with the mouse wheel when the text is taller, and
-  shows a thin scroll bar then.
+  has a real scroll bar (a `ScrollBar` child) that can be dragged, then.
 
 To drop the patch: remove the `[patch]` entry and `vendor/masonry`, and bump the pinned rev once
 upstream supports scrolling to the caret.
+
+- `scroll_bar.rs`: the thumb takes its colors from the `ContentColor` and `BorderColor`
+  properties (instead of fixed white), so themes can style all scroll bars.

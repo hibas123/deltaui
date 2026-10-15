@@ -3,6 +3,7 @@
 //! - Desktop: `cargo run -p gallery`
 //! - Web:     `cd crates/gallery && trunk serve`
 
+mod languages;
 pub mod pages;
 mod theme_editor;
 
@@ -26,29 +27,32 @@ pub(crate) enum Page {
     Gestures,
     Windows,
     Theme,
+    Languages,
 }
 
-const PAGES: [(Page, &str); 16] = [
-    (Page::Counter, "Counter"),
-    (Page::Inputs, "Inputs"),
-    (Page::Forms, "Forms"),
-    (Page::Layout, "Layout"),
-    (Page::Todos, "To-dos"),
-    (Page::Lists, "Big lists"),
-    (Page::Async, "Async"),
-    (Page::Overlays, "Overlays"),
-    (Page::Menus, "Menus & tabs"),
-    (Page::TableTree, "Table & tree"),
-    (Page::More, "More widgets"),
-    (Page::Visuals, "Visuals & media"),
-    (Page::Canvas, "Canvas"),
-    (Page::Gestures, "Gestures & drop"),
-    (Page::Windows, "Windows"),
-    (Page::Theme, "Theme editor"),
+/// Each page with the key of its name in the catalogs (`nav.<key>`).
+const PAGES: [(Page, &str); 17] = [
+    (Page::Counter, "counter"),
+    (Page::Inputs, "inputs"),
+    (Page::Forms, "forms"),
+    (Page::Layout, "layout"),
+    (Page::Todos, "todos"),
+    (Page::Lists, "lists"),
+    (Page::Async, "async"),
+    (Page::Overlays, "overlays"),
+    (Page::Menus, "menus"),
+    (Page::TableTree, "table"),
+    (Page::More, "more"),
+    (Page::Visuals, "visuals"),
+    (Page::Canvas, "canvas"),
+    (Page::Gestures, "gestures"),
+    (Page::Windows, "windows"),
+    (Page::Theme, "theme"),
+    (Page::Languages, "languages"),
 ];
 
-fn nav_item(current: Signal<Page>, page: Page, label: &'static str) -> impl View {
-    button(row((text(label), spacer())))
+fn nav_item(current: Signal<Page>, page: Page, key: &'static str) -> impl View {
+    button(row((text(t(format!("nav.{key}"))), spacer())))
         .on_click(move || current.set(page))
         .style(move |s| {
             let selected = current.get() == page;
@@ -71,14 +75,15 @@ fn nav_item(current: Signal<Page>, page: Page, label: &'static str) -> impl View
 fn sidebar(current: Signal<Page>) -> impl View {
     let items: Vec<_> = PAGES
         .iter()
-        .map(|&(page, label)| nav_item(current, page, label))
+        .map(|&(page, key)| nav_item(current, page, key))
         .collect();
     column((
         text("nativegui").font_size(20.0).bold(),
         text("gallery").style(|s| s.color(theme().text_muted)),
         column(items).style(|s| s.gap(2.0).padding_each(12.0, 0.0, 12.0, 0.0)),
         spacer(),
-        row((text("Dark"), switch_theme())).align(Align::Center),
+        row((text(t("nav.language")), spacer(), language_picker())).align(Align::Center),
+        row((text(t("nav.dark")), spacer(), switch_theme())).align(Align::Center),
     ))
     .align(Align::Start)
     .style(|s| {
@@ -88,6 +93,41 @@ fn sidebar(current: Signal<Page>) -> impl View {
             .gap(4.0)
             .background(theme().surface)
     })
+}
+
+/// Loads the gallery's own catalogs (the library's texts are built in).
+pub fn init_i18n() {
+    for (locale, source) in [
+        ("en", include_str!("i18n/en.txt")),
+        ("de", include_str!("i18n/de.txt")),
+        ("fr", include_str!("i18n/fr.txt")),
+        ("es", include_str!("i18n/es.txt")),
+    ] {
+        i18n::add_catalog(locale, source);
+    }
+}
+
+fn language_of(locale: &str) -> String {
+    locale.split('-').next().unwrap_or("en").to_string()
+}
+
+/// A dropdown with every language that has a catalog; `nativegui::i18n` does the switching.
+fn language_picker() -> impl View {
+    let language = signal(language_of(&i18n::locale()));
+    // The locale may change from elsewhere (e.g. the system language at startup).
+    effect(move || language.set_if_changed(language_of(&i18n::locale())));
+    effect(move || {
+        let chosen = language.get();
+        // Keep a regional variant such as `en-GB` while the language stays the same.
+        if language_of(&untrack(i18n::locale)) != chosen {
+            i18n::set_locale(&chosen);
+        }
+    });
+    let options: Vec<_> = i18n::available_locales()
+        .into_iter()
+        .map(|l| (l.clone(), i18n::locale_name(&l)))
+        .collect();
+    dropdown(language, options).style(|s| s.width(100.0))
 }
 
 fn switch_theme() -> impl View {
@@ -114,6 +154,7 @@ pub(crate) fn page_visible(page: Page) -> impl Fn() -> bool + Clone + 'static {
 }
 
 pub fn app() -> impl View {
+    init_i18n();
     let current = signal(Page::Counter);
     provide_context(current);
     row((
@@ -126,24 +167,25 @@ pub fn app() -> impl View {
                         .position(|(p, _)| *p == current.get())
                         .unwrap_or(0)
                 },
-                (
-                    pages::counter(),
-                    pages::inputs(),
-                    pages::forms(),
-                    pages::layout(),
-                    pages::todos(),
-                    pages::lists(),
-                    pages::async_page(),
-                    pages::overlays(),
-                    pages::menus(),
-                    pages::table_tree(),
-                    pages::more_widgets(),
-                    pages::visuals(),
-                    pages::canvas(),
-                    pages::gestures(),
-                    pages::windows(),
-                    theme_editor::theme_editor(),
-                ),
+                vec![
+                    pages::counter().into_any(),
+                    pages::inputs().into_any(),
+                    pages::forms().into_any(),
+                    pages::layout().into_any(),
+                    pages::todos().into_any(),
+                    pages::lists().into_any(),
+                    pages::async_page().into_any(),
+                    pages::overlays().into_any(),
+                    pages::menus().into_any(),
+                    pages::table_tree().into_any(),
+                    pages::more_widgets().into_any(),
+                    pages::visuals().into_any(),
+                    pages::canvas().into_any(),
+                    pages::gestures().into_any(),
+                    pages::windows().into_any(),
+                    theme_editor::theme_editor().into_any(),
+                    languages::languages().into_any(),
+                ],
             )
             .style(|s| s.padding(24.0)),
         )

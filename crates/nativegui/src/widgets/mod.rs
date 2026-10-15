@@ -40,7 +40,9 @@ pub use dialogs::{AlertDialog, ConfirmDialog, DialogFuture, PromptDialog, alert,
 pub use display::*;
 pub use dnd::{Draggable, DropTarget, is_dragging};
 pub(crate) use dnd::{draggable, drop_target};
-pub use dropdown::{ComboboxView, DropdownOption, DropdownView, combobox, dropdown};
+pub use dropdown::{
+    ComboboxView, DropdownOption, DropdownView, combobox, dropdown, dropdown_dynamic,
+};
 pub use extras::{
     AccordionView, BannerKind, BannerView, ChipView, RangeChanged, RangeSliderView,
     RangeSliderWidget, WrapView, accordion, banner, breadcrumbs, chip, load_more, pagination,

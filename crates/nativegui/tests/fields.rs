@@ -168,3 +168,43 @@ fn long_text_scrolls_inside_the_fields() {
     let below = h.find_text("below").unwrap();
     assert!(h.widget(below).ctx().window_transform().translation().y > 100.0);
 }
+
+#[test]
+fn text_area_scroll_bar_can_be_dragged() {
+    use masonry::widgets::{ScrollBar, TextArea};
+    let long = "The quick brown fox jumps over the lazy dog. ".repeat(8);
+    let mut h = Harness::with_size(420, 200, || {
+        column((text_area(signal(long.clone())).style(|s| s.size(300.0, 80.0)),))
+            .style(|s| s.padding(16.0))
+    });
+    let area = h.find_all::<TextArea<true>>()[0];
+    let top = |h: &Harness| h.widget(area).ctx().window_transform().translation().y;
+    let start = top(&h);
+    // Scroll to the end by typing there: the bar's thumb moves to the bottom.
+    let input = h.find_all::<masonry::widgets::TextInput>()[0];
+    h.focus(input);
+    h.press_key_with(NamedKey::End, Modifiers::CONTROL);
+    assert!(top(&h) < start - 20.0, "scrolled down");
+    let bar = h
+        .find_all::<ScrollBar>()
+        .into_iter()
+        .find(|id| !h.widget(*id).ctx().is_stashed())
+        .expect("the scroll bar is shown");
+    let rect = {
+        let w = h.widget(bar);
+        w.ctx()
+            .window_transform()
+            .transform_rect_bbox(w.ctx().border_box())
+    };
+    // Grab the thumb (at the bottom) and drag it to the top.
+    h.drag(
+        (rect.center().x, rect.y1 - 12.0),
+        (rect.center().x, rect.y0 - 20.0),
+        8,
+    );
+    assert!(
+        (top(&h) - start).abs() < 2.0,
+        "back at the top: {} vs {start}",
+        top(&h)
+    );
+}

@@ -436,8 +436,8 @@ pub struct PasswordInputView {
 
 impl PasswordInputView {
     /// Hint text shown while the field is empty.
-    pub fn placeholder(mut self, text: impl Into<String>) -> Self {
-        self.placeholder = Some(text.into());
+    pub fn placeholder(mut self, text: impl crate::view::IntoText) -> Self {
+        self.placeholder = Some(text.into_text().get());
         self
     }
 
@@ -530,11 +530,10 @@ impl View for PasswordInputView {
         })
         .tooltip(move || {
             if revealed.get() {
-                "Hide password"
+                crate::i18n::ui("hide_password").get()
             } else {
-                "Show password"
+                crate::i18n::ui("show_password").get()
             }
-            .to_string()
         });
         zstack((
             field.style(|s| s.fill_width()),
@@ -584,7 +583,7 @@ fn hidden_field(value: Signal<String>, placeholder: &str, on_submit: Submit) -> 
 pub fn search_field(query: Signal<String>) -> SearchFieldView {
     SearchFieldView {
         query,
-        placeholder: "Search".into(),
+        placeholder: crate::view::IntoText::into_text(crate::i18n::ui("search")),
         on_search: None,
         delay: std::time::Duration::from_millis(250),
     }
@@ -593,15 +592,15 @@ pub fn search_field(query: Signal<String>) -> SearchFieldView {
 /// A search field; see [`search_field`].
 pub struct SearchFieldView {
     query: Signal<String>,
-    placeholder: String,
+    placeholder: crate::view::TextSource,
     on_search: Option<Rc<dyn Fn(String)>>,
     delay: std::time::Duration,
 }
 
 impl SearchFieldView {
     /// Hint text (default: "Search").
-    pub fn placeholder(mut self, text: impl Into<String>) -> Self {
-        self.placeholder = text.into();
+    pub fn placeholder(mut self, text: impl crate::view::IntoText) -> Self {
+        self.placeholder = text.into_text();
         self
     }
 
@@ -665,7 +664,7 @@ impl View for SearchFieldView {
                             .color(theme().text_muted)
                             .hovered(|s| s.background(theme().control_hover))
                     })
-                    .tooltip("Clear")
+                    .tooltip(crate::i18n::ui("clear"))
             },
         );
         zstack((

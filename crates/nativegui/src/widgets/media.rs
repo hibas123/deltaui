@@ -17,7 +17,7 @@ use crate::view::{AnyView, Element, View, ViewExt};
 use crate::widgets::ImageSource;
 use crate::widgets::{
     Icon, InteractAction, InteractFlags, InteractState, InteractWidget, NavKey, button, canvas,
-    column, container, empty, icon, modal, place, row, text, zstack,
+    column, container, empty, icon, modal, place, row, zstack,
 };
 
 // --- MARK: Carousel
@@ -115,7 +115,7 @@ impl View for CarouselView {
             crate::control::dynamic(move || index.get().min(count - 1), move |i| slide(i))
                 .style(move |s| s.fill_width().height(height));
 
-        let round = |glyph: Icon, label: &'static str, on_click: Box<dyn Fn()>| {
+        let round = |glyph: Icon, label: crate::i18n::Tr, on_click: Box<dyn Fn()>| {
             button(icon(glyph))
                 .on_click(on_click)
                 .style(|s| {
@@ -138,7 +138,7 @@ impl View for CarouselView {
                         move || {
                             round(
                                 Icon::ChevronLeft,
-                                "Previous",
+                                crate::i18n::ui("previous"),
                                 Box::new(move || go(index.get_untracked() as isize - 1)),
                             )
                         },
@@ -155,7 +155,7 @@ impl View for CarouselView {
                         move || {
                             round(
                                 Icon::ChevronRight,
-                                "Next",
+                                crate::i18n::ui("next"),
                                 Box::new(move || go(index.get_untracked() as isize + 1)),
                             )
                         },
@@ -211,7 +211,7 @@ impl View for CarouselView {
                 ..InteractFlags::default()
             },
             InteractState {
-                label: Some("Carousel".into()),
+                label: Some(crate::i18n::ui("carousel").get()),
                 ..InteractState::default()
             },
         ));
@@ -349,8 +349,8 @@ pub fn image_viewer(source: impl Fn() -> ImageSource + 'static) -> Element {
             }
         });
 
-    let tool = |label: &'static str, tip: &'static str, on_click: Box<dyn Fn()>| {
-        button(text(label))
+    let tool = |label: crate::view::AnyView, tip: crate::i18n::Tr, on_click: Box<dyn Fn()>| {
+        button(label)
             .on_click(on_click)
             .style(|s| {
                 s.padding_xy(10.0, 4.0)
@@ -363,10 +363,14 @@ pub fn image_viewer(source: impl Fn() -> ImageSource + 'static) -> Element {
     };
     let (zoom_in, zoom_out) = (center_zoom.clone(), center_zoom);
     let toolbar = row((
-        tool("−", "Zoom out", Box::new(move || zoom_out(1.0 / 1.5))),
         tool(
-            "Fit",
-            "Fit to view",
+            "−".into_any(),
+            crate::i18n::ui("zoom_out"),
+            Box::new(move || zoom_out(1.0 / 1.5)),
+        ),
+        tool(
+            crate::i18n::ui("fit").into_any(),
+            crate::i18n::ui("fit_to_view"),
             Box::new(move || {
                 nativegui_reactive::batch(|| {
                     zoom.set(1.0);
@@ -374,7 +378,11 @@ pub fn image_viewer(source: impl Fn() -> ImageSource + 'static) -> Element {
                 })
             }),
         ),
-        tool("+", "Zoom in", Box::new(move || zoom_in(1.5))),
+        tool(
+            "+".into_any(),
+            crate::i18n::ui("zoom_in"),
+            Box::new(move || zoom_in(1.5)),
+        ),
     ))
     .style(|s| s.gap(4.0));
     zstack((

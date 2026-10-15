@@ -518,7 +518,7 @@ impl View for ChipView {
                         .border_color(masonry::peniko::Color::TRANSPARENT)
                         .hovered(|s| s.background(theme().control_active))
                 })
-                .tooltip("Remove")
+                .tooltip(crate::i18n::ui("remove"))
         });
         let selected = self.selected.clone();
         let content = row((
@@ -609,7 +609,7 @@ pub fn tag_input(tags: Signal<Vec<String>>) -> Element {
         },
     );
     let input = text_input(draft)
-        .placeholder("Add a tag…")
+        .placeholder(crate::i18n::ui("add_tag"))
         .on_submit(move |text| add(&text))
         .style(|s| {
             s.fill_width()
@@ -716,7 +716,7 @@ pub fn breadcrumbs<K: Clone + 'static>(
                     Role::Navigation,
                     InteractFlags::default(),
                     InteractState {
-                        label: Some("Breadcrumbs".into()),
+                        label: Some(crate::i18n::ui("breadcrumbs").get()),
                         ..InteractState::default()
                     },
                 )))
@@ -774,7 +774,7 @@ pub fn pagination(page: Signal<usize>, page_count: impl Fn() -> usize + 'static)
             shown.sort_unstable();
             shown.dedup();
             let mut items: Vec<AnyView> = Vec::new();
-            let nav = |label: Icon, target: Option<usize>, tip: &'static str| {
+            let nav = |label: Icon, target: Option<usize>, tip: crate::i18n::Tr| {
                 let enabled = target.is_some();
                 button(icon(label))
                     .on_click(move || {
@@ -790,7 +790,7 @@ pub fn pagination(page: Signal<usize>, page_count: impl Fn() -> usize + 'static)
             items.push(nav(
                 Icon::ChevronLeft,
                 (current > 1).then(|| current - 1),
-                "Previous page",
+                crate::i18n::ui("previous_page"),
             ));
             let mut last = 0;
             for p in shown {
@@ -820,7 +820,7 @@ pub fn pagination(page: Signal<usize>, page_count: impl Fn() -> usize + 'static)
             items.push(nav(
                 Icon::ChevronRight,
                 (current < count).then(|| current + 1),
-                "Next page",
+                crate::i18n::ui("next_page"),
             ));
             wrap(items).gap(4.0).into_any()
         },
@@ -844,12 +844,14 @@ pub fn load_more(
             move || busy(),
             move |is_loading| {
                 if is_loading {
-                    row((crate::widgets::spinner(), text("Loading…")))
+                    row((crate::widgets::spinner(), text(crate::i18n::ui("loading"))))
                         .style(|s| s.gap(8.0))
                         .into_any()
                 } else {
                     let on_load = on_load.clone();
-                    button("Load more").on_click(move || on_load()).into_any()
+                    button(crate::i18n::ui("load_more"))
+                        .on_click(move || on_load())
+                        .into_any()
                 }
             },
         )
@@ -921,7 +923,7 @@ impl View for BannerView {
                             .background(masonry::peniko::Color::TRANSPARENT)
                             .border_color(masonry::peniko::Color::TRANSPARENT)
                     })
-                    .tooltip("Dismiss")
+                    .tooltip(crate::i18n::ui("dismiss"))
             }),
         ))
         .style(|s| s.gap(10.0).fill_width())

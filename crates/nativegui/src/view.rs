@@ -422,6 +422,14 @@ where
 }
 
 impl TextSource {
+    /// The text now (running the closure of a dynamic source).
+    pub(crate) fn get(&self) -> String {
+        match self {
+            TextSource::Static(s) => s.to_string(),
+            TextSource::Dynamic(f) => f(),
+        }
+    }
+
     /// Returns the initial text and calls `update` with every later value.
     pub(crate) fn bind(self, update: impl Fn(Arc<str>) + 'static) -> Arc<str> {
         match self {

@@ -18,7 +18,7 @@ use std::time::Duration;
 use masonry::accesskit::Role;
 use masonry::core::NewWidget;
 use masonry::core::keyboard::NamedKey;
-use nativegui_reactive::{Memo, Signal, StoredValue, timeout};
+use nativegui_reactive::{Memo, Signal, StoredValue, timeout, untrack};
 
 use crate::bridge::{self, LazyId, bind_widget};
 use crate::theme::theme;
@@ -185,9 +185,26 @@ pub fn dropdown<T: Clone + PartialEq + 'static>(
     value: Signal<T>,
     options: impl IntoIterator<Item = impl Into<DropdownOption<T>>>,
 ) -> DropdownView<T> {
+    let options: Vec<DropdownOption<T>> = options.into_iter().map(Into::into).collect();
+    dropdown_dynamic(value, move || options.clone())
+}
+
+/// A dropdown whose options come from a function that is run again whenever the signals it
+/// reads change (e.g. a list loaded from a server, or options depending on another field).
+/// The shown label follows; a value without a matching option shows the placeholder.
+///
+/// ```ignore
+/// dropdown_dynamic(city, move || {
+///     cities.get().into_iter().map(|c| DropdownOption::new(c.id, c.name)).collect()
+/// })
+/// ```
+pub fn dropdown_dynamic<T: Clone + PartialEq + 'static>(
+    value: Signal<T>,
+    options: impl Fn() -> Vec<DropdownOption<T>> + 'static,
+) -> DropdownView<T> {
     DropdownView {
         value,
-        options: options.into_iter().map(Into::into).collect(),
+        options: Rc::new(options),
         placeholder: None,
     }
 }
@@ -195,14 +212,14 @@ pub fn dropdown<T: Clone + PartialEq + 'static>(
 /// A dropdown; see [`dropdown`].
 pub struct DropdownView<T> {
     value: Signal<T>,
-    options: Vec<DropdownOption<T>>,
-    placeholder: Option<String>,
+    options: Rc<dyn Fn() -> Vec<DropdownOption<T>>>,
+    placeholder: Option<crate::view::TextSource>,
 }
 
 impl<T> DropdownView<T> {
     /// Shown when the value matches no option.
-    pub fn placeholder(mut self, text: impl Into<String>) -> Self {
-        self.placeholder = Some(text.into());
+    pub fn placeholder(mut self, text: impl crate::view::IntoText) -> Self {
+        self.placeholder = Some(text.into_text());
         self
     }
 }
@@ -210,33 +227,41 @@ impl<T> DropdownView<T> {
 impl<T: Clone + PartialEq + 'static> View for DropdownView<T> {
     fn build(self) -> Element {
         let value = self.value;
-        let options = Rc::new(self.options);
-        let placeholder = self.placeholder.unwrap_or_default();
-        let current = {
-            let options = options.clone();
-            move || value.with(|v| options.iter().position(|o| &o.value == v))
+        let placeholder = self.placeholder;
+        // The options as last computed; `version` changes with them (the open list follows).
+        let source = self.options;
+        let options = Signal::new(Rc::new(untrack(|| source())));
+        let version = Signal::new(0u64);
+        nativegui_reactive::Effect::new(move || {
+            let fresh = Rc::new(source());
+            untrack(|| {
+                options.set(fresh);
+                version.update(|v| *v += 1);
+            });
+        });
+        let current = move || {
+            let options = options.get();
+            value.with(|v| options.iter().position(|o| &o.value == v))
         };
-        let has_icons = options.iter().any(|o| o.icon.is_some());
+        let has_icons = move || options.with(|o| o.iter().any(|o| o.icon.is_some()));
         let open = Signal::new(false);
         let type_ahead = TypeAhead::new();
 
         let label = {
-            let (options, current) = (options.clone(), current.clone());
             move || match current() {
-                Some(i) => options[i].label.clone(),
-                None => placeholder.clone(),
+                Some(i) => options.with(|o| o[i].label.clone()),
+                None => placeholder.as_ref().map(|p| p.get()).unwrap_or_default(),
             }
         };
         let current_icon = {
-            let (options, current) = (options.clone(), current.clone());
             move || {
                 current()
-                    .and_then(|i| options[i].icon.clone())
+                    .and_then(|i| options.with(|o| o[i].icon.clone()))
                     .unwrap_or(Icon::None)
             }
         };
         let content = row((
-            has_icons.then(|| icon_dynamic(current_icon)),
+            crate::control::show(has_icons, move || icon_dynamic(current_icon)),
             text(label).flex(1.0),
             icon(Icon::ChevronDown).style(|s| s.color(theme().text_muted)),
         ))
@@ -267,35 +292,39 @@ impl<T: Clone + PartialEq + 'static> View for DropdownView<T> {
         let button_id = widget.id();
         id.set(button_id);
 
-        let choose = {
-            let options = options.clone();
-            move |index: usize| value.set(options[index].value.clone())
+        let choose = move |index: usize| {
+            if let Some(v) = options.with_untracked(|o| o.get(index).map(|o| o.value.clone())) {
+                value.set(v);
+            }
         };
         {
-            let (options, current, choose) = (options.clone(), current.clone(), choose.clone());
-            bridge::on_typed_action::<InteractAction>(button_id, move |action| match action {
-                InteractAction::Activate(_) => open.update(|o| *o = !*o),
-                InteractAction::Nav(NavKey::Down) => {
-                    if let Some(i) = step(&options, current(), true) {
-                        choose(i);
+            bridge::on_typed_action::<InteractAction>(button_id, move |action| {
+                let snapshot = options.get_untracked();
+                let current = untrack(current);
+                match action {
+                    InteractAction::Activate(_) => open.update(|o| *o = !*o),
+                    InteractAction::Nav(NavKey::Down) => {
+                        if let Some(i) = step(&snapshot, current, true) {
+                            choose(i);
+                        }
                     }
-                }
-                InteractAction::Nav(NavKey::Up) => {
-                    if let Some(i) = step(&options, current(), false) {
-                        choose(i);
+                    InteractAction::Nav(NavKey::Up) => {
+                        if let Some(i) = step(&snapshot, current, false) {
+                            choose(i);
+                        }
                     }
-                }
-                InteractAction::Typed(typed) => {
-                    let search = type_ahead.push(typed);
-                    if let Some(i) = find_typed(&options, &search, current()) {
-                        choose(i);
+                    InteractAction::Typed(typed) => {
+                        let search = type_ahead.push(typed);
+                        if let Some(i) = find_typed(&snapshot, &search, current) {
+                            choose(i);
+                        }
                     }
+                    _ => {}
                 }
-                _ => {}
             });
         }
 
-        let (list_options, list_current) = (options.clone(), current.clone());
+        let list_current = current;
         let _ = layer_view(
             open,
             move |element, tree| {
@@ -306,14 +335,24 @@ impl<T: Clone + PartialEq + 'static> View for DropdownView<T> {
                 Some(LayerRoot::new(layer.into_root()))
             },
             Rc::new(move || {
-                option_list(
-                    list_options.clone(),
-                    list_current(),
-                    has_icons,
-                    choose.clone(),
-                    open,
-                    type_ahead,
+                // Rebuilt when the options change while the list is open.
+                let list_current = list_current;
+                crate::control::dynamic(
+                    move || version.get(),
+                    move |_| {
+                        let snapshot = options.get_untracked();
+                        let has_icons = snapshot.iter().any(|o| o.icon.is_some());
+                        option_list(
+                            snapshot,
+                            untrack(list_current),
+                            has_icons,
+                            choose,
+                            open,
+                            type_ahead,
+                        )
+                    },
                 )
+                .build()
             }),
         );
         Element::new(widget)
@@ -435,14 +474,14 @@ type Suggestions = Rc<dyn Fn(&str) -> Vec<String>>;
 pub struct ComboboxView {
     value: Signal<String>,
     suggestions: Suggestions,
-    placeholder: Option<String>,
+    placeholder: Option<crate::view::TextSource>,
     on_select: Option<Rc<dyn Fn(String)>>,
 }
 
 impl ComboboxView {
     /// Hint text shown while the field is empty.
-    pub fn placeholder(mut self, text: impl Into<String>) -> Self {
-        self.placeholder = Some(text.into());
+    pub fn placeholder(mut self, text: impl crate::view::IntoText) -> Self {
+        self.placeholder = Some(text.into_text());
         self
     }
 

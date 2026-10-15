@@ -315,6 +315,32 @@ image_viewer(move || photo.get());                    // drag, pinch/Ctrl+wheel,
 lightbox(open, move || photo.get());                  // the viewer in a dialog
 ```
 
+### Translations
+
+```rust
+// Catalogs: `key = value`, `{name}` placeholders, `key.one` / `key.other` for plurals.
+i18n::add_catalog("de", include_str!("../i18n/de.txt"));
+i18n::use_system_locale();                      // or i18n::set_locale("de")
+
+text(t("welcome").arg("name", user));           // follows set_locale at runtime
+text(move || t("files").count(n.get()).get());  // "1 Datei" / "1.234 Dateien"
+i18n::format_number(1234.5, 2);                 // 1,234.5 / 1.234,5 / 1 234,5
+i18n::format_date(date, DateStyle::Long);       // October 15, 2026 / 15. Oktober 2026
+```
+
+Lookups try the full locale (`de-AT`), the language (`de`), the fallback (English) and finally
+show the key. The library's own texts (tooltips, dialog buttons, month and weekday names, …)
+are built in for English, German, French and Spanish; override or extend them with
+`add_catalog`. Plural rules cover the common languages (CLDR), `i18n::is_rtl()` tells right-to-left
+languages (layouts aren't mirrored automatically).
+
+### Dropdowns with changing options
+
+```rust
+dropdown_dynamic(city, move || cities.get().into_iter()
+    .map(|c| DropdownOption::new(c.id, c.name)).collect());
+```
+
 ### Menus, tooltips and toasts
 
 ```rust
