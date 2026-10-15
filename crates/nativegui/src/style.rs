@@ -13,7 +13,7 @@ use masonry::properties::{
 ///     s.padding(8.0)
 ///         .background(rgb(30, 30, 40))
 ///         .radius(6.0)
-///         .hover(|s| s.background(rgb(50, 50, 60)))
+///         .hovered(|s| s.background(rgb(50, 50, 60)))
 ///         .pressed(|s| s.background(rgb(20, 20, 30)))
 /// })
 /// ```
@@ -56,6 +56,11 @@ impl Variant {
 
 pub fn rgb(r: u8, g: u8, b: u8) -> Color {
     Color::from_rgb8(r, g, b)
+}
+
+/// A color from a hex number: `hex(0x3b82f6)`.
+pub const fn hex(rgb: u32) -> Color {
+    Color::from_rgb8((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8)
 }
 
 pub fn rgba(r: u8, g: u8, b: u8, a: u8) -> Color {
@@ -166,7 +171,7 @@ impl Style {
     }
 
     /// Overrides applied while the pointer is over the widget.
-    pub fn hover(self, f: impl FnOnce(Self) -> Self) -> Self {
+    pub fn hovered(self, f: impl FnOnce(Self) -> Self) -> Self {
         self.variant(Variant::Hovered, f)
     }
 

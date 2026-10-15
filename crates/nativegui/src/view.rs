@@ -12,11 +12,11 @@ use crate::{inherit, theme};
 
 /// A built widget plus layout hints for its parent.
 pub struct Element {
-    pub widget: NewWidget<dyn Widget>,
+    pub(crate) widget: NewWidget<dyn Widget>,
     /// Flex factor inside a row/column. `None` means "fixed" (sized by content).
-    pub flex: Option<f64>,
+    pub(crate) flex: Option<f64>,
     /// Alignment inside an overlay (`zstack`).
-    pub align: Option<masonry::layout::UnitPoint>,
+    pub(crate) align: Option<masonry::layout::UnitPoint>,
 }
 
 impl Element {
@@ -28,8 +28,14 @@ impl Element {
         }
     }
 
+    /// The id of the widget, e.g. to find it in tests or to anchor a popover.
     pub fn id(&self) -> WidgetId {
         self.widget.id()
+    }
+
+    /// The Masonry widget, for embedding into custom Masonry widgets.
+    pub fn into_widget(self) -> NewWidget<dyn Widget> {
+        self.widget
     }
 }
 

@@ -39,7 +39,7 @@ fn user_card() -> impl View {
             show(move || user.loading(), spinner),
         ))
         .align(Align::Center),
-        text(move || user.get().unwrap_or_default()).size(20.0),
+        text(move || user.get().unwrap_or_default()).font_size(20.0),
         row((
             button(text(
                 move || if save.pending() { "Saving…" } else { "Save" },
@@ -74,7 +74,7 @@ fn search_box() -> impl View {
 
 fn app() -> impl View {
     column((
-        text("Async").size(26.0).bold(),
+        text("Async").font_size(26.0).bold(),
         suspense(
             || row((spinner(), text("Loading user…"))).align(Align::Center),
             user_card,

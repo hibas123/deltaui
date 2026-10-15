@@ -45,12 +45,12 @@ fn nav_item(current: Signal<Page>, page: Page, label: &'static str) -> impl View
                 .border(0.0, Color::TRANSPARENT)
                 .background(Color::TRANSPARENT)
                 .color(theme().text_muted)
-                .hover(|s| s.background(theme().control_hover))
+                .hovered(|s| s.background(theme().control_hover))
                 .pressed(|s| s.background(theme().control_active))
                 .when(selected, |s| {
                     s.background(theme().accent)
                         .color(theme().on_accent)
-                        .hover(|s| s.background(theme().accent_hover))
+                        .hovered(|s| s.background(theme().accent_hover))
                 })
         })
 }
@@ -61,7 +61,7 @@ fn sidebar(current: Signal<Page>) -> impl View {
         .map(|&(page, label)| nav_item(current, page, label))
         .collect();
     column((
-        text("nativegui").size(20.0).bold(),
+        text("nativegui").font_size(20.0).bold(),
         text("gallery").style(|s| s.color(theme().text_muted)),
         column(items).style(|s| s.gap(2.0).padding_each(12.0, 0.0, 12.0, 0.0)),
         spacer(),

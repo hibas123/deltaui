@@ -287,12 +287,12 @@ impl Widget for CollapsibleWidget {
 
 // --- MARK: View
 
-/// A titled section the user can expand and collapse by clicking its header.
-/// Bind it to a signal with [`CollapsibleView::open`] to control or observe it.
-pub fn collapsible(title: impl IntoText, collapsed: bool, child: impl View) -> CollapsibleView {
+/// A titled section the user can expand and collapse by clicking its header. It starts
+/// open; use [`CollapsibleView::collapsed`] or bind it with [`CollapsibleView::open`].
+pub fn collapsible(title: impl IntoText, child: impl View) -> CollapsibleView {
     CollapsibleView {
         title: title.into_text(),
-        initially_open: !collapsed,
+        initially_open: true,
         open: None,
         child: child.build(),
     }
@@ -306,6 +306,12 @@ pub struct CollapsibleView {
 }
 
 impl CollapsibleView {
+    /// Starts collapsed (ignored when bound with [`open`](Self::open)).
+    pub fn collapsed(mut self, collapsed: bool) -> Self {
+        self.initially_open = !collapsed;
+        self
+    }
+
     /// Binds the open state two-way to `open`.
     pub fn open(mut self, open: Signal<bool>) -> Self {
         self.open = Some(open);

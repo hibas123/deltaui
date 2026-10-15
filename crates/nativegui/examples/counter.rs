@@ -8,7 +8,7 @@ fn counter(initial: i32) -> impl View {
 
     column((
         text(move || format!("Count: {}", count.get()))
-            .size(32.0)
+            .font_size(32.0)
             .bold(),
         row((
             button("−").on_click(move || count.update(|c| *c -= 1)),

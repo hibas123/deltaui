@@ -25,10 +25,10 @@ pub fn center(child: impl View) -> Element {
     Element::new(NewWidget::new(AlignWidget::centered(child.widget)))
 }
 
-/// Positions its child at `align` within the available space.
-pub fn align(align: UnitPoint, child: impl View) -> Element {
+/// Places its child at `at` within the available space, e.g. `UnitPoint::TOP_RIGHT`.
+pub fn place(at: UnitPoint, child: impl View) -> Element {
     let child = child.build();
-    Element::new(NewWidget::new(AlignWidget::new(align, child.widget)))
+    Element::new(NewWidget::new(AlignWidget::new(at, child.widget)))
 }
 
 // --- MARK: Scroll

@@ -4,7 +4,7 @@ use nativegui::prelude::*;
 
 fn page(title: &'static str, intro: &'static str, content: impl View) -> impl View {
     column((
-        text(title).size(26.0).bold(),
+        text(title).font_size(26.0).bold(),
         text(intro).style(|s| s.color(theme().text_muted)),
         content,
     ))
@@ -29,7 +29,7 @@ fn primary_style(s: Style) -> Style {
     s.background(theme().accent)
         .border_color(theme().accent)
         .color(theme().on_accent)
-        .hover(|s| s.background(theme().accent_hover))
+        .hovered(|s| s.background(theme().accent_hover))
         .pressed(|s| s.background(theme().accent_active))
         .disabled(|s| {
             s.background(theme().control_disabled)
@@ -48,7 +48,7 @@ pub fn counter() -> impl View {
         "Components run once. Only the text that depends on `count` updates.",
         card(
             column((
-                text(move || count.get().to_string()).size(48.0).bold(),
+                text(move || count.get().to_string()).font_size(48.0).bold(),
                 text(move || format!("doubled: {}", doubled.get()))
                     .style(|s| s.color(theme().text_muted)),
                 row((
@@ -109,7 +109,7 @@ pub fn inputs() -> impl View {
                     .cell(0, 1, label("Country"))
                     .cell(1, 1, select(country, COUNTRIES))
                     .cell(0, 2, label("Volume"))
-                    .cell(1, 2, slider(volume, 0.0, 1.0).step(0.05))
+                    .cell(1, 2, slider(volume, 0.0..=1.0).step(0.05))
                     .cell(0, 3, label("Notifications"))
                     .cell(1, 3, switch(notifications))
                     .cell(0, 4, label("Plan"))
@@ -120,7 +120,7 @@ pub fn inputs() -> impl View {
                             .horizontal(),
                     )
                     .cell(0, 5, label("Seats"))
-                    .cell(1, 5, number_input(seats, 1, 1, 50))
+                    .cell(1, 5, number_input(seats, 1..=50).step(1))
                     .cell(0, 6, label("Bio"))
                     .cell(
                         1,
@@ -202,9 +202,9 @@ pub fn layout() -> impl View {
             ),
             collapsible(
                 "Details (collapsible)",
-                true,
                 text("Collapsible sections keep their content alive."),
-            ),
+            )
+            .collapsed(true),
             divider(),
             row((
                 spinner(),
@@ -415,7 +415,7 @@ pub fn async_page() -> impl View {
                         show(move || user.loading(), spinner),
                     ))
                     .align(Align::Center),
-                    text(move || user.get().unwrap_or_else(|| "Loading…".into())).size(20.0),
+                    text(move || user.get().unwrap_or_else(|| "Loading…".into())).font_size(20.0),
                     row((
                         primary("Save")
                             .on_click(move || {
@@ -481,7 +481,7 @@ pub fn overlays() -> impl View {
             modal(dialog, move || {
                 card(
                     column((
-                        text("Delete everything?").size(18.0).bold(),
+                        text("Delete everything?").font_size(18.0).bold(),
                         text("This dialog is a modal layer above the app.")
                             .style(|s| s.color(theme().text_muted)),
                         row((
@@ -517,7 +517,7 @@ pub fn overlays() -> impl View {
                             s.fill_width()
                                 .background(Color::TRANSPARENT)
                                 .border(0.0, Color::TRANSPARENT)
-                                .hover(|s| s.background(theme().control_hover))
+                                .hovered(|s| s.background(theme().control_hover))
                         })
                 };
                 card(
@@ -548,7 +548,7 @@ pub fn canvas() -> impl View {
         column((
             row((
                 text("Speed"),
-                slider(speed, 0.0, 4.0).style(|s| s.width(200.0)),
+                slider(speed, 0.0..=4.0).style(|s| s.width(200.0)),
             ))
             .align(Align::Center),
             card(

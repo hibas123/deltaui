@@ -101,7 +101,7 @@ fn children_that_handle_the_pointer_keep_their_gestures() {
         column((
             text("card"),
             button("Inside").on_click(move || clicks.update(|c| *c += 1)),
-            slider(volume, 0.0, 1.0).style(|s| s.width(200.0)),
+            slider(volume, 0.0..=1.0).style(|s| s.width(200.0)),
         ))
         .style(|s| s.padding(20.0).size(300.0, 200.0))
         .on_drag(move |d| {

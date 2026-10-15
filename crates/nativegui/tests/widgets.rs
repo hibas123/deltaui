@@ -25,12 +25,12 @@ fn inputs_are_bound_two_way() {
         column((
             row((
                 text("Volume"),
-                slider(volume, 0.0, 1.0).step(0.05).flex(1.0),
+                slider(volume, 0.0..=1.0).step(0.05).flex(1.0),
             )),
             row((text("Wi-Fi"), switch(wifi))),
             radio_group(size, [("S", "Small"), ("M", "Medium"), ("L", "Large")]).horizontal(),
             select(fruit, ["Apple", "Banana", "Cherry"]),
-            number_input(count, 1, 0, 10),
+            number_input(count, 0..=10).step(1),
             text_area(notes)
                 .placeholder("Notes…")
                 .style(|s| s.height(80.0)),
@@ -95,7 +95,7 @@ fn layout_containers() {
                     .style(|s| s.size(120.0, 60.0).background(rgb(40, 60, 90)).radius(8.0)),
                 badge("3").align_self(UnitPoint::TOP_RIGHT),
             )),
-            collapsible("More", false, text("Hidden details")),
+            collapsible("More", text("Hidden details")),
             scroll(column(
                 (0..30)
                     .map(|i| text(format!("Row {i}")))

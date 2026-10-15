@@ -10,9 +10,9 @@ fn registered_font_is_fallback() {
     };
     let bytes: &'static [u8] = Box::leak(bytes.into_boxed_slice());
     let ink = |h: &mut Harness| h.render().pixels().filter(|p| p[0] > 128).count();
-    let mut a = Harness::with_size(100, 50, || text("◀ ▶").size(30.0));
+    let mut a = Harness::with_size(100, 50, || text("◀ ▶").font_size(30.0));
     let before = ink(&mut a);
-    let mut b = Harness::with_size(100, 50, || text("◀ ▶").size(30.0));
+    let mut b = Harness::with_size(100, 50, || text("◀ ▶").font_size(30.0));
     b.register_font(bytes);
     let after = ink(&mut b);
     println!("ink before {before}, after {after}");

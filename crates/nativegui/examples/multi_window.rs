@@ -36,7 +36,7 @@ fn app() -> impl View {
     }
 
     column((
-        text("Main window").size(24.0).bold(),
+        text("Main window").font_size(24.0).bold(),
         row((
             button(text(move || {
                 if counter_open.get() {
@@ -85,7 +85,7 @@ fn app() -> impl View {
             WindowOptions::new(move || format!("Counter – {}", count.get())).size(320.0, 180.0),
             move || {
                 column((
-                    text(move || count.get().to_string()).size(40.0).bold(),
+                    text(move || count.get().to_string()).font_size(40.0).bold(),
                     row((
                         button("−").on_click(move || count.update(|c| *c -= 1)),
                         button("+").on_click(move || count.update(|c| *c += 1)),

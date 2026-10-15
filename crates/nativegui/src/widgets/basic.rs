@@ -14,23 +14,24 @@ use crate::view::{Element, IntoText, View, ViewSeq};
 
 // --- MARK: Text
 
-pub struct Text {
+pub struct TextView {
     text: crate::view::TextSource,
     size: Option<f32>,
     weight: Option<FontWeight>,
 }
 
 /// A text label. Pass a closure for reactive text: `text(move || format!("{}", count.get()))`.
-pub fn text(text: impl IntoText) -> Text {
-    Text {
+pub fn text(text: impl IntoText) -> TextView {
+    TextView {
         text: text.into_text(),
         size: None,
         weight: None,
     }
 }
 
-impl Text {
-    pub fn size(mut self, size: f32) -> Self {
+impl TextView {
+    /// Font size in logical pixels.
+    pub fn font_size(mut self, size: f32) -> Self {
         self.size = Some(size);
         self
     }
@@ -46,7 +47,7 @@ impl Text {
     }
 }
 
-impl View for Text {
+impl View for TextView {
     fn build(self) -> Element {
         // The widget id is only known once the label exists, but the label needs the
         // initial text. Later updates read the id from this cell.
@@ -212,16 +213,16 @@ impl View for TextInputView {
 
 // --- MARK: Flex
 
-pub struct Stack<C> {
+pub struct StackView<C> {
     flex: Flex,
     children: C,
 }
 
 /// Children laid out vertically.
 ///
-/// Children are aligned to the start (left) by default; see [`Stack::align`].
-pub fn column<C: ViewSeq>(children: C) -> Stack<C> {
-    Stack {
+/// Children are aligned to the start (left) by default; see [`StackView::align`].
+pub fn column<C: ViewSeq>(children: C) -> StackView<C> {
+    StackView {
         flex: Flex::column().cross_axis_alignment(CrossAxisAlignment::Start),
         children,
     }
@@ -229,9 +230,9 @@ pub fn column<C: ViewSeq>(children: C) -> Stack<C> {
 
 /// Children laid out horizontally.
 ///
-/// Children are centered vertically by default; see [`Stack::align`].
-pub fn row<C: ViewSeq>(children: C) -> Stack<C> {
-    Stack {
+/// Children are centered vertically by default; see [`StackView::align`].
+pub fn row<C: ViewSeq>(children: C) -> StackView<C> {
+    StackView {
         flex: Flex::row().cross_axis_alignment(CrossAxisAlignment::Center),
         children,
     }
@@ -242,7 +243,7 @@ pub use masonry::properties::types::CrossAxisAlignment as Align;
 /// Distribution along the main axis.
 pub use masonry::properties::types::MainAxisAlignment as Justify;
 
-impl<C> Stack<C> {
+impl<C> StackView<C> {
     pub fn align(mut self, align: CrossAxisAlignment) -> Self {
         self.flex = self.flex.cross_axis_alignment(align);
         self
@@ -258,7 +259,7 @@ pub(crate) fn flex_params(element: &Element) -> FlexParams {
     FlexParams::from(element.flex.unwrap_or(0.0))
 }
 
-impl<C: ViewSeq> View for Stack<C> {
+impl<C: ViewSeq> View for StackView<C> {
     fn build(self) -> Element {
         let mut children = Vec::new();
         self.children.build_seq(&mut children);

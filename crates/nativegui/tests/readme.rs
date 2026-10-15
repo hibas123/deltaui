@@ -7,7 +7,7 @@ fn counter() -> impl View {
     let count = signal(0);
     column((
         text(move || format!("Count: {}", count.get()))
-            .size(32.0)
+            .font_size(32.0)
             .bold(),
         row((
             button("−").on_click(move || count.update(|c| *c -= 1)),
@@ -76,7 +76,7 @@ fn styling_example() {
             s.background(theme().accent)
                 .color(theme().on_accent)
                 .radius(8.0)
-                .hover(|s| s.background(theme().accent_hover))
+                .hovered(|s| s.background(theme().accent_hover))
                 .pressed(|s| s.background(theme().accent_active))
                 .disabled(|s| s.background(theme().control_disabled))
         })

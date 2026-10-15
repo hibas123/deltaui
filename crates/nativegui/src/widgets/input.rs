@@ -22,12 +22,12 @@ pub struct SliderView {
     step: Option<f64>,
 }
 
-/// A slider bound two-way to `value`, within `min..=max`.
-pub fn slider(value: Signal<f64>, min: f64, max: f64) -> SliderView {
+/// A slider bound two-way to `value`, e.g. `slider(volume, 0.0..=1.0)`.
+pub fn slider(value: Signal<f64>, range: std::ops::RangeInclusive<f64>) -> SliderView {
     SliderView {
         value,
-        min,
-        max,
+        min: *range.start(),
+        max: *range.end(),
         step: None,
     }
 }
@@ -247,12 +247,18 @@ impl View for TextAreaView {
 // --- MARK: Step input
 
 /// A numeric input with −/+ steppers, bound two-way to `value`.
-pub fn number_input<T: Steppable>(value: Signal<T>, step: T, min: T, max: T) -> NumberInputView<T> {
+///
+/// `number_input(seats, 1..=50)`. The step defaults to 1 for integers; set
+/// [`step`](NumberInputView::step) for floats.
+pub fn number_input<T: Steppable>(
+    value: Signal<T>,
+    range: std::ops::RangeInclusive<T>,
+) -> NumberInputView<T> {
     NumberInputView {
         value,
-        step,
-        min,
-        max,
+        step: T::min_step(),
+        min: *range.start(),
+        max: *range.end(),
     }
 }
 
@@ -261,6 +267,14 @@ pub struct NumberInputView<T> {
     step: T,
     min: T,
     max: T,
+}
+
+impl<T> NumberInputView<T> {
+    /// How much the −/+ buttons change the value.
+    pub fn step(mut self, step: T) -> Self {
+        self.step = step;
+        self
+    }
 }
 
 impl<T: Steppable> View for NumberInputView<T> {

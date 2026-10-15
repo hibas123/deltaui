@@ -8,7 +8,7 @@ toolkit: Vello rendering, Parley text, AccessKit).
   widgets that read it are updated.
 - **Async built in.** Resources, actions, suspense, timers – all cancelled automatically
   when the component that started them goes away.
-- **Typed styles, no CSS.** `.style(|s| s.padding(8.0).hover(|s| …))`, themes with dark and
+- **Typed styles, no CSS.** `.style(|s| s.padding(8.0).hovered(|s| …))`, themes with dark and
   light mode, switchable at runtime.
 - **One codebase for Linux (Wayland), Windows and the web.** The web backend renders into a
   canvas and needs no WebGPU.
@@ -32,7 +32,7 @@ use nativegui::prelude::*;
 fn counter() -> impl View {
     let count = signal(0);
     column((
-        text(move || format!("Count: {}", count.get())).size(32.0).bold(),
+        text(move || format!("Count: {}", count.get())).font_size(32.0).bold(),
         row((
             button("−").on_click(move || count.update(|c| *c -= 1)),
             button("+").on_click(move || count.update(|c| *c += 1)),
@@ -133,7 +133,7 @@ button("Save").style(|s| {
     s.background(theme().accent)
         .color(theme().on_accent)             // text color is inherited by labels inside
         .radius(8.0)
-        .hover(|s| s.background(theme().accent_hover))
+        .hovered(|s| s.background(theme().accent_hover))
         .pressed(|s| s.background(theme().accent_active))
         .disabled(|s| s.background(theme().control_disabled))
 })

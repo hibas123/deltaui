@@ -21,7 +21,7 @@ fn counter_updates_only_what_changed() {
         let count = signal(0);
         let big = memo(move || count.get() >= 3);
         let label = text(move || format!("Count: {}", count.get()))
-            .size(28.0)
+            .font_size(28.0)
             .build();
         let plus = button("+")
             .on_click(move || count.update(|c| *c += 1))
@@ -197,7 +197,7 @@ fn style_variants_react_to_hover_and_press() {
         let b: Element = button("Hover me")
             .style(|s| {
                 s.background(rgb(10, 10, 10))
-                    .hover(|s| s.background(rgb(20, 20, 20)))
+                    .hovered(|s| s.background(rgb(20, 20, 20)))
                     .pressed(|s| s.background(rgb(30, 30, 30)))
             })
             .build();
@@ -231,7 +231,7 @@ fn theme_switch_restyles_everything() {
         let custom = button("custom")
             .style(|s| {
                 s.border(2.0, theme().accent)
-                    .hover(|s| s.background(theme().accent_hover))
+                    .hovered(|s| s.background(theme().accent_hover))
             })
             .build();
         ids = Some((plain.id(), custom.id()));
@@ -308,7 +308,7 @@ fn identical_styles_share_one_stack() {
                             button(text(format!("b{i}"))).style(|s| {
                                 s.color(rgb(250, 250, 250))
                                     .background(rgb(10, 10, 10))
-                                    .hover(|s| s.background(rgb(20, 20, 20)))
+                                    .hovered(|s| s.background(rgb(20, 20, 20)))
                             })
                         })
                         .collect::<Vec<_>>(),

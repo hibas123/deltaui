@@ -32,7 +32,7 @@ fn modal_opens_closes_and_dismisses() {
             text(move || if deleted.get() { "deleted" } else { "kept" }),
             modal(open, move || {
                 card(column((
-                    text("Really delete?").size(18.0).bold(),
+                    text("Really delete?").font_size(18.0).bold(),
                     row((
                         button("Cancel").on_click(move || open.set(false)),
                         button("Delete").on_click(move || {

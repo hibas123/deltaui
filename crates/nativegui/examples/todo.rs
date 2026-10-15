@@ -34,7 +34,7 @@ fn todo_item(todo: TodoStore, state: StateStore) -> impl View {
                 s.padding_xy(8.0, 2.0)
                     .background(Color::TRANSPARENT)
                     .border_color(Color::TRANSPARENT)
-                    .hover(|s| s.background(theme().danger).border_color(theme().danger))
+                    .hovered(|s| s.background(theme().danger).border_color(theme().danger))
             }),
     ))
     .align(Align::Center)
@@ -54,7 +54,7 @@ fn filter_button(state: StateStore, filter: Filter, label: &'static str) -> impl
                 s.background(theme().accent)
                     .border_color(theme().accent)
                     .color(theme().on_accent)
-                    .hover(|s| s.background(theme().accent_hover))
+                    .hovered(|s| s.background(theme().accent_hover))
             })
         })
 }
@@ -98,7 +98,7 @@ fn app() -> impl View {
 
     column((
         row((
-            text("To-dos").size(28.0).bold().flex(1.0),
+            text("To-dos").font_size(28.0).bold().flex(1.0),
             button(text(move || {
                 if theme().is_dark {
                     "Light mode"
@@ -127,7 +127,7 @@ fn app() -> impl View {
                     s.background(theme().accent)
                         .border_color(theme().accent)
                         .color(theme().on_accent)
-                        .hover(|s| s.background(theme().accent_hover))
+                        .hovered(|s| s.background(theme().accent_hover))
                         .pressed(|s| s.background(theme().accent_active))
                         .disabled(|s| {
                             s.background(theme().control_disabled)

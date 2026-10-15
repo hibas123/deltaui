@@ -101,9 +101,6 @@ impl WidgetTree for RenderRoot {
 /// Access to the render roots of all open windows.
 pub trait RootSet {
     fn len(&self) -> usize;
-    fn is_empty(&self) -> bool {
-        self.len() == 0
-    }
     fn root(&mut self, index: usize) -> &mut RenderRoot;
 }
 

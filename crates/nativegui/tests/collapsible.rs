@@ -10,7 +10,7 @@ fn header_label_toggles_and_state_is_bound() {
         let open = signal(false);
         open_signal = Some(open);
         column((
-            collapsible("Details", true, text("Hidden details")).open(open),
+            collapsible("Details", text("Hidden details")).open(open),
             text(move || format!("open = {}", open.get())),
         ))
         .style(|s| s.padding(16.0))
@@ -48,7 +48,7 @@ fn header_label_toggles_and_state_is_bound() {
     assert!(h.widget(details).ctx().is_stashed());
 
     // Screen readers activate it with a click action.
-    let section = h.find_all::<nativegui::CollapsibleWidget>()[0];
+    let section = h.find_all::<nativegui::raw::CollapsibleWidget>()[0];
     h.accessibility_click(section);
     assert!(open.get_untracked());
 }
