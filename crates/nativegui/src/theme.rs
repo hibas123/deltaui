@@ -137,6 +137,49 @@ impl Theme {
         }
     }
 
+    /// The theme as Rust source, ready to paste into an app:
+    /// `Theme { is_dark: true, background: hex(0x18181b), … }`.
+    pub fn to_rust(&self) -> String {
+        let color = |c: Color| {
+            let c = c.to_rgba8();
+            if c.a == 255 {
+                format!("hex(0x{:02x}{:02x}{:02x})", c.r, c.g, c.b)
+            } else {
+                format!("rgba({}, {}, {}, {})", c.r, c.g, c.b, c.a)
+            }
+        };
+        let fields = [
+            ("background", self.background),
+            ("surface", self.surface),
+            ("control", self.control),
+            ("control_hover", self.control_hover),
+            ("control_active", self.control_active),
+            ("control_disabled", self.control_disabled),
+            ("border", self.border),
+            ("border_hover", self.border_hover),
+            ("border_input", self.border_input),
+            ("input_background", self.input_background),
+            ("text", self.text),
+            ("text_muted", self.text_muted),
+            ("text_disabled", self.text_disabled),
+            ("placeholder", self.placeholder),
+            ("accent", self.accent),
+            ("accent_hover", self.accent_hover),
+            ("accent_active", self.accent_active),
+            ("on_accent", self.on_accent),
+            ("focus", self.focus),
+            ("danger", self.danger),
+            ("success", self.success),
+            ("warning", self.warning),
+        ];
+        let mut out = format!("Theme {{\n    is_dark: {},\n", self.is_dark);
+        for (name, value) in fields {
+            out.push_str(&format!("    {name}: {},\n", color(value)));
+        }
+        out.push_str(&format!("    radius: {:?},\n}}", self.radius));
+        out
+    }
+
     /// Builds Masonry default properties plus the per-widget-type stacks.
     pub(crate) fn build(&self) -> BuiltTheme {
         let mut b = Builder::default();

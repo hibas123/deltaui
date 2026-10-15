@@ -165,6 +165,8 @@ button("Save").style(|s| {
 - A style closure that reads signals is reactive: `s.when(selected.get(), |s| …)`.
 - `Theme::dark()` and `Theme::light()` hold the design tokens. `set_theme(...)` restyles the
   whole app at runtime, and styles reading `theme()` follow automatically.
+- The gallery's "Theme editor" page edits every token live; `theme().to_rust()` (also behind its
+  "Copy theme" button) gives the result as Rust code to paste into your app.
 
 ### Layout
 

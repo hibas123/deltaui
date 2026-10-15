@@ -4,6 +4,7 @@
 //! - Web:     `cd crates/gallery && trunk serve`
 
 pub mod pages;
+mod theme_editor;
 
 use nativegui::prelude::*;
 
@@ -24,9 +25,10 @@ pub(crate) enum Page {
     Canvas,
     Gestures,
     Windows,
+    Theme,
 }
 
-const PAGES: [(Page, &str); 15] = [
+const PAGES: [(Page, &str); 16] = [
     (Page::Counter, "Counter"),
     (Page::Inputs, "Inputs"),
     (Page::Forms, "Forms"),
@@ -42,6 +44,7 @@ const PAGES: [(Page, &str); 15] = [
     (Page::Canvas, "Canvas"),
     (Page::Gestures, "Gestures & drop"),
     (Page::Windows, "Windows"),
+    (Page::Theme, "Theme editor"),
 ];
 
 fn nav_item(current: Signal<Page>, page: Page, label: &'static str) -> impl View {
@@ -139,6 +142,7 @@ pub fn app() -> impl View {
                     pages::canvas(),
                     pages::gestures(),
                     pages::windows(),
+                    theme_editor::theme_editor(),
                 ),
             )
             .style(|s| s.padding(24.0)),
