@@ -108,3 +108,26 @@ fn clipboard_round_trip() {
     h.pump();
     assert_eq!(result.borrow().as_deref(), Some("copied"));
 }
+
+#[test]
+fn clicking_inputs_focuses_them() {
+    let mut h = Harness::with_size(400, 200, || {
+        column((
+            password_input(signal(String::new())),
+            search_field(signal(String::new())),
+            text_input(signal(String::new())),
+        ))
+        .style(|s| s.padding(16.0).gap(12.0))
+    });
+    let pw = h.find_all::<nativegui::raw::PasswordWidget>()[0];
+    let inputs = h.find_all::<masonry::widgets::TextInput>();
+    for id in inputs {
+        h.click(id);
+        assert!(
+            h.focused().is_some(),
+            "text input {id:?} takes focus on click"
+        );
+    }
+    h.click(pw);
+    assert_eq!(h.focused(), Some(pw), "password");
+}

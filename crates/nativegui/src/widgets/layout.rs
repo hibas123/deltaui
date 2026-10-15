@@ -1,8 +1,13 @@
 //! Layout containers beyond rows and columns.
 
-use masonry::core::NewWidget;
-use masonry::kurbo::Axis;
-use masonry::layout::{Length, UnitPoint};
+use masonry::accesskit::{Node, Role};
+use masonry::core::{
+    AccessCtx, ChildrenIds, LayoutCtx, MeasureCtx, NewWidget, NoAction, PaintCtx, PropertiesRef,
+    RegisterCtx, Widget, WidgetPod,
+};
+use masonry::imaging::Painter;
+use masonry::kurbo::{Axis, Rect, Size};
+use masonry::layout::{LayoutSize, LenReq, Length, SizeDef, UnitPoint};
 use masonry::widgets::{
     Align as AlignWidget, Grid, GridParams, GridTrackSize, IndexedStack, Portal, SizedBox, Split,
     ZStack,
@@ -28,7 +33,76 @@ pub fn center(child: impl View) -> Element {
 /// Places its child at `at` within the available space, e.g. `UnitPoint::TOP_RIGHT`.
 pub fn place(at: UnitPoint, child: impl View) -> Element {
     let child = child.build();
-    Element::new(NewWidget::new(AlignWidget::new(at, child.widget)))
+    Element::new(NewWidget::new(Place {
+        align: at,
+        child: child.widget.to_pod(),
+    }))
+}
+
+/// Like Masonry's `Align`, but pointer events outside the child pass through to whatever
+/// lies beneath, so a `place` in a `zstack` doesn't block the layers below.
+struct Place {
+    align: UnitPoint,
+    child: WidgetPod<dyn Widget>,
+}
+
+impl Widget for Place {
+    type Action = NoAction;
+
+    fn register_children(&mut self, ctx: &mut RegisterCtx<'_>) {
+        ctx.register_child(&mut self.child);
+    }
+
+    fn measure(
+        &mut self,
+        ctx: &mut MeasureCtx<'_>,
+        _: &PropertiesRef<'_>,
+        axis: Axis,
+        len_req: LenReq,
+        cross_length: Option<Length>,
+    ) -> Length {
+        let context_size = LayoutSize::maybe(axis.cross(), cross_length);
+        let length = ctx.compute_length(
+            &mut self.child,
+            len_req.into(),
+            context_size,
+            axis,
+            cross_length,
+        );
+        match len_req {
+            LenReq::FitContent(space) => space,
+            _ => length,
+        }
+    }
+
+    fn layout(&mut self, ctx: &mut LayoutCtx<'_>, _: &PropertiesRef<'_>, size: Size) {
+        let child_size = ctx.compute_size(&mut self.child, SizeDef::fit(size), size.into());
+        ctx.run_layout(&mut self.child, child_size);
+        let extra = Rect::new(
+            0.0,
+            0.0,
+            size.width - child_size.width,
+            size.height - child_size.height,
+        );
+        ctx.place_child(&mut self.child, self.align.resolve(extra));
+        ctx.derive_baselines(&self.child);
+    }
+
+    fn paint(&mut self, _: &mut PaintCtx<'_>, _: &PropertiesRef<'_>, _: &mut Painter<'_>) {}
+
+    fn accepts_pointer_interaction(&self) -> bool {
+        false
+    }
+
+    fn accessibility_role(&self) -> Role {
+        Role::GenericContainer
+    }
+
+    fn accessibility(&mut self, _: &mut AccessCtx<'_>, _: &PropertiesRef<'_>, _: &mut Node) {}
+
+    fn children_ids(&self) -> ChildrenIds {
+        ChildrenIds::from_slice(&[self.child.id()])
+    }
 }
 
 // --- MARK: Scroll
