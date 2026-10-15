@@ -530,7 +530,8 @@ fn day_cell(
             } else {
                 s
             };
-            s.focused(|s| s.border(2.0, t.focus))
+            s.border(2.0, masonry::peniko::Color::TRANSPARENT)
+                .focused(|s| s.border_color(t.focus))
         })
         .into_any()
 }

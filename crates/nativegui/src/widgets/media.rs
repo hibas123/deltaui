@@ -228,7 +228,11 @@ impl View for CarouselView {
             }
         });
         Element::new(widget)
-            .style(|s| s.fill_width().focused(|s| s.border(1.0, theme().focus)))
+            .style(|s| {
+                s.fill_width()
+                    .border(1.0, masonry::peniko::Color::TRANSPARENT)
+                    .focused(|s| s.border_color(theme().focus))
+            })
             .build()
     }
 }

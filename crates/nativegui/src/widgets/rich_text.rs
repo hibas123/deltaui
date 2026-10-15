@@ -408,7 +408,11 @@ pub fn link(label: impl Into<String>, on_click: impl Fn() + 'static) -> Element 
         }
     });
     Element::new(widget)
-        .style(|s| s.radius(3.0).focused(|s| s.border(1.0, theme().focus)))
+        .style(|s| {
+            s.radius(3.0)
+                .border(1.0, masonry::peniko::Color::TRANSPARENT)
+                .focused(|s| s.border_color(theme().focus))
+        })
         .build()
 }
 

@@ -364,3 +364,24 @@ fn reorderable_list_by_drag_and_keyboard() {
     h.press_key_with(NamedKey::ArrowDown, Modifiers::ALT);
     assert_eq!(tasks.get_untracked(), ["write", "ship", "test"]);
 }
+
+#[test]
+fn focusing_a_segment_does_not_move_the_layout() {
+    let mut h = Harness::with_size(360, 120, || {
+        let value = signal(0usize);
+        column((segmented(
+            value,
+            [(0usize, "List"), (1, "Grid"), (2, "Board")],
+        ),))
+        .style(|s| s.padding(16.0))
+    });
+    let position = |h: &Harness, label: &str| {
+        let id = h.find_text(label).unwrap();
+        h.widget(id).ctx().window_transform().translation()
+    };
+    let before = (position(&h, "Grid"), position(&h, "Board"));
+    h.click_text("Grid");
+    h.press_key(NamedKey::ArrowRight);
+    let after = (position(&h, "Grid"), position(&h, "Board"));
+    assert_eq!(before, after, "focus (the border) must not shift anything");
+}

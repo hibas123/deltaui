@@ -1036,7 +1036,8 @@ impl View for AccordionView {
                             .padding_xy(8.0, 10.0)
                             .radius(theme().radius)
                             .hovered(|s| s.background(t.control_hover))
-                            .focused(|s| s.border(1.0, t.focus))
+                            .border(1.0, masonry::peniko::Color::TRANSPARENT)
+                            .focused(|s| s.border_color(t.focus))
                     })
                     .into_any(),
             );

@@ -31,7 +31,8 @@ fn flat_button(s: crate::Style) -> crate::Style {
         .border(0.0, masonry::peniko::Color::TRANSPARENT)
         .hovered(|s| s.background(t.control_hover))
         .pressed(|s| s.background(t.control_active))
-        .focused(|s| s.border(1.0, t.focus))
+        .border(1.0, masonry::peniko::Color::TRANSPARENT)
+        .focused(|s| s.border_color(t.focus))
 }
 
 // --- MARK: Segmented control
@@ -147,7 +148,8 @@ impl<T: Clone + PartialEq + 'static> View for SegmentedView<T> {
                     } else {
                         s.hovered(|s| s.background(t.control_hover))
                     };
-                    s.focused(|s| s.border(1.0, t.focus))
+                    s.border(1.0, masonry::peniko::Color::TRANSPARENT)
+                        .focused(|s| s.border_color(t.focus))
                 })
                 .disabled(move || disabled);
             segments.push(match self.tooltips.get(index) {
@@ -729,7 +731,8 @@ impl<K: Clone + PartialEq + 'static> View for SidebarView<K> {
                             s.color(t.text_muted)
                                 .hovered(|s| s.background(t.control_hover))
                         }
-                        .focused(|s| s.border(1.0, t.focus))
+                        .border(1.0, masonry::peniko::Color::TRANSPARENT)
+                        .focused(|s| s.border_color(t.focus))
                     });
                     children.push(
                         item.tooltip_view(move || {
