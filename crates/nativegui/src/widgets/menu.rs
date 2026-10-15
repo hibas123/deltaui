@@ -64,7 +64,8 @@ pub fn menu_item(label: impl IntoText) -> MenuItem {
 
 impl MenuItem {
     /// An icon before the label: `Icon::svg(include_str!("save.svg"))` or a built-in one.
-    /// Entries of a menu line up whether or not they have an icon.
+    /// Entries of a menu line up whether or not they have an icon. Icons share their
+    /// column with check marks: a checked entry shows the mark instead of its icon.
     pub fn icon(mut self, icon: impl Into<Icon>) -> Self {
         self.icon = Some(icon.into());
         self
@@ -268,8 +269,11 @@ fn build_menu(menu: Menu, cx: MenuCtx) -> BuiltMenu {
         };
         let is_submenu = matches!(kind, Kind::Submenu(_));
         let is_radio = matches!(kind, Kind::Radio(..));
-        let mark = has_marks.then(|| {
+        // One leading column for check marks and icons, like native menus: a checked
+        // entry shows its mark, others their icon.
+        let leading = (has_marks || has_icons).then(|| {
             let checked = checked.clone();
+            let own_icon = item.icon.clone().unwrap_or(Icon::None);
             icon_dynamic(move || match &checked {
                 Some(checked) if checked() => {
                     if is_radio {
@@ -278,13 +282,11 @@ fn build_menu(menu: Menu, cx: MenuCtx) -> BuiltMenu {
                         Icon::Check
                     }
                 }
-                _ => Icon::None,
+                _ => own_icon.clone(),
             })
         });
-        let item_icon = has_icons.then(|| icon(item.icon.clone().unwrap_or(Icon::None)));
         let content = row((
-            mark,
-            item_icon,
+            leading,
             text(item.label).flex(1.0),
             item.shortcut.map(|shortcut| {
                 text(shortcut).style(|s| {

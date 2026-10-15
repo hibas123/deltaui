@@ -380,3 +380,32 @@ fn menu_items_with_icons_line_up() {
     // Menus without icons don't reserve the column.
     h.press_key(NamedKey::Escape);
 }
+
+#[test]
+fn icons_and_check_marks_share_one_column() {
+    let mut h = Harness::with_size(400, 320, || {
+        let wrap = signal(true);
+        let mono = signal(false);
+        text("target").context_menu(move || {
+            menu()
+                .item(menu_item("Save").icon(Icon::svg(SAVE_SVG)), || {})
+                .item("Copy", || {})
+                .separator()
+                .check("Word wrap", wrap)
+                .check(menu_item("Monospace").icon(Icon::Close), mono)
+        })
+    });
+    let target = h.find_text("target").unwrap();
+    h.right_click(target);
+    snapshot(&mut h, "menu_icons_and_marks");
+    let x = |h: &Harness, label: &str| {
+        let id = h.find_text(label).unwrap();
+        (h.widget(id).ctx().window_transform() * masonry::kurbo::Point::ORIGIN).x
+    };
+    let save = x(&h, "Save");
+    for label in ["Copy", "Word wrap", "Monospace"] {
+        assert_eq!(x(&h, label), save, "{label} lines up");
+    }
+    // Exactly one leading slot per entry (plus nothing else).
+    assert_eq!(h.find_all::<nativegui::raw::IconWidget>().len(), 4);
+}
