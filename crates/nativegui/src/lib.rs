@@ -70,8 +70,9 @@ pub mod prelude {
     pub use nativegui_reactive::unblock;
     pub use nativegui_reactive::{
         Action, Easing, Effect, Memo, Owner, Resource, Signal, StoredValue, action, batch,
-        debounced, effect, expect_context, interval, memo, on_cleanup, provide_context, resource,
-        signal, sleep, spawn_local, timeout, tween, untrack, use_context,
+        debounced, effect, expect_context, interval, interval_while, memo, on_cleanup,
+        provide_context, resource, signal, sleep, spawn_local, timeout, tween, untrack,
+        use_context,
     };
     pub use std::time::Duration;
 }

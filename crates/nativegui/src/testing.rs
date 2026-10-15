@@ -378,6 +378,17 @@ impl Harness {
         self.pump();
     }
 
+    /// Scrolls the mouse wheel by `(dx, dy)` pixels at the current mouse position.
+    pub fn scroll_wheel(&mut self, dx: f64, dy: f64) {
+        self.root
+            .handle_pointer_event(PointerEvent::Scroll(masonry::core::PointerScrollEvent {
+                pointer: MOUSE,
+                delta: masonry::core::ScrollDelta::PixelDelta(PhysicalPosition::new(dx, dy)),
+                state: self.mouse.clone(),
+            }));
+        self.pump();
+    }
+
     /// Moves the mouse onto widget `id` and clicks it.
     #[track_caller]
     pub fn click(&mut self, id: WidgetId) {

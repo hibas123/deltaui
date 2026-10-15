@@ -30,7 +30,9 @@ pub use owner::{
 pub use resource::{Action, Resource, SuspenseContext, action, resource};
 pub use signal::{Signal, StoredValue, signal};
 pub use store::{Store, StoreVec, store};
-pub use time::{Easing, Instant, Sleep, debounced, interval, sleep, timeout, tween};
+pub use time::{
+    Easing, Instant, Sleep, debounced, interval, interval_while, sleep, timeout, tween,
+};
 
 #[cfg(test)]
 mod tests;

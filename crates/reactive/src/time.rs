@@ -156,6 +156,23 @@ pub fn interval(period: Duration, mut f: impl FnMut() + 'static) {
     });
 }
 
+/// Like [`interval`], but only ticks while `active` returns `true` (e.g. while a page is
+/// visible). Pausing stops the timer completely, so an idle app doesn't wake up.
+pub fn interval_while(
+    active: impl Fn() -> bool + 'static,
+    period: Duration,
+    f: impl FnMut() + 'static,
+) {
+    let f = std::rc::Rc::new(std::cell::RefCell::new(f));
+    // The interval task belongs to the effect: it is cancelled whenever `active` changes.
+    Effect::new(move || {
+        if active() {
+            let f = f.clone();
+            interval(period, move || (f.borrow_mut())());
+        }
+    });
+}
+
 /// Calls `f` once after `delay`, unless the current owner is disposed first.
 pub fn timeout(delay: Duration, f: impl FnOnce() + 'static) {
     spawn_local(async move {

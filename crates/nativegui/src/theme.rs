@@ -369,6 +369,9 @@ impl Theme {
             .with(BorderWidth::all(0.px()))
             .with(Background::Color(t.accent))
             .with(ContentColor::new(t.on_accent));
+        b.props::<crate::widgets::CollapsibleWidget>()
+            .with(ContentColor::new(t.text_muted))
+            .with(BorderColor::new(t.focus));
         b.props::<Divider>().with(ContentColor::new(t.border));
         b.props::<DisclosureButton>()
             .with(ContentColor::new(t.text_muted))

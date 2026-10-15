@@ -47,7 +47,9 @@ fn main() {
 }
 ```
 
-Run the gallery, which shows every feature:
+Run the gallery, which shows every feature. Dependencies are compiled with
+optimizations even in dev builds (see the workspace `Cargo.toml`); without that, Vello and
+Parley make debug builds very slow.
 
 ```sh
 cargo run -p gallery                      # desktop
@@ -118,7 +120,8 @@ button("Save").on_click(move || save.dispatch(current())).disabled(move || save.
 
 - Futures run on the UI thread (`spawn_local`) and belong to the current component.
   They are cancelled when it is removed, or when a resource's input changes.
-- `sleep`, `interval`, `timeout`, `debounced(delay, source)` and `tween(duration, easing,
+- `sleep`, `interval`, `interval_while(active, period, f)` (pauses while e.g. a page is
+  hidden), `timeout`, `debounced(delay, source)` and `tween(duration, easing,
   target)` for animations.
 - Heavy work: `unblock(|| …).await` runs a closure on a thread. To write a signal from
   another thread, use `signal.remote_setter()`.

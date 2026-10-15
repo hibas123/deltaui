@@ -4,12 +4,12 @@ use masonry::core::NewWidget;
 use masonry::kurbo::Axis;
 use masonry::layout::{Length, UnitPoint};
 use masonry::widgets::{
-    Align as AlignWidget, CollapsePanel, Grid, GridParams, GridTrackSize, IndexedStack, Portal,
-    SizedBox, Split, ZStack,
+    Align as AlignWidget, Grid, GridParams, GridTrackSize, IndexedStack, Portal, SizedBox, Split,
+    ZStack,
 };
 
 use crate::bridge::{LazyId, bind_widget};
-use crate::view::{Element, IntoText, View, ViewSeq};
+use crate::view::{Element, View, ViewSeq};
 
 // --- MARK: Container
 
@@ -227,27 +227,6 @@ pub fn switcher<C: ViewSeq>(active: impl Fn() -> usize + 'static, children: C) -
         stack = stack.with(child.widget);
     }
     let widget = NewWidget::new(stack.with_active_child(initial));
-    id.set(widget.id());
-    Element::new(widget)
-}
-
-// --- MARK: Collapsible
-
-/// A titled section that can be expanded and collapsed by the user.
-pub fn collapsible(title: impl IntoText, collapsed: bool, child: impl View) -> Element {
-    let id = LazyId::new();
-    let title = title.into_text().bind({
-        let id = id.clone();
-        move |text| {
-            if let Some(id) = id.get() {
-                crate::bridge::queue_edit::<CollapsePanel>(id, move |mut w| {
-                    CollapsePanel::set_text(&mut w, text)
-                });
-            }
-        }
-    });
-    let child = child.build();
-    let widget = NewWidget::new(CollapsePanel::new(collapsed, title, child.widget));
     id.set(widget.id());
     Element::new(widget)
 }

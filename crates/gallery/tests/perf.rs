@@ -1,0 +1,86 @@
+//! Interaction timings on the real gallery. Run with:
+//! `cargo test --release -p gallery --features testing --test perf -- --nocapture`
+
+use std::time::Instant;
+
+use nativegui::masonry::core::Widget;
+use nativegui::masonry::widgets::{Split, VirtualScroll};
+use nativegui::testing::Harness;
+
+fn per_step(label: &str, steps: usize, mut f: impl FnMut(usize)) -> f64 {
+    let start = Instant::now();
+    for i in 0..steps {
+        f(i);
+    }
+    let ms = start.elapsed().as_secs_f64() * 1000.0 / steps as f64;
+    println!("{label:<45} {ms:>8.3} ms/step");
+    ms
+}
+
+fn center_of(h: &Harness, id: nativegui::masonry::core::WidgetId) -> (f64, f64, f64) {
+    let w = h.widget(id);
+    let rect = w
+        .ctx()
+        .window_transform()
+        .transform_rect_bbox(w.ctx().border_box());
+    (rect.x0, rect.center().y, rect.width())
+}
+
+#[test]
+fn split_drag() {
+    let mut h = Harness::with_size(980, 680, gallery::app);
+    h.click_text("Layout");
+    h.click_text("Split");
+    let id = h.find_all::<Split<dyn Widget, dyn Widget>>()[0];
+    let (x0, y, width) = center_of(&h, id);
+    let bar = x0 + width * 0.4;
+    h.mouse_move((bar, y));
+    h.mouse_down();
+    per_step("split drag: move (incl. layout)", 200, |i| {
+        h.mouse_move((bar + (i % 100) as f64, y));
+    });
+    per_step("split drag: move + render", 50, |i| {
+        h.mouse_move((bar + (i % 100) as f64, y));
+        h.render();
+    });
+    h.mouse_up();
+    let first_pane = h.widget(id).children()[0].id();
+    let (_, _, w_after) = center_of(&h, first_pane);
+    println!(
+        "first pane width after drag: {w_after:.1} (initial ~{:.1})",
+        width * 0.4
+    );
+}
+
+#[test]
+fn virtual_list_scroll() {
+    let mut h = Harness::with_size(980, 680, gallery::app);
+    h.click_text("Big lists");
+    let id = h.find_all::<VirtualScroll>()[0];
+    let (x0, y, width) = center_of(&h, id);
+    h.mouse_move((x0 + width / 2.0, y));
+    per_step("virtual list: wheel 40px", 200, |_| {
+        h.scroll_wheel(0.0, -40.0)
+    });
+    per_step("virtual list: wheel 40px + render", 50, |_| {
+        h.scroll_wheel(0.0, -40.0);
+        h.render();
+    });
+    let visible: Vec<String> = h
+        .texts(id)
+        .into_iter()
+        .filter(|t| t.starts_with("Row"))
+        .take(2)
+        .collect();
+    println!("first rows after scrolling 10000px: {visible:?}");
+}
+
+#[test]
+fn idle_pump() {
+    let mut h = Harness::with_size(980, 680, gallery::app);
+    per_step("idle: pump + render (canvas page hidden)", 50, |_| {
+        std::thread::sleep(std::time::Duration::from_millis(16));
+        h.pump();
+        h.render();
+    });
+}

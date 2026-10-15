@@ -395,7 +395,11 @@ pub fn async_page() -> impl View {
         format!("Saved “{name}”")
     });
     let elapsed = signal(0u32);
-    interval(Duration::from_secs(1), move || elapsed.update(|e| *e += 1));
+    interval_while(
+        crate::page_visible(crate::Page::Async),
+        Duration::from_secs(1),
+        move || elapsed.update(|e| *e += 1),
+    );
 
     page(
         "Async",
@@ -444,7 +448,7 @@ pub fn async_page() -> impl View {
             ),
             text(move || {
                 format!(
-                    "This page has been open for {} s (interval).",
+                    "This page has been visible for {} s (interval_while).",
                     elapsed.get()
                 )
             })
@@ -532,9 +536,12 @@ pub fn canvas() -> impl View {
     use nativegui::masonry::kurbo::{Circle, Point, Rect};
     let speed = signal(1.0);
     let t = signal(0.0f64);
-    interval(Duration::from_millis(16), move || {
-        t.update(|t| *t += 0.016 * speed.get_untracked())
-    });
+    // Animate only while the page is visible: a hidden page shouldn't keep the app busy.
+    interval_while(
+        crate::page_visible(crate::Page::Canvas),
+        Duration::from_millis(16),
+        move || t.update(|t| *t += 0.016 * speed.get_untracked()),
+    );
     page(
         "Canvas",
         "Custom drawing re-runs when the signals it reads change (here: a timer).",

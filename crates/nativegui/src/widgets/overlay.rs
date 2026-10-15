@@ -198,8 +198,9 @@ impl Layer for PopoverLayer {
         event: &PointerEvent,
     ) {
         if let PointerEvent::Down(PointerButtonEvent { state, .. }) = event {
-            let window_pos = Point::new(state.position.x, state.position.y);
+            // Both in logical window coordinates (the anchor rect is logical too).
             let local = ctx.local_position(state.position);
+            let window_pos = ctx.window_transform() * local;
             if !ctx.border_box().contains(local) && !self.anchor.contains(window_pos) {
                 ctx.submit_action::<Dismissed>(Dismissed);
             }
