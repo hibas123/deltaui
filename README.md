@@ -149,7 +149,7 @@ button("Save").style(|s| {
 
 `row`, `column` (flex, `.flex(1.0)` to grow, `spacer()`), `grid` with `Px`, `Fr`,
 `Percent` and `Auto` tracks and spans, `zstack` with `.align_self(UnitPoint::…)`,
-`scroll`, `split`, `center`, `align` and `container`.
+`scroll`, `split`, `center`, `place(UnitPoint::…, view)` and `container`.
 
 ### Widgets
 
@@ -290,6 +290,12 @@ NATIVEGUI_SCREENSHOT=out.png NATIVEGUI_SCRIPT="click:Inputs;input:0;type:Hi;ente
 On the web only bundled fonts exist (Roboto is built in). Add more with
 `App::font(include_bytes!("…"))`. Registered fonts also act as fallback for missing
 glyphs (symbols, CJK, emoji).
+
+### Custom widgets
+
+`nativegui::custom` has what's needed to wrap your own Masonry widget as a view
+(`LazyId`, `bind_widget`, `on_typed_action`, `queue_edit`). The Masonry widgets that
+nativegui implements itself are in `nativegui::raw`.
 
 ## Workspace
 

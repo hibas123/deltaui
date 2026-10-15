@@ -1,5 +1,6 @@
 //! The gallery's pages. Each one is an ordinary component.
 
+use nativegui::ButtonView;
 use nativegui::prelude::*;
 
 fn page(title: &'static str, intro: &'static str, content: impl View) -> impl View {

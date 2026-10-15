@@ -99,6 +99,7 @@ impl WidgetTree for RenderRoot {
 }
 
 /// Access to the render roots of all open windows.
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub trait RootSet {
     fn len(&self) -> usize;
     fn root(&mut self, index: usize) -> &mut RenderRoot;
@@ -115,8 +116,10 @@ impl RootSet for Vec<&mut RenderRoot> {
 }
 
 /// A [`WidgetTree`] spanning several windows.
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub struct MultiTree<S>(pub S);
 
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 impl<S: RootSet> MultiTree<S> {
     fn find(&mut self, id: WidgetId) -> Option<usize> {
         (0..self.0.len()).find(|&i| self.0.root(i).has_widget(id))
@@ -180,6 +183,7 @@ impl<S: RootSet> WidgetTree for MultiTree<S> {
 }
 
 /// Root ids of the overlay layers currently shown (bottom to top).
+#[cfg_attr(not(feature = "testing"), allow(dead_code))]
 pub fn overlay_layers() -> Vec<WidgetId> {
     LAYERS.with(|l| l.borrow().clone())
 }
