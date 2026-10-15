@@ -10,7 +10,8 @@ outside of the input.
   the caret; `caret_rect()` and `wraps_words()` are readable by the parent; `AllowRawMut`.
 - `text_input.rs`: the text area gets its natural size (wrapped: the input's width and as much
   height as it needs; unwrapped: its natural width). The input shows a window onto it that
-  follows the caret, always clips, and scrolls with the mouse wheel when the text is taller.
+  follows the caret, always clips, scrolls with the mouse wheel when the text is taller, and
+  shows a thin scroll bar then.
 
 To drop the patch: remove the `[patch]` entry and `vendor/masonry`, and bump the pinned rev once
 upstream supports scrolling to the caret.
