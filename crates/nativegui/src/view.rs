@@ -120,6 +120,21 @@ pub trait ViewExt: View + Sized {
         crate::Gestures::new(self).on_pinch(f)
     }
 
+    /// Makes this view draggable; `payload` produces the value that is dropped.
+    /// Add a preview with [`Draggable::drag_preview`](crate::Draggable::drag_preview).
+    fn draggable<T: 'static>(self, payload: impl Fn() -> T + 'static) -> crate::Draggable<Self, T> {
+        crate::widgets::draggable(self, payload)
+    }
+
+    /// Accepts payloads of type `T` dropped onto this view.
+    /// Track hovering with [`DropTarget::drag_over`](crate::DropTarget::drag_over).
+    fn drop_target<T: Clone + 'static>(
+        self,
+        on_drop: impl Fn(T) + 'static,
+    ) -> crate::DropTarget<Self, T> {
+        crate::widgets::drop_target(self, on_drop)
+    }
+
     fn into_any(self) -> AnyView {
         AnyView(Box::new(move || self.build()))
     }

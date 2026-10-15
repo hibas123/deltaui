@@ -51,6 +51,7 @@ pub trait WidgetTree {
     /// Adds an overlay layer to the window containing `near` (or the first window).
     fn add_layer(&mut self, near: Option<WidgetId>, root: NewWidget<dyn Widget>, pos: Point);
     fn remove_layer(&mut self, root: WidgetId);
+    fn reposition_layer(&mut self, root: WidgetId, pos: Point);
 }
 
 impl WidgetTree for RenderRoot {
@@ -87,6 +88,12 @@ impl WidgetTree for RenderRoot {
         LAYERS.with(|l| l.borrow_mut().retain(|id| *id != root));
         if RenderRoot::has_widget(self, root) {
             RenderRoot::remove_layer(self, root);
+        }
+    }
+
+    fn reposition_layer(&mut self, root: WidgetId, pos: Point) {
+        if RenderRoot::has_widget(self, root) {
+            RenderRoot::reposition_layer(self, root, pos);
         }
     }
 }
@@ -165,6 +172,12 @@ impl<S: RootSet> WidgetTree for MultiTree<S> {
             WidgetTree::remove_layer(self.0.root(index), root);
         } else {
             LAYERS.with(|l| l.borrow_mut().retain(|id| *id != root));
+        }
+    }
+
+    fn reposition_layer(&mut self, root: WidgetId, pos: Point) {
+        if let Some(index) = self.find(root) {
+            WidgetTree::reposition_layer(self.0.root(index), root, pos);
         }
     }
 }

@@ -75,6 +75,12 @@ impl<T: 'static> Memo<T> {
         self.try_with(f).expect("memo was disposed")
     }
 
+    /// Borrows the (up-to-date) value without subscribing to it.
+    #[track_caller]
+    pub fn with_untracked<R>(&self, f: impl FnOnce(&T) -> R) -> R {
+        crate::owner::untrack(|| self.with(f))
+    }
+
     pub fn dispose(self) {
         with_runtime(|rt| rt.dispose(self.id));
     }
@@ -84,6 +90,11 @@ impl<T: Clone + 'static> Memo<T> {
     #[track_caller]
     pub fn get(&self) -> T {
         self.with(T::clone)
+    }
+
+    #[track_caller]
+    pub fn get_untracked(&self) -> T {
+        self.with_untracked(T::clone)
     }
 }
 
