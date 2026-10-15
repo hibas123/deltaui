@@ -36,6 +36,7 @@ const LATE: &[&str] = &[
     "on_drag",
     "on_pinch",
     "drag_out",
+    "on_drag_out_end",
     "tooltip",
     "tooltip_view",
     "context_menu",
@@ -584,13 +585,16 @@ fn gen_node(node: &Node) -> TokenStream {
     } else {
         quote!(#head)
     };
-    for call in &node.chain {
-        let (name, args) = (&call.name, &call.args);
-        tokens = quote!(#tokens.#name(#(#args),*));
-    }
-
     // The widget's own methods first, then the view wrappers (`style`, `tooltip`, …).
     let mut late: Vec<TokenStream> = Vec::new();
+    for call in &node.chain {
+        let (name, args) = (&call.name, &call.args);
+        if LATE.iter().any(|l| name == *l) && name != "style" {
+            late.push(quote!(.#name(#(#args),*)));
+        } else {
+            tokens = quote!(#tokens.#name(#(#args),*));
+        }
+    }
     let mut style: Vec<&StyleItem> = Vec::new();
     let mut style_raw: Vec<TokenStream> = Vec::new();
     let mut style_first: Option<usize> = None;
@@ -600,8 +604,8 @@ fn gen_node(node: &Node) -> TokenStream {
         };
         if name == "style" {
             if style_first.is_none() {
-                style_first = Some(late.len());
-                late.push(TokenStream::new());
+                style_first = Some(0);
+                late.insert(0, TokenStream::new());
             }
             match value {
                 Value::Style(items) => style.extend(items.iter()),
@@ -618,8 +622,8 @@ fn gen_node(node: &Node) -> TokenStream {
     for item in &node.body.iter().flatten().collect::<Vec<_>>() {
         if let BodyItem::Style(items) = item {
             if style_first.is_none() {
-                style_first = Some(late.len());
-                late.push(TokenStream::new());
+                style_first = Some(0);
+                late.insert(0, TokenStream::new());
             }
             style.extend(items.iter());
         }

@@ -216,7 +216,8 @@ fn expand(input: DeriveInput) -> syn::Result<TokenStream2> {
 ///   `Children` too, and spread them with `..children`.
 /// * `name: value` calls `.name(value)` on the result: `button("Save", on_click: save)`.
 ///   Wrappers such as `style`, `flex`, `disabled`, `tooltip`, `on_tap`, `draggable`, … are
-///   applied last, so the order you write them in doesn't matter.
+///   applied after the widget's own methods (also when written as `.flex(1.0)`), and the
+///   style first, so it always styles the widget itself.
 /// * Method calls can follow the arguments: `text("Hi").bold()`, `grid(…).cell(0, 0, a)`.
 ///
 /// # Styles

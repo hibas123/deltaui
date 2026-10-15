@@ -52,24 +52,28 @@ const PAGES: [(Page, &str); 17] = [
 ];
 
 fn nav_item(current: Signal<Page>, page: Page, key: &'static str) -> impl View {
-    button(row((text(t(format!("nav.{key}"))), spacer())))
-        .on_click(move || current.set(page))
-        .style(move |s| {
-            let selected = current.get() == page;
-            s.fill_width()
-                .padding_xy(12.0, 8.0)
-                .radius(theme().radius)
-                .border(0.0, Color::TRANSPARENT)
-                .background(Color::TRANSPARENT)
-                .color(theme().text_muted)
-                .hovered(|s| s.background(theme().control_hover))
-                .pressed(|s| s.background(theme().control_active))
-                .when(selected, |s| {
-                    s.background(theme().accent)
-                        .color(theme().on_accent)
-                        .hovered(|s| s.background(theme().accent_hover))
-                })
-        })
+    ui! {
+        button(
+            on_click: move || current.set(page),
+            style: {
+                fill_width,
+                padding_xy: (12.0, 8.0),
+                radius: theme().radius,
+                border: (0.0, Color::TRANSPARENT),
+                background: Color::TRANSPARENT,
+                color: theme().text_muted,
+                hovered { background: theme().control_hover },
+                pressed { background: theme().control_active },
+                when(current.get() == page) {
+                    background: theme().accent,
+                    color: theme().on_accent,
+                    hovered { background: theme().accent_hover },
+                },
+            },
+        ) {
+            row { text(t(format!("nav.{key}"))), spacer() },
+        }
+    }
 }
 
 fn sidebar(current: Signal<Page>) -> impl View {
@@ -77,22 +81,26 @@ fn sidebar(current: Signal<Page>) -> impl View {
         .iter()
         .map(|&(page, key)| nav_item(current, page, key))
         .collect();
-    column((
-        text("nativegui").font_size(20.0).bold(),
-        text("gallery").style(|s| s.color(theme().text_muted)),
-        column(items).style(|s| s.gap(2.0).padding_each(12.0, 0.0, 12.0, 0.0)),
-        spacer(),
-        row((text(t("nav.language")), spacer(), language_picker())).align(Align::Center),
-        row((text(t("nav.dark")), spacer(), switch_theme())).align(Align::Center),
-    ))
-    .align(Align::Start)
-    .style(|s| {
-        s.width(190.0)
-            .fill_height()
-            .padding(16.0)
-            .gap(4.0)
-            .background(theme().surface)
-    })
+    ui! {
+        column(align: Align::Start) {
+            style {
+                width: 190.0,
+                fill_height,
+                padding: 16.0,
+                gap: 4.0,
+                background: theme().surface,
+            },
+            text("nativegui").font_size(20.0).bold(),
+            text("gallery", style: { color: theme().text_muted }),
+            column {
+                style { gap: 2.0, padding_each: (12.0, 0.0, 12.0, 0.0) },
+                ..items,
+            },
+            spacer(),
+            row(align: Align::Center) { text(t("nav.language")), spacer(), language_picker() },
+            row(align: Align::Center) { text(t("nav.dark")), spacer(), switch_theme() },
+        }
+    }
 }
 
 /// Loads the gallery's own catalogs (the library's texts are built in).
@@ -157,39 +165,38 @@ pub fn app() -> impl View {
     init_i18n();
     let current = signal(Page::Counter);
     provide_context(current);
-    row((
-        sidebar(current),
-        scroll(
-            switcher(
-                move || {
-                    PAGES
-                        .iter()
-                        .position(|(p, _)| *p == current.get())
-                        .unwrap_or(0)
-                },
-                vec![
-                    pages::counter().into_any(),
-                    pages::inputs().into_any(),
-                    pages::forms().into_any(),
-                    pages::layout().into_any(),
-                    pages::todos().into_any(),
-                    pages::lists().into_any(),
-                    pages::async_page().into_any(),
-                    pages::overlays().into_any(),
-                    pages::menus().into_any(),
-                    pages::table_tree().into_any(),
-                    pages::more_widgets().into_any(),
-                    pages::visuals().into_any(),
-                    pages::canvas().into_any(),
-                    pages::gestures().into_any(),
-                    pages::windows().into_any(),
-                    theme_editor::theme_editor().into_any(),
-                    languages::languages().into_any(),
-                ],
-            )
-            .style(|s| s.padding(24.0)),
-        )
-        .flex(1.0),
-    ))
-    .style(|s| s.gap(0.0).fill_width().fill_height())
+    let pages = vec![
+        pages::counter().into_any(),
+        pages::inputs().into_any(),
+        pages::forms().into_any(),
+        pages::layout().into_any(),
+        pages::todos().into_any(),
+        pages::lists().into_any(),
+        pages::async_page().into_any(),
+        pages::overlays().into_any(),
+        pages::menus().into_any(),
+        pages::table_tree().into_any(),
+        pages::more_widgets().into_any(),
+        pages::visuals().into_any(),
+        pages::canvas().into_any(),
+        pages::gestures().into_any(),
+        pages::windows().into_any(),
+        theme_editor::theme_editor().into_any(),
+        languages::languages().into_any(),
+    ];
+    let active = move || {
+        PAGES
+            .iter()
+            .position(|(p, _)| *p == current.get())
+            .unwrap_or(0)
+    };
+    ui! {
+        row {
+            style { gap: 0.0, fill_width, fill_height },
+            sidebar(current),
+            scroll(flex: 1.0) {
+                switcher(active, style: { padding: 24.0 }) { ..pages },
+            },
+        }
+    }
 }

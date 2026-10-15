@@ -1,9 +1,9 @@
 //! The theme editor: pick a token, change its color, see the whole gallery follow, and copy
 //! the result as Rust code.
 
+use nativegui::AnyView;
 use nativegui::prelude::*;
 use nativegui::reactive::{StoredValue, debounced, untrack};
-use nativegui::{AnyView, ButtonView};
 
 type Getter = fn(&Theme) -> Color;
 type Setter = fn(&mut Theme, Color);
@@ -49,42 +49,45 @@ fn color_hex(color: Color) -> String {
     }
 }
 
-fn card(content: impl View) -> impl View {
-    container(content).style(|s| {
-        s.padding(16.0)
-            .radius(theme().radius_large())
-            .background(theme().surface)
-            .border(1.0, theme().border)
-    })
-}
-
-fn accent_button(label: &'static str) -> ButtonView {
-    button(label)
+fn card(content: Children) -> impl View {
+    ui! {
+        container {
+            style {
+                padding: 16.0,
+                radius: theme().radius_large(),
+                background: theme().surface,
+                border: (1.0, theme().border),
+            },
+            ..content,
+        }
+    }
 }
 
 fn token_row(index: usize, selected: Signal<usize>, draft: Signal<Theme>) -> impl View {
     let (name, get, _) = TOKENS[index];
-    row((
-        container(empty()).style(move |s| {
-            s.size(22.0, 22.0)
-                .radius(theme().radius_small())
-                .background(draft.with(get))
-                .border(1.0, theme().border_hover)
-        }),
-        text(name).flex(1.0),
-        text(move || color_hex(draft.with(get))).style(|s| s.color(theme().text_muted)),
-    ))
-    .style(move |s| {
-        s.padding_xy(8.0, 5.0)
-            .gap(10.0)
-            .radius(theme().radius)
-            .fill_width()
-            .hovered(|s| s.background(theme().control_hover))
-            .when(selected.get() == index, |s| {
-                s.background(theme().control_active)
-            })
-    })
-    .on_tap(move |_| selected.set(index))
+    ui! {
+        row(on_tap: move |_| selected.set(index)) {
+            style {
+                padding_xy: (8.0, 5.0),
+                gap: 10.0,
+                radius: theme().radius,
+                fill_width,
+                hovered { background: theme().control_hover },
+                when(selected.get() == index) { background: theme().control_active },
+            },
+            container {
+                style {
+                    size: (22.0, 22.0),
+                    radius: theme().radius_small(),
+                    background: draft.with(get),
+                    border: (1.0, theme().border_hover),
+                },
+                empty(),
+            },
+            text(name).flex(1.0),
+            text("{color_hex(draft.with(get))}", style: { color: theme().text_muted }),
+        }
+    }
 }
 
 fn preview() -> impl View {
@@ -94,35 +97,40 @@ fn preview() -> impl View {
         signal(60.0),
         signal(String::from("Some text")),
     );
-    card(
-        column((
-            text("Preview").bold(),
-            row((
-                button("Button"),
-                accent_button("Accent").style(|s| {
-                    let t = theme();
-                    s.background(t.accent)
-                        .border_color(t.accent)
-                        .color(t.on_accent)
-                        .hovered(|s| s.background(theme().accent_hover))
-                        .pressed(|s| s.background(theme().accent_active))
-                }),
-                button("Disabled").disabled(|| true),
-            ))
-            .style(|s| s.gap(8.0)),
-            text_input(text_value).placeholder("Text input"),
-            row((checkbox(checked, "Checkbox"), switch(on))).style(|s| s.gap(16.0)),
-            slider(value, 0.0..=100.0),
-            progress(|| Some(0.6)),
-            banner(BannerKind::Info, "Information"),
-            banner(BannerKind::Success, "Success"),
-            banner(BannerKind::Warning, "Warning"),
-            banner(BannerKind::Error, "Error"),
-            row((chip("Chip"), badge("3"), avatar("Ada Lovelace").size(28.0)))
-                .style(|s| s.gap(10.0)),
-        ))
-        .style(|s| s.gap(10.0).width(320.0)),
-    )
+    ui! {
+        card {
+            column {
+                style { gap: 10.0, width: 320.0 },
+                text("Preview").bold(),
+                row {
+                    style { gap: 8.0 },
+                    button("Button"),
+                    button("Accent", style: {
+                        background: theme().accent,
+                        border_color: theme().accent,
+                        color: theme().on_accent,
+                        hovered { background: theme().accent_hover },
+                        pressed { background: theme().accent_active },
+                    }),
+                    button("Disabled", disabled: || true),
+                },
+                text_input(text_value, placeholder: "Text input"),
+                row { style { gap: 16.0 }, checkbox(checked, "Checkbox"), switch(on) },
+                slider(value, 0.0..=100.0),
+                progress(|| Some(0.6)),
+                banner(BannerKind::Info, "Information"),
+                banner(BannerKind::Success, "Success"),
+                banner(BannerKind::Warning, "Warning"),
+                banner(BannerKind::Error, "Error"),
+                row {
+                    style { gap: 10.0 },
+                    chip("Chip"),
+                    badge("3"),
+                    avatar("Ada Lovelace").size(28.0),
+                },
+            }
+        }
+    }
 }
 
 pub fn theme_editor() -> impl View {
@@ -189,79 +197,86 @@ pub fn theme_editor() -> impl View {
         .map(|i| token_row(i, selected, draft).into_any())
         .collect();
 
-    column((
-        text("Theme editor").font_size(26.0).bold(),
-        text("Pick a color, change it, and the whole gallery follows. Copy the result as Rust.")
-            .style(|s| s.color(theme().text_muted)),
-        row((
-            card(
-                column((
-                    text("Colors").bold(),
-                    scroll(
-                        column(rows)
-                            .style(|s| s.gap(2.0).fill_width().padding_each(0.0, 14.0, 0.0, 0.0)),
-                    )
-                    .style(|s| s.size(300.0, 440.0)),
-                ))
-                .style(|s| s.gap(10.0)),
+    let copy_theme = move || {
+        clipboard::write_text(draft.get_untracked().to_rust());
+        toast(Toast::success("Theme copied to the clipboard"));
+    };
+    ui! {
+        column(align: Align::Start) {
+            style { gap: 14.0, fill_width },
+            text("Theme editor").font_size(26.0).bold(),
+            text("Pick a color, change it, and the whole gallery follows. Copy the result as Rust.",
+                style: { color: theme().text_muted },
             ),
-            column((
-                card(
-                    column((
-                        text(move || TOKENS[selected.get()].0).bold(),
-                        color_picker(color).alpha(),
-                    ))
-                    .style(|s| s.gap(10.0)),
-                ),
-                card(
-                    column((
-                        row((
-                            text("Corner radius"),
-                            spacer(),
-                            text(move || format!("{:.0}", radius.get())),
-                        ))
-                        .style(|s| s.width(240.0)),
-                        slider(radius, 0.0..=16.0)
-                            .step(1.0)
-                            .style(|s| s.width(240.0)),
-                        row((text("Dark theme"), spacer(), switch(is_dark)))
-                            .style(|s| s.width(240.0)),
-                        row((
-                            button("Start from dark").on_click(|| set_theme(Theme::dark())),
-                            button("Start from light").on_click(|| set_theme(Theme::light())),
-                        ))
-                        .style(|s| s.gap(8.0)),
-                    ))
-                    .style(|s| s.gap(12.0)),
-                ),
-            ))
-            .style(|s| s.gap(16.0)),
-        ))
-        .align(Align::Start)
-        .style(|s| s.gap(16.0)),
-        row((
-            preview(),
-            column((card(
-                column((
-                    row((
-                        text("Rust code").bold(),
-                        spacer(),
-                        button("Copy theme").on_click(move || {
-                            clipboard::write_text(draft.get_untracked().to_rust());
-                            toast(Toast::success("Theme copied to the clipboard"));
-                        }),
-                    ))
-                    .style(|s| s.width(320.0)),
-                    scroll(selectable_text(move || draft.with(Theme::to_rust)))
-                        .style(|s| s.size(320.0, 260.0)),
-                ))
-                .style(|s| s.gap(10.0)),
-            ),))
-            .style(|s| s.gap(16.0)),
-        ))
-        .align(Align::Start)
-        .style(|s| s.gap(16.0)),
-    ))
-    .align(Align::Start)
-    .style(|s| s.gap(14.0).fill_width())
+            row(align: Align::Start) {
+                style { gap: 16.0 },
+                card {
+                    column {
+                        style { gap: 10.0 },
+                        text("Colors").bold(),
+                        scroll(style: { size: (300.0, 440.0) }) {
+                            column {
+                                style { gap: 2.0, fill_width, padding_each: (0.0, 14.0, 0.0, 0.0) },
+                                ..rows,
+                            }
+                        },
+                    }
+                },
+                column {
+                    style { gap: 16.0 },
+                    card {
+                        column {
+                            style { gap: 10.0 },
+                            text(move || TOKENS[selected.get()].0).bold(),
+                            color_picker(color).alpha(),
+                        }
+                    },
+                    card {
+                        column {
+                            style { gap: 12.0 },
+                            row {
+                                style { width: 240.0 },
+                                text("Corner radius"),
+                                spacer(),
+                                text("{radius:.0}"),
+                            },
+                            slider(radius, 0.0..=16.0, step: 1.0, style: { width: 240.0 }),
+                            row {
+                                style { width: 240.0 },
+                                text("Dark theme"),
+                                spacer(),
+                                switch(is_dark),
+                            },
+                            row {
+                                style { gap: 8.0 },
+                                button("Start from dark", on_click: || set_theme(Theme::dark())),
+                                button("Start from light", on_click: || set_theme(Theme::light())),
+                            },
+                        }
+                    },
+                },
+            },
+            row(align: Align::Start) {
+                style { gap: 16.0 },
+                preview(),
+                column {
+                    style { gap: 16.0 },
+                    card {
+                        column {
+                            style { gap: 10.0 },
+                            row {
+                                style { width: 320.0 },
+                                text("Rust code").bold(),
+                                spacer(),
+                                button("Copy theme", on_click: copy_theme),
+                            },
+                            scroll(style: { size: (320.0, 260.0) }) {
+                                selectable_text(move || draft.with(Theme::to_rust)),
+                            },
+                        }
+                    },
+                },
+            },
+        }
+    }
 }
