@@ -133,16 +133,14 @@ impl<T: Clone + PartialEq + 'static> View for SegmentedView<T> {
                     }
                 }
             });
-            let first = index == 0;
-            let last = index + 1 == count;
             let disabled = option.disabled;
             let segment = Element::new(widget)
                 .style(move |s| {
                     let t = theme();
-                    let r = theme().radius;
+                    // Every segment has the same corners: the outer radius minus the padding.
                     let s = s
                         .padding_xy(12.0, 5.0)
-                        .radius(if first || last { r } else { 0.0 });
+                        .radius((t.radius_large() - 2.0).max(0.0));
                     let s = if is_selected() {
                         s.background(t.accent).color(t.on_accent)
                     } else {
