@@ -227,6 +227,19 @@ on_file_drop(move |files| for f in files { spawn_local(async move { let bytes = 
 text(move || if use_window().is_file_hovering() { "Release to drop" } else { "Drop files here" })
 ```
 
+Dragging data *out* to other apps:
+
+```rust
+export_button
+    .drag_out(move || DragData::file_contents("report.csv", "text/csv", csv()).with_text(summary()))
+    .on_drag_out_end(|dropped| …)
+// or DragData::file(path), DragData::text("…")
+```
+
+Drag-out works on Wayland (files as `text/uri-list`; in-memory contents are written to a
+temp file) and in the browser (text everywhere; files as downloads in Chromium). On
+Windows, macOS and X11 it isn't implemented yet.
+
 When a child handles the pointer itself (a button, slider or text field), the gesture
 belongs to that child. Dragging a slider inside a draggable card moves the slider, not the
 card. File drops work on Wayland (we implement `wl_data_device` ourselves, since winit

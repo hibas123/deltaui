@@ -162,8 +162,15 @@ impl ApplicationHandler<MasonryUserEvent> for Host {
         if let Some(wayland) = &mut self.driver.wayland {
             let events = wayland.poll();
             if !events.is_empty() {
-                for crate::wayland_dnd::DndEvent::Hover(key, hovering) in events {
-                    crate::files::hover(key, hovering);
+                for event in events {
+                    match event {
+                        crate::wayland_dnd::DndEvent::Hover(key, hovering) => {
+                            crate::files::hover(key, hovering)
+                        }
+                        crate::wayland_dnd::DndEvent::DragOutEnded(dropped) => {
+                            crate::drag_out::finished(dropped)
+                        }
+                    }
                 }
                 wake();
             }
@@ -423,15 +430,36 @@ impl Driver {
         }
     }
 
+    /// Starts OS drags requested by `drag_out` views (only Wayland is supported so far).
+    fn start_drags(&mut self) {
+        for request in crate::drag_out::take_requests() {
+            #[allow(unused_mut)]
+            let mut started = false;
+            #[cfg(all(
+                unix,
+                not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+            ))]
+            if let Some(wayland) = &mut self.wayland {
+                started = wayland.start_drag(request.window, &request.data);
+            }
+            if !started {
+                let _ = request;
+                crate::drag_out::finished(false);
+            }
+        }
+    }
+
     fn flush(&mut self, ctx: &mut DriverCtx<'_>) {
         loop {
             run_tasks();
             self.apply_window_ops(ctx);
             self.sync_winit_ids(ctx);
             self.poll_window_state(ctx);
+            self.start_drags();
             let ids = self.window_ids();
             bridge::apply_ops(&mut MultiTree(Roots { ctx, ids }));
             if !window::has_pending_ops()
+                && !crate::drag_out::has_requests()
                 && !bridge::has_pending_ops()
                 && !nativegui_reactive::has_pending_work()
             {

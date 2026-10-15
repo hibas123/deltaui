@@ -683,6 +683,20 @@ impl Harness {
         self.pump();
     }
 
+    /// Drags that `drag_out` views asked the OS to start since the last call.
+    pub fn take_drag_outs(&mut self) -> Vec<crate::DragData> {
+        crate::drag_out::take_requests()
+            .into_iter()
+            .map(|r| r.data)
+            .collect()
+    }
+
+    /// Simulates the end of an OS drag (`dropped`: another app accepted it).
+    pub fn finish_drag_out(&mut self, dropped: bool) {
+        crate::drag_out::finished(dropped);
+        self.pump();
+    }
+
     /// Simulates files from the OS being dragged over the active window.
     pub fn hover_files(&mut self, hovering: bool) {
         crate::files::hover(self.key, hovering);

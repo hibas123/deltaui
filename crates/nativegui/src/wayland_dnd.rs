@@ -5,7 +5,7 @@
 //! event queue, and accept `text/uri-list` offers on our windows' surfaces.
 
 use std::collections::HashMap;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::os::fd::AsFd;
 use std::path::PathBuf;
 
@@ -18,10 +18,14 @@ use wayland_client::globals::{GlobalListContents, registry_queue_init};
 use wayland_client::protocol::wl_data_device::{self, WlDataDevice};
 use wayland_client::protocol::wl_data_device_manager::{DndAction, WlDataDeviceManager};
 use wayland_client::protocol::wl_data_offer::{self, WlDataOffer};
+use wayland_client::protocol::wl_data_source::{self, WlDataSource};
+use wayland_client::protocol::wl_pointer::{self, WlPointer};
 use wayland_client::protocol::wl_registry::WlRegistry;
 use wayland_client::protocol::wl_seat::WlSeat;
 use wayland_client::protocol::wl_surface::WlSurface;
-use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle, event_created_child};
+use wayland_client::{
+    Connection, Dispatch, EventQueue, Proxy, QueueHandle, WEnum, event_created_child,
+};
 
 use crate::files::DroppedFile;
 use crate::window::WindowKey;
@@ -31,13 +35,17 @@ const URI_LIST: &str = "text/uri-list";
 /// Hover changes found while dispatching (drops are delivered asynchronously).
 pub(crate) enum DndEvent {
     Hover(WindowKey, bool),
+    /// A drag we started ended; `true` if a target accepted the drop.
+    DragOutEnded(bool),
 }
 
 pub(crate) struct WaylandDnd {
     conn: Connection,
     queue: EventQueue<State>,
     state: State,
-    _device: WlDataDevice,
+    manager: WlDataDeviceManager,
+    device: WlDataDevice,
+    _pointer: Option<WlPointer>,
 }
 
 struct State {
@@ -49,6 +57,18 @@ struct State {
     current: Option<(WlDataOffer, WindowKey)>,
     events: Vec<DndEvent>,
     dispatcher: nativegui_reactive::UiDispatcher,
+    /// The surface under our pointer and the serial of the last button press on it:
+    /// starting a drag requires the serial of the press that began it.
+    pointer_surface: Option<ObjectId>,
+    last_press: Option<(u32, ObjectId)>,
+    /// Our active drag sources and their data.
+    sources: HashMap<ObjectId, SourceData>,
+}
+
+/// The data we offer while dragging out.
+struct SourceData {
+    uri_list: Option<String>,
+    text: Option<String>,
 }
 
 impl WaylandDnd {
@@ -63,8 +83,10 @@ impl WaylandDnd {
         let (globals, queue) = registry_queue_init::<State>(&conn).ok()?;
         let qh = queue.handle();
         let manager: WlDataDeviceManager = globals.bind(&qh, 1..=3, ()).ok()?;
-        let seat: WlSeat = globals.bind(&qh, 1..=1, ()).ok()?;
+        let seat: WlSeat = globals.bind(&qh, 1..=5, ()).ok()?;
         let device = manager.get_data_device(&seat, &qh, ());
+        // A second wl_pointer on the same seat sees the same events as winit's.
+        let pointer = Some(seat.get_pointer(&qh, ()));
         let state = State {
             conn: conn.clone(),
             surfaces: HashMap::new(),
@@ -72,13 +94,18 @@ impl WaylandDnd {
             current: None,
             events: Vec::new(),
             dispatcher: nativegui_reactive::UiDispatcher::current(),
+            pointer_surface: None,
+            last_press: None,
+            sources: HashMap::new(),
         };
         let _ = conn.flush();
         Some(Self {
             conn,
             queue,
             state,
-            _device: device,
+            manager,
+            device,
+            _pointer: pointer,
         })
     }
 
@@ -96,6 +123,68 @@ impl WaylandDnd {
         if let Ok(id) = id {
             self.state.surfaces.insert(id, key);
         }
+    }
+
+    /// Starts an OS drag from window `key` while its pointer button is held.
+    /// Returns `false` if no matching button press is known.
+    pub(crate) fn start_drag(&mut self, key: WindowKey, data: &crate::drag_out::DragData) -> bool {
+        // Make sure we've seen the pointer events that started this gesture.
+        let _ = self.queue.dispatch_pending(&mut self.state);
+        let Some(surface_id) = self
+            .state
+            .surfaces
+            .iter()
+            .find(|(_, k)| **k == key)
+            .map(|(id, _)| id.clone())
+        else {
+            return false;
+        };
+        let Some((serial, _)) = self
+            .state
+            .last_press
+            .clone()
+            .filter(|(_, s)| *s == surface_id)
+        else {
+            return false;
+        };
+        let Ok(origin) = WlSurface::from_id(&self.conn, surface_id) else {
+            return false;
+        };
+
+        let paths = data.materialize();
+        let uri_list = (!paths.is_empty()).then(|| {
+            paths
+                .iter()
+                .map(|p| format!("file://{}\r\n", percent_encode(&p.to_string_lossy())))
+                .collect()
+        });
+        let source_data = SourceData {
+            uri_list,
+            text: data.text.clone(),
+        };
+        let qh = self.queue.handle();
+        let source = self.manager.create_data_source(&qh, ());
+        if source_data.uri_list.is_some() {
+            source.offer(URI_LIST.into());
+        }
+        if source_data.text.is_some() {
+            for mime in [
+                "text/plain;charset=utf-8",
+                "text/plain",
+                "UTF8_STRING",
+                "STRING",
+                "TEXT",
+            ] {
+                source.offer(mime.into());
+            }
+        }
+        if source.version() >= 3 {
+            source.set_actions(DndAction::Copy);
+        }
+        self.state.sources.insert(source.id(), source_data);
+        self.device.start_drag(Some(&source), &origin, None, serial);
+        let _ = self.conn.flush();
+        true
     }
 
     pub(crate) fn forget_windows(&mut self) {
@@ -120,6 +209,19 @@ fn parse_uri_list(list: &str) -> Vec<PathBuf> {
         .map(|rest| rest.find('/').map_or(rest, |i| &rest[i..]))
         .map(|path| PathBuf::from(percent_decode(path)))
         .collect()
+}
+
+/// Percent-encodes a path for a `file://` URI (keeps `/` and unreserved characters).
+fn percent_encode(path: &str) -> String {
+    let mut out = String::with_capacity(path.len());
+    for byte in path.bytes() {
+        if byte.is_ascii_alphanumeric() || b"/-_.~".contains(&byte) {
+            out.push(byte as char);
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
 }
 
 fn percent_decode(s: &str) -> String {
@@ -210,6 +312,71 @@ impl Dispatch<WlDataDeviceManager, ()> for State {
     }
 }
 
+impl Dispatch<WlPointer, ()> for State {
+    fn event(
+        state: &mut Self,
+        _: &WlPointer,
+        event: wl_pointer::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        match event {
+            wl_pointer::Event::Enter { surface, .. } => state.pointer_surface = Some(surface.id()),
+            wl_pointer::Event::Leave { .. } => state.pointer_surface = None,
+            wl_pointer::Event::Button {
+                serial,
+                state: WEnum::Value(wl_pointer::ButtonState::Pressed),
+                ..
+            } => {
+                if let Some(surface) = state.pointer_surface.clone() {
+                    state.last_press = Some((serial, surface));
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<WlDataSource, ()> for State {
+    fn event(
+        state: &mut Self,
+        source: &WlDataSource,
+        event: wl_data_source::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        match event {
+            wl_data_source::Event::Send { mime_type, fd } => {
+                let Some(data) = state.sources.get(&source.id()) else {
+                    return;
+                };
+                let bytes = if mime_type == URI_LIST {
+                    data.uri_list.clone()
+                } else {
+                    data.text.clone()
+                };
+                if let Some(bytes) = bytes {
+                    // Small payloads: write directly; the receiver reads concurrently.
+                    let _ = std::fs::File::from(fd).write_all(bytes.as_bytes());
+                }
+            }
+            wl_data_source::Event::Cancelled => {
+                state.sources.remove(&source.id());
+                source.destroy();
+                state.events.push(DndEvent::DragOutEnded(false));
+            }
+            wl_data_source::Event::DndFinished => {
+                state.sources.remove(&source.id());
+                source.destroy();
+                state.events.push(DndEvent::DragOutEnded(true));
+            }
+            _ => {}
+        }
+    }
+}
+
 impl Dispatch<WlDataOffer, ()> for State {
     fn event(
         state: &mut Self,
@@ -291,6 +458,17 @@ impl Dispatch<WlDataDevice, ()> for State {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn encodes_paths_round_trip() {
+        let path = "/home/ada/My Notes (1)/aä#.txt";
+        let encoded = percent_encode(path);
+        assert_eq!(encoded, "/home/ada/My%20Notes%20%281%29/a%C3%A4%23.txt");
+        assert_eq!(
+            parse_uri_list(&format!("file://{encoded}\r\n")),
+            [PathBuf::from(path)]
+        );
+    }
 
     #[test]
     fn parses_uri_lists() {

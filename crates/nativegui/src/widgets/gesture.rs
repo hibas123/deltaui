@@ -76,6 +76,8 @@ pub struct TapEvent {
 /// The action emitted by [`GestureWidget`].
 #[derive(Clone, Copy, Debug)]
 pub enum GestureAction {
+    /// The view was pressed (before any drag threshold).
+    Press(Point),
     Tap(TapEvent),
     LongPress(Point),
     Drag(DragEvent),
@@ -86,6 +88,7 @@ pub enum GestureAction {
 
 #[derive(Clone, Copy, Default)]
 pub(crate) struct GestureFlags {
+    pub(crate) press: bool,
     pub(crate) tap: bool,
     pub(crate) long_press: bool,
     pub(crate) drag: bool,
@@ -205,6 +208,9 @@ impl Widget for GestureWidget {
                     if self.flags.long_press {
                         ctx.request_anim_frame();
                     }
+                    if self.flags.press {
+                        ctx.submit_action::<GestureAction>(GestureAction::Press(pos));
+                    }
                 }
             }
             PointerEvent::Move(PointerUpdate {
@@ -278,6 +284,16 @@ impl Widget for GestureWidget {
                 }
             }
             PointerEvent::Cancel(_) => self.cancel(ctx),
+            // Losing the pointer mid-press means the system took it over (e.g. an OS drag
+            // started); the release will never reach us.
+            PointerEvent::Leave(info)
+                if self
+                    .press
+                    .as_ref()
+                    .is_some_and(|p| p.pointer == info.pointer_id) =>
+            {
+                self.cancel(ctx)
+            }
             PointerEvent::Gesture(PointerGestureEvent {
                 gesture: PointerGesture::Pinch(delta),
                 state,
@@ -369,6 +385,7 @@ type Handler<E> = Option<Box<dyn FnMut(E)>>;
 /// friends; chaining more handlers adds them to the same gesture area.
 pub struct Gestures<V> {
     inner: V,
+    press: Handler<Point>,
     tap: Handler<TapEvent>,
     long_press: Handler<Point>,
     drag: Handler<DragEvent>,
@@ -379,11 +396,18 @@ impl<V> Gestures<V> {
     pub(crate) fn new(inner: V) -> Self {
         Self {
             inner,
+            press: None,
             tap: None,
             long_press: None,
             drag: None,
             pinch: None,
         }
+    }
+
+    /// Called when the view is pressed, before it is known whether this becomes a tap or drag.
+    pub(crate) fn on_press(mut self, f: impl FnMut(Point) + 'static) -> Self {
+        self.press = Some(Box::new(f));
+        self
     }
 
     /// Called on a tap or click (`count` tells single from double taps).
@@ -415,15 +439,17 @@ impl<V: View> View for Gestures<V> {
     fn build(self) -> Element {
         let element = self.inner.build();
         let flags = GestureFlags {
+            press: self.press.is_some(),
             tap: self.tap.is_some(),
             long_press: self.long_press.is_some(),
             drag: self.drag.is_some(),
             pinch: self.pinch.is_some(),
         };
         let widget = NewWidget::new(GestureWidget::new(element.widget, flags));
-        let (mut tap, mut long_press, mut drag, mut pinch) =
-            (self.tap, self.long_press, self.drag, self.pinch);
+        let (mut press, mut tap, mut long_press, mut drag, mut pinch) =
+            (self.press, self.tap, self.long_press, self.drag, self.pinch);
         bridge::on_typed_action::<GestureAction>(widget.id(), move |action| match *action {
+            GestureAction::Press(p) => press.as_mut().into_iter().for_each(|f| f(p)),
             GestureAction::Tap(e) => tap.as_mut().into_iter().for_each(|f| f(e)),
             GestureAction::LongPress(p) => long_press.as_mut().into_iter().for_each(|f| f(p)),
             GestureAction::Drag(e) => drag.as_mut().into_iter().for_each(|f| f(e)),

@@ -135,6 +135,12 @@ pub trait ViewExt: View + Sized {
         crate::widgets::drop_target(self, on_drop)
     }
 
+    /// Lets this view be dragged out of the app into other apps (files, text).
+    /// See [`DragData`](crate::DragData).
+    fn drag_out(self, data: impl Fn() -> crate::DragData + 'static) -> crate::DragOut<Self> {
+        crate::drag_out::drag_out(self, data)
+    }
+
     fn into_any(self) -> AnyView {
         AnyView(Box::new(move || self.build()))
     }

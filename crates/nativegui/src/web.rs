@@ -446,6 +446,74 @@ fn offset_pointer(event: &mut PointerEvent, dx: f64, dy: f64) {
 
 // --- MARK: Listeners
 
+/// Native drags out of the page for `drag_out` views (text; in-memory files become
+/// downloads in Chromium via `DownloadURL`).
+fn install_drag_out(canvas: &HtmlCanvasElement) {
+    let target: &web_sys::EventTarget = canvas.as_ref();
+    listen::<web_sys::DragEvent>(target, "dragstart", false, |e| {
+        let (Some(data), Some(dt)) = (crate::drag_out::armed(), e.data_transfer()) else {
+            // The canvas itself isn't draggable content.
+            e.prevent_default();
+            return;
+        };
+        dt.set_effect_allowed("copy");
+        let mut label = data.text.clone().unwrap_or_default();
+        if let Some(text) = &data.text {
+            let _ = dt.set_data("text/plain", text);
+        }
+        if let Some((name, mime, bytes)) = data.contents.first() {
+            let array = js_sys::Uint8Array::from(bytes.as_slice());
+            let parts = js_sys::Array::of1(&array);
+            let options = web_sys::BlobPropertyBag::new();
+            options.set_type(mime);
+            if let Ok(blob) =
+                web_sys::Blob::new_with_u8_array_sequence_and_options(&parts, &options)
+                && let Ok(url) = web_sys::Url::create_object_url_with_blob(&blob)
+            {
+                let _ = dt.set_data("DownloadURL", &format!("{mime}:{name}:{url}"));
+                let _ = dt.set_data("text/uri-list", &url);
+            }
+            label = name.clone();
+        }
+        // Show a small label instead of a picture of the whole canvas.
+        if let Some(image) = drag_image(&label) {
+            dt.set_drag_image(&image, 0, 0);
+        }
+    });
+    let canvas_end = canvas.clone();
+    listen::<web_sys::DragEvent>(target, "dragend", true, move |e| {
+        let _ = canvas_end.remove_attribute("draggable");
+        let dropped = e
+            .data_transfer()
+            .is_some_and(|dt| dt.drop_effect() != "none");
+        crate::drag_out::disarm(Some(dropped));
+        with_shell(Shell::pump);
+    });
+}
+
+/// An off-screen element used as the drag image.
+fn drag_image(label: &str) -> Option<web_sys::Element> {
+    let document = window().document()?;
+    let element = match document.get_element_by_id("ng-drag-image") {
+        Some(element) => element,
+        None => {
+            let element = document.create_element("div").ok()?;
+            element.set_id("ng-drag-image");
+            element
+                .set_attribute(
+                    "style",
+                    "position:fixed;top:-1000px;left:0;padding:6px 10px;border-radius:6px;\
+                     background:#3b82f6;color:white;font:14px sans-serif;white-space:nowrap;",
+                )
+                .ok()?;
+            document.body()?.append_child(&element).ok()?;
+            element
+        }
+    };
+    element.set_text_content(Some(if label.is_empty() { "…" } else { label }));
+    Some(element)
+}
+
 /// Screen readers activate mirrored elements with a click; forward it to Masonry.
 fn install_a11y_listener() {
     let Some(container) = with_shell(|s| s.a11y.as_ref().map(|a| a.container().clone())).flatten()
@@ -500,6 +568,20 @@ fn install_listeners(canvas: &HtmlCanvasElement, input: &HtmlTextAreaElement) {
                 return;
             };
             match e.type_().as_str() {
+                // Handled after the app saw the press (see below).
+                "pointerdown" => {}
+                "wheel" => e.prevent_default(),
+                _ => {}
+            }
+            let kind = e.type_();
+            with_shell(|shell| shell.pointer(event));
+            match kind.as_str() {
+                // A press on a `drag_out` view: let the browser start a native drag. That
+                // needs the default action of the press, and no pointer capture.
+                "pointerdown" if crate::drag_out::is_armed() => {
+                    let _ = canvas_ref.set_attribute("draggable", "true");
+                    let _ = input_ref.focus();
+                }
                 "pointerdown" => {
                     if let Some(pe) = e.dyn_ref::<web_sys::PointerEvent>() {
                         let _ = canvas_ref.set_pointer_capture(pe.pointer_id());
@@ -508,12 +590,15 @@ fn install_listeners(canvas: &HtmlCanvasElement, input: &HtmlTextAreaElement) {
                     e.prevent_default();
                     let _ = input_ref.focus();
                 }
-                "wheel" => e.prevent_default(),
+                "pointerup" => {
+                    let _ = canvas_ref.remove_attribute("draggable");
+                    crate::drag_out::disarm(None);
+                }
                 _ => {}
             }
-            with_shell(|shell| shell.pointer(event));
         });
     }
+    install_drag_out(canvas);
     listen::<Event>(canvas_target, "contextmenu", false, |e| e.prevent_default());
 
     // Files dragged in from the OS.

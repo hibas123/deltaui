@@ -25,6 +25,7 @@ pub mod bridge;
 mod control;
 #[cfg(not(target_arch = "wasm32"))]
 mod desktop;
+mod drag_out;
 mod files;
 mod fonts;
 mod inherit;
@@ -49,6 +50,7 @@ mod window;
 
 pub use app::{App, Error};
 pub use control::{Dynamic, For, Show, dynamic, for_each, show, suspense};
+pub use drag_out::{DragData, DragOut};
 pub use files::{DroppedFile, on_file_drop};
 pub use shortcuts::{Shortcut, ShortcutKey, on_key, on_shortcut};
 pub use style::{Style, Variant, rgb, rgba};
@@ -69,7 +71,7 @@ pub mod prelude {
         App, Color, Shortcut, Style, Theme, View, ViewExt, dynamic, for_each, on_key, on_shortcut,
         rgb, rgba, set_theme, show, suspense, theme, theme_with, update_theme,
     };
-    pub use crate::{DroppedFile, on_file_drop};
+    pub use crate::{DragData, DroppedFile, on_file_drop};
     pub use crate::{Store, StoreVec, store};
     pub use crate::{WindowHandle, WindowOptions, close_window, use_window, window};
     pub use masonry::core::Modifiers;

@@ -812,6 +812,28 @@ pub fn gestures() -> impl View {
         )
     });
 
+    // Drag out to other apps: the task list as a text file.
+    let exported = signal(String::new());
+    let export = container(text("Drag me to your desktop or an editor: tasks.txt"))
+        .style(|s| {
+            s.padding(12.0)
+                .radius(8.0)
+                .background(theme().accent)
+                .color(theme().on_accent)
+        })
+        .drag_out(move || {
+            let list = tasks.get_untracked().join("\n");
+            DragData::file_contents("tasks.txt", "text/plain", list.clone().into_bytes())
+                .with_text(list)
+        })
+        .on_drag_out_end(move |dropped| {
+            exported.set(if dropped {
+                "Exported tasks.txt".into()
+            } else {
+                "Drag cancelled".into()
+            })
+        });
+
     page(
         "Gestures & drop",
         "Drag to pan, pinch or Ctrl+wheel to zoom, double-tap to reset. Reorder by dragging.",
@@ -820,6 +842,10 @@ pub fn gestures() -> impl View {
             row((list, trash))
                 .align(Align::Start)
                 .style(|s| s.gap(20.0)),
+            row((
+                export,
+                text(move || exported.get()).style(|s| s.color(theme().success)),
+            )),
             drop_zone,
         )),
     )
