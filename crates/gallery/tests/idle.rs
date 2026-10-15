@@ -1,7 +1,7 @@
 //! An idle app must not keep animating (that would burn CPU/GPU continuously).
 
-use nativegui::masonry::widgets::Button;
-use nativegui::testing::Harness;
+use deltaui::masonry::widgets::Button;
+use deltaui::testing::Harness;
 
 #[test]
 fn idle_gallery_requests_no_frames() {

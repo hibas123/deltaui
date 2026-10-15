@@ -1,4 +1,4 @@
-# nativegui
+# deltaui
 
 A GUI library for Rust with **SolidJS-style fine-grained reactivity**, built on
 [Masonry](https://github.com/linebender/xilem/tree/main/masonry) (Linebender's widget
@@ -23,11 +23,11 @@ toolkit: Vello rendering, Parley text, AccessKit).
 
 ```toml
 [dependencies]
-nativegui = { path = "crates/nativegui" }
+deltaui = { path = "crates/deltaui" }
 ```
 
 ```rust
-use nativegui::prelude::*;
+use deltaui::prelude::*;
 
 fn counter() -> impl View {
     let count = signal(0);
@@ -58,7 +58,7 @@ cd crates/gallery && trunk serve --open   # browser
 
 ### Examples
 
-Small, single-file programs, one per topic (`cargo run -p nativegui --example <name>`):
+Small, single-file programs, one per topic (`cargo run -p deltaui --example <name>`):
 
 | Example | Shows |
 | --- | --- |
@@ -75,7 +75,7 @@ Small, single-file programs, one per topic (`cargo run -p nativegui --example <n
 | `drag_and_drop` | typed in-app drag and drop, dragging a file out, dropping files in |
 | `shortcuts` | component-scoped keyboard shortcuts |
 | `canvas` | custom drawing, `interval`, `tween` animation |
-| `custom_widget` | wrapping your own Masonry widget with `nativegui::custom` |
+| `custom_widget` | wrapping your own Masonry widget with `deltaui::custom` |
 
 ## Concepts
 
@@ -542,7 +542,7 @@ focused widget handled. For example, typing "s" in a text field doesn't trigger
 Enable the `testing` feature:
 
 ```rust
-use nativegui::testing::Harness;
+use deltaui::testing::Harness;
 
 let mut h = Harness::new(counter);
 h.click_text("+");
@@ -553,7 +553,7 @@ h.render().save("counter.png")?;          // CPU rasterizer, no GPU needed
 Any app can render a screenshot headlessly, which is useful for docs and CI:
 
 ```sh
-NATIVEGUI_SCREENSHOT=out.png NATIVEGUI_SCRIPT="click:Inputs;input:0;type:Hi;enter" \
+DELTAUI_SCREENSHOT=out.png DELTAUI_SCRIPT="click:Inputs;input:0;type:Hi;enter" \
   cargo run -p gallery --features testing
 ```
 
@@ -573,17 +573,17 @@ glyphs (symbols, CJK, emoji).
 
 ### Custom widgets
 
-`nativegui::custom` has what's needed to wrap your own Masonry widget as a view
+`deltaui::custom` has what's needed to wrap your own Masonry widget as a view
 (`LazyId`, `bind_widget`, `on_typed_action`, `queue_edit`). The Masonry widgets that
-nativegui implements itself are in `nativegui::raw`.
+deltaui implements itself are in `deltaui::raw`.
 
 ## Workspace
 
 | Crate | |
 |---|---|
-| `crates/reactive` | `nativegui_reactive`: signals, stores, executor. No GUI dependency. |
+| `crates/reactive` | `deltaui_reactive`: signals, stores, executor. No GUI dependency. |
 | `crates/macros` | `#[derive(Store)]` |
-| `crates/nativegui` | Views, styles, themes, desktop and web backends, test harness |
+| `crates/deltaui` | Views, styles, themes, desktop and web backends, test harness |
 | `crates/gallery` | Showcase app (desktop + web) |
 
 `scripts/screenshots.sh` regenerates the screenshots above.

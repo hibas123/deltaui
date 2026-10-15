@@ -52,11 +52,11 @@ pub struct TextInput {
     /// Whether to clip the contained text.
     clip: bool,
 
-    /// PATCH (nativegui): the part of the text shown, when it is larger than the input.
+    /// PATCH (deltaui): the part of the text shown, when it is larger than the input.
     viewport: Point,
-    /// PATCH (nativegui): the text area's size at the last layout.
+    /// PATCH (deltaui): the text area's size at the last layout.
     content_size: Size,
-    /// PATCH (nativegui): a vertical scroll bar, shown while the text is taller than the input.
+    /// PATCH (deltaui): a vertical scroll bar, shown while the text is taller than the input.
     scrollbar: WidgetPod<ScrollBar>,
 }
 
@@ -122,7 +122,7 @@ impl TextInput {
 
 // --- MARK: METHODS
 impl TextInput {
-    /// PATCH (nativegui): takes over the position the user dragged the scroll bar to.
+    /// PATCH (deltaui): takes over the position the user dragged the scroll bar to.
     fn sync_from_scrollbar(&mut self, ctx: &mut EventCtx<'_>) {
         let range = (self.content_size.height - ctx.content_box().height()).max(0.0);
         let (bar, _) = ctx.get_raw_mut(&mut self.scrollbar);
@@ -207,11 +207,11 @@ impl Widget for TextInput {
                 ctx.set_focus(self.text.id());
                 self.sync_from_scrollbar(ctx);
             }
-            // PATCH (nativegui): dragging the scroll bar scrolls the text.
+            // PATCH (deltaui): dragging the scroll bar scrolls the text.
             PointerEvent::Move(_) | PointerEvent::Up(..) => {
                 self.sync_from_scrollbar(ctx);
             }
-            // PATCH (nativegui): the mouse wheel scrolls text taller than the input.
+            // PATCH (deltaui): the mouse wheel scrolls text taller than the input.
             PointerEvent::Scroll(PointerScrollEvent { delta, .. }) => {
                 let size = ctx.content_box().size();
                 let max_y = (self.content_size.height - size.height).max(0.0);
@@ -354,7 +354,7 @@ impl Widget for TextInput {
     }
 
     fn layout(&mut self, ctx: &mut LayoutCtx<'_>, _props: &PropertiesRef<'_>, size: Size) {
-        // PATCH (nativegui): the text may be larger than the input. Wrapped text takes the
+        // PATCH (deltaui): the text may be larger than the input. Wrapped text takes the
         // input's width and as much height as it needs; text without wrapping takes its
         // natural width. The input then shows a window onto it that follows the caret.
         let wraps = ctx.get_raw(&mut self.text).0.wraps_words();
@@ -404,7 +404,7 @@ impl Widget for TextInput {
             ctx.place_child(&mut self.placeholder, Point::ORIGIN);
         }
 
-        // PATCH (nativegui): the scroll bar, on top of the text at the right edge.
+        // PATCH (deltaui): the scroll bar, on top of the text at the right edge.
         let overflow = max.height > 0.5;
         ctx.set_stashed(&mut self.scrollbar, !overflow);
         if overflow {
@@ -423,7 +423,7 @@ impl Widget for TextInput {
             );
         }
 
-        // PATCH (nativegui): always clip, text can be larger than the input.
+        // PATCH (deltaui): always clip, text can be larger than the input.
         let _ = self.clip;
         ctx.set_clip_path(size.to_rect());
     }

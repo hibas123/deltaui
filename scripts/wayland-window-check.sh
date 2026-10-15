@@ -4,13 +4,13 @@
 # window sizing on a "normal" Wayland compositor (Hyprland marks all windows as tiled).
 set -euo pipefail
 cd "$(dirname "$0")/.."
-cargo build -q -p nativegui --example multi_window
+cargo build -q -p deltaui --example multi_window
 app="$(mktemp)"
 cat > "$app" <<SH
 #!/bin/sh
-NATIVEGUI_DEMO_AUTOCLOSE=1 timeout 4 $PWD/target/debug/examples/multi_window
+DELTAUI_DEMO_AUTOCLOSE=1 timeout 4 $PWD/target/debug/examples/multi_window
 SH
 chmod +x "$app"
-timeout 20 kwin_wayland --virtual --width 1280 --height 900 --socket "nativegui-check-$$" \
+timeout 20 kwin_wayland --virtual --width 1280 --height 900 --socket "deltaui-check-$$" \
     --no-lockscreen --exit-with-session "$app" 2>&1 | grep -E "^window:" || true
 rm -f "$app"

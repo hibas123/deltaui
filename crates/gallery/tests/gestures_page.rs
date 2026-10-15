@@ -1,7 +1,7 @@
 //! The "Gestures & drop" page, end to end.
 
-use nativegui::masonry::kurbo::{Point, Vec2};
-use nativegui::testing::Harness;
+use deltaui::masonry::kurbo::{Point, Vec2};
+use deltaui::testing::Harness;
 
 fn center(h: &Harness, label: &str) -> Point {
     let id = h.find_text(label).unwrap_or_else(|| panic!("no {label:?}"));
@@ -58,6 +58,6 @@ fn reorder_delete_and_drop_files() {
     let board = center(&h, "Gestures & drop") + Vec2::new(200.0, 150.0);
     h.drag(board, board + Vec2::new(60.0, 30.0), 6);
     h.mouse_move(board);
-    h.scroll_wheel_with(0.0, 120.0, nativegui::masonry::core::Modifiers::CONTROL);
+    h.scroll_wheel_with(0.0, 120.0, deltaui::masonry::core::Modifiers::CONTROL);
     h.render();
 }

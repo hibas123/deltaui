@@ -84,7 +84,7 @@ pub struct TextArea<const USER_EDITABLE: bool> {
     /// Time elapsed (ms) to calculate the timeout of the cursor's blink animation.
     anim_elapsed: u64,
 
-    /// PATCH (nativegui): set when the caret may have moved, so the parent `TextInput` scrolls
+    /// PATCH (deltaui): set when the caret may have moved, so the parent `TextInput` scrolls
     /// it into view during its next layout.
     pub(crate) caret_dirty: bool,
 }
@@ -238,7 +238,7 @@ impl<const EDITABLE: bool> TextArea<EDITABLE> {
     }
 }
 
-// PATCH (nativegui): the parent `TextInput` reads the caret during layout.
+// PATCH (deltaui): the parent `TextInput` reads the caret during layout.
 impl<const EDITABLE: bool> crate::core::AllowRawMut for TextArea<EDITABLE> {}
 
 // --- MARK: METHODS
@@ -257,12 +257,12 @@ impl<const EDITABLE: bool> TextArea<EDITABLE> {
         self.editor.raw_text().is_empty()
     }
 
-    /// PATCH (nativegui): whether lines are wrapped at the width of the area.
+    /// PATCH (deltaui): whether lines are wrapped at the width of the area.
     pub(crate) fn wraps_words(&self) -> bool {
         self.word_wrap
     }
 
-    /// PATCH (nativegui): the caret's rectangle in this widget's coordinates; only valid
+    /// PATCH (deltaui): the caret's rectangle in this widget's coordinates; only valid
     /// after layout.
     pub(crate) fn caret_rect(&self) -> Rect {
         self.ime_area()

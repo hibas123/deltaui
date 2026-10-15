@@ -3,10 +3,10 @@
 
 use std::time::Instant;
 
-use nativegui::masonry::core::Widget;
-use nativegui::masonry::widgets::Split;
-use nativegui::raw::VirtualScroll;
-use nativegui::testing::Harness;
+use deltaui::masonry::core::Widget;
+use deltaui::masonry::widgets::Split;
+use deltaui::raw::VirtualScroll;
+use deltaui::testing::Harness;
 
 fn per_step(label: &str, steps: usize, mut f: impl FnMut(usize)) -> f64 {
     let start = Instant::now();
@@ -18,7 +18,7 @@ fn per_step(label: &str, steps: usize, mut f: impl FnMut(usize)) -> f64 {
     ms
 }
 
-fn center_of(h: &Harness, id: nativegui::masonry::core::WidgetId) -> (f64, f64, f64) {
+fn center_of(h: &Harness, id: deltaui::masonry::core::WidgetId) -> (f64, f64, f64) {
     let w = h.widget(id);
     let rect = w
         .ctx()

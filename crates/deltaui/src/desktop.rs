@@ -1,0 +1,640 @@
+//! Desktop backend: masonry_winit (Wayland, Windows, macOS).
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+
+use deltaui_reactive::{Owner, run_tasks, set_wake_handler, untrack};
+use masonry::app::RenderRoot;
+use masonry::core::{ErasedAction, WidgetId};
+use masonry::dpi::{LogicalPosition, LogicalSize};
+use masonry::peniko::Color;
+use masonry_winit::app::{
+    AppDriver, DriverCtx, EventLoop, MasonryState, MasonryUserEvent, NewWindow, WindowId,
+};
+use masonry_winit::winit::application::ApplicationHandler;
+use masonry_winit::winit::event::{
+    DeviceEvent, DeviceId, StartCause, WindowEvent as WinitWindowEvent,
+};
+use masonry_winit::winit::event_loop::ActiveEventLoop;
+use masonry_winit::winit::window::{Window, WindowId as WinitWindowId};
+
+use crate::app::{App, Error};
+use crate::bridge::{self, MultiTree, RootSet};
+use crate::files::DroppedFile;
+use crate::theme::{self, theme_with};
+use crate::view::View;
+use crate::window::{self, MAIN_WINDOW, WindowKey, WindowOp};
+
+/// Marker action used to wake the event loop for async work.
+#[derive(Debug)]
+struct Wake;
+
+pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Error> {
+    let event_loop = EventLoop::with_user_event().build().map_err(Error::new)?;
+    let main_id = WindowId::next();
+
+    // Wake-ups may come from any thread; only one is kept in flight at a time.
+    let wake_pending = Arc::new(AtomicBool::new(false));
+    let proxy = Mutex::new(event_loop.create_proxy());
+    let pending = wake_pending.clone();
+    set_wake_handler(move || {
+        if !pending.swap(true, Ordering::AcqRel) {
+            let _ = proxy
+                .lock()
+                .unwrap()
+                .send_event(MasonryUserEvent::AsyncAction(main_id, Box::new(Wake)));
+        }
+    });
+
+    let owner = Owner::new_root();
+    let root_widget = owner.with(|| window::build_root(MAIN_WINDOW, app.size, false, root));
+    let root_id = root_widget.id();
+
+    let attributes = Window::default_attributes()
+        .with_title(app.title)
+        .with_inner_size(LogicalSize::new(app.size.0, app.size.1));
+    let main = NewWindow::new_with_id(main_id, attributes, root_widget.erased())
+        .with_base_color(theme_with(|t| t.background));
+
+    let driver = Driver {
+        windows: HashMap::from([(MAIN_WINDOW, (main_id, root_id))]),
+        winit_ids: HashMap::new(),
+        #[cfg(all(
+            unix,
+            not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+        ))]
+        wayland: None,
+        fonts: app.fonts,
+        owner,
+        wake_pending,
+        background: theme_with(|t| t.background),
+    };
+    // Flush anything queued while building (ops, tasks) once the loop runs.
+    deltaui_reactive::UiDispatcher::current().dispatch(|| {});
+
+    let _ = masonry::app::try_init_tracing();
+    let mut host = Host {
+        state: MasonryState::new(
+            event_loop.create_proxy(),
+            vec![main],
+            theme::default_properties(),
+        ),
+        driver,
+        modifiers: Default::default(),
+        dropped: Vec::new(),
+    };
+    event_loop.run_app(&mut host).map_err(Error::new)
+}
+
+// --- MARK: Event loop
+
+/// Our winit application: forwards everything to Masonry, and additionally handles the
+/// window events Masonry ignores (file drops, window moves).
+struct Host {
+    state: MasonryState,
+    driver: Driver,
+    /// Keyboard modifiers (winit reports them separately from key presses).
+    modifiers: masonry_winit::winit::keyboard::ModifiersState,
+    /// Files dropped since the last `about_to_wait` (winit sends one event per file).
+    dropped: Vec<(WindowKey, PathBuf)>,
+}
+
+/// Wakes the event loop so the driver flushes the updates caused by our own events.
+fn wake() {
+    deltaui_reactive::UiDispatcher::current().dispatch(|| {});
+}
+
+/// The navigation keys popups can capture (see `shortcuts::capture_keys`).
+fn navigation_key(
+    key: &masonry_winit::winit::keyboard::Key,
+) -> Option<masonry::core::keyboard::NamedKey> {
+    use masonry::core::keyboard::NamedKey as N;
+    use masonry_winit::winit::keyboard::{Key, NamedKey as W};
+    let Key::Named(named) = key else { return None };
+    Some(match named {
+        W::ArrowUp => N::ArrowUp,
+        W::ArrowDown => N::ArrowDown,
+        W::ArrowLeft => N::ArrowLeft,
+        W::ArrowRight => N::ArrowRight,
+        W::Enter => N::Enter,
+        W::Escape => N::Escape,
+        W::Tab => N::Tab,
+        W::Home => N::Home,
+        W::End => N::End,
+        W::PageUp => N::PageUp,
+        W::PageDown => N::PageDown,
+        W::Backspace => N::Backspace,
+        _ => return None,
+    })
+}
+
+impl Host {
+    fn masonry_modifiers(&self) -> masonry::core::Modifiers {
+        use masonry::core::Modifiers as M;
+        let mut m = M::empty();
+        m.set(M::SHIFT, self.modifiers.shift_key());
+        m.set(M::CONTROL, self.modifiers.control_key());
+        m.set(M::ALT, self.modifiers.alt_key());
+        m.set(M::META, self.modifiers.super_key());
+        m
+    }
+
+    /// Ctrl+C or Ctrl+X (Cmd on macOS) while the Wayland clipboard needs the copy forwarded.
+    fn copy_shortcut(&self, event: &masonry_winit::winit::event::KeyEvent) -> bool {
+        use masonry_winit::winit::keyboard::Key;
+        let action = if cfg!(target_os = "macos") {
+            self.modifiers.super_key()
+        } else {
+            self.modifiers.control_key()
+        };
+        crate::clipboard::backend::handles_paste()
+            && action
+            && event.state.is_pressed()
+            && matches!(&event.logical_key, Key::Character(c)
+                if c.eq_ignore_ascii_case("c") || c.eq_ignore_ascii_case("x"))
+    }
+
+    /// Ctrl+V (Cmd+V on macOS) while paste is ours to handle.
+    fn paste_shortcut(&self, event: &masonry_winit::winit::event::KeyEvent) -> bool {
+        use masonry_winit::winit::keyboard::Key;
+        let action = if cfg!(target_os = "macos") {
+            self.modifiers.super_key()
+        } else {
+            self.modifiers.control_key()
+        };
+        crate::clipboard::backend::handles_paste()
+            && action
+            && event.state.is_pressed()
+            && matches!(&event.logical_key, Key::Character(c) if c.eq_ignore_ascii_case("v"))
+    }
+}
+
+impl ApplicationHandler<MasonryUserEvent> for Host {
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        self.state.handle_resumed(event_loop, &mut self.driver);
+    }
+
+    fn suspended(&mut self, event_loop: &ActiveEventLoop) {
+        self.state.handle_suspended(event_loop);
+    }
+
+    fn window_event(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        id: WinitWindowId,
+        event: WinitWindowEvent,
+    ) {
+        if let Some(key) = self.driver.winit_ids.get(&id).copied() {
+            match &event {
+                WinitWindowEvent::HoveredFile(_) => {
+                    crate::files::hover(key, true);
+                    wake();
+                }
+                WinitWindowEvent::HoveredFileCancelled => {
+                    crate::files::hover(key, false);
+                    wake();
+                }
+                WinitWindowEvent::DroppedFile(path) => self.dropped.push((key, path.clone())),
+                WinitWindowEvent::ModifiersChanged(modifiers) => self.modifiers = modifiers.state(),
+                WinitWindowEvent::Focused(true) => crate::clipboard::backend::forget_forwarded(),
+                WinitWindowEvent::KeyboardInput {
+                    event: key_event, ..
+                } if key_event.state.is_pressed()
+                    && let Some(key) = navigation_key(&key_event.logical_key)
+                    && crate::shortcuts::captured(key, self.masonry_modifiers()) =>
+                {
+                    // An open popup took the key (e.g. arrows in combobox suggestions).
+                    wake();
+                    return;
+                }
+                WinitWindowEvent::KeyboardInput {
+                    event: key_event, ..
+                } if self.paste_shortcut(key_event) => {
+                    // Masonry's own clipboard is X11-only: paste from Wayland ourselves.
+                    let mut pasted = false;
+                    if let Some(Some(text)) = crate::clipboard::backend::read_now()
+                        && let Some((_, root_widget)) = self.driver.windows.get(&key)
+                        && let Some(root) = self.state.roots().find(|r| r.has_widget(*root_widget))
+                    {
+                        root.handle_text_event(masonry::core::TextEvent::ClipboardPaste(text));
+                        pasted = true;
+                    }
+                    if pasted {
+                        wake();
+                        // Masonry only applies the edit's signals (redraw, text changed)
+                        // after an event it handles itself: send it a harmless one.
+                        self.state.handle_window_event(
+                            event_loop,
+                            id,
+                            WinitWindowEvent::ModifiersChanged(self.modifiers.into()),
+                            &mut self.driver,
+                        );
+                    }
+                    return;
+                }
+                WinitWindowEvent::Moved(position) => {
+                    if let Some(handle) = window::handle_of(key) {
+                        let scale = untrack(|| handle.scale_factor());
+                        let p = position.to_logical::<f64>(scale);
+                        handle.report_position(Some(masonry::kurbo::Point::new(p.x, p.y)));
+                        wake();
+                    }
+                }
+                _ => {}
+            }
+        }
+        let copied = matches!(&event, WinitWindowEvent::KeyboardInput { event: e, .. }
+            if self.copy_shortcut(e));
+        self.state
+            .handle_window_event(event_loop, id, event, &mut self.driver);
+        if copied {
+            crate::clipboard::backend::forward_x11_to_wayland();
+        }
+    }
+
+    fn device_event(&mut self, event_loop: &ActiveEventLoop, id: DeviceId, event: DeviceEvent) {
+        self.state
+            .handle_device_event(event_loop, id, event, &mut self.driver);
+    }
+
+    fn user_event(&mut self, event_loop: &ActiveEventLoop, event: MasonryUserEvent) {
+        self.state
+            .handle_user_event(event_loop, event, &mut self.driver);
+    }
+
+    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        #[cfg(all(
+            unix,
+            not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+        ))]
+        if let Some(wayland) = &mut self.driver.wayland {
+            let events = wayland.poll();
+            if !events.is_empty() {
+                for event in events {
+                    match event {
+                        crate::wayland_dnd::DndEvent::Hover(key, hovering) => {
+                            crate::files::hover(key, hovering)
+                        }
+                        crate::wayland_dnd::DndEvent::DragOutEnded(dropped) => {
+                            crate::drag_out::finished(dropped)
+                        }
+                    }
+                }
+                wake();
+            }
+        }
+        if !self.dropped.is_empty() {
+            let mut by_window: Vec<(WindowKey, Vec<DroppedFile>)> = Vec::new();
+            for (key, path) in self.dropped.drain(..) {
+                let file = DroppedFile::from_path(path);
+                match by_window.iter_mut().find(|(k, _)| *k == key) {
+                    Some((_, files)) => files.push(file),
+                    None => by_window.push((key, vec![file])),
+                }
+            }
+            for (key, files) in by_window {
+                crate::files::deliver(key, files);
+            }
+            wake();
+        }
+        self.state.handle_about_to_wait(event_loop);
+    }
+
+    fn new_events(&mut self, event_loop: &ActiveEventLoop, cause: StartCause) {
+        self.state.handle_new_events(event_loop, cause);
+    }
+
+    fn exiting(&mut self, event_loop: &ActiveEventLoop) {
+        self.state.handle_exiting(event_loop);
+    }
+
+    fn memory_warning(&mut self, event_loop: &ActiveEventLoop) {
+        self.state.handle_memory_warning(event_loop);
+    }
+}
+
+struct Driver {
+    /// Open windows: our key → (masonry window id, root widget id).
+    windows: HashMap<WindowKey, (WindowId, WidgetId)>,
+    /// winit's window ids, to route the raw window events Masonry doesn't handle.
+    winit_ids: HashMap<WinitWindowId, WindowKey>,
+    /// File drops on Wayland (winit doesn't support them there).
+    #[cfg(all(
+        unix,
+        not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+    ))]
+    wayland: Option<crate::wayland_dnd::WaylandDnd>,
+    fonts: Vec<&'static [u8]>,
+    owner: Owner,
+    wake_pending: Arc<AtomicBool>,
+    background: Color,
+}
+
+/// All windows' render roots, borrowed one at a time through the driver context.
+struct Roots<'a, 'b> {
+    ctx: &'a mut DriverCtx<'b>,
+    ids: Vec<WindowId>,
+}
+
+impl RootSet for Roots<'_, '_> {
+    fn len(&self) -> usize {
+        self.ids.len()
+    }
+
+    fn root(&mut self, index: usize) -> &mut RenderRoot {
+        self.ctx.render_root(self.ids[index])
+    }
+}
+
+impl Driver {
+    fn window_ids(&self) -> Vec<WindowId> {
+        // The main window first: overlays without a known window go there.
+        let mut ids: Vec<_> = self
+            .windows
+            .iter()
+            .map(|(key, (id, _))| (*key, *id))
+            .collect();
+        ids.sort_by_key(|(key, _)| key.0);
+        ids.into_iter().map(|(_, id)| id).collect()
+    }
+
+    fn key_of(&self, window_id: WindowId) -> Option<WindowKey> {
+        self.windows
+            .iter()
+            .find(|(_, (id, _))| *id == window_id)
+            .map(|(key, _)| *key)
+    }
+
+    /// Prepares a freshly created render root like the main one.
+    fn setup_root(&self, root: &mut RenderRoot, root_id: WidgetId) {
+        root.set_default_properties(Arc::new(theme::default_properties()));
+        for font in &self.fonts {
+            crate::fonts::register_font(root, font);
+        }
+        // Keys pressed while nothing is focused reach the shortcut handlers.
+        root.set_focus_fallback(Some(root_id));
+    }
+
+    fn apply_window_ops(&mut self, ctx: &mut DriverCtx<'_>) {
+        for op in window::take_ops() {
+            match op {
+                WindowOp::Open {
+                    key,
+                    title,
+                    size,
+                    min_size,
+                    max_size,
+                    position,
+                    maximized,
+                    resizable,
+                    root,
+                } => {
+                    let id = WindowId::next();
+                    let root_id = root.id();
+                    let mut attributes = Window::default_attributes()
+                        .with_title(title)
+                        .with_inner_size(LogicalSize::new(size.0, size.1))
+                        .with_resizable(resizable)
+                        .with_maximized(maximized);
+                    if let Some((w, h)) = min_size {
+                        attributes = attributes.with_min_inner_size(LogicalSize::new(w, h));
+                    }
+                    if let Some((w, h)) = max_size {
+                        attributes = attributes.with_max_inner_size(LogicalSize::new(w, h));
+                    }
+                    if let Some((x, y)) = position {
+                        attributes = attributes.with_position(LogicalPosition::new(x, y));
+                    }
+                    let background = theme_with(|t| t.background);
+                    ctx.create_window(
+                        NewWindow::new_with_id(id, attributes, (*root).erased())
+                            .with_base_color(background),
+                    );
+                    self.setup_root(ctx.render_root(id), root_id);
+                    self.windows.insert(key, (id, root_id));
+                }
+                WindowOp::Close(MAIN_WINDOW) => {
+                    self.owner.dispose();
+                    ctx.exit();
+                }
+                WindowOp::Close(key) => {
+                    if let Some((id, _)) = self.windows.remove(&key) {
+                        ctx.close_window(id);
+                    }
+                }
+                WindowOp::SetTitle(key, title) => {
+                    if let Some(w) = self.handle(ctx, key) {
+                        w.set_title(&title);
+                    }
+                }
+                WindowOp::SetSize(key, size) => {
+                    let Some(&(id, _)) = self.windows.get(&key) else {
+                        continue;
+                    };
+                    let window = ctx.window(id).handle();
+                    // Where the app controls the size (e.g. floating windows on Wayland),
+                    // winit applies it immediately and sends *no* `Resized` event, so we
+                    // must tell Masonry ourselves (otherwise it keeps the old surface size).
+                    if let Some(applied) =
+                        window.request_inner_size(LogicalSize::new(size.width, size.height))
+                    {
+                        window.request_redraw();
+                        ctx.render_root(id)
+                            .handle_window_event(masonry::core::WindowEvent::Resize(applied));
+                    }
+                }
+                WindowOp::SetMinSize(key, size) => {
+                    if let Some(w) = self.handle(ctx, key) {
+                        w.set_min_inner_size(size.map(|s| LogicalSize::new(s.width, s.height)));
+                    }
+                }
+                WindowOp::SetMaxSize(key, size) => {
+                    if let Some(w) = self.handle(ctx, key) {
+                        w.set_max_inner_size(size.map(|s| LogicalSize::new(s.width, s.height)));
+                    }
+                }
+                WindowOp::SetPosition(key, pos) => {
+                    if let Some(w) = self.handle(ctx, key) {
+                        w.set_outer_position(LogicalPosition::new(pos.x, pos.y));
+                    }
+                }
+                WindowOp::SetMaximized(key, maximized) => {
+                    if let Some(w) = self.handle(ctx, key) {
+                        w.set_maximized(maximized);
+                    }
+                }
+                WindowOp::Minimize(key) => {
+                    if let Some(w) = self.handle(ctx, key) {
+                        w.set_minimized(true);
+                    }
+                }
+                WindowOp::Focus(key) => {
+                    if let Some(w) = self.handle(ctx, key) {
+                        w.focus_window();
+                    }
+                }
+                WindowOp::SetResizable(key, resizable) => {
+                    if let Some(w) = self.handle(ctx, key) {
+                        w.set_resizable(resizable);
+                    }
+                }
+            }
+        }
+    }
+
+    /// The winit window for `key`, if it is open.
+    fn handle<'c>(
+        &self,
+        ctx: &'c mut DriverCtx<'_>,
+        key: WindowKey,
+    ) -> Option<&'c masonry_winit::winit::window::Window> {
+        let (id, _) = self.windows.get(&key)?;
+        Some(ctx.window(*id).handle())
+    }
+
+    /// Reports window state that winit only offers by polling (position, maximized).
+    fn poll_window_state(&self, ctx: &mut DriverCtx<'_>) {
+        for (key, (id, _)) in &self.windows {
+            let Some(handle) = window::handle_of(*key) else {
+                continue;
+            };
+            let w = ctx.window(*id).handle();
+            let scale = w.scale_factor();
+            // Wayland doesn't expose window positions: reported as `None`.
+            let position = w
+                .outer_position()
+                .ok()
+                .map(|p| p.to_logical::<f64>(scale))
+                .map(|p| masonry::kurbo::Point::new(p.x, p.y));
+            handle.report_position(position);
+            handle.report_maximized(w.is_maximized());
+        }
+    }
+
+    fn sync_winit_ids(&mut self, ctx: &mut DriverCtx<'_>) {
+        if self.winit_ids.len() == self.windows.len() {
+            return;
+        }
+        self.winit_ids.clear();
+        for (key, (id, _)) in &self.windows {
+            self.winit_ids.insert(ctx.window(*id).handle().id(), *key);
+        }
+        if let Some((id, _)) = self.windows.get(&MAIN_WINDOW) {
+            crate::clipboard::backend::init(ctx.window(*id).handle());
+        }
+        #[cfg(all(
+            unix,
+            not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+        ))]
+        {
+            if self.wayland.is_none()
+                && let Some((id, _)) = self.windows.get(&MAIN_WINDOW)
+            {
+                self.wayland = crate::wayland_dnd::WaylandDnd::new(ctx.window(*id).handle());
+            }
+            if let Some(wayland) = &mut self.wayland {
+                wayland.forget_windows();
+                for (key, (id, _)) in &self.windows {
+                    wayland.add_window(ctx.window(*id).handle(), *key);
+                }
+            }
+        }
+    }
+
+    /// Starts OS drags requested by `drag_out` views (only Wayland is supported so far).
+    fn start_drags(&mut self) {
+        for request in crate::drag_out::take_requests() {
+            #[allow(unused_mut)]
+            let mut started = false;
+            #[cfg(all(
+                unix,
+                not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+            ))]
+            if let Some(wayland) = &mut self.wayland {
+                started = wayland.start_drag(request.window, &request.data);
+            }
+            if !started {
+                let _ = request;
+                crate::drag_out::finished(false);
+            }
+        }
+    }
+
+    fn flush(&mut self, ctx: &mut DriverCtx<'_>) {
+        loop {
+            run_tasks();
+            self.apply_window_ops(ctx);
+            self.sync_winit_ids(ctx);
+            self.poll_window_state(ctx);
+            self.start_drags();
+            let ids = self.window_ids();
+            bridge::apply_ops(&mut MultiTree(Roots { ctx, ids }));
+            if !window::has_pending_ops()
+                && !crate::drag_out::has_requests()
+                && !bridge::has_pending_ops()
+                && !deltaui_reactive::has_pending_work()
+            {
+                break;
+            }
+        }
+        let background = untrack(|| theme_with(|t| t.background));
+        if background != self.background {
+            self.background = background;
+            for id in self.window_ids() {
+                *ctx.window(id).base_color() = background;
+                ctx.window(id).handle().request_redraw();
+            }
+        }
+    }
+}
+
+impl AppDriver for Driver {
+    fn on_action(
+        &mut self,
+        _window_id: WindowId,
+        ctx: &mut DriverCtx<'_>,
+        widget_id: WidgetId,
+        action: ErasedAction,
+    ) {
+        let ids = self.window_ids();
+        bridge::dispatch_action(widget_id, &*action, &mut MultiTree(Roots { ctx, ids }));
+        self.flush(ctx);
+    }
+
+    fn on_async_action(&mut self, _: WindowId, ctx: &mut DriverCtx<'_>, _: ErasedAction) {
+        self.wake_pending.store(false, Ordering::Release);
+        self.flush(ctx);
+    }
+
+    fn on_start(&mut self, state: &mut MasonryState) {
+        // Apply everything queued while building (e.g. property stacks) before the first frame.
+        run_tasks();
+        let main_root = self.windows[&MAIN_WINDOW].1;
+        for root in state.roots() {
+            for font in &self.fonts {
+                crate::fonts::register_font(root, font);
+            }
+            bridge::apply_ops(root);
+            root.set_focus_fallback(Some(main_root));
+        }
+    }
+
+    fn on_close_requested(&mut self, window_id: WindowId, ctx: &mut DriverCtx<'_>) {
+        match self.key_of(window_id) {
+            Some(MAIN_WINDOW) | None => {
+                self.owner.dispose();
+                ctx.exit();
+            }
+            Some(key) => {
+                // Usually sets the window's `open` signal to false, which closes it.
+                if !window::request_close(key) {
+                    self.windows.remove(&key);
+                    ctx.close_window(window_id);
+                }
+                self.flush(ctx);
+            }
+        }
+    }
+}

@@ -1,5 +1,5 @@
 [package]
-name = "nativegui_reactive"
+name = "deltaui_reactive"
 description = "Fine-grained reactivity (signals, memos, effects) and a local async executor."
 version.workspace = true
 edition.workspace = true

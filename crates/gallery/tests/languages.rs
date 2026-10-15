@@ -1,10 +1,10 @@
 //! The "Languages" page and the sidebar's language picker.
 
-use nativegui::testing::Harness;
+use deltaui::testing::Harness;
 
 #[test]
 fn switching_the_language_translates_the_gallery() {
-    nativegui::i18n::set_locale("en");
+    deltaui::i18n::set_locale("en");
     let mut h = Harness::with_size(980, 800, gallery::app);
     h.click_text("Languages");
     assert!(h.find_text("Hello, Ada!").is_some());
@@ -13,7 +13,7 @@ fn switching_the_language_translates_the_gallery() {
     // The sidebar's dropdown shows the language names.
     h.click_text("English");
     h.click_text("Deutsch");
-    assert_eq!(nativegui::i18n::locale(), "de");
+    assert_eq!(deltaui::i18n::locale(), "de");
     assert!(h.find_text("Hallo, Ada!").is_some());
     assert!(
         h.find_text("Sprachen").is_some(),
@@ -24,5 +24,5 @@ fn switching_the_language_translates_the_gallery() {
         std::fs::create_dir_all(&dir).unwrap();
         h.render().save(format!("{dir}/languages_de.png")).unwrap();
     }
-    nativegui::i18n::set_locale("en");
+    deltaui::i18n::set_locale("en");
 }

@@ -1,7 +1,7 @@
 # Patches to Masonry
 
 This is Masonry from linebender/xilem at rev `271a27a` (Apache-2.0, see `LICENSE`), used through
-`[patch]` in the workspace `Cargo.toml`. Everything marked `PATCH (nativegui)` is ours.
+`[patch]` in the workspace `Cargo.toml`. Everything marked `PATCH (deltaui)` is ours.
 
 Why: Masonry's `TextArea` doesn't scroll to the caret, so long text in a `TextInput` was painted
 outside of the input.

@@ -1,8 +1,8 @@
-//! Rough scaling checks for the reactive graph: `cargo run --release -p nativegui_reactive --example bench`
+//! Rough scaling checks for the reactive graph: `cargo run --release -p deltaui_reactive --example bench`
 
 use std::time::Instant;
 
-use nativegui_reactive::*;
+use deltaui_reactive::*;
 
 fn time(label: &str, f: impl FnOnce()) {
     let start = Instant::now();

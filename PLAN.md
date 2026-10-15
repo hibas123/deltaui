@@ -1,6 +1,6 @@
-# NativeGUI – Plan
+# DeltaUI – Plan
 
-> Arbeitsname `nativegui`. Stand: 2026-10-15.
+> Arbeitsname `deltaui`. Stand: 2026-10-15.
 
 ## Ziel
 
@@ -25,7 +25,7 @@ Kern-Anforderungen:
 |---|---|---|
 | Rendering | **Selbst gezeichnet** | Einheitliches Aussehen, volle Style-Kontrolle, ein Renderer statt N Backends |
 | Widget-Kern | **Masonry** (Linebender) – Spike | Retained Widget-Tree, Text/IME, AccessKit, Flex/Grid, VirtualScroll, Property-System bereits vorhanden |
-| Reaktivität | **Eigene Crate** `nativegui_reactive` | Unabhängig von Masonry → wiederverwendbar, falls der Masonry-Spike scheitert; ohne GUI testbar |
+| Reaktivität | **Eigene Crate** `deltaui_reactive` | Unabhängig von Masonry → wiederverwendbar, falls der Masonry-Spike scheitert; ohne GUI testbar |
 | Signale | `Copy`-Handles in Thread-lokaler Arena | Keine `.clone()`-Orgien vor Closures |
 | Threading | UI-Thread besitzt den Reactive-Graph (`!Send`), Hintergrund-Threads kommunizieren über `RemoteSetter`/Channels | Einfach, schnell, Wasm-kompatibel |
 | API | **Builder zuerst**, `view!`-Makro optional später | rust-analyzer/rustfmt-freundlich |
@@ -47,10 +47,10 @@ Kern-Anforderungen:
 ┌────────────────────────────────────────────────────────┐
 │ App: Komponenten, Stores, async Logik                  │
 ├────────────────────────────────────────────────────────┤
-│ nativegui: Views (Builder), Control-Flow (Show/For/…), │
+│ deltaui: Views (Builder), Control-Flow (Show/For/…), │
 │            Styles, Event-Handler, Async-Integration    │
 ├──────────────────────────┬─────────────────────────────┤
-│ nativegui_reactive       │ Masonry (Widgets, Layout,   │
+│ deltaui_reactive       │ Masonry (Widgets, Layout,   │
 │ Signal/Memo/Effect/Owner │ Text, A11y, Events)         │
 │ Executor/Resource/Action │                             │
 ├──────────────────────────┴─────────────────────────────┤
@@ -69,7 +69,7 @@ Kern-Anforderungen:
 
 ### Async
 
-- Lokaler Executor in `nativegui_reactive`. Ein Waker ruft einen plattformspezifischen Notify-Hook auf, der die Event-Loop weckt (Desktop: `MasonryUserEvent::AsyncAction`, Web: `queueMicrotask`/`requestAnimationFrame`).
+- Lokaler Executor in `deltaui_reactive`. Ein Waker ruft einen plattformspezifischen Notify-Hook auf, der die Event-Loop weckt (Desktop: `MasonryUserEvent::AsyncAction`, Web: `queueMicrotask`/`requestAnimationFrame`).
 - `spawn_local` bindet Tasks an den aktuellen Owner und bricht sie beim Dispose ab.
 - `Resource` (Quelle → async Fetch, bricht veraltete Fetches ab), `Action` (async Mutation mit `pending`/`value`), `RemoteSetter` (Signal aus fremdem Thread setzen).
 
@@ -106,7 +106,7 @@ funktionsfähige 0.1 entstanden:
 | Overlays | `modal`, `popover` (eigene Layer-Widgets) |
 | Styles | typisiert, Varianten hover/pressed/focused/disabled, Farbvererbung, Themes dunkel/hell, Laufzeit-Wechsel |
 | Plattformen | Linux/Wayland ✅, Windows ✅ (MinGW + Wine geprüft), Web ✅ (Canvas + vello_cpu, IME, Paste) |
-| Testen | `nativegui::testing::Harness` (headless, Input-Simulation, PNG), Screenshot-Modus für jede App, 42 Tests |
+| Testen | `deltaui::testing::Harness` (headless, Input-Simulation, PNG), Screenshot-Modus für jede App, 42 Tests |
 | Tastatur | `on_shortcut`/`on_key` (komponentengebunden, nur für unbehandelte Tasten) |
 | Performance | Reaktiv-Graph linear (100k Effects: ~14 ms/Update), Web-Frame 4K ~11 ms (CPU) |
 | Doku | README, Galerie-App (Desktop + Web), `scripts/screenshots.sh` |

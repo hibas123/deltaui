@@ -1,7 +1,7 @@
 //! The "Languages" page: everything here is translated through catalogs.
 
-use nativegui::i18n::{self, DateStyle};
-use nativegui::prelude::*;
+use deltaui::i18n::{self, DateStyle};
+use deltaui::prelude::*;
 
 fn card(content: Children) -> impl View {
     ui! {

@@ -1,0 +1,66 @@
+[package]
+name = "deltaui"
+description = "A fine-grained reactive GUI library on top of Masonry."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+deltaui_reactive.workspace = true
+deltaui_macros.workspace = true
+masonry.workspace = true
+understory_virtual_list = "0.1.2"
+resvg = "0.47"
+# Today's date in the local time zone (desktop and web).
+chrono = { version = "0.4", default-features = false, features = ["clock", "wasmbind"] }
+pulldown-cmark = { version = "0.13", default-features = false }
+tracing = "0.1"
+sys-locale = "0.3"
+anymore = "1.0"
+imaging_vello_cpu = { version = "0.0.1", optional = true }
+# Decoding PNG/JPEG/WebP/GIF for `ImageSource::decode` (and PNG output in tests).
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+masonry_winit.workspace = true
+# Same clipboard crate as masonry_winit; we add its Wayland backend.
+copypasta = "0.10.2"
+rfd = "0.17"
+open = "5"
+
+# Wayland file drops (winit doesn't support them): we attach to winit's own connection.
+[target.'cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android", target_arch = "wasm32"))))'.dependencies]
+wayland-client = "0.31.10"
+wayland-backend = { version = "0.3.10", features = ["client_system"] }
+# Reading the clipboard through the data-control protocol, which doesn't depend on focus.
+wl-clipboard-rs = "0.9.4"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+rfd = { version = "0.17", features = ["file-handle-inner"] }
+imaging_vello_cpu = "0.0.1"
+ui-events-web = "0.3"
+wasm-bindgen = "0.2"
+js-sys = "0.3"
+console_error_panic_hook = "0.1"
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = [
+    "Document", "Window", "Element", "HtmlElement", "HtmlCanvasElement", "HtmlTextAreaElement",
+    "CanvasRenderingContext2d", "ImageData", "CssStyleDeclaration", "DomRect", "Event",
+    "EventTarget", "AddEventListenerOptions", "KeyboardEvent", "MouseEvent", "PointerEvent",
+    "WheelEvent", "TouchEvent", "InputEvent", "CompositionEvent", "ClipboardEvent",
+    "DataTransfer", "FocusEvent", "Navigator", "Clipboard", "ResizeObserver",
+    "ResizeObserverEntry", "MediaQueryList", "Performance", "console", "Location",
+    "DragEvent", "File", "FileList", "Blob", "HtmlCollection", "BlobPropertyBag", "Url",
+] }
+
+[features]
+## Headless test harness (`deltaui::testing`).
+testing = ["masonry/testing", "dep:imaging_vello_cpu"]
+
+[dev-dependencies]
+deltaui = { path = ".", features = ["testing"] }
+image = { version = "0.25.10", default-features = false, features = ["png"] }
+resvg = "0.47"
+
+[package.metadata.docs.rs]
+all-features = true

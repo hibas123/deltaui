@@ -4,11 +4,11 @@
 use std::future::Future;
 use std::task::{Context, Poll, Waker};
 
-use nativegui::masonry::widgets::TextArea;
-use nativegui::testing::Harness;
+use deltaui::masonry::widgets::TextArea;
+use deltaui::testing::Harness;
 
 fn read_clipboard() -> Option<String> {
-    let mut future = Box::pin(nativegui::clipboard::read_text());
+    let mut future = Box::pin(deltaui::clipboard::read_text());
     match future
         .as_mut()
         .poll(&mut Context::from_waker(Waker::noop()))
@@ -20,7 +20,7 @@ fn read_clipboard() -> Option<String> {
 
 #[test]
 fn edit_a_color_and_copy_the_theme() {
-    nativegui::set_theme(nativegui::Theme::dark());
+    deltaui::set_theme(deltaui::Theme::dark());
     let mut h = Harness::with_size(980, 1300, gallery::app);
     h.click_text("Theme editor");
     if let Ok(dir) = std::env::var("SNAPSHOT_DIR") {
@@ -42,14 +42,14 @@ fn edit_a_color_and_copy_the_theme() {
         })
         .expect("hex field");
     h.focus(hex);
-    h.press_char("a", nativegui::Modifiers::CONTROL);
+    h.press_char("a", deltaui::Modifiers::CONTROL);
     h.type_text("#ff0000");
     // The theme follows after a short pause (see the debounce in the page).
     h.pump_until(std::time::Duration::from_secs(2), |_| {
-        let c = nativegui::theme().border.to_rgba8();
+        let c = deltaui::theme().border.to_rgba8();
         (c.r, c.g, c.b) == (255, 0, 0)
     });
-    let accent = nativegui::theme().border.to_rgba8();
+    let accent = deltaui::theme().border.to_rgba8();
     assert_eq!((accent.r, accent.g, accent.b), (255, 0, 0), "{accent:?}");
 
     // Copy the theme: the clipboard holds Rust code with the new color.
@@ -58,16 +58,16 @@ fn edit_a_color_and_copy_the_theme() {
     assert!(copied.starts_with("Theme {"), "{copied}");
     assert!(copied.contains("border: hex(0xff0000),"), "{copied}");
     assert!(copied.contains("radius: 6.0,"), "{copied}");
-    nativegui::set_theme(nativegui::Theme::dark());
+    deltaui::set_theme(deltaui::Theme::dark());
 }
 
 #[test]
 fn dragging_in_the_picker_restyles_only_once_things_settle() {
-    use nativegui::prelude::*;
+    use deltaui::prelude::*;
     use std::cell::Cell;
     use std::rc::Rc;
 
-    nativegui::set_theme(nativegui::Theme::dark());
+    deltaui::set_theme(deltaui::Theme::dark());
     let changes = Rc::new(Cell::new(0usize));
     let counter = changes.clone();
     let mut h = Harness::with_size(980, 1300, move || {
@@ -83,7 +83,7 @@ fn dragging_in_the_picker_restyles_only_once_things_settle() {
     let before = changes.get();
     // Drag across the saturation/brightness area in many small steps.
     let area: Vec<_> = h
-        .find_all::<nativegui::masonry::widgets::Canvas>()
+        .find_all::<deltaui::masonry::widgets::Canvas>()
         .into_iter()
         .filter(|id| !h.widget(*id).ctx().is_stashed())
         .collect();
@@ -106,5 +106,5 @@ fn dragging_in_the_picker_restyles_only_once_things_settle() {
         during <= 3,
         "the theme was applied {during} times during one drag"
     );
-    nativegui::set_theme(nativegui::Theme::dark());
+    deltaui::set_theme(deltaui::Theme::dark());
 }

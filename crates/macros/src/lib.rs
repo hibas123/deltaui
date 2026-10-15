@@ -1,4 +1,4 @@
-//! Derive macros for nativegui.
+//! Derive macros for deltaui.
 
 mod ui;
 
@@ -14,7 +14,7 @@ use syn::{Data, DeriveInput, Fields, LitStr, Path, parse_macro_input};
 ///   it becomes the nested fields struct instead of a single signal.
 ///
 /// Container attributes:
-/// - `#[store(crate = "path")]`: path to the reactive crate (default `::nativegui::reactive`).
+/// - `#[store(crate = "path")]`: path to the reactive crate (default `::deltaui::reactive`).
 ///
 /// ```ignore
 /// #[derive(Store, Clone)]
@@ -37,7 +37,7 @@ pub fn derive_store(input: TokenStream) -> TokenStream {
 }
 
 fn expand(input: DeriveInput) -> syn::Result<TokenStream2> {
-    let mut krate: Path = syn::parse_quote!(::nativegui::reactive);
+    let mut krate: Path = syn::parse_quote!(::deltaui::reactive);
     for attr in &input.attrs {
         if attr.path().is_ident("store") {
             attr.parse_nested_meta(|meta| {

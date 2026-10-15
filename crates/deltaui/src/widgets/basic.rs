@@ -1,0 +1,371 @@
+use std::rc::Rc;
+
+use deltaui_reactive::Signal;
+use masonry::core::PointerButton;
+use masonry::core::{CollectionWidget, NewWidget, StyleProperty, Widget};
+use masonry::parley::style::FontWeight;
+use masonry::properties::types::{CrossAxisAlignment, MainAxisAlignment};
+use masonry::widgets::{
+    Button, ButtonPress, Checkbox, CheckboxToggled, Flex, FlexParams, Label, SizedBox, TextAction,
+    TextArea, TextInput,
+};
+
+use crate::bridge::{self, LazyId};
+use crate::view::{Element, IntoText, TextSource, View, ViewSeq};
+
+// --- MARK: Text
+
+/// A text label; see [`text`].
+pub struct TextView {
+    text: crate::view::TextSource,
+    size: Option<f32>,
+    weight: Option<FontWeight>,
+    wrap: bool,
+}
+
+/// A text label. Pass a closure for reactive text: `text(move || format!("{}", count.get()))`.
+pub fn text(text: impl IntoText) -> TextView {
+    TextView {
+        text: text.into_text(),
+        size: None,
+        weight: None,
+        wrap: false,
+    }
+}
+
+impl TextView {
+    /// Wraps long text onto several lines at the width the label is given (e.g. with
+    /// `.style(|s| s.width(300.0))` or inside a fixed-width container).
+    pub fn wrap(mut self) -> Self {
+        self.wrap = true;
+        self
+    }
+
+    /// Font size in logical pixels.
+    pub fn font_size(mut self, size: f32) -> Self {
+        self.size = Some(size);
+        self
+    }
+
+    /// Bold text.
+    pub fn bold(mut self) -> Self {
+        self.weight = Some(FontWeight::BOLD);
+        self
+    }
+
+    /// Font weight (100–900, 400 is regular, 700 bold).
+    pub fn weight(mut self, weight: f32) -> Self {
+        self.weight = Some(FontWeight::new(weight));
+        self
+    }
+}
+
+impl View for TextView {
+    fn build(self) -> Element {
+        // The widget id is only known once the label exists, but the label needs the
+        // initial text. Later updates read the id from this cell.
+        let id_cell = Rc::new(std::cell::Cell::new(None));
+        let id_for_update = id_cell.clone();
+        let initial = self.text.bind(move |text| {
+            if let Some(id) = id_for_update.get() {
+                bridge::queue_edit::<Label>(id, move |mut label| Label::set_text(&mut label, text));
+            }
+        });
+        let mut label = Label::new(initial);
+        if let Some(size) = self.size {
+            label = label.with_style(StyleProperty::FontSize(size));
+        }
+        if let Some(weight) = self.weight {
+            label = label.with_style(StyleProperty::FontWeight(weight));
+        }
+        let mut widget = NewWidget::new(label);
+        if self.wrap {
+            widget = widget.with_props(masonry::core::PropertySet::one(
+                masonry::properties::LineBreaking::WordWrap,
+            ));
+        }
+        id_cell.set(Some(widget.id()));
+        Element::new(widget)
+    }
+}
+
+// --- MARK: Button
+
+/// A push button; see [`button`].
+pub struct ButtonView {
+    child: Element,
+    on_click: Option<Box<dyn FnMut()>>,
+}
+
+/// A button. `button("Save")` or `button(text(move || …))`.
+pub fn button(child: impl crate::view::IntoChild) -> ButtonView {
+    ButtonView {
+        child: child.into_child().build(),
+        on_click: None,
+    }
+}
+
+impl ButtonView {
+    /// Called when the button is clicked (or activated by keyboard or screen reader).
+    pub fn on_click(mut self, f: impl FnMut() + 'static) -> Self {
+        self.on_click = Some(Box::new(f));
+        self
+    }
+}
+
+impl View for ButtonView {
+    fn build(self) -> Element {
+        let widget = NewWidget::new(Button::new(self.child.widget));
+        if let Some(mut on_click) = self.on_click {
+            bridge::on_typed_action::<ButtonPress>(widget.id(), move |press: &ButtonPress| {
+                // Right clicks are for context menus.
+                if matches!(press.button, None | Some(PointerButton::Primary)) {
+                    on_click();
+                }
+            });
+        }
+        Element::new(widget)
+    }
+}
+
+// --- MARK: Checkbox
+
+/// A checkbox; see [`checkbox`].
+pub struct CheckboxView {
+    checked: Signal<bool>,
+    label: crate::view::TextSource,
+}
+
+/// A checkbox bound two-way to `checked`.
+pub fn checkbox(checked: Signal<bool>, label: impl IntoText) -> CheckboxView {
+    CheckboxView {
+        checked,
+        label: label.into_text(),
+    }
+}
+
+impl View for CheckboxView {
+    fn build(self) -> Element {
+        let checked = self.checked;
+        let id_cell = Rc::new(std::cell::Cell::new(None));
+        let id_for_text = id_cell.clone();
+        let label = self.label.bind(move |text| {
+            if let Some(id) = id_for_text.get() {
+                bridge::queue_edit::<Checkbox>(id, move |mut cb| Checkbox::set_text(&mut cb, text));
+            }
+        });
+        let widget = NewWidget::new(Checkbox::new(checked.get_untracked(), label));
+        let id = widget.id();
+        id_cell.set(Some(id));
+        bridge::bind(
+            move || checked.get(),
+            move |value| {
+                bridge::queue_edit::<Checkbox>(id, move |mut cb| {
+                    Checkbox::set_checked(&mut cb, value)
+                })
+            },
+        );
+        bridge::on_typed_action::<CheckboxToggled>(id, move |toggled| checked.set(toggled.0));
+        Element::new(widget)
+    }
+}
+
+// --- MARK: TextInput
+
+/// A single-line text field; see [`text_input`].
+pub struct TextInputView {
+    value: Signal<String>,
+    placeholder: Option<TextSource>,
+    on_submit: Option<Box<dyn FnMut(String)>>,
+    on_cancel: Option<Box<dyn FnMut()>>,
+}
+
+/// A single-line text field bound two-way to `value`.
+pub fn text_input(value: Signal<String>) -> TextInputView {
+    TextInputView {
+        value,
+        placeholder: None,
+        on_submit: None,
+        on_cancel: None,
+    }
+}
+
+impl TextInputView {
+    /// Hint text shown while the field is empty.
+    pub fn placeholder(mut self, text: impl IntoText) -> Self {
+        self.placeholder = Some(text.into_text());
+        self
+    }
+
+    /// Called when the user presses Enter.
+    pub fn on_submit(mut self, f: impl FnMut(String) + 'static) -> Self {
+        self.on_submit = Some(Box::new(f));
+        self
+    }
+
+    /// Called when the user presses Escape.
+    pub fn on_cancel(mut self, f: impl FnMut() + 'static) -> Self {
+        self.on_cancel = Some(Box::new(f));
+        self
+    }
+}
+
+impl View for TextInputView {
+    fn build(self) -> Element {
+        let value = self.value;
+        // One line: no wrapping, the field scrolls sideways to follow the caret.
+        let area =
+            NewWidget::new(TextArea::new_editable(&value.get_untracked()).with_word_wrap(false));
+        let mut input = TextInput::from_text_area(area);
+        // A translated or otherwise reactive placeholder follows its source.
+        let placeholder_id = LazyId::new();
+        if let Some(placeholder) = self.placeholder {
+            let initial = placeholder.bind({
+                let id = placeholder_id.clone();
+                move |text: std::sync::Arc<str>| {
+                    if let Some(id) = id.get() {
+                        bridge::queue_edit::<TextInput>(id, move |mut w| {
+                            TextInput::set_placeholder(&mut w, text)
+                        });
+                    }
+                }
+            });
+            input = input.with_placeholder(initial);
+        }
+        // Actions are emitted by the inner text area, not by the TextInput itself.
+        let area_id = input.area_pod().id();
+        let widget = NewWidget::new(input);
+        let id = widget.id();
+        placeholder_id.set(id);
+
+        // What the field reported last: writing that back (e.g. after two quick key presses
+        // in one frame) would undo the newer edit.
+        let reported = std::rc::Rc::new(std::cell::RefCell::new(value.get_untracked()));
+        let reported_bind = reported.clone();
+        bridge::bind(
+            move || value.get(),
+            move |text: String| {
+                if *reported_bind.borrow() == text {
+                    return;
+                }
+                *reported_bind.borrow_mut() = text.clone();
+                bridge::queue_edit::<TextInput>(id, move |mut input| {
+                    let mut area = TextInput::text_mut(&mut input);
+                    if area.widget.text() != text.as_str() {
+                        TextArea::reset_text(&mut area, &text);
+                    }
+                });
+            },
+        );
+        let mut on_submit = self.on_submit;
+        let mut on_cancel = self.on_cancel;
+        bridge::on_typed_action::<TextAction>(area_id, move |action| match action {
+            TextAction::Changed(text) => {
+                *reported.borrow_mut() = text.clone();
+                value.set_if_changed(text.clone());
+            }
+            TextAction::Entered(text) => {
+                if let Some(f) = on_submit.as_mut() {
+                    f(text.clone());
+                }
+            }
+            TextAction::Cancelled => {
+                if let Some(f) = on_cancel.as_mut() {
+                    f();
+                }
+            }
+        });
+        Element::new(widget)
+    }
+}
+
+// --- MARK: Flex
+
+/// A row or column; see [`row`] and [`column()`].
+pub struct StackView<C> {
+    flex: Flex,
+    children: C,
+}
+
+/// Children laid out vertically.
+///
+/// Children are aligned to the start (left) by default; see [`StackView::align`].
+pub fn column<C: ViewSeq>(children: C) -> StackView<C> {
+    StackView {
+        flex: Flex::column().cross_axis_alignment(CrossAxisAlignment::Start),
+        children,
+    }
+}
+
+/// Children laid out horizontally.
+///
+/// Children are centered vertically by default; see [`StackView::align`].
+pub fn row<C: ViewSeq>(children: C) -> StackView<C> {
+    StackView {
+        flex: Flex::row().cross_axis_alignment(CrossAxisAlignment::Center),
+        children,
+    }
+}
+
+/// Alignment along the cross axis.
+pub use masonry::properties::types::CrossAxisAlignment as Align;
+/// Distribution along the main axis.
+pub use masonry::properties::types::MainAxisAlignment as Justify;
+
+impl<C> StackView<C> {
+    /// How children are aligned across the stack (vertically in a row, horizontally in a column).
+    pub fn align(mut self, align: CrossAxisAlignment) -> Self {
+        self.flex = self.flex.cross_axis_alignment(align);
+        self
+    }
+
+    /// How children are distributed along the stack.
+    pub fn justify(mut self, justify: MainAxisAlignment) -> Self {
+        self.flex = self.flex.main_axis_alignment(justify);
+        self
+    }
+}
+
+pub(crate) fn flex_params(element: &Element) -> FlexParams {
+    FlexParams::from(element.flex.unwrap_or(0.0))
+}
+
+impl<C: ViewSeq> View for StackView<C> {
+    fn build(self) -> Element {
+        let mut children = Vec::new();
+        self.children.build_seq(&mut children);
+        let mut flex = self.flex;
+        for child in children.into_iter().filter(|c| !c.absent) {
+            flex = match child.flex {
+                Some(factor) => flex.with(child.widget, factor),
+                None => flex.with_fixed(child.widget),
+            };
+        }
+        Element::new(NewWidget::new(flex))
+    }
+}
+
+/// An empty, invisible widget.
+pub fn empty() -> Element {
+    Element::new(NewWidget::new(SizedBox::empty()))
+}
+
+/// Flexible empty space inside a row/column.
+pub fn spacer() -> Element {
+    let mut element = empty();
+    element.flex = Some(1.0);
+    element
+}
+
+/// Appends `child` to the flex container `parent` (used by control-flow views).
+pub(crate) fn flex_insert(
+    flex: &mut masonry::core::WidgetMut<'_, Flex>,
+    idx: usize,
+    child: Element,
+) {
+    let params = flex_params(&child);
+    Flex::insert(flex, idx, child.widget, params);
+}
+
+#[allow(dead_code)]
+fn _assert_widget<W: Widget>() {}

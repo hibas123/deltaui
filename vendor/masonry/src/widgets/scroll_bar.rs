@@ -173,7 +173,7 @@ impl ScrollBar {
 }
 
 impl UsesProperty<Collapsible> for ScrollBar {}
-// PATCH (nativegui): the thumb takes its colors from properties, so themes can set them.
+// PATCH (deltaui): the thumb takes its colors from properties, so themes can set them.
 impl UsesProperty<ContentColor> for ScrollBar {}
 
 // --- MARK: IMPL WIDGET

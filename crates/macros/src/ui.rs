@@ -428,7 +428,7 @@ fn gen_text(lit: &LitStr) -> TokenStream {
         Ok(Some((format, args))) => {
             let span = lit.span();
             quote_spanned! {span=>
-                ::nativegui::__private::interp(move || ::std::format!(#format, #(#args),*))
+                ::deltaui::__private::interp(move || ::std::format!(#format, #(#args),*))
             }
         }
         Ok(None) => {
@@ -553,7 +553,7 @@ fn gen_style_closure(items: &[StyleItem]) -> TokenStream {
 }
 
 fn gen_children(items: &[BodyItem]) -> TokenStream {
-    let mut tokens = quote!(::nativegui::Children::new());
+    let mut tokens = quote!(::deltaui::Children::new());
     for item in items {
         match item {
             BodyItem::Style(_) => {}
@@ -664,7 +664,7 @@ fn gen_child(child: &Child) -> TokenStream {
                 quote!(.style(#closure))
             });
             quote! {
-                ::nativegui::for_each(
+                ::deltaui::for_each(
                     move || ::std::iter::IntoIterator::into_iter(#iter)
                         .collect::<::std::vec::Vec<_>>(),
                     move |__item| {
@@ -686,10 +686,10 @@ fn gen_child(child: &Child) -> TokenStream {
                 let pat = &arm.pat;
                 let guard = arm.guard.as_ref().map(|g| quote!(if #g));
                 let body = gen_child(&arm.body);
-                quote!(#pat #guard => ::nativegui::ViewExt::into_any(#body))
+                quote!(#pat #guard => ::deltaui::ViewExt::into_any(#body))
             });
             quote! {
-                ::nativegui::dynamic(
+                ::deltaui::dynamic(
                     move || #scrutinee,
                     move |__value| match __value { #(#arms,)* },
                 )
@@ -705,7 +705,7 @@ fn gen_if(branches: &IfChild) -> TokenStream {
         && let (Some(cond), body) = (&list[0].0, &list[0].1)
     {
         let body = gen_child(body);
-        return quote!(::nativegui::show(move || #cond, move || #body));
+        return quote!(::deltaui::show(move || #cond, move || #body));
     }
     // Chains: choose the branch number reactively, build that branch.
     let mut pick = TokenStream::new();
@@ -714,7 +714,7 @@ fn gen_if(branches: &IfChild) -> TokenStream {
     for (index, (cond, body)) in list.iter().enumerate() {
         let index = index as u8;
         let body = gen_child(body);
-        arms.push(quote!(#index => ::nativegui::ViewExt::into_any(#body)));
+        arms.push(quote!(#index => ::deltaui::ViewExt::into_any(#body)));
         match cond {
             Some(cond) => pick = quote!(#pick if #cond { #index } else),
             None => {
@@ -727,11 +727,11 @@ fn gen_if(branches: &IfChild) -> TokenStream {
         pick = quote!(#pick { u8::MAX });
     }
     quote! {
-        ::nativegui::dynamic(
+        ::deltaui::dynamic(
             move || #pick,
             move |__branch: u8| match __branch {
                 #(#arms,)*
-                _ => ::nativegui::ViewExt::into_any(::std::option::Option::<::nativegui::AnyView>::None),
+                _ => ::deltaui::ViewExt::into_any(::std::option::Option::<::deltaui::AnyView>::None),
             },
         )
     }

@@ -1,4 +1,4 @@
-//! The nativegui gallery: one app that shows every feature, on desktop and on the web.
+//! The deltaui gallery: one app that shows every feature, on desktop and on the web.
 //!
 //! - Desktop: `cargo run -p gallery`
 //! - Web:     `cd crates/gallery && trunk serve`
@@ -7,7 +7,7 @@ mod languages;
 pub mod pages;
 mod theme_editor;
 
-use nativegui::prelude::*;
+use deltaui::prelude::*;
 
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum Page {
@@ -90,7 +90,7 @@ fn sidebar(current: Signal<Page>) -> impl View {
                 gap: 4.0,
                 background: theme().surface,
             },
-            text("nativegui").font_size(20.0).bold(),
+            text("deltaui").font_size(20.0).bold(),
             text("gallery", style: { color: theme().text_muted }),
             column {
                 style { gap: 2.0, padding_each: (12.0, 0.0, 12.0, 0.0) },
@@ -119,7 +119,7 @@ fn language_of(locale: &str) -> String {
     locale.split('-').next().unwrap_or("en").to_string()
 }
 
-/// A dropdown with every language that has a catalog; `nativegui::i18n` does the switching.
+/// A dropdown with every language that has a catalog; `deltaui::i18n` does the switching.
 fn language_picker() -> impl View {
     let language = signal(language_of(&i18n::locale()));
     // The locale may change from elsewhere (e.g. the system language at startup).

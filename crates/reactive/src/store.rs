@@ -1,6 +1,6 @@
 //! Stores: structs whose fields are individually reactive.
 //!
-//! `#[derive(Store)]` (from `nativegui`) generates a `Copy` "fields" struct with one
+//! `#[derive(Store)]` (from `deltaui`) generates a `Copy` "fields" struct with one
 //! [`Signal`] per field. Reading `user.name.get()` only subscribes to `name`, so changing
 //! `age` does not re-run anything that only displays the name.
 

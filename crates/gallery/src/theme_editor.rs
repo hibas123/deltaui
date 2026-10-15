@@ -1,9 +1,9 @@
 //! The theme editor: pick a token, change its color, see the whole gallery follow, and copy
 //! the result as Rust code.
 
-use nativegui::AnyView;
-use nativegui::prelude::*;
-use nativegui::reactive::{StoredValue, debounced, untrack};
+use deltaui::AnyView;
+use deltaui::prelude::*;
+use deltaui::reactive::{StoredValue, debounced, untrack};
 
 type Getter = fn(&Theme) -> Color;
 type Setter = fn(&mut Theme, Color);

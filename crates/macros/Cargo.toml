@@ -1,6 +1,6 @@
 [package]
-name = "nativegui_macros"
-description = "Derive macros for nativegui."
+name = "deltaui_macros"
+description = "Derive macros for deltaui."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

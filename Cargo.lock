@@ -814,6 +814,59 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "be1e0bca6c3637f992fc1cc7cbc52a78c1ef6db076dbf1059c4323d6a2048376"
 
 [[package]]
+name = "deltaui"
+version = "0.0.1"
+dependencies = [
+ "anymore",
+ "chrono",
+ "console_error_panic_hook",
+ "copypasta",
+ "deltaui",
+ "deltaui_macros",
+ "deltaui_reactive",
+ "image",
+ "imaging_vello_cpu",
+ "js-sys",
+ "masonry",
+ "masonry_winit",
+ "open",
+ "pulldown-cmark",
+ "resvg",
+ "rfd",
+ "sys-locale",
+ "tracing",
+ "ui-events-web",
+ "understory_virtual_list",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "wayland-backend",
+ "wayland-client",
+ "web-sys",
+ "wl-clipboard-rs",
+]
+
+[[package]]
+name = "deltaui_macros"
+version = "0.0.1"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
+name = "deltaui_reactive"
+version = "0.0.1"
+dependencies = [
+ "indexmap",
+ "js-sys",
+ "rustc-hash 2.1.3",
+ "slotmap",
+ "wasm-bindgen",
+ "web-time",
+]
+
+[[package]]
 name = "deranged"
 version = "0.5.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1163,7 +1216,7 @@ dependencies = [
 name = "gallery"
 version = "0.0.1"
 dependencies = [
- "nativegui",
+ "deltaui",
 ]
 
 [[package]]
@@ -2053,59 +2106,6 @@ dependencies = [
  "spirv",
  "thiserror 2.0.21",
  "unicode-ident",
-]
-
-[[package]]
-name = "nativegui"
-version = "0.0.1"
-dependencies = [
- "anymore",
- "chrono",
- "console_error_panic_hook",
- "copypasta",
- "image",
- "imaging_vello_cpu",
- "js-sys",
- "masonry",
- "masonry_winit",
- "nativegui",
- "nativegui_macros",
- "nativegui_reactive",
- "open",
- "pulldown-cmark",
- "resvg",
- "rfd",
- "sys-locale",
- "tracing",
- "ui-events-web",
- "understory_virtual_list",
- "wasm-bindgen",
- "wasm-bindgen-futures",
- "wayland-backend",
- "wayland-client",
- "web-sys",
- "wl-clipboard-rs",
-]
-
-[[package]]
-name = "nativegui_macros"
-version = "0.0.1"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "nativegui_reactive"
-version = "0.0.1"
-dependencies = [
- "indexmap",
- "js-sys",
- "rustc-hash 2.1.3",
- "slotmap",
- "wasm-bindgen",
- "web-time",
 ]
 
 [[package]]

@@ -1,7 +1,7 @@
 //! The gallery's pages. Each one is an ordinary component.
 
-use nativegui::prelude::*;
-use nativegui::{ButtonView, IntoChild};
+use deltaui::prelude::*;
+use deltaui::{ButtonView, IntoChild};
 
 /// The title, an introduction and the page's content.
 fn page(title: &'static str, intro: &'static str, content: impl IntoChild) -> impl View {
@@ -148,7 +148,7 @@ fn files_and_clipboard() -> impl View {
         spawn_local(async {
             let saved = FileDialog::new()
                 .file_name("notes.txt")
-                .save("Saved from the nativegui gallery\n")
+                .save("Saved from the deltaui gallery\n")
                 .await;
             if saved {
                 toast(Toast::success("Saved"));
@@ -738,7 +738,7 @@ pub fn visuals() -> impl View {
                             carousel(slides.len(),
                                 move |i| {
                                     let image = slides[i].clone();
-                                    nativegui::image(move || image.clone()).fit(Fit::Cover)
+                                    deltaui::image(move || image.clone()).fit(Fit::Cover)
                                 },
                                 height: 200.0,
                                 autoplay: Duration::from_secs(5),
@@ -771,7 +771,7 @@ pub fn visuals() -> impl View {
 // --- MARK: Canvas
 
 pub fn canvas() -> impl View {
-    use nativegui::masonry::kurbo::{Circle, Point, Rect};
+    use deltaui::masonry::kurbo::{Circle, Point, Rect};
     let speed = signal(1.0);
     let t = signal(0.0f64);
     // Animate only while the page is visible: a hidden page shouldn't keep the app busy.
@@ -780,8 +780,8 @@ pub fn canvas() -> impl View {
         Duration::from_millis(16),
         move || t.update(|t| *t += 0.016 * speed.get_untracked()),
     );
-    let drawing = move |p: &mut nativegui::masonry::imaging::Painter<'_>,
-                        size: nativegui::masonry::kurbo::Size| {
+    let drawing = move |p: &mut deltaui::masonry::imaging::Painter<'_>,
+                        size: deltaui::masonry::kurbo::Size| {
         let theme = theme();
         p.fill_rect(Rect::from_origin_size(Point::ZERO, size), theme.control);
         let t = t.get();
@@ -805,7 +805,7 @@ pub fn canvas() -> impl View {
                     slider(speed, 0.0..=4.0, style: { width: 200.0 }),
                 },
                 card {
-                    nativegui::canvas(drawing, style: { size: (480.0, 300.0) })
+                    deltaui::canvas(drawing, style: { size: (480.0, 300.0) })
                 },
             }
         }
@@ -894,13 +894,13 @@ pub fn windows() -> impl View {
 // --- MARK: Gestures & drag and drop
 
 pub fn gestures() -> impl View {
-    use nativegui::masonry::kurbo::{Circle, Line, Point, Rect, Stroke, Vec2};
+    use deltaui::masonry::kurbo::{Circle, Line, Point, Rect, Stroke, Vec2};
 
     // Pan & zoom canvas.
     let offset = signal(Vec2::ZERO);
     let zoom = signal(1.0f64);
     let board = ui! {
-        nativegui::canvas(
+        deltaui::canvas(
             move |p, size| {
                 let t = theme();
                 p.fill_rect(Rect::from_origin_size(Point::ZERO, size), t.input_background);
@@ -1183,7 +1183,7 @@ pub fn menus() -> impl View {
                         hovered { background: theme().control_hover },
                     }),
                     button(tooltip: "Search") { svg_icon(ICON_SEARCH, style: { size: (18.0, 18.0) }) },
-                    nativegui::svg(LOGO).height(32.0).alt("nativegui logo"),
+                    deltaui::svg(LOGO).height(32.0).alt("deltaui logo"),
                 },
                 row {
                     style { gap: 8.0 },
@@ -1212,7 +1212,7 @@ pub fn menus() -> impl View {
                             )
                         })
                         .tab("About", || ui! {
-                            text("nativegui gallery", style: { padding_xy: (0.0, 8.0) })
+                            text("deltaui gallery", style: { padding_xy: (0.0, 8.0) })
                         })
                 },
             }
@@ -1331,7 +1331,7 @@ pub fn forms() -> impl View {
     let plan = signal(Plan::Pro);
     let query = signal(String::new());
     let searched = signal(String::new());
-    let picture = signal(None::<nativegui::DroppedFile>);
+    let picture = signal(None::<deltaui::DroppedFile>);
     let suggestions = |typed: &str| {
         let typed = typed.to_lowercase();
         LANGUAGES
@@ -1377,7 +1377,7 @@ pub fn forms() -> impl View {
             match (name, file) {
                 (Some(_), Some(file)) => ui! {
                     image_async(
-                        move || async move { nativegui::ImageSource::from_file(&file).await },
+                        move || async move { deltaui::ImageSource::from_file(&file).await },
                         fit: Fit::Cover,
                         on_error: |e| text(format!("Couldn't load: {e}")),
                         style: { size: (240.0, 160.0), radius: theme().radius_large() },
@@ -1471,7 +1471,7 @@ pub fn more_widgets() -> impl View {
         "Test everything",
         "Ship it",
     ]);
-    let path = signal(vec!["Home", "Projects", "nativegui", "crates", "src"]);
+    let path = signal(vec!["Home", "Projects", "deltaui", "crates", "src"]);
     let log = signal(String::from("—"));
     let delete_files = move || {
         spawn_local(async move {

@@ -59,7 +59,7 @@ mod platform {
                 changed: Condvar::new(),
             }));
             std::thread::Builder::new()
-                .name("nativegui-timers".into())
+                .name("deltaui-timers".into())
                 .spawn(move || {
                     let mut guard = timers.heap.lock().unwrap();
                     loop {
