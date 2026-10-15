@@ -1,0 +1,25 @@
+# A vendored copy of Masonry (linebender/xilem rev 271a27a, Apache-2.0) with a patch to the
+# text widgets: scrolling to the caret. See PATCHES.md.
+[package]
+name = "masonry"
+version = "0.4.0"
+description = "Traits and types of the Masonry toolkit (patched)."
+edition = "2024"
+rust-version = "1.96"
+license = "Apache-2.0"
+repository = "https://github.com/linebender/xilem"
+publish = false
+
+[features]
+default = ["masonry_core/default"]
+testing = ["dep:masonry_testing"]
+
+[dependencies]
+accesskit = "0.24.0"
+masonry_core = { git = "https://github.com/linebender/xilem", rev = "271a27a6d4a930f7878d404f9014e3c50a3a9b88", default-features = false }
+masonry_testing = { git = "https://github.com/linebender/xilem", rev = "271a27a6d4a930f7878d404f9014e3c50a3a9b88", optional = true, default-features = false }
+smallvec = "1.15.1"
+tracing = { version = "0.1.44", features = ["default"] }
+include_doc_path = { git = "https://github.com/linebender/xilem", rev = "271a27a6d4a930f7878d404f9014e3c50a3a9b88", package = "linebender_include_doc_path" }
+resvg = "0.47.0"
+understory_virtual_list = "0.1.2"

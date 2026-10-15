@@ -1014,37 +1014,43 @@ pub fn timeline(items: impl IntoIterator<Item = TimelineItem>) -> Element {
                 Some(BannerKind::Error) => theme().danger,
                 _ => theme().accent,
             };
-            let marker_size = if item.icon.is_some() { 22.0 } else { 12.0 };
+            // The rail is as wide as the markers. A dot sits at the height of the title's first
+            // line; the line runs from just below it to the bottom of the entry, and the next
+            // entry continues it to just above its own dot.
+            let has_next = index < last;
             let marker: AnyView = match item.icon {
                 Some(glyph) => center(icon_sized(glyph, 13.0))
                     .style(move |s| {
-                        s.size(marker_size, marker_size)
-                            .radius(marker_size / 2.0)
+                        s.size(22.0, 22.0)
+                            .radius(11.0)
                             .background(color())
                             .color(Color::WHITE)
                     })
                     .into_any(),
-                None => container(empty())
-                    .style(move |s| {
-                        s.size(marker_size, marker_size)
-                            .radius(marker_size / 2.0)
-                            .background(color())
-                    })
-                    .into_any(),
+                None => canvas(move |p, size| {
+                    let x = size.width / 2.0;
+                    if index > 0 {
+                        p.fill_rect(Rect::new(x - 1.0, 0.0, x + 1.0, 3.0), theme().border);
+                    }
+                    p.fill(Circle::new(Point::new(x, 10.0), 6.0), color())
+                        .draw();
+                })
+                .style(|s| s.size(22.0, 16.0))
+                .into_any(),
             };
-            let mut rail: Vec<AnyView> = vec![
-                center(marker)
-                    .style(|s| s.width(22.0).padding_each(2.0, 0.0, 0.0, 0.0))
-                    .into_any(),
-            ];
-            if index < last {
+            let mut rail: Vec<AnyView> = vec![marker];
+            if has_next {
                 rail.push(
                     container(empty())
-                        .style(|s| s.width(2.0).background(theme().border))
+                        .style(|s| s.width(2.0).radius(1.0).background(theme().border))
                         .flex(1.0)
                         .into_any(),
                 );
             }
+            let rail = column(rail)
+                .align(Align::Center)
+                .style(|s| s.gap(2.0))
+                .into_any();
             let mut header: Vec<AnyView> = vec![text(item.title).bold().into_any()];
             if let Some(time) = item.time {
                 header.push(text(time).style(|s| s.color(theme().text_muted)).into_any());
@@ -1058,10 +1064,10 @@ pub fn timeline(items: impl IntoIterator<Item = TimelineItem>) -> Element {
                 );
             }
             row((
-                column(rail).align(Align::Center),
+                rail,
                 column(body).style(move |s| {
                     s.gap(2.0)
-                        .padding_each(0.0, 0.0, if index < last { 18.0 } else { 0.0 }, 0.0)
+                        .padding_each(0.0, 0.0, if index < last { 22.0 } else { 0.0 }, 0.0)
                 }),
             ))
             .align(Align::Stretch)
@@ -1069,5 +1075,5 @@ pub fn timeline(items: impl IntoIterator<Item = TimelineItem>) -> Element {
             .into_any()
         })
         .collect();
-    column(rows).build()
+    column(rows).style(|s| s.gap(0.0)).build()
 }

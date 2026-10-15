@@ -15,6 +15,10 @@ slotmap = "1.0"
 masonry = { git = "https://github.com/linebender/xilem", rev = "271a27a6d4a930f7878d404f9014e3c50a3a9b88", default-features = false }
 masonry_winit = { git = "https://github.com/linebender/xilem", rev = "271a27a6d4a930f7878d404f9014e3c50a3a9b88" }
 
+# Masonry with a patched text input (scrolling to the caret); everything else is upstream.
+[patch."https://github.com/linebender/xilem"]
+masonry = { path = "vendor/masonry" }
+
 # Dependencies (Masonry, Vello, Parley, …) are far too slow without optimizations;
 # compile them optimized even in dev builds, keep our own crates debuggable.
 [profile.dev.package."*"]

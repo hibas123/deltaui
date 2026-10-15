@@ -199,7 +199,10 @@ impl TextInputView {
 impl View for TextInputView {
     fn build(self) -> Element {
         let value = self.value;
-        let mut input = TextInput::new(&value.get_untracked());
+        // One line: no wrapping, the field scrolls sideways to follow the caret.
+        let area =
+            NewWidget::new(TextArea::new_editable(&value.get_untracked()).with_word_wrap(false));
+        let mut input = TextInput::from_text_area(area);
         if let Some(placeholder) = self.placeholder {
             input = input.with_placeholder(placeholder);
         }

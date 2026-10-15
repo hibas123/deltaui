@@ -131,3 +131,40 @@ fn clicking_inputs_focuses_them() {
     h.click(pw);
     assert_eq!(h.focused(), Some(pw), "password");
 }
+
+#[test]
+fn long_text_scrolls_inside_the_fields() {
+    let long = "The quick brown fox jumps over the lazy dog. ".repeat(8);
+    let mut h = Harness::with_size(420, 300, || {
+        let a = signal(long.clone());
+        let b = signal(String::new());
+        column((
+            text_area(a).style(|s| s.size(300.0, 80.0)),
+            text_input(b).style(|s| s.width(160.0)),
+            text("below"),
+        ))
+        .style(|s| s.padding(16.0).gap(12.0))
+    });
+    let dir = std::env::var("SNAPSHOT_DIR")
+        .unwrap_or_else(|_| format!("{}/snapshots", env!("CARGO_TARGET_TMPDIR")));
+    std::fs::create_dir_all(&dir).unwrap();
+    h.render()
+        .save(format!("{dir}/text_overflow_before.png"))
+        .unwrap();
+    // Typing into the single-line field far past its width keeps the caret visible.
+    let input = h.find_all::<masonry::widgets::TextInput>()[1];
+    h.focus(input);
+    h.type_text("a long line of text that is much wider than the field itself");
+    h.render()
+        .save(format!("{dir}/text_overflow_after.png"))
+        .unwrap();
+    // Typing at the end of the long text area scrolls it to the caret.
+    let area = h.find_all::<masonry::widgets::TextInput>()[0];
+    h.focus(area);
+    h.press_key_with(NamedKey::End, Modifiers::CONTROL);
+    h.type_text(" THE END");
+    h.render().save(format!("{dir}/text_area_end.png")).unwrap();
+    // Nothing is painted below the text area into the next widgets.
+    let below = h.find_text("below").unwrap();
+    assert!(h.widget(below).ctx().window_transform().translation().y > 100.0);
+}
