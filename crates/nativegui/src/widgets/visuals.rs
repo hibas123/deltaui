@@ -301,10 +301,11 @@ impl View for ColorPickerView {
             );
         }
 
-        let preview = zstack((
-            canvas(|p, size| checkerboard(p, size)),
-            container(empty()).style(move |s| s.background(value.get())),
-        ))
+        // The checkerboard shows through a translucent color.
+        let preview = canvas(move |p, size| {
+            checkerboard(p, size);
+            p.fill_rect(Rect::from_origin_size(Point::ZERO, size), value.get());
+        })
         .style(|s| s.size(32.0, 32.0).radius(6.0).border(1.0, theme().border));
         parts.push(
             row((

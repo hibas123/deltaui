@@ -220,3 +220,15 @@ fn carousel_with_images_and_avatar_photo() {
     });
     snapshot(&mut h, "carousel_images");
 }
+
+#[test]
+fn color_preview_shows_the_color() {
+    let mut h = Harness::with_size(320, 420, || {
+        column((color_picker(signal(rgb(200, 30, 30))),)).style(|s| s.padding(16.0))
+    });
+    let canvases = h.find_all::<masonry::widgets::Canvas>();
+    let preview = window_rect(&h, *canvases.last().unwrap());
+    let image = h.render();
+    let px = image.get_pixel(preview.center().x as u32, preview.center().y as u32);
+    assert!(px.0[0] > 150 && px.0[1] < 80, "preview is red: {px:?}");
+}
