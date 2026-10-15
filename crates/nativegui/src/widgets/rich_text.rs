@@ -571,7 +571,7 @@ pub fn markdown(source: &str) -> Element {
                 .style(|s| {
                     let t = theme();
                     s.padding(10.0)
-                        .radius(6.0)
+                        .radius(theme().radius)
                         .background(t.control)
                         .fill_width()
                 })

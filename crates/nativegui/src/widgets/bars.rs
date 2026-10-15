@@ -26,7 +26,7 @@ use crate::widgets::{
 fn flat_button(s: crate::Style) -> crate::Style {
     let t = theme();
     s.padding(6.0)
-        .radius(6.0)
+        .radius(theme().radius)
         .background(masonry::peniko::Color::TRANSPARENT)
         .border(0.0, masonry::peniko::Color::TRANSPARENT)
         .hovered(|s| s.background(t.control_hover))
@@ -138,7 +138,7 @@ impl<T: Clone + PartialEq + 'static> View for SegmentedView<T> {
             let segment = Element::new(widget)
                 .style(move |s| {
                     let t = theme();
-                    let r = 6.0;
+                    let r = theme().radius;
                     let s = s
                         .padding_xy(12.0, 5.0)
                         .radius(if first || last { r } else { 0.0 });
@@ -165,7 +165,7 @@ impl<T: Clone + PartialEq + 'static> View for SegmentedView<T> {
         .style(|s| {
             let t = theme();
             s.padding(2.0)
-                .radius(8.0)
+                .radius(theme().radius_large())
                 .background(t.control)
                 .border(1.0, t.border)
         })
@@ -722,7 +722,7 @@ impl<K: Clone + PartialEq + 'static> View for SidebarView<K> {
                     });
                     let item = Element::new(widget).style(move |s| {
                         let t = theme();
-                        let s = s.fill_width().padding_xy(10.0, 7.0).radius(6.0);
+                        let s = s.fill_width().padding_xy(10.0, 7.0).radius(theme().radius);
                         if is_selected() {
                             s.background(t.accent.with_alpha(0.25)).color(t.text)
                         } else {

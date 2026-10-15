@@ -52,7 +52,7 @@ fn color_hex(color: Color) -> String {
 fn card(content: impl View) -> impl View {
     container(content).style(|s| {
         s.padding(16.0)
-            .radius(10.0)
+            .radius(theme().radius_large())
             .background(theme().surface)
             .border(1.0, theme().border)
     })
@@ -67,7 +67,7 @@ fn token_row(index: usize, selected: Signal<usize>, draft: Signal<Theme>) -> imp
     row((
         container(empty()).style(move |s| {
             s.size(22.0, 22.0)
-                .radius(5.0)
+                .radius(theme().radius_small())
                 .background(draft.with(get))
                 .border(1.0, theme().border_hover)
         }),
@@ -77,7 +77,7 @@ fn token_row(index: usize, selected: Signal<usize>, draft: Signal<Theme>) -> imp
     .style(move |s| {
         s.padding_xy(8.0, 5.0)
             .gap(10.0)
-            .radius(6.0)
+            .radius(theme().radius)
             .fill_width()
             .hovered(|s| s.background(theme().control_hover))
             .when(selected.get() == index, |s| {

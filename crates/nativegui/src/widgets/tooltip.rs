@@ -193,7 +193,7 @@ impl<V: View> View for Tooltip<V> {
                         s.padding_xy(8.0, 4.0)
                             .background(t.surface)
                             .border(1.0, t.border)
-                            .radius(5.0)
+                            .radius(theme().radius_small())
                             .shadow(
                                 0.0,
                                 2.0,

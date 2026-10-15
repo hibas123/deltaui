@@ -123,7 +123,7 @@ impl View for TabsView {
                 Element::new(widget)
                     .style(|s| {
                         s.hovered(|s| s.background(theme().control_hover))
-                            .radius(4.0)
+                            .radius(theme().radius_small())
                     })
                     .into_any(),
             );
@@ -379,7 +379,7 @@ where
                 });
                 let tab = Element::new(widget).style(|s| {
                     s.hovered(|s| s.background(theme().control_hover))
-                        .radius(4.0)
+                        .radius(theme().radius_small())
                 });
                 match &on_reorder {
                     Some(reorder) => {

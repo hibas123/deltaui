@@ -655,7 +655,7 @@ pub fn tag_input(tags: Signal<Vec<String>>) -> Element {
             let t = theme();
             s.gap(4.0)
                 .padding(6.0)
-                .radius(6.0)
+                .radius(theme().radius)
                 .border(1.0, t.border_input)
                 .background(t.input_background)
                 .fill_width()
@@ -941,7 +941,7 @@ impl View for BannerView {
             let a = accent();
             s.fill_width()
                 .padding_xy(12.0, 8.0)
-                .radius(8.0)
+                .radius(theme().radius_large())
                 .background(a.with_alpha(0.12))
                 .border(1.0, a.with_alpha(0.45))
         })
@@ -1034,7 +1034,7 @@ impl View for AccordionView {
                         let t = theme();
                         s.fill_width()
                             .padding_xy(8.0, 10.0)
-                            .radius(6.0)
+                            .radius(theme().radius)
                             .hovered(|s| s.background(t.control_hover))
                             .focused(|s| s.border(1.0, t.focus))
                     })

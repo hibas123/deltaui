@@ -154,7 +154,7 @@ fn list_style(s: crate::Style) -> crate::Style {
     s.padding(4.0)
         .background(t.surface)
         .border(1.0, t.border)
-        .radius(8.0)
+        .radius(theme().radius_large())
         .shadow(
             0.0,
             6.0,
@@ -170,7 +170,7 @@ fn row_style(highlighted: bool) -> impl Fn(crate::Style) -> crate::Style {
         s.fill_width()
             .height(ROW)
             .padding_xy(10.0, 0.0)
-            .radius(4.0)
+            .radius(theme().radius_small())
             .when(highlighted, |s| s.background(t.accent.with_alpha(0.28)))
             .disabled(|s| s.color(t.text_disabled))
     }

@@ -131,7 +131,7 @@ fn panel(
         s.gap(10.0)
             .width(400.0)
             .padding(20.0)
-            .radius(12.0)
+            .radius(theme().radius_large())
             .background(t.surface)
             .border(1.0, t.border)
             .shadow(

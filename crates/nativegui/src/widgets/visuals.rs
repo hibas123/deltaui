@@ -228,7 +228,7 @@ impl View for ColorPickerView {
                 from_hsv((h, s, v), 1.0),
             );
         })
-        .style(|s| s.size(PICKER_WIDTH, AREA_HEIGHT).radius(6.0));
+        .style(|s| s.size(PICKER_WIDTH, AREA_HEIGHT).radius(theme().radius));
         let set_area = move |at: Point| {
             let (h, _, _) = hsv.get_untracked();
             hsv.set((
@@ -306,7 +306,11 @@ impl View for ColorPickerView {
             checkerboard(p, size);
             p.fill_rect(Rect::from_origin_size(Point::ZERO, size), value.get());
         })
-        .style(|s| s.size(32.0, 32.0).radius(6.0).border(1.0, theme().border));
+        .style(|s| {
+            s.size(32.0, 32.0)
+                .radius(theme().radius)
+                .border(1.0, theme().border)
+        });
         parts.push(
             row((
                 preview,
@@ -326,14 +330,17 @@ impl View for ColorPickerView {
                     container(empty())
                         .style(move |s| {
                             let selected = value.get() == color;
-                            s.size(22.0, 22.0).radius(5.0).background(color).border(
-                                if selected { 2.0 } else { 1.0 },
-                                if selected {
-                                    theme().focus
-                                } else {
-                                    theme().border
-                                },
-                            )
+                            s.size(22.0, 22.0)
+                                .radius(theme().radius_small())
+                                .background(color)
+                                .border(
+                                    if selected { 2.0 } else { 1.0 },
+                                    if selected {
+                                        theme().focus
+                                    } else {
+                                        theme().border
+                                    },
+                                )
                         })
                         .on_tap(move |_| value.set(color))
                         .into_any()
@@ -439,7 +446,7 @@ pub fn skeleton() -> SkeletonView {
     SkeletonView {
         width: None,
         height: 16.0,
-        radius: 6.0,
+        radius: crate::theme::theme_with(|t| t.radius),
         circle: false,
     }
 }
@@ -933,7 +940,7 @@ impl View for BadgedView {
                 move || {
                     container(empty()).style(move |s| {
                         s.size(10.0, 10.0)
-                            .radius(5.0)
+                            .radius(theme().radius_small())
                             .background(badge_color())
                             .border(2.0, theme().background)
                     })

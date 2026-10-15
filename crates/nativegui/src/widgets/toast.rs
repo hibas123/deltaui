@@ -307,7 +307,7 @@ fn toast_view(host: Host, id: u64, entry: Rc<ToastEntry>) -> Element {
                 .width(360.0)
                 .background(t.surface)
                 .border(1.0, t.border)
-                .radius(8.0)
+                .radius(theme().radius_large())
                 .shadow(
                     0.0,
                     6.0,

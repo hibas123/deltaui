@@ -16,7 +16,7 @@ fn page(title: &'static str, intro: &'static str, content: impl View) -> impl Vi
 fn card(content: impl View) -> impl View {
     container(content).style(|s| {
         s.padding(16.0)
-            .radius(10.0)
+            .radius(theme().radius_large())
             .background(theme().surface)
             .border(1.0, theme().border)
     })
@@ -204,7 +204,7 @@ pub fn layout() -> impl View {
     };
     let swatch = |c: Color, label: &'static str| {
         container(text(label).style(|s| s.color(rgb(255, 255, 255))))
-            .style(move |s| s.padding(14.0).background(c).radius(8.0))
+            .style(move |s| s.padding(14.0).background(c).radius(theme().radius_large()))
     };
     page(
         "Layout",
@@ -237,7 +237,7 @@ pub fn layout() -> impl View {
                         container(empty()).style(|s| {
                             s.size(240.0, 120.0)
                                 .background(theme().control)
-                                .radius(12.0)
+                                .radius(theme().radius_large())
                         }),
                         badge("new").align_self(UnitPoint::TOP_RIGHT),
                         text("zstack: layered children").align_self(UnitPoint::CENTER),
@@ -955,7 +955,7 @@ pub fn gestures() -> impl View {
         let center = Point::new(size.width / 2.0, size.height / 2.0) + o;
         p.fill(Circle::new(center, 30.0 * z), t.accent).draw();
     })
-    .style(|s| s.size(460.0, 220.0).radius(8.0))
+    .style(|s| s.size(460.0, 220.0).radius(theme().radius_large()))
     .on_drag(move |d| offset.update(|o| *o += d.delta))
     .on_pinch(move |p| zoom.update(|z| *z = (*z * p.scale).clamp(0.2, 8.0)))
     .on_tap(move |t| {
@@ -982,7 +982,7 @@ pub fn gestures() -> impl View {
             .style(move |s| {
                 s.padding_xy(12.0, 8.0)
                     .fill_width()
-                    .radius(6.0)
+                    .radius(theme().radius)
                     .background(theme().control)
                     .border(
                         1.0,
@@ -997,7 +997,7 @@ pub fn gestures() -> impl View {
             .drag_preview(move || {
                 container(text(task)).style(|s| {
                     s.padding_xy(12.0, 6.0)
-                        .radius(6.0)
+                        .radius(theme().radius)
                         .background(theme().accent)
                         .color(theme().on_accent)
                         .shadow(0.0, 6.0, 16.0, rgba(0, 0, 0, 100))
@@ -1018,7 +1018,7 @@ pub fn gestures() -> impl View {
         .style(move |s| {
             s.padding(16.0)
                 .width(200.0)
-                .radius(8.0)
+                .radius(theme().radius_large())
                 .border(
                     2.0,
                     if trash_over.get() {
@@ -1060,14 +1060,17 @@ pub fn gestures() -> impl View {
         }
     }))
     .style(move |s| {
-        s.padding(16.0).width(460.0).radius(8.0).border(
-            2.0,
-            if win.is_file_hovering() {
-                theme().accent
-            } else {
-                theme().border
-            },
-        )
+        s.padding(16.0)
+            .width(460.0)
+            .radius(theme().radius_large())
+            .border(
+                2.0,
+                if win.is_file_hovering() {
+                    theme().accent
+                } else {
+                    theme().border
+                },
+            )
     });
 
     // Drag out to other apps: the task list as a text file.
@@ -1075,7 +1078,7 @@ pub fn gestures() -> impl View {
     let export = container(text("Drag me to your desktop or an editor: tasks.txt"))
         .style(|s| {
             s.padding(12.0)
-                .radius(8.0)
+                .radius(theme().radius_large())
                 .background(theme().accent)
                 .color(theme().on_accent)
         })
@@ -1483,7 +1486,7 @@ pub fn forms() -> impl View {
                                 })
                                 .fit(Fit::Cover)
                                 .on_error(|e| text(format!("Couldn't load: {e}")))
-                                .style(|s| s.size(240.0, 160.0).radius(8.0))
+                                .style(|s| s.size(240.0, 160.0).radius(theme().radius_large()))
                                 .into_any(),
                                 _ => text("No picture yet").into_any(),
                             }

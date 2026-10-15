@@ -220,7 +220,7 @@ fn navigate(items: &NavList, from: Option<usize>, key: NavKey) {
 fn item_style(s: crate::Style) -> crate::Style {
     let t = theme();
     s.padding_xy(10.0, 5.0)
-        .radius(4.0)
+        .radius(theme().radius_small())
         .fill_width()
         // Translucent, so the inherited text color stays readable in both themes.
         .focused(|s| s.background(t.accent.with_alpha(0.28)))
@@ -510,7 +510,7 @@ fn build_menu(menu: Menu, cx: MenuCtx) -> BuiltMenu {
             s.padding(4.0)
                 .background(t.surface)
                 .border(1.0, t.border)
-                .radius(8.0)
+                .radius(theme().radius_large())
                 .shadow(
                     0.0,
                     6.0,
@@ -691,7 +691,7 @@ pub fn menu_button(label: impl IntoText, menu: impl Fn() -> Menu + 'static) -> E
 pub(crate) fn button_style(s: crate::Style) -> crate::Style {
     let t = theme();
     s.padding_xy(12.0, 6.0)
-        .radius(6.0)
+        .radius(theme().radius)
         .background(t.control)
         .border(1.0, t.border)
         .hovered(|s| s.background(t.control_hover).border_color(t.border_hover))
@@ -825,7 +825,7 @@ impl View for MenuBar {
                     .style(move |s| {
                         let t = theme();
                         s.padding_xy(10.0, 4.0)
-                            .radius(4.0)
+                            .radius(theme().radius_small())
                             .when(open.get(), |s| s.background(t.control_active))
                             .hovered(|s| s.background(t.control_hover))
                             .focused(|s| s.background(t.control_hover))

@@ -137,6 +137,16 @@ impl Theme {
         }
     }
 
+    /// Corner radius of small elements inside controls (list items, tabs, checkboxes).
+    pub fn radius_small(&self) -> f64 {
+        (self.radius * 2.0 / 3.0).round()
+    }
+
+    /// Corner radius of large surfaces (cards, dialogs, menus, popups).
+    pub fn radius_large(&self) -> f64 {
+        (self.radius * 1.5).round()
+    }
+
     /// The theme as Rust source, ready to paste into an app:
     /// `Theme { is_dark: true, background: hex(0x18181b), … }`.
     pub fn to_rust(&self) -> String {
@@ -185,6 +195,7 @@ impl Theme {
         let mut b = Builder::default();
         let t = self;
         let radius = Length::px(t.radius);
+        let radius_small = Length::px(t.radius_small());
         let border = Length::const_px(1.0);
         let hovered = || Selector::new().with_hovered(true);
         let focused = || Selector::new().with_focused(true);
@@ -220,7 +231,7 @@ impl Theme {
 
         // Checkbox and radio paint `Background` behind box *and* label, so keep it clear.
         b.props::<Checkbox>()
-            .with(CornerRadius::all(4.px()))
+            .with(CornerRadius::all(radius_small))
             .with(BorderWidth::all(border))
             .with(Background::Color(Color::TRANSPARENT))
             .with(BorderColor::new(t.border_input))
@@ -433,7 +444,7 @@ impl Theme {
 
         // Indicators
         b.props::<ProgressBar>()
-            .with(CornerRadius::all(4.px()))
+            .with(CornerRadius::all(radius_small))
             .with(BorderWidth::all(border))
             .with(Background::Color(t.control))
             .with(BorderColor::new(t.border))

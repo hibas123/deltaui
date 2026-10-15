@@ -295,7 +295,7 @@ where
                     let s = s
                         .fill_width()
                         .padding_xy(8.0, 6.0)
-                        .radius(6.0)
+                        .radius(theme().radius)
                         .hovered(|s| s.background(t.control_hover))
                         .focused(|s| s.border(1.0, t.focus));
                     // Where the dragged row will land.
@@ -316,7 +316,7 @@ where
                         let t = theme();
                         s.gap(8.0)
                             .padding_xy(12.0, 8.0)
-                            .radius(6.0)
+                            .radius(theme().radius)
                             .background(t.surface)
                             .border(1.0, t.accent)
                             .shadow(

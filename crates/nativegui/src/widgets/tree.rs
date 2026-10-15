@@ -412,7 +412,7 @@ impl<T: Clone + Eq + Hash + 'static> View for TreeView<T> {
                     let t = theme();
                     s.fill_width()
                         .padding_xy(6.0, 3.0)
-                        .radius(4.0)
+                        .radius(theme().radius_small())
                         .hovered(|s| s.background(t.control_hover))
                         .when(is_selected(), |s| s.background(t.accent.with_alpha(0.28)))
                 })

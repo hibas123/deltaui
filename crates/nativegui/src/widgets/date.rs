@@ -511,7 +511,10 @@ fn day_cell(
         .style(move |s| {
             let t = theme();
             let selected = value.get() == Some(date);
-            let s = s.size(36.0, 32.0).radius(6.0).padding_xy(0.0, 6.0);
+            let s = s
+                .size(36.0, 32.0)
+                .radius(theme().radius)
+                .padding_xy(0.0, 6.0);
             let s = if selected {
                 s.background(t.accent).color(t.on_accent)
             } else if !enabled {
@@ -627,7 +630,7 @@ impl View for DatePickerView {
                 cal.style(|s| {
                     let t = theme();
                     s.padding(10.0)
-                        .radius(10.0)
+                        .radius(theme().radius_large())
                         .background(t.surface)
                         .border(1.0, t.border)
                         .shadow(
