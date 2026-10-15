@@ -566,3 +566,58 @@ pub fn canvas() -> impl View {
         )),
     )
 }
+
+// --- MARK: Windows
+
+pub fn windows() -> impl View {
+    let notes = signal(String::from("Edit me in either window."));
+    let editor_open = signal(false);
+    let stats_open = signal(false);
+    let words = memo(move || notes.with(|n| n.split_whitespace().count()));
+    page(
+        "Windows",
+        "Each window is a signal and shares state with its component. On the web: floating panels.",
+        column((
+            row((
+                primary("Open editor")
+                    .on_click(move || editor_open.set(true))
+                    .style(primary_style),
+                button(text(move || {
+                    if stats_open.get() {
+                        "Close stats"
+                    } else {
+                        "Open stats"
+                    }
+                }))
+                .on_click(move || stats_open.update(|o| *o = !*o)),
+            )),
+            card(text_area(notes).style(|s| s.size(460.0, 100.0))),
+            text(move || format!("{} words", words.get())).style(|s| s.color(theme().text_muted)),
+            window(
+                editor_open,
+                WindowOptions::new(move || format!("Editor – {} words", words.get()))
+                    .size(420.0, 260.0),
+                move || {
+                    column((
+                        text_area(notes).style(|s| s.fill_width().height(160.0)),
+                        row((spacer(), button("Close").on_click(close_window))),
+                    ))
+                    .style(|s| s.padding(16.0).gap(10.0).fill_width())
+                },
+            ),
+            window(
+                stats_open,
+                WindowOptions::new("Stats")
+                    .size(240.0, 120.0)
+                    .resizable(false),
+                move || {
+                    column((
+                        text(move || format!("Words: {}", words.get())),
+                        text(move || format!("Characters: {}", notes.with(|n| n.chars().count()))),
+                    ))
+                    .style(|s| s.padding(16.0).gap(6.0))
+                },
+            ),
+        )),
+    )
+}

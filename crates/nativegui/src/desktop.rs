@@ -1,8 +1,10 @@
-//! Desktop backend: masonry_winit (Wayland, X11 not targeted, Windows, macOS).
+//! Desktop backend: masonry_winit (Wayland, Windows, macOS).
 
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
+use masonry::app::RenderRoot;
 use masonry::core::{ErasedAction, WidgetId};
 use masonry::dpi::LogicalSize;
 use masonry::peniko::Color;
@@ -13,9 +15,10 @@ use masonry_winit::winit::window::Window;
 use nativegui_reactive::{Owner, run_tasks, set_wake_handler, untrack};
 
 use crate::app::{App, Error};
-use crate::bridge;
+use crate::bridge::{self, MultiTree, RootSet};
 use crate::theme::{self, theme_with};
 use crate::view::View;
+use crate::window::{self, MAIN_WINDOW, WindowKey, WindowOp};
 
 /// Marker action used to wake the event loop for async work.
 #[derive(Debug)]
@@ -23,7 +26,7 @@ struct Wake;
 
 pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Error> {
     let event_loop = EventLoop::with_user_event().build().map_err(Error::new)?;
-    let window_id = WindowId::next();
+    let main_id = WindowId::next();
 
     // Wake-ups may come from any thread; only one is kept in flight at a time.
     let wake_pending = Arc::new(AtomicBool::new(false));
@@ -34,22 +37,22 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
             let _ = proxy
                 .lock()
                 .unwrap()
-                .send_event(MasonryUserEvent::AsyncAction(window_id, Box::new(Wake)));
+                .send_event(MasonryUserEvent::AsyncAction(main_id, Box::new(Wake)));
         }
     });
 
     let owner = Owner::new_root();
-    let root_widget = owner.with(|| crate::shortcuts::wrap_root(root().build().widget));
+    let root_widget = owner.with(|| window::build_root(MAIN_WINDOW, root));
     let root_id = root_widget.id();
 
     let attributes = Window::default_attributes()
         .with_title(app.title)
         .with_inner_size(LogicalSize::new(app.size.0, app.size.1));
-    let window = NewWindow::new_with_id(window_id, attributes, root_widget.erased())
+    let main = NewWindow::new_with_id(main_id, attributes, root_widget.erased())
         .with_base_color(theme_with(|t| t.background));
 
     let driver = Driver {
-        root_id,
+        windows: HashMap::from([(MAIN_WINDOW, (main_id, root_id))]),
         fonts: app.fonts,
         owner,
         wake_pending,
@@ -58,32 +61,130 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
     // Flush anything queued while building (ops, tasks) once the loop runs.
     nativegui_reactive::UiDispatcher::current().dispatch(|| {});
 
-    masonry_winit::app::run_with(
-        event_loop,
-        vec![window],
-        driver,
-        theme::default_properties(),
-    )
-    .map_err(Error::new)
+    masonry_winit::app::run_with(event_loop, vec![main], driver, theme::default_properties())
+        .map_err(Error::new)
 }
 
 struct Driver {
-    root_id: WidgetId,
+    /// Open windows: our key → (masonry window id, root widget id).
+    windows: HashMap<WindowKey, (WindowId, WidgetId)>,
     fonts: Vec<&'static [u8]>,
     owner: Owner,
     wake_pending: Arc<AtomicBool>,
     background: Color,
 }
 
+/// All windows' render roots, borrowed one at a time through the driver context.
+struct Roots<'a, 'b> {
+    ctx: &'a mut DriverCtx<'b>,
+    ids: Vec<WindowId>,
+}
+
+impl RootSet for Roots<'_, '_> {
+    fn len(&self) -> usize {
+        self.ids.len()
+    }
+
+    fn root(&mut self, index: usize) -> &mut RenderRoot {
+        self.ctx.render_root(self.ids[index])
+    }
+}
+
 impl Driver {
-    fn flush(&mut self, window_id: WindowId, ctx: &mut DriverCtx<'_>) {
-        run_tasks();
-        bridge::apply_ops(ctx.render_root(window_id));
+    fn window_ids(&self) -> Vec<WindowId> {
+        // The main window first: overlays without a known window go there.
+        let mut ids: Vec<_> = self
+            .windows
+            .iter()
+            .map(|(key, (id, _))| (*key, *id))
+            .collect();
+        ids.sort_by_key(|(key, _)| key.0);
+        ids.into_iter().map(|(_, id)| id).collect()
+    }
+
+    fn key_of(&self, window_id: WindowId) -> Option<WindowKey> {
+        self.windows
+            .iter()
+            .find(|(_, (id, _))| *id == window_id)
+            .map(|(key, _)| *key)
+    }
+
+    /// Prepares a freshly created render root like the main one.
+    fn setup_root(&self, root: &mut RenderRoot, root_id: WidgetId) {
+        root.set_default_properties(Arc::new(theme::default_properties()));
+        for font in &self.fonts {
+            crate::fonts::register_font(root, font);
+        }
+        // Keys pressed while nothing is focused reach the shortcut handlers.
+        root.set_focus_fallback(Some(root_id));
+    }
+
+    fn apply_window_ops(&mut self, ctx: &mut DriverCtx<'_>) {
+        for op in window::take_ops() {
+            match op {
+                WindowOp::Open {
+                    key,
+                    title,
+                    size,
+                    min_size,
+                    resizable,
+                    root,
+                } => {
+                    let id = WindowId::next();
+                    let root_id = root.id();
+                    let mut attributes = Window::default_attributes()
+                        .with_title(title)
+                        .with_inner_size(LogicalSize::new(size.0, size.1))
+                        .with_resizable(resizable);
+                    if let Some((w, h)) = min_size {
+                        attributes = attributes.with_min_inner_size(LogicalSize::new(w, h));
+                    }
+                    let background = theme_with(|t| t.background);
+                    ctx.create_window(
+                        NewWindow::new_with_id(id, attributes, (*root).erased())
+                            .with_base_color(background),
+                    );
+                    self.setup_root(ctx.render_root(id), root_id);
+                    self.windows.insert(key, (id, root_id));
+                }
+                WindowOp::Close(MAIN_WINDOW) => {
+                    self.owner.dispose();
+                    ctx.exit();
+                }
+                WindowOp::Close(key) => {
+                    if let Some((id, _)) = self.windows.remove(&key) {
+                        ctx.close_window(id);
+                    }
+                }
+                WindowOp::SetTitle(key, title) => {
+                    if let Some((id, _)) = self.windows.get(&key) {
+                        ctx.window(*id).handle().set_title(&title);
+                    }
+                }
+            }
+        }
+    }
+
+    fn flush(&mut self, ctx: &mut DriverCtx<'_>) {
+        loop {
+            run_tasks();
+            self.apply_window_ops(ctx);
+            let ids = self.window_ids();
+            bridge::apply_ops(&mut MultiTree(Roots { ctx, ids }));
+            if !window::has_pending_ops()
+                && !bridge::has_pending_ops()
+                && !nativegui_reactive::has_pending_work()
+            {
+                break;
+            }
+        }
         let background = untrack(|| theme_with(|t| t.background));
         if background != self.background {
             self.background = background;
-            *ctx.window(window_id).base_color() = background;
-            ctx.window(window_id).handle().request_redraw();
+            for id in self.window_ids() {
+                *ctx.window(id).base_color() = background;
+                ctx.window(id).handle().request_redraw();
+            }
         }
     }
 }
@@ -91,35 +192,48 @@ impl Driver {
 impl AppDriver for Driver {
     fn on_action(
         &mut self,
-        window_id: WindowId,
+        _window_id: WindowId,
         ctx: &mut DriverCtx<'_>,
         widget_id: WidgetId,
         action: ErasedAction,
     ) {
-        bridge::dispatch_action(widget_id, &*action, ctx.render_root(window_id));
-        self.flush(window_id, ctx);
+        let ids = self.window_ids();
+        bridge::dispatch_action(widget_id, &*action, &mut MultiTree(Roots { ctx, ids }));
+        self.flush(ctx);
     }
 
-    fn on_async_action(&mut self, window_id: WindowId, ctx: &mut DriverCtx<'_>, _: ErasedAction) {
+    fn on_async_action(&mut self, _: WindowId, ctx: &mut DriverCtx<'_>, _: ErasedAction) {
         self.wake_pending.store(false, Ordering::Release);
-        self.flush(window_id, ctx);
+        self.flush(ctx);
     }
 
     fn on_start(&mut self, state: &mut MasonryState) {
         // Apply everything queued while building (e.g. property stacks) before the first frame.
         run_tasks();
+        let main_root = self.windows[&MAIN_WINDOW].1;
         for root in state.roots() {
             for font in &self.fonts {
                 crate::fonts::register_font(root, font);
             }
             bridge::apply_ops(root);
-            // Keys pressed while nothing is focused reach the shortcut handlers.
-            root.set_focus_fallback(Some(self.root_id));
+            root.set_focus_fallback(Some(main_root));
         }
     }
 
-    fn on_close_requested(&mut self, _: WindowId, ctx: &mut DriverCtx<'_>) {
-        self.owner.dispose();
-        ctx.exit();
+    fn on_close_requested(&mut self, window_id: WindowId, ctx: &mut DriverCtx<'_>) {
+        match self.key_of(window_id) {
+            Some(MAIN_WINDOW) | None => {
+                self.owner.dispose();
+                ctx.exit();
+            }
+            Some(key) => {
+                // Usually sets the window's `open` signal to false, which closes it.
+                if !window::request_close(key) {
+                    self.windows.remove(&key);
+                    ctx.close_window(window_id);
+                }
+                self.flush(ctx);
+            }
+        }
     }
 }

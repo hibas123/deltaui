@@ -116,7 +116,7 @@ funktionsfähige 0.1 entstanden:
 1. ~~A11y im Web~~ ✅ ARIA-DOM-Spiegel des AccessKit-Baums (Rollen, Namen, Zustände, Screenreader-Klicks). Offen: Textauswahl/Caret für Screenreader, Live-Regions.
 2. **GPU im Web** (vello_hybrid/WebGL2) als Option. vello_cpu schafft aktuell ca. 11 ms für einen 4K-Frame.
 3. Echte Fragmente für `show`/`for_each` (derzeit ein Container pro Kontrollfluss-Knoten).
-4. ~~Globale Tastenkürzel~~ ✅. Offen: Mehrfenster, Fenster-API (Titel/Größe reaktiv).
+4. ~~Globale Tastenkürzel~~ ✅. ~~Mehrfenster~~ ✅ (`window(open, WindowOptions, view)`, reaktive Titel, `close_window()`, Web: Panels). Offen: Fenstergröße/-position zur Laufzeit ändern, Fenster-Events (Fokus, Resize) als Signale.
 7. Interaktiver Test des Desktop-Fensters (GPU-Pfad) von Hand. Automatisiert ist nur die Headless-Variante getestet.
 8. Gesten (Pinch/Pan) als eigene Recognizer, Drag & Drop.
 5. `view!`-Makro (optional), mehr Theme-Tokens (Schriftgrößen, Abstände).

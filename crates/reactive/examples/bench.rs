@@ -7,7 +7,10 @@ use nativegui_reactive::*;
 fn time(label: &str, f: impl FnOnce()) {
     let start = Instant::now();
     f();
-    println!("{label:<55} {:>8.2} ms", start.elapsed().as_secs_f64() * 1000.0);
+    println!(
+        "{label:<55} {:>8.2} ms",
+        start.elapsed().as_secs_f64() * 1000.0
+    );
 }
 
 fn main() {
@@ -28,7 +31,9 @@ fn main() {
                     });
                 }
             });
-            time("update the shared signal (n effects re-run)", || shared.set(1));
+            time("update the shared signal (n effects re-run)", || {
+                shared.set(1)
+            });
             time("update one of n signals (1 effect + memo)", || {
                 signals[n / 2].set(42);
                 sum.get();

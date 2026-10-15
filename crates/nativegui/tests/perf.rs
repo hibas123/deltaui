@@ -13,7 +13,11 @@ fn for_each_with_thousands_of_items() {
     let mut h = Harness::with_size(400, 300, || {
         let items = signal((0..n).collect::<Vec<usize>>());
         items_signal = Some(items);
-        scroll(for_each(move || items.get(), |i| *i, |i| text(format!("item {i}"))))
+        scroll(for_each(
+            move || items.get(),
+            |i| *i,
+            |i| text(format!("item {i}")),
+        ))
     });
     let build = start.elapsed();
     let items = items_signal.unwrap();
@@ -29,5 +33,8 @@ fn for_each_with_thousands_of_items() {
     let remove_half = start.elapsed();
 
     println!("build {build:?}, reverse {reverse:?}, remove half {remove_half:?}");
-    assert_eq!(h.find_all::<nativegui::masonry::widgets::Label>().len(), n / 2);
+    assert_eq!(
+        h.find_all::<nativegui::masonry::widgets::Label>().len(),
+        n / 2
+    );
 }

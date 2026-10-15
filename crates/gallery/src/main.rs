@@ -17,9 +17,10 @@ enum Page {
     Async,
     Overlays,
     Canvas,
+    Windows,
 }
 
-const PAGES: [(Page, &str); 8] = [
+const PAGES: [(Page, &str); 9] = [
     (Page::Counter, "Counter"),
     (Page::Inputs, "Inputs"),
     (Page::Layout, "Layout"),
@@ -28,6 +29,7 @@ const PAGES: [(Page, &str); 8] = [
     (Page::Async, "Async"),
     (Page::Overlays, "Overlays"),
     (Page::Canvas, "Canvas"),
+    (Page::Windows, "Windows"),
 ];
 
 fn nav_item(current: Signal<Page>, page: Page, label: &'static str) -> impl View {
@@ -110,6 +112,7 @@ fn app() -> impl View {
                     pages::async_page(),
                     pages::overlays(),
                     pages::canvas(),
+                    pages::windows(),
                 ),
             )
             .style(|s| s.padding(24.0)),

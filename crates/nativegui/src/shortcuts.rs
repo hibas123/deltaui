@@ -208,8 +208,12 @@ pub fn on_shortcut(shortcut: Shortcut, mut f: impl FnMut() + 'static) {
 
 /// Low-level: sees every unhandled key press. Return `true` to stop later handlers.
 /// Handlers registered later (deeper in the tree) run first.
-pub fn on_key(f: impl FnMut(&KeyboardEvent) -> bool + 'static) {
-    let handler: KeyHandler = Rc::new(RefCell::new(f));
+pub fn on_key(mut f: impl FnMut(&KeyboardEvent) -> bool + 'static) {
+    let owner = nativegui_reactive::Owner::current();
+    let handler: KeyHandler = Rc::new(RefCell::new(move |event: &KeyboardEvent| match owner {
+        Some(owner) if !owner.is_disposed() => owner.with(|| f(event)),
+        _ => f(event),
+    }));
     let registered = handler.clone();
     HANDLERS.with(|h| h.borrow_mut().push(handler));
     on_cleanup(move || {

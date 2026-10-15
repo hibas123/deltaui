@@ -18,9 +18,9 @@ use masonry::app::{
 };
 use masonry::core::keyboard::{Code, Key, KeyState, NamedKey};
 use masonry::core::{
-    ErasedAction, Ime, KeyboardEvent, Modifiers, PointerButtonEvent, PointerEvent, PointerId,
-    PointerInfo, PointerState, PointerType, PointerUpdate, TextEvent, Widget, WidgetId, WidgetRef,
-    WindowEvent,
+    ErasedAction, Ime, KeyboardEvent, Modifiers, NewWidget, PointerButtonEvent, PointerEvent,
+    PointerId, PointerInfo, PointerState, PointerType, PointerUpdate, TextEvent, Widget, WidgetId,
+    WidgetRef, WindowEvent,
 };
 use masonry::dpi::{PhysicalPosition, PhysicalSize};
 use masonry::imaging::record::{Scene, replay_transformed};
@@ -30,9 +30,11 @@ use masonry::peniko::Blob;
 use masonry::widgets::{Label, TextInput};
 use nativegui_reactive::{Owner, has_pending_work, run_tasks};
 
-use crate::bridge;
+use crate::bridge::{self, MultiTree, RootSet};
+use crate::shortcuts::AppRoot;
 use crate::theme;
 use crate::view::View;
+use crate::window::{self, MAIN_WINDOW, WindowKey, WindowOp};
 
 const MOUSE: PointerInfo = PointerInfo {
     pointer_id: Some(PointerId::PRIMARY),
@@ -41,14 +43,90 @@ const MOUSE: PointerInfo = PointerInfo {
 };
 
 /// A window without a window: drives a view like the real app does.
+///
+/// Additional windows opened with [`window`](crate::window) are simulated too; input and
+/// inspection always target the *active* window (see [`Harness::switch_to_window`]).
 pub struct Harness {
+    /// The active window.
     root: RenderRoot,
     signals: mpsc::Receiver<RenderRootSignal>,
+    key: WindowKey,
+    title: String,
+    size: PhysicalSize<u32>,
+    /// All other open windows.
+    others: Vec<HarnessWindow>,
+    exited: bool,
     actions: VecDeque<(ErasedAction, WidgetId)>,
     owner: Owner,
-    size: PhysicalSize<u32>,
     mouse: PointerState,
     renderer: Option<VelloCpuRenderer>,
+}
+
+struct HarnessWindow {
+    key: WindowKey,
+    title: String,
+    size: PhysicalSize<u32>,
+    root: RenderRoot,
+    signals: mpsc::Receiver<RenderRootSignal>,
+}
+
+/// All windows of a harness as one [`WidgetTree`](bridge::WidgetTree).
+struct HarnessRoots<'a> {
+    active: &'a mut RenderRoot,
+    others: &'a mut [HarnessWindow],
+}
+
+impl RootSet for HarnessRoots<'_> {
+    fn len(&self) -> usize {
+        1 + self.others.len()
+    }
+
+    fn root(&mut self, index: usize) -> &mut RenderRoot {
+        match index {
+            0 => self.active,
+            i => &mut self.others[i - 1].root,
+        }
+    }
+}
+
+fn new_render_root(
+    root_widget: NewWidget<AppRoot>,
+    size: PhysicalSize<u32>,
+) -> (RenderRoot, mpsc::Receiver<RenderRootSignal>) {
+    let root_id = root_widget.id();
+    let (sender, signals) = mpsc::channel();
+    let mut root = RenderRoot::new(
+        root_widget,
+        move |signal| {
+            let _ = sender.send(signal);
+        },
+        RenderRootOptions {
+            default_properties: Arc::new(theme::default_properties()),
+            use_system_fonts: false,
+            size_policy: WindowSizePolicy::User,
+            size,
+            scale_factor: 1.0,
+            // A bundled font keeps rendering identical across machines.
+            test_font: Some(Blob::new(Arc::new(masonry::testing::ROBOTO))),
+        },
+    );
+    root.handle_window_event(WindowEvent::EnableAccessTree);
+    root.set_focus_fallback(Some(root_id));
+    (root, signals)
+}
+
+fn handle_signal(
+    root: &mut RenderRoot,
+    signal: RenderRootSignal,
+    actions: &mut VecDeque<(ErasedAction, WidgetId)>,
+) {
+    match signal {
+        RenderRootSignal::Action(action, id) => actions.push_back((action, id)),
+        RenderRootSignal::NewLayer(_, layer, pos) => root.add_layer(layer, pos),
+        RenderRootSignal::RemoveLayer(id) => root.remove_layer(id),
+        RenderRootSignal::RepositionLayer(id, pos) => root.reposition_layer(id, pos),
+        _ => {}
+    }
 }
 
 impl Harness {
@@ -59,38 +137,22 @@ impl Harness {
 
     pub fn with_size<V: View>(width: u32, height: u32, view: impl FnOnce() -> V) -> Self {
         let owner = Owner::new_root();
-        let root_widget = owner.with(|| crate::shortcuts::wrap_root(view().build().widget));
-        let root_id = root_widget.id();
-        let (sender, signals) = mpsc::channel();
+        let root_widget = owner.with(|| window::build_root(MAIN_WINDOW, view));
         let size = PhysicalSize::new(width, height);
-        let root = RenderRoot::new(
-            root_widget,
-            move |signal| {
-                let _ = sender.send(signal);
-            },
-            RenderRootOptions {
-                default_properties: Arc::new(theme::default_properties()),
-                use_system_fonts: false,
-                size_policy: WindowSizePolicy::User,
-                size,
-                scale_factor: 1.0,
-                // A bundled font keeps rendering identical across machines.
-                test_font: Some(Blob::new(Arc::new(masonry::testing::ROBOTO))),
-            },
-        );
+        let (root, signals) = new_render_root(root_widget, size);
         let mut harness = Self {
             root,
             signals,
+            key: MAIN_WINDOW,
+            title: "main".into(),
+            size,
+            others: Vec::new(),
+            exited: false,
             actions: VecDeque::new(),
             owner,
-            size,
             mouse: PointerState::default(),
             renderer: None,
         };
-        harness
-            .root
-            .handle_window_event(WindowEvent::EnableAccessTree);
-        harness.root.set_focus_fallback(Some(root_id));
         harness.pump();
         harness.root.redraw();
         harness
@@ -102,12 +164,16 @@ impl Harness {
             self.process_signals();
             let mut progressed = false;
             while let Some((action, id)) = self.actions.pop_front() {
-                bridge::dispatch_action(id, &*action, &mut self.root);
+                bridge::dispatch_action(id, &*action, &mut self.tree());
                 progressed = true;
             }
             run_tasks();
+            if window::has_pending_ops() {
+                self.apply_window_ops();
+                progressed = true;
+            }
             if bridge::has_pending_ops() {
-                bridge::apply_ops(&mut self.root);
+                bridge::apply_ops(&mut self.tree());
                 progressed = true;
             }
             self.process_signals();
@@ -141,14 +207,123 @@ impl Harness {
 
     fn process_signals(&mut self) {
         while let Ok(signal) = self.signals.try_recv() {
-            match signal {
-                RenderRootSignal::Action(action, id) => self.actions.push_back((action, id)),
-                RenderRootSignal::NewLayer(_, root, pos) => self.root.add_layer(root, pos),
-                RenderRootSignal::RemoveLayer(id) => self.root.remove_layer(id),
-                RenderRootSignal::RepositionLayer(id, pos) => self.root.reposition_layer(id, pos),
-                _ => {}
+            handle_signal(&mut self.root, signal, &mut self.actions);
+        }
+        for window in &mut self.others {
+            while let Ok(signal) = window.signals.try_recv() {
+                handle_signal(&mut window.root, signal, &mut self.actions);
             }
         }
+    }
+
+    fn tree(&mut self) -> MultiTree<HarnessRoots<'_>> {
+        MultiTree(HarnessRoots {
+            active: &mut self.root,
+            others: &mut self.others,
+        })
+    }
+
+    fn apply_window_ops(&mut self) {
+        for op in window::take_ops() {
+            match op {
+                WindowOp::Open {
+                    key,
+                    title,
+                    size,
+                    root,
+                    ..
+                } => {
+                    let size = PhysicalSize::new(size.0 as u32, size.1 as u32);
+                    let (root, signals) = new_render_root(*root, size);
+                    self.others.push(HarnessWindow {
+                        key,
+                        title,
+                        size,
+                        root,
+                        signals,
+                    });
+                }
+                WindowOp::Close(MAIN_WINDOW) => self.exited = true,
+                WindowOp::Close(key) => {
+                    if self.key == key {
+                        self.activate(MAIN_WINDOW);
+                    }
+                    self.others.retain(|w| w.key != key);
+                }
+                WindowOp::SetTitle(key, title) => {
+                    if self.key == key {
+                        self.title = title;
+                    } else if let Some(w) = self.others.iter_mut().find(|w| w.key == key) {
+                        w.title = title;
+                    }
+                }
+            }
+        }
+    }
+
+    /// Makes the window `key` the active one (swaps it with the current one).
+    fn activate(&mut self, key: WindowKey) {
+        if self.key == key {
+            return;
+        }
+        let index = self
+            .others
+            .iter()
+            .position(|w| w.key == key)
+            .expect("no such window");
+        let other = &mut self.others[index];
+        std::mem::swap(&mut self.root, &mut other.root);
+        std::mem::swap(&mut self.signals, &mut other.signals);
+        std::mem::swap(&mut self.key, &mut other.key);
+        std::mem::swap(&mut self.title, &mut other.title);
+        std::mem::swap(&mut self.size, &mut other.size);
+    }
+
+    // --- MARK: Windows
+
+    /// Titles of all open windows, the active one first.
+    pub fn window_titles(&self) -> Vec<String> {
+        std::iter::once(self.title.clone())
+            .chain(self.others.iter().map(|w| w.title.clone()))
+            .collect()
+    }
+
+    /// Makes the window with `title` the target of input, inspection and rendering.
+    /// The main window is called `"main"`.
+    #[track_caller]
+    pub fn switch_to_window(&mut self, title: &str) {
+        let key = if self.title == title {
+            self.key
+        } else {
+            self.others
+                .iter()
+                .find(|w| w.title == title)
+                .unwrap_or_else(|| {
+                    panic!(
+                        "no window titled {title:?}; open: {:?}",
+                        self.window_titles()
+                    )
+                })
+                .key
+        };
+        self.activate(key);
+    }
+
+    /// Simulates the OS close button of the active window.
+    pub fn close_active_window(&mut self) {
+        let key = self.key;
+        if key == MAIN_WINDOW {
+            self.exited = true;
+        } else if !window::request_close(key) {
+            self.activate(MAIN_WINDOW);
+            self.others.retain(|w| w.key != key);
+        }
+        self.pump();
+    }
+
+    /// `true` once the main window was closed (the app would have quit).
+    pub fn has_exited(&self) -> bool {
+        self.exited
     }
 
     /// Adds a font, like [`App::font`](crate::App::font).

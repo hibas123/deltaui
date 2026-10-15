@@ -157,9 +157,32 @@ Choice controls: `checkbox`, `switch`, `radio_group`, `select`, `slider`.
 Display: `progress`, `spinner`, `badge`, `divider`, `image`, `canvas` (custom drawing that
 re-runs when signals change).
 
-Disclosure and overlays: `collapsible`, `modal`, `popover`.
+Disclosure and overlays: `collapsible`, `modal`, `popover`, `window`.
 
 All inputs bind two-way to a signal.
+
+### Windows
+
+```rust
+let settings_open = signal(false);
+column((
+    button("Settings…").on_click(move || settings_open.set(true)),
+    window(
+        settings_open,
+        WindowOptions::new(move || format!("Settings – {}", user.get())).size(420.0, 320.0),
+        move || settings_page(),      // shares signals with the surrounding component
+    ),
+))
+```
+
+- A window is open while its signal is `true`. The OS close button sets the signal to
+  `false`, and `close_window()` closes the window it is called in.
+- Titles can be reactive. A window also closes when the component that declares it is
+  removed.
+- Modals and popovers open in the window of the component that opens them. Theme changes
+  apply to all windows.
+- The web has no OS windows, so a window is shown there as a floating panel with a title
+  bar.
 
 ### Keyboard shortcuts
 

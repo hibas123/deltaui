@@ -229,6 +229,8 @@ fn layer_view(
     content: Rc<dyn Fn() -> Element>,
 ) -> Element {
     let parent = Owner::current();
+    // Overlays open in the window of the component that created them.
+    let window_root = crate::window::current_window_root();
     let current: Rc<Cell<Option<(Owner, LayerSlot)>>> = Rc::default();
     let make_root = Rc::new(make_root);
     let on_close = current.clone();
@@ -256,6 +258,7 @@ fn layer_view(
             let slot: LayerSlot = Rc::default();
             let (make_root, op_slot) = (make_root.clone(), slot.clone());
             let element = Cell::new(Some(element));
+            let window_root = window_root.clone();
             bridge::queue_tree_op(move |tree| {
                 if owner.is_disposed() {
                     return;
@@ -271,7 +274,7 @@ fn layer_view(
                     bridge::on_typed_action::<Dismissed>(id, move |_| open.set(false));
                 });
                 op_slot.set(Some(id));
-                tree.add_layer(root, pos);
+                tree.add_layer(window_root.as_ref().and_then(|w| w.get()), root, pos);
             });
             current.set(Some((owner, slot)));
         });

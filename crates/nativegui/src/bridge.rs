@@ -16,7 +16,7 @@ use masonry::core::{
     WidgetMut, WidgetRef,
 };
 use masonry::kurbo::Point;
-use nativegui_reactive::{Effect, batch, on_cleanup};
+use nativegui_reactive::{Effect, Owner, batch, on_cleanup};
 
 /// A mutation of a single widget.
 pub type WidgetEdit<'a> = Box<dyn FnOnce(WidgetMut<'_, dyn Widget>) + 'a>;
@@ -37,24 +37,28 @@ thread_local! {
     static TREE_HANDLERS: RefCell<HashMap<WidgetId, TreeActionHandler>> = RefCell::new(HashMap::new());
 }
 
-/// Something that holds a widget tree: Masonry's [`RenderRoot`], or a test harness.
+/// The widget trees of an app: one [`RenderRoot`] per window (see [`MultiTree`]).
+///
+/// Widget edits are routed to the tree that contains the widget; property stacks and
+/// default properties apply to every window.
 pub trait WidgetTree {
-    fn has_widget(&self, id: WidgetId) -> bool;
-    fn widget(&self, id: WidgetId) -> Option<WidgetRef<'_, dyn Widget>>;
+    fn has_widget(&mut self, id: WidgetId) -> bool;
+    fn widget(&mut self, id: WidgetId) -> Option<WidgetRef<'_, dyn Widget>>;
     fn edit_widget(&mut self, id: WidgetId, f: WidgetEdit<'_>);
     fn replace_property_stack(&mut self, id: PropertyStackId, stack: PropertyStack);
     fn remove_property_stack(&mut self, id: PropertyStackId);
     fn set_default_properties(&mut self, defaults: Arc<DefaultProperties>);
-    fn add_layer(&mut self, root: NewWidget<dyn Widget>, pos: Point);
+    /// Adds an overlay layer to the window containing `near` (or the first window).
+    fn add_layer(&mut self, near: Option<WidgetId>, root: NewWidget<dyn Widget>, pos: Point);
     fn remove_layer(&mut self, root: WidgetId);
 }
 
 impl WidgetTree for RenderRoot {
-    fn has_widget(&self, id: WidgetId) -> bool {
+    fn has_widget(&mut self, id: WidgetId) -> bool {
         RenderRoot::has_widget(self, id)
     }
 
-    fn widget(&self, id: WidgetId) -> Option<WidgetRef<'_, dyn Widget>> {
+    fn widget(&mut self, id: WidgetId) -> Option<WidgetRef<'_, dyn Widget>> {
         RenderRoot::get_widget(self, id)
     }
 
@@ -74,7 +78,7 @@ impl WidgetTree for RenderRoot {
         RenderRoot::set_default_properties(self, defaults);
     }
 
-    fn add_layer(&mut self, root: NewWidget<dyn Widget>, pos: Point) {
+    fn add_layer(&mut self, _near: Option<WidgetId>, root: NewWidget<dyn Widget>, pos: Point) {
         LAYERS.with(|l| l.borrow_mut().push(root.id()));
         RenderRoot::add_layer(self, root, pos);
     }
@@ -83,6 +87,84 @@ impl WidgetTree for RenderRoot {
         LAYERS.with(|l| l.borrow_mut().retain(|id| *id != root));
         if RenderRoot::has_widget(self, root) {
             RenderRoot::remove_layer(self, root);
+        }
+    }
+}
+
+/// Access to the render roots of all open windows.
+pub trait RootSet {
+    fn len(&self) -> usize;
+    fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+    fn root(&mut self, index: usize) -> &mut RenderRoot;
+}
+
+impl RootSet for Vec<&mut RenderRoot> {
+    fn len(&self) -> usize {
+        Vec::len(self)
+    }
+
+    fn root(&mut self, index: usize) -> &mut RenderRoot {
+        self[index]
+    }
+}
+
+/// A [`WidgetTree`] spanning several windows.
+pub struct MultiTree<S>(pub S);
+
+impl<S: RootSet> MultiTree<S> {
+    fn find(&mut self, id: WidgetId) -> Option<usize> {
+        (0..self.0.len()).find(|&i| self.0.root(i).has_widget(id))
+    }
+}
+
+impl<S: RootSet> WidgetTree for MultiTree<S> {
+    fn has_widget(&mut self, id: WidgetId) -> bool {
+        self.find(id).is_some()
+    }
+
+    fn widget(&mut self, id: WidgetId) -> Option<WidgetRef<'_, dyn Widget>> {
+        let index = self.find(id)?;
+        self.0.root(index).get_widget(id)
+    }
+
+    fn edit_widget(&mut self, id: WidgetId, f: WidgetEdit<'_>) {
+        if let Some(index) = self.find(id) {
+            self.0.root(index).edit_widget(id, f);
+        }
+    }
+
+    fn replace_property_stack(&mut self, id: PropertyStackId, stack: PropertyStack) {
+        for i in 0..self.0.len() {
+            self.0.root(i).replace_property_stack(id, stack.clone());
+        }
+    }
+
+    fn remove_property_stack(&mut self, id: PropertyStackId) {
+        for i in 0..self.0.len() {
+            self.0.root(i).remove_property_stack(id);
+        }
+    }
+
+    fn set_default_properties(&mut self, defaults: Arc<DefaultProperties>) {
+        for i in 0..self.0.len() {
+            self.0.root(i).set_default_properties(defaults.clone());
+        }
+    }
+
+    fn add_layer(&mut self, near: Option<WidgetId>, root: NewWidget<dyn Widget>, pos: Point) {
+        let index = near.and_then(|id| self.find(id)).unwrap_or(0);
+        if index < self.0.len() {
+            WidgetTree::add_layer(self.0.root(index), None, root, pos);
+        }
+    }
+
+    fn remove_layer(&mut self, root: WidgetId) {
+        if let Some(index) = self.find(root) {
+            WidgetTree::remove_layer(self.0.root(index), root);
+        } else {
+            LAYERS.with(|l| l.borrow_mut().retain(|id| *id != root));
         }
     }
 }
@@ -132,8 +214,14 @@ pub fn has_pending_ops() -> bool {
 
 /// Registers a handler for actions emitted by widget `id`.
 /// It is removed when the current owner is disposed.
-pub fn on_action(id: WidgetId, handler: impl FnMut(&dyn AnyDebug) + 'static) {
-    let handler: ActionHandler = Rc::new(RefCell::new(handler));
+pub fn on_action(id: WidgetId, mut handler: impl FnMut(&dyn AnyDebug) + 'static) {
+    // Handlers run inside their component's owner, so `use_context` works in them and
+    // anything they create is cleaned up with the component.
+    let owner = Owner::current();
+    let handler: ActionHandler = Rc::new(RefCell::new(move |action: &dyn AnyDebug| match owner {
+        Some(owner) if !owner.is_disposed() => owner.with(|| handler(action)),
+        _ => handler(action),
+    }));
     let registered = handler.clone();
     HANDLERS.with(|h| h.borrow_mut().entry(id).or_default().push(handler));
     on_cleanup(move || {
