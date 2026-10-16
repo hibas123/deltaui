@@ -270,13 +270,21 @@ where
                     focusable: true,
                     nav_keys: true,
                     modifiers: true,
+                    watch: true,
                     ..InteractFlags::default()
                 },
                 InteractState::default(),
             ));
             let (action_key, drag_key, drop_key) = (k.clone(), k.clone(), k);
             let action_position = position.clone();
+            // The pointer may be over a child of the row, not the row itself, so the `hovered`
+            // style variant wouldn't apply: follow the pointer in the subtree.
+            let hovered = deltaui_reactive::Signal::new(false);
             bridge::on_typed_action::<InteractAction>(widget.id(), move |action| {
+                if let InteractAction::Hover(over) = action {
+                    hovered.set(*over);
+                    return;
+                }
                 if let InteractAction::NavWith(nav, modifiers) = action
                     && modifiers.alt()
                     && let Some(from) = action_position(&action_key)
@@ -296,7 +304,7 @@ where
                         .fill_width()
                         .padding_xy(8.0, 6.0)
                         .radius(theme().radius)
-                        .hovered(|s| s.background(t.control_hover))
+                        .when(hovered.get(), |s| s.background(t.control_hover))
                         .border(1.0, masonry::peniko::Color::TRANSPARENT)
                         .focused(|s| s.border_color(t.focus));
                     // Where the dragged row will land.

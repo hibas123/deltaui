@@ -175,11 +175,16 @@ pub fn theme_editor() -> impl View {
         spacing.set_if_changed(d.spacing);
         is_dark.set_if_changed(d.is_dark);
     });
-    // ...and the draft follows the controls.
+    // ...and the draft follows the controls. A color is taken over once it stops changing, so
+    // dragging in the picker only redraws the picker; the swatches, the preview and the rest
+    // of the page wait for the pause.
+    let picked = debounced(Duration::from_millis(60), move || {
+        (selected.get(), color.get())
+    });
     effect(move || {
-        let c = color.get();
+        let (index, c) = picked.get();
         untrack(|| {
-            let (_, get, set) = TOKENS[selected.get_untracked()];
+            let (_, get, set) = TOKENS[index];
             if draft.with(get) != c {
                 draft.update(|d| set(d, c));
             }

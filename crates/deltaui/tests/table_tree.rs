@@ -366,3 +366,36 @@ fn tree_multi_selection() {
     assert!(h.find_text("a.txt").is_none());
     assert_eq!(selected.get_untracked(), ["/docs"]);
 }
+
+#[test]
+fn table_rows_highlight_on_hover_also_when_selected() {
+    use deltaui::masonry::properties::Background;
+    use deltaui::raw::InteractWidget;
+    let (mut h, _state) = files_table(4);
+    let row_of = |h: &Harness, label: &str| {
+        h.find_all::<InteractWidget>()
+            .into_iter()
+            .find(|id| h.texts(*id).iter().any(|t| t == label) && h.texts(*id).len() == 2)
+            .unwrap_or_else(|| panic!("no row for {label}"))
+    };
+    let color = |h: &Harness, id| match h.property::<Background>(id) {
+        Background::Color(c) => c.to_rgba8(),
+        other => panic!("{other:?}"),
+    };
+    let row = row_of(&h, "photo.jpg");
+    let idle = color(&h, row);
+    h.hover(row);
+    let hovered = color(&h, row);
+    assert_ne!(idle, hovered, "an unselected row changes on hover");
+
+    h.click_text("photo.jpg");
+    h.mouse_move((0.0, 0.0));
+    let selected = color(&h, row);
+    h.hover(row);
+    let selected_hovered = color(&h, row);
+    assert_ne!(selected, hovered);
+    assert_ne!(
+        selected, selected_hovered,
+        "a selected row changes on hover too"
+    );
+}

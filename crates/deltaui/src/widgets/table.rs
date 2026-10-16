@@ -334,11 +334,15 @@ impl<T: Clone + PartialEq + 'static> View for TableView<T> {
                         nav_keys: true,
                         context_menu: has_menu,
                         modifiers: multi.is_some(),
+                        watch: true,
                         ..InteractFlags::default()
                     },
                     initial,
                 ));
                 let row_id = widget.id();
+                // The pointer is over a cell, never over the row itself, so the `hovered` style
+                // variant doesn't apply: follow the pointer in the subtree.
+                let hovered = Signal::new(false);
                 id.set(row_id);
                 nav_rows.register(index, row_id);
 
@@ -350,6 +354,10 @@ impl<T: Clone + PartialEq + 'static> View for TableView<T> {
                     menu_focus_first.clone(),
                 );
                 bridge::on_typed_action::<InteractAction>(row_id, move |action| {
+                    if let InteractAction::Hover(over) = action {
+                        hovered.set(*over);
+                        return;
+                    }
                     let Some(item) = item_at() else { return };
                     match action {
                         InteractAction::Activate(count) => {
@@ -417,10 +425,13 @@ impl<T: Clone + PartialEq + 'static> View for TableView<T> {
                 });
                 Element::new(widget).style(move |s| {
                     let t = theme();
+                    let (over, selected) = (hovered.get(), is_selected());
                     s.fill_width()
                         .radius(theme().radius_small())
-                        .hovered(|s| s.background(t.control_hover))
-                        .when(is_selected(), |s| s.background(t.accent.with_alpha(0.28)))
+                        .when(over && !selected, |s| s.background(t.control_hover))
+                        .when(selected, |s| {
+                            s.background(t.accent.with_alpha(if over { 0.4 } else { 0.28 }))
+                        })
                 })
             },
         );

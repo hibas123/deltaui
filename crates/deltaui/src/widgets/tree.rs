@@ -279,6 +279,7 @@ impl<T: Clone + Eq + Hash + 'static> View for TreeView<T> {
                         nav_keys: true,
                         context_menu: has_menu,
                         modifiers: multi.is_some(),
+                        watch: true,
                         ..InteractFlags::default()
                     },
                     initial,
@@ -307,7 +308,14 @@ impl<T: Clone + Eq + Hash + 'static> View for TreeView<T> {
                         nav.focus(target);
                     }
                 };
+                // The pointer is over a child of the row, never over the row itself, so the
+                // `hovered` style variant doesn't apply: follow the pointer in the subtree.
+                let hovered = Signal::new(false);
                 bridge::on_typed_action::<InteractAction>(row_id, move |action| {
+                    if let InteractAction::Hover(over) = action {
+                        hovered.set(*over);
+                        return;
+                    }
                     let Some(node) = node_at() else { return };
                     // Multi-selection: the modifier variants, mapped onto the plain ones.
                     let (action, modifiers) = match action {
@@ -410,11 +418,14 @@ impl<T: Clone + Eq + Hash + 'static> View for TreeView<T> {
                 });
                 Element::new(widget).style(move |s| {
                     let t = theme();
+                    let (over, selected) = (hovered.get(), is_selected());
                     s.fill_width()
                         .padding_xy(6.0, 3.0)
                         .radius(theme().radius_small())
-                        .hovered(|s| s.background(t.control_hover))
-                        .when(is_selected(), |s| s.background(t.accent.with_alpha(0.28)))
+                        .when(over && !selected, |s| s.background(t.control_hover))
+                        .when(selected, |s| {
+                            s.background(t.accent.with_alpha(if over { 0.4 } else { 0.28 }))
+                        })
                 })
             },
         );
