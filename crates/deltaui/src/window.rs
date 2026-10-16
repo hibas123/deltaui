@@ -54,6 +54,8 @@ pub struct WindowOptions {
     position: Option<(f64, f64)>,
     maximized: bool,
     resizable: bool,
+    transparent: bool,
+    blur: bool,
 }
 
 impl WindowOptions {
@@ -71,6 +73,8 @@ impl WindowOptions {
             position: None,
             maximized: false,
             resizable: true,
+            transparent: false,
+            blur: false,
         }
     }
 
@@ -110,6 +114,18 @@ impl WindowOptions {
         self.resizable = resizable;
         self
     }
+
+    /// Makes the window transparent, see [`App::transparent`](crate::App::transparent).
+    pub fn transparent(mut self, transparent: bool) -> Self {
+        self.transparent = transparent;
+        self
+    }
+
+    /// Blurs what is behind a transparent window, see [`App::blur`](crate::App::blur).
+    pub fn blur(mut self, blur: bool) -> Self {
+        self.blur = blur;
+        self
+    }
 }
 
 // --- MARK: Ops for the platform backend
@@ -125,6 +141,8 @@ pub(crate) enum WindowOp {
         position: Option<(f64, f64)>,
         maximized: bool,
         resizable: bool,
+        transparent: bool,
+        blur: bool,
         root: Box<NewWidget<AppRoot>>,
     },
     Close(WindowKey),
@@ -137,6 +155,7 @@ pub(crate) enum WindowOp {
     Minimize(WindowKey),
     Focus(WindowKey),
     SetResizable(WindowKey, bool),
+    SetBlur(WindowKey, bool),
 }
 
 type CloseHandler = Rc<dyn Fn()>;
@@ -308,6 +327,12 @@ impl WindowHandle {
     /// Allows or forbids resizing by the user.
     pub fn set_resizable(&self, resizable: bool) {
         queue(WindowOp::SetResizable(self.key, resizable));
+    }
+
+    /// Switches the blur behind a transparent window on or off (see
+    /// [`App::blur`](crate::App::blur)). Has no effect on windows that aren't transparent.
+    pub fn set_blur(&self, blur: bool) {
+        queue(WindowOp::SetBlur(self.key, blur));
     }
 
     /// Changes the window title (also see reactive titles in [`WindowOptions::new`]).
@@ -492,6 +517,8 @@ pub fn window<V: View>(
                 position: options.position,
                 maximized: options.maximized,
                 resizable: options.resizable,
+                transparent: options.transparent,
+                blur: options.blur,
                 root: Box::new(root),
             });
             *current.borrow_mut() = Some((key, owner));

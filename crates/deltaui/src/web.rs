@@ -128,6 +128,13 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
         &canvas,
         "display:block;width:100%;height:100%;touch-action:none;outline:none;user-select:none;-webkit-user-select:none;",
     );
+    if app.blur {
+        // Blur the page behind the (transparent) canvas.
+        let _ = canvas.style().set_property("backdrop-filter", "blur(20px)");
+        let _ = canvas
+            .style()
+            .set_property("-webkit-backdrop-filter", "blur(20px)");
+    }
     canvas.set_tab_index(-1);
     container.append_child(&canvas).map_err(js_err)?;
 

@@ -14,6 +14,8 @@ pub struct App {
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
     pub(crate) mount: Option<String>,
     pub(crate) fonts: Vec<&'static [u8]>,
+    pub(crate) transparent: bool,
+    pub(crate) blur: bool,
 }
 
 impl App {
@@ -24,6 +26,8 @@ impl App {
             size: (800.0, 600.0),
             mount: None,
             fonts: Vec::new(),
+            transparent: false,
+            blur: false,
         }
     }
 
@@ -31,6 +35,30 @@ impl App {
     /// container).
     pub fn size(mut self, width: f64, height: f64) -> Self {
         self.size = (width, height);
+        self
+    }
+
+    /// Makes the window transparent: wherever the theme's `background` (and any other color)
+    /// has an alpha below 1, what is behind the window shows through. Fixed when the window
+    /// is created. On the web the page behind the canvas shows through.
+    ///
+    /// ```ignore
+    /// App::new("Glass").transparent(true).blur(true)
+    ///     .theme(Theme { background: rgba(24, 24, 27, 190), ..Theme::dark() })
+    /// ```
+    pub fn transparent(mut self, transparent: bool) -> Self {
+        self.transparent = transparent;
+        self
+    }
+
+    /// Blurs what is behind a [`transparent`](Self::transparent) window. It can be switched
+    /// at runtime with [`WindowHandle::set_blur`](crate::WindowHandle::set_blur).
+    ///
+    /// Support depends on the platform: Windows 11 (acrylic), KDE Plasma on Wayland and X11,
+    /// macOS and the web (`backdrop-filter`). Other compositors, such as Hyprland, blur
+    /// transparent windows by themselves if you enable it in their configuration.
+    pub fn blur(mut self, blur: bool) -> Self {
+        self.blur = blur;
         self
     }
 

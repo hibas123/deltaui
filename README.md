@@ -79,6 +79,7 @@ thing with plain builder functions.
 | `drag_and_drop` | typed in-app drag and drop, dragging a file out, dropping files in |
 | `shortcuts` | component-scoped keyboard shortcuts |
 | `canvas` | custom drawing, `interval`, `tween` animation |
+| `glass` | transparent window, background blur switch, opacity via the theme's alpha |
 | `custom_widget` | wrapping your own Masonry widget with `deltaui::custom` |
 
 ## Concepts
@@ -179,6 +180,23 @@ button("Save").style(|s| {
   default and 12 px at spacing 6).
 - The gallery's "Theme editor" page edits every token live; `theme().to_rust()` (also behind its
   "Copy theme" button) gives the result as Rust code to paste into your app.
+
+### Transparent windows and blur
+
+```rust
+App::new("Glass")
+    .transparent(true)   // what is behind the window shows through where colors have alpha
+    .blur(true)          // blur it (switch later with `use_window().set_blur(on)`)
+    .theme(Theme { background: rgba(24, 24, 27, 190), ..Theme::dark() })
+    .run(app)
+```
+
+`WindowOptions` has the same `transparent` and `blur`. Transparency is fixed when the window
+is created; the amount comes from the alpha of the theme's `background` (and other colors).
+Blur works on Windows 11 (acrylic), KDE Plasma (Wayland and X11), macOS and the web
+(`backdrop-filter`). Compositors without a blur protocol, such as Hyprland, blur transparent
+windows by themselves when their own blur setting is on. Blur has no effect on windows that
+aren't transparent.
 
 ### The `ui!` macro
 

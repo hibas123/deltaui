@@ -28,6 +28,10 @@ copypasta = "0.10.2"
 rfd = "0.17"
 open = "5"
 
+# Windows 11 acrylic backdrop for blurred transparent windows.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Dwm"] }
+
 # Wayland file drops (winit doesn't support them): we attach to winit's own connection.
 [target.'cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android", target_arch = "wasm32"))))'.dependencies]
 wayland-client = "0.31.10"

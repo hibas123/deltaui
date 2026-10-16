@@ -1,6 +1,6 @@
 //! Desktop backend: masonry_winit (Wayland, Windows, macOS).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -54,7 +54,8 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
 
     let attributes = Window::default_attributes()
         .with_title(app.title)
-        .with_inner_size(LogicalSize::new(app.size.0, app.size.1));
+        .with_inner_size(LogicalSize::new(app.size.0, app.size.1))
+        .with_transparent(app.transparent);
     let main = NewWindow::new_with_id(main_id, attributes, root_widget.erased())
         .with_base_color(theme_with(|t| t.background));
 
@@ -70,6 +71,13 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
         owner,
         wake_pending,
         background: theme_with(|t| t.background),
+        transparent: if app.transparent {
+            HashSet::from([MAIN_WINDOW])
+        } else {
+            HashSet::new()
+        },
+        blur: HashMap::from([(MAIN_WINDOW, app.blur && app.transparent)]),
+        blur_applied: HashMap::new(),
     };
     // Flush anything queued while building (ops, tasks) once the loop runs.
     deltaui_reactive::UiDispatcher::current().dispatch(|| {});
@@ -86,6 +94,46 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
         dropped: Vec::new(),
     };
     event_loop.run_app(&mut host).map_err(Error::new)
+}
+
+// --- MARK: Blur
+
+/// Blurs (or stops blurring) what is behind a transparent window.
+#[cfg(not(windows))]
+fn set_blur(window: &masonry_winit::winit::window::Window, blur: bool) {
+    // Wayland (KDE blur protocol), X11 (KDE) and macOS; ignored elsewhere.
+    window.set_blur(blur);
+}
+
+/// Windows 11: the acrylic backdrop. Older versions ignore it.
+#[cfg(windows)]
+fn set_blur(window: &masonry_winit::winit::window::Window, blur: bool) {
+    use masonry_winit::winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    use windows_sys::Win32::Graphics::Dwm::DwmSetWindowAttribute;
+
+    /// `DWMWA_SYSTEMBACKDROP_TYPE`.
+    const SYSTEM_BACKDROP_TYPE: u32 = 38;
+    /// `DWMSBT_NONE` and `DWMSBT_TRANSIENTWINDOW` (acrylic).
+    const NONE: i32 = 1;
+    const ACRYLIC: i32 = 3;
+
+    let Ok(handle) = window.window_handle() else {
+        return;
+    };
+    let RawWindowHandle::Win32(handle) = handle.as_raw() else {
+        return;
+    };
+    let kind = if blur { ACRYLIC } else { NONE };
+    // SAFETY: `hwnd` belongs to the live window we got it from, and the attribute is a 4-byte
+    // integer as `DWMWA_SYSTEMBACKDROP_TYPE` expects.
+    unsafe {
+        DwmSetWindowAttribute(
+            handle.hwnd.get() as _,
+            SYSTEM_BACKDROP_TYPE,
+            std::ptr::from_ref(&kind).cast(),
+            std::mem::size_of::<i32>() as u32,
+        );
+    }
 }
 
 // --- MARK: Event loop
@@ -330,6 +378,12 @@ struct Driver {
     owner: Owner,
     wake_pending: Arc<AtomicBool>,
     background: Color,
+    /// Windows created transparent (winit can't tell us).
+    transparent: HashSet<WindowKey>,
+    /// Whether each window should blur what is behind it, and what was applied so far
+    /// (applied when the window exists, see `poll_window_state`).
+    blur: HashMap<WindowKey, bool>,
+    blur_applied: HashMap<WindowKey, bool>,
 }
 
 /// All windows' render roots, borrowed one at a time through the driver context.
@@ -389,6 +443,8 @@ impl Driver {
                     position,
                     maximized,
                     resizable,
+                    transparent,
+                    blur,
                     root,
                 } => {
                     let id = WindowId::next();
@@ -397,7 +453,8 @@ impl Driver {
                         .with_title(title)
                         .with_inner_size(LogicalSize::new(size.0, size.1))
                         .with_resizable(resizable)
-                        .with_maximized(maximized);
+                        .with_maximized(maximized)
+                        .with_transparent(transparent);
                     if let Some((w, h)) = min_size {
                         attributes = attributes.with_min_inner_size(LogicalSize::new(w, h));
                     }
@@ -414,6 +471,10 @@ impl Driver {
                     );
                     self.setup_root(ctx.render_root(id), root_id);
                     self.windows.insert(key, (id, root_id));
+                    if transparent {
+                        self.transparent.insert(key);
+                    }
+                    self.blur.insert(key, blur && transparent);
                 }
                 WindowOp::Close(MAIN_WINDOW) => {
                     self.owner.dispose();
@@ -475,6 +536,12 @@ impl Driver {
                         w.focus_window();
                     }
                 }
+                WindowOp::SetBlur(key, blur) => {
+                    // Only transparent windows can show it.
+                    if self.transparent.contains(&key) {
+                        self.blur.insert(key, blur);
+                    }
+                }
                 WindowOp::SetResizable(key, resizable) => {
                     if let Some(w) = self.handle(ctx, key) {
                         w.set_resizable(resizable);
@@ -495,7 +562,15 @@ impl Driver {
     }
 
     /// Reports window state that winit only offers by polling (position, maximized).
-    fn poll_window_state(&self, ctx: &mut DriverCtx<'_>) {
+    fn poll_window_state(&mut self, ctx: &mut DriverCtx<'_>) {
+        for (key, blur) in &self.blur {
+            if self.blur_applied.get(key) != Some(blur)
+                && let Some((id, _)) = self.windows.get(key)
+            {
+                set_blur(ctx.window(*id).handle(), *blur);
+                self.blur_applied.insert(*key, *blur);
+            }
+        }
         for (key, (id, _)) in &self.windows {
             let Some(handle) = window::handle_of(*key) else {
                 continue;

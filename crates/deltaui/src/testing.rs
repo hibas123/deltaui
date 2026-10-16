@@ -277,6 +277,7 @@ impl Harness {
                 | WindowOp::SetMaxSize(..)
                 | WindowOp::Minimize(..)
                 | WindowOp::Focus(..)
+                | WindowOp::SetBlur(..)
                 | WindowOp::SetResizable(..) => {}
                 WindowOp::SetTitle(key, title) => {
                     if self.key == key {
