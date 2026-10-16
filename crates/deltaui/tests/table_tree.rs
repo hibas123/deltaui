@@ -399,3 +399,31 @@ fn table_rows_highlight_on_hover_also_when_selected() {
         "a selected row changes on hover too"
     );
 }
+
+#[test]
+fn column_resize_handle_shows_a_resize_cursor() {
+    use deltaui::masonry::core::CursorIcon;
+    let (mut h, _state) = files_table(4);
+    // The handle sits at the right edge of the "Name" column, in the header.
+    let header = h.find_text("Name").unwrap();
+    let rect = {
+        let w = h.widget(header);
+        w.ctx()
+            .window_transform()
+            .transform_rect_bbox(w.ctx().border_box())
+    };
+    h.mouse_move((5.0, 200.0));
+    assert_eq!(h.cursor(), CursorIcon::Default);
+    // Scan the header row for the handle.
+    let mut seen = false;
+    let mut x = rect.x0;
+    while x < 480.0 {
+        h.mouse_move((x, rect.center().y));
+        if h.cursor() == CursorIcon::ColResize {
+            seen = true;
+            break;
+        }
+        x += 1.0;
+    }
+    assert!(seen, "no resize cursor over the header");
+}

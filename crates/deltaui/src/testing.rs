@@ -115,6 +115,12 @@ fn new_render_root(
     (root, signals)
 }
 
+thread_local! {
+    /// The mouse cursor the app asked for last.
+    static CURSOR: std::cell::Cell<masonry::core::CursorIcon> =
+        const { std::cell::Cell::new(masonry::core::CursorIcon::Default) };
+}
+
 fn handle_signal(
     root: &mut RenderRoot,
     signal: RenderRootSignal,
@@ -125,6 +131,7 @@ fn handle_signal(
         RenderRootSignal::NewLayer(_, layer, pos) => root.add_layer(layer, pos),
         RenderRootSignal::RemoveLayer(id) => root.remove_layer(id),
         RenderRootSignal::RepositionLayer(id, pos) => root.reposition_layer(id, pos),
+        RenderRootSignal::SetCursor(icon) => CURSOR.set(icon),
         _ => {}
     }
 }
@@ -380,6 +387,11 @@ impl Harness {
                 predicted: vec![],
             }));
         self.pump();
+    }
+
+    /// The mouse cursor the app currently asks for.
+    pub fn cursor(&self) -> masonry::core::CursorIcon {
+        CURSOR.get()
     }
 
     /// Moves the mouse to the center of widget `id`.

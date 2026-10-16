@@ -2,8 +2,8 @@
 
 use masonry::accesskit::{Node, Role};
 use masonry::core::{
-    AccessCtx, ChildrenIds, LayoutCtx, MeasureCtx, NewWidget, NoAction, PaintCtx, PropertiesRef,
-    RegisterCtx, Widget, WidgetPod,
+    AccessCtx, ChildrenIds, CursorIcon, LayoutCtx, MeasureCtx, NewWidget, NoAction, PaintCtx,
+    PropertiesRef, QueryCtx, RegisterCtx, Widget, WidgetPod,
 };
 use masonry::imaging::Painter;
 use masonry::kurbo::{Axis, Rect, Size};
@@ -37,6 +37,53 @@ pub fn place(at: UnitPoint, child: impl crate::view::IntoChild) -> Element {
         align: at,
         child: child.widget.to_pod(),
     }))
+}
+
+/// An empty area that shows the mouse cursor `icon` while the pointer is over it, e.g. a drag
+/// handle: `cursor_area(CursorIcon::ColResize).style(|s| s.width(6.0).height(26.0))`.
+pub fn cursor_area(icon: CursorIcon) -> Element {
+    Element::new(NewWidget::new(CursorArea { icon }))
+}
+
+struct CursorArea {
+    icon: CursorIcon,
+}
+
+impl Widget for CursorArea {
+    type Action = NoAction;
+
+    fn register_children(&mut self, _: &mut RegisterCtx<'_>) {}
+
+    fn measure(
+        &mut self,
+        _: &mut MeasureCtx<'_>,
+        _: &PropertiesRef<'_>,
+        _: Axis,
+        _: LenReq,
+        _: Option<Length>,
+    ) -> Length {
+        Length::ZERO
+    }
+
+    fn layout(&mut self, _: &mut LayoutCtx<'_>, _: &PropertiesRef<'_>, _: Size) {}
+
+    fn paint(&mut self, _: &mut PaintCtx<'_>, _: &PropertiesRef<'_>, _: &mut Painter<'_>) {}
+
+    fn get_cursor(&self, _: &QueryCtx<'_>, _: masonry::kurbo::Point) -> CursorIcon {
+        self.icon
+    }
+
+    fn accessibility_role(&self) -> Role {
+        Role::GenericContainer
+    }
+
+    fn accessibility(&mut self, _: &mut AccessCtx<'_>, _: &PropertiesRef<'_>, node: &mut Node) {
+        node.set_hidden();
+    }
+
+    fn children_ids(&self) -> ChildrenIds {
+        ChildrenIds::new()
+    }
 }
 
 /// Like Masonry's `Align`, but pointer events outside the child pass through to whatever

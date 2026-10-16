@@ -200,7 +200,7 @@ pub use widgets::{PasswordInputView, SearchFieldView, password_input, search_fie
 // Layout
 pub use widgets::{
     Align, GridView, Justify, ScrollView, SplitView, StackView, Track, center, column, container,
-    empty, grid, place, row, scroll, spacer, split, switcher, uniform_grid, zstack,
+    cursor_area, empty, grid, place, row, scroll, spacer, split, switcher, uniform_grid, zstack,
 };
 // Inputs
 pub use widgets::{
@@ -298,13 +298,13 @@ pub mod prelude {
     // Widgets
     pub use crate::{
         Align, Icon, ImageSource, Justify, Track, badge, button, canvas, center, checkbox,
-        collapsible, column, container, divider, empty, grid, icon, image, number_input, place,
-        progress, radio_group, row, scroll, select, selectable_text, slider, spacer, spinner,
-        split, switch, switcher, text, text_area, text_input, uniform_grid, vertical_divider,
-        virtual_list, zstack,
+        collapsible, column, container, cursor_area, divider, empty, grid, icon, image,
+        number_input, place, progress, radio_group, row, scroll, select, selectable_text, slider,
+        spacer, spinner, split, switch, switcher, text, text_area, text_input, uniform_grid,
+        vertical_divider, virtual_list, zstack,
     };
     // Images and SVG
-    pub use crate::{Fit, image_async, svg, svg_icon};
+    pub use crate::{Fit, icon_dynamic, icon_sized, image_async, svg, svg_dynamic, svg_icon};
     // Overlays and menus
     pub use crate::{Menu, menu, menu_bar, menu_button, menu_item, modal, popover};
     // Fields, dropdowns, dialogs, clipboard

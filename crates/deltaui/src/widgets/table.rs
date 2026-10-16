@@ -21,6 +21,7 @@ use masonry::kurbo::Point;
 
 use crate::bridge::{self, LazyId, bind_widget};
 use crate::control::dynamic;
+use crate::cursor_area;
 use crate::style::Style;
 use crate::theme::theme;
 use crate::view::{AnyView, Element, IntoText, TextSource, View, ViewExt};
@@ -452,7 +453,7 @@ impl<T: Clone + PartialEq + 'static> View for TableView<T> {
 fn resize_handle(widths: Signal<Vec<Width>>, column: usize) -> impl View {
     let dragging = Signal::new(false);
     let last_x = Cell::new(0.0);
-    container(empty())
+    cursor_area(masonry::core::CursorIcon::ColResize)
         .style(move |s| {
             let s = s.width(HANDLE).height(26.0).radius(2.0);
             if dragging.get() {

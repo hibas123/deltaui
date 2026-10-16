@@ -146,6 +146,10 @@ button("Save").on_click(move || save.dispatch(current())).disabled(move || save.
 
 - Futures run on the UI thread (`spawn_local`) and belong to the current component.
   They are cancelled when it is removed, or when a resource's input changes.
+- A task belongs to the component whose code started it. From an event handler that is the
+  component the handler lives in, so if the handler's own widget is replaced meanwhile (a
+  button swapped for a spinner), the task is cancelled. Start such work with an `action`
+  created outside the replaced part and call `dispatch` in the handler.
 - `sleep`, `interval`, `interval_while(active, period, f)` (pauses while e.g. a page is
   hidden), `timeout`, `debounced(delay, source)` and `tween(duration, easing,
   target)` for animations.
@@ -305,6 +309,7 @@ Every widget is a function returning a `View`; the full signatures are in the ru
 | `row`, `column`, `spacer`, `wrap` | Flex, with wrapping |
 | `grid`, `uniform_grid` | Tracks and spans / equal cells |
 | `zstack`, `container`, `center`, `place` | Stacking, wrapping, alignment |
+| `cursor_area(icon)` | Empty area that shows a mouse cursor (drag handles) |
 | `scroll`, `split` | Scrolling viewport, draggable divider |
 | `collapsible`, `accordion` | One section / at most one open section |
 
