@@ -300,7 +300,14 @@ fn gallery_startup_and_style_stacks() {
     // Pages built lazily or switched create and release stacks too.
     let mut h = Harness::with_size(980, 680, gallery::app);
     let start = Instant::now();
-    for page in ["Inputs", "Layout", "Forms", "Overlays", "More widgets", "Counter"] {
+    for page in [
+        "Inputs",
+        "Layout",
+        "Forms",
+        "Overlays",
+        "More widgets",
+        "Counter",
+    ] {
         h.click_text(page);
     }
     println!("six page switches: {:?}", start.elapsed());

@@ -147,6 +147,8 @@ mod wayland_dnd;
 mod web;
 #[cfg(target_arch = "wasm32")]
 mod web_a11y;
+#[cfg(all(target_arch = "wasm32", feature = "web-gpu"))]
+mod web_gpu;
 mod widgets;
 mod window;
 

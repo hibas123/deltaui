@@ -53,6 +53,12 @@ struct Shell {
     /// Masonry asked for a repaint since the last rendered frame.
     needs_paint: bool,
     a11y: Option<A11yMirror>,
+    /// The GPU renderer, once it is up (`web-gpu` feature); the CPU rasterizer draws until then.
+    #[cfg(feature = "web-gpu")]
+    gpu: Option<crate::web_gpu::Gpu>,
+    /// The canvas the GPU draws into, stacked under the 2D canvas.
+    #[cfg(feature = "web-gpu")]
+    gpu_canvas: Option<HtmlCanvasElement>,
     _owner: Owner,
 }
 
@@ -63,6 +69,13 @@ thread_local! {
     static COMPOSING: Cell<bool> = const { Cell::new(false) };
     /// Logs frame times to the console when the URL contains `deltaui-timing`.
     static DEBUG_TIMING: bool = window().location().href().is_ok_and(|h| h.contains("deltaui-timing"));
+    /// `deltaui-bench` in the URL: repaints every frame and logs the average cost.
+    static BENCH: bool = window().location().href().is_ok_and(|h| h.contains("deltaui-bench"));
+    /// (frames, summed paint call ms, summed GPU ms, GPU samples) of the current benchmark window.
+    static BENCH_STATS: Cell<(u32, f64, f64, u32)> = const { Cell::new((0, 0.0, 0.0, 0)) };
+    /// Summed milliseconds of the current benchmark window: building the scene, and the
+    /// renderer call (CPU rasterizing, or encoding and submitting for the GPU).
+    static BENCH_STAGES: Cell<(f64, f64)> = const { Cell::new((0.0, 0.0)) };
 }
 
 fn with_shell<R>(f: impl FnOnce(&mut Shell) -> R) -> Option<R> {
@@ -205,9 +218,15 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
             last_frame: None,
             needs_paint: true,
             a11y: A11yMirror::new(&document, &container),
+            #[cfg(feature = "web-gpu")]
+            gpu: None,
+            #[cfg(feature = "web-gpu")]
+            gpu_canvas: None,
             _owner: owner,
         });
     });
+    #[cfg(feature = "web-gpu")]
+    start_gpu(&document, &container, &canvas, size);
 
     install_listeners(&canvas, &input);
     install_a11y_listener();
@@ -252,6 +271,77 @@ fn request_frame() {
         with_shell(|shell| shell.frame(timestamp));
     });
     let _ = window().request_animation_frame(callback.unchecked_ref());
+}
+
+/// Adds one frame's stages to the benchmark window (see `BENCH_STAGES`).
+fn record_stages(start: f64, render_started: f64) {
+    if !BENCH.with(|b| *b) {
+        return;
+    }
+    let now = window().performance().map_or(0.0, |p| p.now());
+    BENCH_STAGES.with(|b| {
+        let (build, render) = b.get();
+        b.set((
+            build + (render_started - start),
+            render + (now - render_started),
+        ));
+    });
+}
+
+// --- MARK: GPU
+
+/// Starts the GPU renderer in the background: a second canvas goes under the 2D canvas (which
+/// keeps receiving the input and draws when the GPU isn't available).
+#[cfg(feature = "web-gpu")]
+fn start_gpu(
+    document: &web_sys::Document,
+    container: &HtmlElement,
+    canvas: &HtmlCanvasElement,
+    size: PhysicalSize<u32>,
+) {
+    use crate::web_gpu::{self, Choice};
+    let choice = Choice::from_url(&window().location().search().unwrap_or_default());
+    if choice == Choice::Off {
+        return;
+    }
+    let Ok(element) = document.create_element("canvas") else {
+        return;
+    };
+    let gpu_canvas: HtmlCanvasElement = element.unchecked_into();
+    style(
+        &gpu_canvas,
+        "position:absolute;left:0;top:0;display:block;width:100%;height:100%;pointer-events:none;",
+    );
+    gpu_canvas.set_width(size.width.max(1));
+    gpu_canvas.set_height(size.height.max(1));
+    // The (still empty, so transparent) 2D canvas stays on top for the input.
+    let _ = canvas.style().set_property("position", "relative");
+    let _ = canvas.style().set_property("z-index", "1");
+    let _ = container.style().set_property("position", "relative");
+    if container.insert_before(&gpu_canvas, Some(canvas)).is_err() {
+        return;
+    }
+    wasm_bindgen_futures::spawn_local(async move {
+        match web_gpu::init(gpu_canvas.clone(), choice, size.width, size.height).await {
+            Ok(gpu) => {
+                web_sys::console::log_1(
+                    &format!("deltaui: GPU rendering on {}", gpu.backend).into(),
+                );
+                with_shell(|shell| {
+                    shell.gpu = Some(gpu);
+                    shell.gpu_canvas = Some(gpu_canvas);
+                    shell.needs_paint = true;
+                });
+                request_frame();
+            }
+            Err(err) => {
+                web_sys::console::warn_1(
+                    &format!("deltaui: no GPU rendering ({err}), using the CPU").into(),
+                );
+                gpu_canvas.remove();
+            }
+        }
+    });
 }
 
 // --- MARK: Shell
@@ -340,7 +430,11 @@ impl Shell {
         if std::mem::take(&mut self.needs_paint) || self.root.needs_accessibility() {
             self.paint();
         }
-        if self.root.needs_anim() {
+        if BENCH.with(|b| *b) {
+            // Draw every frame, whether or not anything changed.
+            self.needs_paint = true;
+            request_frame();
+        } else if self.root.needs_anim() {
             request_frame();
         } else {
             self.last_frame = None;
@@ -367,14 +461,42 @@ impl Shell {
     fn paint(&mut self) {
         let start = window().performance().map(|p| p.now());
         self.paint_inner();
-        if let (Some(start), Some(perf)) = (start, window().performance())
-            && DEBUG_TIMING.with(|d| *d)
-        {
-            web_sys::console::log_1(&format!("deltaui frame: {:.1} ms", perf.now() - start).into());
+        if let (Some(start), Some(perf)) = (start, window().performance()) {
+            let elapsed = perf.now() - start;
+            if DEBUG_TIMING.with(|d| *d) {
+                web_sys::console::log_1(&format!("deltaui frame: {elapsed:.1} ms").into());
+            }
+            if BENCH.with(|b| *b) {
+                BENCH_STATS.with(|b| {
+                    let (frames, paint, gpu, samples) = b.get();
+                    let (frames, paint) = (frames + 1, paint + elapsed);
+                    if frames == 120 {
+                        let gpu_avg = if samples > 0 {
+                            format!("{:.2} ms", gpu / f64::from(samples))
+                        } else {
+                            "-".to_string()
+                        };
+                        let (build, render) = BENCH_STAGES.with(|st| st.replace((0.0, 0.0)));
+                        web_sys::console::log_1(
+                            &format!(
+                                "deltaui bench: {frames} frames, paint call avg {:.2} ms (scene {:.2} + render call {:.2}), gpu frame avg {gpu_avg}",
+                                paint / f64::from(frames),
+                                build / f64::from(frames),
+                                render / f64::from(frames)
+                            )
+                            .into(),
+                        );
+                        b.set((0, 0.0, 0.0, 0));
+                    } else {
+                        b.set((frames, paint, gpu, samples));
+                    }
+                });
+            }
         }
     }
 
     fn paint_inner(&mut self) {
+        let stage_start = window().performance().map_or(0.0, |p| p.now());
         let (layers, access) = self.root.redraw();
         if let (Some(update), Some(a11y)) = (access, self.a11y.as_mut()) {
             let focused = a11y.update(update);
@@ -399,6 +521,43 @@ impl Shell {
                 }
             }
         }
+        let built = window().performance().map_or(0.0, |p| p.now());
+        let render_started = built;
+        #[cfg(feature = "web-gpu")]
+        if let Some(gpu) = self.gpu.as_mut() {
+            gpu.resize(width, height);
+            let measure = DEBUG_TIMING.with(|d| *d) || BENCH.with(|b| *b);
+            let started = window().performance().map(|p| p.now());
+            let on_done = (measure && started.is_some()).then(|| {
+                Box::new(move || {
+                    let done = window().performance().map_or(0.0, |p| p.now());
+                    let took = done - started.unwrap_or(done);
+                    if DEBUG_TIMING.with(|d| *d) {
+                        web_sys::console::log_1(&format!("deltaui gpu frame: {took:.1} ms").into());
+                    }
+                    BENCH_STATS.with(|b| {
+                        let (frames, paint, gpu, samples) = b.get();
+                        b.set((frames, paint, gpu + took, samples + 1));
+                    });
+                }) as Box<dyn FnOnce() + Send>
+            });
+            match gpu.render(&mut scene, on_done) {
+                Ok(()) => {
+                    record_stages(stage_start, render_started);
+                    return;
+                }
+                Err(err) => {
+                    // Fall back to the CPU rasterizer for good.
+                    web_sys::console::warn_1(
+                        &format!("deltaui: GPU rendering failed ({err}), using the CPU").into(),
+                    );
+                    self.gpu = None;
+                    if let Some(canvas) = self.gpu_canvas.take() {
+                        canvas.remove();
+                    }
+                }
+            }
+        }
         let renderer = self
             .renderer
             .get_or_insert_with(|| VelloCpuRenderer::new(1, 1));
@@ -416,6 +575,7 @@ impl Shell {
             }
             Err(err) => web_sys::console::error_1(&err),
         }
+        record_stages(stage_start, render_started);
     }
 
     fn pointer(&mut self, mut event: PointerEvent) {

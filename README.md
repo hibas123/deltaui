@@ -696,6 +696,24 @@ DELTAUI_SCREENSHOT=out.png DELTAUI_SCRIPT="click:Inputs;input:0;type:Hi;enter" \
 | macOS | should work (`masonry_winit`), untested |
 | Android | planned (see [PLAN.md](PLAN.md)) |
 
+**Experimental GPU rendering on the web.** Build with the `web-gpu` feature
+(`cd crates/gallery && trunk serve --features web-gpu`) and the canvas is drawn by `vello_hybrid`
+on WebGPU, or on WebGL2 where WebGPU is missing, with the CPU rasterizer as the fallback when
+neither is available. `?gpu=webgpu`, `?gpu=webgl` or `?gpu=off` in the URL picks one, and
+`?deltaui-bench` repaints every frame and logs the cost per frame to the console. It costs about
+1 MB more download (gzipped). The gallery also opens the page named in the URL (`#canvas`).
+Measured in headless Chromium on a Radeon RX 7900 XTX, repainting the Visuals page every frame
+(main-thread time per frame):
+
+| Canvas size | CPU rasterizer | WebGL2 | WebGPU |
+|---|---|---|---|
+| 1280 × 800 | 6.2 ms | 4.5 ms | 4.7 ms |
+| 3840 × 2160 | 18.2 ms | 6.0 ms | 6.2 ms |
+
+The output matches the CPU rasterizer (under 0.01% of pixels differ visibly on three gallery
+pages). Not checked yet: input on a real page, resizing, losing the GPU context, Safari and
+Firefox, and transparent canvases.
+
 On the web only bundled fonts exist (Roboto is built in). Add more with
 `App::font(include_bytes!("…"))`. Registered fonts also act as fallback for missing
 glyphs (symbols, CJK, emoji).

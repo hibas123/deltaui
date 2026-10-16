@@ -826,6 +826,8 @@ dependencies = [
  "deltaui_reactive",
  "image",
  "imaging_vello_cpu",
+ "imaging_vello_hybrid",
+ "imaging_wgpu",
  "js-sys",
  "masonry",
  "masonry_winit",
@@ -842,6 +844,7 @@ dependencies = [
  "wayland-backend",
  "wayland-client",
  "web-sys",
+ "wgpu",
  "windows-sys 0.61.2",
  "wl-clipboard-rs",
 ]
@@ -1218,6 +1221,7 @@ name = "gallery"
 version = "0.0.1"
 dependencies = [
  "deltaui",
+ "web-sys",
 ]
 
 [[package]]
@@ -1631,6 +1635,21 @@ dependencies = [
  "peniko",
  "vello_common",
  "vello_cpu",
+]
+
+[[package]]
+name = "imaging_vello_hybrid"
+version = "0.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4d356056536b6ae939f9f6f3604bc6c29a876097285f726d26cf533f2a7eda38"
+dependencies = [
+ "imaging",
+ "imaging_wgpu",
+ "kurbo",
+ "peniko",
+ "vello_common",
+ "vello_hybrid",
+ "wgpu",
 ]
 
 [[package]]
@@ -4045,6 +4064,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "vello_hybrid"
+version = "0.0.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6a2b295a72c9fb73be9679c0d468c64d4f97ef09b91ce6d16d309747719c6ff2"
+dependencies = [
+ "bytemuck",
+ "hashbrown 0.16.1",
+ "log",
+ "thiserror 2.0.21",
+ "vello_api",
+ "vello_common",
+ "vello_sparse_shaders",
+ "wgpu",
+]
+
+[[package]]
 name = "vello_shaders"
 version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4056,6 +4091,12 @@ dependencies = [
  "thiserror 2.0.21",
  "vello_encoding",
 ]
+
+[[package]]
+name = "vello_sparse_shaders"
+version = "0.0.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9afd2601f1c8cc1e16807aaf1a66dd182eb6f895df095a48fb353fe49377a9ce"
 
 [[package]]
 name = "version_check"
@@ -4362,6 +4403,7 @@ dependencies = [
  "thiserror 2.0.21",
  "wgpu-core-deps-apple",
  "wgpu-core-deps-emscripten",
+ "wgpu-core-deps-wasm",
  "wgpu-core-deps-windows-linux-android",
  "wgpu-hal",
  "wgpu-types",
@@ -4381,6 +4423,15 @@ name = "wgpu-core-deps-emscripten"
 version = "28.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "34b251c331f84feac147de3c4aa3aa45112622a95dd7ee1b74384fa0458dbd79"
+dependencies = [
+ "wgpu-hal",
+]
+
+[[package]]
+name = "wgpu-core-deps-wasm"
+version = "28.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "12a2cf578ce8d7d50d0e63ddc2345c7dcb599f6eb90b888813406ea78b9b7010"
 dependencies = [
  "wgpu-hal",
 ]

@@ -161,9 +161,21 @@ pub(crate) fn page_visible(page: Page) -> impl Fn() -> bool + Clone + 'static {
     move || current.is_none_or(|c| c.get() == page)
 }
 
+/// The page named in the URL (`#visuals`), so pages can be linked to on the web.
+fn initial_page() -> Page {
+    #[cfg(target_arch = "wasm32")]
+    if let Some(hash) = web_sys::window().and_then(|w| w.location().hash().ok()) {
+        let key = hash.trim_start_matches('#');
+        if let Some((page, _)) = PAGES.iter().find(|(_, k)| *k == key) {
+            return *page;
+        }
+    }
+    Page::Counter
+}
+
 pub fn app() -> impl View {
     init_i18n();
-    let current = signal(Page::Counter);
+    let current = signal(initial_page());
     provide_context(current);
     let pages = vec![
         pages::counter().into_any(),
