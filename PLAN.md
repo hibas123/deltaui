@@ -109,7 +109,7 @@ funktionsfähige 0.1 entstanden:
 | Testen | `deltaui::testing::Harness` (headless, Input-Simulation, PNG), Screenshot-Modus für jede App, 42 Tests |
 | Tastatur | `on_shortcut`/`on_key` (komponentengebunden, nur für unbehandelte Tasten) |
 | Performance | Reaktiv-Graph linear (100k Effects: ~14 ms/Update), Web-Frame 4K ~11 ms (CPU) |
-| Doku | README, Galerie-App (Desktop + Web), `scripts/screenshots.sh` |
+| Doku | README (inkl. `ui!`-Makro), Rustdoc für `ui!`, Galerie-App (Desktop + Web), `scripts/screenshots.sh` |
 
 ### Bekannte Lücken / nächste Schritte
 
@@ -120,5 +120,5 @@ funktionsfähige 0.1 entstanden:
 7. Interaktiver Test des Desktop-Fensters (GPU-Pfad) von Hand. Automatisiert ist nur die Headless-Variante getestet.
 8. ~~Gesten, Drag & Drop~~ ✅ (`on_tap/on_long_press/on_drag/on_pinch`, `draggable/drop_target`, `on_file_drop` inkl. eigener Wayland-DnD-Implementierung). Wayland-Dateidrop manuell unter Hyprland bestätigt. Drag aus der App ins OS ✅ für Wayland (eigene `wl_data_source`, unter Hyprland manuell bestätigt) und Web (natives HTML5-Drag, `DownloadURL`). Offen: Drag-out auf Windows (OLE), macOS (NSDraggingSession), X11 (XDND).
 9. ~~Fehlende Standard-Widgets~~ ✅ Tooltips, Kontextmenüs, Menü-Buttons, Menüleiste (Untermenüs, Check/Radio, Tastatur), Tabs, Toasts, Tabelle (Sortieren, Spaltenbreite, Auswahl, Zeilenmenü), Baum (lazy Kinder). Gemeinsame Basis: `FloatingLayer` (bleibt im Fenster, Klicks daneben gehen durch) und `InteractWidget` (Rolle/Zustand/Aktionen). `VirtualScroll` als eigene Kopie mit Fix (gestashte Zeilen wurden weiter gelayoutet → Panic bei Tastaturnavigation). Offen: Mehrfachauswahl in Tabelle/Baum, dynamische Tabs (schließbar), Cursor beim Spaltenziehen.
-5. `view!`-Makro (optional), mehr Theme-Tokens (Schriftgrößen, Abstände).
+5. ~~`view!`-Makro~~ ✅ als `ui!` (Knoten, benannte Argumente, `style { … }`, Interpolation `"{x}"`, `if`/`for`/`match`, `Children`-Slots; alle Beispiele und Galerie-Seiten umgestellt). Offen: mehr Theme-Tokens (Schriftgrößen, Abstände).
 6. Android (Phase 4).

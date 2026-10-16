@@ -47,6 +47,8 @@ fn main() {
 }
 ```
 
+The same view can be written declaratively with [`ui!`](#the-ui-macro).
+
 Run the gallery, which shows every feature. Dependencies are compiled with
 optimizations even in dev builds (see the workspace `Cargo.toml`); without that, Vello and
 Parley make debug builds very slow.
@@ -58,7 +60,9 @@ cd crates/gallery && trunk serve --open   # browser
 
 ### Examples
 
-Small, single-file programs, one per topic (`cargo run -p deltaui --example <name>`):
+Small, single-file programs, one per topic (`cargo run -p deltaui --example <name>`).
+They are written with the [`ui!` macro](#the-ui-macro); the Quick start above shows the same
+thing with plain builder functions.
 
 | Example | Shows |
 | --- | --- |
@@ -221,19 +225,87 @@ components.
 
 ### Widgets
 
-Text and input: `text`, `selectable_text`, `text_input`, `text_area`, `number_input`.
+Every widget is a function returning a `View`; the full signatures are in the rustdoc
+(`cargo doc -p deltaui --open`), and the gallery shows each one running.
 
-Choice controls: `checkbox`, `switch`, `radio_group`, `select`, `slider`.
+**Text and rich text**
 
-Display: `progress`, `spinner`, `badge`, `divider`, `image`, `canvas` (custom drawing that
-re-runs when signals change).
+| View | |
+|---|---|
+| `text` | Label; pass a closure for reactive text |
+| `selectable_text` | Text that can be selected and copied |
+| `rich_text` + `span` | Mixed styles in one wrapping paragraph, clickable links |
+| `markdown` | Simple Markdown: headings, emphasis, code, links, lists |
+| `link`, `open_url` | Accent-colored clickable text; open a URL in the browser |
 
-Disclosure and overlays: `collapsible`, `modal`, `popover`, `window`, `tooltip`, `toast`.
+**Buttons and inputs** (all bind two-way to a signal)
 
-Structure and data: `tabs`, `table`, `tree`, `menu_bar`, `menu_button`, `context_menu`.
+| View | |
+|---|---|
+| `button` | Button with a label or any child view |
+| `text_input`, `text_area` | Single- and multi-line text |
+| `password_input` | Dots with a reveal button |
+| `search_field` | Magnifier, clear button, Escape to clear |
+| `number_input` | Stepper field with a range |
+| `tag_input` | List of tags as removable chips |
+| `checkbox`, `switch` | Boolean |
+| `radio_group`, `segmented` | One of several options |
+| `select`, `dropdown`, `dropdown_dynamic` | Dropdowns (by index, by value, options from a function) |
+| `combobox` | Text field with completions |
+| `slider`, `range_slider` | Value, or a low–high range |
+| `date_picker`, `calendar`, `time_input` | Dates and times |
+| `color_picker` | Area, hue, opacity, hex field, swatches |
+| `field` | Label, help text and error around any input |
 
-Icons: `icon(Icon::Check)` and friends are drawn as vectors in the current text color, so
-they work with any font.
+**Display**
+
+| View | |
+|---|---|
+| `progress`, `circular_progress`, `segmented_progress` | Bar, ring, stepped bar (indeterminate with `None`) |
+| `spinner`, `skeleton`, `skeleton_text`, `skeleton_circle` | Loading indicators and placeholders |
+| `badge`, `badged`, `chip` | Pills, notification badge on a corner, removable/selectable chips |
+| `avatar`, `avatar_group` | Picture or initials, overlapping with "+N" |
+| `banner` | Message inside the page (info, success, warning, error) |
+| `divider`, `vertical_divider` | Separators |
+| `image`, `image_async`, `image_viewer`, `lightbox`, `carousel` | Images: loading, zoom and pan, dialog, slides |
+| `svg`, `svg_icon`, `svg_dynamic` | SVG in its own colors / in the text color |
+| `icon`, `icon_sized`, `icon_dynamic` | Built-in vector icons |
+| `canvas` | Custom drawing that re-runs when signals change |
+
+**Layout**
+
+| View | |
+|---|---|
+| `row`, `column`, `spacer`, `wrap` | Flex, with wrapping |
+| `grid`, `uniform_grid` | Tracks and spans / equal cells |
+| `zstack`, `container`, `center`, `place` | Stacking, wrapping, alignment |
+| `scroll`, `split` | Scrolling viewport, draggable divider |
+| `collapsible`, `accordion` | One section / at most one open section |
+
+**Navigation and structure**
+
+| View | |
+|---|---|
+| `tabs`, `dynamic_tabs`, `switcher` | Fixed tabs, closable tabs over a list, bare switcher |
+| `sidebar`, `toolbar`, `status_bar` | App chrome; the sidebar collapses to icons, the toolbar overflows into "⋯" |
+| `breadcrumbs`, `pagination`, `stepper`, `load_more` | Paths, pages, steps, "Load more" |
+| `menu_bar`, `menu_button`, `.context_menu(…)` + `menu`, `menu_item` | Menus with submenus, shortcuts, check and radio items |
+| `table` + `table_column` | Sorting, column widths, selection, row menu |
+| `tree` | Items with lazy children |
+| `timeline` | Events joined by a line |
+| `virtual_list`, `reorderable_list` | Only visible rows built (100 000+); drag to reorder |
+
+**Overlays and dialogs**
+
+| View | |
+|---|---|
+| `modal`, `drawer`, `popover`, `window` | Dialog, side panel, anchored panel, extra window |
+| `.tooltip(…)`, `toast` | Hover hint, message at the bottom of the window |
+| `confirm`, `alert`, `prompt` | `.await`able dialogs |
+
+Gestures and drag and drop (`on_tap`, `draggable`, `drop_target`, …) are in the
+[gestures](crates/deltaui/examples/gestures.rs) and
+[drag_and_drop](crates/deltaui/examples/drag_and_drop.rs) examples.
 
 ### SVG
 
