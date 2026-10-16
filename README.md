@@ -54,7 +54,7 @@ optimizations even in dev builds (see the workspace `Cargo.toml`); without that,
 Parley make debug builds very slow.
 
 ```sh
-cargo run -p gallery                      # desktop
+cargo run -p gallery                      # desktop (DELTAUI_FRAME_STATS=1 prints where each second went)
 cd crates/gallery && trunk serve --open   # browser
 ```
 

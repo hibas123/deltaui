@@ -127,6 +127,8 @@ mod dialog;
 mod drag_out;
 mod files;
 mod fonts;
+#[cfg(not(target_arch = "wasm32"))]
+mod frame_stats;
 pub mod i18n;
 mod inherit;
 mod shortcuts;

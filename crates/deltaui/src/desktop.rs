@@ -83,6 +83,7 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
     deltaui_reactive::UiDispatcher::current().dispatch(|| {});
 
     let _ = masonry::app::try_init_tracing();
+    crate::frame_stats::init();
     let mut host = Host {
         state: MasonryState::new(
             event_loop.create_proxy(),
@@ -295,8 +296,15 @@ impl ApplicationHandler<MasonryUserEvent> for Host {
         }
         let copied = matches!(&event, WinitWindowEvent::KeyboardInput { event: e, .. }
             if self.copy_shortcut(e));
+        let _timer = crate::frame_stats::time(match &event {
+            WinitWindowEvent::RedrawRequested => "redraw",
+            WinitWindowEvent::MouseWheel { .. } => "wheel",
+            WinitWindowEvent::CursorMoved { .. } => "pointer move",
+            _ => "other events",
+        });
         self.state
             .handle_window_event(event_loop, id, event, &mut self.driver);
+        drop(_timer);
         if copied {
             crate::clipboard::backend::forward_x11_to_wayland();
         }
@@ -638,6 +646,7 @@ impl Driver {
     }
 
     fn flush(&mut self, ctx: &mut DriverCtx<'_>) {
+        let _timer = crate::frame_stats::time("  of which app flush");
         loop {
             run_tasks();
             self.apply_window_ops(ctx);

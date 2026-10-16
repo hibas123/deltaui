@@ -199,3 +199,19 @@ fn theme_editor_picker_move_only() {
         h.mouse_move((x0 + 10.0 + (i % 100) as f64 * (width - 20.0) / 100.0, y));
     });
 }
+
+#[test]
+fn virtual_list_long_scroll() {
+    let mut h = Harness::with_size(980, 680, gallery::app);
+    h.click_text("Big lists");
+    let id = h.find_all::<VirtualScroll>()[0];
+    let (x0, y, width) = center_of(&h, id);
+    h.mouse_move((x0 + width / 2.0, y));
+    for round in 0..8 {
+        per_step(&format!("long scroll, round {round}: wheel 40px"), 1000, |_| {
+            h.scroll_wheel(0.0, -40.0);
+        });
+    }
+    let stacks = h.shared_style_stacks();
+    println!("style stacks: {stacks}");
+}
