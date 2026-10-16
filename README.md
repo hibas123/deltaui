@@ -665,12 +665,33 @@ DELTAUI_SCREENSHOT=out.png DELTAUI_SCRIPT="click:Inputs;input:0;type:Hi;enter" \
   cargo run -p gallery --features testing
 ```
 
+### Performance
+
+- **Where did the time go?** `DELTAUI_FRAME_STATS=1 cargo run -p gallery` prints once per second
+  how many redraws, wheel events and pointer moves the event loop handled, and how long they
+  took (in total and the slowest one). Lag with few redraws means the event handlers are slow;
+  lag with many redraws means building or drawing the scene is.
+- **Timings without a window.** `crates/gallery/tests/perf.rs` measures interactions on the real
+  gallery with the test harness: `cargo test --release -p gallery --features testing --test perf
+  -- --nocapture`. Dependencies are compiled with optimizations even in dev builds, but your own
+  code is not, so dev numbers are two to four times higher.
+- **Expensive work on high-rate input.** Mice send hundreds of moves per second but frames are
+  drawn about 60 times per second. Do the expensive part of a drag once per frame (record the
+  latest position in the pointer handler and apply it in the widget's `on_anim_frame`), like the
+  list scrollbar does.
+- **Styles.** A style with state variants (`hovered { … }`, `focused { … }`) lives in a shared
+  property stack. Many distinct stacks make theme changes slower, and a style that is different on
+  every change (a color while dragging) is cheaper without variants.
+- Masonry runs its passes (layout, …) over the whole window after each change it is told about.
+  deltaui batches the changes of an update, and patches Masonry where it walked the tree too often;
+  see [`vendor/masonry/PATCHES.md`](vendor/masonry/PATCHES.md).
+
 ## Platforms
 
 | Platform | Status |
 |---|---|
 | Linux (Wayland) | ✅ via `masonry_winit` (wgpu + Vello) |
-| Windows | ✅ builds and runs (checked with MinGW + Wine) |
+| Windows | ✅ builds and runs (checked with MinGW + Wine); blurred transparent windows use the Windows 11 acrylic backdrop |
 | Web (wasm32) | ✅ canvas + CPU rasterizer, DOM events, IME through a hidden textarea, accessibility through an ARIA mirror of the AccessKit tree, ~1.2 MB gzipped |
 | macOS | should work (`masonry_winit`), untested |
 | Android | planned (see [PLAN.md](PLAN.md)) |

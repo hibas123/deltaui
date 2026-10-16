@@ -1,6 +1,6 @@
 # DeltaUI – Plan
 
-> Arbeitsname `deltaui`. Stand: 2026-10-15.
+> Arbeitsname `deltaui`. Stand: 2026-10-17.
 
 ## Ziel
 
@@ -91,7 +91,7 @@ Kern-Anforderungen:
 - Bietet Masonrys Property-/Selector-System genug für unsere Style-API, oder brauchen wir eine eigene Schicht?
 - Hat Masonrys Grid alles, was wir brauchen (Grid-Areas, auto-placement)? Sonst taffy integrieren.
 
-## Stand (2026-10-15)
+## Stand (2026-10-17)
 
 Phase 0a (Masonry-Spike) ist abgeschlossen: **Masonry passt**. Darauf aufbauend ist eine
 funktionsfähige 0.1 entstanden:
@@ -100,16 +100,34 @@ funktionsfähige 0.1 entstanden:
 |---|---|
 | Reaktivität | Signal, Memo, Effect, Owner/Cleanup/Context, Batch, `#[derive(Store)]` + `StoreVec` |
 | Async | Executor in der Event-Loop, `spawn_local`, `Resource`, `Action`, `suspense`, `sleep`/`interval`/`timeout`, `debounced`, `tween`, `unblock`, `RemoteSetter` |
-| Views | Text, Button, Checkbox, Switch, Radio, Select, Slider, TextInput, TextArea, NumberInput, Progress, Spinner, Badge, Divider, Image, Canvas, SelectableText |
+| Views | rund 100 Widgets: Text/Rich-Text/Markdown, Eingaben (Text, Passwort, Suche, Zahl, Tags, Datum/Zeit, Farbe, Slider/Range, Dropdown/Combobox, Segmented, …), Anzeige (Progress, Skeleton, Avatar, Badge, Banner, Bilder/SVG/Icons, Canvas), Navigation (Tabs inkl. dynamisch, Sidebar, Toolbar, Menüs, Breadcrumbs, Stepper, Tabelle, Baum), Overlays/Dialoge (`modal`, `drawer`, `popover`, `confirm`/`alert`/`prompt`, Toasts, Tooltips). Übersicht im README |
 | Layout | Row/Column (Flex), Grid (Tracks/Spans), ZStack, Scroll, Split, Switcher (Tabs), Collapsible, Center/Align/Container |
-| Kontrollfluss | `show`, `dynamic`, keyed `for_each`, `virtual_list`, `suspense` |
-| Overlays | `modal`, `popover` (eigene Layer-Widgets) |
-| Styles | typisiert, Varianten hover/pressed/focused/disabled, Farbvererbung, Themes dunkel/hell, Laufzeit-Wechsel |
+| Kontrollfluss | `show`, `dynamic`, keyed `for_each`, `virtual_list`, `suspense`; in Zeilen/Spalten als Fragmente (keine Wrapper-Widgets) |
+| Overlays | `modal`, `drawer`, `popover`, Fenster (`window`), Toasts, Tooltips (eigene Layer-Widgets) |
+| Styles | typisiert, Varianten hover/pressed/focused/disabled, Farbvererbung, Themes dunkel/hell, Laufzeit-Wechsel; Tokens: Farben, `radius`, `font_size` (+ abgeleitete Größen), `spacing`; transparente Fenster mit optionalem Blur |
 | Plattformen | Linux/Wayland ✅, Windows ✅ (MinGW + Wine geprüft), Web ✅ (Canvas + vello_cpu, IME, Paste) |
-| Testen | `deltaui::testing::Harness` (headless, Input-Simulation, PNG), Screenshot-Modus für jede App, 42 Tests |
+| Testen | `deltaui::testing::Harness` (headless, Input-Simulation, PNG, Cursor), Screenshot-Modus für jede App, 182 Tests, Perf-Tests der Galerie (`crates/gallery/tests/perf.rs`) |
 | Tastatur | `on_shortcut`/`on_key` (komponentengebunden, nur für unbehandelte Tasten) |
-| Performance | Reaktiv-Graph linear (100k Effects: ~14 ms/Update), Web-Frame 4K ~11 ms (CPU) |
-| Doku | README (inkl. `ui!`-Makro), Rustdoc für `ui!`, Galerie-App (Desktop + Web), `scripts/screenshots.sh` |
+| Performance | Reaktiv-Graph linear (100k Effects: ~14 ms/Update), Web-Frame 4K ~11 ms (CPU); Theme-Wechsel ~5 ms (Release, Galerie), Mausbewegung im Theme-Editor ~0,1 ms; `DELTAUI_FRAME_STATS=1` zeigt pro Sekunde, wo die Event-Loop Zeit verbringt. Siehe unten |
+| Doku | README (Widget-Übersicht, `ui!`, Themes, Performance), Rustdoc, Galerie-App (Desktop + Web, jedes Widget), `scripts/screenshots.sh` |
+
+### Performance-Notizen
+
+Gefunden mit `perf` und `DELTAUI_FRAME_STATS=1` (Galerie, ca. 1 500 Widgets):
+
+- **Masonry arbeitet pro Änderung am ganzen Baum.** `edit_widget`, `replace_property_stack` und
+  `set_default_properties` laufen jeweils alle Rewrite-Passes (Layout des ganzen Fensters). Wir
+  wenden Widget-Änderungen deshalb als Batch an (`bridge::apply_ops`) und fassen Style-Stacks und
+  Theme-Wechsel zusammen. Die Patches stehen in `vendor/masonry/PATCHES.md`.
+- **Hochfrequente Eingaben**: Mäuse senden ~200 Events/s, Frames kommen mit 60/s. Alles, was bei
+  jeder Mausbewegung teuer ist (Zeilen einer Liste neu bauen), gehört auf Frame-Takt
+  (`on_anim_frame`), wie beim Scrollbalken der Liste.
+- **Stacks**: Styles mit Varianten (hover, …) leben in geteilten Property-Stacks; jede neue
+  Kombination ist ein Stack. Reaktive Styles, die oft andere Werte liefern (Farben beim Ziehen),
+  sollten ohne Varianten auskommen (lokale Properties, billig). Beim Entfernen eines Stacks muss die
+  Änderung nach den Änderungen kommen, die die Widgets umhängen.
+- **Task-Besitzer**: Eine Task gehört der Komponente, in deren Code sie gestartet wurde; wird die
+  ersetzt (Button → Spinner), wird sie abgebrochen. Für so etwas `action` verwenden.
 
 ### Bekannte Lücken / nächste Schritte
 
@@ -117,7 +135,7 @@ funktionsfähige 0.1 entstanden:
 2. **GPU im Web** (vello_hybrid/WebGL2) als Option. vello_cpu schafft aktuell ca. 11 ms für einen 4K-Frame.
 3. ~~Echte Fragmente für `show`/`for_each`~~ ✅ in Zeilen/Spalten (Kinder des Stacks, Gap des Stacks gilt, nichts bleibt zurück wenn `show` leer ist). Mit eigenem Container (`.horizontal()`, `.align()`, `.style()`) oder in anderen Eltern (container, grid, …) bleibt ein Wrapper.
 4. ~~Globale Tastenkürzel~~ ✅. ~~Mehrfenster~~ ✅ (`window(open, WindowOptions, view)`, reaktive Titel, `close_window()`, Web: Panels). ~~Fenstergröße/-position, Fenster-Events als Signale~~ ✅ (`use_window()`: Größe, Scale, Fokus, Maximiert, Position + Setter). Position wird jetzt live über eigene winit-Event-Behandlung (`Moved`) aktualisiert.
-7. Interaktiver Test des Desktop-Fensters (GPU-Pfad) von Hand. Automatisiert ist nur die Headless-Variante getestet.
+7. Interaktiver Test des Desktop-Fensters (GPU-Pfad): automatisiert ist nur die Headless-Variante getestet. Das echte Fenster wurde bisher nur von Hand und mit `DELTAUI_FRAME_STATS=1`/`perf` untersucht (siehe Performance-Notizen), z. B. die Last beim Ziehen des Listen-Scrollbalkens. Unter Windows (Acrylic-Blur) und im Browser (`backdrop-filter`) ist der Blur nur kompiliert, nicht gesehen.
 8. ~~Gesten, Drag & Drop~~ ✅ (`on_tap/on_long_press/on_drag/on_pinch`, `draggable/drop_target`, `on_file_drop` inkl. eigener Wayland-DnD-Implementierung). Wayland-Dateidrop manuell unter Hyprland bestätigt. Drag aus der App ins OS ✅ für Wayland (eigene `wl_data_source`, unter Hyprland manuell bestätigt) und Web (natives HTML5-Drag, `DownloadURL`). Offen: Drag-out auf Windows (OLE), macOS (NSDraggingSession), X11 (XDND).
 9. ~~Fehlende Standard-Widgets~~ ✅ Tooltips, Kontextmenüs, Menü-Buttons, Menüleiste (Untermenüs, Check/Radio, Tastatur), Tabs, Toasts, Tabelle (Sortieren, Spaltenbreite, Auswahl, Zeilenmenü), Baum (lazy Kinder). Gemeinsame Basis: `FloatingLayer` (bleibt im Fenster, Klicks daneben gehen durch) und `InteractWidget` (Rolle/Zustand/Aktionen). `VirtualScroll` als eigene Kopie mit Fix (gestashte Zeilen wurden weiter gelayoutet → Panic bei Tastaturnavigation). Mehrfachauswahl in Tabelle/Baum ✅ (Strg/Umschalt-Klick, Umschalt+Pfeile, Strg+A), dynamische Tabs ✅ (schließen, hinzufügen, umsortieren), Resize-Cursor am Spaltengriff ✅ (`cursor_area`).
 5. ~~`view!`-Makro~~ ✅ als `ui!` (Knoten, benannte Argumente, `style { … }`, Interpolation `"{x}"`, `if`/`for`/`match`, `Children`-Slots; alle Beispiele und Galerie-Seiten umgestellt). Theme-Token `font_size` ✅ (`TextSize`-Property in Masonry, abgeleitet `font_small/xsmall/large`). Theme-Token `spacing` ✅ (`space(px)`, Defaults der Controls, Dialoge/Menüs/Tabs/Toasts/Bars).

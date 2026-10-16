@@ -18,24 +18,27 @@ upstream supports scrolling to the caret.
 
 - `scroll_bar.rs`: the thumb takes its colors from the `ContentColor` and `BorderColor`
   properties (instead of fixed white), so themes can style all scroll bars.
+- `properties/text_size.rs`, `widgets/label.rs`, `widgets/text_area.rs`: a `TextSize` property
+  (default 15 px). `Label` and `TextArea` read it in `measure` and `layout` unless a `FontSize`
+  was set explicitly, so a theme can set the text size for all of them and change it at runtime.
 
 ## masonry_core (`vendor/masonry_core`)
 
-A vendored copy of `masonry_core` (same rev), used through `[patch]` as well.
+A vendored copy of `masonry_core` (same rev), used through `[patch]` as well. All patches are about
+speed; the numbers are for the gallery (about 1,500 widgets, release build).
 
 - `passes/mod.rs`, `passes/layout.rs`, `core/contexts.rs`: `Widget::short_type_name()` (a string
   split) was computed for every widget in every tree pass (`recurse_on_children`, the debug
   layout checks), only to be used in panic messages. It is computed when panicking now. This was
-  over half of the time of a theme change (about 15 ms in release for the gallery) and speeds up
-  every pass.
-
-- `properties/text_size.rs`: a `TextSize` property (default 15 px). `Label` and `TextArea` read it
-  in `measure`/`layout` unless a `FontSize` was set explicitly, so a theme can set the text size for
-  all of them and change it at runtime.
+  over half of the time of a theme change (15 ms) and speeds up every pass.
 - `app/render_root.rs`: `edit_widget_deferred` and `run_pending_passes`. `edit_widget` runs all
-  rewrite passes (layout of the whole window, …) after every single edit; deltaui now applies a
-  batch of queued edits and runs the passes once (`bridge::apply_ops`). A change touching fifty
-  widgets did fifty layouts before.
-- `app/render_root.rs`: `replace_theme_properties` (see above) and `update_property_stacks`: add and
-  remove any number of property stacks with one walk over the tree and one pass (Masonry does both
-  per single stack).
+  rewrite passes (layout of the whole window, …) after every single edit; deltaui applies a batch
+  of queued edits and runs the passes once (`bridge::apply_ops`). A change touching fifty widgets
+  did fifty layouts before (a mouse move in the theme editor: 1.85 → 0.47 ms).
+- `app/render_root.rs`: `replace_theme_properties`: the default properties and all style stacks
+  of a theme change with one walk over the tree (34 walks before).
+- `app/render_root.rs`: `update_property_stacks`: adds and removes any number of property stacks
+  with one walk and one pass (Masonry does both per single stack). Stacks created together, for
+  example while building the first frame, are added together (startup 12.9 → 7.6 ms). Removing
+  stacks is not batched: a removal that runs before the edit that moves the last widgets off the
+  stack breaks Masonry's measurement cache (see `theme::release_stack`).
