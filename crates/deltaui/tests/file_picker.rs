@@ -295,3 +295,55 @@ fn the_mode_decides_which_dialog_is_used() {
     assert_eq!(answer.borrow().clone(), Some(false));
     set_file_dialog_mode(FileDialogMode::Auto);
 }
+
+#[test]
+fn names_are_ordered_the_way_people_count() {
+    let dir = scratch_dir("natural");
+    for name in [
+        "file1", "file2", "file3", "file9", "file10", "file11", "file100",
+    ] {
+        std::fs::write(dir.join(name), "x").unwrap();
+    }
+    let start = dir.clone();
+    let (mut h, _) = harness(move || {
+        let start = start.clone();
+        Box::pin(async move {
+            FileDialog::new()
+                .directory(start)
+                .builtin()
+                .open_file()
+                .await
+                .is_some()
+        })
+    });
+    open_dialog(&mut h);
+    let y = |h: &Harness, label: &str| {
+        let id = h
+            .find_text(label)
+            .unwrap_or_else(|| panic!("{label} is not shown"));
+        (h.widget(id).ctx().window_transform() * deltaui::masonry::kurbo::Point::ORIGIN).y
+    };
+    let counted = [
+        "file1", "file2", "file3", "file9", "file10", "file11", "file100",
+    ];
+    let order = |h: &Harness| {
+        let mut shown: Vec<(f64, &str)> = counted
+            .iter()
+            .filter(|n| h.find_text(n).is_some())
+            .map(|n| (y(h, n), *n))
+            .collect();
+        shown.sort_by(|a, b| a.0.total_cmp(&b.0));
+        shown.into_iter().map(|(_, n)| n).collect::<Vec<_>>()
+    };
+    assert_eq!(order(&h), counted, "the listing counts up");
+
+    // Sorting by the name column does too, in both directions.
+    h.click_text("Name");
+    h.pump();
+    assert_eq!(order(&h), counted);
+    h.click_text("Name");
+    h.pump();
+    let mut backwards = counted.to_vec();
+    backwards.reverse();
+    assert_eq!(order(&h), backwards);
+}

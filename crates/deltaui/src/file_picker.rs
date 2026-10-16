@@ -27,6 +27,60 @@ pub(crate) enum Kind {
 const FOLDER: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>"#;
 const FILE: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 3h8l5 5v13H6z"/><path d="M14 3v5h5"/></svg>"#;
 
+/// Orders names the way people count: `file2` before `file10`, and `a` before `B`. Runs of
+/// digits compare as numbers (`007` equals `7` until nothing else differs), everything else
+/// compares case-insensitively.
+fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
+    use std::cmp::Ordering;
+    let (mut a_rest, mut b_rest) = (a, b);
+    loop {
+        match (a_rest.chars().next(), b_rest.chars().next()) {
+            (None, None) => break,
+            (None, Some(_)) => return Ordering::Less,
+            (Some(_), None) => return Ordering::Greater,
+            (Some(x), Some(y)) if x.is_ascii_digit() && y.is_ascii_digit() => {
+                let digits = |s: &str| s.find(|c: char| !c.is_ascii_digit()).unwrap_or(s.len());
+                let (a_end, b_end) = (digits(a_rest), digits(b_rest));
+                let (a_num, b_num) = (
+                    a_rest[..a_end].trim_start_matches('0'),
+                    b_rest[..b_end].trim_start_matches('0'),
+                );
+                // More digits (without leading zeros) is a bigger number.
+                let order = a_num.len().cmp(&b_num.len()).then_with(|| a_num.cmp(b_num));
+                if order != Ordering::Equal {
+                    return order;
+                }
+                (a_rest, b_rest) = (&a_rest[a_end..], &b_rest[b_end..]);
+            }
+            (Some(x), Some(y)) => {
+                let order = x.to_lowercase().cmp(y.to_lowercase());
+                if order != Ordering::Equal {
+                    return order;
+                }
+                (a_rest, b_rest) = (&a_rest[x.len_utf8()..], &b_rest[y.len_utf8()..]);
+            }
+        }
+    }
+    // Same up to case and leading zeros: keep the order stable and total.
+    a.cmp(b)
+}
+
+/// A name that sorts naturally, to use as a sort key.
+#[derive(Clone, PartialEq, Eq, Debug)]
+struct NaturalName(String);
+
+impl PartialOrd for NaturalName {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for NaturalName {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        natural_cmp(&self.0, &other.0)
+    }
+}
+
 /// One row of the listing.
 #[derive(Clone, PartialEq, Debug)]
 struct Entry {
@@ -51,7 +105,11 @@ fn list_dir(path: &Path) -> Result<Vec<Entry>, String> {
             modified: meta.and_then(|m| m.modified().ok()),
         });
     }
-    entries.sort_by_cached_key(|e| (!e.is_dir, e.name.to_lowercase()));
+    entries.sort_by(|a, b| {
+        (!a.is_dir)
+            .cmp(&!b.is_dir)
+            .then_with(|| natural_cmp(&a.name, &b.name))
+    });
     Ok(entries)
 }
 
@@ -352,7 +410,7 @@ fn picker(
                 let icon = icon(Icon::svg(if e.is_dir { FOLDER } else { FILE }));
                 row((icon, text(e.name.clone()))).style(|s| s.gap(8.0))
             })
-            .sort_by_key(|e: &Entry| (!e.is_dir, e.name.to_lowercase())),
+            .sort_by_key(|e: &Entry| (!e.is_dir, NaturalName(e.name.clone()))),
         )
         .column(
             table_column(ui("size"), |e: &Entry| {
@@ -484,4 +542,52 @@ fn picker(
         }
     }
     .build()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::natural_cmp;
+
+    fn sorted(names: &[&str]) -> Vec<String> {
+        let mut names: Vec<String> = names.iter().map(|n| n.to_string()).collect();
+        names.sort_by(|a, b| natural_cmp(a, b));
+        names
+    }
+
+    #[test]
+    fn numbers_count_up() {
+        assert_eq!(
+            sorted(&["10", "9", "1", "100", "2", "11", "3"]),
+            ["1", "2", "3", "9", "10", "11", "100"]
+        );
+        assert_eq!(
+            sorted(&["file10.txt", "file2.txt", "file1.txt", "file20.txt"]),
+            ["file1.txt", "file2.txt", "file10.txt", "file20.txt"]
+        );
+    }
+
+    #[test]
+    fn numbers_inside_names_and_several_groups() {
+        assert_eq!(
+            sorted(&["s2e10", "s2e9", "s10e1", "s1e12"]),
+            ["s1e12", "s2e9", "s2e10", "s10e1"]
+        );
+        assert_eq!(sorted(&["a10b", "a9c", "a9b"]), ["a9b", "a9c", "a10b"]);
+    }
+
+    #[test]
+    fn letters_ignore_case_and_text_comes_after_a_shorter_prefix() {
+        assert_eq!(sorted(&["b", "A", "a1", "C"]), ["A", "a1", "b", "C"]);
+        assert_eq!(sorted(&["file", "file1", "fil"]), ["fil", "file", "file1"]);
+    }
+
+    #[test]
+    fn leading_zeros_do_not_change_the_value_and_the_order_is_total() {
+        assert_eq!(
+            sorted(&["x10", "x007", "x08", "x7"]),
+            ["x007", "x7", "x08", "x10"]
+        );
+        // Equal ignoring case: still a deterministic order.
+        assert_eq!(sorted(&["B", "b"]), sorted(&["b", "B"]));
+    }
 }
