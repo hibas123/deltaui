@@ -737,6 +737,28 @@ impl RenderRoot {
         res
     }
 
+    /// PATCH (deltaui): like [`edit_widget`](Self::edit_widget), but doesn't run the rewrite
+    /// passes. Call [`run_pending_passes`](Self::run_pending_passes) after a batch of edits.
+    ///
+    /// `edit_widget` runs every pass (including layout of the whole window) after each single
+    /// edit, so a change that touched fifty widgets did fifty layouts.
+    #[track_caller]
+    pub fn edit_widget_deferred<R>(
+        &mut self,
+        id: WidgetId,
+        f: impl FnOnce(WidgetMut<'_, dyn Widget>) -> R,
+    ) -> R {
+        if !self.widget_arena.has(id) {
+            panic!("Could not find widget {id} in tree.");
+        }
+        mutate_widget(self, id, f)
+    }
+
+    /// PATCH (deltaui): runs the rewrite passes after [`edit_widget_deferred`](Self::edit_widget_deferred).
+    pub fn run_pending_passes(&mut self) {
+        self.run_rewrite_passes();
+    }
+
     /// Returns a [`WidgetMut`] to the widget with the given tag.
     ///
     /// Because of how `WidgetMut` works, it can only be passed to a user-provided callback.

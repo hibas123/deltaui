@@ -32,3 +32,8 @@ A vendored copy of `masonry_core` (same rev), used through `[patch]` as well.
 - `properties/text_size.rs`: a `TextSize` property (default 15 px). `Label` and `TextArea` read it
   in `measure`/`layout` unless a `FontSize` was set explicitly, so a theme can set the text size for
   all of them and change it at runtime.
+- `app/render_root.rs`: `edit_widget_deferred` and `run_pending_passes`. `edit_widget` runs all
+  rewrite passes (layout of the whole window, …) after every single edit; deltaui now applies a
+  batch of queued edits and runs the passes once (`bridge::apply_ops`). A change touching fifty
+  widgets did fifty layouts before.
+- `app/render_root.rs`: `replace_theme_properties` (see above).

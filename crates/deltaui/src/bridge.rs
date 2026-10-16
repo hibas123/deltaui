@@ -45,6 +45,10 @@ pub trait WidgetTree {
     fn has_widget(&mut self, id: WidgetId) -> bool;
     fn widget(&mut self, id: WidgetId) -> Option<WidgetRef<'_, dyn Widget>>;
     fn edit_widget(&mut self, id: WidgetId, f: WidgetEdit<'_>);
+    /// Like `edit_widget`, but the tree is only brought up to date by [`flush`](Self::flush).
+    fn edit_widget_deferred(&mut self, id: WidgetId, f: WidgetEdit<'_>);
+    /// Runs the passes (layout, …) for the deferred edits.
+    fn flush(&mut self);
     fn replace_property_stack(&mut self, id: PropertyStackId, stack: PropertyStack);
     fn remove_property_stack(&mut self, id: PropertyStackId);
     /// Replaces the default properties and the given stacks with a single pass over the tree.
@@ -74,6 +78,14 @@ impl WidgetTree for RenderRoot {
 
     fn edit_widget(&mut self, id: WidgetId, f: WidgetEdit<'_>) {
         RenderRoot::edit_widget(self, id, f);
+    }
+
+    fn edit_widget_deferred(&mut self, id: WidgetId, f: WidgetEdit<'_>) {
+        RenderRoot::edit_widget_deferred(self, id, f);
+    }
+
+    fn flush(&mut self) {
+        RenderRoot::run_pending_passes(self);
     }
 
     fn replace_property_stack(&mut self, id: PropertyStackId, stack: PropertyStack) {
@@ -173,6 +185,18 @@ impl<S: RootSet> WidgetTree for MultiTree<S> {
     fn edit_widget(&mut self, id: WidgetId, f: WidgetEdit<'_>) {
         if let Some(index) = self.find(id) {
             self.0.root(index).edit_widget(id, f);
+        }
+    }
+
+    fn edit_widget_deferred(&mut self, id: WidgetId, f: WidgetEdit<'_>) {
+        if let Some(index) = self.find(id) {
+            self.0.root(index).edit_widget_deferred(id, f);
+        }
+    }
+
+    fn flush(&mut self) {
+        for i in 0..self.0.len() {
+            self.0.root(i).run_pending_passes();
         }
     }
 
@@ -282,15 +306,33 @@ pub fn apply_ops(tree: &mut dyn WidgetTree) {
         if ops.is_empty() {
             break;
         }
+        // Edits are applied one after the other and the tree is brought up to date once at the
+        // end: updating after each edit meant a layout pass per edit. A widget created by an
+        // earlier edit is only known after the passes ran, so flush when one is missing.
+        let mut dirty = false;
         for op in ops {
             match op {
                 Op::Widget(id, f) => {
+                    if dirty && !tree.has_widget(id) {
+                        tree.flush();
+                        dirty = false;
+                    }
                     if tree.has_widget(id) {
-                        tree.edit_widget(id, f);
+                        tree.edit_widget_deferred(id, f);
+                        dirty = true;
                     }
                 }
-                Op::Tree(f) => f(tree),
+                Op::Tree(f) => {
+                    if dirty {
+                        tree.flush();
+                        dirty = false;
+                    }
+                    f(tree);
+                }
             }
+        }
+        if dirty {
+            tree.flush();
         }
     }
 }

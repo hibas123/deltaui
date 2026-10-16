@@ -298,7 +298,7 @@ pub fn theme_editor() -> impl View {
                                 button("Copy theme", on_click: copy_theme),
                             },
                             scroll(style: { size: (320.0, 260.0) }) {
-                                selectable_text(move || draft.with(Theme::to_rust)),
+                                selectable_text(move || settled.with(Theme::to_rust)),
                             },
                         }
                     },

@@ -149,3 +149,53 @@ fn theme_radius_only() {
         h.pump();
     });
 }
+
+#[test]
+fn theme_editor_picker_drag() {
+    let mut h = Harness::with_size(980, 1300, gallery::app);
+    h.click_text("Theme editor");
+    h.click_text("border");
+    h.pump();
+    let area = h
+        .find_all::<deltaui::masonry::widgets::Canvas>()
+        .into_iter()
+        .find(|id| !h.widget(*id).ctx().is_stashed())
+        .unwrap();
+    let (x0, y, width) = center_of(&h, area);
+    h.mouse_move((x0 + 10.0, y));
+    h.mouse_down();
+    per_step("picker drag: move", 100, |i| {
+        h.mouse_move((x0 + 10.0 + (i % 100) as f64 * (width - 20.0) / 100.0, y));
+    });
+    per_step("picker drag: move + render", 50, |i| {
+        h.mouse_move((x0 + 10.0 + (i % 50) as f64 * (width - 20.0) / 50.0, y));
+        h.render();
+    });
+    // Let the debounced theme change land.
+    let start = Instant::now();
+    h.pump_until(std::time::Duration::from_secs(2), |_| false_after(&start));
+    h.mouse_up();
+}
+
+fn false_after(start: &Instant) -> bool {
+    start.elapsed() > std::time::Duration::from_millis(300)
+}
+
+#[test]
+fn theme_editor_picker_move_only() {
+    let mut h = Harness::with_size(980, 1300, gallery::app);
+    h.click_text("Theme editor");
+    h.click_text("border");
+    h.pump();
+    let area = h
+        .find_all::<deltaui::masonry::widgets::Canvas>()
+        .into_iter()
+        .find(|id| !h.widget(*id).ctx().is_stashed())
+        .unwrap();
+    let (x0, y, width) = center_of(&h, area);
+    h.mouse_move((x0 + 10.0, y));
+    h.mouse_down();
+    per_step("picker drag: move", 1500, |i| {
+        h.mouse_move((x0 + 10.0 + (i % 100) as f64 * (width - 20.0) / 100.0, y));
+    });
+}
