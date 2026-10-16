@@ -648,7 +648,7 @@ impl<K: Clone + PartialEq + 'static> View for SidebarView<K> {
                     crate::control::show(
                         move || !collapsed.get(),
                         move || {
-                            text(title.clone()).font_size(12.0).bold().style(|s| {
+                            text(title.clone()).font_xsmall().bold().style(|s| {
                                 s.color(theme().text_muted)
                                     .padding_each(12.0, 10.0, 4.0, 10.0)
                             })
@@ -736,7 +736,7 @@ impl<K: Clone + PartialEq + 'static> View for SidebarView<K> {
                         item.tooltip_view(move || {
                             crate::control::show(move || collapsed.get(), {
                                 let label = label.clone();
-                                move || text(label.clone()).font_size(13.0)
+                                move || text(label.clone()).font_small()
                             })
                         })
                         .into_any(),

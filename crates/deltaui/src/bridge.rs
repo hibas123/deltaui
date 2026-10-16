@@ -47,7 +47,6 @@ pub trait WidgetTree {
     fn edit_widget(&mut self, id: WidgetId, f: WidgetEdit<'_>);
     fn replace_property_stack(&mut self, id: PropertyStackId, stack: PropertyStack);
     fn remove_property_stack(&mut self, id: PropertyStackId);
-    fn set_default_properties(&mut self, defaults: Arc<DefaultProperties>);
     /// Replaces the default properties and the given stacks with a single pass over the tree.
     fn replace_theme_properties(
         &mut self,
@@ -83,10 +82,6 @@ impl WidgetTree for RenderRoot {
 
     fn remove_property_stack(&mut self, id: PropertyStackId) {
         RenderRoot::remove_property_stack(self, id);
-    }
-
-    fn set_default_properties(&mut self, defaults: Arc<DefaultProperties>) {
-        RenderRoot::set_default_properties(self, defaults);
     }
 
     fn replace_theme_properties(
@@ -190,12 +185,6 @@ impl<S: RootSet> WidgetTree for MultiTree<S> {
     fn remove_property_stack(&mut self, id: PropertyStackId) {
         for i in 0..self.0.len() {
             self.0.root(i).remove_property_stack(id);
-        }
-    }
-
-    fn set_default_properties(&mut self, defaults: Arc<DefaultProperties>) {
-        for i in 0..self.0.len() {
-            self.0.root(i).set_default_properties(defaults.clone());
         }
     }
 

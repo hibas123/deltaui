@@ -60,7 +60,7 @@ pub(crate) fn tooltip<V>(inner: V, label: impl IntoText) -> Tooltip<V> {
         TextSource::Static(s) => {
             let shown = s.clone();
             (
-                Rc::new(move || text(shown.to_string()).font_size(13.0).into_any()),
+                Rc::new(move || text(shown.to_string()).font_small().into_any()),
                 Some(TextSource::Static(s)),
             )
         }
@@ -70,7 +70,7 @@ pub(crate) fn tooltip<V>(inner: V, label: impl IntoText) -> Tooltip<V> {
             (
                 Rc::new(move || {
                     let shown = shown.clone();
-                    text(move || shown()).font_size(13.0).into_any()
+                    text(move || shown()).font_small().into_any()
                 }),
                 Some(TextSource::Dynamic(Box::new(move || described()))),
             )

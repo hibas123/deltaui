@@ -256,7 +256,7 @@ impl<V: View> View for FieldView<V> {
                 move || {
                     let (shown, error) = (shown.clone(), error);
                     text(move || shown().unwrap_or_default())
-                        .font_size(12.5)
+                        .font_xsmall()
                         .style(move |s| {
                             let t = theme();
                             s.color(if error().is_some() {

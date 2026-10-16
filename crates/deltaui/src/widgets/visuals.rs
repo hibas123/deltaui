@@ -921,7 +921,7 @@ impl View for BadgedView {
                                     n.to_string()
                                 }
                             })
-                            .font_size(11.0)
+                            .font_xsmall()
                             .bold(),
                         )
                         .style(move |s| {

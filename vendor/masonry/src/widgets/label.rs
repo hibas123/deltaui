@@ -18,7 +18,7 @@ use crate::imaging::Painter;
 use crate::kurbo::{Affine, Axis, Point, Size};
 use crate::layout::{AsUnit, LenReq, Length};
 use crate::parley::{FontContext, Layout, LayoutAccessibility, LayoutContext};
-use crate::properties::{ContentColor, LineBreaking};
+use crate::properties::{ContentColor, LineBreaking, TextSize};
 use crate::theme::default_text_styles;
 use crate::util::debug_panic;
 use crate::{TextAlign, TextAlignOptions, theme};
@@ -37,6 +37,10 @@ use crate::{TextAlign, TextAlignOptions, theme};
     ")",
 )]
 pub struct Label {
+    /// PATCH (deltaui): whether the font size was set explicitly (then `TextSize` is ignored).
+    explicit_size: bool,
+    /// PATCH (deltaui): the font size currently in `styles`.
+    applied_size: f32,
     /// Cached layouts.
     layouts: Vec<TextLayout>,
     /// Time tracking for cache usage.
@@ -182,6 +186,8 @@ impl Label {
         let mut styles = StyleSet::new(theme::TEXT_SIZE_NORMAL);
         default_text_styles(&mut styles);
         Self {
+            explicit_size: false,
+            applied_size: theme::TEXT_SIZE_NORMAL,
             layouts: Vec::new(),
             cache_time: 0,
             active_layout: usize::MAX,
@@ -260,7 +266,19 @@ impl Label {
                 "Can't set a non-zero brush index ({idx:?}) on a `Label`, as it only supports global styling."
             );
         }
+        if matches!(property, StyleProperty::FontSize(_)) {
+            self.explicit_size = true;
+        }
         self.styles.insert(property)
+    }
+
+    /// PATCH (deltaui): follows the `TextSize` property unless the size was set explicitly.
+    fn sync_text_size(&mut self, size: f32) {
+        if !self.explicit_size && self.applied_size != size {
+            self.applied_size = size;
+            self.styles.insert(StyleProperty::FontSize(size));
+            self.clear_cache();
+        }
     }
 }
 
@@ -486,6 +504,7 @@ impl Widget for Label {
     fn property_changed(&mut self, ctx: &mut UpdateCtx<'_>, property_type: TypeId) {
         LineBreaking::prop_changed(ctx, property_type);
         ContentColor::prop_changed(ctx, property_type);
+        TextSize::prop_changed(ctx, property_type);
     }
 
     fn update(&mut self, ctx: &mut UpdateCtx<'_>, _props: &mut PropertiesMut<'_>, event: &Update) {
@@ -515,6 +534,7 @@ impl Widget for Label {
 
         let cache = ctx.property_cache();
         let line_break_mode = props.get::<LineBreaking>(cache);
+        self.sync_text_size(props.get::<TextSize>(cache).0);
 
         // Calculate the max advance for the inline axis, with None indicating unbounded.
         let max_advance = match line_break_mode {
@@ -568,6 +588,7 @@ impl Widget for Label {
 
         let cache = ctx.property_cache();
         let line_break_mode = props.get::<LineBreaking>(cache);
+        self.sync_text_size(props.get::<TextSize>(cache).0);
 
         let inline_space = size.get_coord(inline) as f32;
 

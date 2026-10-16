@@ -121,7 +121,7 @@ fn panel(
     buttons: Element,
 ) -> Element {
     column((
-        text(title).font_size(17.0).bold(),
+        text(title).font_large().bold(),
         detail.map(|d| text(d).style(|s| s.color(theme().text_muted))),
         body,
         row((spacer(), buttons)).style(|s| s.fill_width().padding_each(8.0, 0.0, 0.0, 0.0)),

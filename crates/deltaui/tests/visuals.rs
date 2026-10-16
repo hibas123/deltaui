@@ -232,3 +232,38 @@ fn color_preview_shows_the_color() {
     let px = image.get_pixel(preview.center().x as u32, preview.center().y as u32);
     assert!(px.0[0] > 150 && px.0[1] < 80, "preview is red: {px:?}");
 }
+
+#[test]
+fn font_size_follows_the_theme() {
+    use deltaui::masonry::widgets::{Label, TextArea};
+    let mut h = Harness::with_size(400, 300, || {
+        column((
+            text("Themed"),
+            text("Fixed").font_size(20.0),
+            text("Small").font_small(),
+            text_area(signal(String::from("Area"))),
+        ))
+    });
+    let height = |h: &Harness, label: &str| {
+        let id = h.find_text(label).unwrap();
+        h.widget(id).ctx().border_box().height()
+    };
+    let (themed, fixed, small) = (
+        height(&h, "Themed"),
+        height(&h, "Fixed"),
+        height(&h, "Small"),
+    );
+    assert!(small < themed && themed < fixed);
+
+    let area = h.find_all::<TextArea<true>>()[0];
+    let area_before = h.widget(area).ctx().border_box().height();
+
+    update_theme(|t| t.font_size = 30.0);
+    h.pump();
+    assert!(height(&h, "Themed") > themed * 1.8, "labels follow the theme");
+    assert!(height(&h, "Small") > small * 1.8, "derived sizes follow the theme");
+    assert_eq!(height(&h, "Fixed"), fixed, "an explicit size stays");
+    assert!(h.widget(area).ctx().border_box().height() > area_before * 1.8);
+    assert!(!h.find_all::<Label>().is_empty());
+    update_theme(|t| t.font_size = 15.0);
+}

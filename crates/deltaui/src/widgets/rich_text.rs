@@ -31,7 +31,7 @@ use masonry::layout::{LenReq, Length};
 use masonry::parley::style::{FontStyle, FontWeight, GenericFamily, StyleProperty};
 use masonry::parley::{Cluster, Layout};
 use masonry::peniko::Color;
-use masonry::properties::ContentColor;
+use masonry::properties::{ContentColor, TextSize};
 
 use crate::bridge;
 use crate::theme::theme;
@@ -157,6 +157,9 @@ pub struct RichTextWidget {
     spans: Vec<(Range<usize>, Span)>,
     /// Custom colors, by brush index − 2 (0 is the text color, 1 the link color).
     colors: Vec<Color>,
+    /// Multiplies the theme's text size (headings are larger).
+    scale: f32,
+    /// The text size the layout was built with.
     size: f32,
     layout: Layout<BrushIndex>,
     built_for: Option<Option<f32>>,
@@ -169,7 +172,7 @@ impl RichTextWidget {
         &self.text
     }
 
-    fn new(spans: Vec<Span>, size: f32) -> Self {
+    fn new(spans: Vec<Span>, scale: f32) -> Self {
         let mut text = String::new();
         let mut ranges = Vec::new();
         let mut colors = Vec::new();
@@ -187,10 +190,20 @@ impl RichTextWidget {
             text,
             spans: ranges,
             colors,
-            size,
+            scale,
+            size: masonry::theme::TEXT_SIZE_NORMAL * scale,
             layout: Layout::new(),
             built_for: None,
             pressed_link: None,
+        }
+    }
+
+    /// Follows the theme's text size.
+    fn sync_size(&mut self, base: f32) {
+        let size = base * self.scale;
+        if self.size != size {
+            self.size = size;
+            self.built_for = None;
         }
     }
 
@@ -295,12 +308,15 @@ impl Widget for RichTextWidget {
         if property_type == TypeId::of::<ContentColor>() {
             ctx.request_paint_only();
         }
+        if property_type == TypeId::of::<TextSize>() {
+            ctx.request_layout();
+        }
     }
 
     fn measure(
         &mut self,
         ctx: &mut MeasureCtx<'_>,
-        _: &PropertiesRef<'_>,
+        props: &PropertiesRef<'_>,
         axis: Axis,
         len_req: LenReq,
         cross_length: Option<Length>,
@@ -314,6 +330,7 @@ impl Widget for RichTextWidget {
             Axis::Vertical => cross_length,
         }
         .map(|l| l.get() as f32);
+        self.sync_size(props.get::<TextSize>(ctx.property_cache()).0);
         self.build(ctx.text_contexts(), max_advance);
         Length::px(match axis {
             Axis::Horizontal => self.layout.width() as f64,
@@ -321,7 +338,8 @@ impl Widget for RichTextWidget {
         })
     }
 
-    fn layout(&mut self, ctx: &mut LayoutCtx<'_>, _: &PropertiesRef<'_>, size: Size) {
+    fn layout(&mut self, ctx: &mut LayoutCtx<'_>, props: &PropertiesRef<'_>, size: Size) {
+        self.sync_size(props.get::<TextSize>(ctx.property_cache()).0);
         self.build(ctx.text_contexts(), Some(size.width as f32));
         if let Some(line) = self.layout.get(0) {
             let first = line.metrics().baseline as f64;
@@ -369,13 +387,13 @@ impl Widget for RichTextWidget {
 /// Text with mixed styles in one wrapping paragraph; see [`span`]. Links are clickable
 /// (for keyboard-reachable links use [`link`]).
 pub fn rich_text(spans: impl IntoIterator<Item = impl Into<Span>>) -> Element {
-    rich_text_sized(spans, masonry::theme::TEXT_SIZE_NORMAL)
+    rich_text_sized(spans, 1.0)
 }
 
-fn rich_text_sized(spans: impl IntoIterator<Item = impl Into<Span>>, size: f32) -> Element {
+fn rich_text_sized(spans: impl IntoIterator<Item = impl Into<Span>>, scale: f32) -> Element {
     let spans: Vec<Span> = spans.into_iter().map(Into::into).collect();
     let links: Vec<Option<Rc<dyn Fn()>>> = spans.iter().map(|s| s.link.clone()).collect();
-    let widget = NewWidget::new(RichTextWidget::new(spans, size));
+    let widget = NewWidget::new(RichTextWidget::new(spans, scale));
     if links.iter().any(Option::is_some) {
         bridge::on_typed_action::<LinkClicked>(widget.id(), move |LinkClicked(index)| {
             if let Some(Some(link)) = links.get(*index) {
@@ -543,10 +561,10 @@ pub fn markdown(source: &str) -> Element {
             Block::Paragraph(spans) => rich_text(spans).into_any(),
             Block::Heading(level, spans) => {
                 let size = match level {
-                    HeadingLevel::H1 => 26.0,
-                    HeadingLevel::H2 => 21.0,
-                    HeadingLevel::H3 => 18.0,
-                    _ => 16.0,
+                    HeadingLevel::H1 => 26.0 / 15.0,
+                    HeadingLevel::H2 => 21.0 / 15.0,
+                    HeadingLevel::H3 => 18.0 / 15.0,
+                    _ => 16.0 / 15.0,
                 };
                 rich_text_sized(spans.into_iter().map(Span::bold), size)
                     .style(|s| s.padding_each(6.0, 0.0, 0.0, 0.0))

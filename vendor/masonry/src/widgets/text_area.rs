@@ -19,7 +19,7 @@ use crate::kurbo::{Affine, Axis, Point, Rect, Size};
 use crate::layout::{AsUnit, LenReq, Length};
 use crate::parley::PlainEditor;
 use crate::parley::editing::{Generation, SplitString};
-use crate::properties::{CaretColor, ContentColor, SelectionColor};
+use crate::properties::{CaretColor, ContentColor, SelectionColor, TextSize};
 use crate::theme::default_text_styles;
 use crate::util::bounding_box_to_rect;
 use crate::util::debug_panic;
@@ -45,6 +45,10 @@ use crate::{TextAlign, theme};
 // TODO: RichTextInput 👀
 // TODO: Support for links - https://github.com/linebender/xilem/issues/360
 pub struct TextArea<const USER_EDITABLE: bool> {
+    /// PATCH (deltaui): whether the font size was set explicitly (then `TextSize` is ignored).
+    explicit_size: bool,
+    /// PATCH (deltaui): the font size currently in the editor's styles.
+    applied_size: f32,
     /// The underlying `PlainEditor`, which provides a high-level interface for us to dispatch into.
     editor: PlainEditor<BrushIndex>,
     /// Placeholder text exposed to accessibility APIs by an editable text area.
@@ -122,6 +126,8 @@ impl<const EDITABLE: bool> TextArea<EDITABLE> {
         default_text_styles(editor.edit_styles());
         editor.set_text(text);
         Self {
+            explicit_size: false,
+            applied_size: theme::TEXT_SIZE_NORMAL,
             editor,
             placeholder: "".into(),
             rendered_generation: Generation::default(),
@@ -233,7 +239,18 @@ impl<const EDITABLE: bool> TextArea<EDITABLE> {
             );
             None
         } else {
+            if matches!(property, StyleProperty::FontSize(_)) {
+                self.explicit_size = true;
+            }
             self.editor.edit_styles().insert(property)
+        }
+    }
+
+    /// PATCH (deltaui): follows the `TextSize` property unless the size was set explicitly.
+    fn sync_text_size(&mut self, size: f32) {
+        if !self.explicit_size && self.applied_size != size {
+            self.applied_size = size;
+            self.editor.edit_styles().insert(StyleProperty::FontSize(size));
         }
     }
 }
@@ -891,6 +908,7 @@ impl<const EDITABLE: bool> Widget for TextArea<EDITABLE> {
         CaretColor::prop_changed(ctx, property_type);
         ContentColor::prop_changed(ctx, property_type);
         SelectionColor::prop_changed(ctx, property_type);
+        TextSize::prop_changed(ctx, property_type);
     }
 
     fn update(&mut self, ctx: &mut UpdateCtx<'_>, _props: &mut PropertiesMut<'_>, event: &Update) {
@@ -916,11 +934,13 @@ impl<const EDITABLE: bool> Widget for TextArea<EDITABLE> {
     fn measure(
         &mut self,
         ctx: &mut MeasureCtx<'_>,
-        _props: &PropertiesRef<'_>,
+        props: &PropertiesRef<'_>,
         axis: Axis,
         len_req: LenReq,
         cross_length: Option<Length>,
     ) -> Length {
+        self.sync_text_size(props.get::<TextSize>(ctx.property_cache()).0);
+
         // Currently we only support the common horizontal-tb writing mode,
         // so we hardcode the assumption that inline axis is horizontal.
         let inline = Axis::Horizontal;
@@ -990,7 +1010,9 @@ impl<const EDITABLE: bool> Widget for TextArea<EDITABLE> {
         length.px()
     }
 
-    fn layout(&mut self, ctx: &mut LayoutCtx<'_>, _props: &PropertiesRef<'_>, size: Size) {
+    fn layout(&mut self, ctx: &mut LayoutCtx<'_>, props: &PropertiesRef<'_>, size: Size) {
+        self.sync_text_size(props.get::<TextSize>(ctx.property_cache()).0);
+
         // Currently we only support the common horizontal-tb writing mode,
         // so we hardcode the assumption that inline axis is horizontal.
         let inline = Axis::Horizontal;

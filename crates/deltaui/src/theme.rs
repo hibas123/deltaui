@@ -72,6 +72,9 @@ pub struct Theme {
     pub warning: Color,
     /// Corner radius of controls in px.
     pub radius: f64,
+    /// Size of normal text in px. [`font_small`](Self::font_small),
+    /// [`font_xsmall`](Self::font_xsmall) and [`font_large`](Self::font_large) derive from it.
+    pub font_size: f32,
 }
 
 use crate::style::hex;
@@ -104,6 +107,7 @@ impl Theme {
             success: hex(0x22c55e),
             warning: hex(0xf59e0b),
             radius: 6.0,
+            font_size: 15.0,
         }
     }
 
@@ -134,7 +138,23 @@ impl Theme {
             success: hex(0x16a34a),
             warning: hex(0xd97706),
             radius: 6.0,
+            font_size: 15.0,
         }
+    }
+
+    /// Size of secondary text (hints, tooltips) in px.
+    pub fn font_small(&self) -> f32 {
+        (self.font_size * 0.85).round()
+    }
+
+    /// Size of captions and dense labels in px.
+    pub fn font_xsmall(&self) -> f32 {
+        (self.font_size * 0.8).round()
+    }
+
+    /// Size of titles (dialogs, cards) in px.
+    pub fn font_large(&self) -> f32 {
+        (self.font_size * 1.15).round()
     }
 
     /// Corner radius of small elements inside controls (list items, tabs, checkboxes).
@@ -186,7 +206,8 @@ impl Theme {
         for (name, value) in fields {
             out.push_str(&format!("    {name}: {},\n", color(value)));
         }
-        out.push_str(&format!("    radius: {:?},\n}}", self.radius));
+        out.push_str(&format!("    radius: {:?},\n", self.radius));
+        out.push_str(&format!("    font_size: {:?},\n}}", self.font_size));
         out
     }
 
@@ -403,6 +424,7 @@ impl Theme {
                 ($ty:ty) => {
                     b.props::<$ty>()
                         .with(ContentColor::new(t.text))
+                        .with(TextSize(t.font_size))
                         .with(CaretColor { color: t.text })
                         .with(SelectionColor {
                             color: t.accent.with_alpha(0.45),
@@ -421,12 +443,16 @@ impl Theme {
         }
 
         // Text
-        b.props::<Label>().with(ContentColor::new(t.text));
+        b.props::<Label>()
+            .with(ContentColor::new(t.text))
+            .with(TextSize(t.font_size));
         b.stack::<Label>(&[(
             disabled(),
             PropertySet::one(ContentColor::new(t.text_disabled)),
         )]);
-        b.props::<Prose>().with(ContentColor::new(t.text));
+        b.props::<Prose>()
+            .with(ContentColor::new(t.text))
+            .with(TextSize(t.font_size));
         b.props::<crate::widgets::IconWidget>()
             .with(ContentColor::new(t.text));
         b.stack::<crate::widgets::IconWidget>(&[(
@@ -434,7 +460,8 @@ impl Theme {
             PropertySet::one(ContentColor::new(t.text_disabled)),
         )]);
         b.props::<crate::widgets::RichTextWidget>()
-            .with(ContentColor::new(t.text));
+            .with(ContentColor::new(t.text))
+            .with(TextSize(t.font_size));
         b.stack::<crate::widgets::RichTextWidget>(&[(
             disabled(),
             PropertySet::one(ContentColor::new(t.text_disabled)),

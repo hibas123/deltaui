@@ -141,6 +141,7 @@ pub fn theme_editor() -> impl View {
     let applied = StoredValue::new(untrack(theme));
     let color = signal(untrack(|| TOKENS[0].1(&theme())));
     let radius = signal(untrack(|| theme().radius));
+    let font_size = signal(untrack(|| theme().font_size as f64));
     let is_dark = signal(untrack(|| theme().is_dark));
 
     // The theme changed from elsewhere (the sidebar's dark switch, the presets): start over.
@@ -169,6 +170,7 @@ pub fn theme_editor() -> impl View {
         let d = draft.get();
         color.set_if_changed(TOKENS[selected.get()].1(&d));
         radius.set_if_changed(d.radius);
+        font_size.set_if_changed(d.font_size as f64);
         is_dark.set_if_changed(d.is_dark);
     });
     // ...and the draft follows the controls.
@@ -182,11 +184,12 @@ pub fn theme_editor() -> impl View {
         });
     });
     effect(move || {
-        let (r, dark) = (radius.get(), is_dark.get());
+        let (r, size, dark) = (radius.get(), font_size.get() as f32, is_dark.get());
         untrack(|| {
-            if draft.with(|d| (d.radius, d.is_dark)) != (r, dark) {
+            if draft.with(|d| (d.radius, d.font_size, d.is_dark)) != (r, size, dark) {
                 draft.update(|d| {
                     d.radius = r;
+                    d.font_size = size;
                     d.is_dark = dark;
                 });
             }
@@ -241,6 +244,13 @@ pub fn theme_editor() -> impl View {
                                 text("{radius:.0}"),
                             },
                             slider(radius, 0.0..=16.0, step: 1.0, style: { width: 240.0 }),
+                            row {
+                                style { width: 240.0 },
+                                text("Font size"),
+                                spacer(),
+                                text("{font_size:.0}"),
+                            },
+                            slider(font_size, 10.0..=24.0, step: 1.0, style: { width: 240.0 }),
                             row {
                                 style { width: 240.0 },
                                 text("Dark theme"),

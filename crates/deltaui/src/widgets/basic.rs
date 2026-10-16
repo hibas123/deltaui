@@ -19,6 +19,8 @@ use crate::view::{Element, IntoText, TextSource, View, ViewSeq};
 pub struct TextView {
     text: crate::view::TextSource,
     size: Option<f32>,
+    /// A size derived from the theme, which follows theme changes.
+    themed_size: Option<fn(&crate::Theme) -> f32>,
     weight: Option<FontWeight>,
     wrap: bool,
 }
@@ -28,6 +30,7 @@ pub fn text(text: impl IntoText) -> TextView {
     TextView {
         text: text.into_text(),
         size: None,
+        themed_size: None,
         weight: None,
         wrap: false,
     }
@@ -44,6 +47,24 @@ impl TextView {
     /// Font size in logical pixels.
     pub fn font_size(mut self, size: f32) -> Self {
         self.size = Some(size);
+        self
+    }
+
+    /// Secondary text size of the theme ([`Theme::font_small`](crate::Theme::font_small)).
+    pub fn font_small(mut self) -> Self {
+        self.themed_size = Some(crate::Theme::font_small);
+        self
+    }
+
+    /// Caption text size of the theme ([`Theme::font_xsmall`](crate::Theme::font_xsmall)).
+    pub fn font_xsmall(mut self) -> Self {
+        self.themed_size = Some(crate::Theme::font_xsmall);
+        self
+    }
+
+    /// Title text size of the theme ([`Theme::font_large`](crate::Theme::font_large)).
+    pub fn font_large(mut self) -> Self {
+        self.themed_size = Some(crate::Theme::font_large);
         self
     }
 
@@ -78,6 +99,10 @@ impl View for TextView {
         if let Some(weight) = self.weight {
             label = label.with_style(StyleProperty::FontWeight(weight));
         }
+        let themed = self.themed_size;
+        if let Some(rule) = themed {
+            label = label.with_style(StyleProperty::FontSize(crate::theme_with(rule)));
+        }
         let mut widget = NewWidget::new(label);
         if self.wrap {
             widget = widget.with_props(masonry::core::PropertySet::one(
@@ -85,6 +110,19 @@ impl View for TextView {
             ));
         }
         id_cell.set(Some(widget.id()));
+        if let Some(rule) = themed {
+            let id = widget.id();
+            let mut first = true;
+            deltaui_reactive::Effect::new(move || {
+                let size = crate::theme_with(rule);
+                if std::mem::take(&mut first) {
+                    return;
+                }
+                bridge::queue_edit::<Label>(id, move |mut label| {
+                    Label::insert_style(&mut label, StyleProperty::FontSize(size));
+                });
+            });
+        }
         Element::new(widget)
     }
 }

@@ -28,3 +28,7 @@ A vendored copy of `masonry_core` (same rev), used through `[patch]` as well.
   layout checks), only to be used in panic messages. It is computed when panicking now. This was
   over half of the time of a theme change (about 15 ms in release for the gallery) and speeds up
   every pass.
+
+- `properties/text_size.rs`: a `TextSize` property (default 15 px). `Label` and `TextArea` read it
+  in `measure`/`layout` unless a `FontSize` was set explicitly, so a theme can set the text size for
+  all of them and change it at runtime.

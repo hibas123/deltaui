@@ -357,7 +357,7 @@ impl View for CalendarView {
         let weekdays = row((1..=7u8)
             .map(|d| {
                 text(move || crate::i18n::weekday_short(d))
-                    .font_size(12.0)
+                    .font_xsmall()
                     .style(|s| s.width(36.0).color(theme().text_muted))
                     .into_any()
             })
