@@ -106,6 +106,7 @@ funktionsfähige 0.1 entstanden:
 | Overlays | `modal`, `drawer`, `popover`, Fenster (`window`), Toasts, Tooltips (eigene Layer-Widgets) |
 | Styles | typisiert, Varianten hover/pressed/focused/disabled, Farbvererbung, Themes dunkel/hell, Laufzeit-Wechsel; Tokens: Farben, `radius`, `font_size` (+ abgeleitete Größen), `spacing`; transparente Fenster mit optionalem Blur |
 | Plattformen | Linux/Wayland ✅, Windows ✅ (MinGW + Wine geprüft), Web ✅ (Canvas + vello_cpu, IME, Paste) |
+| Datei-Dialoge | System-Dialog (rfd/Portal) mit eingebautem Picker als Fallback (`FileDialogMode`, `.builtin()`): sofort schließender Dialog = nicht verfügbar, hängender Dialog bekommt nach 1,5 s einen Toast „Eingebaute Auswahl verwenden“ (waypipe) |
 | Testen | `deltaui::testing::Harness` (headless, Input-Simulation, PNG, Cursor), Screenshot-Modus für jede App, 182 Tests, Perf-Tests der Galerie (`crates/gallery/tests/perf.rs`) |
 | Tastatur | `on_shortcut`/`on_key` (komponentengebunden, nur für unbehandelte Tasten) |
 | Performance | Reaktiv-Graph linear (100k Effects: ~14 ms/Update), Web-Frame 4K ~11 ms (CPU); Theme-Wechsel ~5 ms (Release, Galerie), Mausbewegung im Theme-Editor ~0,1 ms; `DELTAUI_FRAME_STATS=1` zeigt pro Sekunde, wo die Event-Loop Zeit verbringt. Siehe unten |

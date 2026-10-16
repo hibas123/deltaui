@@ -125,6 +125,8 @@ mod control;
 mod desktop;
 mod dialog;
 mod drag_out;
+#[cfg(not(target_arch = "wasm32"))]
+mod file_picker;
 mod files;
 mod fonts;
 #[cfg(not(target_arch = "wasm32"))]
@@ -154,7 +156,7 @@ mod window;
 
 pub use app::{App, Error};
 pub use control::{Dynamic, For, Show, dynamic, for_each, show, suspense};
-pub use dialog::FileDialog;
+pub use dialog::{FileDialog, FileDialogMode, set_file_dialog_mode};
 pub use drag_out::{DragData, DragOut};
 pub use files::{DroppedFile, on_file_drop};
 pub use i18n::{Plural, Tr, t};
@@ -219,8 +221,8 @@ pub use widgets::{
 };
 // Tabs, toasts, tables and trees
 pub use widgets::{
-    DynamicTabsView, TableColumn, TableView, TabsView, Toast, ToastKind, TreeView, dynamic_tabs,
-    table, table_column, tabs, toast, tree,
+    DynamicTabsView, TableColumn, TableView, TabsView, Toast, ToastHandle, ToastKind, TreeView,
+    dynamic_tabs, show_toast, table, table_column, tabs, toast, tree,
 };
 // Images
 pub use widgets::{AsyncImageView, Fit, ImageError, image_async};

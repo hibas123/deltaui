@@ -14,6 +14,15 @@
 //! Desktop: the system's dialogs (XDG portal on Linux, so GTK/KDE/Hyprland dialogs; native on
 //! Windows), shown without blocking the UI. Web: the browser's file picker; saving becomes a
 //! download and folders can't be chosen.
+//!
+//! **Built-in picker.** The system's dialog isn't always available: there may be no portal or
+//! `zenity`, or the dialog may open on a display you can't see (waypipe, remote sessions). Then
+//! deltaui shows its own picker inside the window. By default ([`FileDialogMode::Auto`]) that
+//! happens when the system dialog can't be opened (it returns at once without a choice), and a
+//! dialog that is still pending after a moment gets a "use built-in picker" button in a toast.
+//! [`FileDialog::builtin`] always uses the built-in picker for one dialog,
+//! [`set_file_dialog_mode`] or the `DELTAUI_FILE_DIALOG` variable (`native`, `builtin` or
+//! `auto`) change the default.
 
 use std::path::PathBuf;
 
@@ -22,10 +31,44 @@ use crate::files::DroppedFile;
 /// Options for a file dialog; finish with one of the `async` methods.
 #[derive(Clone, Debug, Default)]
 pub struct FileDialog {
-    title: Option<String>,
-    filters: Vec<(String, Vec<String>)>,
-    directory: Option<PathBuf>,
-    file_name: Option<String>,
+    pub(crate) title: Option<String>,
+    pub(crate) filters: Vec<(String, Vec<String>)>,
+    pub(crate) directory: Option<PathBuf>,
+    pub(crate) file_name: Option<String>,
+    pub(crate) builtin: bool,
+}
+
+/// Which file dialog to show on the desktop; see [`set_file_dialog_mode`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FileDialogMode {
+    /// The system's dialog, with the built-in picker as the fallback if it can't be shown.
+    #[default]
+    Auto,
+    /// Only the system's dialog.
+    Native,
+    /// Only the built-in picker.
+    Builtin,
+}
+
+thread_local! {
+    static MODE: std::cell::Cell<Option<FileDialogMode>> = const { std::cell::Cell::new(None) };
+}
+
+/// Sets which file dialog the app uses. The default is [`FileDialogMode::Auto`], or what the
+/// `DELTAUI_FILE_DIALOG` environment variable says (`native`, `builtin`, `auto`).
+pub fn set_file_dialog_mode(mode: FileDialogMode) {
+    MODE.with(|m| m.set(Some(mode)));
+}
+
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+fn file_dialog_mode() -> FileDialogMode {
+    MODE.with(|m| m.get()).unwrap_or_else(|| {
+        match std::env::var("DELTAUI_FILE_DIALOG").as_deref() {
+            Ok("native") => FileDialogMode::Native,
+            Ok("builtin") => FileDialogMode::Builtin,
+            _ => FileDialogMode::Auto,
+        }
+    })
 }
 
 impl FileDialog {
@@ -58,6 +101,13 @@ impl FileDialog {
     /// The suggested file name when saving.
     pub fn file_name(mut self, name: impl Into<String>) -> Self {
         self.file_name = Some(name.into());
+        self
+    }
+
+    /// Uses deltaui's own picker, inside the window, instead of the system's dialog (desktop;
+    /// the web always uses the browser's).
+    pub fn builtin(mut self) -> Self {
+        self.builtin = true;
         self
     }
 
@@ -94,7 +144,21 @@ impl FileDialog {
 
 #[cfg(not(target_arch = "wasm32"))]
 mod backend {
+    use std::cell::RefCell;
+    use std::future::Future;
+    use std::pin::Pin;
+    use std::rc::Rc;
+    use std::task::{Context, Poll, Waker};
+    use std::time::{Duration, Instant};
+
     use super::*;
+    use crate::file_picker::{self, Kind};
+
+    /// A system dialog that closes this fast without a choice didn't open (a person can't
+    /// cancel that quickly).
+    const FAILED_WITHIN: Duration = Duration::from_millis(400);
+    /// After this long without an answer, the toast offers the built-in picker.
+    const OFFER_AFTER: Duration = Duration::from_millis(1500);
 
     fn dialog(options: &FileDialog) -> rfd::FileDialog {
         let mut dialog = rfd::FileDialog::new();
@@ -113,34 +177,203 @@ mod backend {
         dialog
     }
 
-    pub(super) async fn open(options: FileDialog, multiple: bool) -> Vec<DroppedFile> {
-        let paths = deltaui_reactive::unblock(move || {
+    /// The system's dialog, on a thread so the UI keeps running.
+    async fn native(options: FileDialog, kind: Kind) -> Vec<PathBuf> {
+        deltaui_reactive::unblock(move || {
             let dialog = dialog(&options);
-            if multiple {
-                dialog.pick_files().unwrap_or_default()
-            } else {
-                dialog.pick_file().into_iter().collect()
+            match kind {
+                Kind::Open { multiple: true } => dialog.pick_files().unwrap_or_default(),
+                Kind::Open { multiple: false } => dialog.pick_file().into_iter().collect(),
+                Kind::Folder => dialog.pick_folder().into_iter().collect(),
+                Kind::Save => dialog.save_file().into_iter().collect(),
             }
         })
-        .await;
-        paths.into_iter().map(DroppedFile::from_path).collect()
+        .await
+    }
+
+    /// A value that arrives once (the first one wins).
+    struct Once<T>(Rc<RefCell<(Option<T>, Option<Waker>)>>);
+
+    impl<T> Clone for Once<T> {
+        fn clone(&self) -> Self {
+            Self(self.0.clone())
+        }
+    }
+
+    impl<T> Once<T> {
+        fn new() -> Self {
+            Self(Rc::new(RefCell::new((None, None))))
+        }
+
+        fn send(&self, value: T) {
+            let mut state = self.0.borrow_mut();
+            if state.0.is_none() {
+                state.0 = Some(value);
+                if let Some(waker) = state.1.take() {
+                    waker.wake();
+                }
+            }
+        }
+
+        fn is_done(&self) -> bool {
+            self.0.borrow().0.is_some()
+        }
+    }
+
+    impl<T> Future for Once<T> {
+        type Output = T;
+
+        fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<T> {
+            let mut state = self.0.borrow_mut();
+            match state.0.take() {
+                Some(value) => Poll::Ready(value),
+                None => {
+                    state.1 = Some(cx.waker().clone());
+                    Poll::Pending
+                }
+            }
+        }
+    }
+
+    enum Outcome {
+        Native(Vec<PathBuf>, Duration),
+        UseBuiltin,
+    }
+
+    /// Asks for paths with the dialog the mode calls for; empty if cancelled.
+    async fn run(options: FileDialog, kind: Kind) -> Vec<PathBuf> {
+        let mode = if options.builtin {
+            FileDialogMode::Builtin
+        } else {
+            file_dialog_mode()
+        };
+        match mode {
+            FileDialogMode::Builtin => return file_picker::pick(options, kind).await,
+            FileDialogMode::Native => return native(options, kind).await,
+            FileDialogMode::Auto => {}
+        }
+
+        let outcome = Once::new();
+        let started = Instant::now();
+        {
+            let (outcome, options) = (outcome.clone(), options.clone());
+            deltaui_reactive::spawn_local(async move {
+                let paths = native(options, kind).await;
+                outcome.send(Outcome::Native(paths, started.elapsed()));
+            });
+        }
+        // If the dialog is slow to answer, it may be somewhere we can't see it.
+        let hint: Rc<RefCell<Option<crate::ToastHandle>>> = Rc::default();
+        {
+            let (outcome, hint) = (outcome.clone(), hint.clone());
+            let in_window = crate::window::capture_window_context();
+            deltaui_reactive::spawn_local(async move {
+                deltaui_reactive::sleep(OFFER_AFTER).await;
+                if outcome.is_done() {
+                    return;
+                }
+                let owner = deltaui_reactive::Owner::new_root();
+                let handle = owner.with(|| {
+                    in_window();
+                    crate::show_toast(
+                        crate::Toast::new(crate::i18n::ui("file_dialog_waiting").get())
+                            .action(crate::i18n::ui("use_builtin_picker").get(), {
+                                let outcome = outcome.clone();
+                                move || outcome.send(Outcome::UseBuiltin)
+                            })
+                            .sticky(),
+                    )
+                });
+                *hint.borrow_mut() = Some(handle);
+            });
+        }
+        let result = outcome.await;
+        if let Some(handle) = hint.borrow_mut().take() {
+            handle.dismiss();
+        }
+        match decide(&result) {
+            Decision::Paths => match result {
+                Outcome::Native(paths, _) => paths,
+                Outcome::UseBuiltin => Vec::new(),
+            },
+            Decision::Cancelled => Vec::new(),
+            Decision::Builtin => file_picker::pick(options, kind).await,
+        }
+    }
+
+    #[derive(Debug, PartialEq, Eq)]
+    enum Decision {
+        /// The system's dialog returned a choice.
+        Paths,
+        /// The person closed the system's dialog.
+        Cancelled,
+        /// Show the built-in picker.
+        Builtin,
+    }
+
+    /// A system dialog that returns without a choice after a person had time to look at it
+    /// was cancelled. One that closes at once didn't open (no portal, no zenity, …), and the
+    /// person may also have asked for the built-in picker.
+    fn decide(outcome: &Outcome) -> Decision {
+        match outcome {
+            Outcome::Native(paths, _) if !paths.is_empty() => Decision::Paths,
+            Outcome::Native(_, took) if *took >= FAILED_WITHIN => Decision::Cancelled,
+            Outcome::Native(..) | Outcome::UseBuiltin => Decision::Builtin,
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn a_dialog_that_closes_at_once_is_replaced_by_the_built_in_picker() {
+            let ms = Duration::from_millis;
+            assert_eq!(
+                decide(&Outcome::Native(vec![PathBuf::from("a")], ms(5))),
+                Decision::Paths,
+                "a choice is a choice, however fast"
+            );
+            assert_eq!(
+                decide(&Outcome::Native(Vec::new(), ms(20))),
+                Decision::Builtin
+            );
+            assert_eq!(
+                decide(&Outcome::Native(Vec::new(), ms(399))),
+                Decision::Builtin
+            );
+            assert_eq!(
+                decide(&Outcome::Native(Vec::new(), ms(2500))),
+                Decision::Cancelled,
+                "a person closed it"
+            );
+            assert_eq!(decide(&Outcome::UseBuiltin), Decision::Builtin);
+        }
+    }
+
+    pub(super) async fn open(options: FileDialog, multiple: bool) -> Vec<DroppedFile> {
+        run(options, Kind::Open { multiple })
+            .await
+            .into_iter()
+            .map(DroppedFile::from_path)
+            .collect()
     }
 
     pub(super) async fn pick_folder(options: FileDialog) -> Option<PathBuf> {
-        deltaui_reactive::unblock(move || dialog(&options).pick_folder()).await
+        run(options, Kind::Folder).await.into_iter().next()
     }
 
     pub(super) async fn save_file(options: FileDialog) -> Option<PathBuf> {
-        deltaui_reactive::unblock(move || dialog(&options).save_file()).await
+        run(options, Kind::Save).await.into_iter().next()
     }
 
     pub(super) async fn save(options: FileDialog, bytes: Vec<u8>) -> bool {
-        deltaui_reactive::unblock(move || {
-            dialog(&options)
-                .save_file()
-                .is_some_and(|path| std::fs::write(path, bytes).is_ok())
-        })
-        .await
+        match run(options, Kind::Save).await.into_iter().next() {
+            Some(path) => {
+                deltaui_reactive::unblock(move || std::fs::write(path, bytes).is_ok()).await
+            }
+            None => false,
+        }
     }
 }
 

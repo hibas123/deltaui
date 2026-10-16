@@ -144,6 +144,21 @@ fn files_and_clipboard() -> impl View {
             }
         });
     };
+    // The built-in picker is what the system's dialog falls back to when it can't be shown
+    // (no portal, waypipe, …); `.builtin()` asks for it directly.
+    let open_builtin = move || {
+        spawn_local(async move {
+            let files = FileDialog::new()
+                .title("Choose files (built-in picker)")
+                .builtin()
+                .open_files()
+                .await;
+            if !files.is_empty() {
+                let names: Vec<_> = files.iter().map(|f| f.name().to_string()).collect();
+                opened.set(format!("{} chosen: {}", files.len(), names.join(", ")));
+            }
+        });
+    };
     let save_file = || {
         spawn_local(async {
             let saved = FileDialog::new()
@@ -176,6 +191,7 @@ fn files_and_clipboard() -> impl View {
                 row {
                     style { gap: 8.0 },
                     button("Open…", on_click: open_file),
+                    button("Built-in picker…", on_click: open_builtin),
                     button("Save…", on_click: save_file),
                     button("Copy password length", on_click: copy_length),
                     button("Paste", on_click: paste),

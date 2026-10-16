@@ -54,7 +54,7 @@ impl<R> Future for DialogFuture<R> {
 
 /// Shows a modal dialog built by `content` (which gets a `finish` callback and records
 /// the widget to focus); dismissing it yields `dismissed`.
-fn show<R: Clone + 'static>(
+pub(crate) fn show<R: Clone + 'static>(
     dismissed: R,
     content: impl FnOnce(Rc<dyn Fn(R)>, &Cell<Option<WidgetId>>) -> Element + 'static,
 ) -> DialogFuture<R> {
@@ -152,7 +152,11 @@ fn panel(
     .build()
 }
 
-fn main_button(label: String, danger: bool, on_click: impl FnMut() + 'static) -> Element {
+pub(crate) fn main_button(
+    label: String,
+    danger: bool,
+    on_click: impl FnMut() + 'static,
+) -> Element {
     button(label)
         .on_click(on_click)
         .style(move |s| {

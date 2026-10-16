@@ -139,8 +139,27 @@ thread_local! {
     static NEXT_ID: Cell<u64> = const { Cell::new(0) };
 }
 
+/// A toast that is showing; [`dismiss`](Self::dismiss) closes it early.
+#[derive(Clone, Copy)]
+pub struct ToastHandle {
+    toasts: Signal<Vec<Entry>>,
+    id: u64,
+}
+
+impl ToastHandle {
+    /// Closes the toast (nothing happens if it is already gone).
+    pub fn dismiss(self) {
+        close(self.toasts, self.id);
+    }
+}
+
 /// Shows a toast at the bottom of the window the current component lives in.
 pub fn toast(toast: impl Into<Toast>) {
+    show_toast(toast);
+}
+
+/// Like [`toast`], and returns a handle that can close the toast early.
+pub fn show_toast(toast: impl Into<Toast>) -> ToastHandle {
     let toast = toast.into();
     let key = crate::window::current_window_key().unwrap_or(crate::window::MAIN_WINDOW);
     let root = crate::window::current_window_root().and_then(|r| r.get());
@@ -171,6 +190,10 @@ pub fn toast(toast: impl Into<Toast>) {
     });
     if let Some(duration) = duration {
         schedule_close(host, id, entry, duration);
+    }
+    ToastHandle {
+        toasts: host.toasts,
+        id,
     }
 }
 

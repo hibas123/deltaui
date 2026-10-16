@@ -381,7 +381,25 @@ password_input(password).placeholder("Password").on_submit(login);
 ```
 
 Dialogs are the system's (XDG portal on Linux, native on Windows, the browser's picker on
-the web) and don't block the UI. The clipboard talks to Wayland directly (text fields
+the web) and don't block the UI.
+
+**Built-in file picker.** The system's dialog isn't always there: no portal or `zenity`, or a
+dialog that opens on a display you can't see (waypipe, remote sessions). deltaui then shows its
+own picker inside the window, with places, a path field, a sortable list (several files can be
+selected for `open_files`), type filters, hidden files, a name field, and an overwrite
+question when saving. In the default mode, `FileDialogMode::Auto`:
+
+- a system dialog that closes at once without a choice didn't open, so the built-in picker
+  takes over;
+- a system dialog that is still pending after 1.5 s gets a toast with a "Use built-in picker"
+  button (the dialog may be somewhere you can't see);
+- a dialog the person closed later is a cancel, as before.
+
+`FileDialog::new().builtin()` uses the picker for one dialog, `set_file_dialog_mode(…)` or the
+`DELTAUI_FILE_DIALOG=native|builtin|auto` environment variable change the default. On the web
+the browser's picker is always used.
+
+The clipboard talks to Wayland directly (text fields
 paste from it too). Password fields draw dots themselves, block copying, and have a
 show/hide button. Virtual lists, tables and trees show an overlay scrollbar.
 
