@@ -223,7 +223,7 @@ fn create_host(root: Option<WidgetId>) -> Host {
                         )
                     },
                 )
-                .style(|s| s.gap(8.0))
+                .style(|s| s.gap(crate::space(8.0)))
                 .build();
                 Element::new(NewWidget::new(InteractWidget::new(
                     list.widget,
@@ -273,14 +273,14 @@ fn toast_view(host: Host, id: u64, entry: Rc<ToastEntry>) -> Element {
         button(icon(Icon::Close))
             .on_click(move || close(toasts, id))
             .style(|s| {
-                s.padding(2.0)
+                s.padding(crate::space(2.0))
                     .background(masonry::peniko::Color::TRANSPARENT)
                     .border_color(masonry::peniko::Color::TRANSPARENT)
                     .hovered(|s| s.background(theme().control_hover))
             })
             .tooltip(crate::i18n::ui("close")),
     ))
-    .style(|s| s.gap(10.0))
+    .style(|s| s.gap(crate::space(10.0)))
     .build();
     let widget = NewWidget::new(InteractWidget::new(
         content.widget,
@@ -303,18 +303,23 @@ fn toast_view(host: Host, id: u64, entry: Rc<ToastEntry>) -> Element {
     Element::new(widget)
         .style(|s| {
             let t = theme();
-            s.padding_each(10.0, 10.0, 10.0, 12.0)
-                .width(360.0)
-                .background(t.surface)
-                .border(1.0, t.border)
-                .radius(theme().radius_large())
-                .shadow(
-                    0.0,
-                    6.0,
-                    20.0,
-                    masonry::peniko::Color::BLACK.with_alpha(0.3),
-                )
-                .color(t.text)
+            s.padding_each(
+                crate::space(10.0),
+                crate::space(10.0),
+                crate::space(10.0),
+                crate::space(12.0),
+            )
+            .width(360.0)
+            .background(t.surface)
+            .border(1.0, t.border)
+            .radius(theme().radius_large())
+            .shadow(
+                0.0,
+                6.0,
+                20.0,
+                masonry::peniko::Color::BLACK.with_alpha(0.3),
+            )
+            .color(t.text)
         })
         .build()
 }

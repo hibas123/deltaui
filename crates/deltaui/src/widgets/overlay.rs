@@ -605,7 +605,7 @@ pub fn drawer<V: View>(
         Rc::new(move || {
             crate::view::ViewExt::style(content(), |s| {
                 let t = crate::theme::theme();
-                s.padding(16.0)
+                s.padding(crate::space(16.0))
                     .background(t.surface)
                     .color(t.text)
                     .width(300.0)

@@ -124,13 +124,20 @@ fn panel(
         text(title).font_large().bold(),
         detail.map(|d| text(d).style(|s| s.color(theme().text_muted))),
         body,
-        row((spacer(), buttons)).style(|s| s.fill_width().padding_each(8.0, 0.0, 0.0, 0.0)),
+        row((spacer(), buttons)).style(|s| {
+            s.fill_width().padding_each(
+                crate::space(8.0),
+                crate::space(0.0),
+                crate::space(0.0),
+                crate::space(0.0),
+            )
+        }),
     ))
     .style(|s| {
         let t = theme();
-        s.gap(10.0)
+        s.gap(crate::space(10.0))
             .width(400.0)
-            .padding(20.0)
+            .padding(crate::space(20.0))
             .radius(theme().radius_large())
             .background(t.surface)
             .border(1.0, t.border)
@@ -225,7 +232,9 @@ impl IntoFuture for ConfirmDialog {
                 self.title,
                 self.detail,
                 None,
-                row((cancel, confirm)).style(|s| s.gap(8.0)).build(),
+                row((cancel, confirm))
+                    .style(|s| s.gap(crate::space(8.0)))
+                    .build(),
             )
         })
     }
@@ -342,7 +351,7 @@ impl IntoFuture for PromptDialog {
                 button(crate::i18n::ui("cancel")).on_click(move || no(None)),
                 main_button(self.confirm, false, move || ok(Some(value.get_untracked()))),
             ))
-            .style(|s| s.gap(8.0))
+            .style(|s| s.gap(crate::space(8.0)))
             .build();
             panel(self.title, self.detail, Some(input), buttons)
         })

@@ -114,8 +114,15 @@ fn theme_change() {
         fn count(w: deltaui::masonry::core::WidgetRef<'_, dyn Widget>) -> usize {
             1 + w.children().into_iter().map(count).sum::<usize>()
         }
-        let total: usize = h.layer_roots().into_iter().map(|id| count(h.widget(id))).sum();
-        println!("{page}: {total} widgets, {} style stacks", h.shared_style_stacks());
+        let total: usize = h
+            .layer_roots()
+            .into_iter()
+            .map(|id| count(h.widget(id)))
+            .sum();
+        println!(
+            "{page}: {total} widgets, {} style stacks",
+            h.shared_style_stacks()
+        );
         per_step(&format!("{page}: accent change (pump)"), 20, |i| {
             update_theme(|t| t.accent = rgb(40 + i as u8 * 7, 100, 200));
             h.pump();

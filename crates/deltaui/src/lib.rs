@@ -156,7 +156,7 @@ pub use files::{DroppedFile, on_file_drop};
 pub use i18n::{Plural, Tr, t};
 pub use shortcuts::{Shortcut, ShortcutKey, on_key, on_shortcut};
 pub use style::{Style, Variant, hex, rgb, rgba};
-pub use theme::{Theme, set_theme, theme, theme_with, update_theme};
+pub use theme::{Theme, set_theme, space, theme, theme_with, update_theme};
 pub use view::{
     AnyView, Children, Element, IntoChild, IntoText, TextSource, View, ViewExt, ViewSeq,
 };
@@ -291,7 +291,7 @@ pub mod prelude {
     // App, windows, theme, styles
     pub use crate::{
         App, Color, Style, Theme, UnitPoint, WindowHandle, WindowOptions, close_window, hex, rgb,
-        rgba, set_theme, theme, theme_with, update_theme, use_window, window,
+        rgba, set_theme, space, theme, theme_with, update_theme, use_window, window,
     };
     // Views and control flow
     pub use crate::{Children, View, ViewExt, dynamic, for_each, show, suspense, ui};

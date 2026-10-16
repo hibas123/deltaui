@@ -173,6 +173,10 @@ button("Save").style(|s| {
   `font_large()` derive from it, and `text(…).font_small()` (also `.font_xsmall()`, `.font_large()`)
   follows it. Changing it at runtime resizes all labels, text fields and rich text, except
   those with an explicit `.font_size(px)`.
+- `spacing` (4 px) is the density: the padding of buttons, inputs, selects and badges, the default
+  row/column gap, and the padding and gaps of dialogs, menus, tabs, toasts and bars scale with
+  it. Use `space(8.0)` in your own styles for a size that follows it (`space(8.0)` is 8 px at the
+  default and 12 px at spacing 6).
 - The gallery's "Theme editor" page edits every token live; `theme().to_rust()` (also behind its
   "Copy theme" button) gives the result as Rust code to paste into your app.
 

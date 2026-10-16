@@ -260,10 +260,37 @@ fn font_size_follows_the_theme() {
 
     update_theme(|t| t.font_size = 30.0);
     h.pump();
-    assert!(height(&h, "Themed") > themed * 1.8, "labels follow the theme");
-    assert!(height(&h, "Small") > small * 1.8, "derived sizes follow the theme");
+    assert!(
+        height(&h, "Themed") > themed * 1.8,
+        "labels follow the theme"
+    );
+    assert!(
+        height(&h, "Small") > small * 1.8,
+        "derived sizes follow the theme"
+    );
     assert_eq!(height(&h, "Fixed"), fixed, "an explicit size stays");
     assert!(h.widget(area).ctx().border_box().height() > area_before * 1.8);
     assert!(!h.find_all::<Label>().is_empty());
     update_theme(|t| t.font_size = 15.0);
+}
+
+#[test]
+fn spacing_scales_control_padding() {
+    let mut h = Harness::with_size(400, 300, || {
+        column((button("Go"), text_input(signal(String::new()))))
+    });
+    let size = |h: &Harness| {
+        let id = h.find_all::<deltaui::masonry::widgets::Button>()[0];
+        h.widget(id).ctx().border_box().size()
+    };
+    let before = size(&h);
+    update_theme(|t| t.spacing = 8.0);
+    h.pump();
+    let after = size(&h);
+    assert!(
+        after.width > before.width + 20.0 && after.height > before.height + 8.0,
+        "{before:?} -> {after:?}"
+    );
+    assert_eq!(theme().space(8.0), 16.0);
+    update_theme(|t| t.spacing = 4.0);
 }

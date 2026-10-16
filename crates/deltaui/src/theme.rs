@@ -75,6 +75,9 @@ pub struct Theme {
     /// Size of normal text in px. [`font_small`](Self::font_small),
     /// [`font_xsmall`](Self::font_xsmall) and [`font_large`](Self::font_large) derive from it.
     pub font_size: f32,
+    /// Base unit for padding and gaps in px; 4 is the default density. Controls scale their
+    /// padding with it, and [`space`](Self::space) converts a size written for the default.
+    pub spacing: f64,
 }
 
 use crate::style::hex;
@@ -108,6 +111,7 @@ impl Theme {
             warning: hex(0xf59e0b),
             radius: 6.0,
             font_size: 15.0,
+            spacing: 4.0,
         }
     }
 
@@ -139,7 +143,14 @@ impl Theme {
             warning: hex(0xd97706),
             radius: 6.0,
             font_size: 15.0,
+            spacing: 4.0,
         }
+    }
+
+    /// `px` scaled by the spacing: `space(8.0)` is 8 px at the default spacing of 4 and 12 px
+    /// at 6. Use it in styles that should follow the density: `s.padding(theme().space(8.0))`.
+    pub fn space(&self, px: f64) -> f64 {
+        (px * self.spacing / 4.0).round()
     }
 
     /// Size of secondary text (hints, tooltips) in px.
@@ -207,7 +218,8 @@ impl Theme {
             out.push_str(&format!("    {name}: {},\n", color(value)));
         }
         out.push_str(&format!("    radius: {:?},\n", self.radius));
-        out.push_str(&format!("    font_size: {:?},\n}}", self.font_size));
+        out.push_str(&format!("    font_size: {:?},\n", self.font_size));
+        out.push_str(&format!("    spacing: {:?},\n}}", self.spacing));
         out
     }
 
@@ -218,6 +230,7 @@ impl Theme {
         let radius = Length::px(t.radius);
         let radius_small = Length::px(t.radius_small());
         let border = Length::const_px(1.0);
+        let sp = |px: f64| Length::px(t.space(px));
         let hovered = || Selector::new().with_hovered(true);
         let focused = || Selector::new().with_focused(true);
         let active = || Selector::new().with_active(true);
@@ -225,7 +238,7 @@ impl Theme {
 
         // Button
         b.props::<Button>()
-            .with(Padding::from_vh(6.px(), 14.px()))
+            .with(Padding::from_vh(sp(6.0), sp(14.0)))
             .with(CornerRadius::all(radius))
             .with(BorderWidth::all(border))
             .with(Background::Color(t.control))
@@ -325,7 +338,7 @@ impl Theme {
 
         // Selector (dropdown) and its items
         b.props::<masonry::widgets::Selector>()
-            .with(Padding::from_vh(6.px(), 14.px()))
+            .with(Padding::from_vh(sp(6.0), sp(14.0)))
             .with(CornerRadius::all(radius))
             .with(BorderWidth::all(border))
             .with(Background::Color(t.control))
@@ -346,7 +359,7 @@ impl Theme {
             (focused(), PropertySet::one(BorderColor::new(t.focus))),
         ]);
         b.props::<SelectorItem>()
-            .with(Padding::from_vh(6.px(), 14.px()))
+            .with(Padding::from_vh(sp(6.0), sp(14.0)))
             .with(Background::Color(t.surface));
         b.stack::<SelectorItem>(&[
             (
@@ -364,12 +377,12 @@ impl Theme {
         ]);
 
         // Layout containers
-        b.props::<Flex>().with(Gap::new(Length::const_px(8.0)));
+        b.props::<Flex>().with(Gap::new(sp(8.0)));
         b.props::<Grid>().with(Gap::ZERO);
 
         // TextInput and TextArea
         b.props::<TextInput>()
-            .with(Padding::from_vh(6.px(), 10.px()))
+            .with(Padding::from_vh(sp(6.0), sp(10.0)))
             .with(CornerRadius::all(radius))
             .with(BorderWidth::all(border))
             .with(BorderColor::new(t.border_input))
@@ -381,7 +394,7 @@ impl Theme {
             .with(Background::Color(t.input_background));
         b.props::<crate::widgets::PasswordWidget>()
             .with(PlaceholderColor::new(t.placeholder))
-            .with(Padding::from_vh(6.px(), 10.px()))
+            .with(Padding::from_vh(sp(6.0), sp(10.0)))
             .with(CornerRadius::all(radius))
             .with(BorderWidth::all(border))
             .with(BorderColor::new(t.border_input))
@@ -510,7 +523,7 @@ impl Theme {
             .with(TrackThickness(4.px()))
             .with(AnimationDuration { seconds: 1.2 });
         b.props::<Badge>()
-            .with(Padding::from_vh(2.px(), 6.px()))
+            .with(Padding::from_vh(sp(2.0), sp(6.0)))
             .with(CornerRadius::all(999.px()))
             .with(BorderWidth::all(0.px()))
             .with(Background::Color(t.accent))
@@ -530,7 +543,7 @@ impl Theme {
         macro_rules! step_inputs {
             ($($ty:ty),*) => {$(
                 b.props::<StepInput<$ty>>()
-                        .with(Padding::from_vh(6.px(), 0.px()))
+                        .with(Padding::from_vh(sp(6.0), sp(0.0)))
                         .with(CornerRadius::all(radius))
                         .with(BorderWidth::all(border))
                         .with(ContentColor::new(t.text))
@@ -628,7 +641,9 @@ fn theme_signal() -> Signal<Theme> {
                     });
                     // One pass over the tree for everything: one pass per stack was most of
                     // the time of a theme change.
-                    bridge::queue_tree_op(move |tree| tree.replace_theme_properties(defaults, stacks));
+                    bridge::queue_tree_op(move |tree| {
+                        tree.replace_theme_properties(defaults, stacks)
+                    });
                 });
                 theme
             })
@@ -644,6 +659,12 @@ pub fn theme() -> Theme {
 /// Reads a single value from the current theme (avoids cloning the whole theme).
 pub fn theme_with<R>(f: impl FnOnce(&Theme) -> R) -> R {
     theme_signal().with(f)
+}
+
+/// `px` scaled by the theme's spacing; see [`Theme::space`]. Reading it in a style makes the
+/// style follow theme changes.
+pub fn space(px: f64) -> f64 {
+    theme_signal().with(|t| t.space(px))
 }
 
 /// Switches the theme of the whole app.

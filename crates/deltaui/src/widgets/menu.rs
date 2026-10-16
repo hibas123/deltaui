@@ -219,7 +219,7 @@ fn navigate(items: &NavList, from: Option<usize>, key: NavKey) {
 
 fn item_style(s: crate::Style) -> crate::Style {
     let t = theme();
-    s.padding_xy(10.0, 5.0)
+    s.padding_xy(crate::space(10.0), crate::space(5.0))
         .radius(theme().radius_small())
         .fill_width()
         // Translucent, so the inherited text color stays readable in both themes.
@@ -246,7 +246,11 @@ fn build_menu(menu: Menu, cx: MenuCtx) -> BuiltMenu {
     for entry in menu.entries {
         let (item, mut kind) = match entry {
             Entry::Separator => {
-                children.push(divider().style(|s| s.padding_xy(0.0, 4.0)).into_any());
+                children.push(
+                    divider()
+                        .style(|s| s.padding_xy(crate::space(0.0), crate::space(4.0)))
+                        .into_any(),
+                );
                 continue;
             }
             Entry::Item(item, kind) => (item, kind),
@@ -290,13 +294,17 @@ fn build_menu(menu: Menu, cx: MenuCtx) -> BuiltMenu {
             text(item.label).flex(1.0),
             item.shortcut.map(|shortcut| {
                 text(shortcut).style(|s| {
-                    s.color(theme().text_muted)
-                        .padding_each(0.0, 0.0, 0.0, 24.0)
+                    s.color(theme().text_muted).padding_each(
+                        crate::space(0.0),
+                        crate::space(0.0),
+                        crate::space(0.0),
+                        crate::space(24.0),
+                    )
                 })
             }),
             is_submenu.then(|| icon(Icon::ChevronRight)),
         ))
-        .style(|s| s.gap(6.0))
+        .style(|s| s.gap(crate::space(6.0)))
         .build();
 
         let open_sub = Signal::new(false);
@@ -507,7 +515,7 @@ fn build_menu(menu: Menu, cx: MenuCtx) -> BuiltMenu {
     let element = Element::new(widget)
         .style(|s| {
             let t = theme();
-            s.padding(4.0)
+            s.padding(crate::space(4.0))
                 .background(t.surface)
                 .border(1.0, t.border)
                 .radius(theme().radius_large())
@@ -643,7 +651,7 @@ impl<V: View> View for ContextMenu<V> {
 pub fn menu_button(label: impl IntoText, menu: impl Fn() -> Menu + 'static) -> Element {
     let open = Signal::new(false);
     let content = row((text(label), icon(Icon::ChevronDown)))
-        .style(|s| s.gap(6.0))
+        .style(|s| s.gap(crate::space(6.0)))
         .build();
     let id = LazyId::new();
     let initial = bind_widget::<InteractWidget, _>(
@@ -690,7 +698,7 @@ pub fn menu_button(label: impl IntoText, menu: impl Fn() -> Menu + 'static) -> E
 
 pub(crate) fn button_style(s: crate::Style) -> crate::Style {
     let t = theme();
-    s.padding_xy(12.0, 6.0)
+    s.padding_xy(crate::space(12.0), crate::space(6.0))
         .radius(theme().radius)
         .background(t.control)
         .border(1.0, t.border)
@@ -824,7 +832,7 @@ impl View for MenuBar {
                 Element::new(widget)
                     .style(move |s| {
                         let t = theme();
-                        s.padding_xy(10.0, 4.0)
+                        s.padding_xy(crate::space(10.0), crate::space(4.0))
                             .radius(theme().radius_small())
                             .when(open.get(), |s| s.background(t.control_active))
                             .hovered(|s| s.background(t.control_hover))
@@ -833,7 +841,9 @@ impl View for MenuBar {
                     .into_any(),
             );
         }
-        let bar = row(items).style(|s| s.gap(2.0).padding(2.0)).build();
+        let bar = row(items)
+            .style(|s| s.gap(crate::space(2.0)).padding(crate::space(2.0)))
+            .build();
         Element::new(NewWidget::new(InteractWidget::new(
             bar.widget,
             Role::MenuBar,

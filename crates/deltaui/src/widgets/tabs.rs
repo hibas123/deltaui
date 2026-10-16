@@ -67,7 +67,7 @@ impl View for TabsView {
             let is_selected = move || selected.get() == index;
             let label = column((
                 text(title).style(move |s| {
-                    s.padding_xy(14.0, 8.0)
+                    s.padding_xy(crate::space(14.0), crate::space(8.0))
                         .when(!is_selected(), |s| s.color(theme().text_muted))
                 }),
                 container(empty()).style(move |s| {
@@ -148,7 +148,7 @@ impl View for TabsView {
             );
         }
 
-        let list = row(titles).style(|s| s.gap(2.0)).build();
+        let list = row(titles).style(|s| s.gap(crate::space(2.0))).build();
         let tab_list = Element::new(NewWidget::new(InteractWidget::new(
             list.widget,
             Role::TabList,
@@ -166,7 +166,7 @@ impl View for TabsView {
             column((tab_list, crate::widgets::divider())),
             panel.flex(1.0),
         ))
-        .style(|s| s.gap(8.0))
+        .style(|s| s.gap(crate::space(8.0)))
         .build()
     }
 }
@@ -308,7 +308,7 @@ where
                     ))
                     .on_click(move || close(k.clone()))
                     .style(|s| {
-                        s.padding(2.0)
+                        s.padding(crate::space(2.0))
                             .background(masonry::peniko::Color::TRANSPARENT)
                             .border_color(masonry::peniko::Color::TRANSPARENT)
                             .color(theme().text_muted)
@@ -324,7 +324,14 @@ where
                         }),
                         close,
                     ))
-                    .style(|s| s.gap(6.0).padding_each(6.0, 8.0, 6.0, 12.0)),
+                    .style(|s| {
+                        s.gap(crate::space(6.0)).padding_each(
+                            crate::space(6.0),
+                            crate::space(8.0),
+                            crate::space(6.0),
+                            crate::space(12.0),
+                        )
+                    }),
                     container(empty()).style({
                         let is_selected = is_selected.clone();
                         move |s| {
@@ -405,7 +412,7 @@ where
             button(text("+"))
                 .on_click(move || add())
                 .style(|s| {
-                    s.padding_xy(8.0, 2.0)
+                    s.padding_xy(crate::space(8.0), crate::space(2.0))
                         .background(masonry::peniko::Color::TRANSPARENT)
                         .border_color(masonry::peniko::Color::TRANSPARENT)
                         .hovered(|s| s.background(theme().control_hover))
@@ -413,7 +420,10 @@ where
                 .tooltip(crate::i18n::ui("new_tab"))
         });
         let tab_list = Element::new(NewWidget::new(InteractWidget::new(
-            row((strip, add)).style(|s| s.gap(2.0)).build().widget,
+            row((strip, add))
+                .style(|s| s.gap(crate::space(2.0)))
+                .build()
+                .widget,
             Role::TabList,
             InteractFlags::default(),
             InteractState::default(),
@@ -488,7 +498,7 @@ where
             column((tab_list, crate::widgets::divider())),
             panel.flex(1.0),
         ))
-        .style(|s| s.gap(8.0))
+        .style(|s| s.gap(crate::space(8.0)))
         .build()
     }
 }

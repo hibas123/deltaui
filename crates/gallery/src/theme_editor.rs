@@ -142,6 +142,7 @@ pub fn theme_editor() -> impl View {
     let color = signal(untrack(|| TOKENS[0].1(&theme())));
     let radius = signal(untrack(|| theme().radius));
     let font_size = signal(untrack(|| theme().font_size as f64));
+    let spacing = signal(untrack(|| theme().spacing));
     let is_dark = signal(untrack(|| theme().is_dark));
 
     // The theme changed from elsewhere (the sidebar's dark switch, the presets): start over.
@@ -171,6 +172,7 @@ pub fn theme_editor() -> impl View {
         color.set_if_changed(TOKENS[selected.get()].1(&d));
         radius.set_if_changed(d.radius);
         font_size.set_if_changed(d.font_size as f64);
+        spacing.set_if_changed(d.spacing);
         is_dark.set_if_changed(d.is_dark);
     });
     // ...and the draft follows the controls.
@@ -184,12 +186,20 @@ pub fn theme_editor() -> impl View {
         });
     });
     effect(move || {
-        let (r, size, dark) = (radius.get(), font_size.get() as f32, is_dark.get());
+        let (r, size, space, dark) = (
+            radius.get(),
+            font_size.get() as f32,
+            spacing.get(),
+            is_dark.get(),
+        );
         untrack(|| {
-            if draft.with(|d| (d.radius, d.font_size, d.is_dark)) != (r, size, dark) {
+            if draft.with(|d| (d.radius, d.font_size, d.spacing, d.is_dark))
+                != (r, size, space, dark)
+            {
                 draft.update(|d| {
                     d.radius = r;
                     d.font_size = size;
+                    d.spacing = space;
                     d.is_dark = dark;
                 });
             }
@@ -251,6 +261,13 @@ pub fn theme_editor() -> impl View {
                                 text("{font_size:.0}"),
                             },
                             slider(font_size, 10.0..=24.0, step: 1.0, style: { width: 240.0 }),
+                            row {
+                                style { width: 240.0 },
+                                text("Spacing"),
+                                spacer(),
+                                text("{spacing:.0}"),
+                            },
+                            slider(spacing, 2.0..=8.0, step: 1.0, style: { width: 240.0 }),
                             row {
                                 style { width: 240.0 },
                                 text("Dark theme"),

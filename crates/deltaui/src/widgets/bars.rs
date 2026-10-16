@@ -25,7 +25,7 @@ use crate::widgets::{
 
 fn flat_button(s: crate::Style) -> crate::Style {
     let t = theme();
-    s.padding(6.0)
+    s.padding(crate::space(6.0))
         .radius(theme().radius)
         .background(masonry::peniko::Color::TRANSPARENT)
         .border(0.0, masonry::peniko::Color::TRANSPARENT)
@@ -84,7 +84,7 @@ impl<T: Clone + PartialEq + 'static> View for SegmentedView<T> {
                 option.icon.clone().map(icon),
                 (!option.label.is_empty()).then(|| text(option.label.clone())),
             ))
-            .style(|s| s.gap(6.0))
+            .style(|s| s.gap(crate::space(6.0)))
             .build();
             let id = LazyId::new();
             let initial = {
@@ -139,7 +139,7 @@ impl<T: Clone + PartialEq + 'static> View for SegmentedView<T> {
                     let t = theme();
                     // Every segment has the same corners: the outer radius minus the padding.
                     let s = s
-                        .padding_xy(12.0, 5.0)
+                        .padding_xy(crate::space(12.0), crate::space(5.0))
                         .radius((t.radius_large() - 2.0).max(0.0));
                     let s = if is_selected() {
                         s.background(t.accent).color(t.on_accent)
@@ -155,7 +155,7 @@ impl<T: Clone + PartialEq + 'static> View for SegmentedView<T> {
                 None => segment.into_any(),
             });
         }
-        let group = row(segments).style(|s| s.gap(2.0)).build();
+        let group = row(segments).style(|s| s.gap(crate::space(2.0))).build();
         Element::new(NewWidget::new(InteractWidget::new(
             group.widget,
             Role::RadioGroup,
@@ -164,7 +164,7 @@ impl<T: Clone + PartialEq + 'static> View for SegmentedView<T> {
         )))
         .style(|s| {
             let t = theme();
-            s.padding(2.0)
+            s.padding(crate::space(2.0))
                 .radius(theme().radius_large())
                 .background(t.control)
                 .border(1.0, t.border)
@@ -313,7 +313,7 @@ impl View for ToolbarView {
                         active.clone(),
                     ));
                     let content = row((icon(item_icon), show_label.then(|| text(label.clone()))))
-                        .style(|s| s.gap(6.0));
+                        .style(|s| s.gap(crate::space(6.0)));
                     let pressed = active.clone();
                     let button = crate::widgets::button(content)
                         .on_click(move || on_click())
@@ -328,7 +328,10 @@ impl View for ToolbarView {
                     }
                 }
                 ToolItem::Separator => vertical_divider()
-                    .style(|s| s.height(20.0).padding_xy(4.0, 0.0))
+                    .style(|s| {
+                        s.height(20.0)
+                            .padding_xy(crate::space(4.0), crate::space(0.0))
+                    })
                     .into_any(),
                 ToolItem::Spacer => {
                     flexible.push(index);
@@ -386,7 +389,9 @@ impl View for ToolbarView {
         )))
         .style(|s| {
             let t = theme();
-            s.fill_width().padding_xy(6.0, 4.0).background(t.surface)
+            s.fill_width()
+                .padding_xy(crate::space(6.0), crate::space(4.0))
+                .background(t.surface)
         })
         .build()
     }
@@ -559,7 +564,9 @@ impl Widget for OverflowRow {
 /// status_bar((text(move || format!("{} items", count.get())), spacer(), text("UTF-8")))
 /// ```
 pub fn status_bar<C: crate::view::ViewSeq>(children: C) -> Element {
-    let bar = row(children).style(|s| s.gap(12.0).fill_width()).build();
+    let bar = row(children)
+        .style(|s| s.gap(crate::space(12.0)).fill_width())
+        .build();
     Element::new(NewWidget::new(InteractWidget::new(
         bar.widget,
         Role::Status,
@@ -569,7 +576,7 @@ pub fn status_bar<C: crate::view::ViewSeq>(children: C) -> Element {
     .style(|s| {
         let t = theme();
         s.fill_width()
-            .padding_xy(10.0, 3.0)
+            .padding_xy(crate::space(10.0), crate::space(3.0))
             .background(t.surface)
             .color(t.text_muted)
     })
@@ -649,8 +656,12 @@ impl<K: Clone + PartialEq + 'static> View for SidebarView<K> {
                         move || !collapsed.get(),
                         move || {
                             text(title.clone()).font_xsmall().bold().style(|s| {
-                                s.color(theme().text_muted)
-                                    .padding_each(12.0, 10.0, 4.0, 10.0)
+                                s.color(theme().text_muted).padding_each(
+                                    crate::space(12.0),
+                                    crate::space(10.0),
+                                    crate::space(4.0),
+                                    crate::space(10.0),
+                                )
                             })
                         },
                     )
@@ -668,7 +679,7 @@ impl<K: Clone + PartialEq + 'static> View for SidebarView<K> {
                             move || text(label.clone())
                         }),
                     ))
-                    .style(|s| s.gap(10.0))
+                    .style(|s| s.gap(crate::space(10.0)))
                     .build();
                     let id = LazyId::new();
                     let initial = {
@@ -722,7 +733,10 @@ impl<K: Clone + PartialEq + 'static> View for SidebarView<K> {
                     });
                     let item = Element::new(widget).style(move |s| {
                         let t = theme();
-                        let s = s.fill_width().padding_xy(10.0, 7.0).radius(theme().radius);
+                        let s = s
+                            .fill_width()
+                            .padding_xy(crate::space(10.0), crate::space(7.0))
+                            .radius(theme().radius);
                         if is_selected() {
                             s.background(t.accent.with_alpha(0.25)).color(t.text)
                         } else {
@@ -744,7 +758,9 @@ impl<K: Clone + PartialEq + 'static> View for SidebarView<K> {
                 }
             }
         }
-        let list = column(children).style(|s| s.gap(2.0).fill_width()).build();
+        let list = column(children)
+            .style(|s| s.gap(crate::space(2.0)).fill_width())
+            .build();
         Element::new(NewWidget::new(InteractWidget::new(
             list.widget,
             Role::Navigation,
@@ -755,7 +771,7 @@ impl<K: Clone + PartialEq + 'static> View for SidebarView<K> {
             let t = theme();
             s.width(if collapsed.get() { 60.0 } else { 220.0 })
                 .fill_height()
-                .padding(8.0)
+                .padding(crate::space(8.0))
                 .background(t.surface)
         })
         .build()

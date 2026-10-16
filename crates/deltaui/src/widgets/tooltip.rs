@@ -190,7 +190,7 @@ impl<V: View> View for Tooltip<V> {
                 container(content())
                     .style(|s| {
                         let t = theme();
-                        s.padding_xy(8.0, 4.0)
+                        s.padding_xy(crate::space(8.0), crate::space(4.0))
                             .background(t.surface)
                             .border(1.0, t.border)
                             .radius(theme().radius_small())
