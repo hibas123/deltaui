@@ -49,8 +49,12 @@ pub trait WidgetTree {
     fn edit_widget_deferred(&mut self, id: WidgetId, f: WidgetEdit<'_>);
     /// Runs the passes (layout, …) for the deferred edits.
     fn flush(&mut self);
-    fn replace_property_stack(&mut self, id: PropertyStackId, stack: PropertyStack);
-    fn remove_property_stack(&mut self, id: PropertyStackId);
+    /// Adds, replaces and removes property stacks with a single pass over the tree.
+    fn update_property_stacks(
+        &mut self,
+        added: Vec<(PropertyStackId, PropertyStack)>,
+        removed: Vec<PropertyStackId>,
+    );
     /// Replaces the default properties and the given stacks with a single pass over the tree.
     fn replace_theme_properties(
         &mut self,
@@ -88,12 +92,12 @@ impl WidgetTree for RenderRoot {
         RenderRoot::run_pending_passes(self);
     }
 
-    fn replace_property_stack(&mut self, id: PropertyStackId, stack: PropertyStack) {
-        RenderRoot::replace_property_stack(self, id, stack);
-    }
-
-    fn remove_property_stack(&mut self, id: PropertyStackId) {
-        RenderRoot::remove_property_stack(self, id);
+    fn update_property_stacks(
+        &mut self,
+        added: Vec<(PropertyStackId, PropertyStack)>,
+        removed: Vec<PropertyStackId>,
+    ) {
+        RenderRoot::update_property_stacks(self, added, removed);
     }
 
     fn replace_theme_properties(
@@ -200,15 +204,15 @@ impl<S: RootSet> WidgetTree for MultiTree<S> {
         }
     }
 
-    fn replace_property_stack(&mut self, id: PropertyStackId, stack: PropertyStack) {
+    fn update_property_stacks(
+        &mut self,
+        added: Vec<(PropertyStackId, PropertyStack)>,
+        removed: Vec<PropertyStackId>,
+    ) {
         for i in 0..self.0.len() {
-            self.0.root(i).replace_property_stack(id, stack.clone());
-        }
-    }
-
-    fn remove_property_stack(&mut self, id: PropertyStackId) {
-        for i in 0..self.0.len() {
-            self.0.root(i).remove_property_stack(id);
+            self.0
+                .root(i)
+                .update_property_stacks(added.clone(), removed.clone());
         }
     }
 

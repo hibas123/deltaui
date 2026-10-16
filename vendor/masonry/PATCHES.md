@@ -36,4 +36,6 @@ A vendored copy of `masonry_core` (same rev), used through `[patch]` as well.
   rewrite passes (layout of the whole window, …) after every single edit; deltaui now applies a
   batch of queued edits and runs the passes once (`bridge::apply_ops`). A change touching fifty
   widgets did fifty layouts before.
-- `app/render_root.rs`: `replace_theme_properties` (see above).
+- `app/render_root.rs`: `replace_theme_properties` (see above) and `update_property_stacks`: add and
+  remove any number of property stacks with one walk over the tree and one pass (Masonry does both
+  per single stack).

@@ -4,7 +4,7 @@
 //! automatically when [`set_theme`] is called.
 
 use std::any::TypeId;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -615,6 +615,11 @@ thread_local! {
     /// Property stacks for custom styles, shared between widgets with identical styles
     /// (reference counted) and rebuilt when the theme changes.
     static STYLED: RefCell<Vec<SharedStack>> = const { RefCell::new(Vec::new()) };
+    /// Stacks waiting to be added to the widget trees, and whether the op that does it is
+    /// queued: everything collected before it runs is added with one pass over the tree.
+    static PENDING_STACKS: RefCell<Vec<(PropertyStackId, PropertyStack)>> =
+        const { RefCell::new(Vec::new()) };
+    static FLUSH_QUEUED: Cell<bool> = const { Cell::new(false) };
 }
 
 fn theme_signal() -> Signal<Theme> {
@@ -633,6 +638,8 @@ fn theme_signal() -> Signal<Theme> {
                     }
                     let built = built_theme();
                     let defaults = built.defaults.clone();
+                    // Every stack is composed again below, including the ones still waiting.
+                    PENDING_STACKS.with(|p| p.borrow_mut().clear());
                     let stacks: Vec<_> = STYLED.with(|s| {
                         s.borrow()
                             .iter()
@@ -716,7 +723,7 @@ struct SharedStack {
 
 /// Returns a property stack for widgets of `type_id` with `style`, layered on the theme's
 /// stack for that type. Identical (type, style) pairs share one stack, because adding a
-/// stack makes Masonry re-run its passes over the whole tree. Pair with [`release_stack`].
+/// stack makes Masonry re-run its passes over the whole tree (see [`queue_stack`]). Pair with [`release_stack`].
 pub(crate) fn acquire_stack(type_id: TypeId, style: &Style) -> PropertyStackId {
     let existing = STYLED.with(|s| {
         let mut stacks = s.borrow_mut();
@@ -739,8 +746,27 @@ pub(crate) fn acquire_stack(type_id: TypeId, style: &Style) -> PropertyStackId {
             refs: 1,
         });
     });
-    bridge::queue_tree_op(move |tree| tree.replace_property_stack(id, stack));
+    queue_stack(id, stack);
     id
+}
+
+/// Adds `stack` to the widget trees. Masonry walks the whole tree and runs its passes for
+/// every change it is given, so the stacks added in one go are added together.
+fn queue_stack(id: PropertyStackId, stack: PropertyStack) {
+    PENDING_STACKS.with(|p| p.borrow_mut().push((id, stack)));
+    queue_flush();
+}
+
+fn queue_flush() {
+    if !FLUSH_QUEUED.replace(true) {
+        bridge::queue_tree_op(|tree| {
+            FLUSH_QUEUED.set(false);
+            let added = PENDING_STACKS.with(|p| std::mem::take(&mut *p.borrow_mut()));
+            if !added.is_empty() {
+                tree.update_property_stacks(added, Vec::new());
+            }
+        });
+    }
 }
 
 /// Number of distinct custom style stacks currently alive (for tests and diagnostics).
@@ -758,6 +784,6 @@ pub(crate) fn release_stack(id: PropertyStackId) {
         (stacks[index].refs == 0).then(|| stacks.swap_remove(index))
     });
     if unused.is_some() {
-        bridge::queue_tree_op(move |tree| tree.remove_property_stack(id));
+        bridge::queue_tree_op(move |tree| tree.update_property_stacks(Vec::new(), vec![id]));
     }
 }

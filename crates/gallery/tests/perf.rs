@@ -284,3 +284,24 @@ fn big_list_scrollbar_drag() {
         .collect::<Vec<_>>();
     println!("rows after the drag: {rows:?}");
 }
+
+#[test]
+fn gallery_startup_and_style_stacks() {
+    let mut best = std::time::Duration::MAX;
+    let mut stacks = 0;
+    for _ in 0..5 {
+        let start = Instant::now();
+        let h = Harness::with_size(980, 680, gallery::app);
+        best = best.min(start.elapsed());
+        stacks = h.shared_style_stacks();
+    }
+    println!("build gallery: {best:?} ({stacks} style stacks)");
+
+    // Pages built lazily or switched create and release stacks too.
+    let mut h = Harness::with_size(980, 680, gallery::app);
+    let start = Instant::now();
+    for page in ["Inputs", "Layout", "Forms", "Overlays", "More widgets", "Counter"] {
+        h.click_text(page);
+    }
+    println!("six page switches: {:?}", start.elapsed());
+}

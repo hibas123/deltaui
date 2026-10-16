@@ -1076,6 +1076,51 @@ impl RenderRoot {
         self.set_default_properties(default_properties);
     }
 
+    /// PATCH (deltaui): adds and removes several property stacks with one walk over the tree
+    /// and one rewrite pass. [`replace_property_stack`](Self::replace_property_stack) and
+    /// [`remove_property_stack`](Self::remove_property_stack) walk the whole tree and run the
+    /// passes for every single stack.
+    pub fn update_property_stacks(
+        &mut self,
+        added: impl IntoIterator<Item = (PropertyStackId, PropertyStack)>,
+        removed: impl IntoIterator<Item = PropertyStackId>,
+    ) {
+        let mut ids = std::collections::HashSet::new();
+        for (id, stack) in added {
+            let _ = self.property_arena.arena.insert(id, stack);
+            ids.insert(id);
+        }
+        for id in removed {
+            if self.property_arena.arena.remove(&id).is_some() {
+                ids.insert(id);
+            }
+        }
+        if ids.is_empty() {
+            return;
+        }
+
+        fn invalidate(
+            node: ArenaMut<'_, WidgetArenaNode>,
+            ids: &std::collections::HashSet<PropertyStackId>,
+        ) {
+            let children = node.children;
+            let widget = &mut *node.item.widget;
+            let state = &mut node.item.state;
+            // The pass has to descend to every node, since any of them may be linked to a stack.
+            state.needs_update_props = true;
+            if state.property_stack_id.is_some_and(|id| ids.contains(&id)) {
+                state.request_update_props = true;
+                state.property_cache.invalidated = true;
+            }
+            let id = state.id;
+            recurse_on_children(id, widget, children, |node| invalidate(node, ids));
+        }
+        let root_node = self.widget_arena.get_node_mut(self.root_id());
+        invalidate(root_node, &ids);
+
+        self.run_rewrite_passes();
+    }
+
     /// Checks if a property stack with the given id is in the property arena.
     pub fn has_property_stack(&self, property_stack_id: PropertyStackId) -> bool {
         self.property_arena.arena.contains_key(&property_stack_id)
