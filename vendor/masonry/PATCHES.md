@@ -18,3 +18,13 @@ upstream supports scrolling to the caret.
 
 - `scroll_bar.rs`: the thumb takes its colors from the `ContentColor` and `BorderColor`
   properties (instead of fixed white), so themes can style all scroll bars.
+
+## masonry_core (`vendor/masonry_core`)
+
+A vendored copy of `masonry_core` (same rev), used through `[patch]` as well.
+
+- `passes/mod.rs`, `passes/layout.rs`, `core/contexts.rs`: `Widget::short_type_name()` (a string
+  split) was computed for every widget in every tree pass (`recurse_on_children`, the debug
+  layout checks), only to be used in panic messages. It is computed when panicking now. This was
+  over half of the time of a theme change (about 15 ms in release for the gallery) and speeds up
+  every pass.

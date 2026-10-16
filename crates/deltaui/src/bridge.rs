@@ -48,6 +48,12 @@ pub trait WidgetTree {
     fn replace_property_stack(&mut self, id: PropertyStackId, stack: PropertyStack);
     fn remove_property_stack(&mut self, id: PropertyStackId);
     fn set_default_properties(&mut self, defaults: Arc<DefaultProperties>);
+    /// Replaces the default properties and the given stacks with a single pass over the tree.
+    fn replace_theme_properties(
+        &mut self,
+        defaults: Arc<DefaultProperties>,
+        stacks: Vec<(PropertyStackId, PropertyStack)>,
+    );
     /// Adds an overlay layer to the window containing `near` (or the first window).
     fn add_layer(&mut self, near: Option<WidgetId>, root: NewWidget<dyn Widget>, pos: Point);
     fn remove_layer(&mut self, root: WidgetId);
@@ -81,6 +87,14 @@ impl WidgetTree for RenderRoot {
 
     fn set_default_properties(&mut self, defaults: Arc<DefaultProperties>) {
         RenderRoot::set_default_properties(self, defaults);
+    }
+
+    fn replace_theme_properties(
+        &mut self,
+        defaults: Arc<DefaultProperties>,
+        stacks: Vec<(PropertyStackId, PropertyStack)>,
+    ) {
+        RenderRoot::replace_theme_properties(self, defaults, stacks);
     }
 
     fn add_layer(&mut self, _near: Option<WidgetId>, root: NewWidget<dyn Widget>, pos: Point) {
@@ -182,6 +196,18 @@ impl<S: RootSet> WidgetTree for MultiTree<S> {
     fn set_default_properties(&mut self, defaults: Arc<DefaultProperties>) {
         for i in 0..self.0.len() {
             self.0.root(i).set_default_properties(defaults.clone());
+        }
+    }
+
+    fn replace_theme_properties(
+        &mut self,
+        defaults: Arc<DefaultProperties>,
+        stacks: Vec<(PropertyStackId, PropertyStack)>,
+    ) {
+        for i in 0..self.0.len() {
+            self.0
+                .root(i)
+                .replace_theme_properties(defaults.clone(), stacks.clone());
         }
     }
 

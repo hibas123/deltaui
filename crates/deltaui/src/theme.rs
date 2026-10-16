@@ -593,16 +593,15 @@ fn theme_signal() -> Signal<Theme> {
                     }
                     let built = built_theme();
                     let defaults = built.defaults.clone();
-                    bridge::queue_tree_op(move |tree| tree.set_default_properties(defaults));
                     let stacks: Vec<_> = STYLED.with(|s| {
                         s.borrow()
                             .iter()
                             .map(|e| (e.id, compose_stack(&built, e.type_id, &e.style)))
                             .collect()
                     });
-                    for (id, stack) in stacks {
-                        bridge::queue_tree_op(move |tree| tree.replace_property_stack(id, stack));
-                    }
+                    // One pass over the tree for everything: one pass per stack was most of
+                    // the time of a theme change.
+                    bridge::queue_tree_op(move |tree| tree.replace_theme_properties(defaults, stacks));
                 });
                 theme
             })

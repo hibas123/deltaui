@@ -18,6 +18,7 @@ masonry_winit = { git = "https://github.com/linebender/xilem", rev = "271a27a6d4
 # Masonry with a patched text input (scrolling to the caret); everything else is upstream.
 [patch."https://github.com/linebender/xilem"]
 masonry = { path = "vendor/masonry" }
+masonry_core = { path = "vendor/masonry_core" }
 
 # Dependencies (Masonry, Vello, Parley, …) are far too slow without optimizations;
 # compile them optimized even in dev builds, keep our own crates debuggable.

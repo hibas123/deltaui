@@ -103,3 +103,42 @@ fn virtual_list_fast_scroll() {
         });
     }
 }
+
+#[test]
+fn theme_change() {
+    use deltaui::prelude::*;
+    for page in ["Counter", "Inputs", "Theme editor"] {
+        let mut h = Harness::with_size(980, 680, gallery::app);
+        h.click_text(page);
+        h.pump();
+        fn count(w: deltaui::masonry::core::WidgetRef<'_, dyn Widget>) -> usize {
+            1 + w.children().into_iter().map(count).sum::<usize>()
+        }
+        let total: usize = h.layer_roots().into_iter().map(|id| count(h.widget(id))).sum();
+        println!("{page}: {total} widgets, {} style stacks", h.shared_style_stacks());
+        per_step(&format!("{page}: accent change (pump)"), 20, |i| {
+            update_theme(|t| t.accent = rgb(40 + i as u8 * 7, 100, 200));
+            h.pump();
+        });
+        per_step(&format!("{page}: accent change + render"), 20, |i| {
+            update_theme(|t| t.accent = rgb(40 + i as u8 * 5, 120, 200));
+            h.pump();
+            h.render();
+        });
+        per_step(&format!("{page}: radius change (pump)"), 20, |i| {
+            update_theme(|t| t.radius = 4.0 + i as f64);
+            h.pump();
+        });
+    }
+}
+
+#[test]
+fn theme_radius_only() {
+    use deltaui::prelude::*;
+    let mut h = Harness::with_size(980, 680, gallery::app);
+    h.pump();
+    per_step("radius change (pump)", 300, |i| {
+        update_theme(|t| t.radius = 4.0 + (i % 10) as f64);
+        h.pump();
+    });
+}
