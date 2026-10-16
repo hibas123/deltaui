@@ -292,6 +292,7 @@ impl VirtualScroll {
                 state: scrollbar_state.clone(),
                 grab: None,
                 hovered: false,
+                pending: None,
             }),
             scrollbar_state,
             virtual_list,
@@ -1061,6 +1062,9 @@ struct OverlayScrollBar {
     /// Dragging: the pointer's distance from the thumb's start.
     grab: Option<f64>,
     hovered: bool,
+    /// Where dragging wants the list to be: applied once per frame, not once per pointer move
+    /// (mice send hundreds of moves per second, and every jump builds a new set of rows).
+    pending: Option<f64>,
 }
 
 impl OverlayScrollBar {
@@ -1111,15 +1115,29 @@ impl Widget for OverlayScrollBar {
                     let (_, length) = self.state.thumb(track);
                     let progress = ((y - grab) / (track - length).max(1.0)).clamp(0.0, 1.0);
                     let range = self.state.total.get() - self.state.viewport.get();
-                    self.request(ctx, progress * range);
+                    self.pending = Some(progress * range);
+                    ctx.request_anim_frame();
                     ctx.set_handled();
                 }
             }
             PointerEvent::Up(_) | PointerEvent::Cancel(_) => {
                 self.grab = None;
+                // The final position counts even if no frame came since the last move.
+                if let Some(offset) = self.pending.take() {
+                    self.request(ctx, offset);
+                }
                 ctx.request_paint_only();
             }
             _ => {}
+        }
+    }
+
+    fn on_anim_frame(&mut self, ctx: &mut UpdateCtx<'_>, _: &mut PropertiesMut<'_>, _: u64) {
+        if let Some(offset) = self.pending.take() {
+            let max = (self.state.total.get() - self.state.viewport.get()).max(0.0);
+            self.state.request.set(Some(offset.clamp(0.0, max)));
+            // Layout requests reach the parent list, which applies the offset.
+            ctx.request_layout();
         }
     }
 

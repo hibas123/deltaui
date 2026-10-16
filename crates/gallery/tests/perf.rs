@@ -208,10 +208,79 @@ fn virtual_list_long_scroll() {
     let (x0, y, width) = center_of(&h, id);
     h.mouse_move((x0 + width / 2.0, y));
     for round in 0..8 {
-        per_step(&format!("long scroll, round {round}: wheel 40px"), 1000, |_| {
-            h.scroll_wheel(0.0, -40.0);
-        });
+        per_step(
+            &format!("long scroll, round {round}: wheel 40px"),
+            1000,
+            |_| {
+                h.scroll_wheel(0.0, -40.0);
+            },
+        );
     }
     let stacks = h.shared_style_stacks();
     println!("style stacks: {stacks}");
+}
+
+#[test]
+fn pointer_move_over_big_list() {
+    let mut h = Harness::with_size(980, 680, gallery::app);
+    h.click_text("Big lists");
+    let id = h.find_all::<VirtualScroll>()[0];
+    let (x0, y, width) = center_of(&h, id);
+    h.mouse_move((x0 + 10.0, y));
+    per_step("pointer move inside the list", 600, |i| {
+        h.mouse_move((x0 + 10.0 + (i % 200) as f64, y + (i % 7) as f64));
+    });
+    let mut last = h.cursor();
+    let mut changes = 0;
+    for i in 0..600 {
+        h.mouse_move((x0 + 10.0 + (i % 200) as f64, y + (i % 7) as f64));
+        if h.cursor() != last {
+            changes += 1;
+            last = h.cursor();
+        }
+    }
+    println!("cursor changes over 600 moves: {changes}");
+    per_step("pointer move outside the list", 600, |i| {
+        h.mouse_move((600.0 + (i % 200) as f64, 20.0 + (i % 7) as f64));
+    });
+    let _ = width;
+}
+
+#[test]
+fn big_list_scrollbar_drag() {
+    let mut h = Harness::with_size(980, 680, gallery::app);
+    h.click_text("Big lists");
+    let id = h.find_all::<VirtualScroll>()[0];
+    let w = h.widget(id);
+    let rect = w
+        .ctx()
+        .window_transform()
+        .transform_rect_bbox(w.ctx().border_box());
+    // The thumb sits at the right edge of the list, at the top while the list is at offset 0.
+    let x = rect.x1 - 3.0;
+    h.mouse_move((x, rect.y0 + 8.0));
+    h.mouse_down();
+    // About three pointer moves per frame, like a 185 Hz mouse on a 60 Hz display.
+    per_step("scrollbar drag: move (3 per frame)", 150, |i| {
+        h.mouse_move((x, rect.y0 + 8.0 + i as f64 * 1.5));
+        if i % 3 == 2 {
+            h.animate(16);
+        }
+    });
+    per_step("scrollbar drag: move + render (3 per frame)", 60, |i| {
+        h.mouse_move((x, rect.y0 + 8.0 + 150.0 * 1.5 + i as f64));
+        if i % 3 == 2 {
+            h.animate(16);
+            h.render();
+        }
+    });
+    h.mouse_up();
+    h.animate(16);
+    let rows = h
+        .texts(id)
+        .into_iter()
+        .filter(|t| t.starts_with("Row number"))
+        .take(2)
+        .collect::<Vec<_>>();
+    println!("rows after the drag: {rows:?}");
 }

@@ -47,3 +47,44 @@ fn more_widgets_tabs_loading_and_alerts() {
     h.click_text("OK");
     assert!(h.find_text("Backup finished").is_none());
 }
+
+#[test]
+fn dragging_the_list_scrollbar_lands_where_the_pointer_was_released() {
+    use deltaui::raw::VirtualScroll;
+
+    let mut h = Harness::with_size(980, 680, gallery::app);
+    h.click_text("Big lists");
+    let id = h.find_all::<VirtualScroll>()[0];
+    let rect = {
+        let w = h.widget(id);
+        w.ctx()
+            .window_transform()
+            .transform_rect_bbox(w.ctx().border_box())
+    };
+    let first_row = |h: &Harness| {
+        h.texts(id)
+            .into_iter()
+            .find_map(|t| {
+                t.strip_prefix("Row number ")
+                    .and_then(|n| n.parse::<u64>().ok())
+            })
+            .expect("rows are shown")
+    };
+    assert_eq!(first_row(&h), 0);
+
+    let x = rect.x1 - 3.0;
+    h.mouse_move((x, rect.y0 + 8.0));
+    h.mouse_down();
+    // Moves are applied once per frame; releasing right after a move still applies it.
+    for step in 1..=6 {
+        h.mouse_move((x, rect.y0 + 8.0 + step as f64 * 20.0));
+    }
+    h.mouse_up();
+    let released = first_row(&h);
+    assert!(released > 5_000, "the list followed the drag: {released}");
+
+    // More frames change nothing.
+    h.animate(16);
+    h.animate(16);
+    assert_eq!(first_row(&h), released);
+}
