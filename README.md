@@ -134,6 +134,11 @@ for_each(move || state.todos.items(), |t| *t, |todo: TodoStore| {
 | `suspense(fallback, content)` | Fallback until the resources inside have loaded |
 | `virtual_list(len, item)` | Only builds visible rows (100 000+ items) |
 
+In a `row` or `column`, `show`, `dynamic` and `for_each` don't add a widget of their own: what
+they render becomes children of the row or column, so its `gap` applies between list items and
+a hidden `show` takes no space. A list that is styled, or has `.horizontal()` / `.align(…)`, is
+a container of its own, as is any of them inside another parent such as `container` or `grid`.
+
 ### Async
 
 ```rust

@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::rc::Rc;
 
 use deltaui_reactive::Signal;
@@ -11,7 +12,8 @@ use masonry::widgets::{
 };
 
 use crate::bridge::{self, LazyId};
-use crate::view::{Element, IntoText, TextSource, View, ViewSeq};
+use crate::control::{Host, Slot};
+use crate::view::{Child, Element, IntoText, TextSource, View, ViewSeq};
 
 // --- MARK: Text
 
@@ -371,15 +373,45 @@ pub(crate) fn flex_params(element: &Element) -> FlexParams {
 impl<C: ViewSeq> View for StackView<C> {
     fn build(self) -> Element {
         let mut children = Vec::new();
-        self.children.build_seq(&mut children);
+        self.children.build_children(&mut children);
         let mut flex = self.flex;
-        for child in children.into_iter().filter(|c| !c.absent) {
-            flex = match child.flex {
-                Some(factor) => flex.with(child.widget, factor),
-                None => flex.with_fixed(child.widget),
-            };
+        // How many flex children each entry has: fragments (`show`, `for_each`) put their
+        // widgets in here and find their place by adding up the entries before them.
+        let mut counts = Vec::with_capacity(children.len());
+        let mut hosts = Vec::new();
+        let add = |flex: Flex, child: Element| match child.flex {
+            Some(factor) => flex.with(child.widget, factor),
+            None => flex.with_fixed(child.widget),
+        };
+        for (index, child) in children.into_iter().enumerate() {
+            match child {
+                Child::Single(child) if child.absent => counts.push(0),
+                Child::Single(child) => {
+                    flex = add(flex, child);
+                    counts.push(1);
+                }
+                Child::Fragment(fragment) => {
+                    let (elements, host) = fragment.into_parts();
+                    let mut count = 0;
+                    for element in elements.into_iter().filter(|e| !e.absent) {
+                        flex = add(flex, element);
+                        count += 1;
+                    }
+                    counts.push(count);
+                    hosts.push((index, host));
+                }
+            }
         }
-        Element::new(NewWidget::new(flex))
+        let widget = NewWidget::new(flex);
+        let counts = Rc::new(RefCell::new(counts));
+        for (index, host) in hosts {
+            *host.borrow_mut() = Host::Slot(Slot {
+                flex: widget.id(),
+                counts: counts.clone(),
+                index,
+            });
+        }
+        Element::new(widget)
     }
 }
 

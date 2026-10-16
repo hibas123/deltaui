@@ -44,11 +44,42 @@ impl Element {
     }
 }
 
+/// What a view builds when it is a child of a row or column: one widget, or a fragment
+/// (`show`, `for_each`, …) whose widgets become children of the row or column itself.
+#[doc(hidden)]
+pub enum Child {
+    #[doc(hidden)]
+    Single(Element),
+    #[doc(hidden)]
+    Fragment(crate::control::Fragment),
+}
+
+impl Child {
+    /// One widget for the child: fragments get a wrapper widget.
+    pub(crate) fn into_element(self) -> Element {
+        match self {
+            Child::Single(element) => element,
+            Child::Fragment(fragment) => fragment.into_element(),
+        }
+    }
+}
+
 /// Something that can be turned into a widget. Components are plain functions
 /// returning `impl View`; they run exactly once.
 pub trait View: 'static {
     /// Creates the widget(s) for this view. Called once.
     fn build(self) -> Element;
+
+    /// Like [`build`](Self::build), for a view that is the child of a row or column. Views
+    /// without a widget of their own (`show`, `for_each`) return a fragment there, so that
+    /// their widgets are laid out as direct children, with the gaps of the row or column.
+    #[doc(hidden)]
+    fn build_child(self) -> Child
+    where
+        Self: Sized,
+    {
+        Child::Single(self.build())
+    }
 }
 
 impl View for Element {
@@ -70,7 +101,7 @@ impl View for String {
 }
 
 /// Type-erased view, e.g. for returning different views from branches.
-pub struct AnyView(Box<dyn FnOnce() -> Element>);
+pub struct AnyView(Box<dyn FnOnce() -> Child>);
 
 /// `None` renders nothing: `row((text("Name"), shortcut.map(text)))`.
 impl<V: View> View for Option<V> {
@@ -88,6 +119,10 @@ impl<V: View> View for Option<V> {
 
 impl View for AnyView {
     fn build(self) -> Element {
+        (self.0)().into_element()
+    }
+
+    fn build_child(self) -> Child {
         (self.0)()
     }
 }
@@ -186,7 +221,7 @@ pub trait ViewExt: View + Sized {
 
     /// Erases the view's type, e.g. to return different views from `if` branches.
     fn into_any(self) -> AnyView {
-        AnyView(Box::new(move || self.build()))
+        AnyView(Box::new(move || self.build_child()))
     }
 }
 
@@ -334,11 +369,26 @@ impl<V: View> View for Disabled<V> {
 pub trait ViewSeq: 'static {
     /// Builds all views in order into `out`.
     fn build_seq(self, out: &mut Vec<Element>);
+
+    /// Like [`build_seq`](Self::build_seq) for the children of a row or column.
+    #[doc(hidden)]
+    fn build_children(self, out: &mut Vec<Child>)
+    where
+        Self: Sized,
+    {
+        let mut built = Vec::new();
+        self.build_seq(&mut built);
+        out.extend(built.into_iter().map(Child::Single));
+    }
 }
 
 impl<V: View> ViewSeq for Vec<V> {
     fn build_seq(self, out: &mut Vec<Element>) {
         out.extend(self.into_iter().map(View::build));
+    }
+
+    fn build_children(self, out: &mut Vec<Child>) {
+        out.extend(self.into_iter().map(View::build_child));
     }
 }
 
@@ -349,6 +399,12 @@ macro_rules! impl_view_seq_tuple {
             fn build_seq(self, out: &mut Vec<Element>) {
                 let ($($name,)+) = self;
                 $(out.push($name.build());)+
+            }
+
+            #[allow(non_snake_case)]
+            fn build_children(self, out: &mut Vec<Child>) {
+                let ($($name,)+) = self;
+                $(out.push($name.build_child());)+
             }
         }
     };
@@ -380,7 +436,7 @@ impl_view_seq_tuple!(A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P);
 #[derive(Default)]
 pub struct Children(Vec<ChildBuilder>);
 
-type ChildBuilder = Box<dyn FnOnce(&mut Vec<Element>)>;
+type ChildBuilder = Box<dyn FnOnce(&mut Vec<Child>)>;
 
 impl Children {
     /// No children yet.
@@ -390,19 +446,26 @@ impl Children {
 
     /// Adds one view.
     pub fn view(mut self, view: impl View) -> Self {
-        self.0.push(Box::new(move |out| out.push(view.build())));
+        self.0
+            .push(Box::new(move |out| out.push(view.build_child())));
         self
     }
 
     /// Adds all views of a sequence (a `Vec`, a tuple or other `Children`).
     pub fn seq(mut self, seq: impl ViewSeq) -> Self {
-        self.0.push(Box::new(move |out| seq.build_seq(out)));
+        self.0.push(Box::new(move |out| seq.build_children(out)));
         self
     }
 }
 
 impl ViewSeq for Children {
     fn build_seq(self, out: &mut Vec<Element>) {
+        let mut built = Vec::new();
+        self.build_children(&mut built);
+        out.extend(built.into_iter().map(Child::into_element));
+    }
+
+    fn build_children(self, out: &mut Vec<Child>) {
         for build in self.0 {
             build(out);
         }

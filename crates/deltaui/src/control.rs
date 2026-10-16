@@ -8,7 +8,7 @@ use masonry::core::{CollectionWidget, NewWidget, WidgetId};
 use masonry::properties::types::CrossAxisAlignment;
 use masonry::widgets::{Flex, Passthrough};
 
-use crate::view::{AnyView, Element, View, ViewExt};
+use crate::view::{AnyView, Child, Element, View, ViewExt};
 use crate::widgets::{empty, flex_insert};
 use crate::{bridge, inherit};
 
@@ -18,6 +18,71 @@ fn child_owner(parent: Option<Owner>) -> Owner {
         Some(parent) if !parent.is_disposed() => parent.with(Owner::new),
         _ => Owner::new_root(),
     }
+}
+
+// --- MARK: Fragments
+
+/// Where the widgets of a fragment live: nowhere yet, in a wrapper widget of their own, or
+/// as a slot among the children of a row or column.
+#[derive(Clone, Default)]
+pub(crate) enum Host {
+    #[default]
+    Pending,
+    Wrapper(WidgetId),
+    Slot(Slot),
+}
+
+/// A fragment's place in a row or column. `counts` holds the number of widgets of every
+/// child entry of that row or column, in order, so a fragment finds its position among the
+/// flex children by adding up what comes before it.
+#[derive(Clone)]
+pub(crate) struct Slot {
+    pub(crate) flex: WidgetId,
+    pub(crate) counts: Rc<RefCell<Vec<usize>>>,
+    pub(crate) index: usize,
+}
+
+impl Slot {
+    fn offset(&self) -> usize {
+        self.counts.borrow()[..self.index].iter().sum()
+    }
+
+    fn count(&self) -> usize {
+        self.counts.borrow()[self.index]
+    }
+
+    fn set_count(&self, count: usize) {
+        self.counts.borrow_mut()[self.index] = count;
+    }
+}
+
+/// A view without a widget of its own: what it shows (zero or more elements) is inserted
+/// into its parent. Rows and columns take its [`parts`](Self::into_parts); anything else
+/// gets a [wrapper](Self::into_element).
+#[doc(hidden)]
+pub struct Fragment {
+    initial: Vec<Element>,
+    host: Rc<RefCell<Host>>,
+    wrap: Box<dyn FnOnce(Vec<Element>) -> Element>,
+}
+
+impl Fragment {
+    /// The widget standing in for the fragment where the parent isn't a row or column.
+    pub(crate) fn into_element(self) -> Element {
+        (self.wrap)(self.initial)
+    }
+
+    /// The current widgets, and the cell to tell where they ended up.
+    pub(crate) fn into_parts(self) -> (Vec<Element>, Rc<RefCell<Host>>) {
+        (self.initial, self.host)
+    }
+}
+
+/// An element that shows nothing: a row or column leaves it out, so it takes no gap.
+fn nothing() -> Element {
+    let mut element = empty();
+    element.absent = true;
+    element
 }
 
 // --- MARK: Dynamic
@@ -48,6 +113,10 @@ pub struct Dynamic<S, V> {
 
 impl<S: PartialEq + Clone + 'static, V: View> View for Dynamic<S, V> {
     fn build(self) -> Element {
+        self.build_child().into_element()
+    }
+
+    fn build_child(self) -> Child {
         let parent = Owner::current();
         let source = Memo::new(self.source);
         let render = self.render;
@@ -61,30 +130,63 @@ impl<S: PartialEq + Clone + 'static, V: View> View for Dynamic<S, V> {
             owner.with(|| render(value).build())
         });
 
-        let id: Rc<Cell<Option<WidgetId>>> = Rc::default();
-        let (id_for_update, render_update) = (id.clone(), render_branch.clone());
+        let host: Rc<RefCell<Host>> = Rc::default();
+        let (host_for_update, render_update) = (host.clone(), render_branch.clone());
         let initial = bridge::bind(
             move || source.get(),
             move |value| {
                 let element = render_update(value);
-                if let Some(id) = id_for_update.get() {
-                    bridge::queue_edit::<Passthrough>(id, move |mut p| {
-                        Passthrough::set_child(&mut p, element.widget);
-                    });
-                    inherit::refresh(id);
-                }
+                replace_single(&host_for_update.borrow(), element);
             },
         );
         let first = render_branch(initial);
-        let widget = NewWidget::new(Passthrough::new(first.widget));
-        id.set(Some(widget.id()));
-        Element {
-            widget: widget.erased(),
-            flex: first.flex,
-            align: first.align,
+        let host_for_wrap = host.clone();
+        Child::Fragment(Fragment {
+            initial: vec![first],
+            host,
+            wrap: Box::new(move |mut elements| {
+                let first = elements.remove(0);
+                let (flex, align) = (first.flex, first.align);
+                let widget = NewWidget::new(Passthrough::new(first.widget));
+                *host_for_wrap.borrow_mut() = Host::Wrapper(widget.id());
+                Element {
+                    widget: widget.erased(),
+                    flex,
+                    align,
+                    absent: false,
+                }
+            }),
+        })
+    }
+}
 
-            absent: false,
+/// Swaps the one widget a [`dynamic`] view shows.
+fn replace_single(host: &Host, element: Element) {
+    match host {
+        Host::Wrapper(id) => {
+            let id = *id;
+            bridge::queue_edit::<Passthrough>(id, move |mut p| {
+                Passthrough::set_child(&mut p, element.widget);
+            });
+            inherit::refresh(id);
         }
+        Host::Slot(slot) => {
+            let offset = slot.offset();
+            let had = slot.count() == 1;
+            let has = !element.absent;
+            bridge::queue_edit::<Flex>(slot.flex, move |mut flex| {
+                if had {
+                    Flex::remove(&mut flex, offset);
+                }
+                if has {
+                    flex_insert(&mut flex, offset, element);
+                }
+            });
+            slot.set_count(usize::from(has));
+            inherit::refresh(slot.flex);
+        }
+        // Not placed yet: nothing can have been shown.
+        Host::Pending => {}
     }
 }
 
@@ -116,13 +218,17 @@ impl Show {
 
 impl View for Show {
     fn build(self) -> Element {
+        self.build_child().into_element()
+    }
+
+    fn build_child(self) -> Child {
         let (then, fallback) = (self.then, self.fallback);
         dynamic(self.when, move |condition| match (condition, &fallback) {
             (true, _) => then(),
             (false, Some(fallback)) => fallback(),
-            (false, None) => empty().into_any(),
+            (false, None) => nothing().into_any(),
         })
-        .build()
+        .build_child()
     }
 }
 
@@ -147,6 +253,7 @@ where
         key: Box::new(key),
         view: Box::new(view),
         flex: Flex::column().cross_axis_alignment(CrossAxisAlignment::Start),
+        own_container: false,
     }
 }
 
@@ -156,19 +263,27 @@ pub struct For<T, K, V> {
     key: Box<dyn Fn(&T) -> K>,
     view: Box<dyn Fn(T) -> V>,
     flex: Flex,
+    /// Set by `horizontal` and `align`: the list is a container of its own, not a fragment of
+    /// the row or column it is in.
+    own_container: bool,
 }
 
 impl<T, K, V> For<T, K, V> {
-    /// Lays the items out horizontally instead of vertically (like [`row`](crate::row)).
+    /// Lays the items out horizontally in a container of their own instead of vertically
+    /// (like [`row`](crate::row)). Without it (and without `align` or a style), a list in
+    /// a row or column has its items as children of that row or column.
     pub fn horizontal(mut self) -> Self {
         self.flex = Flex::row().cross_axis_alignment(CrossAxisAlignment::Center);
+        self.own_container = true;
         self
     }
 
-    /// How items are aligned across the list; like [`StackView::align`](crate::StackView::align).
+    /// How items are aligned across the list, in a container of their own; like
+    /// [`StackView::align`](crate::StackView::align).
     /// Default: start (left) for vertical lists, center for horizontal ones.
     pub fn align(mut self, align: CrossAxisAlignment) -> Self {
         self.flex = self.flex.cross_axis_alignment(align);
+        self.own_container = true;
         self
     }
 }
@@ -181,23 +296,43 @@ enum ListOp {
 
 impl<T: 'static, K: Eq + Hash + Clone + 'static, V: View> View for For<T, K, V> {
     fn build(self) -> Element {
+        self.fragment().into_element()
+    }
+
+    fn build_child(self) -> Child {
+        let own_container = self.own_container;
+        let fragment = self.fragment();
+        if own_container {
+            Child::Single(fragment.into_element())
+        } else {
+            Child::Fragment(fragment)
+        }
+    }
+}
+
+impl<T: 'static, K: Eq + Hash + Clone + 'static, V: View> For<T, K, V> {
+    fn fragment(self) -> Fragment {
         let parent = Owner::current();
         let (items, key, view) = (self.items, self.key, self.view);
         let rows: RefCell<Vec<(K, Owner)>> = RefCell::new(Vec::new());
-        let id: Rc<Cell<Option<WidgetId>>> = Rc::default();
+        let host: Rc<RefCell<Host>> = Rc::default();
         let initial: Rc<RefCell<Option<Vec<Element>>>> = Rc::default();
+        let started = Cell::new(false);
 
         let render_item = move |item: T| {
             let owner = child_owner(parent);
-            (owner, owner.with(|| view(item).build()))
+            let mut element = owner.with(|| view(item).build());
+            // Every item is a child of the row or column, even one that shows nothing.
+            element.absent = false;
+            (owner, element)
         };
 
-        let (id_for_update, initial_slot) = (id.clone(), initial.clone());
+        let (host_for_update, initial_slot) = (host.clone(), initial.clone());
         Effect::new(move || {
             let list = items();
             let mut rows = rows.borrow_mut();
 
-            let Some(id) = id_for_update.get() else {
+            if !started.replace(true) {
                 // First run: build all items directly.
                 let mut elements = Vec::with_capacity(list.len());
                 for item in list {
@@ -208,7 +343,7 @@ impl<T: 'static, K: Eq + Hash + Clone + 'static, V: View> View for For<T, K, V> 
                 }
                 *initial_slot.borrow_mut() = Some(elements);
                 return;
-            };
+            }
 
             let new_keys: Vec<K> = list.iter().map(&key).collect();
             let keep: HashSet<&K> = new_keys.iter().collect();
@@ -234,30 +369,49 @@ impl<T: 'static, K: Eq + Hash + Clone + 'static, V: View> View for For<T, K, V> 
                 }
             }
 
-            if !ops.is_empty() {
-                bridge::queue_edit::<Flex>(id, move |mut flex| {
-                    for op in ops {
-                        match op {
-                            ListOp::Remove(i) => Flex::remove(&mut flex, i),
-                            ListOp::Swap(a, b) => Flex::swap(&mut flex, a, b),
-                            ListOp::Insert(i, element) => flex_insert(&mut flex, i, *element),
-                        }
-                    }
-                });
-                inherit::refresh(id);
+            if ops.is_empty() {
+                return;
             }
+            // The items are the children of a wrapper, or follow the children before them in
+            // the row or column.
+            let (target, base) = match &*host_for_update.borrow() {
+                Host::Wrapper(id) => (*id, 0),
+                Host::Slot(slot) => {
+                    slot.set_count(rows.len());
+                    (slot.flex, slot.offset())
+                }
+                Host::Pending => return,
+            };
+            bridge::queue_edit::<Flex>(target, move |mut flex| {
+                for op in ops {
+                    match op {
+                        ListOp::Remove(i) => Flex::remove(&mut flex, base + i),
+                        ListOp::Swap(a, b) => Flex::swap(&mut flex, base + a, base + b),
+                        ListOp::Insert(i, element) => flex_insert(&mut flex, base + i, *element),
+                    }
+                }
+            });
+            inherit::refresh(target);
         });
 
-        let mut flex = self.flex;
-        for element in initial.take().unwrap_or_default() {
-            flex = match element.flex {
-                Some(factor) => flex.with(element.widget, factor),
-                None => flex.with_fixed(element.widget),
-            };
+        let host_for_wrap = host.clone();
+        let flex = self.flex;
+        Fragment {
+            initial: initial.take().unwrap_or_default(),
+            host,
+            wrap: Box::new(move |elements| {
+                let mut flex = flex;
+                for element in elements {
+                    flex = match element.flex {
+                        Some(factor) => flex.with(element.widget, factor),
+                        None => flex.with_fixed(element.widget),
+                    };
+                }
+                let widget = NewWidget::new(flex);
+                *host_for_wrap.borrow_mut() = Host::Wrapper(widget.id());
+                Element::new(widget)
+            }),
         }
-        let widget = NewWidget::new(flex);
-        id.set(Some(widget.id()));
-        Element::new(widget)
     }
 }
 

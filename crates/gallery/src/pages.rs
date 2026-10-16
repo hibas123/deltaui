@@ -1567,8 +1567,7 @@ fn loading_and_dialogs() -> impl View {
         });
     };
     ui! {
-        row(align: Align::Start) {
-            style { gap: 16.0 },
+        wrap(gap: 16.0) {
             card {
                 column {
                     style { gap: 8.0, width: 260.0 },
