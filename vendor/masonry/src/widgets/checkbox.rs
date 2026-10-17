@@ -15,7 +15,7 @@ use crate::core::{
     paint_background, paint_box_shadow,
 };
 use crate::imaging::Painter;
-use crate::kurbo::{Axis, BezPath, Cap, Dashes, Join, Point, Size, Stroke};
+use crate::kurbo::{Axis, BezPath, Cap, Dashes, Join, Point, Rect, RoundedRect, Size, Stroke};
 use crate::layout::{LayoutSize, LenReq, Length, SizeDef};
 use crate::properties::{
     BorderColor, BorderWidth, CheckmarkColor, CheckmarkStrokeWidth, CornerRadius,
@@ -40,6 +40,9 @@ use crate::widgets::Label;
 /// and ensure that its value is based on their correct source of truth.
 pub struct Checkbox {
     checked: bool,
+    /// PATCH (deltaui): the third state, shown as a filled box when some of a group's boxes are
+    /// checked. It is only what is shown; clicking still asks to toggle `checked`.
+    indeterminate: bool,
     // FIXME - Remove label child, have this widget only be a box with a checkmark.
     label: WidgetPod<Label>,
 }
@@ -50,14 +53,22 @@ impl Checkbox {
     pub fn new(checked: bool, text: impl Into<ArcStr>) -> Self {
         Self {
             checked,
+            indeterminate: false,
             label: WidgetPod::new(Label::new(text)),
         }
+    }
+
+    /// PATCH (deltaui): starts in the box state.
+    pub fn with_indeterminate(mut self, indeterminate: bool) -> Self {
+        self.indeterminate = indeterminate;
+        self
     }
 
     /// Creates a new `Checkbox` with the given label.
     pub fn from_label(checked: bool, label: NewWidget<Label>) -> Self {
         Self {
             checked,
+            indeterminate: false,
             label: label.to_pod(),
         }
     }
@@ -69,6 +80,12 @@ impl Checkbox {
     pub fn set_checked(this: &mut WidgetMut<'_, Self>, checked: bool) {
         this.widget.checked = checked;
         // Checked state impacts appearance and accessibility node
+        this.ctx.request_render();
+    }
+
+    /// PATCH (deltaui): shows the box state (some, but not all, of a group are checked).
+    pub fn set_indeterminate(this: &mut WidgetMut<'_, Self>, indeterminate: bool) {
+        this.widget.indeterminate = indeterminate;
         this.ctx.request_render();
     }
 
@@ -302,8 +319,16 @@ impl Widget for Checkbox {
             .stroke(border_rect, &border_stroke, border_color.color)
             .draw();
 
-        // Paint the checkmark if checked
-        if self.checked {
+        // PATCH (deltaui): the box state is a filled box inside the border.
+        if self.indeterminate {
+            let brush = *props.get::<CheckmarkColor>(cache);
+            let inset = border_width.width.get() + 3.0;
+            let side = check_side;
+            let inner = Rect::new(inset, inset, side - inset, side - inset);
+            painter
+                .fill(RoundedRect::from_rect(inner, 2.0), brush.color)
+                .draw();
+        } else if self.checked {
             let checkmark_width = *props.get::<CheckmarkStrokeWidth>(cache);
             let brush = *props.get::<CheckmarkColor>(cache);
 
@@ -336,7 +361,9 @@ impl Widget for Checkbox {
         node: &mut Node,
     ) {
         node.add_action(accesskit::Action::Click);
-        if self.checked {
+        if self.indeterminate {
+            node.set_toggled(Toggled::Mixed);
+        } else if self.checked {
             node.set_toggled(Toggled::True);
         } else {
             node.set_toggled(Toggled::False);
@@ -352,7 +379,9 @@ impl Widget for Checkbox {
     }
 
     fn get_debug_text(&self) -> Option<String> {
-        if self.checked {
+        if self.indeterminate {
+            Some("[-]".to_string())
+        } else if self.checked {
             Some("[X]".to_string())
         } else {
             Some("[ ]".to_string())

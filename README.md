@@ -283,7 +283,7 @@ Every widget is a function returning a `View`; the full signatures are in the ru
 | `search_field` | Magnifier, clear button, Escape to clear |
 | `number_input` | Stepper field with a range |
 | `tag_input` | List of tags as removable chips |
-| `checkbox`, `switch` | Boolean |
+| `checkbox`, `switch` | Boolean; a checkbox can show a third, box state (see below) |
 | `radio_group`, `segmented` | One of several options |
 | `select`, `dropdown`, `dropdown_dynamic` | Dropdowns (by index, by value, options from a function) |
 | `combobox` | Text field with completions |
@@ -363,6 +363,18 @@ resolution instead. Text in SVGs only renders with fonts installed on the system
 text to paths for icons).
 
 All inputs bind two-way to a signal.
+
+**Checkbox groups.** A checkbox can show a third state, a filled box, for "some but not all":
+
+```rust
+let toppings = [signal(true), signal(false), signal(false)];
+checkbox_group(toppings, "All toppings")   // checked: all, box: some, empty: none; a click sets all
+checkbox(toppings[0], "Cheese")
+```
+
+For groups that change, such as the items of a list, drive the box state yourself:
+`checkbox(all_done, "All").indeterminate(move || some_done() && !all_done.get()).on_toggle(move |v| set_all(v))`.
+Screen readers are told the box state as "mixed".
 
 ### Files, clipboard, passwords
 

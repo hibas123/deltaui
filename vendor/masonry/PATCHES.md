@@ -21,6 +21,9 @@ upstream supports scrolling to the caret.
 - `properties/text_size.rs`, `widgets/label.rs`, `widgets/text_area.rs`: a `TextSize` property
   (default 15 px). `Label` and `TextArea` read it in `measure` and `layout` unless a `FontSize`
   was set explicitly, so a theme can set the text size for all of them and change it at runtime.
+- `widgets/checkbox.rs`: an `indeterminate` flag (`with_indeterminate`, `set_indeterminate`): the
+  checkbox draws a filled box instead of the checkmark and reports `Toggled::Mixed` to
+  accessibility. It only changes what is shown; clicking still asks to toggle `checked`.
 
 ## masonry_core (`vendor/masonry_core`)
 

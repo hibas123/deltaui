@@ -1,7 +1,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use deltaui_reactive::Signal;
+use deltaui_reactive::{Signal, untrack};
 use masonry::core::PointerButton;
 use masonry::core::{CollectionWidget, NewWidget, StyleProperty, Widget};
 use masonry::parley::style::FontWeight;
@@ -174,6 +174,8 @@ impl View for ButtonView {
 pub struct CheckboxView {
     checked: Signal<bool>,
     label: crate::view::TextSource,
+    indeterminate: Option<Box<dyn Fn() -> bool>>,
+    on_toggle: Option<Box<dyn Fn(bool)>>,
 }
 
 /// A checkbox bound two-way to `checked`.
@@ -181,6 +183,64 @@ pub fn checkbox(checked: Signal<bool>, label: impl IntoText) -> CheckboxView {
     CheckboxView {
         checked,
         label: label.into_text(),
+        indeterminate: None,
+        on_toggle: None,
+    }
+}
+
+/// A checkbox for a group of checkboxes (select all): checked when all of `items` are checked,
+/// unchecked when none is, and showing the box state when some are. Clicking it checks them
+/// all, or unchecks them all if they were all checked.
+///
+/// ```ignore
+/// let toppings = [signal(true), signal(false), signal(false)];
+/// column((
+///     checkbox_group(toppings, "All toppings"),
+///     checkbox(toppings[0], "Cheese"),
+///     checkbox(toppings[1], "Ham"),
+///     checkbox(toppings[2], "Olives"),
+/// ))
+/// ```
+///
+/// For groups that change (a list of to-dos) use [`CheckboxView::indeterminate`] and
+/// [`CheckboxView::on_toggle`] with a signal of your own.
+pub fn checkbox_group(
+    items: impl IntoIterator<Item = Signal<bool>>,
+    label: impl IntoText,
+) -> CheckboxView {
+    let items: Vec<Signal<bool>> = items.into_iter().collect();
+    let all = {
+        let items = items.clone();
+        move || !items.is_empty() && items.iter().all(|i| i.get())
+    };
+    let some = {
+        let items = items.clone();
+        move || items.iter().any(|i| i.get())
+    };
+    let checked = Signal::new(untrack(&all));
+    // The group's box follows its items...
+    deltaui_reactive::effect(move || checked.set_if_changed(all()));
+    // ...and its clicks set them all.
+    checkbox(checked, label)
+        .indeterminate(move || some() && !checked.get())
+        .on_toggle(move |value| {
+            deltaui_reactive::batch(|| items.iter().for_each(|i| i.set(value)));
+        })
+}
+
+impl CheckboxView {
+    /// Shows the box state while `f` is true: some, but not all, of a group are checked. Where
+    /// `checked` stands is up to you (usually: all are checked); clicking the box still asks to
+    /// toggle it, so pair this with [`on_toggle`](Self::on_toggle).
+    pub fn indeterminate(mut self, f: impl Fn() -> bool + 'static) -> Self {
+        self.indeterminate = Some(Box::new(f));
+        self
+    }
+
+    /// Called when the person toggles the box, with the new state. `checked` is set first.
+    pub fn on_toggle(mut self, f: impl Fn(bool) + 'static) -> Self {
+        self.on_toggle = Some(Box::new(f));
+        self
     }
 }
 
@@ -194,7 +254,23 @@ impl View for CheckboxView {
                 bridge::queue_edit::<Checkbox>(id, move |mut cb| Checkbox::set_text(&mut cb, text));
             }
         });
-        let widget = NewWidget::new(Checkbox::new(checked.get_untracked(), label));
+        let id_for_mixed = id_cell.clone();
+        let mixed = self.indeterminate.map(|f| {
+            bridge::bind(
+                move || f(),
+                move |value| {
+                    if let Some(id) = id_for_mixed.get() {
+                        bridge::queue_edit::<Checkbox>(id, move |mut cb| {
+                            Checkbox::set_indeterminate(&mut cb, value)
+                        });
+                    }
+                },
+            )
+        });
+        let widget = NewWidget::new(
+            Checkbox::new(checked.get_untracked(), label)
+                .with_indeterminate(mixed.unwrap_or(false)),
+        );
         let id = widget.id();
         id_cell.set(Some(id));
         bridge::bind(
@@ -205,7 +281,13 @@ impl View for CheckboxView {
                 })
             },
         );
-        bridge::on_typed_action::<CheckboxToggled>(id, move |toggled| checked.set(toggled.0));
+        let on_toggle = self.on_toggle;
+        bridge::on_typed_action::<CheckboxToggled>(id, move |toggled| {
+            checked.set(toggled.0);
+            if let Some(f) = &on_toggle {
+                f(toggled.0);
+            }
+        });
         Element::new(widget)
     }
 }

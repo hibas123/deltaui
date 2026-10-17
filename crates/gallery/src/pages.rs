@@ -119,9 +119,30 @@ pub fn inputs() -> impl View {
                     .cell(1, 6, ui! { text_area(bio, placeholder: "Tell us about yourself", style: { height: 90.0 }) })
                 },
                 checkbox(newsletter, "Subscribe to the newsletter"),
+                checkbox_demo(),
                 progress(move || Some(volume.get()), style: { width: 560.0 }),
                 text(summary, style: { color: theme().accent }),
                 files_and_clipboard(),
+            }
+        }
+    }
+}
+
+/// A group checkbox over three options: it shows the box state while only some are checked.
+fn checkbox_demo() -> impl View {
+    let options = [signal(true), signal(false), signal(false)];
+    let [email, sms, push] = options;
+    ui! {
+        card {
+            column {
+                style { gap: 6.0, width: 560.0 },
+                checkbox_group(options, "Notify me about everything"),
+                column {
+                    style { gap: 6.0, padding_each: (0.0, 0.0, 0.0, 24.0) },
+                    checkbox(email, "By email"),
+                    checkbox(sms, "By text message"),
+                    checkbox(push, "With push notifications"),
+                },
             }
         }
     }

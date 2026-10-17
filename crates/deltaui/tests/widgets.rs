@@ -169,3 +169,83 @@ fn canvas_redraws_on_signal_change() {
         ))
         .ok();
 }
+
+#[test]
+fn a_group_checkbox_shows_the_box_state_and_sets_everything() {
+    use deltaui::masonry::widgets::Checkbox;
+
+    let mut items = None;
+    let mut h = Harness::with_size(400, 300, || {
+        let boxes = [signal(false), signal(false), signal(false)];
+        items = Some(boxes);
+        column((
+            checkbox_group(boxes, "All"),
+            checkbox(boxes[0], "One"),
+            checkbox(boxes[1], "Two"),
+            checkbox(boxes[2], "Three"),
+        ))
+    });
+    let [one, two, three] = items.unwrap();
+    // [all, one, two, three], in the order they are shown.
+    let boxes = h.find_all::<Checkbox>();
+    let state = |h: &Harness, i: usize| h.widget(boxes[i]).get_debug_text().unwrap();
+    let states = |h: &Harness| (0..4).map(|i| state(h, i)).collect::<Vec<_>>();
+
+    assert_eq!(states(&h), ["[ ]", "[ ]", "[ ]", "[ ]"]);
+
+    // Some checked: the group shows the box state.
+    one.set(true);
+    h.pump();
+    assert_eq!(states(&h), ["[-]", "[X]", "[ ]", "[ ]"]);
+    two.set(true);
+    h.pump();
+    assert_eq!(states(&h), ["[-]", "[X]", "[X]", "[ ]"]);
+
+    // All checked: the group is checked.
+    three.set(true);
+    h.pump();
+    assert_eq!(states(&h), ["[X]", "[X]", "[X]", "[X]"]);
+
+    // Unchecking one goes back to the box state.
+    two.set(false);
+    h.pump();
+    assert_eq!(states(&h), ["[-]", "[X]", "[ ]", "[X]"]);
+
+    // Clicking the group while it is in the box state checks everything...
+    h.click(boxes[0]);
+    h.pump();
+    assert!(one.get_untracked() && two.get_untracked() && three.get_untracked());
+    assert_eq!(states(&h), ["[X]", "[X]", "[X]", "[X]"]);
+
+    // ...and clicking it when everything is checked unchecks everything.
+    h.click(boxes[0]);
+    h.pump();
+    assert!(!one.get_untracked() && !two.get_untracked() && !three.get_untracked());
+    assert_eq!(states(&h), ["[ ]", "[ ]", "[ ]", "[ ]"]);
+
+    // A child can be clicked as usual.
+    h.click(boxes[2]);
+    h.pump();
+    assert_eq!(states(&h), ["[-]", "[ ]", "[X]", "[ ]"]);
+}
+
+#[test]
+fn the_box_state_can_be_driven_by_any_condition() {
+    use deltaui::masonry::widgets::Checkbox;
+
+    let mut mixed = None;
+    let mut h = Harness::with_size(300, 200, || {
+        let on = signal(true);
+        mixed = Some(on);
+        checkbox(signal(false), "Some").indeterminate(move || on.get())
+    });
+    let id = h.find_all::<Checkbox>()[0];
+    assert_eq!(
+        h.widget(id).get_debug_text().as_deref(),
+        Some("[-]"),
+        "it starts in the box state"
+    );
+    mixed.unwrap().set(false);
+    h.pump();
+    assert_eq!(h.widget(id).get_debug_text().as_deref(), Some("[ ]"));
+}
