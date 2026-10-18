@@ -131,7 +131,36 @@ impl RedrawRequester {
 #[derive(Debug, Clone, Eq, PartialEq, Hash)]
 pub struct KeyEventExtra {}
 
+/// PATCH (deltaui): gives the soft keyboard the text before the caret as context (for
+/// predictions and autocorrect). Does nothing while the keyboard is composing a word.
+///
+/// The keyboard's state is not read with `AndroidApp::text_input_state`: for an empty buffer
+/// android-activity 0.6 builds a slice from a null pointer (an abort in debug builds). What the
+/// keyboard last told us (`IME_BUFFER`) is used instead.
+pub(crate) fn set_ime_context(app: &AndroidApp, before_cursor: &str) -> bool {
+    let (buffer, composing) = IME_BUFFER.with(|b| b.borrow().clone());
+    if composing {
+        return false;
+    }
+    IME_SENT.with(|s| s.set(before_cursor.to_owned()));
+    if buffer == before_cursor {
+        return false;
+    }
+    IME_BUFFER.with(|b| *b.borrow_mut() = (before_cursor.to_owned(), false));
+    app.set_text_input_state(android_activity::input::TextInputState {
+        text: before_cursor.to_owned(),
+        selection: android_activity::input::TextSpan {
+            start: before_cursor.len(),
+            end: before_cursor.len(),
+        },
+        compose_region: None,
+    });
+    true
+}
+
 thread_local! {
+    // PATCH (deltaui): the keyboard's buffer as last seen or set, and whether it was composing.
+    static IME_BUFFER: std::cell::RefCell<(String, bool)> = const { std::cell::RefCell::new((String::new(), false)) };
     // PATCH (deltaui): the committed soft-keyboard text we've already reported (see `TextEvent`).
     static IME_SENT: std::cell::Cell<String> = const { std::cell::Cell::new(String::new()) };
 }
@@ -497,25 +526,23 @@ impl<T: 'static> EventLoop<T> {
                     },
                     None => (state.text.clone(), None),
                 };
+                IME_BUFFER.with(|b| *b.borrow_mut() = (state.text.clone(), state.compose_region.is_some()));
                 let sent = IME_SENT.with(|s| s.take());
                 let was_composing = self.ime_composing;
                 let mut events: Vec<event::WindowEvent> = Vec::new();
                 if !was_composing && preedit.is_some() || sent.is_empty() && !committed.is_empty() {
                     events.push(event::WindowEvent::Ime(event::Ime::Enabled));
                 }
-                let backspaces;
-                let commit;
-                if let Some(rest) = committed.strip_prefix(sent.as_str()) {
-                    backspaces = 0;
-                    commit = rest.to_owned();
-                } else if sent.starts_with(committed.as_str()) {
-                    backspaces = sent[committed.len()..].chars().count();
-                    commit = String::new();
-                } else {
-                    // Something in the middle changed: replace all of it.
-                    backspaces = sent.chars().count();
-                    commit = committed.clone();
-                }
+                // Only what differs after the common start is rewritten: an autocorrected last
+                // word costs a few Backspaces and the new word, not the whole text.
+                let common: usize = sent
+                    .chars()
+                    .zip(committed.chars())
+                    .take_while(|(a, b)| a == b)
+                    .map(|(a, _)| a.len_utf8())
+                    .sum();
+                let backspaces = sent[common..].chars().count();
+                let commit = committed[common..].to_owned();
                 for _ in 0..backspaces {
                     for state in [event::ElementState::Pressed, event::ElementState::Released] {
                         events.push(event::WindowEvent::KeyboardInput {
@@ -1008,6 +1035,7 @@ impl Window {
         if allowed {
             // PATCH (deltaui): a fresh input starts with an empty keyboard buffer.
             IME_SENT.with(|s| s.set(String::new()));
+            IME_BUFFER.with(|b| *b.borrow_mut() = (String::new(), false));
             self.app.set_text_input_state(android_activity::input::TextInputState {
                 text: String::new(),
                 selection: android_activity::input::TextSpan { start: 0, end: 0 },

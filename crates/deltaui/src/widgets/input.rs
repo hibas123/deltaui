@@ -233,6 +233,7 @@ impl View for TextAreaView {
                 TextAction::Changed(text) => value.set_if_changed(text.clone()),
                 // Enter inserts a newline: tell the on-screen keyboard.
                 TextAction::FocusChanged(focused) => crate::ime::set_multiline(*focused),
+                TextAction::ImeContext(context) => crate::ime::set_context(context),
                 _ => {}
             }
         });

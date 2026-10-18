@@ -134,7 +134,8 @@ mod fonts;
 #[cfg(not(target_arch = "wasm32"))]
 mod frame_stats;
 pub mod i18n;
-mod ime;
+#[doc(hidden)]
+pub mod ime;
 mod inherit;
 pub mod persist;
 mod shortcuts;

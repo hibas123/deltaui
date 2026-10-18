@@ -468,3 +468,10 @@ pub(crate) fn uri_write(uri: &str, bytes: &[u8]) -> bool {
     })
     .unwrap_or(false)
 }
+
+/// The text before the caret, for the keyboard (see `winit`'s `set_ime_context`).
+pub(crate) fn set_ime_context(before_caret: &str) {
+    if let Some(app) = app() {
+        masonry_winit::winit::platform::android::set_ime_context(&app, before_caret);
+    }
+}

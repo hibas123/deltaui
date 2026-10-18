@@ -393,6 +393,7 @@ impl View for TextInputView {
             }
             TextAction::TouchSelection(_) => {}
             TextAction::FocusChanged(_) => {}
+            TextAction::ImeContext(context) => crate::ime::set_context(context),
             TextAction::Cancelled => {
                 if let Some(f) = on_cancel.as_mut() {
                     f();

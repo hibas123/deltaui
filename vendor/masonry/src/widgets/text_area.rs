@@ -100,6 +100,11 @@ pub struct TextArea<const USER_EDITABLE: bool> {
     touch_sent: Option<TouchSelection>,
     /// PATCH (deltaui): the end of the selection that stays while the other one is dragged.
     fixed_end: usize,
+    /// PATCH (deltaui): the last text-before-the-caret reported to the host.
+    ime_context_sent: Option<String>,
+    /// PATCH (deltaui): report the context again on the next animation frame (after focus,
+    /// when the host's keyboard may not be ready for it yet).
+    ime_context_resend: bool,
 }
 
 // --- MARK: BUILDERS
@@ -152,6 +157,8 @@ impl<const EDITABLE: bool> TextArea<EDITABLE> {
             touch_ui: false,
             touch_sent: None,
             fixed_end: 0,
+            ime_context_sent: None,
+            ime_context_resend: false,
         }
     }
 
@@ -391,6 +398,10 @@ impl<const EDITABLE: bool> TextArea<EDITABLE> {
         this.widget.editor.driver(fctx, lctx).move_to_text_end();
 
         this.ctx.request_layout();
+        // PATCH (deltaui): the keyboard's context follows programmatic changes too.
+        if let Some(action) = this.widget.context_change() {
+            this.ctx.submit_action::<TextAction>(action);
+        }
     }
 
     /// Sets [word wrapping](https://en.wikipedia.org/wiki/Line_wrap_and_word_wrap) for the text area.
@@ -519,6 +530,10 @@ pub enum TextAction {
     /// PATCH (deltaui): the area gained or lost keyboard focus (hosts adapt the on-screen
     /// keyboard to the kind of field).
     FocusChanged(bool),
+    /// PATCH (deltaui): the text before the caret (up to 256 characters), for the on-screen
+    /// keyboard's predictions and autocorrect. Sent when the area gains focus and whenever the
+    /// text before the caret changes (not while an IME is composing).
+    ImeContext(String),
     // TODO: TextCursor changed, ImeChanged
 }
 
@@ -543,6 +558,33 @@ impl<const EDITABLE: bool> TextArea<EDITABLE> {
             line_height: first.height(),
             collapsed,
         })
+    }
+
+    /// The text before the caret (the selection's start), the context for the keyboard.
+    fn context_before_caret(&self) -> Option<String> {
+        if self.editor.is_composing() {
+            return None;
+        }
+        let text = self.editor.raw_text();
+        let start = self.editor.raw_selection().text_range().start.min(text.len());
+        let before = text.get(..start)?;
+        // The last 256 characters are plenty.
+        let from = before
+            .char_indices()
+            .rev()
+            .nth(255)
+            .map_or(0, |(cut, _)| cut);
+        Some(before[from..].to_owned())
+    }
+
+    /// The action to send if the context changed since the host was last told.
+    fn context_change(&mut self) -> Option<TextAction> {
+        let context = self.context_before_caret()?;
+        if self.ime_context_sent.as_deref() == Some(context.as_str()) {
+            return None;
+        }
+        self.ime_context_sent = Some(context.clone());
+        Some(TextAction::ImeContext(context))
     }
 
     /// Whether `at` (widget coordinates) is over a word: not over empty space or whitespace.
@@ -590,6 +632,7 @@ impl<const EDITABLE: bool> TextArea<EDITABLE> {
         this.widget.touched();
         this.ctx.request_render();
         this.ctx.request_layout();
+        Self::report_context(this);
     }
 
     /// Selects all text.
@@ -601,6 +644,7 @@ impl<const EDITABLE: bool> TextArea<EDITABLE> {
         this.ctx.request_render();
         this.ctx.request_layout();
         this.ctx.request_anim_frame();
+        Self::report_context(this);
     }
 
     /// Copies the selection to the clipboard.
@@ -617,6 +661,13 @@ impl<const EDITABLE: bool> TextArea<EDITABLE> {
     pub fn touch_dismiss(this: &mut WidgetMut<'_, Self>) {
         this.widget.touch_ui = false;
         this.ctx.request_anim_frame();
+    }
+
+    /// Tells the host the keyboard's context if the caret or the text changed.
+    fn report_context(this: &mut WidgetMut<'_, Self>) {
+        if let Some(action) = this.widget.context_change() {
+            this.ctx.submit_action::<TextAction>(action);
+        }
     }
 
     /// Marks that the selection changed (for rendering and scrolling to the caret).
@@ -664,194 +715,13 @@ impl TextArea<true> {
         this.ctx.request_render();
         this.ctx.request_layout();
         this.ctx.request_anim_frame();
+        Self::report_context(this);
     }
 }
 
-// --- MARK: IMPL WIDGET
-impl<const EDITABLE: bool> Widget for TextArea<EDITABLE> {
-    type Action = TextAction;
-
-    fn on_anim_frame(
-        &mut self,
-        ctx: &mut UpdateCtx<'_>,
-        _props: &mut PropertiesMut<'_>,
-        interval: u64,
-    ) {
-        /// The time for a complete blink cycle, in milliseconds.
-        /// For the first half (i.e. currently 0.5s) the cursor is shown, and for the second half,
-        /// it is hidden.
-        const CURSOR_BLINK_TIME: u64 = 1000;
-
-        /// The timeout, in milliseconds, after which the cursor will stop blinking (i.e. stay
-        /// solid).
-        const CURSOR_BLINK_TIMEOUT: u64 = 10_000; // 10 seconds
-
-        // TODO: These should be reading from the system settings, but we currently
-        // aren't aware of a robust way to read that cross-platform.
-
-        // PATCH (deltaui): a finger that rested long enough selects the word under it.
-        if let Some(press) = &mut self.touch_press {
-            if press.moved {
-                self.touch_press = None;
-            } else {
-                press.elapsed_ns += interval;
-                if press.elapsed_ns >= LONG_PRESS_NS {
-                    let at = press.start;
-                    self.touch_press = None;
-                    let over_word = self.over_word(at);
-                    let (fctx, lctx) = ctx.text_contexts();
-                    let mut driver = self.editor.driver(fctx, lctx);
-                    if over_word {
-                        driver.select_word_at_point(at.x as f32, at.y as f32);
-                    } else {
-                        // Empty space or a gap between words: only the caret goes there.
-                        driver.move_to_point(at.x as f32, at.y as f32);
-                    }
-                    self.touch_ui = true;
-                    self.rendered_generation = self.editor.generation();
-                    ctx.request_render();
-                    ctx.request_layout();
-                } else {
-                    ctx.request_anim_frame();
-                }
-            }
-        }
-        // The handles follow the selection while it scrolls or changes; hiding is reported too.
-        if self.touch_ui || self.touch_sent.is_some() {
-            self.sync_touch_ui(ctx.window_transform(), |a| ctx.submit_action::<TextAction>(a));
-            if self.touch_ui {
-                ctx.request_anim_frame();
-            }
-        }
-
-        if ctx.is_window_focused() && ctx.is_focus_target() {
-            if self.anim_elapsed < CURSOR_BLINK_TIMEOUT {
-                let interval_ms = interval / 1_000_000; // ns to ms
-                self.anim_prev_interval += interval_ms;
-                self.anim_elapsed += interval_ms;
-
-                if self.anim_prev_interval >= CURSOR_BLINK_TIME {
-                    self.anim_prev_interval = self.anim_prev_interval.rem_euclid(CURSOR_BLINK_TIME);
-                }
-
-                // TODO: request timer here
-                ctx.request_anim_frame();
-
-                // Request paint only if changed.
-                if self.anim_prev_interval < CURSOR_BLINK_TIME / 2 && !self.anim_cursor_visible {
-                    self.anim_cursor_visible = true;
-                    ctx.request_paint_only();
-                } else if self.anim_prev_interval >= CURSOR_BLINK_TIME / 2
-                    && self.anim_cursor_visible
-                {
-                    self.anim_cursor_visible = false;
-                    ctx.request_paint_only();
-                }
-            } else if !self.anim_cursor_visible {
-                // Request paint only if changed.
-                self.anim_cursor_visible = true;
-                ctx.request_paint_only();
-            }
-        }
-    }
-
-    fn on_pointer_event(
-        &mut self,
-        ctx: &mut EventCtx<'_>,
-        _props: &mut PropertiesMut<'_>,
-        event: &PointerEvent,
-    ) {
-        if self.editor.is_composing() {
-            return;
-        }
-
-        match event {
-            PointerEvent::Down(PointerButtonEvent {
-                button: None | Some(PointerButton::Primary),
-                state,
-                pointer,
-                ..
-            }) => {
-                let cursor_pos = ctx.local_position(state.position);
-                // PATCH (deltaui): a touch may become a long press; a double tap selects a word;
-                // any other press hides the touch selection UI.
-                let is_touch = pointer.pointer_type == PointerType::Touch;
-                self.touch_ui = is_touch && state.count == 2;
-                self.touch_press = (is_touch && state.count < 2).then_some(TouchPress {
-                    start: cursor_pos,
-                    elapsed_ns: 0,
-                    moved: false,
-                });
-                if self.touch_press.is_some() || self.touch_ui {
-                    ctx.request_anim_frame();
-                }
-                // PATCH (deltaui): a double tap by touch over empty space only places the caret.
-                let word_here = !is_touch || self.over_word(cursor_pos);
-                let (fctx, lctx) = ctx.text_contexts();
-                let mut drv = self.editor.driver(fctx, lctx);
-                match state.count {
-                    2 if word_here => {
-                        drv.select_word_at_point(cursor_pos.x as f32, cursor_pos.y as f32)
-                    }
-                    2 => drv.move_to_point(cursor_pos.x as f32, cursor_pos.y as f32),
-                    3 => {
-                        drv.select_hard_line_at_point(cursor_pos.x as f32, cursor_pos.y as f32);
-                    }
-                    _ => {
-                        if state.modifiers.shift() {
-                            drv.shift_click_extension(cursor_pos.x as f32, cursor_pos.y as f32);
-                        } else {
-                            drv.move_to_point(cursor_pos.x as f32, cursor_pos.y as f32);
-                        }
-                    }
-                }
-                let new_generation = self.editor.generation();
-                if new_generation != self.rendered_generation {
-                    ctx.request_render();
-                    ctx.set_ime_area(self.ime_area());
-                    self.rendered_generation = new_generation;
-                    self.caret_dirty = true;
-                    ctx.request_layout();
-                }
-                ctx.request_focus();
-                ctx.capture_pointer();
-            }
-            PointerEvent::Move(PointerUpdate {
-                current, pointer, ..
-            }) if ctx.is_active() => {
-                let cursor_pos = ctx.local_position(current.position);
-                // PATCH (deltaui): a finger moving over text scrolls (the parent) instead of
-                // selecting; selecting by touch is done with a long press and the handles.
-                if pointer.pointer_type == PointerType::Touch {
-                    if let Some(press) = &mut self.touch_press
-                        && (cursor_pos - press.start).hypot() > TOUCH_SLOP
-                    {
-                        press.moved = true;
-                    }
-                    return;
-                }
-                let (fctx, lctx) = ctx.text_contexts();
-                self.editor
-                    .driver(fctx, lctx)
-                    .extend_selection_to_point(cursor_pos.x as f32, cursor_pos.y as f32);
-                let new_generation = self.editor.generation();
-                if new_generation != self.rendered_generation {
-                    ctx.request_render();
-                    ctx.set_ime_area(self.ime_area());
-                    self.rendered_generation = new_generation;
-                    self.caret_dirty = true;
-                    ctx.request_layout();
-                }
-            }
-            // PATCH (deltaui)
-            PointerEvent::Up(_) | PointerEvent::Cancel(_) => self.touch_press = None,
-            _ => {}
-        }
-        // PATCH (deltaui): tell the host whether the touch selection UI is (still) shown.
-        self.sync_touch_ui(ctx.window_transform(), |a| ctx.submit_action::<TextAction>(a));
-    }
-
-    fn on_text_event(
+// --- MARK: TEXT EVENTS
+impl<const EDITABLE: bool> TextArea<EDITABLE> {
+    fn handle_text_event_inner(
         &mut self,
         ctx: &mut EventCtx<'_>,
         _props: &mut PropertiesMut<'_>,
@@ -1032,7 +902,7 @@ impl<const EDITABLE: bool> Widget for TextArea<EDITABLE> {
                                 .insert_or_replace_selection("\n");
                             edited = true;
                         } else {
-                            ctx.submit_action::<Self::Action>(TextAction::Entered(
+                            ctx.submit_action::<TextAction>(TextAction::Entered(
                                 self.text().to_string(),
                             ));
                         }
@@ -1044,7 +914,7 @@ impl<const EDITABLE: bool> Widget for TextArea<EDITABLE> {
                         return;
                     }
                     Key::Named(NamedKey::Escape) => {
-                        ctx.submit_action::<Self::Action>(TextAction::Cancelled);
+                        ctx.submit_action::<TextAction>(TextAction::Cancelled);
                     }
                     Key::Character(text) if EDITABLE => {
                         self.editor
@@ -1062,7 +932,7 @@ impl<const EDITABLE: bool> Widget for TextArea<EDITABLE> {
                 if new_generation != self.rendered_generation {
                     if edited {
                         self.touch_ui = false;
-                        ctx.submit_action::<Self::Action>(TextAction::Changed(
+                        ctx.submit_action::<TextAction>(TextAction::Changed(
                             self.text().into_iter().collect(),
                         ));
                         ctx.request_layout();
@@ -1112,7 +982,7 @@ impl<const EDITABLE: bool> Widget for TextArea<EDITABLE> {
                 ctx.set_handled();
                 if edited {
                     let text = self.text().into_iter().collect();
-                    ctx.submit_action::<Self::Action>(TextAction::Changed(text));
+                    ctx.submit_action::<TextAction>(TextAction::Changed(text));
                 }
 
                 let new_generation = self.editor.generation();
@@ -1134,7 +1004,7 @@ impl<const EDITABLE: bool> Widget for TextArea<EDITABLE> {
                     // TODO - Factor out with other branches
                     let new_generation = self.editor.generation();
                     if new_generation != self.rendered_generation {
-                        ctx.submit_action::<Self::Action>(TextAction::Changed(
+                        ctx.submit_action::<TextAction>(TextAction::Changed(
                             self.text().into_iter().collect(),
                         ));
                         ctx.request_layout();
@@ -1144,6 +1014,214 @@ impl<const EDITABLE: bool> Widget for TextArea<EDITABLE> {
                     }
                 }
             }
+        }
+    }
+}
+
+// --- MARK: IMPL WIDGET
+impl<const EDITABLE: bool> Widget for TextArea<EDITABLE> {
+    type Action = TextAction;
+
+    fn on_anim_frame(
+        &mut self,
+        ctx: &mut UpdateCtx<'_>,
+        _props: &mut PropertiesMut<'_>,
+        interval: u64,
+    ) {
+        /// The time for a complete blink cycle, in milliseconds.
+        /// For the first half (i.e. currently 0.5s) the cursor is shown, and for the second half,
+        /// it is hidden.
+        const CURSOR_BLINK_TIME: u64 = 1000;
+
+        /// The timeout, in milliseconds, after which the cursor will stop blinking (i.e. stay
+        /// solid).
+        const CURSOR_BLINK_TIMEOUT: u64 = 10_000; // 10 seconds
+
+        // TODO: These should be reading from the system settings, but we currently
+        // aren't aware of a robust way to read that cross-platform.
+
+        // PATCH (deltaui): a finger that rested long enough selects the word under it.
+        if let Some(press) = &mut self.touch_press {
+            if press.moved {
+                self.touch_press = None;
+            } else {
+                press.elapsed_ns += interval;
+                if press.elapsed_ns >= LONG_PRESS_NS {
+                    let at = press.start;
+                    self.touch_press = None;
+                    let over_word = self.over_word(at);
+                    let (fctx, lctx) = ctx.text_contexts();
+                    let mut driver = self.editor.driver(fctx, lctx);
+                    if over_word {
+                        driver.select_word_at_point(at.x as f32, at.y as f32);
+                    } else {
+                        // Empty space or a gap between words: only the caret goes there.
+                        driver.move_to_point(at.x as f32, at.y as f32);
+                    }
+                    self.touch_ui = true;
+                    self.rendered_generation = self.editor.generation();
+                    ctx.request_render();
+                    ctx.request_layout();
+                } else {
+                    ctx.request_anim_frame();
+                }
+            }
+        }
+        if self.ime_context_resend {
+            self.ime_context_resend = false;
+            self.ime_context_sent = None;
+            if let Some(action) = self.context_change() {
+                ctx.submit_action::<TextAction>(action);
+            }
+        }
+        // The handles follow the selection while it scrolls or changes; hiding is reported too.
+        if self.touch_ui || self.touch_sent.is_some() {
+            self.sync_touch_ui(ctx.window_transform(), |a| ctx.submit_action::<TextAction>(a));
+            if self.touch_ui {
+                ctx.request_anim_frame();
+            }
+        }
+
+        if ctx.is_window_focused() && ctx.is_focus_target() {
+            if self.anim_elapsed < CURSOR_BLINK_TIMEOUT {
+                let interval_ms = interval / 1_000_000; // ns to ms
+                self.anim_prev_interval += interval_ms;
+                self.anim_elapsed += interval_ms;
+
+                if self.anim_prev_interval >= CURSOR_BLINK_TIME {
+                    self.anim_prev_interval = self.anim_prev_interval.rem_euclid(CURSOR_BLINK_TIME);
+                }
+
+                // TODO: request timer here
+                ctx.request_anim_frame();
+
+                // Request paint only if changed.
+                if self.anim_prev_interval < CURSOR_BLINK_TIME / 2 && !self.anim_cursor_visible {
+                    self.anim_cursor_visible = true;
+                    ctx.request_paint_only();
+                } else if self.anim_prev_interval >= CURSOR_BLINK_TIME / 2
+                    && self.anim_cursor_visible
+                {
+                    self.anim_cursor_visible = false;
+                    ctx.request_paint_only();
+                }
+            } else if !self.anim_cursor_visible {
+                // Request paint only if changed.
+                self.anim_cursor_visible = true;
+                ctx.request_paint_only();
+            }
+        }
+    }
+
+    fn on_pointer_event(
+        &mut self,
+        ctx: &mut EventCtx<'_>,
+        _props: &mut PropertiesMut<'_>,
+        event: &PointerEvent,
+    ) {
+        if self.editor.is_composing() {
+            return;
+        }
+
+        match event {
+            PointerEvent::Down(PointerButtonEvent {
+                button: None | Some(PointerButton::Primary),
+                state,
+                pointer,
+                ..
+            }) => {
+                let cursor_pos = ctx.local_position(state.position);
+                // PATCH (deltaui): a touch may become a long press; a double tap selects a word;
+                // any other press hides the touch selection UI.
+                let is_touch = pointer.pointer_type == PointerType::Touch;
+                self.touch_ui = is_touch && state.count == 2;
+                self.touch_press = (is_touch && state.count < 2).then_some(TouchPress {
+                    start: cursor_pos,
+                    elapsed_ns: 0,
+                    moved: false,
+                });
+                if self.touch_press.is_some() || self.touch_ui {
+                    ctx.request_anim_frame();
+                }
+                // PATCH (deltaui): a double tap by touch over empty space only places the caret.
+                let word_here = !is_touch || self.over_word(cursor_pos);
+                let (fctx, lctx) = ctx.text_contexts();
+                let mut drv = self.editor.driver(fctx, lctx);
+                match state.count {
+                    2 if word_here => {
+                        drv.select_word_at_point(cursor_pos.x as f32, cursor_pos.y as f32)
+                    }
+                    2 => drv.move_to_point(cursor_pos.x as f32, cursor_pos.y as f32),
+                    3 => {
+                        drv.select_hard_line_at_point(cursor_pos.x as f32, cursor_pos.y as f32);
+                    }
+                    _ => {
+                        if state.modifiers.shift() {
+                            drv.shift_click_extension(cursor_pos.x as f32, cursor_pos.y as f32);
+                        } else {
+                            drv.move_to_point(cursor_pos.x as f32, cursor_pos.y as f32);
+                        }
+                    }
+                }
+                let new_generation = self.editor.generation();
+                if new_generation != self.rendered_generation {
+                    ctx.request_render();
+                    ctx.set_ime_area(self.ime_area());
+                    self.rendered_generation = new_generation;
+                    self.caret_dirty = true;
+                    ctx.request_layout();
+                }
+                ctx.request_focus();
+                ctx.capture_pointer();
+            }
+            PointerEvent::Move(PointerUpdate {
+                current, pointer, ..
+            }) if ctx.is_active() => {
+                let cursor_pos = ctx.local_position(current.position);
+                // PATCH (deltaui): a finger moving over text scrolls (the parent) instead of
+                // selecting; selecting by touch is done with a long press and the handles.
+                if pointer.pointer_type == PointerType::Touch {
+                    if let Some(press) = &mut self.touch_press
+                        && (cursor_pos - press.start).hypot() > TOUCH_SLOP
+                    {
+                        press.moved = true;
+                    }
+                    return;
+                }
+                let (fctx, lctx) = ctx.text_contexts();
+                self.editor
+                    .driver(fctx, lctx)
+                    .extend_selection_to_point(cursor_pos.x as f32, cursor_pos.y as f32);
+                let new_generation = self.editor.generation();
+                if new_generation != self.rendered_generation {
+                    ctx.request_render();
+                    ctx.set_ime_area(self.ime_area());
+                    self.rendered_generation = new_generation;
+                    self.caret_dirty = true;
+                    ctx.request_layout();
+                }
+            }
+            // PATCH (deltaui)
+            PointerEvent::Up(_) | PointerEvent::Cancel(_) => self.touch_press = None,
+            _ => {}
+        }
+        // PATCH (deltaui): tell the host whether the touch selection UI is (still) shown.
+        self.sync_touch_ui(ctx.window_transform(), |a| ctx.submit_action::<TextAction>(a));
+        if let Some(action) = self.context_change() {
+            ctx.submit_action::<TextAction>(action);
+        }
+    }
+
+    fn on_text_event(
+        &mut self,
+        ctx: &mut EventCtx<'_>,
+        props: &mut PropertiesMut<'_>,
+        event: &TextEvent,
+    ) {
+        self.handle_text_event_inner(ctx, props, event);
+        // PATCH (deltaui): the keyboard's context follows the text and the caret.
+        if let Some(action) = self.context_change() {
+            ctx.submit_action::<TextAction>(action);
         }
     }
 
@@ -1203,6 +1281,16 @@ impl<const EDITABLE: bool> Widget for TextArea<EDITABLE> {
             }
             Update::FocusChanged(focused) => {
                 ctx.submit_action::<TextAction>(TextAction::FocusChanged(*focused));
+                if *focused {
+                    // The keyboard starts with an empty buffer: give it the context, and
+                    // again on the next frame in case it wasn't ready yet.
+                    self.ime_context_sent = None;
+                    self.ime_context_resend = true;
+                    if let Some(action) = self.context_change() {
+                        ctx.submit_action::<TextAction>(action);
+                    }
+                    ctx.request_anim_frame();
+                }
                 if !*focused && self.touch_ui {
                     self.touch_ui = false;
                     self.sync_touch_ui(ctx.window_transform(), |a| {

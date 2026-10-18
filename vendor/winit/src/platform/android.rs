@@ -116,6 +116,15 @@ impl ActiveEventLoopExtAndroid for ActiveEventLoop {
     }
 }
 
+/// PATCH (deltaui): gives the on-screen keyboard the text before the caret as context, so
+/// predictions and autocorrect can use it (see `vendor/winit/PATCHES.md`). Call it when the
+/// focused field changes or its caret moves; text typed on the keyboard is reported as before.
+///
+/// Returns whether the keyboard's buffer changed.
+pub fn set_ime_context(app: &AndroidApp, before_cursor: &str) -> bool {
+    crate::platform_impl::set_ime_context(app, before_cursor)
+}
+
 /// Additional methods on [`WindowAttributes`] that are specific to Android.
 pub trait WindowAttributesExtAndroid {}
 

@@ -38,7 +38,9 @@ upstream supports scrolling to the caret.
   `touch_cut`, `touch_paste`, `touch_dismiss`. A long press or double tap over empty space or
   whitespace only places the caret. `TextAction::FocusChanged` tells the host when the area gains
   or loses focus (deltaui switches the on-screen keyboard between single and multi-line with it).
-  Cut and copy shortcuts also work on Android.
+  `TextAction::ImeContext` reports the text before the caret (up to 256 characters) when the area
+  gains focus and whenever it changes (for the on-screen keyboard's predictions). Cut and copy
+  shortcuts also work on Android.
 
 ## masonry_core (`vendor/masonry_core`)
 
