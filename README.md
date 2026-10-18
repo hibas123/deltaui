@@ -739,7 +739,7 @@ fn android_main(app: deltaui::android::AndroidApp) {
 
 `android/build.sh [--release] [--install]` builds the gallery as an APK and installs it on a
 connected device (needs the Android SDK + NDK, JDK 21 and Gradle; see the script's header). What
-works: rendering, touch, the soft keyboard (composition and deletion; through a patched winit,
+works: rendering, touch (including scrolling by dragging, with fling), the soft keyboard (composition and deletion; through a patched winit,
 see `vendor/winit/PATCHES.md`), system-bar insets (the root keeps content out of them,
 `use_window().safe_area()` reports them, drawers respect them) and the built-in file picker.
 Not yet: the system clipboard, system file dialogs (scoped storage), lifecycle events

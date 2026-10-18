@@ -25,6 +25,11 @@ upstream supports scrolling to the caret.
   checkbox draws a filled box instead of the checkmark and reports `Toggled::Mixed` to
   accessibility. It only changes what is shown; clicking still asks to toggle `checked`.
 
+- `widgets/portal.rs`: scrolling by dragging a finger (touch pointers only): a touch that moves
+  past a slop becomes a scroll drag, takes the pointer from the pressed child (which then doesn't
+  click) and flings on release (friction, stops below a minimum speed). Needs
+  `EventCtx::capture_pointer_override` from `masonry_core`.
+
 ## masonry_core (`vendor/masonry_core`)
 
 A vendored copy of `masonry_core` (same rev), used through `[patch]` as well. All patches are about
@@ -45,3 +50,5 @@ speed; the numbers are for the gallery (about 1,500 widgets, release build).
   example while building the first frame, are added together (startup 12.9 → 7.6 ms). Removing
   stacks is not batched: a removal that runs before the edit that moves the last widgets off the
   stack breaks Masonry's measurement cache (see `theme::release_stack`).
+- `core/contexts.rs`: `EventCtx::capture_pointer_override`: takes the pointer capture during a `Move`
+  and from a descendant that captured it on `Down` (upstream only allows capturing on `Down`).

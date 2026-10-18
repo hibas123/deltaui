@@ -20,12 +20,13 @@ use understory_virtual_list::{ScrollAlign, SparsePrefixSumExtentModel, VirtualLi
 use masonry::core::keyboard::{Key, KeyState, NamedKey};
 use masonry::core::{
     AccessCtx, AccessEvent, ChildrenIds, ComposeCtx, EventCtx, KeyboardEvent, LayoutCtx,
-    MeasureCtx, NewWidget, PaintCtx, PointerEvent, PointerScrollEvent, PropertiesMut,
-    PropertiesRef, RegisterCtx, TextEvent, Update, UpdateCtx, Widget, WidgetMut, WidgetPod,
+    MeasureCtx, NewWidget, PaintCtx, PointerButtonEvent, PointerEvent, PointerScrollEvent,
+    PointerType, PointerUpdate, PropertiesMut, PropertiesRef, RegisterCtx, TextEvent, Update,
+    UpdateCtx, Widget, WidgetMut, WidgetPod,
 };
 use masonry::dpi::PhysicalPosition;
 use masonry::imaging::Painter;
-use masonry::kurbo::{Axis, Size};
+use masonry::kurbo::{Axis, Point, Size};
 use masonry::layout::{LenDef, LenReq, Length, SizeDef};
 
 /// Panics in debug builds, logs in release builds.
@@ -214,6 +215,9 @@ pub enum ScrollDirection {
 /// Like [`Portal`](masonry::widgets::Portal), this widget does not handle scroll gestures (i.e. with
 /// touch screens).
 pub struct VirtualScroll {
+    /// A finger that may become a scroll drag, and the fling after it (px/s along the axis).
+    touch: Option<TouchDrag>,
+    fling: f64,
     virtual_list: VirtualList<SparsePrefixSumExtentModel<f64>>,
 
     /// The range in the id space which is "active", i.e. which the virtual scrolling has decided
@@ -288,6 +292,8 @@ impl VirtualScroll {
         virtual_list.scroll_to_index(initial_anchor, ScrollAlign::Start);
         let scrollbar_state = Rc::new(ScrollBarState::default());
         Self {
+            touch: None,
+            fling: 0.0,
             scrollbar: WidgetPod::new(OverlayScrollBar {
                 state: scrollbar_state.clone(),
                 grab: None,
@@ -587,6 +593,22 @@ impl VirtualScroll {
 }
 
 // --- MARK: IMPL WIDGET
+/// Movement (logical px) before a touch becomes a scroll drag.
+const TOUCH_SLOP: f64 = 8.0;
+/// How fast a fling slows down (1/s).
+const FLING_FRICTION: f64 = 3.0;
+/// A fling ends below this speed (logical px/s).
+const FLING_MIN_SPEED: f64 = 30.0;
+
+struct TouchDrag {
+    start: Point,
+    last: Point,
+    last_time: u64,
+    active: bool,
+    /// Speed along the scroll axis (logical px/s), smoothed over the last moves.
+    velocity: f64,
+}
+
 impl Widget for VirtualScroll {
     type Action = VirtualScrollAction;
 
@@ -596,6 +618,74 @@ impl Widget for VirtualScroll {
         _props: &mut PropertiesMut<'_>,
         event: &PointerEvent,
     ) {
+        match event {
+            PointerEvent::Down(PointerButtonEvent { pointer, state, .. })
+                if pointer.pointer_type == PointerType::Touch =>
+            {
+                self.fling = 0.0;
+                let scale = ctx.scale_factor();
+                let at = Point::new(state.position.x / scale, state.position.y / scale);
+                self.touch = Some(TouchDrag {
+                    start: at,
+                    last: at,
+                    last_time: state.time,
+                    active: false,
+                    velocity: 0.0,
+                });
+            }
+            PointerEvent::Move(PointerUpdate {
+                pointer, current, ..
+            }) if pointer.pointer_type == PointerType::Touch && self.touch.is_some() => {
+                let scale = ctx.scale_factor();
+                let at = Point::new(current.position.x / scale, current.position.y / scale);
+                let mut drag = self.touch.take().unwrap();
+                let along = |p: Point| match self.direction.axis() {
+                    Axis::Horizontal => p.x,
+                    Axis::Vertical => p.y,
+                };
+                if !drag.active && (at - drag.start).hypot() > TOUCH_SLOP {
+                    drag.active = true;
+                    drag.last = at;
+                    drag.last_time = current.time;
+                    ctx.capture_pointer_override();
+                } else if drag.active {
+                    // The content follows the finger.
+                    let delta = along(at) - along(drag.last);
+                    let dt = current.time.saturating_sub(drag.last_time) as f64 / 1e9;
+                    if dt > 0.0 {
+                        drag.velocity = drag.velocity * 0.4 + delta / dt * 0.6;
+                    }
+                    drag.last = at;
+                    drag.last_time = current.time;
+                    if self.scroll_by(delta) {
+                        ctx.request_layout();
+                    }
+                    ctx.request_compose();
+                }
+                if drag.active {
+                    ctx.set_handled();
+                }
+                self.touch = Some(drag);
+                return;
+            }
+            PointerEvent::Up(PointerButtonEvent { pointer, state, .. })
+                if pointer.pointer_type == PointerType::Touch =>
+            {
+                if let Some(drag) = self.touch.take()
+                    && drag.active
+                {
+                    let idle = state.time.saturating_sub(drag.last_time) as f64 / 1e9;
+                    if idle < 0.08 {
+                        self.fling = drag.velocity;
+                        ctx.request_anim_frame();
+                    }
+                    ctx.set_handled();
+                }
+                return;
+            }
+            PointerEvent::Cancel(_) => self.touch = None,
+            _ => {}
+        }
         if let PointerEvent::Scroll(PointerScrollEvent { delta, .. }) = event {
             let content_box = ctx.content_box();
             let scale_factor = ctx.scale_factor();
@@ -620,6 +710,23 @@ impl Widget for VirtualScroll {
                 ctx.request_layout();
             }
             ctx.request_compose();
+        }
+    }
+
+    fn on_anim_frame(&mut self, ctx: &mut UpdateCtx<'_>, _: &mut PropertiesMut<'_>, interval: u64) {
+        if self.fling == 0.0 {
+            return;
+        }
+        let dt = interval as f64 / 1e9;
+        if self.scroll_by(self.fling * dt) {
+            ctx.request_layout();
+        }
+        ctx.request_compose();
+        self.fling *= (-FLING_FRICTION * dt).exp();
+        if self.fling.abs() < FLING_MIN_SPEED {
+            self.fling = 0.0;
+        } else {
+            ctx.request_anim_frame();
         }
     }
 

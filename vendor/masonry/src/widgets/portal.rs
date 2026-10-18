@@ -8,7 +8,8 @@ use tracing::{Span, trace_span};
 
 use crate::core::{
     AccessCtx, AccessEvent, ChildrenIds, ComposeCtx, EventCtx, FromDynWidget, LayoutCtx,
-    MeasureCtx, NewWidget, NoAction, PaintCtx, PointerEvent, PointerScrollEvent, PropertiesMut,
+    MeasureCtx, NewWidget, NoAction, PaintCtx, PointerButtonEvent, PointerEvent, PointerScrollEvent,
+    PointerType, PointerUpdate, PropertiesMut,
     PropertiesRef, Property, RegisterCtx, TextEvent, Update, UpdateCtx, UsesProperty, Widget,
     WidgetId, WidgetMut, WidgetPod,
 };
@@ -21,6 +22,23 @@ use crate::widgets::ScrollBar;
 
 // TODO: make this configurable or move to theme
 const SCROLLBAR_ANIM_OVER_MILLIS: f32 = 300.;
+
+/// PATCH (deltaui): movement (logical px) before a touch becomes a scroll drag.
+const TOUCH_PAN_SLOP: f64 = 8.0;
+/// PATCH (deltaui): how fast a fling slows down (1/s; the speed halves in ~0.23 s).
+const FLING_FRICTION: f64 = 3.0;
+/// PATCH (deltaui): a fling ends below this speed (logical px/s).
+const FLING_MIN_SPEED: f64 = 30.0;
+
+/// PATCH (deltaui): a touch that may become a scroll drag.
+struct TouchPan {
+    start: Point,
+    last: Point,
+    last_time: u64,
+    active: bool,
+    /// Viewport speed (logical px/s), smoothed over the last moves.
+    velocity: Vec2,
+}
 
 // TODO - refactor - see https://github.com/linebender/xilem/issues/366
 // TODO - rename "Portal" to "ScrollPortal"?
@@ -59,6 +77,9 @@ pub struct Portal<W: Widget + ?Sized> {
     scrollbar_vertical: WidgetPod<ScrollBar>,
     scrollbar_vertical_visible: bool,
     nanos_since_last_pointer_move: Option<u64>,
+    /// PATCH (deltaui): touch dragging and flinging.
+    touch: Option<TouchPan>,
+    fling: Vec2,
 }
 
 // --- MARK: BUILDERS
@@ -78,6 +99,8 @@ impl<W: Widget + ?Sized> Portal<W> {
             scrollbar_vertical: WidgetPod::new(ScrollBar::new(Axis::Vertical, 0.0, 0.0)),
             scrollbar_vertical_visible: false,
             nanos_since_last_pointer_move: None,
+            touch: None,
+            fling: Vec2::ZERO,
         }
     }
 
@@ -450,6 +473,64 @@ impl<W: Widget + FromDynWidget + ?Sized> Widget for Portal<W> {
                     ctx.set_handled();
                 };
             }
+            // PATCH (deltaui): dragging with a finger scrolls (and flings on release).
+            PointerEvent::Down(PointerButtonEvent { ref pointer, ref state, .. })
+                if pointer.pointer_type == PointerType::Touch =>
+            {
+                self.fling = Vec2::ZERO;
+                let scale = ctx.scale_factor();
+                let at = Point::new(state.position.x / scale, state.position.y / scale);
+                self.touch = Some(TouchPan {
+                    start: at,
+                    last: at,
+                    last_time: state.time,
+                    active: false,
+                    velocity: Vec2::ZERO,
+                });
+            }
+            PointerEvent::Move(PointerUpdate { ref pointer, ref current, .. })
+                if pointer.pointer_type == PointerType::Touch && self.touch.is_some() =>
+            {
+                let scale = ctx.scale_factor();
+                let at = Point::new(current.position.x / scale, current.position.y / scale);
+                let mut pan = self.touch.take().unwrap();
+                if !pan.active && (at - pan.start).hypot() > TOUCH_PAN_SLOP {
+                    pan.active = true;
+                    // Content under the finger follows it from here, not from the press.
+                    pan.last = at;
+                    pan.last_time = current.time;
+                    ctx.capture_pointer_override();
+                } else if pan.active {
+                    let delta = pan.last - at;
+                    let dt = current.time.saturating_sub(pan.last_time) as f64 / 1e9;
+                    if dt > 0.0 {
+                        pan.velocity = pan.velocity * 0.4 + delta / dt * 0.6;
+                    }
+                    pan.last = at;
+                    pan.last_time = current.time;
+                    self.pan_viewport_by_event_ctx(ctx, portal_size, content_size, delta);
+                }
+                if pan.active {
+                    ctx.set_handled();
+                }
+                self.touch = Some(pan);
+            }
+            PointerEvent::Up(PointerButtonEvent { ref pointer, ref state, .. })
+                if pointer.pointer_type == PointerType::Touch =>
+            {
+                if let Some(pan) = self.touch.take()
+                    && pan.active
+                {
+                    // A finger that rested before lifting doesn't fling.
+                    let idle = state.time.saturating_sub(pan.last_time) as f64 / 1e9;
+                    if idle < 0.08 {
+                        self.fling = pan.velocity;
+                        ctx.request_anim_frame();
+                    }
+                    ctx.set_handled();
+                }
+            }
+            PointerEvent::Cancel(_) => self.touch = None,
             PointerEvent::Move(_) if auto_hide_scroll_bar => {
                 let f = |mut bar: WidgetMut<'_, ScrollBar>| {
                     if bar.widget.opacity.value() == 0. {
@@ -642,6 +723,46 @@ impl<W: Widget + FromDynWidget + ?Sized> Widget for Portal<W> {
     ) {
         let cache = ctx.property_cache();
         let auto_hide_scroll_bar = props.get::<AutoHideScrollBar>(cache).0;
+
+        // PATCH (deltaui): fling after a touch drag.
+        if self.fling != Vec2::ZERO {
+            let dt = interval as f64 / 1e9;
+            let mut delta = self.fling * dt;
+            if self.constrain_horizontal {
+                delta.x = 0.0;
+            }
+            if self.constrain_vertical {
+                delta.y = 0.0;
+            }
+            let portal_size = ctx.content_box().size();
+            let content_size = self.content_size;
+            let moved = self.set_viewport_pos_raw(portal_size, content_size, self.viewport_pos + delta);
+            self.fling *= (-FLING_FRICTION * dt).exp();
+            if !moved || self.fling.hypot() < FLING_MIN_SPEED {
+                self.fling = Vec2::ZERO;
+            } else {
+                ctx.request_anim_frame();
+            }
+            if moved {
+                ctx.request_compose();
+                let scroll_range = (content_size - portal_size).max(Size::ZERO);
+                let progress = |pos: f64, range: f64| {
+                    if range > 1e-12 { (pos / range).clamp(0.0, 1.0) } else { 0.0 }
+                };
+                let (px, py) = (
+                    progress(self.viewport_pos.x, scroll_range.width),
+                    progress(self.viewport_pos.y, scroll_range.height),
+                );
+                ctx.mutate_child_later(&mut self.scrollbar_horizontal, move |mut bar| {
+                    bar.widget.cursor_progress = px;
+                    bar.ctx.request_render();
+                });
+                ctx.mutate_child_later(&mut self.scrollbar_vertical, move |mut bar| {
+                    bar.widget.cursor_progress = py;
+                    bar.ctx.request_render();
+                });
+            }
+        }
 
         match self.nanos_since_last_pointer_move.take() {
             None => {

@@ -464,6 +464,14 @@ impl EventCtx<'_> {
         self.global_state.needs_pointer_pass = true;
     }
 
+    /// PATCH (deltaui): takes the pointer capture, also during a `Move` event and also from a
+    /// descendant that captured it on `Down`. Scroll views use this to take over a touch
+    /// that turned into a drag (the pressed child loses the pointer and doesn't click).
+    pub fn capture_pointer_override(&mut self) {
+        self.global_state.pointer_capture_target = Some(self.widget_id());
+        self.global_state.needs_pointer_pass = true;
+    }
+
     /// Releases the pointer previously [captured] through [`capture_pointer`].
     ///
     /// [captured]: crate::doc::masonry_concepts#pointer-capture
