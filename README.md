@@ -744,7 +744,7 @@ see `vendor/winit/PATCHES.md`), system-bar insets (the root keeps content out of
 `use_window().safe_area()` reports them, drawers respect them) and the built-in file picker.
 Not yet: the system clipboard, system file dialogs (scoped storage), lifecycle events
 (pausing/saving state), IME surrounding text (autocorrect only sees the current word), cursor
-handle / selection menu, touch-specific styling (hover state sticks after a tap), other ABIs
+handle / selection menu, touch-specific styling, other ABIs
 than arm64. The gallery switches to a drawer layout below 700 px; many of its pages still use
 fixed widths made for desktop.
 

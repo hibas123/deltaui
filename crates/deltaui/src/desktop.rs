@@ -335,8 +335,30 @@ impl ApplicationHandler<MasonryUserEvent> for Host {
             WinitWindowEvent::CursorMoved { .. } => "pointer move",
             _ => "other events",
         });
+        // A finger that lifted leaves nothing under it: without this the widget it touched
+        // would stay "hovered" (and highlighted) until the next touch.
+        let touch_ended = match &event {
+            WinitWindowEvent::Touch(touch)
+                if matches!(
+                    touch.phase,
+                    masonry_winit::winit::event::TouchPhase::Ended
+                        | masonry_winit::winit::event::TouchPhase::Cancelled
+                ) =>
+            {
+                Some(touch.device_id)
+            }
+            _ => None,
+        };
         self.state
             .handle_window_event(event_loop, id, event, &mut self.driver);
+        if let Some(device_id) = touch_ended {
+            self.state.handle_window_event(
+                event_loop,
+                id,
+                WinitWindowEvent::CursorLeft { device_id },
+                &mut self.driver,
+            );
+        }
         drop(_timer);
         if copied {
             crate::clipboard::backend::forward_x11_to_wayland();
