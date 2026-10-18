@@ -35,6 +35,9 @@ enum Source {
     Path(PathBuf),
     #[cfg(target_arch = "wasm32")]
     Web(web_sys::File),
+    /// A `content://` document chosen in the system's picker (Android).
+    #[cfg(target_os = "android")]
+    Uri(String),
 }
 
 impl DroppedFile {
@@ -47,6 +50,14 @@ impl DroppedFile {
         Self {
             name,
             source: Source::Path(path),
+        }
+    }
+
+    #[cfg(target_os = "android")]
+    pub(crate) fn from_uri(uri: String) -> Self {
+        Self {
+            name: crate::android::uri_name(&uri).unwrap_or_else(|| "file".to_owned()),
+            source: Source::Uri(uri),
         }
     }
 
@@ -63,12 +74,15 @@ impl DroppedFile {
         &self.name
     }
 
-    /// The full path on desktop platforms; `None` on the web.
+    /// The full path on desktop platforms; `None` on the web and for documents chosen in
+    /// Android's system picker (read those with [`read`](Self::read)).
     pub fn path(&self) -> Option<&std::path::Path> {
         match &self.source {
             Source::Path(path) => Some(path),
             #[cfg(target_arch = "wasm32")]
             Source::Web(_) => None,
+            #[cfg(target_os = "android")]
+            Source::Uri(_) => None,
         }
     }
 
@@ -83,6 +97,11 @@ impl DroppedFile {
             }
             #[cfg(target_arch = "wasm32")]
             Source::Path(path) => Err(format!("cannot read {} on the web", path.display())),
+            #[cfg(target_os = "android")]
+            Source::Uri(uri) => {
+                let uri = uri.clone();
+                deltaui_reactive::unblock(move || crate::android::uri_read(&uri)).await
+            }
             #[cfg(target_arch = "wasm32")]
             Source::Web(file) => {
                 let buffer = wasm_bindgen_futures::JsFuture::from(file.array_buffer())

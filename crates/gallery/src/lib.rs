@@ -205,7 +205,11 @@ fn url_page() -> Option<Page> {
 /// Pages are saved by their navigation key.
 impl deltaui::persist::Persist for Page {
     fn encode(&self) -> String {
-        PAGES.iter().find(|(p, _)| p == self).map_or("counter", |(_, k)| k).to_owned()
+        PAGES
+            .iter()
+            .find(|(p, _)| p == self)
+            .map_or("counter", |(_, k)| k)
+            .to_owned()
     }
 
     fn decode(text: &str) -> Option<Self> {

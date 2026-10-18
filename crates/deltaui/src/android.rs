@@ -10,22 +10,24 @@
 //!     deltaui::App::new("My app").run(my_app).unwrap();
 //! }
 //! ```
-
-use std::cell::RefCell;
+//!
+//! The Java side is an activity that extends `dev.hibas.deltaui.DeltauiActivity` (in
+//! `crates/deltaui/android/java`; add that folder to the Gradle `sourceSets`): it is a
+//! `GameActivity` that can also show the system's document pickers. Without it everything but
+//! [`FileDialog`](crate::FileDialog) works, and file dialogs use the built-in picker.
 
 pub use masonry_winit::winit::platform::android::activity::AndroidApp;
 
-thread_local! {
-    static APP: RefCell<Option<AndroidApp>> = const { RefCell::new(None) };
-}
+/// The activity. A static: file reads and clipboard access also run on other threads.
+static APP: std::sync::Mutex<Option<AndroidApp>> = std::sync::Mutex::new(None);
 
 /// Hands the activity to deltaui. Call this first in `android_main`, before `App::run`.
 pub fn init(app: AndroidApp) {
-    APP.with(|a| *a.borrow_mut() = Some(app));
+    *APP.lock().unwrap() = Some(app);
 }
 
 pub(crate) fn app() -> Option<AndroidApp> {
-    APP.with(|a| a.borrow().clone())
+    APP.lock().unwrap().clone()
 }
 
 /// The system bars' and cutouts' size in physical px as `(left, top, right, bottom)`, from the
@@ -283,4 +285,186 @@ pub(crate) fn set_ime_multiline(multiline: bool) {
         app.hide_soft_input(true);
         app.show_soft_input(true);
     }
+}
+
+// --- MARK: System document pickers (Storage Access Framework)
+
+/// What to ask the system's document picker.
+pub(crate) enum DocumentRequest {
+    /// Choose one or several existing documents.
+    Open {
+        multiple: bool,
+        extensions: Vec<String>,
+    },
+    /// Choose where to create a new document.
+    Create {
+        name: String,
+        extensions: Vec<String>,
+    },
+}
+
+/// A Java `String[]`.
+fn string_array<'a>(
+    env: &mut jni::JNIEnv<'a>,
+    items: &[String],
+) -> jni::errors::Result<jni::objects::JObjectArray<'a>> {
+    use jni::objects::JObject;
+
+    let array = env.new_object_array(items.len() as i32, "java/lang/String", JObject::null())?;
+    for (i, item) in items.iter().enumerate() {
+        let item = env.new_string(item)?;
+        env.set_object_array_element(&array, i as i32, item)?;
+    }
+    Ok(array)
+}
+
+/// Shows the system's document picker and waits for the answer: the URIs the person chose
+/// (empty if they cancelled). `Err` if the app's activity can't show pickers (it must extend
+/// `dev.hibas.deltaui.DeltauiActivity`).
+pub(crate) async fn pick_documents(request: DocumentRequest) -> Result<Vec<String>, ()> {
+    use std::sync::atomic::{AtomicI32, Ordering};
+    use std::time::Duration;
+
+    use jni::objects::JValue;
+
+    static NEXT: AtomicI32 = AtomicI32::new(0);
+    // Request codes must fit 16 bits.
+    let id = 1000 + NEXT.fetch_add(1, Ordering::Relaxed) % 1000;
+    let app = app().ok_or(())?;
+    with_activity(&app, |env, activity| {
+        match &request {
+            DocumentRequest::Open {
+                multiple,
+                extensions,
+            } => {
+                let extensions = string_array(env, extensions)?;
+                env.call_method(
+                    activity,
+                    "deltauiOpen",
+                    "(IZ[Ljava/lang/String;)V",
+                    &[
+                        JValue::Int(id),
+                        JValue::Bool(*multiple as u8),
+                        JValue::Object(&extensions),
+                    ],
+                )?;
+            }
+            DocumentRequest::Create { name, extensions } => {
+                let name = env.new_string(name)?;
+                let extensions = string_array(env, extensions)?;
+                env.call_method(
+                    activity,
+                    "deltauiCreate",
+                    "(ILjava/lang/String;[Ljava/lang/String;)V",
+                    &[
+                        JValue::Int(id),
+                        JValue::Object(&name),
+                        JValue::Object(&extensions),
+                    ],
+                )?;
+            }
+        }
+        Ok(())
+    })
+    .ok_or(())?;
+
+    // The answer arrives in the activity (`onActivityResult`); look for it now and then.
+    loop {
+        deltaui_reactive::sleep(Duration::from_millis(150)).await;
+        if let Some((answered, uris)) = take_document_result(&app)
+            && answered == id
+        {
+            return Ok(uris);
+        }
+    }
+}
+
+/// The picker's answer (request id, chosen URIs), if there is one.
+fn take_document_result(app: &AndroidApp) -> Option<(i32, Vec<String>)> {
+    use jni::objects::{JObjectArray, JString};
+
+    with_activity(app, |env, activity| {
+        let class = env.get_object_class(activity)?;
+        let answer = env
+            .call_static_method(&class, "deltauiTakeResult", "()[Ljava/lang/String;", &[])?
+            .l()?;
+        if answer.is_null() {
+            return Ok(None);
+        }
+        let answer = JObjectArray::from(answer);
+        let len = env.get_array_length(&answer)?;
+        let mut items = Vec::new();
+        for i in 0..len {
+            let item = env.get_object_array_element(&answer, i)?;
+            items.push(String::from(env.get_string(&JString::from(item))?));
+        }
+        let mut items = items.into_iter();
+        let id = items.next().and_then(|s| s.parse().ok()).unwrap_or(-1);
+        let chosen = items.next().as_deref() == Some("1");
+        Ok(Some((
+            id,
+            if chosen { items.collect() } else { Vec::new() },
+        )))
+    })
+    .flatten()
+}
+
+/// The display name of a `content://` document.
+pub(crate) fn uri_name(uri: &str) -> Option<String> {
+    use jni::objects::{JString, JValue};
+
+    let app = app()?;
+    with_activity(&app, |env, activity| {
+        let uri = env.new_string(uri)?;
+        let name = env
+            .call_method(
+                activity,
+                "deltauiName",
+                "(Ljava/lang/String;)Ljava/lang/String;",
+                &[JValue::Object(&uri)],
+            )?
+            .l()?;
+        Ok(String::from(env.get_string(&JString::from(name))?))
+    })
+}
+
+/// All bytes of a `content://` document.
+pub(crate) fn uri_read(uri: &str) -> Result<Vec<u8>, String> {
+    use jni::objects::{JByteArray, JValue};
+
+    let app = app().ok_or("no activity")?;
+    with_activity(&app, |env, activity| {
+        let uri = env.new_string(uri)?;
+        let bytes = env
+            .call_method(
+                activity,
+                "deltauiRead",
+                "(Ljava/lang/String;)[B",
+                &[JValue::Object(&uri)],
+            )?
+            .l()?;
+        env.convert_byte_array(JByteArray::from(bytes))
+    })
+    .ok_or_else(|| "cannot read the document".to_owned())
+}
+
+/// Replaces the content of a `content://` document.
+pub(crate) fn uri_write(uri: &str, bytes: &[u8]) -> bool {
+    use jni::objects::JValue;
+
+    let Some(app) = app() else {
+        return false;
+    };
+    with_activity(&app, |env, activity| {
+        let uri = env.new_string(uri)?;
+        let data = env.byte_array_from_slice(bytes)?;
+        env.call_method(
+            activity,
+            "deltauiWrite",
+            "(Ljava/lang/String;[B)Z",
+            &[JValue::Object(&uri), JValue::Object(&data)],
+        )?
+        .z()
+    })
+    .unwrap_or(false)
 }

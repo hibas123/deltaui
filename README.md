@@ -751,7 +751,9 @@ decodes is ignored). Storage: a file named after the app's title in `$XDG_STATE_
 | Android | 🚧 runs on a real phone (arm64, GameActivity): rendering on the GPU (Vello), touch, soft keyboard, system-bar insets; see below |
 
 **Android.** The app is a `cdylib` with an `android_main` entry point, packaged with Gradle
-around `GameActivity` (AndroidX `games-activity` 4.4.0), which gives a real soft keyboard:
+around `GameActivity` (AndroidX `games-activity` 4.4.0), which gives a real soft keyboard. The
+app's activity extends `dev.hibas.deltaui.DeltauiActivity` (`crates/deltaui/android/java`, added to
+the Gradle `sourceSets`), a `GameActivity` that can also show the system's document pickers:
 
 ```rust
 #[unsafe(no_mangle)]
@@ -764,9 +766,9 @@ fn android_main(app: deltaui::android::AndroidApp) {
 `android/build.sh [--release] [--install]` builds the gallery as an APK and installs it on a
 connected device (needs the Android SDK + NDK, JDK 21 and Gradle; see the script's header). What
 works: rendering, touch (including scrolling by dragging, with fling), the soft keyboard (composition and deletion; through a patched winit,
-see `vendor/winit/PATCHES.md`), the Back button (it acts as Escape, so it closes a drawer, dialog or popup first and only then moves the app to the background), going to the background and back (the process keeps its state while Android lets it live), the system clipboard (`clipboard::write_text` / `read_text` use Android's `ClipboardManager`), touch text selection (long press or double tap selects a word, draggable handles, and a Cut / Copy / Paste / Select all toolbar that keeps the keyboard open; multi-line fields get an Enter key that inserts a newline), system-bar insets (the root keeps content out of them,
+see `vendor/winit/PATCHES.md`), the Back button (it acts as Escape, so it closes a drawer, dialog or popup first and only then moves the app to the background), going to the background and back (the process keeps its state while Android lets it live), the system clipboard (`clipboard::write_text` / `read_text` use Android's `ClipboardManager`), touch text selection (long press or double tap selects a word, draggable handles, and a Cut / Copy / Paste / Select all toolbar that keeps the keyboard open; multi-line fields get an Enter key that inserts a newline), the system's file dialogs (`FileDialog::open_file(s)` and `save(bytes)` use Android's document picker, so files from any app's storage can be opened and written; folder choice and `save_file` use the built-in picker), system-bar insets (the root keeps content out of them,
 `use_window().safe_area()` reports them, drawers respect them) and the built-in file picker.
-Not yet: system file dialogs (scoped storage), IME surrounding text (autocorrect only sees the current word), touch selection in password fields and read-only text, a caret handle after a plain tap, touch-specific styling, other ABIs
+Not yet: IME surrounding text (autocorrect only sees the current word), touch selection in password fields and read-only text, a caret handle after a plain tap, touch-specific styling, other ABIs
 than arm64. The gallery switches to a drawer layout below 700 px; many of its pages still use
 fixed widths made for desktop.
 

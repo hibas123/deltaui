@@ -82,7 +82,9 @@ fn rect_of(h: &Harness, id: masonry::core::WidgetId) -> masonry::kurbo::Rect {
 
 /// Taps the widget showing `label` with a finger.
 fn tap(h: &mut Harness, label: &str) {
-    let id = h.find_text(label).unwrap_or_else(|| panic!("{label:?} not shown"));
+    let id = h
+        .find_text(label)
+        .unwrap_or_else(|| panic!("{label:?} not shown"));
     let at = rect_of(h, id).center();
     h.touch_down(0, at);
     h.touch_up(0, at);
@@ -107,7 +109,9 @@ fn everything_fits_a_phone_window() {
         "Cancel",
         "Open",
     ] {
-        let id = h.find_text(label).unwrap_or_else(|| panic!("{label:?} not shown"));
+        let id = h
+            .find_text(label)
+            .unwrap_or_else(|| panic!("{label:?} not shown"));
         let r = rect_of(&h, id);
         assert!(
             r.x0 >= 0.0 && r.x1 <= 360.0 && r.y0 >= 0.0 && r.y1 <= 780.0,
@@ -184,7 +188,10 @@ fn saving_fills_the_name_and_waits_for_the_button() {
 fn the_layout_follows_the_window_and_keeps_the_state() {
     let dir = scratch_dir("resize");
     let (mut h, answer) = open_picker(980, 700, dir.clone(), Ask::OneFile);
-    assert!(shown(&h, "Size") && shown(&h, "Modified"), "wide: all columns");
+    assert!(
+        shown(&h, "Size") && shown(&h, "Modified"),
+        "wide: all columns"
+    );
     // Into a folder, then the window gets narrow (a rotation, a split screen).
     let folder = h.find_text("Projects").unwrap();
     h.double_click(folder);
@@ -215,5 +222,9 @@ fn a_short_window_gives_the_list_the_space() {
     h.resize(360, 780);
     h.pump();
     assert!(shown(&h, "Home") && shown(&h, "Show hidden files"));
-    assert_eq!(h.find_all::<masonry::widgets::TextInput>(), field, "not rebuilt");
+    assert_eq!(
+        h.find_all::<masonry::widgets::TextInput>(),
+        field,
+        "not rebuilt"
+    );
 }

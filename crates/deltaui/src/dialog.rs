@@ -112,6 +112,9 @@ impl FileDialog {
     }
 
     /// Lets the user choose one file; `None` if cancelled.
+    ///
+    /// On Android this is the system's document picker (any app's storage); the result has no
+    /// [`path`](DroppedFile::path), read it with [`read`](DroppedFile::read).
     pub async fn open_file(self) -> Option<DroppedFile> {
         self.open(false).await.into_iter().next()
     }
@@ -121,12 +124,15 @@ impl FileDialog {
         self.open(true).await
     }
 
-    /// Lets the user choose a folder; `None` if cancelled (and always on the web).
+    /// Lets the user choose a folder; `None` if cancelled (and always on the web). On Android
+    /// this is the built-in picker, which only sees the app's own folders.
     pub async fn pick_folder(self) -> Option<PathBuf> {
         backend::pick_folder(self).await
     }
 
     /// Asks where to save; `None` if cancelled (and always on the web: use [`save`](Self::save)).
+    /// On Android this is the built-in picker (app folders): use [`save`](Self::save) for the
+    /// system's picker.
     pub async fn save_file(self) -> Option<PathBuf> {
         backend::save_file(self).await
     }
@@ -359,7 +365,32 @@ mod backend {
         }
     }
 
+    /// Whether the system's picker is wanted (Android: the built-in one only if asked for).
+    #[cfg(target_os = "android")]
+    fn wants_system_picker(options: &FileDialog) -> bool {
+        !options.builtin && !matches!(file_dialog_mode(), FileDialogMode::Builtin)
+    }
+
+    /// The file extensions of all filters (for the system's picker, which takes one list).
+    #[cfg(target_os = "android")]
+    fn all_extensions(options: &FileDialog) -> Vec<String> {
+        options.filters.iter().flat_map(|f| f.1.clone()).collect()
+    }
+
     pub(super) async fn open(options: FileDialog, multiple: bool) -> Vec<DroppedFile> {
+        // Android: the Storage Access Framework picks documents the app may read, wherever they
+        // are (the built-in picker only sees the app's own folders).
+        #[cfg(target_os = "android")]
+        if wants_system_picker(&options) {
+            let request = crate::android::DocumentRequest::Open {
+                multiple,
+                extensions: all_extensions(&options),
+            };
+            if let Ok(uris) = crate::android::pick_documents(request).await {
+                return uris.into_iter().map(DroppedFile::from_uri).collect();
+            }
+            // The activity can't show it: the built-in picker below.
+        }
         run(options, Kind::Open { multiple })
             .await
             .into_iter()
@@ -376,6 +407,23 @@ mod backend {
     }
 
     pub(super) async fn save(options: FileDialog, bytes: Vec<u8>) -> bool {
+        // Android: the system's picker asks where to create the document, and we write to it.
+        #[cfg(target_os = "android")]
+        if wants_system_picker(&options) {
+            let request = crate::android::DocumentRequest::Create {
+                name: options.file_name.clone().unwrap_or_default(),
+                extensions: all_extensions(&options),
+            };
+            if let Ok(uris) = crate::android::pick_documents(request).await {
+                return match uris.into_iter().next() {
+                    Some(uri) => {
+                        deltaui_reactive::unblock(move || crate::android::uri_write(&uri, &bytes))
+                            .await
+                    }
+                    None => false,
+                };
+            }
+        }
         match run(options, Kind::Save).await.into_iter().next() {
             Some(path) => {
                 deltaui_reactive::unblock(move || std::fs::write(path, bytes).is_ok()).await

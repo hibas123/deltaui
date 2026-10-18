@@ -20,6 +20,8 @@ android {
         release { signingConfig = signingConfigs.getByName("debug") }
     }
     packaging { jniLibs { useLegacyPackaging = false } }
+    // deltaui's Java part (the activity with the system document pickers).
+    sourceSets["main"].java.srcDir("../../crates/deltaui/android/java")
 }
 
 dependencies {

@@ -172,7 +172,8 @@ impl Widget for Backdrop {
         };
         let Some(edge) = self.edge else {
             ctx.run_layout(&mut self.child, child_size);
-            let origin = ((inner - child_size).to_vec2() * 0.5).to_point() + Vec2::new(i.left, i.top);
+            let origin =
+                ((inner - child_size).to_vec2() * 0.5).to_point() + Vec2::new(i.left, i.top);
             ctx.place_child(&mut self.child, origin);
             return;
         };
@@ -735,14 +736,14 @@ pub(crate) fn backdrop_at(element: Element, edge: Option<Edge>) -> NewWidget<dyn
         BACKDROPS.with(|b| b.borrow_mut().push(widget.id()));
     }
     widget
-    .with_props(
-        PropertySet::new()
-            .with(Background::Color(
-                masonry::peniko::Color::BLACK.with_alpha(dim),
-            ))
-            .with(Dimensions::new(Dim::Stretch, Dim::Stretch)),
-    )
-    .erased()
+        .with_props(
+            PropertySet::new()
+                .with(Background::Color(
+                    masonry::peniko::Color::BLACK.with_alpha(dim),
+                ))
+                .with(Dimensions::new(Dim::Stretch, Dim::Stretch)),
+        )
+        .erased()
 }
 
 /// A floating panel anchored below `anchor` while `open` is true. Clicking elsewhere or
