@@ -72,3 +72,7 @@ date.weekday.6 = Sa
 date.weekday.7 = Su
 date.long = {month} {day}, {year}
 date.short = {month}/{day}/{year}
+ui.cut = Cut
+ui.copy = Copy
+ui.paste = Paste
+ui.select_all = Select all

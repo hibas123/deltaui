@@ -186,6 +186,8 @@ impl Widget for Backdrop {
 pub(crate) enum Side {
     /// Below the anchor (flips above if there's no room).
     Below,
+    /// Above the anchor (flips below if there's no room).
+    Above,
     /// Right of the anchor (flips left if there's no room).
     Right,
     /// Centered at the bottom of the window (the anchor is ignored).
@@ -229,6 +231,18 @@ impl Placement {
                     a.x0
                 } else {
                     // Align the right edges instead (e.g. a menu button at the window edge).
+                    a.x1 - w
+                };
+                (x, y)
+            }
+            Side::Above => {
+                let above = fits_above || !fits_below;
+                let y = if above { a.y0 - gap - h } else { a.y1 + gap };
+                let x = if self.center {
+                    a.center().x - w / 2.0
+                } else if a.x0 + w <= win.width - EDGE {
+                    a.x0
+                } else {
                     a.x1 - w
                 };
                 (x, y)
@@ -294,6 +308,14 @@ impl FloatingLayer {
             content: Rect::ZERO,
             id: None,
             match_anchor_width: false,
+        }
+    }
+
+    /// Moves a shown layer to a new anchor (window coordinates).
+    pub(crate) fn set_anchor(this: &mut masonry::core::WidgetMut<'_, Self>, anchor: Rect) {
+        if this.widget.placement.anchor != anchor {
+            this.widget.placement.anchor = anchor;
+            this.ctx.request_layout();
         }
     }
 

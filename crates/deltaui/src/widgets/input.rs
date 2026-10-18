@@ -233,6 +233,7 @@ impl View for TextAreaView {
                 value.set_if_changed(text.clone());
             }
         });
+        crate::widgets::touch_selection::attach(area_id);
         Element::new(widget)
     }
 }

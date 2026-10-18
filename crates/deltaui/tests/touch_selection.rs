@@ -1,0 +1,151 @@
+//! Selecting text with a finger: long press, handles and the toolbar.
+
+use deltaui::prelude::*;
+use deltaui::testing::Harness;
+use masonry::kurbo::{Point, Rect, Vec2};
+use masonry::widgets::TextInput;
+
+fn rect_of(h: &Harness, id: masonry::core::WidgetId) -> Rect {
+    let widget = h.widget(id);
+    let ctx = widget.ctx();
+    ctx.window_transform().transform_rect_bbox(ctx.border_box())
+}
+
+/// Presses and holds on `at` for `ms`, then lifts.
+fn long_press(h: &mut Harness, at: Point, ms: u64) {
+    h.touch_down(0, at);
+    h.animate(ms);
+    h.touch_up(0, at);
+}
+
+fn read_clipboard(h: &mut Harness) -> Option<String> {
+    let result = std::rc::Rc::new(std::cell::RefCell::new(None));
+    let r = result.clone();
+    spawn_local(async move {
+        *r.borrow_mut() = deltaui::clipboard::read_text().await;
+    });
+    h.pump();
+    result.take()
+}
+
+fn setup() -> (Harness, Signal<String>, Point) {
+    let value = signal(String::from("hello brave world"));
+    let mut h = Harness::with_size(400, 200, move || {
+        column((text_input(value),)).style(|s| s.padding(16.0))
+    });
+    let input = h.find_all::<TextInput>()[0];
+    let r = rect_of(&h, input);
+    // Somewhere over "brave" (the text starts a few px inside the input).
+    let at = Point::new(r.x0 + 62.0, r.center().y);
+    h.render();
+    (h, value, at)
+}
+
+#[test]
+fn a_long_press_selects_a_word_and_shows_the_toolbar() {
+    let (mut h, _value, at) = setup();
+    assert_eq!(h.layer_roots().len(), 1, "no overlay yet");
+
+    long_press(&mut h, at, 700);
+    // Two handles and the toolbar.
+    assert!(h.layer_roots().len() >= 4, "layers: {}", h.layer_roots().len());
+    assert!(h.find_text("Copy").is_some());
+    assert!(h.find_text("Cut").is_some());
+    assert!(h.find_text("Paste").is_some());
+    assert!(h.find_text("Select all").is_some());
+}
+
+#[test]
+fn copy_cut_paste_and_select_all_from_the_toolbar() {
+    let (mut h, value, at) = setup();
+    long_press(&mut h, at, 700);
+
+    h.click_text("Copy");
+    h.animate(32);
+    assert_eq!(read_clipboard(&mut h).as_deref(), Some("brave"));
+    assert_eq!(value.get_untracked(), "hello brave world");
+    assert_eq!(h.layer_roots().len(), 1, "the toolbar closes after copying");
+
+    // Cut removes the word and keeps it on the clipboard.
+    long_press(&mut h, at, 700);
+    h.click_text("Cut");
+    h.animate(32);
+    assert_eq!(read_clipboard(&mut h).as_deref(), Some("brave"));
+    assert_eq!(value.get_untracked(), "hello  world");
+
+    // Pasting at the caret puts it back.
+    long_press(&mut h, at, 700);
+    h.click_text("Paste");
+    h.animate(32);
+    assert!(value.get_untracked().contains("brave"), "{}", value.get_untracked());
+
+    // Select all, then cut everything.
+    long_press(&mut h, at, 700);
+    h.click_text("Select all");
+    h.animate(32);
+    h.click_text("Cut");
+    h.animate(32);
+    assert_eq!(value.get_untracked(), "");
+}
+
+#[test]
+fn a_tap_or_a_drag_does_not_start_a_selection() {
+    let (mut h, _value, at) = setup();
+    // A quick tap.
+    h.touch_down(0, at);
+    h.animate(100);
+    h.touch_up(0, at);
+    assert_eq!(h.layer_roots().len(), 1);
+    // A finger that moves doesn't select either, however long it stays down.
+    h.touch_down(0, at);
+    h.touch_move(0, at + Vec2::new(30.0, 0.0));
+    h.animate(700);
+    h.touch_up(0, at + Vec2::new(30.0, 0.0));
+    assert_eq!(h.layer_roots().len(), 1);
+}
+
+#[test]
+fn dragging_the_end_handle_extends_the_selection() {
+    let (mut h, value, at) = setup();
+    long_press(&mut h, at, 700);
+    let handles = h.find_all::<deltaui::raw::SelectionHandle>();
+    assert_eq!(handles.len(), 2, "a handle at each end");
+
+    // The end handle is the right-most one. Its tip is at the selection's end; the finger is
+    // on the drop below. Drag it ~45px to the right: over "world".
+    let by_x = |id| rect_of(&h, id).center().x;
+    let end = *handles.iter().max_by(|a, b| by_x(**a).total_cmp(&by_x(**b))).unwrap();
+    let grab = rect_of(&h, end).center();
+    h.touch_down(1, grab);
+    for step in 1..=9 {
+        h.touch_move(1, grab + Vec2::new(5.0 * step as f64, 0.0));
+    }
+    h.touch_up(1, grab + Vec2::new(45.0, 0.0));
+    h.animate(32);
+
+    h.click_text("Cut");
+    h.animate(32);
+    let left = value.get_untracked();
+    assert!(left.starts_with("hello "), "{left:?}");
+    assert!(left.len() < "hello  world".len(), "more than the word was cut: {left:?}");
+}
+
+#[test]
+fn the_toolbar_stays_small_in_a_narrow_window() {
+    let value = signal(String::from("hello brave world"));
+    let mut h = Harness::with_size(220, 400, move || {
+        column((text_input(value),)).style(|s| s.padding(16.0))
+    });
+    let input = h.find_all::<TextInput>()[0];
+    let r = rect_of(&h, input);
+    h.render();
+    long_press(&mut h, Point::new(r.x0 + 62.0, r.center().y), 700);
+
+    // The buttons don't fit in one line: the toolbar wraps, but it doesn't cover the window.
+    assert!(h.find_text("Select all").is_some());
+    let toolbar = h.layer_roots()[3];
+    let container = h.widget(toolbar).children()[0].id();
+    let bounds = rect_of(&h, container);
+    assert!(bounds.height() < 100.0, "toolbar {bounds:?}");
+    assert!(bounds.x0 >= 0.0 && bounds.x1 <= 220.0, "toolbar {bounds:?}");
+}

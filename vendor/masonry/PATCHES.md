@@ -30,6 +30,13 @@ upstream supports scrolling to the caret.
   click) and flings on release (friction, stops below a minimum speed). Needs
   `EventCtx::capture_pointer_override` from `masonry_core`.
 
+- `widgets/text_area.rs`: selecting text by touch. A long press (500 ms without moving) or a double
+  tap selects the word; the area reports the ends of the selection in window coordinates with
+  `TextAction::TouchSelection` (and `None` to hide) so the host can show handles and a toolbar.
+  A finger moving over the text no longer selects it (it scrolls the parent). `WidgetMut` methods
+  for the host: `touch_begin_handle_drag`, `touch_drag_handle`, `touch_select_all`, `touch_copy`,
+  `touch_cut`, `touch_paste`, `touch_dismiss`. Cut and copy shortcuts also work on Android.
+
 ## masonry_core (`vendor/masonry_core`)
 
 A vendored copy of `masonry_core` (same rev), used through `[patch]` as well. All patches are about
@@ -54,3 +61,7 @@ speed; the numbers are for the gallery (about 1,500 widgets, release build).
   and from a descendant that captured it on `Down` (upstream only allows capturing on `Down`).
 - `core/contexts.rs`: `set_clipboard_hook`: a callback for the text a widget cuts or copies, in addition
   to the `ClipboardStore` signal, for hosts whose windowing layer has no clipboard (Android).
+- `core/widget.rs` + `passes/event.rs`: `Widget::preserves_focus`: pressing such a widget (or one of
+  its descendants) doesn't clear the focus. Upstream clears the focus on every press outside of the
+  focused widget, which would close the keyboard and the selection when a toolbar acting on a text
+  field is pressed.

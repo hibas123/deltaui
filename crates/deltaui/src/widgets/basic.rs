@@ -391,12 +391,14 @@ impl View for TextInputView {
                     f(text.clone());
                 }
             }
+            TextAction::TouchSelection(_) => {}
             TextAction::Cancelled => {
                 if let Some(f) = on_cancel.as_mut() {
                     f();
                 }
             }
         });
+        crate::widgets::touch_selection::attach(area_id);
         Element::new(widget)
     }
 }

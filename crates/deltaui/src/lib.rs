@@ -251,8 +251,8 @@ pub mod raw {
     };
     pub use crate::widgets::{
         CollapsibleToggled, CollapsibleWidget, Dismissed, GestureAction, GestureWidget, IconWidget,
-        InteractAction, InteractFlags, InteractState, InteractWidget, NavKey, SkeletonWidget,
-        SpinnerWidget,
+        InteractAction, InteractFlags, InteractState, InteractWidget, NavKey, SelectionHandle,
+        SkeletonWidget, SpinnerWidget,
     };
     /// The virtual list behind [`virtual_list`](crate::virtual_list), [`table`](crate::table)
     /// and [`tree`](crate::tree): Masonry's `VirtualScroll` with fixes.

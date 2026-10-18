@@ -10,7 +10,7 @@ use tracing::{Span, trace_span};
 use crate::core::keyboard::{Key, KeyState, NamedKey};
 use crate::core::{
     AccessCtx, AccessEvent, ArcStr, BrushIndex, ChildrenIds, CursorIcon, EventCtx, Ime, LayoutCtx,
-    MeasureCtx, PaintCtx, PointerButton, PointerButtonEvent, PointerEvent, PointerUpdate,
+    MeasureCtx, PaintCtx, PointerButton, PointerButtonEvent, PointerEvent, PointerType, PointerUpdate,
     PropertiesMut, PropertiesRef, QueryCtx, RegisterCtx, StyleProperty, TextEvent, Update,
     UpdateCtx, Widget, WidgetId, WidgetMut, render_text, set_accesskit_brush_properties,
 };
@@ -91,6 +91,15 @@ pub struct TextArea<const USER_EDITABLE: bool> {
     /// PATCH (deltaui): set when the caret may have moved, so the parent `TextInput` scrolls
     /// it into view during its next layout.
     pub(crate) caret_dirty: bool,
+
+    /// PATCH (deltaui): a finger that may become a long press.
+    touch_press: Option<TouchPress>,
+    /// PATCH (deltaui): the touch selection UI is shown (after a long press or double tap).
+    touch_ui: bool,
+    /// PATCH (deltaui): what the host was last told about the touch selection UI.
+    touch_sent: Option<TouchSelection>,
+    /// PATCH (deltaui): the end of the selection that stays while the other one is dragged.
+    fixed_end: usize,
 }
 
 // --- MARK: BUILDERS
@@ -139,6 +148,10 @@ impl<const EDITABLE: bool> TextArea<EDITABLE> {
             anim_prev_interval: 0,
             anim_elapsed: 0,
             caret_dirty: false,
+            touch_press: None,
+            touch_ui: false,
+            touch_sent: None,
+            fixed_end: 0,
         }
     }
 
@@ -450,6 +463,43 @@ impl<const EDITABLE: bool> TextArea<EDITABLE> {
     }
 }
 
+/// PATCH (deltaui): where the ends of the selection are, in window coordinates, while the
+/// touch selection UI (handles, toolbar) is shown. `start` and `end` are the bottoms of the
+/// selection's first and last line ends.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TouchSelection {
+    /// The bottom of the selection's start (or of the caret when `collapsed`).
+    pub start: Point,
+    /// The bottom of the selection's end.
+    pub end: Point,
+    /// The height of a line of text.
+    pub line_height: f64,
+    /// No text is selected, only the caret is shown.
+    pub collapsed: bool,
+}
+
+/// PATCH (deltaui): which end of the selection a handle moves.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HandleEnd {
+    /// The start of the selection.
+    Start,
+    /// The end of the selection.
+    End,
+}
+
+/// PATCH (deltaui): a touch that may become a long press.
+struct TouchPress {
+    /// Where it started, in the widget's coordinates.
+    start: Point,
+    elapsed_ns: u64,
+    moved: bool,
+}
+
+/// PATCH (deltaui): how long a finger rests before it selects a word.
+const LONG_PRESS_NS: u64 = 500_000_000;
+/// PATCH (deltaui): movement (logical px) that turns a press into a scroll or drag.
+const TOUCH_SLOP: f64 = 8.0;
+
 /// Text in a text area has been changed or submitted with enter.
 #[derive(PartialEq, Debug)]
 // TODO: Should this be two different structs?
@@ -463,7 +513,145 @@ pub enum TextAction {
     Entered(String),
     /// The Escape key was pressed, signalling a cancel action.
     Cancelled,
+    /// PATCH (deltaui): the touch selection UI (handles, toolbar) should show at these
+    /// positions, or hide (`None`).
+    TouchSelection(Option<TouchSelection>),
     // TODO: TextCursor changed, ImeChanged
+}
+
+// --- MARK: TOUCH SELECTION (PATCH (deltaui))
+impl<const EDITABLE: bool> TextArea<EDITABLE> {
+    /// Where the touch selection UI belongs now (window coordinates), `None` while hidden.
+    fn touch_state(&self, to_window: Affine) -> Option<TouchSelection> {
+        if !self.touch_ui {
+            return None;
+        }
+        let collapsed = self.editor.raw_selection().is_collapsed();
+        let (first, last) = if collapsed {
+            let caret = self.editor.cursor_geometry(1.5)?;
+            (caret, caret)
+        } else {
+            let geometry = self.editor.selection_geometry();
+            (geometry.first()?.0, geometry.last()?.0)
+        };
+        Some(TouchSelection {
+            start: to_window * Point::new(first.x0, first.y1),
+            end: to_window * Point::new(last.x1, last.y1),
+            line_height: first.height(),
+            collapsed,
+        })
+    }
+
+    /// Reports changes of the touch selection UI's state to the host (through `submit`).
+    fn sync_touch_ui(&mut self, to_window: Affine, mut submit: impl FnMut(TextAction)) {
+        let state = self.touch_state(to_window);
+        if state != self.touch_sent {
+            self.touch_sent = state.clone();
+            submit(TextAction::TouchSelection(state));
+        }
+    }
+
+    /// Starts dragging the selection's `end` handle: the other end stays where it is.
+    pub fn touch_begin_handle_drag(this: &mut WidgetMut<'_, Self>, end: HandleEnd) {
+        let range = this.widget.editor.raw_selection().text_range();
+        this.widget.fixed_end = match end {
+            HandleEnd::Start => range.end,
+            HandleEnd::End => range.start,
+        };
+    }
+
+    /// Moves the dragged handle to `point` (window coordinates).
+    pub fn touch_drag_handle(this: &mut WidgetMut<'_, Self>, point: Point) {
+        let local = this.ctx.window_transform().inverse() * point;
+        let Some(layout) = this.widget.editor.try_layout() else {
+            return;
+        };
+        let index = crate::parley::Cursor::from_point(layout, local.x as f32, local.y as f32).index();
+        let fixed = this.widget.fixed_end;
+        let (start, end) = (index.min(fixed), index.max(fixed));
+        let (fctx, lctx) = this.ctx.text_contexts();
+        this.widget
+            .editor
+            .driver(fctx, lctx)
+            .select_byte_range(start, end);
+        this.widget.touched();
+        this.ctx.request_render();
+        this.ctx.request_layout();
+    }
+
+    /// Selects all text.
+    pub fn touch_select_all(this: &mut WidgetMut<'_, Self>) {
+        let (fctx, lctx) = this.ctx.text_contexts();
+        this.widget.editor.driver(fctx, lctx).select_all();
+        this.widget.touch_ui = true;
+        this.widget.touched();
+        this.ctx.request_render();
+        this.ctx.request_layout();
+        this.ctx.request_anim_frame();
+    }
+
+    /// Copies the selection to the clipboard.
+    pub fn touch_copy(this: &mut WidgetMut<'_, Self>) {
+        if let Some(text) = this.widget.editor.selected_text()
+            && !text.is_empty()
+        {
+            let text = text.to_string();
+            this.ctx.set_clipboard(text);
+        }
+    }
+
+    /// Hides the touch selection UI.
+    pub fn touch_dismiss(this: &mut WidgetMut<'_, Self>) {
+        this.widget.touch_ui = false;
+        this.ctx.request_anim_frame();
+    }
+
+    /// Marks that the selection changed (for rendering and scrolling to the caret).
+    fn touched(&mut self) {
+        self.rendered_generation = self.editor.generation();
+        self.caret_dirty = true;
+    }
+}
+
+impl TextArea<true> {
+    /// Cuts the selection to the clipboard.
+    pub fn touch_cut(this: &mut WidgetMut<'_, Self>) {
+        let Some(text) = this
+            .widget
+            .editor
+            .selected_text()
+            .filter(|t| !t.is_empty())
+            .map(str::to_owned)
+        else {
+            return;
+        };
+        this.ctx.set_clipboard(text);
+        Self::touch_replace_selection(this, "");
+    }
+
+    /// Replaces the selection with `text` (pastes at the caret when nothing is selected).
+    pub fn touch_paste(this: &mut WidgetMut<'_, Self>, text: &str) {
+        Self::touch_replace_selection(this, text);
+    }
+
+    fn touch_replace_selection(this: &mut WidgetMut<'_, Self>, text: &str) {
+        let (fctx, lctx) = this.ctx.text_contexts();
+        {
+            let mut driver = this.widget.editor.driver(fctx, lctx);
+            if text.is_empty() {
+                driver.delete_selection();
+            } else {
+                driver.insert_or_replace_selection(text);
+            }
+        }
+        this.widget.touch_ui = false;
+        this.widget.touched();
+        let new_text = this.widget.text().into_iter().collect::<String>();
+        this.ctx.submit_action::<TextAction>(TextAction::Changed(new_text));
+        this.ctx.request_render();
+        this.ctx.request_layout();
+        this.ctx.request_anim_frame();
+    }
 }
 
 // --- MARK: IMPL WIDGET
@@ -487,6 +675,36 @@ impl<const EDITABLE: bool> Widget for TextArea<EDITABLE> {
 
         // TODO: These should be reading from the system settings, but we currently
         // aren't aware of a robust way to read that cross-platform.
+
+        // PATCH (deltaui): a finger that rested long enough selects the word under it.
+        if let Some(press) = &mut self.touch_press {
+            if press.moved {
+                self.touch_press = None;
+            } else {
+                press.elapsed_ns += interval;
+                if press.elapsed_ns >= LONG_PRESS_NS {
+                    let at = press.start;
+                    self.touch_press = None;
+                    let (fctx, lctx) = ctx.text_contexts();
+                    self.editor
+                        .driver(fctx, lctx)
+                        .select_word_at_point(at.x as f32, at.y as f32);
+                    self.touch_ui = true;
+                    self.rendered_generation = self.editor.generation();
+                    ctx.request_render();
+                    ctx.request_layout();
+                } else {
+                    ctx.request_anim_frame();
+                }
+            }
+        }
+        // The handles follow the selection while it scrolls or changes; hiding is reported too.
+        if self.touch_ui || self.touch_sent.is_some() {
+            self.sync_touch_ui(ctx.window_transform(), |a| ctx.submit_action::<TextAction>(a));
+            if self.touch_ui {
+                ctx.request_anim_frame();
+            }
+        }
 
         if ctx.is_window_focused() && ctx.is_focus_target() {
             if self.anim_elapsed < CURSOR_BLINK_TIMEOUT {
@@ -533,9 +751,22 @@ impl<const EDITABLE: bool> Widget for TextArea<EDITABLE> {
             PointerEvent::Down(PointerButtonEvent {
                 button: None | Some(PointerButton::Primary),
                 state,
+                pointer,
                 ..
             }) => {
                 let cursor_pos = ctx.local_position(state.position);
+                // PATCH (deltaui): a touch may become a long press; a double tap selects a word;
+                // any other press hides the touch selection UI.
+                let is_touch = pointer.pointer_type == PointerType::Touch;
+                self.touch_ui = is_touch && state.count == 2;
+                self.touch_press = (is_touch && state.count < 2).then_some(TouchPress {
+                    start: cursor_pos,
+                    elapsed_ns: 0,
+                    moved: false,
+                });
+                if self.touch_press.is_some() || self.touch_ui {
+                    ctx.request_anim_frame();
+                }
                 let (fctx, lctx) = ctx.text_contexts();
                 let mut drv = self.editor.driver(fctx, lctx);
                 match state.count {
@@ -562,8 +793,20 @@ impl<const EDITABLE: bool> Widget for TextArea<EDITABLE> {
                 ctx.request_focus();
                 ctx.capture_pointer();
             }
-            PointerEvent::Move(PointerUpdate { current, .. }) if ctx.is_active() => {
+            PointerEvent::Move(PointerUpdate {
+                current, pointer, ..
+            }) if ctx.is_active() => {
                 let cursor_pos = ctx.local_position(current.position);
+                // PATCH (deltaui): a finger moving over text scrolls (the parent) instead of
+                // selecting; selecting by touch is done with a long press and the handles.
+                if pointer.pointer_type == PointerType::Touch {
+                    if let Some(press) = &mut self.touch_press
+                        && (cursor_pos - press.start).hypot() > TOUCH_SLOP
+                    {
+                        press.moved = true;
+                    }
+                    return;
+                }
                 let (fctx, lctx) = ctx.text_contexts();
                 self.editor
                     .driver(fctx, lctx)
@@ -577,8 +820,12 @@ impl<const EDITABLE: bool> Widget for TextArea<EDITABLE> {
                     ctx.request_layout();
                 }
             }
+            // PATCH (deltaui)
+            PointerEvent::Up(_) | PointerEvent::Cancel(_) => self.touch_press = None,
             _ => {}
         }
+        // PATCH (deltaui): tell the host whether the touch selection UI is (still) shown.
+        self.sync_touch_ui(ctx.window_transform(), |a| ctx.submit_action::<TextAction>(a));
     }
 
     fn on_text_event(
@@ -610,7 +857,12 @@ impl<const EDITABLE: bool> Widget for TextArea<EDITABLE> {
                 let mut edited = false;
                 match &key_event.key {
                     // Cut
-                    #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
+                    #[cfg(any(
+                        target_os = "windows",
+                        target_os = "macos",
+                        target_os = "linux",
+                        target_os = "android"
+                    ))]
                     Key::Character(x)
                         if EDITABLE && action_mod && x.as_str().eq_ignore_ascii_case("x") =>
                     {
@@ -624,7 +876,12 @@ impl<const EDITABLE: bool> Widget for TextArea<EDITABLE> {
                         }
                     }
                     // Copy
-                    #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
+                    #[cfg(any(
+                        target_os = "windows",
+                        target_os = "macos",
+                        target_os = "linux",
+                        target_os = "android"
+                    ))]
                     Key::Character(c) if action_mod && c.as_str().eq_ignore_ascii_case("c") => {
                         if let Some(text) = self.editor.selected_text()
                             && !text.is_empty()
@@ -781,6 +1038,7 @@ impl<const EDITABLE: bool> Widget for TextArea<EDITABLE> {
                 let new_generation = self.editor.generation();
                 if new_generation != self.rendered_generation {
                     if edited {
+                        self.touch_ui = false;
                         ctx.submit_action::<Self::Action>(TextAction::Changed(
                             self.text().into_iter().collect(),
                         ));
@@ -920,7 +1178,13 @@ impl<const EDITABLE: bool> Widget for TextArea<EDITABLE> {
                 let _ = self.editor.edit_styles();
                 ctx.request_layout();
             }
-            Update::FocusChanged(_) => {
+            Update::FocusChanged(focused) => {
+                if !*focused && self.touch_ui {
+                    self.touch_ui = false;
+                    self.sync_touch_ui(ctx.window_transform(), |a| {
+                        ctx.submit_action::<TextAction>(a)
+                    });
+                }
                 ctx.request_render();
             }
             Update::DisabledChanged(_) => {

@@ -227,13 +227,16 @@ pub(crate) fn run_on_pointer_event_pass(root: &mut RenderRoot, event: &PointerEv
 
         // If we click outside of the focused widget, we clear the focus.
         if let Some(focused_widget) = root.global_state.focused_widget {
+            let path = root.widget_arena.nodes.get_id_path(target_widget_id);
             // Focused_widget isn't ancestor of target_widget_id
-            if !root
-                .widget_arena
-                .nodes
-                .get_id_path(target_widget_id)
-                .contains(&focused_widget.to_raw())
-            {
+            // PATCH (deltaui): unless the pressed widget keeps the focus (see `preserves_focus`).
+            let keeps_focus = path.iter().any(|&raw| {
+                root.widget_arena
+                    .nodes
+                    .find(crate::core::WidgetId(raw.try_into().unwrap()))
+                    .is_some_and(|node| node.item.widget.preserves_focus())
+            });
+            if !path.contains(&focused_widget.to_raw()) && !keeps_focus {
                 root.global_state.next_focused_widget = None;
             }
         }

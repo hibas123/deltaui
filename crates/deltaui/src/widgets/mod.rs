@@ -26,6 +26,8 @@ pub(crate) mod svg;
 mod table;
 mod tabs;
 mod toast;
+mod touch_selection;
+pub use touch_selection::SelectionHandle;
 mod tooltip;
 mod tree;
 mod virtual_list;

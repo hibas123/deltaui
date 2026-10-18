@@ -85,6 +85,8 @@ pub enum InteractAction {
 pub struct InteractFlags {
     /// Can be focused (Tab, click).
     pub focusable: bool,
+    /// Pressing it leaves the focus where it is (toolbars acting on a text field).
+    pub keep_focus: bool,
     /// Reports [`InteractAction::Activate`].
     pub activate: bool,
     /// Takes focus when hovered (menu items).
@@ -252,6 +254,10 @@ impl Widget for InteractWidget {
             PointerEvent::Cancel(_) | PointerEvent::Leave(_) => self.touch = None,
             _ => {}
         }
+    }
+
+    fn preserves_focus(&self) -> bool {
+        self.flags.keep_focus
     }
 
     fn on_text_event(

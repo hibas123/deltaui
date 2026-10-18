@@ -461,6 +461,13 @@ pub trait Widget: AsDynWidget + Any {
         true
     }
 
+    /// PATCH (deltaui): whether pressing this widget (or one of its descendants) leaves the
+    /// focus where it is. By default a press outside of the focused widget clears the focus;
+    /// toolbars that act on a text field (cut, copy, paste, selection handles) must not.
+    fn preserves_focus(&self) -> bool {
+        false
+    }
+
     /// Whether this widget lets pointer events and [hovered] status reach its children. True by default.
     ///
     /// If false, the widget's children will not get pointer events, affect the cursor icon,

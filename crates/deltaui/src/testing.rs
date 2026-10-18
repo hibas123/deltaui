@@ -132,6 +132,8 @@ fn handle_signal(
         RenderRootSignal::RemoveLayer(id) => root.remove_layer(id),
         RenderRootSignal::RepositionLayer(id, pos) => root.reposition_layer(id, pos),
         RenderRootSignal::SetCursor(icon) => CURSOR.set(icon),
+        // Like a real host: cut and copy in text fields reach the clipboard.
+        RenderRootSignal::ClipboardStore(text) => crate::clipboard::write_text(text),
         _ => {}
     }
 }
