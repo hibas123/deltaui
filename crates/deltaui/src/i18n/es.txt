@@ -75,3 +75,5 @@ ui.cut = Cortar
 ui.copy = Copiar
 ui.paste = Pegar
 ui.select_all = Seleccionar todo
+ui.places_app_storage = Almacenamiento de la app
+ui.places_shared_storage = Almacenamiento compartido

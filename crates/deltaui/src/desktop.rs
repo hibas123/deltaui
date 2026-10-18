@@ -145,7 +145,7 @@ fn report_android_insets() {
         right: right as f64 / scale,
         bottom: bottom as f64 / scale,
     };
-    tracing::trace!(scale, left, top, right, bottom, ?insets, "android insets");
+    tracing::trace!(scale, left, top, right, bottom, "android insets");
     handle.report_safe_area(insets);
 }
 

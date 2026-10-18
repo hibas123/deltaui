@@ -7,7 +7,9 @@ use masonry::kurbo::{Point, Vec2};
 fn center(h: &Harness, id: masonry::core::WidgetId) -> Point {
     let widget = h.widget(id);
     let ctx = widget.ctx();
-    ctx.window_transform().transform_rect_bbox(ctx.border_box()).center()
+    ctx.window_transform()
+        .transform_rect_bbox(ctx.border_box())
+        .center()
 }
 
 fn app(clicks: Signal<i32>) -> impl View {
@@ -58,7 +60,10 @@ fn a_tap_on_a_button_clicks_but_a_drag_from_it_only_scrolls() {
     }
     h.touch_up(0, button - Vec2::new(0.0, 90.0));
     let after = center(&h, h.find_text("filler").unwrap());
-    assert!(before.y - after.y > 60.0, "scrolled: {before:?} -> {after:?}");
+    assert!(
+        before.y - after.y > 60.0,
+        "scrolled: {before:?} -> {after:?}"
+    );
     assert_eq!(clicks.get_untracked(), 1, "no click after a drag");
 }
 

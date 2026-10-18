@@ -14,7 +14,7 @@ use masonry::core::{
     TextEvent, UpdateCtx, Widget, WidgetId, WidgetPod,
 };
 use masonry::imaging::Painter;
-use masonry::kurbo::{Axis, Point, Rect, Size};
+use masonry::kurbo::{Axis, Point, Rect, Size, Vec2};
 use masonry::layout::{Dim, LayoutSize, LenReq, Length, SizeDef};
 use masonry::properties::{Background, Dimensions};
 
@@ -36,6 +36,45 @@ struct Backdrop {
     edge: Option<Edge>,
     /// Slide-in progress 0..=1 for edges.
     progress: f64,
+    /// Space the system's bars (and the on-screen keyboard) take: a centered child stays out
+    /// of it.
+    insets: crate::window::Insets,
+}
+
+thread_local! {
+    /// The centered backdrops (modals) that are open, to tell them when the insets change.
+    static BACKDROPS: RefCell<Vec<WidgetId>> = const { RefCell::new(Vec::new()) };
+}
+
+impl Backdrop {
+    fn set_insets(this: &mut masonry::core::WidgetMut<'_, Self>, insets: crate::window::Insets) {
+        if this.widget.insets != insets {
+            this.widget.insets = insets;
+            this.ctx.request_layout();
+        }
+    }
+}
+
+/// Tells the open modals about new insets (the status bar, the keyboard coming and going).
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub(crate) fn update_backdrop_insets(insets: crate::window::Insets) {
+    bridge::queue_tree_op(move |tree| {
+        // Forget the ones that are gone.
+        let ids: Vec<WidgetId> = BACKDROPS.with(|b| {
+            let mut b = b.borrow_mut();
+            b.retain(|id| tree.widget(*id).is_some());
+            b.clone()
+        });
+        for id in ids {
+            tree.edit_widget(
+                id,
+                Box::new(move |mut widget| {
+                    let mut backdrop = widget.downcast::<Backdrop>();
+                    Backdrop::set_insets(&mut backdrop, insets);
+                }),
+            );
+        }
+    });
 }
 
 /// Where a drawer docks.
@@ -114,16 +153,26 @@ impl Widget for Backdrop {
     }
 
     fn layout(&mut self, ctx: &mut LayoutCtx<'_>, _: &PropertiesRef<'_>, size: Size) {
-        // Content-sized, but never larger than the window.
-        let preferred = ctx.compute_size(&mut self.child, SizeDef::MAX, size.into());
-        let child_size = if preferred.width > size.width || preferred.height > size.height {
-            ctx.compute_size(&mut self.child, SizeDef::fit(size), size.into())
+        // A centered child stays inside the window minus the insets.
+        let i = if self.edge.is_none() {
+            self.insets
+        } else {
+            crate::window::Insets::default()
+        };
+        let inner = Size::new(
+            (size.width - i.left - i.right).max(0.0),
+            (size.height - i.top - i.bottom).max(0.0),
+        );
+        // Content-sized, but never larger than the room.
+        let preferred = ctx.compute_size(&mut self.child, SizeDef::MAX, inner.into());
+        let child_size = if preferred.width > inner.width || preferred.height > inner.height {
+            ctx.compute_size(&mut self.child, SizeDef::fit(inner), inner.into())
         } else {
             preferred
         };
         let Some(edge) = self.edge else {
             ctx.run_layout(&mut self.child, child_size);
-            let origin = ((size - child_size).to_vec2() * 0.5).to_point();
+            let origin = ((inner - child_size).to_vec2() * 0.5).to_point() + Vec2::new(i.left, i.top);
             ctx.place_child(&mut self.child, origin);
             return;
         };
@@ -636,9 +685,9 @@ pub fn drawer<V: View>(
                     pad + inset.bottom,
                     pad + inset.left,
                 )
-                    .background(t.surface)
-                    .color(t.text)
-                    .width(300.0)
+                .background(t.surface)
+                .color(t.text)
+                .width(300.0)
             })
             .build()
         }),
@@ -676,11 +725,16 @@ pub(crate) fn backdrop_at(element: Element, edge: Option<Edge>) -> NewWidget<dyn
     } else {
         0.35
     };
-    NewWidget::new(Backdrop {
+    let widget = NewWidget::new(Backdrop {
         child: element.widget.to_pod(),
         edge,
         progress: if edge.is_some() { 0.0 } else { 1.0 },
-    })
+        insets: crate::window::safe_area_now(),
+    });
+    if edge.is_none() {
+        BACKDROPS.with(|b| b.borrow_mut().push(widget.id()));
+    }
+    widget
     .with_props(
         PropertySet::new()
             .with(Background::Color(

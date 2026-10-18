@@ -48,7 +48,11 @@ fn a_long_press_selects_a_word_and_shows_the_toolbar() {
 
     long_press(&mut h, at, 700);
     // Two handles and the toolbar.
-    assert!(h.layer_roots().len() >= 4, "layers: {}", h.layer_roots().len());
+    assert!(
+        h.layer_roots().len() >= 4,
+        "layers: {}",
+        h.layer_roots().len()
+    );
     assert!(h.find_text("Copy").is_some());
     assert!(h.find_text("Cut").is_some());
     assert!(h.find_text("Paste").is_some());
@@ -77,7 +81,11 @@ fn copy_cut_paste_and_select_all_from_the_toolbar() {
     long_press(&mut h, at, 700);
     h.click_text("Paste");
     h.animate(32);
-    assert!(value.get_untracked().contains("brave"), "{}", value.get_untracked());
+    assert!(
+        value.get_untracked().contains("brave"),
+        "{}",
+        value.get_untracked()
+    );
 
     // Select all, then cut everything.
     long_press(&mut h, at, 700);
@@ -114,7 +122,10 @@ fn dragging_the_end_handle_extends_the_selection() {
     // The end handle is the right-most one. Its tip is at the selection's end; the finger is
     // on the drop below. Drag it ~45px to the right: over "world".
     let by_x = |id| rect_of(&h, id).center().x;
-    let end = *handles.iter().max_by(|a, b| by_x(**a).total_cmp(&by_x(**b))).unwrap();
+    let end = *handles
+        .iter()
+        .max_by(|a, b| by_x(**a).total_cmp(&by_x(**b)))
+        .unwrap();
     let grab = rect_of(&h, end).center();
     h.touch_down(1, grab);
     for step in 1..=9 {
@@ -127,7 +138,10 @@ fn dragging_the_end_handle_extends_the_selection() {
     h.animate(32);
     let left = value.get_untracked();
     assert!(left.starts_with("hello "), "{left:?}");
-    assert!(left.len() < "hello  world".len(), "more than the word was cut: {left:?}");
+    assert!(
+        left.len() < "hello  world".len(),
+        "more than the word was cut: {left:?}"
+    );
 }
 
 #[test]

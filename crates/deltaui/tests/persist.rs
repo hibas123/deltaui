@@ -20,7 +20,10 @@ fn values_are_restored_after_a_restart() {
     );
     let (n, c) = (name.clone(), count.clone());
     let mut h = Harness::with_size(300, 200, move || {
-        let (name, count) = (persisted("name", String::from("Ada")), persisted("count", 0i32));
+        let (name, count) = (
+            persisted("name", String::from("Ada")),
+            persisted("count", 0i32),
+        );
         n.set(Some(name));
         c.set(Some(count));
         app(name, count)
@@ -37,7 +40,10 @@ fn values_are_restored_after_a_restart() {
     drop(h);
 
     let mut h = Harness::with_size(300, 200, move || {
-        app(persisted("name", String::from("Ada")), persisted("count", 0i32))
+        app(
+            persisted("name", String::from("Ada")),
+            persisted("count", 0i32),
+        )
     });
     assert!(h.find_text("count 2").is_some(), "count is back");
     let input = h.find_all::<masonry::widgets::TextInput>()[0];
@@ -52,7 +58,11 @@ fn changes_are_written_shortly_after_without_any_flush() {
     });
     h.click_text("+1");
     // Not yet: writing is debounced.
-    assert!(deltaui::persist::saved_text().unwrap_or_default().is_empty());
+    assert!(
+        deltaui::persist::saved_text()
+            .unwrap_or_default()
+            .is_empty()
+    );
     let saved = |n: i32| {
         deltaui::persist::saved_text()
             .unwrap_or_default()

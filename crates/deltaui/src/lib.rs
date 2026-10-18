@@ -300,11 +300,11 @@ pub mod __private {
 /// Everything an app usually needs: `use deltaui::prelude::*;`
 pub mod prelude {
     // App, windows, theme, styles
+    pub use crate::persist::{persist, persisted};
     pub use crate::{
         App, Color, Style, Theme, UnitPoint, WindowHandle, WindowOptions, close_window, hex, rgb,
         rgba, set_theme, space, theme, theme_with, update_theme, use_window, window,
     };
-    pub use crate::persist::{persist, persisted};
     // Views and control flow
     pub use crate::{Children, View, ViewExt, dynamic, for_each, show, suspense, ui};
     // Widgets

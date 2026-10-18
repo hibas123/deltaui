@@ -70,16 +70,23 @@ pub(crate) fn system_insets(app: &AndroidApp) -> Option<(i32, i32, i32, i32)> {
             let cutout = env
                 .call_static_method(&types, "displayCutout", "()I", &[])?
                 .i()?;
+            // The on-screen keyboard counts too: the app's content stays above it.
+            let ime = env.call_static_method(&types, "ime", "()I", &[])?.i()?;
             let rect = env
                 .call_method(
                     &insets,
                     "getInsets",
                     "(I)Landroid/graphics/Insets;",
-                    &[JValue::Int(bars | cutout)],
+                    &[JValue::Int(bars | cutout | ime)],
                 )?
                 .l()?;
             let mut get = |name: &str| env.get_field(&rect, name, "I")?.i();
-            Ok(Some((get("left")?, get("top")?, get("right")?, get("bottom")?)))
+            Ok(Some((
+                get("left")?,
+                get("top")?,
+                get("right")?,
+                get("bottom")?,
+            )))
         } else {
             let mut get = |name: &str| env.call_method(&insets, name, "()I", &[])?.i();
             Ok(Some((
@@ -144,7 +151,12 @@ fn clipboard_manager<'a>(
     use jni::objects::JValue;
 
     let looper = env
-        .call_static_method("android/os/Looper", "myLooper", "()Landroid/os/Looper;", &[])?
+        .call_static_method(
+            "android/os/Looper",
+            "myLooper",
+            "()Landroid/os/Looper;",
+            &[],
+        )?
         .l()?;
     if looper.is_null() {
         env.call_static_method("android/os/Looper", "prepare", "()V", &[])?;
@@ -193,13 +205,23 @@ pub(crate) fn clipboard_read(app: &AndroidApp) -> Option<String> {
     with_activity(app, |env, activity| {
         let manager = clipboard_manager(env, activity)?;
         let clip = env
-            .call_method(&manager, "getPrimaryClip", "()Landroid/content/ClipData;", &[])?
+            .call_method(
+                &manager,
+                "getPrimaryClip",
+                "()Landroid/content/ClipData;",
+                &[],
+            )?
             .l()?;
         if clip.is_null() || env.call_method(&clip, "getItemCount", "()I", &[])?.i()? == 0 {
             return Ok(None);
         }
         let item = env
-            .call_method(&clip, "getItemAt", "(I)Landroid/content/ClipData$Item;", &[JValue::Int(0)])?
+            .call_method(
+                &clip,
+                "getItemAt",
+                "(I)Landroid/content/ClipData$Item;",
+                &[JValue::Int(0)],
+            )?
             .l()?;
         let text = env
             .call_method(
@@ -249,7 +271,11 @@ pub(crate) fn set_ime_multiline(multiline: bool) {
             ImeOptions::IME_FLAG_NO_ENTER_ACTION,
         )
     } else {
-        (InputType::TYPE_CLASS_TEXT, TextInputAction::Done, ImeOptions::empty())
+        (
+            InputType::TYPE_CLASS_TEXT,
+            TextInputAction::Done,
+            ImeOptions::empty(),
+        )
     };
     app.set_ime_editor_info(input_type, action, options);
     if multiline {

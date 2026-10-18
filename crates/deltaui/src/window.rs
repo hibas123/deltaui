@@ -482,6 +482,8 @@ pub(crate) fn build_root<V: View>(
             bridge::queue_edit::<AppRoot>(root_id, move |mut root| {
                 AppRoot::set_insets(&mut root, insets)
             });
+            // Open modals keep out of the bars and the keyboard too.
+            crate::widgets::overlay::update_backdrop_insets(insets);
         });
     }
     root

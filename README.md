@@ -407,6 +407,13 @@ question when saving. In the default mode, `FileDialogMode::Auto`:
   button (the dialog may be somewhere you can't see);
 - a dialog the person closed later is a cancel, as before.
 
+The picker adapts to the window. Below 640 px of width (a phone) it is a sheet filling the window:
+places become a row of chips, the list has one column with the size and date under each name, and
+rows are larger. A tap opens a folder and picks a file (when one file is wanted), or toggles it
+when several are; Save fills in the name and waits for the button. With the on-screen keyboard up
+(the window under ~520 px tall) the sheet drops the title, the places and the filter to leave
+room for the list. The wide layout keeps a fixed 800×540 panel (smaller if the window is).
+
 `FileDialog::new().builtin()` uses the picker for one dialog, `set_file_dialog_mode(…)` or the
 `DELTAUI_FILE_DIALOG=native|builtin|auto` environment variable change the default. On the web
 the browser's picker is always used.

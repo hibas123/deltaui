@@ -23,9 +23,7 @@ use masonry::widgets::{HandleEnd, TextAction, TextArea, TouchSelection};
 use crate::bridge::{self, queue_edit};
 use crate::theme::theme;
 use crate::view::{AnyView, Element, View, ViewExt};
-use crate::widgets::overlay::{
-    FloatingLayer, LayerGroup, LayerRoot, Placement, Side, layer_view,
-};
+use crate::widgets::overlay::{FloatingLayer, LayerGroup, LayerRoot, Placement, Side, layer_view};
 use crate::widgets::{
     InteractAction, InteractFlags, InteractState, InteractWidget, container, text, wrap,
 };
@@ -70,7 +68,10 @@ impl Widget for SelectionHandle {
         match event {
             PointerEvent::Down(e) => {
                 ctx.capture_pointer();
-                ctx.submit_action::<HandleDrag>(HandleDrag::Down(window_point(ctx, e.state.position)));
+                ctx.submit_action::<HandleDrag>(HandleDrag::Down(window_point(
+                    ctx,
+                    e.state.position,
+                )));
                 ctx.set_handled();
             }
             PointerEvent::Move(e) if ctx.is_active() => {
@@ -227,7 +228,11 @@ pub(crate) fn attach(area: WidgetId) {
             bridge::on_typed_action::<HandleDrag>(id, move |drag| match *drag {
                 HandleDrag::Down(at) => {
                     if let Some(s) = untrack(|| selection.get()) {
-                        let tip = if end == HandleEnd::Start { s.start } else { s.end };
+                        let tip = if end == HandleEnd::Start {
+                            s.start
+                        } else {
+                            s.end
+                        };
                         grab.set(at - tip);
                     }
                     queue_edit::<TextArea<true>>(area, move |mut a| {
@@ -326,7 +331,12 @@ fn toolbar(area: WidgetId, range: bool) -> Element {
             s.background(t.surface)
                 .border(1.0, t.border)
                 .radius(t.radius)
-                .shadow(0.0, 2.0, 10.0, masonry::peniko::Color::BLACK.with_alpha(0.3))
+                .shadow(
+                    0.0,
+                    2.0,
+                    10.0,
+                    masonry::peniko::Color::BLACK.with_alpha(0.3),
+                )
                 .color(t.text)
         })
         .build()

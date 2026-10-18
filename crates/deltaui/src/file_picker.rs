@@ -4,6 +4,7 @@
 //! It has a list of places, a path field, a sortable table (several rows can be selected for
 //! "open files"), file type filters, a switch for hidden files and a name field.
 
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::SystemTime;
@@ -114,6 +115,11 @@ fn list_dir(path: &Path) -> Result<Vec<Entry>, String> {
 }
 
 fn home_dir() -> Option<PathBuf> {
+    // Android has no home: the app's own files folder.
+    #[cfg(target_os = "android")]
+    if let Some(dir) = crate::android::app().and_then(|app| app.internal_data_path()) {
+        return Some(dir);
+    }
     std::env::var_os("HOME")
         .or_else(|| std::env::var_os("USERPROFILE"))
         .map(PathBuf::from)
@@ -139,6 +145,18 @@ fn places() -> Vec<(String, PathBuf)> {
             }
         }
     }
+    #[cfg(target_os = "android")]
+    {
+        // The app's folder on shared storage, and the shared storage itself (which Android lets
+        // an app read only in parts).
+        if let Some(dir) = crate::android::app().and_then(|app| app.external_data_path()) {
+            places.push((ui("places_app_storage").get(), dir));
+        }
+        let shared = PathBuf::from("/storage/emulated/0");
+        if shared.is_dir() {
+            places.push((ui("places_shared_storage").get(), shared));
+        }
+    }
     if cfg!(windows) {
         for letter in 'A'..='Z' {
             let root = PathBuf::from(format!("{letter}:\\"));
@@ -146,7 +164,7 @@ fn places() -> Vec<(String, PathBuf)> {
                 places.push((format!("{letter}:"), root));
             }
         }
-    } else {
+    } else if cfg!(not(target_os = "android")) {
         places.push((ui("places_computer").get(), PathBuf::from("/")));
     }
     places
@@ -385,8 +403,287 @@ fn picker(
     }
     .get();
 
-    // The places on the left.
-    let place_buttons: Vec<AnyView> = places()
+    // Below this window width the picker is a sheet for small screens (phones).
+    let win = use_window();
+    let compact = memo(move || win.size().width < COMPACT_BELOW);
+    // With the on-screen keyboard up, little height is left: the list gets all of it.
+    let short = memo(move || {
+        let bars = win.safe_area();
+        win.size().height - bars.top - bars.bottom < SHORT_BELOW
+    });
+
+    let places_list = places();
+    let filter_options: Vec<DropdownOption<usize>> = std::iter::once(ui("all_files").get())
+        .chain(filters.iter().map(|f| f.0.clone()))
+        .enumerate()
+        .map(|(i, label)| DropdownOption::new(i, label))
+        .collect();
+    let has_filters = !filters.is_empty() && !matches!(kind, Kind::Folder);
+
+    // The list of entries: three columns, or one with the details under the name.
+    let accept_table = accept.clone();
+    let make_table = move |compact: bool| -> Element {
+        let name_column = table_column(ui("name"), move |e: &Entry| {
+            let icon = icon(Icon::svg(if e.is_dir { FOLDER } else { FILE }));
+            let title = row((icon, text(e.name.clone()))).style(|s| s.gap(8.0));
+            if compact {
+                let details = if e.is_dir {
+                    modified_text(e.modified)
+                } else {
+                    format!("{} · {}", human_size(e.size), modified_text(e.modified))
+                };
+                column((
+                    title,
+                    text(details)
+                        .font_small()
+                        .style(|s| s.color(theme().text_muted)),
+                ))
+                .style(|s| s.gap(2.0))
+                .into_any()
+            } else {
+                title.into_any()
+            }
+        })
+        .sort_by_key(|e: &Entry| (!e.is_dir, NaturalName(e.name.clone())));
+        let mut table_view = table(move || rows.get()).column(name_column);
+        if !compact {
+            table_view = table_view
+                .column(
+                    table_column(ui("size"), |e: &Entry| {
+                        text(if e.is_dir {
+                            String::new()
+                        } else {
+                            human_size(e.size)
+                        })
+                        .style(|s| s.color(theme().text_muted))
+                    })
+                    .width(90.0)
+                    .sort_by_key(|e: &Entry| e.size),
+                )
+                .column(
+                    table_column(ui("modified"), |e: &Entry| {
+                        text(modified_text(e.modified)).style(|s| s.color(theme().text_muted))
+                    })
+                    .width(150.0)
+                    .sort_by_key(|e: &Entry| e.modified),
+                );
+        } else {
+            // Rows big enough for a finger.
+            table_view = table_view.row_padding(10.0);
+        }
+        let mut table_view = table_view.selection(selection);
+        if matches!(kind, Kind::Open { multiple: true }) {
+            table_view = table_view.multi_selection(many);
+        }
+        let accept = accept_table.clone();
+        table_view
+            .tap_activates(compact)
+            .on_activate(move |entry: Entry| {
+                if entry.is_dir {
+                    dir.set(dir.get_untracked().join(entry.name));
+                } else if matches!(kind, Kind::Folder) {
+                    // Files aren't shown for folders.
+                } else if !compact || matches!(kind, Kind::Open { multiple: false }) {
+                    // A double click, or a tap when one file is wanted: that's the choice.
+                    // (Saving and choosing several files continue with the buttons.)
+                    selection.set(Some(entry));
+                    accept();
+                }
+            })
+            // The list takes what the folder content and the status line leave.
+            .style(|s| s.fill_width().fill_height())
+            .flex(1.0)
+            .build()
+    };
+
+    let focus_id: Rc<Cell<Option<masonry::core::WidgetId>>> = Rc::default();
+    let (focus_target, accept_body) = (focus_id.clone(), accept.clone());
+    let cancel_body = finish.clone();
+    let body = move |compact: bool| -> AnyView {
+        let (submit_name, accept_button, cancel) = (
+            accept_body.clone(),
+            accept_body.clone(),
+            cancel_body.clone(),
+        );
+        let (cancel_name, cancel_path) = (cancel_body.clone(), cancel_body.clone());
+        let go = go.clone();
+        // Keys (Escape, Enter) go to the picker: the name field has the focus, except when
+        // only a folder is chosen. Escape in a text field is the field's to handle.
+        let name_field = text_input(name)
+            .placeholder(ui("file_name"))
+            .on_submit(move |_: String| submit_name())
+            .on_cancel(move || cancel_name(Vec::new()))
+            .build();
+        let accept_field = main_button(accept_label.clone(), false, move || accept_button())
+            .disabled(move || !can_accept.get())
+            .build();
+        // Focus: the name field where a name is typed. On a phone only when saving: elsewhere
+        // it would bring up the keyboard before anyone asked for it.
+        if focus_target.get().is_none() {
+            let wants_name = match kind {
+                Kind::Folder => false,
+                Kind::Save => true,
+                Kind::Open { .. } => !compact,
+            };
+            focus_target.set(Some(if wants_name {
+                name_field.id()
+            } else {
+                accept_field.id()
+            }));
+        }
+        // In a row the field takes the free width; stacked it keeps its own height.
+        let name_field: AnyView = if compact {
+            name_field.into_any()
+        } else {
+            name_field.flex(1.0).into_any()
+        };
+        let up = button(icon(Icon::ChevronUp))
+            .on_click(move || {
+                if let Some(parent) = dir.get_untracked().parent() {
+                    dir.set(parent.to_path_buf());
+                }
+            })
+            .tooltip(ui("parent_folder"));
+        let path_field = text_input(path_text)
+            .placeholder(ui("places_computer"))
+            .on_submit(move |typed: String| go(resolve(&dir.get_untracked(), &typed)))
+            .on_cancel(move || cancel_path(Vec::new()))
+            .flex(1.0);
+        let table_view = make_table(compact);
+        let status_line = dynamic(status, |message: String| {
+            if message.is_empty() {
+                empty().into_any()
+            } else {
+                text(message)
+                    .style(|s| s.color(theme().text_muted))
+                    .into_any()
+            }
+        });
+        let list_column = ui! {
+            column(flex: 1.0, align: Align::Start) {
+                style { gap: 4.0, fill_height, fill_width },
+                table_view,
+                status_line,
+            }
+        };
+        let place_buttons = || place_rows(places_list.clone(), dir);
+        let filter_field = has_filters.then(|| dropdown(filter, filter_options.clone()));
+
+        if compact {
+            // A sheet for small screens: everything stacked, the list in the middle.
+            ui! {
+                column {
+                    style { gap: crate::space(8.0), fill_width, fill_height },
+                    show(move || !short.get(), {
+                        let title = title.clone();
+                        move || text(title.clone()).font_large().bold()
+                    }),
+                    row {
+                        style { gap: crate::space(6.0) },
+                        up,
+                        path_field,
+                    },
+                    show(move || !short.get(), {
+                        let chips = places_list.clone();
+                        move || {
+                            scroll(row(place_chips(chips.clone(), dir)).style(|s| s.gap(6.0)))
+                                .horizontal()
+                        }
+                    }),
+                    list_column,
+                    name_field,
+                    show(move || has_filters && !short.get(), {
+                        let options = filter_options.clone();
+                        move || dropdown(filter, options.clone())
+                    }),
+                    show(move || !short.get(), move || checkbox(show_hidden, ui("show_hidden"))),
+                    row {
+                        style { gap: crate::space(8.0) },
+                        spacer(),
+                        button(ui("cancel"), on_click: move || cancel(Vec::new())),
+                        accept_field,
+                    },
+                }
+            }
+            .into_any()
+        } else {
+            ui! {
+                column {
+                    style { gap: crate::space(10.0), fill_width, fill_height },
+                    text(title.clone()).font_large().bold(),
+                    row {
+                        style { gap: crate::space(6.0) },
+                        up,
+                        path_field,
+                    },
+                    row(flex: 1.0) {
+                        style { gap: crate::space(10.0) },
+                        column(align: Align::Start) {
+                            style { width: 150.0, gap: 2.0, fill_height },
+                            ..place_buttons(),
+                        },
+                        list_column,
+                    },
+                    row {
+                        style { gap: crate::space(8.0) },
+                        text(ui("file_name")),
+                        name_field,
+                        filter_field,
+                    },
+                    row {
+                        style { gap: crate::space(8.0) },
+                        checkbox(show_hidden, ui("show_hidden")),
+                        spacer(),
+                        button(ui("cancel"), on_click: move || cancel(Vec::new())),
+                        accept_field,
+                    },
+                }
+            }
+            .into_any()
+        }
+    };
+
+    // The panel: a fixed size on large windows, the whole window (minus the system bars) on
+    // small ones.
+    let panel = dynamic(move || compact.get(), move |compact: bool| body(compact));
+    let result = ui! {
+        column {
+            style {
+                padding: crate::space(16.0),
+                radius: theme().radius_large(),
+                background: theme().surface,
+                border: (1.0, theme().border),
+                shadow: (0.0, 12.0, 32.0, rgba(0, 0, 0, 100)),
+                color: theme().text,
+            },
+            panel,
+        }
+    }
+    .style(move |s| {
+        let size = win.size();
+        let bars = win.safe_area();
+        if compact.get() {
+            s.width((size.width - 16.0).max(0.0))
+                .height((size.height - bars.top - bars.bottom - 16.0).max(0.0))
+                .padding(crate::space(12.0))
+        } else {
+            s.width(800.0_f64.min(size.width - 32.0).max(0.0))
+                .height(540.0_f64.min(size.height - 32.0).max(0.0))
+        }
+    })
+    .build();
+    focus.set(focus_id.get());
+    result
+}
+
+/// Below this window width the picker is laid out for a phone.
+const COMPACT_BELOW: f64 = 640.0;
+/// Below this window height (the keyboard is up) the picker drops what isn't essential.
+const SHORT_BELOW: f64 = 520.0;
+
+/// The places as a column of wide buttons (large windows).
+fn place_rows(places: Vec<(String, PathBuf)>, dir: Signal<PathBuf>) -> Vec<AnyView> {
+    places
         .into_iter()
         .map(|(label, path)| {
             let target = path.clone();
@@ -402,146 +699,28 @@ fn picker(
                 })
                 .into_any()
         })
-        .collect();
+        .collect()
+}
 
-    let mut table_view = table(move || rows.get())
-        .column(
-            table_column("Name", |e: &Entry| {
-                let icon = icon(Icon::svg(if e.is_dir { FOLDER } else { FILE }));
-                row((icon, text(e.name.clone()))).style(|s| s.gap(8.0))
-            })
-            .sort_by_key(|e: &Entry| (!e.is_dir, NaturalName(e.name.clone()))),
-        )
-        .column(
-            table_column(ui("size"), |e: &Entry| {
-                text(if e.is_dir {
-                    String::new()
-                } else {
-                    human_size(e.size)
+/// The places as a row of chips (small windows).
+fn place_chips(places: Vec<(String, PathBuf)>, dir: Signal<PathBuf>) -> Vec<AnyView> {
+    places
+        .into_iter()
+        .map(|(label, path)| {
+            let target = path.clone();
+            button(text(label))
+                .on_click(move || dir.set(target.clone()))
+                .style(move |s| {
+                    let t = theme();
+                    s.padding_xy(crate::space(14.0), crate::space(10.0))
+                        .background(rgba(0, 0, 0, 0))
+                        .border_color(rgba(0, 0, 0, 0))
+                        .when(dir.get() == path, |s| s.background(t.control_active))
+                        .hovered(|s| s.background(t.control_hover))
                 })
-                .style(|s| s.color(theme().text_muted))
-            })
-            .width(90.0)
-            .sort_by_key(|e: &Entry| e.size),
-        )
-        .column(
-            table_column(ui("modified"), |e: &Entry| {
-                text(modified_text(e.modified)).style(|s| s.color(theme().text_muted))
-            })
-            .width(150.0)
-            .sort_by_key(|e: &Entry| e.modified),
-        )
-        .selection(selection);
-    if matches!(kind, Kind::Open { multiple: true }) {
-        table_view = table_view.multi_selection(many);
-    }
-    let table_view = table_view.on_activate({
-        let accept = accept.clone();
-        move |entry: Entry| {
-            if entry.is_dir {
-                dir.set(dir.get_untracked().join(entry.name));
-            } else if matches!(kind, Kind::Folder) {
-                // Files aren't shown for folders.
-            } else {
-                selection.set(Some(entry));
-                accept();
-            }
-        }
-    });
-
-    // The list takes what the folder content and the status line leave.
-    let table_view = table_view.style(|s| s.fill_width().fill_height()).flex(1.0);
-    let filter_options: Vec<DropdownOption<usize>> = std::iter::once(ui("all_files").get())
-        .chain(filters.iter().map(|f| f.0.clone()))
-        .enumerate()
-        .map(|(i, label)| DropdownOption::new(i, label))
-        .collect();
-    let has_filters = !filters.is_empty() && !matches!(kind, Kind::Folder);
-
-    let submit_name = accept.clone();
-    let accept_button = accept.clone();
-    let cancel = finish.clone();
-    let cancel_name = finish.clone();
-    let cancel_path = finish.clone();
-    // Keys (Escape, Enter) go to the picker: the name field has the focus, except when only
-    // a folder is chosen.
-    // Escape in a text field is the field's to handle: it closes the picker.
-    let name_field = text_input(name)
-        .on_submit(move |_: String| submit_name())
-        .on_cancel(move || cancel_name(Vec::new()))
-        .build();
-    let accept_field = main_button(accept_label.clone(), false, move || accept_button())
-        .disabled(move || !can_accept.get())
-        .build();
-    focus.set(Some(if matches!(kind, Kind::Folder) {
-        accept_field.id()
-    } else {
-        name_field.id()
-    }));
-    let name_field = name_field.flex(1.0);
-    ui! {
-        column {
-            style {
-                width: 800.0,
-                height: 540.0,
-                gap: crate::space(10.0),
-                padding: crate::space(16.0),
-                radius: theme().radius_large(),
-                background: theme().surface,
-                border: (1.0, theme().border),
-                shadow: (0.0, 12.0, 32.0, rgba(0, 0, 0, 100)),
-                color: theme().text,
-            },
-            text(title).font_large().bold(),
-            row {
-                style { gap: crate::space(6.0) },
-                button(icon(Icon::ChevronUp),
-                    on_click: move || {
-                        if let Some(parent) = dir.get_untracked().parent() {
-                            dir.set(parent.to_path_buf());
-                        }
-                    },
-                    tooltip: ui("parent_folder"),
-                ),
-                text_input(path_text,
-                    flex: 1.0,
-                    placeholder: ui("places_computer"),
-                    on_submit: move |typed: String| go(resolve(&dir.get_untracked(), &typed)),
-                    on_cancel: move || cancel_path(Vec::new()),
-                ),
-            },
-            row(flex: 1.0) {
-                style { gap: crate::space(10.0) },
-                column(align: Align::Start) {
-                    style { width: 150.0, gap: 2.0, fill_height },
-                    ..place_buttons,
-                },
-                column(flex: 1.0, align: Align::Start) {
-                    style { gap: 4.0, fill_height, fill_width },
-                    table_view,
-                    if !status().is_empty() {
-                        text("{status()}", style: { color: theme().text_muted })
-                    },
-                },
-            },
-            row {
-                style { gap: crate::space(8.0) },
-                text(ui("file_name")),
-                name_field,
-                if has_filters {
-                    dropdown(filter, filter_options.clone())
-                },
-            },
-            row {
-                style { gap: crate::space(8.0) },
-                checkbox(show_hidden, ui("show_hidden")),
-                spacer(),
-                button(ui("cancel"), on_click: move || cancel(Vec::new())),
-                accept_field,
-            },
-        }
-    }
-    .build()
+                .into_any()
+        })
+        .collect()
 }
 
 #[cfg(test)]

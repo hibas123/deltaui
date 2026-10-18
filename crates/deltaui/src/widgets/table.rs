@@ -105,6 +105,8 @@ pub fn table<T: Clone + PartialEq + 'static>(rows: impl Fn() -> Vec<T> + 'static
         sort: None,
         on_activate: None,
         row_menu: None,
+        row_padding: 5.0,
+        tap_activates: false,
     }
 }
 
@@ -119,9 +121,25 @@ pub struct TableView<T> {
     sort: Option<Signal<Option<(usize, bool)>>>,
     on_activate: Option<Activate<T>>,
     row_menu: Option<Rc<dyn Fn(T) -> Menu>>,
+    row_padding: f64,
+    tap_activates: bool,
 }
 
 impl<T: Clone + PartialEq + 'static> TableView<T> {
+    /// A single tap or click activates a row (like a double click otherwise), and with
+    /// [`multi_selection`](Self::multi_selection) it toggles the row: for touch screens, where
+    /// there is no double click and no Ctrl.
+    pub fn tap_activates(mut self, tap: bool) -> Self {
+        self.tap_activates = tap;
+        self
+    }
+
+    /// Vertical padding of each row's cells in logical px (default 5): more for touch.
+    pub fn row_padding(mut self, px: f64) -> Self {
+        self.row_padding = px;
+        self
+    }
+
     /// Adds a column.
     pub fn column(mut self, column: TableColumn<T>) -> Self {
         self.columns.push(column);
@@ -286,6 +304,8 @@ impl<T: Clone + PartialEq + 'static> View for TableView<T> {
             );
         }
         let has_menu = self.row_menu.is_some();
+        let row_padding = self.row_padding;
+        let tap_activates = self.tap_activates;
         let on_activate = self.on_activate;
         let nav_rows = nav.clone();
         let list = virtual_list(
@@ -298,7 +318,12 @@ impl<T: Clone + PartialEq + 'static> View for TableView<T> {
                         Some(item) => {
                             let mut cells = Vec::new();
                             for (c, column) in columns.iter().enumerate() {
-                                cells.push(place_cell((column.cell)(&item), widths, c, 5.0));
+                                cells.push(place_cell(
+                                    (column.cell)(&item),
+                                    widths,
+                                    c,
+                                    row_padding,
+                                ));
                                 if c + 1 < columns.len() {
                                     cells.push(empty().style(|s| s.width(HANDLE)).into_any());
                                 }
@@ -363,7 +388,7 @@ impl<T: Clone + PartialEq + 'static> View for TableView<T> {
                     match action {
                         InteractAction::Activate(count) => {
                             selection.set(Some(item.clone()));
-                            if *count != 1
+                            if (*count != 1 || tap_activates)
                                 && let Some(f) = &on_activate
                             {
                                 (f.borrow_mut())(item);
@@ -380,6 +405,12 @@ impl<T: Clone + PartialEq + 'static> View for TableView<T> {
                             let Some(multi) = multi else { return };
                             let items = sorted.with_untracked(|v| v.clone());
                             match count {
+                                1 if tap_activates => {
+                                    multi.toggle(&item);
+                                    if let Some(f) = &on_activate {
+                                        (f.borrow_mut())(item.clone());
+                                    }
+                                }
                                 1 => multi.click(&items, index, *modifiers),
                                 0 if action_modifier(*modifiers) => multi.toggle(&item),
                                 _ => {

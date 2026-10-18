@@ -47,7 +47,9 @@ macro_rules! persist_parse {
         }
     )*};
 }
-persist_parse!(bool, i8, i16, i32, i64, isize, u8, u16, u32, u64, usize, f32, f64);
+persist_parse!(
+    bool, i8, i16, i32, i64, isize, u8, u16, u32, u64, usize, f32, f64
+);
 
 impl Persist for String {
     fn encode(&self) -> String {
@@ -80,14 +82,19 @@ pub fn persisted<T: Persist + Clone + PartialEq + 'static>(
     initial: T,
 ) -> Signal<T> {
     let key = key.into();
-    let value = get(&key).and_then(|text| T::decode(&text)).unwrap_or(initial);
+    let value = get(&key)
+        .and_then(|text| T::decode(&text))
+        .unwrap_or(initial);
     let signal = Signal::new(value);
     persist(key, signal);
     signal
 }
 
 /// Saves every change of `signal` under `key` and restores the saved value now.
-pub fn persist<T: Persist + Clone + PartialEq + 'static>(key: impl Into<String>, signal: Signal<T>) {
+pub fn persist<T: Persist + Clone + PartialEq + 'static>(
+    key: impl Into<String>,
+    signal: Signal<T>,
+) {
     let key = key.into();
     if let Some(value) = get(&key).and_then(|text| T::decode(&text)) {
         signal.set_if_changed(value);
@@ -190,7 +197,9 @@ fn set(key: &str, value: String) {
 // --- MARK: Text format
 
 fn escape(text: &str) -> String {
-    text.replace('\\', "\\\\").replace('\t', "\\t").replace('\n', "\\n")
+    text.replace('\\', "\\\\")
+        .replace('\t', "\\t")
+        .replace('\n', "\\n")
 }
 
 fn unescape(text: &str) -> String {
@@ -317,9 +326,19 @@ fn state_file(app_id: &str) -> Option<std::path::PathBuf> {
 
     let name: String = app_id
         .chars()
-        .map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
+        .map(|c| {
+            if c.is_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
         .collect();
-    let name = if name.is_empty() { "app".to_owned() } else { name };
+    let name = if name.is_empty() {
+        "app".to_owned()
+    } else {
+        name
+    };
 
     #[cfg(target_os = "android")]
     let base: Option<PathBuf> = crate::android::app()
@@ -327,7 +346,11 @@ fn state_file(app_id: &str) -> Option<std::path::PathBuf> {
         .map(|dir| dir.join("state"));
     #[cfg(not(target_os = "android"))]
     let base: Option<PathBuf> = {
-        let env = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from);
+        let env = |name: &str| {
+            std::env::var_os(name)
+                .filter(|v| !v.is_empty())
+                .map(PathBuf::from)
+        };
         if cfg!(windows) {
             env("APPDATA")
         } else if cfg!(target_os = "macos") {
