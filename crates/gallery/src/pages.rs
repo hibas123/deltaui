@@ -45,7 +45,7 @@ fn primary_style(s: Style) -> Style {
 // --- MARK: Counter
 
 pub fn counter() -> impl View {
-    let count = signal(0i32);
+    let count = persisted("counter", 0i32);
     let doubled = memo(move || count.get() * 2);
     let big = memo(move || count.get().abs() >= 10);
     ui! {

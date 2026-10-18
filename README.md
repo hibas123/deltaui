@@ -716,6 +716,23 @@ DELTAUI_SCREENSHOT=out.png DELTAUI_SCRIPT="click:Inputs;input:0;type:Hi;enter" \
   deltaui batches the changes of an update, and patches Masonry where it walked the tree too often;
   see [`vendor/masonry/PATCHES.md`](vendor/masonry/PATCHES.md).
 
+### Saving state
+
+`persisted` is a signal that starts with the value it had last time; `persist` binds an existing
+signal. Values are saved shortly after they change, and again when the app goes to the background
+or exits, so even a process that Android kills in the background loses nothing.
+
+```rust
+let name = persisted("name", String::from("Ada"));   // String, bool, numbers, Option<T>, …
+let tab = signal(0usize);
+persist("tab", tab);
+```
+
+Your own types implement `Persist` (`encode` to text, `decode` back; a value that no longer
+decodes is ignored). Storage: a file named after the app's title in `$XDG_STATE_HOME` (Linux),
+`%APPDATA%` (Windows), Application Support (macOS) or the app's internal storage (Android), and
+`localStorage` on the web. The gallery keeps the page you were on and the counter this way.
+
 ## Platforms
 
 | Platform | Status |
@@ -742,8 +759,7 @@ connected device (needs the Android SDK + NDK, JDK 21 and Gradle; see the script
 works: rendering, touch (including scrolling by dragging, with fling), the soft keyboard (composition and deletion; through a patched winit,
 see `vendor/winit/PATCHES.md`), the Back button (it acts as Escape, so it closes a drawer, dialog or popup first and only then moves the app to the background), going to the background and back (the process keeps its state while Android lets it live), system-bar insets (the root keeps content out of them,
 `use_window().safe_area()` reports them, drawers respect them) and the built-in file picker.
-Not yet: the system clipboard, system file dialogs (scoped storage), saving state for when Android kills the
-process in the background, IME surrounding text (autocorrect only sees the current word), cursor
+Not yet: the system clipboard, system file dialogs (scoped storage), IME surrounding text (autocorrect only sees the current word), cursor
 handle / selection menu, touch-specific styling, other ABIs
 than arm64. The gallery switches to a drawer layout below 700 px; many of its pages still use
 fixed widths made for desktop.

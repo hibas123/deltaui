@@ -32,6 +32,7 @@ use crate::window::{self, MAIN_WINDOW, WindowKey, WindowOp};
 struct Wake;
 
 pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Error> {
+    crate::persist::set_app_id(&app.title);
     let mut builder = EventLoop::with_user_event();
     #[cfg(target_os = "android")]
     {
@@ -277,6 +278,8 @@ impl ApplicationHandler<MasonryUserEvent> for Host {
     }
 
     fn suspended(&mut self, event_loop: &ActiveEventLoop) {
+        // Android may kill the process from here on.
+        crate::persist::flush();
         self.state.handle_suspended(event_loop);
     }
 
@@ -449,6 +452,7 @@ impl ApplicationHandler<MasonryUserEvent> for Host {
     }
 
     fn exiting(&mut self, event_loop: &ActiveEventLoop) {
+        crate::persist::flush();
         self.state.handle_exiting(event_loop);
     }
 

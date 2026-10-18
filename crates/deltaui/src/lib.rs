@@ -135,6 +135,7 @@ mod fonts;
 mod frame_stats;
 pub mod i18n;
 mod inherit;
+pub mod persist;
 mod shortcuts;
 mod style;
 #[cfg(feature = "testing")]
@@ -302,6 +303,7 @@ pub mod prelude {
         App, Color, Style, Theme, UnitPoint, WindowHandle, WindowOptions, close_window, hex, rgb,
         rgba, set_theme, space, theme, theme_with, update_theme, use_window, window,
     };
+    pub use crate::persist::{persist, persisted};
     // Views and control flow
     pub use crate::{Children, View, ViewExt, dynamic, for_each, show, suspense, ui};
     // Widgets

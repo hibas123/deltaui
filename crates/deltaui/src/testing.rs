@@ -144,6 +144,7 @@ impl Harness {
 
     /// Builds `view` in a window of `width` × `height` px.
     pub fn with_size<V: View>(width: u32, height: u32, view: impl FnOnce() -> V) -> Self {
+        crate::persist::use_memory_backend();
         let owner = Owner::new_root();
         let root_widget = owner
             .with(|| window::build_root(MAIN_WINDOW, (width as f64, height as f64), false, view));

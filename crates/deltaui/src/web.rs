@@ -114,6 +114,7 @@ fn listen<E: JsCast + 'static>(
 
 pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Error> {
     console_error_panic_hook::set_once();
+    crate::persist::set_app_id(&app.title);
     let document = window()
         .document()
         .ok_or_else(|| Error::new("no document"))?;

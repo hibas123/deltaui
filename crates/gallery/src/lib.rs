@@ -191,20 +191,36 @@ pub(crate) fn page_visible(page: Page) -> impl Fn() -> bool + Clone + 'static {
 }
 
 /// The page named in the URL (`#visuals`), so pages can be linked to on the web.
-fn initial_page() -> Page {
+fn url_page() -> Option<Page> {
     #[cfg(target_arch = "wasm32")]
     if let Some(hash) = web_sys::window().and_then(|w| w.location().hash().ok()) {
         let key = hash.trim_start_matches('#');
         if let Some((page, _)) = PAGES.iter().find(|(_, k)| *k == key) {
-            return *page;
+            return Some(*page);
         }
     }
-    Page::Counter
+    None
+}
+
+/// Pages are saved by their navigation key.
+impl deltaui::persist::Persist for Page {
+    fn encode(&self) -> String {
+        PAGES.iter().find(|(p, _)| p == self).map_or("counter", |(_, k)| k).to_owned()
+    }
+
+    fn decode(text: &str) -> Option<Self> {
+        PAGES.iter().find(|(_, k)| *k == text).map(|(p, _)| *p)
+    }
 }
 
 pub fn app() -> impl View {
     init_i18n();
-    let current = signal(initial_page());
+    // The page you were on survives a restart (and Android killing the app in the background);
+    // a page named in the URL wins.
+    let current = persisted("page", Page::Counter);
+    if let Some(page) = url_page() {
+        current.set(page);
+    }
     provide_context(current);
     let pages = vec![
         pages::counter().into_any(),
