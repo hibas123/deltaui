@@ -96,10 +96,15 @@ pub struct TextArea<const USER_EDITABLE: bool> {
     touch_press: Option<TouchPress>,
     /// PATCH (deltaui): the touch selection UI is shown (after a long press or double tap).
     touch_ui: bool,
+    /// PATCH (deltaui): the toolbar is shown with the touch selection UI.
+    touch_menu: bool,
     /// PATCH (deltaui): what the host was last told about the touch selection UI.
     touch_sent: Option<TouchSelection>,
     /// PATCH (deltaui): the end of the selection that stays while the other one is dragged.
     fixed_end: usize,
+    /// PATCH (deltaui): the handle being dragged is the caret's (no selection): it moves the
+    /// caret instead of selecting.
+    drag_caret: bool,
     /// PATCH (deltaui): the last text-before-the-caret reported to the host.
     ime_context_sent: Option<String>,
     /// PATCH (deltaui): report the context again on the next animation frame (after focus,
@@ -155,8 +160,10 @@ impl<const EDITABLE: bool> TextArea<EDITABLE> {
             caret_dirty: false,
             touch_press: None,
             touch_ui: false,
+            touch_menu: false,
             touch_sent: None,
             fixed_end: 0,
+            drag_caret: false,
             ime_context_sent: None,
             ime_context_resend: false,
         }
@@ -487,6 +494,9 @@ pub struct TouchSelection {
     pub line_height: f64,
     /// No text is selected, only the caret is shown.
     pub collapsed: bool,
+    /// The cut / copy / paste toolbar is shown (after a long press or a double tap, or after
+    /// the caret handle was tapped); otherwise only the handles are.
+    pub menu: bool,
 }
 
 /// PATCH (deltaui): which end of the selection a handle moves.
@@ -557,6 +567,7 @@ impl<const EDITABLE: bool> TextArea<EDITABLE> {
             end: to_window * Point::new(last.x1, last.y1),
             line_height: first.height(),
             collapsed,
+            menu: self.touch_menu,
         })
     }
 
@@ -609,6 +620,7 @@ impl<const EDITABLE: bool> TextArea<EDITABLE> {
     /// Starts dragging the selection's `end` handle: the other end stays where it is.
     pub fn touch_begin_handle_drag(this: &mut WidgetMut<'_, Self>, end: HandleEnd) {
         let range = this.widget.editor.raw_selection().text_range();
+        this.widget.drag_caret = range.is_empty();
         this.widget.fixed_end = match end {
             HandleEnd::Start => range.end,
             HandleEnd::End => range.start,
@@ -623,7 +635,11 @@ impl<const EDITABLE: bool> TextArea<EDITABLE> {
         };
         let index = crate::parley::Cursor::from_point(layout, local.x as f32, local.y as f32).index();
         let fixed = this.widget.fixed_end;
-        let (start, end) = (index.min(fixed), index.max(fixed));
+        let (start, end) = if this.widget.drag_caret {
+            (index, index)
+        } else {
+            (index.min(fixed), index.max(fixed))
+        };
         let (fctx, lctx) = this.ctx.text_contexts();
         this.widget
             .editor
@@ -640,6 +656,7 @@ impl<const EDITABLE: bool> TextArea<EDITABLE> {
         let (fctx, lctx) = this.ctx.text_contexts();
         this.widget.editor.driver(fctx, lctx).select_all();
         this.widget.touch_ui = true;
+        this.widget.touch_menu = true;
         this.widget.touched();
         this.ctx.request_render();
         this.ctx.request_layout();
@@ -655,6 +672,12 @@ impl<const EDITABLE: bool> TextArea<EDITABLE> {
             let text = text.to_string();
             this.ctx.set_clipboard(text);
         }
+    }
+
+    /// Shows or hides the toolbar (tapping the caret handle).
+    pub fn touch_toggle_menu(this: &mut WidgetMut<'_, Self>) {
+        this.widget.touch_menu = !this.widget.touch_menu;
+        this.ctx.request_anim_frame();
     }
 
     /// Hides the touch selection UI.
@@ -981,6 +1004,8 @@ impl<const EDITABLE: bool> TextArea<EDITABLE> {
 
                 ctx.set_handled();
                 if edited {
+                    // PATCH (deltaui): typing (a keyboard's commit) hides the touch UI.
+                    self.touch_ui = false;
                     let text = self.text().into_iter().collect();
                     ctx.submit_action::<TextAction>(TextAction::Changed(text));
                 }
@@ -1002,6 +1027,7 @@ impl<const EDITABLE: bool> TextArea<EDITABLE> {
                         .insert_or_replace_selection(text);
 
                     // TODO - Factor out with other branches
+                    self.touch_ui = false;
                     let new_generation = self.editor.generation();
                     if new_generation != self.rendered_generation {
                         ctx.submit_action::<TextAction>(TextAction::Changed(
@@ -1059,6 +1085,7 @@ impl<const EDITABLE: bool> Widget for TextArea<EDITABLE> {
                         driver.move_to_point(at.x as f32, at.y as f32);
                     }
                     self.touch_ui = true;
+                    self.touch_menu = true;
                     self.rendered_generation = self.editor.generation();
                     ctx.request_render();
                     ctx.request_layout();
@@ -1135,6 +1162,7 @@ impl<const EDITABLE: bool> Widget for TextArea<EDITABLE> {
                 // any other press hides the touch selection UI.
                 let is_touch = pointer.pointer_type == PointerType::Touch;
                 self.touch_ui = is_touch && state.count == 2;
+                self.touch_menu = self.touch_ui;
                 self.touch_press = (is_touch && state.count < 2).then_some(TouchPress {
                     start: cursor_pos,
                     elapsed_ns: 0,
@@ -1202,6 +1230,19 @@ impl<const EDITABLE: bool> Widget for TextArea<EDITABLE> {
                 }
             }
             // PATCH (deltaui)
+            // A tap (not a scroll or a long press) into an editable area shows the caret handle.
+            PointerEvent::Up(PointerButtonEvent { pointer, .. })
+                if EDITABLE && pointer.pointer_type == PointerType::Touch =>
+            {
+                if let Some(press) = self.touch_press.take()
+                    && !press.moved
+                    && press.elapsed_ns < LONG_PRESS_NS
+                {
+                    self.touch_ui = true;
+                    self.touch_menu = false;
+                    ctx.request_anim_frame();
+                }
+            }
             PointerEvent::Up(_) | PointerEvent::Cancel(_) => self.touch_press = None,
             _ => {}
         }
@@ -1219,6 +1260,8 @@ impl<const EDITABLE: bool> Widget for TextArea<EDITABLE> {
         event: &TextEvent,
     ) {
         self.handle_text_event_inner(ctx, props, event);
+        // PATCH (deltaui): typing hides the touch selection UI right away.
+        self.sync_touch_ui(ctx.window_transform(), |a| ctx.submit_action::<TextAction>(a));
         // PATCH (deltaui): the keyboard's context follows the text and the caret.
         if let Some(action) = self.context_change() {
             ctx.submit_action::<TextAction>(action);

@@ -155,12 +155,20 @@ pub(crate) fn attach(area: WidgetId) {
     // The layers' root ids, to move them when the selection moves.
     let roots: Rc<RefCell<[Option<WidgetId>; 4]>> = Rc::default();
 
+    // Which layers are shown: the start handle for a selection, the end handle (also the
+    // caret's) whenever the UI is, and the toolbar where `menu` says (its buttons differ for a
+    // selection and a caret).
+    let open_start = Signal::new(false);
+    let open_end = Signal::new(false);
     let open_range = Signal::new(false);
     let open_caret = Signal::new(false);
     effect(move || {
         let state = selection.get();
-        open_range.set_if_changed(state.as_ref().is_some_and(|s| !s.collapsed));
-        open_caret.set_if_changed(state.as_ref().is_some_and(|s| s.collapsed));
+        let on = |f: &dyn Fn(&TouchSelection) -> bool| state.as_ref().is_some_and(f);
+        open_start.set_if_changed(on(&|s| !s.collapsed));
+        open_end.set_if_changed(state.is_some());
+        open_range.set_if_changed(on(&|s| !s.collapsed && s.menu));
+        open_caret.set_if_changed(on(&|s| s.collapsed && s.menu));
     });
 
     // Where the layers go: the handles at the ends, the toolbar above the selection.
@@ -171,7 +179,7 @@ pub(crate) fn attach(area: WidgetId) {
             s.start.y - s.line_height,
             s.start.x.max(s.end.x),
             // Below the handles when there's no room above.
-            s.end.y + if s.collapsed { 0.0 } else { HANDLE_H },
+            s.end.y + HANDLE_H,
         );
         [point(s.start), point(s.end), toolbar, toolbar]
     };
@@ -225,8 +233,13 @@ pub(crate) fn attach(area: WidgetId) {
             let widget = NewWidget::new(SelectionHandle);
             let id = widget.id();
             let grab = Rc::new(Cell::new(Vec2::ZERO));
+            // Where the finger went down: a press that stays there is a tap.
+            let pressed_at: Rc<Cell<Option<Point>>> = Rc::default();
+            let moved = Rc::new(Cell::new(false));
             bridge::on_typed_action::<HandleDrag>(id, move |drag| match *drag {
                 HandleDrag::Down(at) => {
+                    pressed_at.set(Some(at));
+                    moved.set(false);
                     if let Some(s) = untrack(|| selection.get()) {
                         let tip = if end == HandleEnd::Start {
                             s.start
@@ -240,6 +253,9 @@ pub(crate) fn attach(area: WidgetId) {
                     });
                 }
                 HandleDrag::Move(at) => {
+                    if pressed_at.get().is_some_and(|p| (at - p).hypot() > 8.0) {
+                        moved.set(true);
+                    }
                     let line = untrack(|| selection.get()).map_or(20.0, |s| s.line_height);
                     // The finger is below the handle: the selection follows the line above it.
                     let target = at - grab.get() - Vec2::new(0.0, line * 0.5);
@@ -247,14 +263,22 @@ pub(crate) fn attach(area: WidgetId) {
                         TextArea::touch_drag_handle(&mut a, target)
                     });
                 }
-                HandleDrag::Up => {}
+                HandleDrag::Up => {
+                    // Tapping the caret's handle shows or hides the toolbar.
+                    let caret = untrack(|| selection.get()).is_some_and(|s| s.collapsed);
+                    if caret && !moved.get() {
+                        queue_edit::<TextArea<true>>(area, |mut a| {
+                            TextArea::touch_toggle_menu(&mut a)
+                        });
+                    }
+                }
             });
             Element::new(widget.erased())
         })
     };
 
-    let _ = layer(open_range, 0, Side::Below, handle(HandleEnd::Start));
-    let _ = layer(open_range, 1, Side::Below, handle(HandleEnd::End));
+    let _ = layer(open_start, 0, Side::Below, handle(HandleEnd::Start));
+    let _ = layer(open_end, 1, Side::Below, handle(HandleEnd::End));
     let _ = layer(
         open_range,
         2,

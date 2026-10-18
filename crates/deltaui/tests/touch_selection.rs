@@ -97,19 +97,73 @@ fn copy_cut_paste_and_select_all_from_the_toolbar() {
 }
 
 #[test]
-fn a_tap_or_a_drag_does_not_start_a_selection() {
+fn a_drag_or_a_long_press_that_moves_does_not_start_a_selection() {
     let (mut h, _value, at) = setup();
-    // A quick tap.
-    h.touch_down(0, at);
-    h.animate(100);
-    h.touch_up(0, at);
-    assert_eq!(h.layer_roots().len(), 1);
-    // A finger that moves doesn't select either, however long it stays down.
+    // A finger that moves doesn't select, however long it stays down.
     h.touch_down(0, at);
     h.touch_move(0, at + Vec2::new(30.0, 0.0));
     h.animate(700);
     h.touch_up(0, at + Vec2::new(30.0, 0.0));
-    assert_eq!(h.layer_roots().len(), 1);
+    assert_eq!(h.layer_roots().len(), 1, "no handles, no toolbar");
+}
+
+#[test]
+fn a_tap_shows_the_caret_handle_and_tapping_that_shows_the_menu() {
+    let (mut h, _value, at) = setup();
+    h.touch_down(0, at);
+    h.animate(100);
+    h.touch_up(0, at);
+    h.animate(32);
+    // Only the handle under the caret; no toolbar yet.
+    assert_eq!(h.find_all::<deltaui::raw::SelectionHandle>().len(), 1);
+    assert!(h.find_text("Paste").is_none());
+
+    // Tapping the handle brings up the menu (paste, select all) and tapping again hides it.
+    let handle = h.find_all::<deltaui::raw::SelectionHandle>()[0];
+    let at_handle = rect_of(&h, handle).center();
+    h.touch_down(1, at_handle);
+    h.touch_up(1, at_handle);
+    h.animate(32);
+    assert!(h.find_text("Paste").is_some() && h.find_text("Select all").is_some());
+    assert!(h.find_text("Copy").is_none(), "a caret has nothing to copy");
+    h.touch_down(1, at_handle);
+    h.touch_up(1, at_handle);
+    h.animate(32);
+    assert!(h.find_text("Paste").is_none());
+}
+
+#[test]
+fn dragging_the_caret_handle_moves_the_caret() {
+    let (mut h, value, at) = setup();
+    // Tap at the start of the text: the caret is there.
+    let input = h.find_all::<TextInput>()[0];
+    let start = Point::new(rect_of(&h, input).x0 + 12.0, at.y);
+    h.touch_down(0, start);
+    h.touch_up(0, start);
+    h.animate(32);
+    let handle = h.find_all::<deltaui::raw::SelectionHandle>()[0];
+    let grab = rect_of(&h, handle).center();
+    // Drag it ~62px right (to "brave"), then type.
+    h.touch_down(1, grab);
+    for step in 1..=8 {
+        h.touch_move(1, grab + Vec2::new(8.0 * step as f64, 0.0));
+    }
+    h.touch_up(1, grab + Vec2::new(64.0, 0.0));
+    h.animate(32);
+    // No selection was made: the toolbar isn't shown and the text is untouched.
+    assert_eq!(value.get_untracked(), "hello brave world");
+    h.type_text("X");
+    let typed = value.get_untracked();
+    assert!(
+        typed.contains('X') && typed.len() == "hello brave world".len() + 1,
+        "{typed:?}"
+    );
+    assert!(
+        !typed.starts_with('X'),
+        "the caret moved from the start: {typed:?}"
+    );
+    // Typing hides the handle.
+    assert_eq!(h.find_all::<deltaui::raw::SelectionHandle>().len(), 0);
 }
 
 #[test]
@@ -172,8 +226,8 @@ fn a_long_press_on_empty_space_only_places_the_caret() {
     // Far right of "hello brave world", where there is no text.
     long_press(&mut h, Point::new(r.x1 - 20.0, r.center().y), 700);
 
-    // The caret menu: no handles, and only Paste and Select all.
-    assert_eq!(h.find_all::<deltaui::raw::SelectionHandle>().len(), 0);
+    // The caret menu: the caret's handle, and only Paste and Select all.
+    assert_eq!(h.find_all::<deltaui::raw::SelectionHandle>().len(), 1);
     assert!(h.find_text("Paste").is_some() && h.find_text("Select all").is_some());
     assert!(h.find_text("Copy").is_none() && h.find_text("Cut").is_none());
 
