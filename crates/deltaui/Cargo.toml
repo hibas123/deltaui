@@ -23,10 +23,19 @@ image = { version = "0.25.10", default-features = false, features = ["png", "jpe
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 masonry_winit.workspace = true
+open = "5"
+
+# No system file dialog or clipboard backend on Android (the built-in picker and the in-app
+# clipboard are used there).
+[target.'cfg(not(any(target_arch = "wasm32", target_os = "android")))'.dependencies]
 # Same clipboard crate as masonry_winit; we add its Wayland backend.
 copypasta = "0.10.2"
 rfd = "0.17"
-open = "5"
+
+# Android: winit needs an activity implementation; `game-activity` gives a real soft keyboard (IME).
+[target.'cfg(target_os = "android")'.dependencies]
+winit = { version = "0.30", features = ["android-game-activity"] }
+jni = "0.21"
 
 # Windows 11 acrylic backdrop for blurred transparent windows.
 [target.'cfg(windows)'.dependencies]

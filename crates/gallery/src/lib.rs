@@ -76,7 +76,36 @@ fn nav_item(current: Signal<Page>, page: Page, key: &'static str) -> impl View {
     }
 }
 
-fn sidebar(current: Signal<Page>) -> impl View {
+const ICON_MENU: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/></svg>"#;
+
+/// Below this window width (logical px) the sidebar moves into a drawer.
+const NARROW: f64 = 700.0;
+
+/// The bar on narrow windows: the menu button and the current page's name.
+fn top_bar(current: Signal<Page>, menu_open: Signal<bool>) -> impl View {
+    let title = move || {
+        let key = PAGES
+            .iter()
+            .find(|(p, _)| *p == current.get())
+            .map_or("counter", |(_, key)| *key);
+        t(format!("nav.{key}"))
+    };
+    ui! {
+        row(align: Align::Center) {
+            style { gap: 8.0, padding_xy: (8.0, 6.0), background: theme().surface },
+            button(
+                on_click: move || menu_open.set(true),
+                style: { padding: 8.0, background: Color::TRANSPARENT, border: (0.0, Color::TRANSPARENT) },
+            ) {
+                svg_icon(ICON_MENU, style: { size: (24.0, 24.0) })
+            },
+            text(title).font_size(18.0).bold(),
+        }
+    }
+}
+
+/// `in_drawer`: fill the drawer instead of being a fixed-width column.
+fn sidebar(current: Signal<Page>, in_drawer: bool) -> impl View {
     let items: Vec<_> = PAGES
         .iter()
         .map(|&(page, key)| nav_item(current, page, key))
@@ -84,9 +113,9 @@ fn sidebar(current: Signal<Page>) -> impl View {
     ui! {
         column(align: Align::Start) {
             style {
-                width: 190.0,
+                width: if in_drawer { 268.0 } else { 190.0 },
                 fill_height,
-                padding: 16.0,
+                padding: if in_drawer { 0.0 } else { 16.0 },
                 gap: 4.0,
                 background: theme().surface,
             },
@@ -202,13 +231,36 @@ pub fn app() -> impl View {
             .position(|(p, _)| *p == current.get())
             .unwrap_or(0)
     };
+    let window = use_window();
+    let narrow = move || window.size().width < NARROW;
+    let menu_open = signal(false);
+    // Choosing a page closes the menu.
+    effect(move || {
+        current.get();
+        menu_open.set(false);
+    });
     ui! {
-        row {
+        column {
             style { gap: 0.0, fill_width, fill_height },
-            sidebar(current),
-            scroll(flex: 1.0) {
-                switcher(active, style: { padding: 24.0 }) { ..pages },
+            show(narrow, move || top_bar(current, menu_open)),
+            row(flex: 1.0) {
+                style { gap: 0.0, fill_width },
+                show(move || !narrow(), move || sidebar(current, false)),
+                scroll(flex: 1.0) {
+                    switcher(active, style: { padding: if narrow() { 12.0 } else { 24.0 } }) { ..pages },
+                },
             },
+            drawer(menu_open, Edge::Left, move || sidebar(current, true)),
         }
     }
+}
+
+/// The Android entry point (called by the activity's native glue).
+#[cfg(target_os = "android")]
+#[unsafe(no_mangle)]
+fn android_main(app: deltaui::android::AndroidApp) {
+    deltaui::android::init(app);
+    init_i18n();
+    deltaui::i18n::use_system_locale();
+    deltaui::App::new("deltaui gallery").run(self::app).unwrap();
 }

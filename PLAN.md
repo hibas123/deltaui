@@ -82,7 +82,7 @@ Kern-Anforderungen:
 | **1 – Kern** | Stores (Derive), Control-Flow (`Show`, `Switch`, `For`, `Dynamic`, `Suspense`, `ErrorBoundary`), Context, Style-API | Kleine echte Apps auf Desktop + Web |
 | **2 – Widgets** | Vollständiges Widget-Set, Overlays/Dialoge, VirtualList, Gesten, Transitions | Dogfooding |
 | **3 – Polish** | Themes, A11y-Review, Devtools (Tree-Inspector, Signal-Graph), Doku | 0.1-Release |
-| **4 – Android** | Lifecycle, Soft-Keyboard/IME, Insets | Android-Support |
+| **4 – Android** | Lifecycle, Soft-Keyboard/IME, Insets | Android-Support (begonnen: läuft auf einem Gerät, siehe README) |
 
 ## Offene Punkte / Risiken
 

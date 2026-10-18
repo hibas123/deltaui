@@ -32,7 +32,15 @@ use crate::window::{self, MAIN_WINDOW, WindowKey, WindowOp};
 struct Wake;
 
 pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Error> {
-    let event_loop = EventLoop::with_user_event().build().map_err(Error::new)?;
+    let mut builder = EventLoop::with_user_event();
+    #[cfg(target_os = "android")]
+    {
+        use masonry_winit::winit::platform::android::EventLoopBuilderExtAndroid;
+        builder.with_android_app(crate::android::app().ok_or_else(|| {
+            Error::new("call deltaui::android::init(app) in android_main before App::run")
+        })?);
+    }
+    let event_loop = builder.build().map_err(Error::new)?;
     let main_id = WindowId::next();
 
     // Wake-ups may come from any thread; only one is kept in flight at a time.
@@ -95,6 +103,31 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
         dropped: Vec::new(),
     };
     event_loop.run_app(&mut host).map_err(Error::new)
+}
+
+// --- MARK: Android insets
+
+/// Tells the main window how much the system's bars cover (read from the activity).
+#[cfg(target_os = "android")]
+fn report_android_insets() {
+    let Some(app) = crate::android::app() else {
+        return;
+    };
+    let Some((left, top, right, bottom)) = crate::android::system_insets(&app) else {
+        return;
+    };
+    let Some(handle) = window::handle_of(MAIN_WINDOW) else {
+        return;
+    };
+    let scale = handle.scale_factor().max(0.1);
+    let insets = window::Insets {
+        top: top as f64 / scale,
+        left: left as f64 / scale,
+        right: right as f64 / scale,
+        bottom: bottom as f64 / scale,
+    };
+    tracing::debug!(scale, left, top, right, bottom, ?insets, "android insets");
+    handle.report_safe_area(insets);
 }
 
 // --- MARK: Blur
@@ -341,6 +374,8 @@ impl ApplicationHandler<MasonryUserEvent> for Host {
                 wake();
             }
         }
+        #[cfg(target_os = "android")]
+        report_android_insets();
         if !self.dropped.is_empty() {
             let mut by_window: Vec<(WindowKey, Vec<DroppedFile>)> = Vec::new();
             for (key, path) in self.dropped.drain(..) {

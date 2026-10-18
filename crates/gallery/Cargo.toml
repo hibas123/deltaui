@@ -6,6 +6,10 @@ edition.workspace = true
 license.workspace = true
 publish = false
 
+[lib]
+# `cdylib` is the Android app (`libgallery.so`, loaded by the activity); wasm uses it too.
+crate-type = ["lib", "cdylib"]
+
 [dependencies]
 deltaui = { path = "../deltaui" }
 

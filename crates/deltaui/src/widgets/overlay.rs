@@ -603,9 +603,17 @@ pub fn drawer<V: View>(
             Some(LayerRoot::new(root).focus(id))
         },
         Rc::new(move || {
-            crate::view::ViewExt::style(content(), |s| {
+            let inset = crate::window::safe_area_now();
+            crate::view::ViewExt::style(content(), move |s| {
                 let t = crate::theme::theme();
-                s.padding(crate::space(16.0))
+                let pad = crate::space(16.0);
+                // Docked to a screen edge: keep clear of the system bars.
+                s.padding_each(
+                    pad + inset.top,
+                    pad + inset.right,
+                    pad + inset.bottom,
+                    pad + inset.left,
+                )
                     .background(t.surface)
                     .color(t.text)
                     .width(300.0)

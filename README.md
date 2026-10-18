@@ -724,7 +724,29 @@ DELTAUI_SCREENSHOT=out.png DELTAUI_SCRIPT="click:Inputs;input:0;type:Hi;enter" \
 | Windows | ✅ builds and runs (checked with MinGW + Wine); blurred transparent windows use the Windows 11 acrylic backdrop |
 | Web (wasm32) | ✅ canvas + CPU rasterizer, DOM events, IME through a hidden textarea, accessibility through an ARIA mirror of the AccessKit tree, ~1.2 MB gzipped |
 | macOS | should work (`masonry_winit`), untested |
-| Android | planned (see [PLAN.md](PLAN.md)) |
+| Android | 🚧 runs on a real phone (arm64, GameActivity): rendering on the GPU (Vello), touch, soft keyboard, system-bar insets; see below |
+
+**Android.** The app is a `cdylib` with an `android_main` entry point, packaged with Gradle
+around `GameActivity` (AndroidX `games-activity` 4.4.0), which gives a real soft keyboard:
+
+```rust
+#[unsafe(no_mangle)]
+fn android_main(app: deltaui::android::AndroidApp) {
+    deltaui::android::init(app);
+    deltaui::App::new("My app").run(my_app).unwrap();
+}
+```
+
+`android/build.sh [--release] [--install]` builds the gallery as an APK and installs it on a
+connected device (needs the Android SDK + NDK, JDK 21 and Gradle; see the script's header). What
+works: rendering, touch, the soft keyboard (composition and deletion; through a patched winit,
+see `vendor/winit/PATCHES.md`), system-bar insets (the root keeps content out of them,
+`use_window().safe_area()` reports them, drawers respect them) and the built-in file picker.
+Not yet: the system clipboard, system file dialogs (scoped storage), lifecycle events
+(pausing/saving state), IME surrounding text (autocorrect only sees the current word), cursor
+handle / selection menu, touch-specific styling (hover state sticks after a tap), other ABIs
+than arm64. The gallery switches to a drawer layout below 700 px; many of its pages still use
+fixed widths made for desktop.
 
 **Experimental GPU rendering on the web.** Build with the `web-gpu` feature
 (`cd crates/gallery && trunk serve --features web-gpu`) and the canvas is drawn by `vello_hybrid`

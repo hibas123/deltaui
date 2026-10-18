@@ -36,7 +36,27 @@ pub async fn read_text() -> Option<String> {
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
+/// No system clipboard binding on Android yet: the in-app memory is used.
+#[cfg(target_os = "android")]
+pub(crate) mod backend {
+    pub(crate) fn init(_: &masonry_winit::winit::window::Window) {}
+    pub(crate) fn handles_paste() -> bool {
+        false
+    }
+    pub(crate) fn forward_x11_to_wayland() {}
+    pub(crate) fn forget_forwarded() {}
+    pub(crate) fn write(_: &str) -> bool {
+        false
+    }
+    pub(crate) fn read_now() -> Option<Option<String>> {
+        None
+    }
+    pub(crate) async fn read() -> Option<Option<String>> {
+        None
+    }
+}
+
+#[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
 pub(crate) mod backend {
     use std::cell::RefCell;
 

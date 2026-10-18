@@ -14,7 +14,7 @@ use masonry::core::keyboard::{Key, KeyState, NamedKey};
 use masonry::core::{
     AccessCtx, ChildrenIds, ComposeCtx, EventCtx, KeyboardEvent, LayoutCtx, MeasureCtx, Modifiers,
     NewWidget, PaintCtx, PropertiesMut, PropertiesRef, RegisterCtx, TextEvent, UpdateCtx, Widget,
-    WidgetPod,
+    WidgetMut, WidgetPod,
 };
 use masonry::imaging::Painter;
 use masonry::kurbo::{Axis, Point, Size};
@@ -39,6 +39,8 @@ pub(crate) struct AppRoot {
     child: WidgetPod<dyn Widget>,
     size: Size,
     reported: Option<(Size, f64)>,
+    /// Space the system's bars and cutouts take (logical px); the child lies inside.
+    insets: crate::window::Insets,
 }
 
 impl AppRoot {
@@ -47,6 +49,15 @@ impl AppRoot {
             child: child.to_pod(),
             size: Size::ZERO,
             reported: None,
+            insets: Default::default(),
+        }
+    }
+
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    pub(crate) fn set_insets(this: &mut WidgetMut<'_, Self>, insets: crate::window::Insets) {
+        if this.widget.insets != insets {
+            this.widget.insets = insets;
+            this.ctx.request_layout();
         }
     }
 }
@@ -90,8 +101,13 @@ impl Widget for AppRoot {
 
     fn layout(&mut self, ctx: &mut LayoutCtx<'_>, _: &PropertiesRef<'_>, size: Size) {
         self.size = size;
-        ctx.run_layout(&mut self.child, size);
-        ctx.place_child(&mut self.child, Point::ORIGIN);
+        let i = self.insets;
+        let inner = Size::new(
+            (size.width - i.left - i.right).max(0.0),
+            (size.height - i.top - i.bottom).max(0.0),
+        );
+        ctx.run_layout(&mut self.child, inner);
+        ctx.place_child(&mut self.child, Point::new(i.left, i.top));
         ctx.derive_baselines(&self.child);
     }
 

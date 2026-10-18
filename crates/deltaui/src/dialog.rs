@@ -160,6 +160,7 @@ mod backend {
     /// After this long without an answer, the toast offers the built-in picker.
     const OFFER_AFTER: Duration = Duration::from_millis(1500);
 
+    #[cfg(not(target_os = "android"))]
     fn dialog(options: &FileDialog) -> rfd::FileDialog {
         let mut dialog = rfd::FileDialog::new();
         if let Some(title) = &options.title {
@@ -177,7 +178,14 @@ mod backend {
         dialog
     }
 
+    /// Android has no system dialog we can call yet: always the built-in picker.
+    #[cfg(target_os = "android")]
+    async fn native(_: FileDialog, _: Kind) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
     /// The system's dialog, on a thread so the UI keeps running.
+    #[cfg(not(target_os = "android"))]
     async fn native(options: FileDialog, kind: Kind) -> Vec<PathBuf> {
         deltaui_reactive::unblock(move || {
             let dialog = dialog(&options);
@@ -242,7 +250,7 @@ mod backend {
 
     /// Asks for paths with the dialog the mode calls for; empty if cancelled.
     async fn run(options: FileDialog, kind: Kind) -> Vec<PathBuf> {
-        let mode = if options.builtin {
+        let mode = if options.builtin || cfg!(target_os = "android") {
             FileDialogMode::Builtin
         } else {
             file_dialog_mode()

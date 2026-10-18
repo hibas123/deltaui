@@ -9,7 +9,7 @@ fn page(title: &'static str, intro: &'static str, content: impl IntoChild) -> im
         column(align: Align::Start) {
             style { gap: 14.0, fill_width },
             text(title).font_size(26.0).bold(),
-            text(intro, style: { color: theme().text_muted }),
+            text(intro, style: { color: theme().text_muted }).wrap(),
             content.into_child(),
         }
     }
@@ -52,7 +52,7 @@ pub fn counter() -> impl View {
         page("Counter", "Components run once. Only the text that depends on `count` updates.") {
             card {
                 column(align: Align::Center) {
-                    style { gap: 10.0, width: 320.0 },
+                    style { gap: 10.0, padding_xy: (24.0, 0.0) },
                     text("{count}").font_size(48.0).bold(),
                     text("doubled: {doubled}", style: { color: theme().text_muted }),
                     row {

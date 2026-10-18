@@ -227,6 +227,22 @@ pub struct WindowHandle {
     position: Signal<Option<Point>>,
     maximized: Signal<bool>,
     file_hover: Signal<bool>,
+    safe_area: Signal<Insets>,
+}
+
+/// The space (logical px) at the window's edges that the system covers: status and
+/// navigation bars, display cutouts. Content inside the [safe area](WindowHandle::safe_area)
+/// is never hidden by them.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Insets {
+    /// Under the status bar or a camera cutout.
+    pub top: f64,
+    /// Along the right edge (landscape navigation bar, cutouts).
+    pub right: f64,
+    /// Over the navigation bar or gesture area.
+    pub bottom: f64,
+    /// Along the left edge.
+    pub left: f64,
 }
 
 impl WindowHandle {
@@ -239,7 +255,14 @@ impl WindowHandle {
             position: Signal::new(None),
             maximized: Signal::new(maximized),
             file_hover: Signal::new(false),
+            safe_area: Signal::new(Insets::default()),
         }
+    }
+
+    /// The insets the system's bars and cutouts take (reactive). The window's root already
+    /// keeps the app's content out of them; this is for apps that want to draw behind them.
+    pub fn safe_area(&self) -> Insets {
+        self.safe_area.get()
     }
 
     // Reading (reactive)
@@ -354,6 +377,11 @@ impl WindowHandle {
         self.scale.set_if_changed(scale);
     }
 
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    pub(crate) fn report_safe_area(&self, insets: Insets) {
+        self.safe_area.set_if_changed(insets);
+    }
+
     pub(crate) fn report_focus(&self, focused: bool) {
         self.focused.set_if_changed(focused);
     }
@@ -383,6 +411,14 @@ pub fn use_window() -> WindowHandle {
     use_context::<WindowContext>()
         .expect("use_window() must be called inside a window's component tree")
         .handle
+}
+
+/// The current window's safe area, or none (zero) outside a window. Not reactive: for
+/// overlays that are built when they open.
+pub(crate) fn safe_area_now() -> Insets {
+    use_context::<WindowContext>()
+        .map(|ctx| deltaui_reactive::untrack(|| ctx.handle.safe_area.get()))
+        .unwrap_or_default()
 }
 
 /// Handle of an open window, for backends reporting polled state.
@@ -438,6 +474,16 @@ pub(crate) fn build_root<V: View>(
         RootEvent::Key(_) => {}
     });
     ctx.root.set(root.id());
+    #[cfg(target_os = "android")]
+    {
+        let root_id = root.id();
+        deltaui_reactive::effect(move || {
+            let insets = handle.safe_area.get();
+            bridge::queue_edit::<AppRoot>(root_id, move |mut root| {
+                AppRoot::set_insets(&mut root, insets)
+            });
+        });
+    }
     root
 }
 
