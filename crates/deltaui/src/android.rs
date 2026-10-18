@@ -95,3 +95,22 @@ pub(crate) fn system_insets(app: &AndroidApp) -> Option<(i32, i32, i32, i32)> {
     }
     result.ok().flatten()
 }
+
+/// Moves the app's task to the background (what Back does at the root of an app).
+pub(crate) fn move_to_background(app: &AndroidApp) {
+    use jni::JavaVM;
+    use jni::objects::{JObject, JValue};
+
+    // SAFETY: as in `system_insets`.
+    let Ok(vm) = (unsafe { JavaVM::from_raw(app.vm_as_ptr().cast()) }) else {
+        return;
+    };
+    let activity = unsafe { JObject::from_raw(app.activity_as_ptr().cast()) };
+    let Ok(mut env) = vm.attach_current_thread() else {
+        return;
+    };
+    let result = env.call_method(&activity, "moveTaskToBack", "(Z)Z", &[JValue::Bool(1)]);
+    if result.is_err() {
+        let _ = env.exception_clear();
+    }
+}

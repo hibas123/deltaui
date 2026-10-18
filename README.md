@@ -740,10 +740,10 @@ fn android_main(app: deltaui::android::AndroidApp) {
 `android/build.sh [--release] [--install]` builds the gallery as an APK and installs it on a
 connected device (needs the Android SDK + NDK, JDK 21 and Gradle; see the script's header). What
 works: rendering, touch (including scrolling by dragging, with fling), the soft keyboard (composition and deletion; through a patched winit,
-see `vendor/winit/PATCHES.md`), system-bar insets (the root keeps content out of them,
+see `vendor/winit/PATCHES.md`), the Back button (it acts as Escape, so it closes a drawer, dialog or popup first and only then moves the app to the background), going to the background and back (the process keeps its state while Android lets it live), system-bar insets (the root keeps content out of them,
 `use_window().safe_area()` reports them, drawers respect them) and the built-in file picker.
-Not yet: the system clipboard, system file dialogs (scoped storage), lifecycle events
-(pausing/saving state), IME surrounding text (autocorrect only sees the current word), cursor
+Not yet: the system clipboard, system file dialogs (scoped storage), saving state for when Android kills the
+process in the background, IME surrounding text (autocorrect only sees the current word), cursor
 handle / selection menu, touch-specific styling, other ABIs
 than arm64. The gallery switches to a drawer layout below 700 px; many of its pages still use
 fixed widths made for desktop.

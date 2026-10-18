@@ -105,6 +105,24 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
     event_loop.run_app(&mut host).map_err(Error::new)
 }
 
+// --- MARK: Android back button
+
+/// Turns the Back key into Escape; whether it was a press of Back.
+#[cfg(target_os = "android")]
+fn translate_back(event: &mut WinitWindowEvent) -> bool {
+    use masonry_winit::winit::keyboard::{Key, KeyCode, NamedKey, PhysicalKey};
+    let WinitWindowEvent::KeyboardInput { event: key, .. } = event else {
+        return false;
+    };
+    if key.logical_key != Key::Named(NamedKey::BrowserBack) {
+        return false;
+    }
+    key.logical_key = Key::Named(NamedKey::Escape);
+    key.physical_key = PhysicalKey::Code(KeyCode::Escape);
+    key.text = None;
+    key.state.is_pressed()
+}
+
 // --- MARK: Android insets
 
 /// Tells the main window how much the system's bars cover (read from the activity).
@@ -126,7 +144,7 @@ fn report_android_insets() {
         right: right as f64 / scale,
         bottom: bottom as f64 / scale,
     };
-    tracing::debug!(scale, left, top, right, bottom, ?insets, "android insets");
+    tracing::trace!(scale, left, top, right, bottom, ?insets, "android insets");
     handle.report_safe_area(insets);
 }
 
@@ -266,8 +284,12 @@ impl ApplicationHandler<MasonryUserEvent> for Host {
         &mut self,
         event_loop: &ActiveEventLoop,
         id: WinitWindowId,
-        event: WinitWindowEvent,
+        #[cfg_attr(not(target_os = "android"), allow(unused_mut))] mut event: WinitWindowEvent,
     ) {
+        // Android's Back button acts as Escape (closes the drawer, dialog or popup on top);
+        // if the app doesn't use it, the app goes to the background.
+        #[cfg(target_os = "android")]
+        let back_pressed = translate_back(&mut event);
         if let Some(key) = self.driver.winit_ids.get(&id).copied() {
             match &event {
                 WinitWindowEvent::HoveredFile(_) => {
@@ -360,6 +382,13 @@ impl ApplicationHandler<MasonryUserEvent> for Host {
             );
         }
         drop(_timer);
+        #[cfg(target_os = "android")]
+        if back_pressed
+            && crate::shortcuts::take_escape_unhandled()
+            && let Some(app) = crate::android::app()
+        {
+            crate::android::move_to_background(&app);
+        }
         if copied {
             crate::clipboard::backend::forward_x11_to_wayland();
         }

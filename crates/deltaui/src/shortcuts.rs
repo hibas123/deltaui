@@ -359,11 +359,28 @@ pub fn on_key(mut f: impl FnMut(&KeyboardEvent) -> bool + 'static) {
 
 fn dispatch(event: &KeyboardEvent) {
     let handlers: Vec<_> = HANDLERS.with(|h| h.borrow().clone());
+    let mut consumed = false;
     batch(|| {
         for handler in handlers.iter().rev() {
             if (handler.borrow_mut())(event) {
+                consumed = true;
                 break;
             }
         }
     });
+    if !consumed && matches!(event.key, Key::Named(NamedKey::Escape)) {
+        // Nothing wanted this Escape: on Android that's the system's Back button reaching the
+        // app's root (the host then moves the app to the background).
+        ESCAPE_UNHANDLED.with(|e| e.set(true));
+    }
+}
+
+thread_local! {
+    static ESCAPE_UNHANDLED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether the last Escape key press went unhandled by the whole app (reset by the call).
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub(crate) fn take_escape_unhandled() -> bool {
+    ESCAPE_UNHANDLED.with(|e| e.replace(false))
 }
