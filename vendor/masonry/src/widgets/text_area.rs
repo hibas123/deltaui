@@ -516,6 +516,9 @@ pub enum TextAction {
     /// PATCH (deltaui): the touch selection UI (handles, toolbar) should show at these
     /// positions, or hide (`None`).
     TouchSelection(Option<TouchSelection>),
+    /// PATCH (deltaui): the area gained or lost keyboard focus (hosts adapt the on-screen
+    /// keyboard to the kind of field).
+    FocusChanged(bool),
     // TODO: TextCursor changed, ImeChanged
 }
 
@@ -540,6 +543,16 @@ impl<const EDITABLE: bool> TextArea<EDITABLE> {
             line_height: first.height(),
             collapsed,
         })
+    }
+
+    /// Whether `at` (widget coordinates) is over a word: not over empty space or whitespace.
+    fn over_word(&self, at: Point) -> bool {
+        self.editor
+            .try_layout()
+            .and_then(|layout| {
+                crate::parley::Cluster::from_point_exact(layout, at.x as f32, at.y as f32)
+            })
+            .is_some_and(|(cluster, _)| !cluster.is_space_or_nbsp())
     }
 
     /// Reports changes of the touch selection UI's state to the host (through `submit`).
@@ -685,10 +698,15 @@ impl<const EDITABLE: bool> Widget for TextArea<EDITABLE> {
                 if press.elapsed_ns >= LONG_PRESS_NS {
                     let at = press.start;
                     self.touch_press = None;
+                    let over_word = self.over_word(at);
                     let (fctx, lctx) = ctx.text_contexts();
-                    self.editor
-                        .driver(fctx, lctx)
-                        .select_word_at_point(at.x as f32, at.y as f32);
+                    let mut driver = self.editor.driver(fctx, lctx);
+                    if over_word {
+                        driver.select_word_at_point(at.x as f32, at.y as f32);
+                    } else {
+                        // Empty space or a gap between words: only the caret goes there.
+                        driver.move_to_point(at.x as f32, at.y as f32);
+                    }
                     self.touch_ui = true;
                     self.rendered_generation = self.editor.generation();
                     ctx.request_render();
@@ -767,10 +785,15 @@ impl<const EDITABLE: bool> Widget for TextArea<EDITABLE> {
                 if self.touch_press.is_some() || self.touch_ui {
                     ctx.request_anim_frame();
                 }
+                // PATCH (deltaui): a double tap by touch over empty space only places the caret.
+                let word_here = !is_touch || self.over_word(cursor_pos);
                 let (fctx, lctx) = ctx.text_contexts();
                 let mut drv = self.editor.driver(fctx, lctx);
                 match state.count {
-                    2 => drv.select_word_at_point(cursor_pos.x as f32, cursor_pos.y as f32),
+                    2 if word_here => {
+                        drv.select_word_at_point(cursor_pos.x as f32, cursor_pos.y as f32)
+                    }
+                    2 => drv.move_to_point(cursor_pos.x as f32, cursor_pos.y as f32),
                     3 => {
                         drv.select_hard_line_at_point(cursor_pos.x as f32, cursor_pos.y as f32);
                     }
@@ -1179,6 +1202,7 @@ impl<const EDITABLE: bool> Widget for TextArea<EDITABLE> {
                 ctx.request_layout();
             }
             Update::FocusChanged(focused) => {
+                ctx.submit_action::<TextAction>(TextAction::FocusChanged(*focused));
                 if !*focused && self.touch_ui {
                     self.touch_ui = false;
                     self.sync_touch_ui(ctx.window_transform(), |a| {

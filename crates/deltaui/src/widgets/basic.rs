@@ -392,6 +392,7 @@ impl View for TextInputView {
                 }
             }
             TextAction::TouchSelection(_) => {}
+            TextAction::FocusChanged(_) => {}
             TextAction::Cancelled => {
                 if let Some(f) = on_cancel.as_mut() {
                     f();

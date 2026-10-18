@@ -220,3 +220,41 @@ pub(crate) fn clipboard_read(app: &AndroidApp) -> Option<String> {
     })
     .flatten()
 }
+
+/// Tells the on-screen keyboard whether the focused field is multi-line: Enter then inserts a
+/// newline instead of acting as "done".
+///
+/// The keyboard reads this when it starts a new input session, which may have happened already
+/// (it is shown as the field gains focus), so a change restarts it. That flickers once when the
+/// kind of field changes, and not at all between fields of the same kind.
+pub(crate) fn set_ime_multiline(multiline: bool) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    use masonry_winit::winit::platform::android::activity::input::{
+        ImeOptions, InputType, TextInputAction,
+    };
+
+    static MULTILINE: AtomicBool = AtomicBool::new(false);
+    if MULTILINE.swap(multiline, Ordering::Relaxed) == multiline {
+        return;
+    }
+    let Some(app) = app() else {
+        return;
+    };
+    let (input_type, action, options) = if multiline {
+        (
+            InputType::TYPE_CLASS_TEXT | InputType::TYPE_TEXT_FLAG_MULTI_LINE,
+            TextInputAction::Unspecified,
+            // What Android's own `EditText` sets for several lines: Enter is a newline.
+            ImeOptions::IME_FLAG_NO_ENTER_ACTION,
+        )
+    } else {
+        (InputType::TYPE_CLASS_TEXT, TextInputAction::Done, ImeOptions::empty())
+    };
+    app.set_ime_editor_info(input_type, action, options);
+    if multiline {
+        // Only when going to a multi-line field: the keyboard is already up for it.
+        app.hide_soft_input(true);
+        app.show_soft_input(true);
+    }
+}

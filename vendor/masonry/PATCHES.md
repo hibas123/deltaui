@@ -35,7 +35,10 @@ upstream supports scrolling to the caret.
   `TextAction::TouchSelection` (and `None` to hide) so the host can show handles and a toolbar.
   A finger moving over the text no longer selects it (it scrolls the parent). `WidgetMut` methods
   for the host: `touch_begin_handle_drag`, `touch_drag_handle`, `touch_select_all`, `touch_copy`,
-  `touch_cut`, `touch_paste`, `touch_dismiss`. Cut and copy shortcuts also work on Android.
+  `touch_cut`, `touch_paste`, `touch_dismiss`. A long press or double tap over empty space or
+  whitespace only places the caret. `TextAction::FocusChanged` tells the host when the area gains
+  or loses focus (deltaui switches the on-screen keyboard between single and multi-line with it).
+  Cut and copy shortcuts also work on Android.
 
 ## masonry_core (`vendor/masonry_core`)
 

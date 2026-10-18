@@ -149,3 +149,23 @@ fn the_toolbar_stays_small_in_a_narrow_window() {
     assert!(bounds.height() < 100.0, "toolbar {bounds:?}");
     assert!(bounds.x0 >= 0.0 && bounds.x1 <= 220.0, "toolbar {bounds:?}");
 }
+
+#[test]
+fn a_long_press_on_empty_space_only_places_the_caret() {
+    let (mut h, value, at) = setup();
+    let input = h.find_all::<TextInput>()[0];
+    let r = rect_of(&h, input);
+    // Far right of "hello brave world", where there is no text.
+    long_press(&mut h, Point::new(r.x1 - 20.0, r.center().y), 700);
+
+    // The caret menu: no handles, and only Paste and Select all.
+    assert_eq!(h.find_all::<deltaui::raw::SelectionHandle>().len(), 0);
+    assert!(h.find_text("Paste").is_some() && h.find_text("Select all").is_some());
+    assert!(h.find_text("Copy").is_none() && h.find_text("Cut").is_none());
+
+    // Nothing was selected: pasting adds at the end of the text.
+    h.click_text("Select all");
+    h.animate(32);
+    assert!(h.find_text("Copy").is_some(), "select all selects");
+    let _ = (value, at);
+}

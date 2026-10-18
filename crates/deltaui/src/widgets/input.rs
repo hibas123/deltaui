@@ -229,8 +229,11 @@ impl View for TextAreaView {
             },
         );
         bridge::on_typed_action::<TextAction>(area_id, move |action| {
-            if let TextAction::Changed(text) = action {
-                value.set_if_changed(text.clone());
+            match action {
+                TextAction::Changed(text) => value.set_if_changed(text.clone()),
+                // Enter inserts a newline: tell the on-screen keyboard.
+                TextAction::FocusChanged(focused) => crate::ime::set_multiline(*focused),
+                _ => {}
             }
         });
         crate::widgets::touch_selection::attach(area_id);
