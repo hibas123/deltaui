@@ -114,3 +114,109 @@ pub(crate) fn move_to_background(app: &AndroidApp) {
         let _ = env.exception_clear();
     }
 }
+
+/// Runs `f` with a JNI environment and the activity (the `Context`); JNI errors are cleared.
+fn with_activity<T>(
+    app: &AndroidApp,
+    f: impl FnOnce(&mut jni::JNIEnv<'_>, &jni::objects::JObject<'_>) -> jni::errors::Result<T>,
+) -> Option<T> {
+    use jni::JavaVM;
+    use jni::objects::JObject;
+
+    // SAFETY: both pointers come from the live `AndroidApp`; the activity reference is
+    // borrowed (`JObject` doesn't delete it).
+    let vm = unsafe { JavaVM::from_raw(app.vm_as_ptr().cast()) }.ok()?;
+    let activity = unsafe { JObject::from_raw(app.activity_as_ptr().cast()) };
+    let mut env = vm.attach_current_thread().ok()?;
+    let result = f(&mut env, &activity);
+    if result.is_err() {
+        let _ = env.exception_clear();
+    }
+    result.ok()
+}
+
+/// The activity's `ClipboardManager`. Java creates it with a `Handler`, which needs a
+/// `Looper` on the calling thread: our thread has none, so one is prepared.
+fn clipboard_manager<'a>(
+    env: &mut jni::JNIEnv<'a>,
+    activity: &jni::objects::JObject<'_>,
+) -> jni::errors::Result<jni::objects::JObject<'a>> {
+    use jni::objects::JValue;
+
+    let looper = env
+        .call_static_method("android/os/Looper", "myLooper", "()Landroid/os/Looper;", &[])?
+        .l()?;
+    if looper.is_null() {
+        env.call_static_method("android/os/Looper", "prepare", "()V", &[])?;
+    }
+    let name = env.new_string("clipboard")?;
+    env.call_method(
+        activity,
+        "getSystemService",
+        "(Ljava/lang/String;)Ljava/lang/Object;",
+        &[JValue::Object(&name)],
+    )?
+    .l()
+}
+
+/// Puts text on the system clipboard.
+pub(crate) fn clipboard_write(app: &AndroidApp, text: &str) -> bool {
+    use jni::objects::JValue;
+
+    with_activity(app, |env, activity| {
+        let manager = clipboard_manager(env, activity)?;
+        let label = env.new_string("text")?;
+        let content = env.new_string(text)?;
+        let clip = env
+            .call_static_method(
+                "android/content/ClipData",
+                "newPlainText",
+                "(Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Landroid/content/ClipData;",
+                &[JValue::Object(&label), JValue::Object(&content)],
+            )?
+            .l()?;
+        env.call_method(
+            &manager,
+            "setPrimaryClip",
+            "(Landroid/content/ClipData;)V",
+            &[JValue::Object(&clip)],
+        )?;
+        Ok(())
+    })
+    .is_some()
+}
+
+/// The text on the system clipboard, if there is any (Android lets only the focused app read it).
+pub(crate) fn clipboard_read(app: &AndroidApp) -> Option<String> {
+    use jni::objects::{JString, JValue};
+
+    with_activity(app, |env, activity| {
+        let manager = clipboard_manager(env, activity)?;
+        let clip = env
+            .call_method(&manager, "getPrimaryClip", "()Landroid/content/ClipData;", &[])?
+            .l()?;
+        if clip.is_null() || env.call_method(&clip, "getItemCount", "()I", &[])?.i()? == 0 {
+            return Ok(None);
+        }
+        let item = env
+            .call_method(&clip, "getItemAt", "(I)Landroid/content/ClipData$Item;", &[JValue::Int(0)])?
+            .l()?;
+        let text = env
+            .call_method(
+                &item,
+                "coerceToText",
+                "(Landroid/content/Context;)Ljava/lang/CharSequence;",
+                &[JValue::Object(activity)],
+            )?
+            .l()?;
+        if text.is_null() {
+            return Ok(None);
+        }
+        let string = env
+            .call_method(&text, "toString", "()Ljava/lang/String;", &[])?
+            .l()?;
+        let string: String = env.get_string(&JString::from(string))?.into();
+        Ok(Some(string).filter(|t| !t.is_empty()))
+    })
+    .flatten()
+}

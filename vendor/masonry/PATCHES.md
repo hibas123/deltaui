@@ -52,3 +52,5 @@ speed; the numbers are for the gallery (about 1,500 widgets, release build).
   stack breaks Masonry's measurement cache (see `theme::release_stack`).
 - `core/contexts.rs`: `EventCtx::capture_pointer_override`: takes the pointer capture during a `Move`
   and from a descendant that captured it on `Down` (upstream only allows capturing on `Down`).
+- `core/contexts.rs`: `set_clipboard_hook`: a callback for the text a widget cuts or copies, in addition
+  to the `ClipboardStore` signal, for hosts whose windowing layer has no clipboard (Android).

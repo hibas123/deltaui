@@ -101,7 +101,7 @@ pub fn inputs() -> impl View {
             column {
                 card {
                     grid([Track::Px(130.0), Track::Fr(1.0)], [Track::Auto; 7],
-                        style: { gap: 10.0, width: 560.0 },
+                        style: { gap: 10.0, fill_width },
                     )
                     .cell(0, 0, label("Name"))
                     .cell(1, 0, ui! { text_input(name, placeholder: "Your name") })
@@ -120,8 +120,8 @@ pub fn inputs() -> impl View {
                 },
                 checkbox(newsletter, "Subscribe to the newsletter"),
                 checkbox_demo(),
-                progress(move || Some(volume.get()), style: { width: 560.0 }),
-                text(summary, style: { color: theme().accent }),
+                progress(move || Some(volume.get()), style: { fill_width }),
+                text(summary, style: { color: theme().accent }).wrap(),
                 files_and_clipboard(),
             }
         }
@@ -135,7 +135,7 @@ fn checkbox_demo() -> impl View {
     ui! {
         card {
             column {
-                style { gap: 6.0, width: 560.0 },
+                style { gap: 6.0, fill_width },
                 checkbox_group(options, "Notify me about everything"),
                 column {
                     style { gap: 6.0, padding_each: (0.0, 0.0, 0.0, 24.0) },
@@ -203,14 +203,13 @@ fn files_and_clipboard() -> impl View {
     ui! {
         card {
             column {
-                style { gap: 8.0, width: 560.0 },
+                style { gap: 8.0, fill_width },
                 text("Password, files and clipboard").bold(),
                 password_input(password, placeholder: "Password"),
                 text("{password.with(|p| p.chars().count())} characters",
                     style: { color: theme().text_muted },
                 ),
-                row {
-                    style { gap: 8.0 },
+                wrap(gap: 8.0) {
                     button("Open…", on_click: open_file),
                     button("Built-in picker…", on_click: open_builtin),
                     button("Save…", on_click: save_file),

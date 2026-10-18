@@ -783,6 +783,11 @@ impl AppDriver for Driver {
     }
 
     fn on_start(&mut self, state: &mut MasonryState) {
+        // A wake-up sent before the window existed was dropped by Masonry (Android delivers
+        // user events before `Resumed`), and nothing else would clear the flag: all later
+        // wake-ups would be swallowed and async work would only advance on the next input.
+        // Everything queued so far is run right here.
+        self.wake_pending.store(false, Ordering::Release);
         // Apply everything queued while building (e.g. property stacks) before the first frame.
         run_tasks();
         let main_root = self.windows[&MAIN_WINDOW].1;

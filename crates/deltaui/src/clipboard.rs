@@ -36,23 +36,29 @@ pub async fn read_text() -> Option<String> {
     }
 }
 
-/// No system clipboard binding on Android yet: the in-app memory is used.
+/// The system's `ClipboardManager` over JNI.
 #[cfg(target_os = "android")]
 pub(crate) mod backend {
-    pub(crate) fn init(_: &masonry_winit::winit::window::Window) {}
+    /// Text fields copy through a hook (Masonry's own clipboard does nothing here).
+    pub(crate) fn init(_: &masonry_winit::winit::window::Window) {
+        masonry::core::set_clipboard_hook(|text| {
+            write(text);
+        });
+    }
+    /// There is no Ctrl+V binding in Masonry that works here: paste is ours.
     pub(crate) fn handles_paste() -> bool {
-        false
+        true
     }
     pub(crate) fn forward_x11_to_wayland() {}
     pub(crate) fn forget_forwarded() {}
-    pub(crate) fn write(_: &str) -> bool {
-        false
+    pub(crate) fn write(text: &str) -> bool {
+        crate::android::app().is_some_and(|app| crate::android::clipboard_write(&app, text))
     }
     pub(crate) fn read_now() -> Option<Option<String>> {
-        None
+        crate::android::app().map(|app| crate::android::clipboard_read(&app))
     }
     pub(crate) async fn read() -> Option<Option<String>> {
-        None
+        read_now()
     }
 }
 

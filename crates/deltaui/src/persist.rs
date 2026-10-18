@@ -150,6 +150,7 @@ thread_local! {
         backend: None,
     }) };
     static SAVE_QUEUED: Cell<bool> = const { Cell::new(false) };
+    static SAVE_OWNER: Owner = Owner::new_root();
 }
 
 fn get(key: &str) -> Option<String> {
@@ -172,12 +173,15 @@ fn set(key: &str, value: String) {
         true
     });
     if changed && !SAVE_QUEUED.with(|q| q.replace(true)) {
-        // A root owner: the task must outlive the effect that changed a value.
-        Owner::new_root().with(|| {
-            spawn_local(async {
-                sleep(SAVE_AFTER).await;
-                SAVE_QUEUED.with(|q| q.set(false));
-                flush();
+        // Under an owner of its own: the task must outlive the effect that changed a value
+        // (and the owner must stay alive, or the task is cancelled with it).
+        SAVE_OWNER.with(|owner| {
+            owner.with(|| {
+                spawn_local(async {
+                    sleep(SAVE_AFTER).await;
+                    SAVE_QUEUED.with(|q| q.set(false));
+                    flush();
+                });
             });
         });
     }
@@ -252,6 +256,13 @@ pub(crate) fn use_memory_backend() {
             s.backend = Some(Box::new(Memory(RefCell::new(None))));
         }
     });
+}
+
+/// The text in the backend right now (what a new process would find). (Tests.)
+#[cfg(feature = "testing")]
+#[doc(hidden)]
+pub fn saved_text() -> Option<String> {
+    STORE.with(|s| s.borrow_mut().backend().load())
 }
 
 /// Forgets the values in memory, as a new process would start without them: they are read

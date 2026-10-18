@@ -8,6 +8,19 @@
     reason = "Not sure if it's worth the effort"
 )]
 
+use std::cell::RefCell;
+
+thread_local! {
+    static CLIPBOARD_HOOK: RefCell<Option<Box<dyn Fn(&str)>>> = const { RefCell::new(None) };
+}
+
+/// PATCH (deltaui): called with the text whenever a widget puts text on the clipboard (cut and
+/// copy), in addition to the `ClipboardStore` signal. For hosts whose windowing layer has no
+/// clipboard of its own (Android).
+pub fn set_clipboard_hook(hook: impl Fn(&str) + 'static) {
+    CLIPBOARD_HOOK.with(|h| *h.borrow_mut() = Some(Box::new(hook)));
+}
+
 use std::any::{Any, TypeId};
 use std::collections::hash_map::Entry;
 
@@ -1904,6 +1917,12 @@ impl_context_method!(
         /// Note that we currently don't support the "Primary" selection buffer on X11/Wayland.
         pub fn set_clipboard(&mut self, contents: String) {
             trace!("set_clipboard");
+            // PATCH (deltaui): hosts without a clipboard in the windowing layer (Android).
+            CLIPBOARD_HOOK.with(|hook| {
+                if let Some(hook) = hook.borrow().as_ref() {
+                    hook(&contents);
+                }
+            });
             self.global_state
                 .emit_signal(RenderRootSignal::ClipboardStore(contents));
         }
