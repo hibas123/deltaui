@@ -39,7 +39,7 @@ upstream supports scrolling to the caret.
   (`TouchSelection::menu` is false until it is tapped: `touch_toggle_menu`); a long press or double
   tap over empty space or whitespace only places the caret. `TextAction::FocusChanged` tells the host when the area gains
   or loses focus (deltaui switches the on-screen keyboard between single and multi-line with it).
-  `TextAction::ImeContext` reports the text before the caret (up to 256 characters) when the area
+  `TextArea::with_selectable` lets a read-only area take focus so its text can be selected and copied. `TextAction::ImeContext` reports the text before the caret (up to 256 characters) when the area
   gains focus and whenever it changes (for the on-screen keyboard's predictions). Cut and copy
   shortcuts also work on Android.
 

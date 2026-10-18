@@ -245,43 +245,53 @@ pub(crate) fn clipboard_read(app: &AndroidApp) -> Option<String> {
     .flatten()
 }
 
-/// Tells the on-screen keyboard whether the focused field is multi-line: Enter then inserts a
-/// newline instead of acting as "done".
+/// Tells the on-screen keyboard what kind of field is focused: Enter inserts a newline in a
+/// multi-line one, and a password gets no predictions.
 ///
 /// The keyboard reads this when it starts a new input session, which may have happened already
-/// (it is shown as the field gains focus), so a change restarts it. That flickers once when the
-/// kind of field changes, and not at all between fields of the same kind.
-pub(crate) fn set_ime_multiline(multiline: bool) {
-    use std::sync::atomic::{AtomicBool, Ordering};
+/// (it is shown as the field gains focus), so a change to a special kind restarts it. That
+/// flickers once when the kind of field changes, and not at all between fields of the same kind.
+pub(crate) fn set_ime_kind(kind: crate::ime::Kind) {
+    use std::sync::atomic::{AtomicU8, Ordering};
 
+    use crate::ime::Kind;
     use masonry_winit::winit::platform::android::activity::input::{
         ImeOptions, InputType, TextInputAction,
     };
 
-    static MULTILINE: AtomicBool = AtomicBool::new(false);
-    if MULTILINE.swap(multiline, Ordering::Relaxed) == multiline {
+    static CURRENT: AtomicU8 = AtomicU8::new(0);
+    let code = match kind {
+        Kind::Text => 0,
+        Kind::Multiline => 1,
+        Kind::Password => 2,
+    };
+    if CURRENT.swap(code, Ordering::Relaxed) == code {
         return;
     }
     let Some(app) = app() else {
         return;
     };
-    let (input_type, action, options) = if multiline {
-        (
+    let (input_type, action, options) = match kind {
+        Kind::Text => (
+            InputType::TYPE_CLASS_TEXT,
+            TextInputAction::Done,
+            ImeOptions::empty(),
+        ),
+        Kind::Multiline => (
             InputType::TYPE_CLASS_TEXT | InputType::TYPE_TEXT_FLAG_MULTI_LINE,
             TextInputAction::Unspecified,
             // What Android's own `EditText` sets for several lines: Enter is a newline.
             ImeOptions::IME_FLAG_NO_ENTER_ACTION,
-        )
-    } else {
-        (
-            InputType::TYPE_CLASS_TEXT,
+        ),
+        Kind::Password => (
+            InputType::TYPE_CLASS_TEXT | InputType::TYPE_TEXT_VARIATION_PASSWORD,
             TextInputAction::Done,
             ImeOptions::empty(),
-        )
+        ),
     };
     app.set_ime_editor_info(input_type, action, options);
-    if multiline {
-        // Only when going to a multi-line field: the keyboard is already up for it.
+    if kind != Kind::Text {
+        // Only when going to a special field: the keyboard is already up for it.
         app.hide_soft_input(true);
         app.show_soft_input(true);
     }

@@ -3,10 +3,35 @@
 /// Whether the focused field takes several lines (Enter inserts a newline) or one (Enter is
 /// "done"). Only Android's on-screen keyboard cares; elsewhere this does nothing.
 pub(crate) fn set_multiline(multiline: bool) {
+    set_kind(if multiline {
+        Kind::Multiline
+    } else {
+        Kind::Text
+    });
+}
+
+/// A password is being typed (`true`) or the field lost focus: the keyboard then offers no
+/// predictions, suggestions or learning.
+pub(crate) fn set_password(password: bool) {
+    set_kind(if password { Kind::Password } else { Kind::Text });
+}
+
+/// The kind of text the on-screen keyboard is asked for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Kind {
+    /// One line; Enter is "done".
+    Text,
+    /// Several lines; Enter is a newline.
+    Multiline,
+    /// A password.
+    Password,
+}
+
+fn set_kind(kind: Kind) {
     #[cfg(target_os = "android")]
-    crate::android::set_ime_multiline(multiline);
+    crate::android::set_ime_kind(kind);
     #[cfg(not(target_os = "android"))]
-    let _ = multiline;
+    let _ = kind;
 }
 
 /// Gives the on-screen keyboard the text before the caret of the focused field, as context for

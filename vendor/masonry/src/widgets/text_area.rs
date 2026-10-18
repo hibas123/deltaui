@@ -100,6 +100,8 @@ pub struct TextArea<const USER_EDITABLE: bool> {
     touch_menu: bool,
     /// PATCH (deltaui): what the host was last told about the touch selection UI.
     touch_sent: Option<TouchSelection>,
+    /// PATCH (deltaui): a read-only area that takes focus, so its text can be selected and copied.
+    selectable: bool,
     /// PATCH (deltaui): the end of the selection that stays while the other one is dragged.
     fixed_end: usize,
     /// PATCH (deltaui): the handle being dragged is the caret's (no selection): it moves the
@@ -162,6 +164,7 @@ impl<const EDITABLE: bool> TextArea<EDITABLE> {
             touch_ui: false,
             touch_menu: false,
             touch_sent: None,
+            selectable: false,
             fixed_end: 0,
             drag_caret: false,
             ime_context_sent: None,
@@ -216,6 +219,13 @@ impl<const EDITABLE: bool> TextArea<EDITABLE> {
     /// To modify this on an active text area, use [`set_word_wrap`](Self::set_word_wrap).
     pub fn with_word_wrap(mut self, wrap_words: bool) -> Self {
         self.word_wrap = wrap_words;
+        self
+    }
+
+    /// PATCH (deltaui): lets a read-only area take focus, so the text can be selected (mouse,
+    /// long press) and copied. Has no effect on an editable area.
+    pub fn with_selectable(mut self, selectable: bool) -> Self {
+        self.selectable = selectable;
         self
     }
 
@@ -1269,7 +1279,7 @@ impl<const EDITABLE: bool> Widget for TextArea<EDITABLE> {
     }
 
     fn accepts_focus(&self) -> bool {
-        EDITABLE
+        EDITABLE || self.selectable
     }
 
     fn accepts_text_input(&self) -> bool {

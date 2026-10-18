@@ -9,14 +9,14 @@ use masonry::accesskit::{Node, Role};
 use masonry::core::keyboard::{Key, KeyState, NamedKey};
 use masonry::core::{
     AccessCtx, AccessEvent, ChildrenIds, EventCtx, Ime, LayoutCtx, MeasureCtx, NewWidget, PaintCtx,
-    PointerEvent, PropertiesMut, PropertiesRef, RegisterCtx, TextEvent, Update, UpdateCtx, Widget,
-    WidgetMut, WidgetPod,
+    PointerEvent, PointerType, PropertiesMut, PropertiesRef, RegisterCtx, TextEvent, Update,
+    UpdateCtx, Widget, WidgetMut, WidgetPod,
 };
 use masonry::imaging::Painter;
-use masonry::kurbo::{Axis, Circle, Point, Rect, Size};
+use masonry::kurbo::{Affine, Axis, Circle, Point, Rect, Size};
 use masonry::layout::{LayoutSize, LenReq, Length, SizeDef, UnitPoint};
 use masonry::properties::{CaretColor, ContentColor, PlaceholderColor, SelectionColor};
-use masonry::widgets::Label;
+use masonry::widgets::{HandleEnd, Label, TouchSelection};
 
 use crate::bridge;
 use crate::theme::theme;
@@ -28,6 +28,9 @@ use crate::widgets::{Icon, button, icon_dynamic, place, zstack};
 /// Distance between the dots, and their radius.
 const ADVANCE: f64 = 10.0;
 const DOT: f64 = 3.2;
+/// How long a finger rests before it selects everything, and how far it may move meanwhile.
+const LONG_PRESS_NS: u64 = 500_000_000;
+const TOUCH_SLOP: f64 = 8.0;
 
 /// Emitted by [`PasswordWidget`].
 #[derive(Debug, Clone, PartialEq)]
@@ -36,6 +39,11 @@ pub enum PasswordAction {
     Changed(String),
     /// Enter was pressed.
     Submitted,
+    /// Where the handles and the toolbar of the touch selection belong (window coordinates), or
+    /// `None` to hide them.
+    TouchSelection(Option<TouchSelection>),
+    /// The field gained or lost keyboard focus.
+    FocusChanged(bool),
 }
 
 /// The widget behind [`password_input`] while the password is hidden. It keeps the
@@ -54,6 +62,16 @@ pub struct PasswordWidget {
     placeholder_color: Option<masonry::peniko::Color>,
     scroll: f64,
     dragging: bool,
+    /// A finger that may become a long press: where it went down, how long, whether it moved.
+    touch_press: Option<(Point, u64, bool)>,
+    /// The touch selection UI (handle, toolbar) is shown.
+    touch_ui: bool,
+    touch_menu: bool,
+    touch_sent: Option<TouchSelection>,
+    /// The end of the selection that stays while the other is dragged; whether the handle
+    /// being dragged is the caret's.
+    fixed_end: usize,
+    drag_caret: bool,
 }
 
 /// Keeps the placeholder label's height while hiding it.
@@ -77,6 +95,12 @@ impl PasswordWidget {
             text,
             scroll: 0.0,
             dragging: false,
+            touch_press: None,
+            touch_ui: false,
+            touch_menu: false,
+            touch_sent: None,
+            fixed_end: 0,
+            drag_caret: false,
         }
     }
 
@@ -145,6 +169,104 @@ impl PasswordWidget {
         ctx.submit_action::<PasswordAction>(PasswordAction::Changed(text));
         ctx.request_layout();
         ctx.request_accessibility_update();
+        // Typing hides the touch selection UI.
+        self.touch_ui = false;
+        let (to_window, bounds) = (ctx.window_transform(), ctx.content_box());
+        self.sync_touch(to_window, bounds, |a| {
+            ctx.submit_action::<PasswordAction>(a)
+        });
+    }
+
+    /// Where the touch selection UI belongs (window coordinates); `None` while hidden.
+    fn touch_state(&self, to_window: Affine, bounds: Rect) -> Option<TouchSelection> {
+        if !self.touch_ui {
+            return None;
+        }
+        let selection = self.selection();
+        let x = |i: usize| bounds.x0 - self.scroll + i as f64 * ADVANCE;
+        let y = bounds.center().y + bounds.height() * 0.4;
+        Some(TouchSelection {
+            start: to_window * Point::new(x(selection.start), y),
+            end: to_window * Point::new(x(selection.end), y),
+            line_height: bounds.height() * 0.8,
+            collapsed: selection.is_empty(),
+            menu: self.touch_menu,
+        })
+    }
+
+    /// Reports changes of the touch selection UI to the host.
+    fn sync_touch(
+        &mut self,
+        to_window: Affine,
+        bounds: Rect,
+        mut submit: impl FnMut(PasswordAction),
+    ) {
+        let state = self.touch_state(to_window, bounds);
+        if state != self.touch_sent {
+            self.touch_sent = state.clone();
+            submit(PasswordAction::TouchSelection(state));
+        }
+    }
+
+    /// Starts dragging an end of the selection (the other one stays).
+    pub fn touch_begin_drag(this: &mut WidgetMut<'_, Self>, end: HandleEnd) {
+        let range = this.widget.selection();
+        this.widget.drag_caret = range.is_empty();
+        this.widget.fixed_end = match end {
+            HandleEnd::Start => range.end,
+            HandleEnd::End => range.start,
+        };
+    }
+
+    /// Moves the dragged end to `point` (window coordinates).
+    pub fn touch_drag(this: &mut WidgetMut<'_, Self>, point: Point) {
+        let local = this.ctx.window_transform().inverse() * point;
+        let x0 = this.ctx.content_box().x0;
+        let index = this.widget.index_at(local.x, x0);
+        if this.widget.drag_caret {
+            this.widget.caret = index;
+            this.widget.anchor = index;
+        } else {
+            this.widget.anchor = this.widget.fixed_end;
+            this.widget.caret = index;
+        }
+        this.ctx.request_paint_only();
+        this.ctx.request_layout();
+    }
+
+    /// Selects everything.
+    pub fn touch_select_all(this: &mut WidgetMut<'_, Self>) {
+        this.widget.anchor = 0;
+        this.widget.caret = this.widget.text.len();
+        this.widget.touch_ui = true;
+        this.widget.touch_menu = true;
+        this.ctx.request_paint_only();
+        this.ctx.request_anim_frame();
+    }
+
+    /// Shows or hides the toolbar (a tap on the caret's handle).
+    pub fn touch_toggle_menu(this: &mut WidgetMut<'_, Self>) {
+        this.widget.touch_menu = !this.widget.touch_menu;
+        this.ctx.request_anim_frame();
+    }
+
+    /// Replaces the selection with `text` (paste).
+    pub fn touch_paste(this: &mut WidgetMut<'_, Self>, text: &str) {
+        let chars: Vec<char> = text.chars().filter(|c| !c.is_control()).collect();
+        this.widget.replace_selection(&chars);
+        this.widget.touch_ui = false;
+        if let Some(label) = this.widget.placeholder_update() {
+            this.ctx
+                .mutate_child_later(&mut this.widget.placeholder, move |mut l| {
+                    Label::set_text(&mut l, label)
+                });
+        }
+        let text = this.widget.text.iter().collect();
+        this.ctx
+            .submit_action::<PasswordAction>(PasswordAction::Changed(text));
+        this.ctx.request_layout();
+        this.ctx.request_accessibility_update();
+        this.ctx.request_anim_frame();
     }
 }
 
@@ -162,14 +284,27 @@ impl Widget for PasswordWidget {
             PointerEvent::Down(e) => {
                 ctx.request_focus();
                 ctx.capture_pointer();
+                let touch = e.pointer.pointer_type == PointerType::Touch;
+                let at = ctx.local_position(e.state.position);
+                self.touch_ui = false;
+                self.touch_press = None;
                 if e.state.count >= 2 {
                     self.anchor = 0;
                     self.caret = self.text.len();
+                    if touch {
+                        self.touch_ui = true;
+                        self.touch_menu = true;
+                    }
                 } else {
-                    let x = ctx.local_position(e.state.position).x;
-                    let index = self.index_at(x, x0);
+                    let index = self.index_at(at.x, x0);
                     self.move_caret(index, e.state.modifiers.shift());
-                    self.dragging = true;
+                    if touch {
+                        // Dragging a finger doesn't select; a long press selects everything.
+                        self.touch_press = Some((at, 0, false));
+                        ctx.request_anim_frame();
+                    } else {
+                        self.dragging = true;
+                    }
                 }
                 ctx.request_paint_only();
             }
@@ -179,8 +314,66 @@ impl Widget for PasswordWidget {
                 self.move_caret(index, true);
                 ctx.request_paint_only();
             }
-            PointerEvent::Up(_) | PointerEvent::Cancel(_) => self.dragging = false,
+            PointerEvent::Move(e) if e.pointer.pointer_type == PointerType::Touch => {
+                let at = ctx.local_position(e.current.position);
+                if let Some(press) = &mut self.touch_press
+                    && (at - press.0).hypot() > TOUCH_SLOP
+                {
+                    press.2 = true;
+                }
+            }
+            PointerEvent::Up(e) => {
+                self.dragging = false;
+                if e.pointer.pointer_type == PointerType::Touch
+                    && let Some((_, elapsed, moved)) = self.touch_press.take()
+                    && !moved
+                    && elapsed < LONG_PRESS_NS
+                {
+                    // A tap: the caret's handle.
+                    self.touch_ui = true;
+                    self.touch_menu = false;
+                    ctx.request_anim_frame();
+                }
+            }
+            PointerEvent::Cancel(_) => {
+                self.dragging = false;
+                self.touch_press = None;
+            }
             _ => {}
+        }
+        let (to_window, bounds) = (ctx.window_transform(), ctx.content_box());
+        self.sync_touch(to_window, bounds, |a| {
+            ctx.submit_action::<PasswordAction>(a)
+        });
+    }
+
+    fn on_anim_frame(&mut self, ctx: &mut UpdateCtx<'_>, _: &mut PropertiesMut<'_>, interval: u64) {
+        if let Some((_, elapsed, moved)) = &mut self.touch_press {
+            if *moved {
+                self.touch_press = None;
+            } else {
+                *elapsed += interval;
+                if *elapsed >= LONG_PRESS_NS {
+                    // A long press selects everything (a word means nothing in dots).
+                    self.touch_press = None;
+                    self.anchor = 0;
+                    self.caret = self.text.len();
+                    self.touch_ui = true;
+                    self.touch_menu = true;
+                    ctx.request_paint_only();
+                } else {
+                    ctx.request_anim_frame();
+                }
+            }
+        }
+        if self.touch_ui || self.touch_sent.is_some() {
+            let (to_window, bounds) = (ctx.window_transform(), ctx.content_box());
+            self.sync_touch(to_window, bounds, |a| {
+                ctx.submit_action::<PasswordAction>(a)
+            });
+            if self.touch_ui {
+                ctx.request_anim_frame();
+            }
         }
     }
 
@@ -297,8 +490,16 @@ impl Widget for PasswordWidget {
     }
 
     fn update(&mut self, ctx: &mut UpdateCtx<'_>, props: &mut PropertiesMut<'_>, event: &Update) {
-        if let Update::FocusChanged(_) = event {
+        if let Update::FocusChanged(focused) = event {
             ctx.request_paint_only();
+            ctx.submit_action::<PasswordAction>(PasswordAction::FocusChanged(*focused));
+            if !focused && self.touch_ui {
+                self.touch_ui = false;
+                let (to_window, bounds) = (ctx.window_transform(), ctx.content_box());
+                self.sync_touch(to_window, bounds, |a| {
+                    ctx.submit_action::<PasswordAction>(a)
+                });
+            }
         }
         // The placeholder label takes the theme's placeholder color.
         let color = props.get::<PlaceholderColor>(ctx.property_cache()).color;
@@ -562,6 +763,7 @@ fn hidden_field(value: Signal<String>, placeholder: &str, on_submit: Submit) -> 
             }
         },
     );
+    let touch: Signal<Option<TouchSelection>> = Signal::new(None);
     bridge::on_typed_action::<PasswordAction>(widget_id, move |action| match action {
         PasswordAction::Changed(text) => {
             *reported.borrow_mut() = text.clone();
@@ -572,7 +774,44 @@ fn hidden_field(value: Signal<String>, placeholder: &str, on_submit: Submit) -> 
                 f(value.get_untracked());
             }
         }
+        PasswordAction::TouchSelection(state) => touch.set_if_changed(state.clone()),
+        // The keyboard offers no predictions or suggestions for a password.
+        PasswordAction::FocusChanged(focused) => crate::ime::set_password(*focused),
     });
+    // Handles and a toolbar for touch: a password can be pasted into, not copied out of.
+    use crate::widgets::touch_selection::{Ops, attach_ops};
+    attach_ops(
+        touch,
+        Ops {
+            begin_drag: Rc::new(move |end| {
+                bridge::queue_edit::<PasswordWidget>(widget_id, move |mut w| {
+                    PasswordWidget::touch_begin_drag(&mut w, end)
+                })
+            }),
+            drag: Rc::new(move |point| {
+                bridge::queue_edit::<PasswordWidget>(widget_id, move |mut w| {
+                    PasswordWidget::touch_drag(&mut w, point)
+                })
+            }),
+            toggle_menu: Rc::new(move || {
+                bridge::queue_edit::<PasswordWidget>(widget_id, |mut w| {
+                    PasswordWidget::touch_toggle_menu(&mut w)
+                })
+            }),
+            select_all: Rc::new(move || {
+                bridge::queue_edit::<PasswordWidget>(widget_id, |mut w| {
+                    PasswordWidget::touch_select_all(&mut w)
+                })
+            }),
+            copy: None,
+            cut: None,
+            paste: Some(Rc::new(move |text| {
+                bridge::queue_edit::<PasswordWidget>(widget_id, move |mut w| {
+                    PasswordWidget::touch_paste(&mut w, &text)
+                })
+            })),
+        },
+    );
     Element::new(widget)
 }
 

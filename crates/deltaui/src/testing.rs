@@ -594,6 +594,12 @@ impl Harness {
             {
                 return Some(widget.id());
             }
+            // Selectable text (`text(..).selectable()`) is a read-only text area.
+            if let Some(t) = widget.downcast::<masonry::widgets::TextArea<false>>()
+                && t.inner().text().into_iter().collect::<String>() == label
+            {
+                return Some(widget.id());
+            }
             widget
                 .children()
                 .into_iter()
@@ -859,6 +865,9 @@ impl Harness {
             }
             if let Some(rich) = widget.downcast::<crate::widgets::RichTextWidget>() {
                 out.push(rich.inner().text().to_string());
+            }
+            if let Some(area) = widget.downcast::<masonry::widgets::TextArea<false>>() {
+                out.push(area.inner().text().into_iter().collect());
             }
             for child in widget.children() {
                 collect(child, out);

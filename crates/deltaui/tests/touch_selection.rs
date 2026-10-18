@@ -237,3 +237,91 @@ fn a_long_press_on_empty_space_only_places_the_caret() {
     assert!(h.find_text("Copy").is_some(), "select all selects");
     let _ = (value, at);
 }
+
+#[test]
+fn static_text_can_be_selected_and_copied() {
+    let mut h = Harness::with_size(400, 200, || {
+        column((text("select this text").selectable(),)).style(|s| s.padding(16.0))
+    });
+    let label = h.find_text("select this text").expect("the text is shown");
+    let r = rect_of(&h, label);
+    // Over "this" (the text starts at the left edge of the label).
+    long_press(&mut h, Point::new(r.x0 + 52.0, r.center().y), 700);
+
+    // A selection with handles and a toolbar that can only copy and select all.
+    assert_eq!(h.find_all::<deltaui::raw::SelectionHandle>().len(), 2);
+    assert!(h.find_text("Copy").is_some() && h.find_text("Select all").is_some());
+    assert!(h.find_text("Cut").is_none() && h.find_text("Paste").is_none());
+
+    h.click_text("Copy");
+    h.animate(32);
+    assert_eq!(read_clipboard(&mut h).as_deref(), Some("this"));
+    assert_eq!(h.find_all::<deltaui::raw::SelectionHandle>().len(), 0);
+}
+
+#[test]
+fn ordinary_text_is_not_selectable() {
+    let mut h = Harness::with_size(400, 200, || {
+        column((text("plain text"),)).style(|s| s.padding(16.0))
+    });
+    let label = h.find_text("plain text").unwrap();
+    let r = rect_of(&h, label);
+    long_press(&mut h, Point::new(r.x0 + 20.0, r.center().y), 700);
+    assert_eq!(h.layer_roots().len(), 1);
+}
+
+fn password_setup(initial: &str) -> (Harness, Signal<String>, Point) {
+    let value = signal(initial.to_owned());
+    let mut h = Harness::with_size(400, 200, move || {
+        column((password_input(value).without_toggle(),)).style(|s| s.padding(16.0))
+    });
+    let field = h.find_all::<deltaui::raw::PasswordWidget>()[0];
+    let r = rect_of(&h, field);
+    h.render();
+    (h, value, Point::new(r.x0 + 20.0, r.center().y))
+}
+
+#[test]
+fn a_password_can_be_selected_by_long_press_but_not_copied() {
+    let (mut h, value, at) = password_setup("hunter2");
+    long_press(&mut h, at, 700);
+    // Everything is selected: two handles, and a toolbar without Cut and Copy.
+    assert_eq!(h.find_all::<deltaui::raw::SelectionHandle>().len(), 2);
+    assert!(h.find_text("Paste").is_some() && h.find_text("Select all").is_some());
+    assert!(h.find_text("Cut").is_none() && h.find_text("Copy").is_none());
+
+    // Pasting replaces the selection.
+    deltaui::clipboard::write_text("correct horse");
+    h.click_text("Paste");
+    h.animate(32);
+    h.pump();
+    assert_eq!(value.get_untracked(), "correct horse");
+    assert_eq!(h.find_all::<deltaui::raw::SelectionHandle>().len(), 0);
+}
+
+#[test]
+fn a_tap_on_a_password_field_shows_the_caret_handle_for_pasting() {
+    let (mut h, value, at) = password_setup("");
+    h.touch_down(0, at);
+    h.touch_up(0, at);
+    h.animate(32);
+    assert_eq!(h.find_all::<deltaui::raw::SelectionHandle>().len(), 1);
+
+    deltaui::clipboard::write_text("pasted-secret");
+    let handle = h.find_all::<deltaui::raw::SelectionHandle>()[0];
+    let at_handle = rect_of(&h, handle).center();
+    h.touch_down(1, at_handle);
+    h.touch_up(1, at_handle);
+    h.animate(32);
+    h.click_text("Paste");
+    h.animate(32);
+    h.pump();
+    assert_eq!(value.get_untracked(), "pasted-secret");
+
+    // Typing hides the handle.
+    h.touch_down(0, at);
+    h.touch_up(0, at);
+    h.animate(32);
+    h.type_text("x");
+    assert_eq!(h.find_all::<deltaui::raw::SelectionHandle>().len(), 0);
+}

@@ -142,15 +142,110 @@ impl Widget for SelectionHandle {
 
 // --- MARK: Controller
 
-/// Shows the touch selection UI for the text area `area` whenever it asks for it.
+/// What the touch selection UI can do to the field it belongs to. An operation that is `None`
+/// isn't offered (a password can't be copied, static text can't be pasted into).
+#[derive(Clone)]
+pub(crate) struct Ops {
+    /// Starts dragging the given end of the selection.
+    pub begin_drag: Rc<dyn Fn(HandleEnd)>,
+    /// Moves the dragged end to a window position.
+    pub drag: Rc<dyn Fn(Point)>,
+    /// Shows or hides the toolbar (a tap on the caret's handle).
+    pub toggle_menu: Rc<dyn Fn()>,
+    pub select_all: Rc<dyn Fn()>,
+    pub copy: Option<Rc<dyn Fn()>>,
+    pub cut: Option<Rc<dyn Fn()>>,
+    pub paste: Option<Rc<dyn Fn(String)>>,
+}
+
+/// The touch selection UI of an editable Masonry text area.
 pub(crate) fn attach(area: WidgetId) {
+    let selection = text_area_selection(area);
+    attach_ops(
+        selection,
+        Ops {
+            begin_drag: Rc::new(move |end| {
+                queue_edit::<TextArea<true>>(area, move |mut a| {
+                    TextArea::touch_begin_handle_drag(&mut a, end)
+                })
+            }),
+            drag: Rc::new(move |point| {
+                queue_edit::<TextArea<true>>(area, move |mut a| {
+                    TextArea::touch_drag_handle(&mut a, point)
+                })
+            }),
+            toggle_menu: Rc::new(move || {
+                queue_edit::<TextArea<true>>(area, |mut a| TextArea::touch_toggle_menu(&mut a))
+            }),
+            select_all: Rc::new(move || {
+                queue_edit::<TextArea<true>>(area, |mut a| TextArea::touch_select_all(&mut a))
+            }),
+            copy: Some(Rc::new(move || {
+                queue_edit::<TextArea<true>>(area, |mut a| {
+                    TextArea::touch_copy(&mut a);
+                    TextArea::touch_dismiss(&mut a);
+                })
+            })),
+            cut: Some(Rc::new(move || {
+                queue_edit::<TextArea<true>>(area, |mut a| TextArea::touch_cut(&mut a))
+            })),
+            paste: Some(Rc::new(move |text| {
+                queue_edit::<TextArea<true>>(area, move |mut a| {
+                    TextArea::touch_paste(&mut a, &text)
+                })
+            })),
+        },
+    );
+}
+
+/// The touch selection UI of a read-only (selectable) Masonry text area: copy and select all.
+pub(crate) fn attach_read_only(area: WidgetId) {
+    let selection = text_area_selection(area);
+    attach_ops(
+        selection,
+        Ops {
+            begin_drag: Rc::new(move |end| {
+                queue_edit::<TextArea<false>>(area, move |mut a| {
+                    TextArea::touch_begin_handle_drag(&mut a, end)
+                })
+            }),
+            drag: Rc::new(move |point| {
+                queue_edit::<TextArea<false>>(area, move |mut a| {
+                    TextArea::touch_drag_handle(&mut a, point)
+                })
+            }),
+            toggle_menu: Rc::new(move || {
+                queue_edit::<TextArea<false>>(area, |mut a| TextArea::touch_toggle_menu(&mut a))
+            }),
+            select_all: Rc::new(move || {
+                queue_edit::<TextArea<false>>(area, |mut a| TextArea::touch_select_all(&mut a))
+            }),
+            copy: Some(Rc::new(move || {
+                queue_edit::<TextArea<false>>(area, |mut a| {
+                    TextArea::touch_copy(&mut a);
+                    TextArea::touch_dismiss(&mut a);
+                })
+            })),
+            cut: None,
+            paste: None,
+        },
+    );
+}
+
+/// The state of the touch selection UI as the text area `area` reports it.
+fn text_area_selection(area: WidgetId) -> Signal<Option<TouchSelection>> {
     let selection: Signal<Option<TouchSelection>> = Signal::new(None);
     bridge::on_typed_action::<TextAction>(area, move |action| {
         if let TextAction::TouchSelection(state) = action {
             selection.set_if_changed(state.clone());
         }
     });
+    selection
+}
 
+/// Shows the handles and the toolbar whenever `selection` says so, and sends what they do to
+/// the field through `ops`.
+pub(crate) fn attach_ops(selection: Signal<Option<TouchSelection>>, ops: Ops) {
     let group: LayerGroup = Rc::default();
     // The layers' root ids, to move them when the selection moves.
     let roots: Rc<RefCell<[Option<WidgetId>; 4]>> = Rc::default();
@@ -228,8 +323,11 @@ pub(crate) fn attach(area: WidgetId) {
         }
     };
 
+    let handle_ops = ops.clone();
     let handle = move |end: HandleEnd| -> Rc<dyn Fn() -> Element> {
+        let ops_handle = handle_ops.clone();
         Rc::new(move || {
+            let ops_handle = ops_handle.clone();
             let widget = NewWidget::new(SelectionHandle);
             let id = widget.id();
             let grab = Rc::new(Cell::new(Vec2::ZERO));
@@ -248,9 +346,7 @@ pub(crate) fn attach(area: WidgetId) {
                         };
                         grab.set(at - tip);
                     }
-                    queue_edit::<TextArea<true>>(area, move |mut a| {
-                        TextArea::touch_begin_handle_drag(&mut a, end)
-                    });
+                    (ops_handle.begin_drag)(end);
                 }
                 HandleDrag::Move(at) => {
                     if pressed_at.get().is_some_and(|p| (at - p).hypot() > 8.0) {
@@ -259,17 +355,13 @@ pub(crate) fn attach(area: WidgetId) {
                     let line = untrack(|| selection.get()).map_or(20.0, |s| s.line_height);
                     // The finger is below the handle: the selection follows the line above it.
                     let target = at - grab.get() - Vec2::new(0.0, line * 0.5);
-                    queue_edit::<TextArea<true>>(area, move |mut a| {
-                        TextArea::touch_drag_handle(&mut a, target)
-                    });
+                    (ops_handle.drag)(target);
                 }
                 HandleDrag::Up => {
                     // Tapping the caret's handle shows or hides the toolbar.
                     let caret = untrack(|| selection.get()).is_some_and(|s| s.collapsed);
                     if caret && !moved.get() {
-                        queue_edit::<TextArea<true>>(area, |mut a| {
-                            TextArea::touch_toggle_menu(&mut a)
-                        });
+                        (ops_handle.toggle_menu)();
                     }
                 }
             });
@@ -279,18 +371,14 @@ pub(crate) fn attach(area: WidgetId) {
 
     let _ = layer(open_start, 0, Side::Below, handle(HandleEnd::Start));
     let _ = layer(open_end, 1, Side::Below, handle(HandleEnd::End));
-    let _ = layer(
-        open_range,
-        2,
-        Side::Above,
-        Rc::new(move || toolbar(area, true)),
-    );
-    let _ = layer(
-        open_caret,
-        3,
-        Side::Above,
-        Rc::new(move || toolbar(area, false)),
-    );
+    let _ = layer(open_range, 2, Side::Above, {
+        let ops = ops.clone();
+        Rc::new(move || toolbar(&ops, true))
+    });
+    let _ = layer(open_caret, 3, Side::Above, {
+        let ops = ops.clone();
+        Rc::new(move || toolbar(&ops, false))
+    });
 }
 
 // --- MARK: Toolbar
@@ -318,36 +406,33 @@ fn item(label: String, on_activate: impl Fn() + 'static) -> AnyView {
     Element::new(widget).into_any()
 }
 
-/// The buttons over the selection (`range`) or the caret.
-fn toolbar(area: WidgetId, range: bool) -> Element {
+/// The buttons over the selection (`range`) or the caret, as far as `ops` allows.
+fn toolbar(ops: &Ops, range: bool) -> Element {
     use crate::i18n::ui;
     let mut items: Vec<AnyView> = Vec::new();
     if range {
-        items.push(item(ui("cut").get(), move || {
-            queue_edit::<TextArea<true>>(area, |mut a| TextArea::touch_cut(&mut a));
-        }));
-        items.push(item(ui("copy").get(), move || {
-            queue_edit::<TextArea<true>>(area, |mut a| {
-                TextArea::touch_copy(&mut a);
-                TextArea::touch_dismiss(&mut a);
+        if let Some(cut) = ops.cut.clone() {
+            items.push(item(ui("cut").get(), move || cut()));
+        }
+        if let Some(copy) = ops.copy.clone() {
+            items.push(item(ui("copy").get(), move || copy()));
+        }
+    }
+    if let Some(paste) = ops.paste.clone() {
+        items.push(item(ui("paste").get(), move || {
+            // Reading the clipboard is asynchronous (the web); the owner outlives this toolbar.
+            let paste = paste.clone();
+            Owner::new_root().with(|| {
+                spawn_local(async move {
+                    if let Some(text) = crate::clipboard::read_text().await {
+                        paste(text);
+                    }
+                });
             });
         }));
     }
-    items.push(item(ui("paste").get(), move || {
-        // Reading the clipboard is asynchronous (the web); the owner outlives this toolbar.
-        Owner::new_root().with(|| {
-            spawn_local(async move {
-                if let Some(text) = crate::clipboard::read_text().await {
-                    queue_edit::<TextArea<true>>(area, move |mut a| {
-                        TextArea::touch_paste(&mut a, &text)
-                    });
-                }
-            });
-        });
-    }));
-    items.push(item(ui("select_all").get(), move || {
-        queue_edit::<TextArea<true>>(area, |mut a| TextArea::touch_select_all(&mut a));
-    }));
+    let select_all = ops.select_all.clone();
+    items.push(item(ui("select_all").get(), move || select_all()));
     // Wraps onto a second line when the buttons don't fit next to each other.
     container(wrap(items).gap(0.0))
         .style(|s| {

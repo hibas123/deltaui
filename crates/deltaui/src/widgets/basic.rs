@@ -1,5 +1,6 @@
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use deltaui_reactive::{Signal, untrack};
 use masonry::core::PointerButton;
@@ -25,6 +26,7 @@ pub struct TextView {
     themed_size: Option<fn(&crate::Theme) -> f32>,
     weight: Option<FontWeight>,
     wrap: bool,
+    selectable: bool,
 }
 
 /// A text label. Pass a closure for reactive text: `text(move || format!("{}", count.get()))`.
@@ -35,6 +37,7 @@ pub fn text(text: impl IntoText) -> TextView {
         themed_size: None,
         weight: None,
         wrap: false,
+        selectable: false,
     }
 }
 
@@ -70,6 +73,13 @@ impl TextView {
         self
     }
 
+    /// Lets the text be selected and copied: with the mouse, and on touch screens by long
+    /// press (handles and a Copy / Select all toolbar). The label then takes keyboard focus.
+    pub fn selectable(mut self) -> Self {
+        self.selectable = true;
+        self
+    }
+
     /// Bold text.
     pub fn bold(mut self) -> Self {
         self.weight = Some(FontWeight::BOLD);
@@ -83,8 +93,58 @@ impl TextView {
     }
 }
 
+impl TextView {
+    /// The selectable variant: a read-only Masonry text area instead of a label.
+    fn build_selectable(self) -> Element {
+        let id_cell = Rc::new(std::cell::Cell::new(None));
+        let id_for_update = id_cell.clone();
+        let initial = self.text.bind(move |text: Arc<str>| {
+            if let Some(id) = id_for_update.get() {
+                bridge::queue_edit::<TextArea<false>>(id, move |mut area| {
+                    if area.widget.text().into_iter().collect::<String>() != *text {
+                        TextArea::reset_text(&mut area, &text);
+                    }
+                });
+            }
+        });
+        let mut area = TextArea::new_immutable(&initial)
+            .with_word_wrap(self.wrap)
+            .with_selectable(true);
+        if let Some(size) = self.size {
+            area = area.with_style(StyleProperty::FontSize(size));
+        }
+        if let Some(weight) = self.weight {
+            area = area.with_style(StyleProperty::FontWeight(weight));
+        }
+        let themed = self.themed_size;
+        if let Some(rule) = themed {
+            area = area.with_style(StyleProperty::FontSize(crate::theme_with(rule)));
+        }
+        let widget = NewWidget::new(area);
+        let id = widget.id();
+        id_cell.set(Some(id));
+        if let Some(rule) = themed {
+            let mut first = true;
+            deltaui_reactive::Effect::new(move || {
+                let size = crate::theme_with(rule);
+                if std::mem::take(&mut first) {
+                    return;
+                }
+                bridge::queue_edit::<TextArea<false>>(id, move |mut area| {
+                    TextArea::insert_style(&mut area, StyleProperty::FontSize(size));
+                });
+            });
+        }
+        crate::widgets::touch_selection::attach_read_only(id);
+        Element::new(widget)
+    }
+}
+
 impl View for TextView {
     fn build(self) -> Element {
+        if self.selectable {
+            return self.build_selectable();
+        }
         // The widget id is only known once the label exists, but the label needs the
         // initial text. Later updates read the id from this cell.
         let id_cell = Rc::new(std::cell::Cell::new(None));
