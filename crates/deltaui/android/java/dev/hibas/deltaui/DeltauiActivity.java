@@ -6,6 +6,8 @@ import android.database.Cursor;
 import android.graphics.Rect;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Bundle;
+import android.os.Parcelable;
 import android.view.View;
 import android.provider.OpenableColumns;
 import android.webkit.MimeTypeMap;
@@ -33,6 +35,101 @@ import java.util.ArrayList;
 public class DeltauiActivity extends GameActivity {
     /** The last picker's answer: {request, "1" if chosen, uri, uri, ...}; null when none. */
     private static String[] result;
+
+    /** What other apps sent: kind ("text", "url" or "file"), value, kind, value, ... */
+    private static final ArrayList<String> incoming = new ArrayList<String>();
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        // After a restart of the process the system hands us the original intent again.
+        if (savedInstanceState == null) {
+            collectIncoming(getIntent());
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        collectIncoming(intent);
+    }
+
+    /** Implemented by the Rust side (registered at startup): something arrived, come and get it. */
+    private static native void deltauiIncomingArrived();
+
+    private static void addIncoming(String kind, String value) {
+        synchronized (incoming) {
+            incoming.add(kind);
+            incoming.add(value);
+        }
+    }
+
+    private static void tellNative() {
+        try {
+            deltauiIncomingArrived();
+        } catch (UnsatisfiedLinkError e) {
+            // Not registered yet (the app is still starting): it asks for the queue itself.
+        }
+    }
+
+    private static boolean isLink(String text) {
+        String t = text.trim();
+        return (t.startsWith("http://") || t.startsWith("https://")) && t.indexOf(' ') < 0
+                && t.indexOf('\n') < 0;
+    }
+
+    /** Reads a share ({@code SEND}, {@code SEND_MULTIPLE}) or "open with" ({@code VIEW}). */
+    private void collectIncoming(Intent intent) {
+        if (intent == null || intent.getBooleanExtra("deltaui_seen", false)) {
+            return;
+        }
+        String action = intent.getAction();
+        if (Intent.ACTION_SEND.equals(action)) {
+            Parcelable stream = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+            if (stream instanceof Uri) {
+                addIncoming("file", stream.toString());
+            }
+            String text = intent.getStringExtra(Intent.EXTRA_TEXT);
+            if (text != null && !text.isEmpty()) {
+                addIncoming(isLink(text) ? "url" : "text", isLink(text) ? text.trim() : text);
+            }
+        } else if (Intent.ACTION_SEND_MULTIPLE.equals(action)) {
+            ArrayList<Parcelable> streams = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+            if (streams != null) {
+                for (Parcelable stream : streams) {
+                    if (stream instanceof Uri) {
+                        addIncoming("file", stream.toString());
+                    }
+                }
+            }
+        } else if (Intent.ACTION_VIEW.equals(action) && intent.getData() != null) {
+            Uri data = intent.getData();
+            String scheme = data.getScheme();
+            if ("http".equals(scheme) || "https".equals(scheme)) {
+                addIncoming("url", data.toString());
+            } else {
+                addIncoming("file", data.toString());
+            }
+        } else {
+            return;
+        }
+        // Handled: a later `onCreate` with the same intent doesn't deliver it again.
+        intent.putExtra("deltaui_seen", true);
+        tellNative();
+    }
+
+    /** What arrived since the last call: kind, value, kind, value, ...; null when nothing. */
+    public static String[] deltauiTakeIncoming() {
+        synchronized (incoming) {
+            if (incoming.isEmpty()) {
+                return null;
+            }
+            String[] all = incoming.toArray(new String[0]);
+            incoming.clear();
+            return all;
+        }
+    }
 
     private boolean excludeLeft;
     private boolean excludeRight;

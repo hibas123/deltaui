@@ -255,6 +255,26 @@ pub fn app() -> impl View {
     // reports them (Android, Windows, the web, ...).
     deltaui::follow_system_theme();
     deltaui::follow_system_font_scale();
+    // Whatever other apps share to the gallery shows up as a message.
+    deltaui::on_incoming(|content| {
+        use deltaui::Incoming;
+        let message = match content {
+            Incoming::Text(text) => {
+                format!("Shared text: {}", text.chars().take(80).collect::<String>())
+            }
+            Incoming::Url(url) => format!("Shared link: {url}"),
+            Incoming::Files(files) => format!(
+                "Shared {} file(s): {}",
+                files.len(),
+                files
+                    .iter()
+                    .map(|f| f.name().to_owned())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        };
+        deltaui::toast(deltaui::Toast::new(message));
+    });
     {
         let window = use_window();
         let room = move || {

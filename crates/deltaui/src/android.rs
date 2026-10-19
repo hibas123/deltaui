@@ -466,6 +466,90 @@ pub(crate) async fn pick_documents(request: DocumentRequest) -> Result<Vec<Strin
     }
 }
 
+static DISPATCHER: std::sync::Mutex<Option<deltaui_reactive::UiDispatcher>> =
+    std::sync::Mutex::new(None);
+
+/// The activity calls this (from its UI thread) when a share or "open with" arrived while the
+/// app was running.
+extern "system" fn incoming_arrived(_env: jni::JNIEnv<'_>, _class: jni::objects::JClass<'_>) {
+    let dispatcher = DISPATCHER.lock().ok().and_then(|d| d.clone());
+    if let Some(dispatcher) = dispatcher {
+        dispatcher.dispatch(deliver_incoming);
+    }
+}
+
+/// Lets the activity tell us when something arrives (called on the app's thread at startup).
+pub(crate) fn register_incoming_callback() {
+    use jni::NativeMethod;
+
+    let Some(app) = app() else {
+        return;
+    };
+    *DISPATCHER.lock().unwrap() = Some(deltaui_reactive::UiDispatcher::current());
+    with_activity(&app, |env, activity| {
+        let mut class = env.get_object_class(activity)?;
+        // The method belongs to `DeltauiActivity`; the app's activity extends it.
+        loop {
+            let result = env.register_native_methods(
+                &class,
+                &[NativeMethod {
+                    name: "deltauiIncomingArrived".into(),
+                    sig: "()V".into(),
+                    fn_ptr: incoming_arrived as *mut std::ffi::c_void,
+                }],
+            );
+            if result.is_ok() {
+                return Ok(());
+            }
+            let _ = env.exception_clear();
+            match env.get_superclass(&class)? {
+                Some(parent) => class = parent,
+                None => return Ok(()),
+            }
+        }
+    });
+}
+
+/// Hands what other apps sent (share sheet, "open with") to [`crate::incoming`]. Called when the
+/// app starts and whenever its window gets focus again.
+pub(crate) fn deliver_incoming() {
+    use jni::objects::{JObjectArray, JString};
+
+    let Some(app) = app() else {
+        return;
+    };
+    let items: Vec<String> = with_activity(&app, |env, activity| {
+        let class = env.get_object_class(activity)?;
+        let answer = env
+            .call_static_method(&class, "deltauiTakeIncoming", "()[Ljava/lang/String;", &[])?
+            .l()?;
+        if answer.is_null() {
+            return Ok(Vec::new());
+        }
+        let answer = JObjectArray::from(answer);
+        let len = env.get_array_length(&answer)?;
+        let mut items = Vec::new();
+        for i in 0..len {
+            let item = env.get_object_array_element(&answer, i)?;
+            items.push(String::from(env.get_string(&JString::from(item))?));
+        }
+        Ok(items)
+    })
+    .unwrap_or_default();
+    let mut files = Vec::new();
+    for pair in items.chunks(2) {
+        let [kind, value] = pair else { continue };
+        match kind.as_str() {
+            "file" => files.push(crate::files::DroppedFile::from_uri(value.clone())),
+            "url" => crate::incoming::deliver(crate::incoming::Incoming::Url(value.clone())),
+            _ => crate::incoming::deliver(crate::incoming::Incoming::Text(value.clone())),
+        }
+    }
+    if !files.is_empty() {
+        crate::incoming::deliver(crate::incoming::Incoming::Files(files));
+    }
+}
+
 /// The picker's answer (request id, chosen URIs), if there is one.
 fn take_document_result(app: &AndroidApp) -> Option<(i32, Vec<String>)> {
     use jni::objects::{JObjectArray, JString};

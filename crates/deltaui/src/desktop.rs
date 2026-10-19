@@ -336,7 +336,15 @@ impl ApplicationHandler<MasonryUserEvent> for Host {
                 }
                 WinitWindowEvent::DroppedFile(path) => self.dropped.push((key, path.clone())),
                 WinitWindowEvent::ModifiersChanged(modifiers) => self.modifiers = modifiers.state(),
-                WinitWindowEvent::Focused(true) => crate::clipboard::backend::forget_forwarded(),
+                WinitWindowEvent::Focused(true) => {
+                    crate::clipboard::backend::forget_forwarded();
+                    // Something may have been shared to the app while it was in the background.
+                    #[cfg(target_os = "android")]
+                    {
+                        crate::android::deliver_incoming();
+                        wake();
+                    }
+                }
                 WinitWindowEvent::ThemeChanged(theme) => {
                     crate::system::report_dark(*theme == masonry_winit::winit::window::Theme::Dark);
                     wake();
@@ -834,7 +842,11 @@ impl AppDriver for Driver {
         self.wake_pending.store(false, Ordering::Release);
         crate::haptics::install_hooks();
         #[cfg(target_os = "android")]
-        crate::android::refresh_system_settings();
+        {
+            crate::android::refresh_system_settings();
+            crate::android::register_incoming_callback();
+            crate::android::deliver_incoming();
+        }
         // Apply everything queued while building (e.g. property stacks) before the first frame.
         run_tasks();
         let main_root = self.windows[&MAIN_WINDOW].1;
