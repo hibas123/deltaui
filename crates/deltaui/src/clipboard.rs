@@ -105,6 +105,16 @@ pub(crate) mod backend {
         }
     }
 
+    /// Lets go of the system clipboard at the end of the event loop. A Wayland clipboard talks on
+    /// winit's connection: dropping it later, in the thread-local destructors that run when the
+    /// process exits (after that connection is closed), crashed every exit. It is leaked on
+    /// purpose; the process is ending.
+    pub(crate) fn shutdown() {
+        if let Some(clipboard) = SYSTEM.with(|s| s.borrow_mut().take()) {
+            std::mem::forget(clipboard);
+        }
+    }
+
     /// Whether paste in text fields should read from us (Masonry's own clipboard is X11).
     pub(crate) fn handles_paste() -> bool {
         WAYLAND.with(|w| w.get())

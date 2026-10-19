@@ -12,7 +12,7 @@
 //! position in quarters; glyphs sit on whole device pixels vertically.
 
 use std::collections::HashMap;
-use std::hash::{DefaultHasher, Hash, Hasher};
+use std::hash::{BuildHasherDefault, Hash, Hasher};
 use std::sync::Arc;
 
 use peniko::{
@@ -28,6 +28,47 @@ const MAX_ENTRIES: usize = 8000;
 
 /// Horizontal subpixel positions per pixel.
 pub(crate) const SUBPIXELS: u32 = 4;
+
+/// A small, fast hasher for the keys of the caches (the standard SipHash is built to resist
+/// attackers and cost a few percent of a frame here: one lookup per glyph).
+#[derive(Default)]
+pub(crate) struct FastHasher(u64);
+
+impl Hasher for FastHasher {
+    fn finish(&self) -> u64 {
+        // The multiplication leaves the low bits (which pick the slot in the hash table) depending
+        // only on the low bits of the input: rotate the well mixed high bits down (as rustc-hash 2
+        // does).
+        self.0.rotate_left(26)
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        for chunk in bytes.chunks(8) {
+            let mut word = [0u8; 8];
+            word[..chunk.len()].copy_from_slice(chunk);
+            self.write_u64(u64::from_le_bytes(word));
+        }
+    }
+
+    fn write_u8(&mut self, value: u8) {
+        self.write_u64(u64::from(value));
+    }
+
+    fn write_u32(&mut self, value: u32) {
+        self.write_u64(u64::from(value));
+    }
+
+    fn write_u64(&mut self, value: u64) {
+        // FxHash.
+        self.0 = (self.0.rotate_left(5) ^ value).wrapping_mul(0x517c_c1b7_2722_0a95);
+    }
+
+    fn write_usize(&mut self, value: usize) {
+        self.write_u64(value as u64);
+    }
+}
+
+pub(crate) type FastBuildHasher = BuildHasherDefault<FastHasher>;
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub(crate) struct GlyphKey {
@@ -50,7 +91,7 @@ impl GlyphKey {
         hint: bool,
         coords: &[vello_common::glyph::NormalizedCoord],
     ) -> Self {
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = FastHasher::default();
         coords.hash(&mut hasher);
         Self {
             font: font.data.id(),
@@ -79,7 +120,7 @@ pub(crate) struct CachedGlyph {
 
 #[derive(Debug, Default)]
 pub(crate) struct GlyphCache {
-    entries: HashMap<GlyphKey, CachedGlyph>,
+    entries: HashMap<GlyphKey, CachedGlyph, FastBuildHasher>,
     /// Off: every glyph is drawn as an outline (to compare, or if something looks wrong).
     pub(crate) disabled: bool,
 }
@@ -87,7 +128,7 @@ pub(crate) struct GlyphCache {
 impl GlyphCache {
     pub(crate) fn new() -> Self {
         Self {
-            entries: HashMap::new(),
+            entries: HashMap::default(),
             disabled: std::env::var("DELTAUI_GLYPH_CACHE").is_ok_and(|v| v == "0" || v == "off"),
         }
     }

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 use crate::Error;
+use crate::glyph_cache::FastBuildHasher;
 use peniko::{ImageBrush, ImageData};
 use std::collections::HashMap;
 use vello_common::paint::{Image as VelloImage, ImageId, ImageSource};
@@ -11,7 +12,7 @@ use vello_common::paint::{Image as VelloImage, ImageId, ImageSource};
 /// resolves an image for every glyph it draws, thousands of times per frame.
 #[derive(Debug)]
 pub(crate) struct HybridImageRegistry {
-    live: HashMap<ImageKey, RegisteredImage>,
+    live: HashMap<ImageKey, RegisteredImage, FastBuildHasher>,
     bytes_used: usize,
     max_bytes: usize,
     /// Counts uses, to evict the least recently used images first.
@@ -27,7 +28,7 @@ impl Default for HybridImageRegistry {
 impl HybridImageRegistry {
     pub(crate) fn new(max_bytes: usize) -> Self {
         Self {
-            live: HashMap::new(),
+            live: HashMap::default(),
             bytes_used: 0,
             max_bytes,
             clock: 0,
@@ -55,7 +56,7 @@ impl HybridImageRegistry {
             device,
             queue,
             encoder: Some(encoder),
-            pending: HashMap::new(),
+            pending: HashMap::default(),
         }
     }
 
@@ -106,7 +107,7 @@ pub(crate) struct HybridImageUploadSession<'a> {
     device: &'a wgpu::Device,
     queue: &'a wgpu::Queue,
     encoder: Option<wgpu::CommandEncoder>,
-    pending: HashMap<ImageKey, RegisteredImage>,
+    pending: HashMap<ImageKey, RegisteredImage, FastBuildHasher>,
 }
 
 impl HybridImageUploadSession<'_> {

@@ -69,9 +69,17 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
         });
     });
 
+    // `DELTAUI_WINDOW_SIZE=1920x1200` overrides the size (for benchmarks and screenshots).
+    let size = std::env::var("DELTAUI_WINDOW_SIZE")
+        .ok()
+        .and_then(|size| {
+            let (w, h) = size.split_once('x')?;
+            Some((w.trim().parse::<f64>().ok()?, h.trim().parse::<f64>().ok()?))
+        })
+        .unwrap_or(app.size);
     let attributes = Window::default_attributes()
         .with_title(app.title)
-        .with_inner_size(LogicalSize::new(app.size.0, app.size.1))
+        .with_inner_size(LogicalSize::new(size.0, size.1))
         .with_transparent(app.transparent);
     let main = NewWindow::new_with_id(main_id, attributes, root_widget.erased())
         .with_base_color(theme_with(|t| t.background));
@@ -110,6 +118,13 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
         driver,
         modifiers: Default::default(),
         dropped: Vec::new(),
+        bench: std::env::var("DELTAUI_BENCH")
+            .ok()
+            .and_then(|seconds| seconds.parse::<f64>().ok())
+            .map(|seconds| Bench {
+                until: std::time::Instant::now() + std::time::Duration::from_secs_f64(seconds),
+                tick: 0,
+            }),
     };
     host.state.set_cpu_rendering(prefer_cpu_rendering());
     event_loop.run_app(&mut host).map_err(Error::new)
@@ -209,6 +224,14 @@ struct Host {
     modifiers: masonry_winit::winit::keyboard::ModifiersState,
     /// Files dropped since the last `about_to_wait` (winit sends one event per file).
     dropped: Vec<(WindowKey, PathBuf)>,
+    /// `DELTAUI_BENCH`: scrolls and redraws as fast as it can for a while, then exits.
+    bench: Option<Bench>,
+}
+
+/// A benchmark run (see [`Host::bench_step`]).
+struct Bench {
+    until: std::time::Instant,
+    tick: u32,
 }
 
 /// Wakes the event loop so the driver flushes the updates caused by our own events.
@@ -241,6 +264,79 @@ fn navigation_key(
 }
 
 impl Host {
+    /// One step of the benchmark mode (`DELTAUI_BENCH=<seconds>`, with `DELTAUI_FRAME_STATS=1` to
+    /// see the numbers): the pointer rests over the window's middle, a scroll event goes in and a
+    /// redraw is forced on every pass of the event loop, which polls instead of sleeping. The
+    /// frame rate is then the machine's limit for this content (or the display's vsync); no real
+    /// input is involved.
+    fn bench_step(&mut self, event_loop: &ActiveEventLoop) {
+        use masonry_winit::winit::dpi::PhysicalPosition;
+        use masonry_winit::winit::event::{DeviceId, MouseScrollDelta, TouchPhase};
+        use masonry_winit::winit::event_loop::ControlFlow;
+
+        let Some(bench) = &mut self.bench else {
+            return;
+        };
+        if std::time::Instant::now() >= bench.until {
+            event_loop.exit();
+            return;
+        }
+        let Some((&id, _)) = self
+            .driver
+            .winit_ids
+            .iter()
+            .find(|(_, key)| **key == MAIN_WINDOW)
+        else {
+            return;
+        };
+        let Some(handle) = window::handle_of(MAIN_WINDOW) else {
+            return;
+        };
+        event_loop.set_control_flow(ControlFlow::Poll);
+        let tick = bench.tick;
+        bench.tick += 1;
+        // Only names "some device" in the events we make up.
+        let device_id = DeviceId::dummy();
+        let scale = untrack(|| handle.scale_factor());
+        let size = untrack(|| handle.size());
+        if tick == 0 {
+            eprintln!(
+                "deltaui bench: window {:.0} x {:.0} logical, scale {scale}",
+                size.width, size.height
+            );
+            self.state.handle_window_event(
+                event_loop,
+                id,
+                WinitWindowEvent::CursorMoved {
+                    device_id,
+                    position: PhysicalPosition::new(
+                        size.width * scale * 0.5,
+                        size.height * scale * 0.5,
+                    ),
+                },
+                &mut self.driver,
+            );
+        }
+        // Down for a second, then up again: stays inside long content.
+        let line = if (tick / 120) % 2 == 0 { -3.0 } else { 3.0 };
+        self.state.handle_window_event(
+            event_loop,
+            id,
+            WinitWindowEvent::MouseWheel {
+                device_id,
+                delta: MouseScrollDelta::LineDelta(0.0, line),
+                phase: TouchPhase::Moved,
+            },
+            &mut self.driver,
+        );
+        self.state.handle_window_event(
+            event_loop,
+            id,
+            WinitWindowEvent::RedrawRequested,
+            &mut self.driver,
+        );
+    }
+
     fn masonry_modifiers(&self) -> masonry::core::Modifiers {
         use masonry::core::Modifiers as M;
         let mut m = M::empty();
@@ -502,6 +598,7 @@ impl ApplicationHandler<MasonryUserEvent> for Host {
             }
             wake();
         }
+        self.bench_step(event_loop);
         self.state.handle_about_to_wait(event_loop);
     }
 
@@ -511,6 +608,18 @@ impl ApplicationHandler<MasonryUserEvent> for Host {
 
     fn exiting(&mut self, event_loop: &ActiveEventLoop) {
         crate::persist::flush();
+        // The Wayland drag-and-drop helper has proxies on winit's connection: they must go while
+        // that connection is alive (dropped with the host, after the loop, destroying them
+        // crashed every exit on Wayland).
+        #[cfg(all(
+            unix,
+            not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+        ))]
+        {
+            self.driver.wayland = None;
+        }
+        #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+        crate::clipboard::backend::shutdown();
         self.state.handle_exiting(event_loop);
     }
 
