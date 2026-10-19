@@ -122,10 +122,11 @@ pub fn inputs() -> impl View {
                 let stacked: Vec<AnyView> = rows
                     .into_iter()
                     .map(|(name, control)| {
+                        let (name, control) = labelled(label(name), control);
                         ui! {
                             column {
                                 style { gap: 4.0, fill_width },
-                                label(name),
+                                name,
                                 control,
                             }
                         }
@@ -136,7 +137,8 @@ pub fn inputs() -> impl View {
             } else {
                 let mut cells = grid([Track::Px(130.0), Track::Fr(1.0)], [Track::Auto; 7]);
                 for (row, (name, control)) in (0u16..).zip(rows) {
-                    cells = cells.cell(0, row, label(name)).cell(1, row, control);
+                    let (name, control) = labelled(label(name), control);
+                    cells = cells.cell(0, row, name).cell(1, row, control);
                 }
                 cells.style(|s| s.gap(10.0).fill_width()).into_any()
             }

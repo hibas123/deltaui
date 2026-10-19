@@ -192,8 +192,10 @@ impl<V: View> View for FieldView<V> {
             TextSource::Dynamic(f) => f(),
         };
         let required = self.required;
+        let label_name = text(self.label).style(|s| s.color(theme().text)).build();
+        let label_name_id = label_name.id();
         let label = row((
-            text(self.label).style(|s| s.color(theme().text)),
+            label_name,
             required.then(|| text("*").style(|s| s.color(theme().danger))),
         ))
         .style(|s| s.gap(3.0));
@@ -269,6 +271,8 @@ impl<V: View> View for FieldView<V> {
             )
         };
 
+        // Screen readers: the label names the field's control (the first focusable widget inside).
+        name_control(input_id, label_name_id, 5);
         let group = column((
             label,
             Element::new(input_wrapper).style(|s| s.fill_width()),
@@ -296,4 +300,40 @@ impl<V: View> View for FieldView<V> {
         // Fields take the form's width (a style on the field can narrow it).
         Element::new(widget).style(|s| s.fill_width()).build()
     }
+}
+
+/// Builds `label` and `control` so that screen readers announce the label as the control's
+/// name. Place the two elements yourself (a grid, a column, …); [`field`] does this for you.
+pub fn labelled(label: impl View, control: impl View) -> (Element, Element) {
+    let (label, control) = (label.build(), control.build());
+    name_control(control.id(), label.id(), 5);
+    (label, control)
+}
+
+/// Makes `label` the name (AccessKit `labelled_by`) of the first focusable widget inside
+/// `container`. The tree is only known after the first update: tries again a few times.
+pub(crate) fn name_control(container: WidgetId, label: WidgetId, retries: u8) {
+    bridge::queue_tree_op(move |tree| {
+        fn first_focusable(
+            w: masonry::core::WidgetRef<'_, dyn masonry::core::Widget>,
+        ) -> Option<WidgetId> {
+            // A group of options is named as a whole, not through its first option.
+            if w.accessibility_role() == Role::RadioGroup || w.ctx().accepts_focus() {
+                return Some(w.id());
+            }
+            w.children().into_iter().find_map(first_focusable)
+        }
+        let target = tree.widget(container).and_then(first_focusable);
+        match target {
+            Some(target) => {
+                masonry::core::set_labelled_by(target, label);
+                tree.edit_widget(
+                    target,
+                    Box::new(|mut widget| widget.ctx.request_accessibility_update()),
+                );
+            }
+            None if retries > 0 => name_control(container, label, retries - 1),
+            None => {}
+        }
+    });
 }

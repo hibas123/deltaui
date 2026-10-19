@@ -54,7 +54,7 @@ pub use fields::{
     PasswordAction, PasswordInputView, PasswordWidget, SearchFieldView, password_input,
     search_field,
 };
-pub use form::{FieldView, Form, Validation, field, validate};
+pub use form::{FieldView, Form, Validation, field, labelled, validate};
 pub use gesture::*;
 pub use icon::*;
 pub use input::*;

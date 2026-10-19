@@ -11,7 +11,20 @@
 use std::cell::RefCell;
 
 thread_local! {
+    static LABELLED_BY: RefCell<std::collections::HashMap<WidgetId, WidgetId>> =
+        RefCell::new(std::collections::HashMap::new());
     static CLIPBOARD_HOOK: RefCell<Option<Box<dyn Fn(&str)>>> = const { RefCell::new(None) };
+}
+
+/// PATCH (deltaui): `label` names `widget` for screen readers (AccessKit's `labelled_by`), whatever
+/// widget types they are. Takes effect with the next accessibility update of `widget`.
+pub fn set_labelled_by(widget: WidgetId, label: WidgetId) {
+    LABELLED_BY.with(|m| m.borrow_mut().insert(widget, label));
+}
+
+/// PATCH (deltaui): the label set by [`set_labelled_by`].
+pub(crate) fn labelled_by(widget: WidgetId) -> Option<WidgetId> {
+    LABELLED_BY.with(|m| m.borrow().get(&widget).copied())
 }
 
 /// PATCH (deltaui): called with the text whenever a widget puts text on the clipboard (cut and

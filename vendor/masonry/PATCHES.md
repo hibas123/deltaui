@@ -76,3 +76,6 @@ speed; the numbers are for the gallery (about 1,500 widgets, release build).
   its descendants) doesn't clear the focus. Upstream clears the focus on every press outside of the
   focused widget, which would close the keyboard and the selection when a toolbar acting on a text
   field is pressed.
+- `core/contexts.rs` + `passes/accessibility.rs`: `set_labelled_by(widget, label)`: a label widget names any
+  other widget for screen readers (AccessKit `labelled_by`), without that widget type knowing
+  about it. Used by `field()` to name the focusable control inside it.

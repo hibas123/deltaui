@@ -57,6 +57,9 @@ fn build_accessibility_tree(
             class_set,
         };
         widget.accessibility(&mut ctx, &props, &mut node);
+        if let Some(label) = crate::core::labelled_by(id) {
+            node.set_labelled_by(vec![NodeId::from(label)]);
+        }
 
         let id: NodeId = ctx.widget_state.id.into();
         if ctx.global_state.trace.access {

@@ -172,7 +172,7 @@ pub use view::{
     AnyView, Children, Element, IntoChild, IntoText, TextSource, View, ViewExt, ViewSeq,
 };
 // Forms
-pub use widgets::{FieldView, Form, Validation, field, validate};
+pub use widgets::{FieldView, Form, Validation, field, labelled, validate};
 // Bars and navigation
 pub use widgets::{
     SegmentedView, SidebarView, ToolbarView, segmented, sidebar, status_bar, toolbar,
@@ -323,7 +323,7 @@ pub mod prelude {
     // Fields, dropdowns, dialogs, clipboard
     pub use crate::{
         DropdownOption, FileDialog, Form, clipboard, combobox, dropdown, dropdown_dynamic, field,
-        password_input, search_field, validate,
+        labelled, password_input, search_field, validate,
     };
     // Lists and more
     pub use crate::{
