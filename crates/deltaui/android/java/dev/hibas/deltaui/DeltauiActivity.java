@@ -1,5 +1,6 @@
 package dev.hibas.deltaui;
 
+import android.annotation.SuppressLint;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -187,6 +188,7 @@ public class DeltauiActivity extends GameActivity {
     }
 
     /** Shows a notification; tapping it brings the app back. */
+    @SuppressLint("DiscouragedApi") // The icon is the app's, found by name (see res/raw/keep.xml).
     public void deltauiNotify(int id, String title, String body) {
         NotificationManager manager = getSystemService(NotificationManager.class);
         manager.createNotificationChannel(new NotificationChannel(
@@ -195,9 +197,12 @@ public class DeltauiActivity extends GameActivity {
         open.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent tap = PendingIntent.getActivity(this, 0, open,
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        int icon = getApplicationInfo().icon != 0
-                ? getApplicationInfo().icon
-                : android.R.drawable.ic_dialog_info;
+        // The app's own flat icon (drawable "ic_notification": white on transparent); the
+        // colored launcher icon would show up as a gray square in the status bar.
+        int icon = getResources().getIdentifier("ic_notification", "drawable", getPackageName());
+        if (icon == 0) {
+            icon = android.R.drawable.ic_dialog_info;
+        }
         Notification notification = new Notification.Builder(this, "deltaui")
                 .setSmallIcon(icon)
                 .setContentTitle(title)
@@ -404,7 +409,7 @@ public class DeltauiActivity extends GameActivity {
         }
         for (String extension : extensions) {
             String type = MimeTypeMap.getSingleton()
-                    .getMimeTypeFromExtension(extension.toLowerCase());
+                    .getMimeTypeFromExtension(extension.toLowerCase(java.util.Locale.ROOT));
             if (type == null) {
                 return new String[0];
             }

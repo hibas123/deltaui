@@ -13,8 +13,11 @@
 //! that component's signals and contexts directly. On the web, where there are no OS
 //! windows, it is shown as a floating panel inside the page.
 
-// On the web, windows are panels; the native window bookkeeping is unused there.
-#![cfg_attr(target_arch = "wasm32", allow(unused_imports, dead_code))]
+// On the web and on Android, windows are panels; the native window bookkeeping is unused there.
+#![cfg_attr(
+    any(target_arch = "wasm32", target_os = "android"),
+    allow(unused_imports, dead_code)
+)]
 
 use std::cell::RefCell;
 use std::collections::HashMap;

@@ -49,7 +49,37 @@ fn new_event<'local>(
     event
 }
 
+/// PATCH (deltaui): whether a screen reader (or other accessibility service) is connected.
+/// Sending an event while it isn't throws "Accessibility off".
+fn accessibility_enabled(env: &mut JNIEnv, host: &JObject) -> bool {
+    let check = |env: &mut JNIEnv| -> jni::errors::Result<bool> {
+        let context = env
+            .call_method(host, "getContext", "()Landroid/content/Context;", &[])?
+            .l()?;
+        let service = env.new_string("accessibility")?;
+        let manager = env
+            .call_method(
+                &context,
+                "getSystemService",
+                "(Ljava/lang/String;)Ljava/lang/Object;",
+                &[(&service).into()],
+            )?
+            .l()?;
+        if manager.is_null() {
+            return Ok(false);
+        }
+        env.call_method(&manager, "isEnabled", "()Z", &[])?.z()
+    };
+    check(env).unwrap_or_else(|_| {
+        let _ = env.exception_clear();
+        false
+    })
+}
+
 fn send_completed_event(env: &mut JNIEnv, host: &JObject, event: JObject) {
+    if !accessibility_enabled(env, host) {
+        return;
+    }
     let parent = env
         .call_method(host, "getParent", "()Landroid/view/ViewParent;", &[])
         .unwrap()

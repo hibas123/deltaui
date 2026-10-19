@@ -2,6 +2,13 @@ plugins {
     id("com.android.application")
 }
 
+// Release signing comes from the environment, never from the repository:
+//   DELTAUI_KEYSTORE=/path/to/release.keystore  DELTAUI_KEYSTORE_PASSWORD=...
+//   DELTAUI_KEY_ALIAS=deltaui (default)  DELTAUI_KEY_PASSWORD=... (default: the keystore password)
+// `android/make-keystore.sh` creates one. Without a keystore the release build is signed with
+// the debug key (fine for trying it out, not for publishing).
+val keystore: String? = System.getenv("DELTAUI_KEYSTORE")
+
 android {
     namespace = "dev.hibas.deltaui.gallery"
     compileSdk = 35
@@ -11,17 +18,46 @@ android {
         applicationId = "dev.hibas.deltaui.gallery"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.0.1"
-        ndk { abiFilters += listOf("arm64-v8a") }
+        // `android/build.sh` passes the commit count and the crate's version.
+        versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 1
+        versionName = (project.findProperty("versionName") as String?) ?: "0.0.1"
+        // `android/build.sh --abis ...` copies the libraries it built into src/main/jniLibs/<abi>.
+        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
-    // The Rust library is built by `android/build.sh` into src/main/jniLibs.
+
+    signingConfigs {
+        if (keystore != null) {
+            create("release") {
+                storeFile = file(keystore)
+                storePassword = System.getenv("DELTAUI_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("DELTAUI_KEY_ALIAS") ?: "deltaui"
+                keyPassword = System.getenv("DELTAUI_KEY_PASSWORD") ?: System.getenv("DELTAUI_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
-        release { signingConfig = signingConfigs.getByName("debug") }
+        release {
+            // R8 shrinks and obfuscates the Java side (see proguard-rules.pro); the Rust
+            // library is stripped by the Android plugin.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.findByName("release") ?: run {
+                logger.warn("DELTAUI_KEYSTORE is not set: signing the release build with the debug key")
+                signingConfigs.getByName("debug")
+            }
+        }
     }
     packaging { jniLibs { useLegacyPackaging = false } }
-    // deltaui's Java part (the activity with the system document pickers).
+    // deltaui's Java part (the activity with the system document pickers, shares, notifications).
     sourceSets["main"].java.srcDir("../../crates/deltaui/android/java")
+
+    lint {
+        // The gallery is a demo: no translations for the app name. The dependencies are pinned on
+        // purpose (games-activity must be the version android-activity supports).
+        disable += listOf("MissingTranslation", "GradleDependency")
+    }
 }
 
 dependencies {

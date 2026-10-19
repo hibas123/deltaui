@@ -6,3 +6,6 @@ dist/
 /android/app/src/main/jniLibs/
 /android/local.properties
 /android/build/
+/android/release.keystore
+*.keystore
+*.jks
