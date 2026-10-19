@@ -118,6 +118,7 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
         driver,
         modifiers: Default::default(),
         dropped: Vec::new(),
+        refresh: Default::default(),
         bench: std::env::var("DELTAUI_BENCH")
             .ok()
             .and_then(|seconds| seconds.parse::<f64>().ok())
@@ -226,6 +227,9 @@ struct Host {
     dropped: Vec<(WindowKey, PathBuf)>,
     /// `DELTAUI_BENCH`: scrolls and redraws as fast as it can for a while, then exits.
     bench: Option<Bench>,
+    /// Android: the high refresh rate only while something moves (see `refresh.rs`).
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    refresh: crate::refresh::RefreshGovernor,
 }
 
 /// A benchmark run (see [`Host::bench_step`]).
@@ -506,6 +510,12 @@ impl ApplicationHandler<MasonryUserEvent> for Host {
                 _ => {}
             }
         }
+        #[cfg(target_os = "android")]
+        if matches!(event, WinitWindowEvent::RedrawRequested)
+            && let Some(high) = self.refresh.frame(std::time::Instant::now())
+        {
+            crate::android::set_high_refresh(high);
+        }
         let copied = matches!(&event, WinitWindowEvent::KeyboardInput { event: e, .. }
             if self.copy_shortcut(e));
         let _timer = crate::frame_stats::time(match &event {
@@ -600,6 +610,27 @@ impl ApplicationHandler<MasonryUserEvent> for Host {
         }
         self.bench_step(event_loop);
         self.state.handle_about_to_wait(event_loop);
+        // Android: let go of the high refresh rate when nothing was drawn for a while. The loop
+        // sleeps when idle, so it must wake up for that.
+        #[cfg(target_os = "android")]
+        {
+            use masonry_winit::winit::event_loop::ControlFlow;
+            let now = std::time::Instant::now();
+            if let Some(high) = self.refresh.idle(now) {
+                crate::android::set_high_refresh(high);
+            }
+            if let Some(deadline) = self.refresh.deadline() {
+                match event_loop.control_flow() {
+                    ControlFlow::Wait => {
+                        event_loop.set_control_flow(ControlFlow::WaitUntil(deadline))
+                    }
+                    ControlFlow::WaitUntil(until) if until > deadline => {
+                        event_loop.set_control_flow(ControlFlow::WaitUntil(deadline))
+                    }
+                    _ => {}
+                }
+            }
+        }
     }
 
     fn new_events(&mut self, event_loop: &ActiveEventLoop, cause: StartCause) {

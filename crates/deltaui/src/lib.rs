@@ -143,6 +143,7 @@ mod incoming;
 mod inherit;
 mod notifications;
 pub mod persist;
+mod refresh;
 mod shortcuts;
 mod style;
 pub mod system;

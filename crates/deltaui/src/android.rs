@@ -156,6 +156,23 @@ pub(crate) fn set_system_bars_light(light: bool) {
     });
 }
 
+/// Asks for the display's highest refresh rate (`true`: something is moving) or for no
+/// preference (`false`: the system picks, usually a lower rate that saves power).
+pub(crate) fn set_high_refresh(high: bool) {
+    let Some(app) = app() else {
+        return;
+    };
+    with_activity(&app, |env, activity| {
+        env.call_method(
+            activity,
+            "deltauiHighRefresh",
+            "(Z)V",
+            &[jni::objects::JValue::Bool(high.into())],
+        )?;
+        Ok(())
+    });
+}
+
 /// Whether notifications may be shown; `None` if the activity isn't reachable.
 pub(crate) fn notifications_allowed() -> Option<bool> {
     let app = app()?;

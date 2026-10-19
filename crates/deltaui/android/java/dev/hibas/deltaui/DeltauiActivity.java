@@ -252,49 +252,69 @@ public class DeltauiActivity extends GameActivity {
 
     // --- Refresh rate
 
+    /** Whether the app currently asks for the display's highest refresh rate. */
+    private volatile boolean wantHighRefresh;
+
     @Override
     public void surfaceCreated(SurfaceHolder holder) {
         super.surfaceCreated(holder);
-        requestHighFrameRate(holder.getSurface());
+        applyFrameRate(holder.getSurface());
     }
 
     @Override
     public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
         super.surfaceChanged(holder, format, width, height);
-        requestHighFrameRate(holder.getSurface());
+        applyFrameRate(holder.getSurface());
     }
 
     /**
-     * Tells the system the app can draw at the display's highest refresh rate (at the current
-     * resolution). Without it Android may keep a 60 Hz mode for an app it knows nothing about;
-     * the display still slows down when nothing is drawn.
+     * The app asks for the display's highest refresh rate while something moves (a scroll, an
+     * animation) and for no preference otherwise, which lets the system pick a lower rate that
+     * saves power. Called from the native side (see refresh.rs).
      */
-    private void requestHighFrameRate(Surface surface) {
+    public void deltauiHighRefresh(final boolean high) {
+        wantHighRefresh = high;
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (mSurfaceView != null) {
+                    applyFrameRate(mSurfaceView.getHolder().getSurface());
+                }
+            }
+        });
+    }
+
+    private void applyFrameRate(Surface surface) {
         if (Build.VERSION.SDK_INT < 30 || surface == null || !surface.isValid()) {
             return;
         }
-        Display display = getDisplay();
-        if (display == null) {
-            return;
-        }
-        Display.Mode current = display.getMode();
-        float best = current.getRefreshRate();
-        for (Display.Mode mode : display.getSupportedModes()) {
-            if (mode.getPhysicalWidth() == current.getPhysicalWidth()
-                    && mode.getPhysicalHeight() == current.getPhysicalHeight()
-                    && mode.getRefreshRate() > best) {
-                best = mode.getRefreshRate();
+        float rate = 0f;
+        if (wantHighRefresh) {
+            // The highest rate at the current resolution. Without a request Android may keep a
+            // 60 Hz mode for an app it knows nothing about.
+            Display display = getDisplay();
+            if (display == null) {
+                return;
+            }
+            Display.Mode current = display.getMode();
+            rate = current.getRefreshRate();
+            for (Display.Mode mode : display.getSupportedModes()) {
+                if (mode.getPhysicalWidth() == current.getPhysicalWidth()
+                        && mode.getPhysicalHeight() == current.getPhysicalHeight()
+                        && mode.getRefreshRate() > rate) {
+                    rate = mode.getRefreshRate();
+                }
             }
         }
-        surface.setFrameRate(best, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
+        surface.setFrameRate(rate, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
         // Some systems (vendor policies) only look at the window's attributes.
-        final float rate = best;
+        final float preferred = rate;
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
                 WindowManager.LayoutParams attributes = getWindow().getAttributes();
-                if (attributes.preferredRefreshRate != rate) {
-                    attributes.preferredRefreshRate = rate;
+                if (attributes.preferredRefreshRate != preferred) {
+                    attributes.preferredRefreshRate = preferred;
                     getWindow().setAttributes(attributes);
                 }
             }
