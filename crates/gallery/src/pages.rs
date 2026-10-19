@@ -490,7 +490,10 @@ async fn fetch_user(id: usize) -> String {
 
 pub fn async_page() -> impl View {
     let user_id = signal(1usize);
-    let user = resource(move || user_id.get(), fetch_user);
+    let user = resource(
+        move || (user_id.get(), crate::refresh_tick()),
+        |(id, _)| fetch_user(id),
+    );
     let query = signal(String::new());
     let debounced_query = debounced(Duration::from_millis(250), move || query.get());
     let results = resource(

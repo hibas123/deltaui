@@ -91,3 +91,73 @@ fn dragging_a_finger_scrolls_a_virtual_list() {
         .unwrap_or(true);
     assert!(moved, "list scrolled with the finger");
 }
+
+#[test]
+fn pulling_down_at_the_top_refreshes() {
+    let mut slots = None;
+    let mut h = Harness::with_size(300, 400, || {
+        let (calls, busy) = (signal(0), signal(false));
+        slots = Some((calls, busy));
+        scroll(column((
+            text("First"),
+            container(text("filler")).style(|s| s.height(1000.0)),
+        )))
+        .pull_to_refresh(
+            move || {
+                calls.update(|c| *c += 1);
+                busy.set(true);
+            },
+            move || busy.get(),
+        )
+    });
+    let (calls, busy) = slots.unwrap();
+    let rest = center(&h, h.find_text("First").unwrap()).y;
+
+    // A short pull follows the finger and springs back without refreshing.
+    h.touch_down(0, (150.0, 100.0));
+    for y in (110..=150).step_by(10) {
+        h.touch_move(0, (150.0, y as f64));
+    }
+    h.animate(16);
+    assert!(
+        center(&h, h.find_text("First").unwrap()).y > rest + 5.0,
+        "content follows the pull"
+    );
+    h.touch_up(0, (150.0, 150.0));
+    h.animate(600);
+    assert_eq!(calls.get_untracked(), 0);
+    assert!(
+        (center(&h, h.find_text("First").unwrap()).y - rest).abs() < 1.0,
+        "springs back"
+    );
+
+    // A long pull refreshes once and rests while the work runs.
+    h.touch_down(0, (150.0, 100.0));
+    for y in (110..=380).step_by(10) {
+        h.touch_move(0, (150.0, y as f64));
+    }
+    h.touch_up(0, (150.0, 380.0));
+    h.animate(600);
+    assert_eq!(calls.get_untracked(), 1);
+    let held = center(&h, h.find_text("First").unwrap()).y;
+    assert!(
+        held > rest + 30.0,
+        "rests below the top while refreshing: {held} vs {rest}"
+    );
+
+    // Done: the content returns.
+    busy.set(false);
+    h.pump();
+    h.animate(600);
+    assert!((center(&h, h.find_text("First").unwrap()).y - rest).abs() < 1.0);
+
+    // Scrolling down from the top still scrolls (a drag upward is not a pull).
+    h.touch_down(0, (150.0, 300.0));
+    for y in (100..300).rev().step_by(20) {
+        h.touch_move(0, (150.0, y as f64));
+    }
+    h.touch_up(0, (150.0, 100.0));
+    h.animate(500);
+    assert!(center(&h, h.find_text("First").unwrap()).y < rest - 20.0);
+    assert_eq!(calls.get_untracked(), 1);
+}

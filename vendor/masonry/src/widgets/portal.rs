@@ -30,6 +30,28 @@ const FLING_FRICTION: f64 = 3.0;
 /// PATCH (deltaui): a fling ends below this speed (logical px/s).
 const FLING_MIN_SPEED: f64 = 30.0;
 
+/// PATCH (deltaui): pull-to-refresh: how far (logical px) the content must be pulled down.
+const PULL_THRESHOLD: f64 = 72.0;
+/// PATCH (deltaui): where the content rests while refreshing.
+const PULL_HOLD: f64 = 56.0;
+/// PATCH (deltaui): the farthest the content can be pulled.
+const PULL_MAX: f64 = 140.0;
+/// PATCH (deltaui): how fast the pulled content returns (logical px/s).
+const PULL_RETURN_SPEED: f64 = 600.0;
+
+/// PATCH (deltaui): the pull-to-refresh state of a portal.
+struct Pull {
+    on_refresh: std::rc::Rc<dyn Fn()>,
+    /// How far the content is pulled down (logical px).
+    offset: f64,
+    /// The refresh was requested and not yet reported as done.
+    refreshing: bool,
+    /// The finger is down and pulling.
+    pulling: bool,
+    /// Spinner rotation (radians).
+    spin: f64,
+}
+
 /// PATCH (deltaui): a touch that may become a scroll drag.
 struct TouchPan {
     start: Point,
@@ -80,6 +102,8 @@ pub struct Portal<W: Widget + ?Sized> {
     /// PATCH (deltaui): touch dragging and flinging.
     touch: Option<TouchPan>,
     fling: Vec2,
+    /// PATCH (deltaui): pull down at the top to refresh.
+    pull: Option<Pull>,
 }
 
 // --- MARK: BUILDERS
@@ -101,7 +125,21 @@ impl<W: Widget + ?Sized> Portal<W> {
             nanos_since_last_pointer_move: None,
             touch: None,
             fling: Vec2::ZERO,
+            pull: None,
         }
+    }
+
+    /// PATCH (deltaui): pulling the content down at the top (with a finger) calls `on_refresh`.
+    /// The spinner stays until [`Portal::set_refreshing`] is called with `false`.
+    pub fn with_pull_to_refresh(mut self, on_refresh: std::rc::Rc<dyn Fn()>) -> Self {
+        self.pull = Some(Pull {
+            on_refresh,
+            offset: 0.0,
+            refreshing: false,
+            pulling: false,
+            spin: 0.0,
+        });
+        self
     }
 
     /// Builder-style method for constraining the child vertically.
@@ -381,6 +419,18 @@ impl<W: Widget + FromDynWidget + ?Sized> Portal<W> {
     /// Sets the scrolling "position" of the container.
     ///
     /// A position of zero means no scrolling at all.
+    /// PATCH (deltaui): tells the portal whether a refresh is running (it shows a spinner while
+    /// it is, and the content returns to the top when it ends).
+    pub fn set_refreshing(this: &mut WidgetMut<'_, Self>, refreshing: bool) {
+        if let Some(pull) = &mut this.widget.pull
+            && pull.refreshing != refreshing
+        {
+            pull.refreshing = refreshing;
+            this.ctx.request_anim_frame();
+            this.ctx.request_render();
+        }
+    }
+
     pub fn set_viewport_pos(this: &mut WidgetMut<'_, Self>, position: Point) -> bool {
         let portal_size = this.ctx.content_box().size();
         let content_size = this.widget.content_size;
@@ -501,7 +551,21 @@ impl<W: Widget + FromDynWidget + ?Sized> Widget for Portal<W> {
                     pan.last_time = current.time;
                     ctx.capture_pointer_override();
                 } else if pan.active {
-                    let delta = pan.last - at;
+                    let mut delta = pan.last - at;
+                    // At the top, a finger moving down pulls the content (refresh); moving up
+                    // first returns it.
+                    if let Some(pull) = &mut self.pull
+                        && !pull.refreshing
+                        && (pull.offset > 0.0 || (self.viewport_pos.y <= 0.5 && delta.y < 0.0))
+                    {
+                        pull.pulling = true;
+                        // Rubber band: the harder it is pulled, the less it moves.
+                        let resistance = 1.0 - (pull.offset / PULL_MAX).min(1.0) * 0.7;
+                        pull.offset = (pull.offset - delta.y * resistance).clamp(0.0, PULL_MAX);
+                        delta.y = 0.0;
+                        ctx.request_compose();
+                        ctx.request_render();
+                    }
                     let dt = current.time.saturating_sub(pan.last_time) as f64 / 1e9;
                     if dt > 0.0 {
                         pan.velocity = pan.velocity * 0.4 + delta / dt * 0.6;
@@ -518,6 +582,16 @@ impl<W: Widget + FromDynWidget + ?Sized> Widget for Portal<W> {
             PointerEvent::Up(PointerButtonEvent { ref pointer, ref state, .. })
                 if pointer.pointer_type == PointerType::Touch =>
             {
+                if let Some(pull) = &mut self.pull
+                    && pull.pulling
+                {
+                    pull.pulling = false;
+                    if pull.offset >= PULL_THRESHOLD && !pull.refreshing {
+                        pull.refreshing = true;
+                        (pull.on_refresh.clone())();
+                    }
+                    ctx.request_anim_frame();
+                }
                 if let Some(pan) = self.touch.take()
                     && pan.active
                 {
@@ -723,6 +797,26 @@ impl<W: Widget + FromDynWidget + ?Sized> Widget for Portal<W> {
     ) {
         let cache = ctx.property_cache();
         let auto_hide_scroll_bar = props.get::<AutoHideScrollBar>(cache).0;
+
+        // PATCH (deltaui): the pulled content settles (at the hold position while refreshing).
+        if let Some(pull) = &mut self.pull
+            && !pull.pulling
+        {
+            let target = if pull.refreshing { PULL_HOLD } else { 0.0 };
+            let dt = interval as f64 / 1e9;
+            let step = PULL_RETURN_SPEED * dt;
+            if pull.offset > target {
+                pull.offset = (pull.offset - step).max(target);
+            } else if pull.offset < target {
+                pull.offset = (pull.offset + step).min(target);
+            }
+            pull.spin += dt * 6.0;
+            ctx.request_compose();
+            ctx.request_render();
+            if pull.refreshing || (pull.offset - target).abs() > f64::EPSILON {
+                ctx.request_anim_frame();
+            }
+        }
 
         // PATCH (deltaui): fling after a touch drag.
         if self.fling != Vec2::ZERO {
@@ -954,16 +1048,39 @@ impl<W: Widget + FromDynWidget + ?Sized> Widget for Portal<W> {
     fn compose(&mut self, ctx: &mut ComposeCtx<'_>) {
         ctx.set_child_scroll_translation(
             &mut self.child,
-            Vec2::new(-self.viewport_pos.x, -self.viewport_pos.y),
+            Vec2::new(
+                -self.viewport_pos.x,
+                -self.viewport_pos.y + self.pull.as_ref().map_or(0.0, |p| p.offset),
+            ),
         );
     }
 
     fn paint(
         &mut self,
-        _ctx: &mut PaintCtx<'_>,
+        ctx: &mut PaintCtx<'_>,
         _props: &PropertiesRef<'_>,
-        _painter: &mut Painter<'_>,
+        painter: &mut Painter<'_>,
     ) {
+        // PATCH (deltaui): the pull-to-refresh spinner in the gap above the content.
+        let Some(pull) = &self.pull else {
+            return;
+        };
+        if pull.offset < 4.0 {
+            return;
+        }
+        let width = ctx.content_box().size().width;
+        let radius = 10.0;
+        let center = Point::new(width / 2.0, (pull.offset / 2.0).max(radius + 4.0).min(pull.offset - radius));
+        let color = crate::peniko::Color::from_rgba8(128, 128, 128, 220);
+        let stroke = crate::kurbo::Stroke::new(2.5).with_caps(crate::kurbo::Cap::Round);
+        let progress = (pull.offset / PULL_THRESHOLD).min(1.0);
+        let (start, sweep) = if pull.refreshing {
+            (pull.spin, std::f64::consts::PI * 1.5)
+        } else {
+            (-std::f64::consts::FRAC_PI_2 + progress * 2.0, progress * std::f64::consts::PI * 1.7)
+        };
+        let arc = crate::kurbo::Arc::new(center, (radius, radius), start, sweep, 0.0);
+        painter.stroke(arc, &stroke, color).draw();
     }
 
     fn accessibility_role(&self) -> Role {

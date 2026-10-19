@@ -45,6 +45,9 @@ upstream supports scrolling to the caret.
 
 - `widgets/progress_bar.rs`: the minimum width is the label's, not the 400px preferred width, so a
   progress bar in a narrow container shrinks instead of widening it.
+- `widgets/portal.rs`: `Portal::with_pull_to_refresh` / `Portal::set_refreshing`: pulling the content
+  down with a finger at the top rubber-bands it, shows a spinner and calls the refresh callback
+  past 72px; the content rests while the refresh runs.
 - `widgets/button.rs`: `Button::with_label`: the name for screen readers of a button that shows only an
   icon (its text children otherwise name it).
 

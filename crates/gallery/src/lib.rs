@@ -224,6 +224,17 @@ thread_local! {
     static ROOM: std::cell::RefCell<Option<Signal<f64>>> = const { std::cell::RefCell::new(None) };
 }
 
+thread_local! {
+    /// Counts the pull-to-refresh gestures of the page scroll (pages that load data watch it).
+    static REFRESHES: std::cell::RefCell<Option<Signal<u32>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Changes whenever the person pulls the page down to refresh it. Read it in a resource's
+/// source to load again.
+pub(crate) fn refresh_tick() -> u32 {
+    REFRESHES.with(|r| r.borrow().map(|s| s.get())).unwrap_or(0)
+}
+
 /// `px`, but never wider than the page's room: for content that has a comfortable width on a
 /// large window and shrinks on a small one. Read inside a style, it follows the window.
 pub(crate) fn cap(px: f64) -> f64 {
@@ -298,6 +309,26 @@ pub fn app() -> impl View {
         current.get();
         menu_open.set(false);
     });
+    // Pulling the page down at the top refreshes it: the Async page loads again, the rest just
+    // shows the spinner for a moment.
+    let refreshes = signal(0u32);
+    REFRESHES.with(|r| *r.borrow_mut() = Some(refreshes));
+    let refreshing = signal(false);
+    let page = scroll(ui! {
+        switcher(active, style: { padding: if narrow() { 12.0 } else { 24.0 } }) { ..pages }
+    })
+    .pull_to_refresh(
+        move || {
+            refreshing.set(true);
+            refreshes.update(|n| *n += 1);
+            spawn_local(async move {
+                sleep(std::time::Duration::from_millis(900)).await;
+                refreshing.set(false);
+            });
+        },
+        move || refreshing.get(),
+    )
+    .flex(1.0);
     ui! {
         column {
             style { gap: 0.0, fill_width, fill_height },
@@ -305,9 +336,7 @@ pub fn app() -> impl View {
             row(flex: 1.0) {
                 style { gap: 0.0, fill_width },
                 show(move || !narrow(), move || sidebar(current, false)),
-                scroll(flex: 1.0) {
-                    switcher(active, style: { padding: if narrow() { 12.0 } else { 24.0 } }) { ..pages },
-                },
+                page,
             },
             drawer(menu_open, Edge::Left, move || sidebar(current, true)).swipe_open(),
         }

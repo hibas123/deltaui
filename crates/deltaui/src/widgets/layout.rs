@@ -1,5 +1,7 @@
 //! Layout containers beyond rows and columns.
 
+use std::rc::Rc;
+
 use masonry::accesskit::{Node, Role};
 use masonry::core::{
     AccessCtx, ChildrenIds, CursorIcon, LayoutCtx, MeasureCtx, NewWidget, NoAction, PaintCtx,
@@ -166,6 +168,7 @@ pub fn scroll(child: impl crate::view::IntoChild) -> ScrollView {
         child: child.into_child().build(),
         horizontal: false,
         both: false,
+        refresh: None,
     }
 }
 
@@ -174,6 +177,7 @@ pub struct ScrollView {
     child: Element,
     horizontal: bool,
     both: bool,
+    refresh: Option<(Rc<dyn Fn()>, Box<dyn Fn() -> bool>)>,
 }
 
 impl ScrollView {
@@ -188,14 +192,45 @@ impl ScrollView {
         self.both = true;
         self
     }
+
+    /// Pulling the content down with a finger at the top calls `on_refresh`. A spinner shows
+    /// until `refreshing` returns `false` again: `on_refresh` starts the work and makes
+    /// `refreshing` true (an [`action`](crate::action) or [`resource`](crate::resource) that is
+    /// loading, or a signal you set).
+    ///
+    /// ```ignore
+    /// scroll(list).pull_to_refresh(move || users.refetch(), move || users.loading())
+    /// ```
+    pub fn pull_to_refresh(
+        mut self,
+        on_refresh: impl Fn() + 'static,
+        refreshing: impl Fn() -> bool + 'static,
+    ) -> Self {
+        self.refresh = Some((Rc::new(on_refresh), Box::new(refreshing)));
+        self
+    }
 }
 
 impl View for ScrollView {
     fn build(self) -> Element {
-        let portal = Portal::new(self.child.widget)
+        let mut portal = Portal::new(self.child.widget)
             .constrain_horizontal(!self.horizontal && !self.both)
             .constrain_vertical(self.horizontal && !self.both);
-        let mut element = Element::new(NewWidget::new(portal));
+        let mut refreshing = None;
+        if let Some((on_refresh, state)) = self.refresh {
+            portal = portal.with_pull_to_refresh(on_refresh);
+            refreshing = Some(state);
+        }
+        let widget = NewWidget::new(portal);
+        if let Some(state) = refreshing {
+            let id = LazyId::new();
+            id.set(widget.id());
+            // Ends the spinner when the work is done.
+            bind_widget::<Portal<dyn Widget>, _>(&id, state, |portal, refreshing| {
+                Portal::set_refreshing(portal, refreshing)
+            });
+        }
+        let mut element = Element::new(widget);
         element.flex = self.child.flex;
         element
     }
