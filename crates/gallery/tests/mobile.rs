@@ -125,3 +125,28 @@ fn back_closes_a_dialog_opened_by_touch() {
         "dialog still open"
     );
 }
+
+/// The drawer lists every page and the settings below them: on a short screen the pages scroll and
+/// the settings stay inside the window (they were cut off by the bottom edge).
+#[test]
+fn the_drawer_keeps_its_settings_in_view_on_a_short_screen() {
+    let saved = persisted("page", String::new());
+    saved.set("counter".to_string());
+    let mut h = Harness::with_size(360, 640, gallery::app);
+    h.pump();
+    h.animate(100);
+    let menu = h.find_all::<deltaui::masonry::widgets::Button>()[0];
+    h.click(menu);
+    h.animate(400);
+    let dark = h.find_text("Dark").expect("the dark mode row");
+    let widget = h.widget(dark);
+    let ctx = widget.ctx();
+    let bottom = ctx
+        .window_transform()
+        .transform_rect_bbox(ctx.border_box())
+        .y1;
+    assert!(
+        bottom <= 640.0,
+        "the dark mode row ends at {bottom}, below the 640px window"
+    );
+}

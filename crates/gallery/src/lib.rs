@@ -122,11 +122,14 @@ fn sidebar(current: Signal<Page>, in_drawer: bool) -> impl View {
             },
             text("deltaui").font_size(20.0).bold(),
             text("gallery", style: { color: theme().text_muted }),
-            column {
-                style { gap: 2.0, padding_each: (12.0, 0.0, 12.0, 0.0) },
-                ..items,
+            // The pages scroll when the screen is too short for all of them; the settings below
+            // stay in view.
+            scroll(flex: 1.0) {
+                column {
+                    style { gap: 2.0, padding_each: (12.0, 0.0, 12.0, 0.0) },
+                    ..items,
+                },
             },
-            spacer(),
             row(align: Align::Center) { text(t("nav.language")), spacer(), language_picker() },
             row(align: Align::Center) { text(t("nav.dark")), spacer(), switch_theme() },
         }
@@ -199,6 +202,13 @@ fn url_page() -> Option<Page> {
         if let Some((page, _)) = PAGES.iter().find(|(_, k)| *k == key) {
             return Some(*page);
         }
+    }
+    // `DELTAUI_PAGE=lists` starts on a page (benchmarks, screenshots).
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Ok(key) = std::env::var("DELTAUI_PAGE")
+        && let Some((page, _)) = PAGES.iter().find(|(_, k)| *k == key)
+    {
+        return Some(*page);
     }
     None
 }
