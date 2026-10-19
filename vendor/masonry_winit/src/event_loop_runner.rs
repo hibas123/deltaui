@@ -28,7 +28,7 @@ use winit::application::ApplicationHandler;
 use winit::dpi::PhysicalSize;
 use winit::error::EventLoopError;
 use winit::event::{DeviceEvent as WinitDeviceEvent, DeviceId, WindowEvent as WinitWindowEvent};
-use winit::event_loop::ActiveEventLoop;
+use winit::event_loop::{ActiveEventLoop, OwnedDisplayHandle};
 use winit::window::{Window as WindowHandle, WindowAttributes, WindowId as HandleId};
 
 use crate::app::{
@@ -524,6 +524,12 @@ impl MasonryState {
     }
 
     pub(crate) fn create_window(&mut self, event_loop: &ActiveEventLoop, new_window: NewWindow) {
+        if let Some(cpu) = &mut self.cpu {
+            if cpu.context.is_none() {
+                // The display, not a window: a window handle here would keep that window alive.
+                cpu.context = softbuffer::Context::new(event_loop.owned_display_handle()).ok();
+            }
+        }
         if self.window_id_to_handle_id.contains_key(&new_window.id) {
             panic!(
                 "attempted to create a window with id {:?} but a window with that id already exists",
@@ -596,6 +602,10 @@ impl MasonryState {
             .remove(&window_id)
             .unwrap_or_else(|| panic!("could not find window for id {window_id:?}"));
         self.surfaces.remove(&window_id);
+        if let Some(cpu) = &mut self.cpu {
+            // Its softbuffer surface keeps the winit window (and so the HWND) alive.
+            cpu.surfaces.remove(&window_id);
+        }
         let window = self.windows.remove(&window_id).unwrap();
 
         // HACK: When we exit, on some systems (known to happen with Wayland on KDE),
@@ -1286,13 +1296,13 @@ fn cpu_rendering_from_env() -> bool {
     std::env::var("DELTAUI_RENDERER").is_ok_and(|v| v.eq_ignore_ascii_case("cpu"))
 }
 
-type CpuSurface = softbuffer::Surface<Arc<WindowHandle>, Arc<WindowHandle>>;
+type CpuSurface = softbuffer::Surface<OwnedDisplayHandle, Arc<WindowHandle>>;
 
 /// Software rendering: Vello CPU rasterizes the frame, softbuffer puts it on the window.
 #[derive(Default)]
 struct CpuRendering {
     renderer: Option<imaging_vello_cpu::VelloCpuRenderer>,
-    context: Option<softbuffer::Context<Arc<WindowHandle>>>,
+    context: Option<softbuffer::Context<OwnedDisplayHandle>>,
     surfaces: HashMap<HandleId, CpuSurface>,
     image: Option<masonry_core::imaging::RgbaImage>,
 }
@@ -1313,15 +1323,9 @@ impl CpuRendering {
             return;
         };
         if !self.surfaces.contains_key(&handle_id) {
-            let context = match &self.context {
-                Some(context) => context,
-                None => match softbuffer::Context::new(window.clone()) {
-                    Ok(context) => self.context.insert(context),
-                    Err(err) => {
-                        tracing::error!("Couldn't create the softbuffer context: {err}");
-                        return;
-                    }
-                },
+            let Some(context) = &self.context else {
+                tracing::error!("No softbuffer context");
+                return;
             };
             match softbuffer::Surface::new(context, window.clone()) {
                 Ok(surface) => {
