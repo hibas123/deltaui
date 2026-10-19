@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
-members = ["crates/*"]
+# The vendored imaging_vello_hybrid has tests of the glyph cache (they need a GPU and skip without).
+members = ["crates/*", "vendor/imaging_vello_hybrid"]
 
 [workspace.package]
 version = "0.0.1"

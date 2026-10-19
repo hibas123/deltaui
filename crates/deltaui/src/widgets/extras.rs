@@ -114,11 +114,14 @@ impl Widget for RangeSliderWidget {
                 ctx.request_focus();
                 let v = self.value_at(x, width);
                 self.set_active(ctx, v);
+                // The drag belongs to the slider, not to a scrolling container around it.
+                ctx.set_handled();
             }
             PointerEvent::Move(PointerUpdate { current, .. }) if self.dragging => {
                 let x = ctx.local_position(current.position).x;
                 let v = self.value_at(x, width);
                 self.set_active(ctx, v);
+                ctx.set_handled();
             }
             PointerEvent::Up(_) | PointerEvent::Cancel(_) => self.dragging = false,
             _ => {}

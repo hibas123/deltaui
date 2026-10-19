@@ -3,15 +3,19 @@
 
 use crate::Error;
 use peniko::{ImageBrush, ImageData};
-use std::collections::VecDeque;
-use std::hash::{DefaultHasher, Hash, Hasher};
+use std::collections::HashMap;
 use vello_common::paint::{Image as VelloImage, ImageId, ImageSource};
 
+/// PATCH (deltaui): the registry is a hash map keyed by the image's identity (the identity of its
+/// data blob) instead of a list searched linearly by a hash of its pixels. The glyph cache
+/// resolves an image for every glyph it draws, thousands of times per frame.
 #[derive(Debug)]
 pub(crate) struct HybridImageRegistry {
-    live: VecDeque<RegisteredImage>,
+    live: HashMap<ImageKey, RegisteredImage>,
     bytes_used: usize,
     max_bytes: usize,
+    /// Counts uses, to evict the least recently used images first.
+    clock: u64,
 }
 
 impl Default for HybridImageRegistry {
@@ -23,9 +27,10 @@ impl Default for HybridImageRegistry {
 impl HybridImageRegistry {
     pub(crate) fn new(max_bytes: usize) -> Self {
         Self {
-            live: VecDeque::new(),
+            live: HashMap::new(),
             bytes_used: 0,
             max_bytes,
+            clock: 0,
         }
     }
 
@@ -50,20 +55,8 @@ impl HybridImageRegistry {
             device,
             queue,
             encoder: Some(encoder),
-            pending: Vec::new(),
+            pending: HashMap::new(),
         }
-    }
-
-    /// Returns the new index of the touched entry.
-    fn touch(&mut self, index: usize) -> usize {
-        if index + 1 == self.live.len() {
-            return index;
-        }
-        if let Some(image) = self.live.remove(index) {
-            self.live.push_back(image);
-            return self.live.len() - 1;
-        }
-        index
     }
 
     fn evict_to_budget(
@@ -73,12 +66,23 @@ impl HybridImageRegistry {
         queue: &wgpu::Queue,
         encoder: &mut wgpu::CommandEncoder,
     ) {
-        while self.bytes_used > self.max_bytes {
-            let Some(oldest) = self.live.pop_front() else {
+        if self.bytes_used <= self.max_bytes {
+            return;
+        }
+        let mut by_age: Vec<(u64, ImageKey)> = self
+            .live
+            .iter()
+            .map(|(key, image)| (image.last_used, *key))
+            .collect();
+        by_age.sort_unstable_by_key(|(used, _)| *used);
+        for (_, key) in by_age {
+            if self.bytes_used <= self.max_bytes {
                 break;
-            };
-            self.bytes_used = self.bytes_used.saturating_sub(oldest.bytes);
-            renderer.destroy_image(device, queue, encoder, oldest.id);
+            }
+            if let Some(oldest) = self.live.remove(&key) {
+                self.bytes_used = self.bytes_used.saturating_sub(oldest.bytes);
+                renderer.destroy_image(device, queue, encoder, oldest.id);
+            }
         }
     }
 
@@ -89,7 +93,7 @@ impl HybridImageRegistry {
         queue: &wgpu::Queue,
         encoder: &mut wgpu::CommandEncoder,
     ) {
-        for image in self.live.drain(..) {
+        for (_, image) in self.live.drain() {
             renderer.destroy_image(device, queue, encoder, image.id);
         }
         self.bytes_used = 0;
@@ -102,17 +106,18 @@ pub(crate) struct HybridImageUploadSession<'a> {
     device: &'a wgpu::Device,
     queue: &'a wgpu::Queue,
     encoder: Option<wgpu::CommandEncoder>,
-    pending: Vec<RegisteredImage>,
+    pending: HashMap<ImageKey, RegisteredImage>,
 }
 
 impl HybridImageUploadSession<'_> {
     pub(crate) fn resolve_image_brush(&mut self, brush: &ImageBrush) -> Result<VelloImage, Error> {
         let key = ImageKey::derive(&brush.image);
-        let image = if let Some(image) = self.pending.iter().find(|ri| ri.key == key).copied() {
+        let image = if let Some(image) = self.pending.get(&key).copied() {
             image
-        } else if let Some(index) = self.registry.live.iter().position(|ri| ri.key == key) {
-            let index = self.registry.touch(index);
-            self.registry.live.get(index).copied().unwrap()
+        } else if let Some(image) = self.registry.live.get_mut(&key) {
+            self.registry.clock += 1;
+            image.last_used = self.registry.clock;
+            *image
         } else {
             let image_source = ImageSource::from_peniko_image_data(&brush.image);
             let ImageSource::Pixmap(pixmap) = image_source else {
@@ -128,8 +133,8 @@ impl HybridImageUploadSession<'_> {
                     .expect("hybrid image upload session should own an encoder"),
                 &pixmap,
             );
+            self.registry.clock += 1;
             let image = RegisteredImage {
-                key,
                 id,
                 may_have_opacities: pixmap.may_have_opacities(),
                 bytes: brush
@@ -137,8 +142,9 @@ impl HybridImageUploadSession<'_> {
                     .format
                     .size_in_bytes(brush.image.width, brush.image.height)
                     .unwrap_or_else(|| brush.image.data.data().len()),
+                last_used: self.registry.clock,
             };
-            self.pending.push(image);
+            self.pending.insert(key, image);
             image
         };
 
@@ -150,12 +156,12 @@ impl HybridImageUploadSession<'_> {
 
     pub(crate) fn finish(&mut self, success: bool) {
         if success {
-            for image in self.pending.drain(..) {
-                self.registry.live.push_back(image);
+            for (key, image) in self.pending.drain() {
                 self.registry.bytes_used = self.registry.bytes_used.saturating_add(image.bytes);
+                self.registry.live.insert(key, image);
             }
         } else {
-            for image in self.pending.drain(..) {
+            for (_, image) in self.pending.drain() {
                 self.renderer.destroy_image(
                     self.device,
                     self.queue,
@@ -175,10 +181,10 @@ impl HybridImageUploadSession<'_> {
 
 #[derive(Clone, Copy, Debug)]
 struct RegisteredImage {
-    key: ImageKey,
     id: ImageId,
     may_have_opacities: bool,
     bytes: usize,
+    last_used: u64,
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -187,32 +193,27 @@ struct ImageKey {
     alpha_type: core::mem::Discriminant<peniko::ImageAlphaType>,
     width: u32,
     height: u32,
-    data_hash: u64,
+    /// PATCH (deltaui): identity of the data blob (clones share it), not a hash of the pixels.
+    blob: u64,
 }
 
 impl ImageKey {
     fn derive(image: &ImageData) -> Self {
-        let mut hasher = DefaultHasher::new();
-        image.data.data().hash(&mut hasher);
         Self {
             format: core::mem::discriminant(&image.format),
             alpha_type: core::mem::discriminant(&image.alpha_type),
             width: image.width,
             height: image.height,
-            data_hash: hasher.finish(),
+            blob: image.data.id(),
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::image_registry::HybridImageRegistry;
-
-    use super::{ImageKey, RegisteredImage};
+    use super::ImageKey;
     use peniko::{Blob, ImageAlphaType, ImageData, ImageFormat};
-    use std::collections::VecDeque;
     use std::sync::Arc;
-    use vello_common::paint::ImageId;
 
     fn image(bytes: [u8; 16]) -> ImageData {
         ImageData {
@@ -225,62 +226,23 @@ mod tests {
     }
 
     #[test]
-    fn image_key_dedupes_equivalent_image_contents() {
+    fn image_key_is_the_identity_of_the_data() {
         let a = image([1, 2, 3, 4, 9, 8, 7, 6, 5, 4, 3, 2, 10, 11, 12, 13]);
+        // A clone shares the blob; a new image with the same pixels is a different image.
+        assert_eq!(ImageKey::derive(&a), ImageKey::derive(&a.clone()));
         let b = image([1, 2, 3, 4, 9, 8, 7, 6, 5, 4, 3, 2, 10, 11, 12, 13]);
-        assert_eq!(ImageKey::derive(&a), ImageKey::derive(&b));
+        assert_ne!(ImageKey::derive(&a), ImageKey::derive(&b));
     }
 
     #[test]
     fn image_key_distinguishes_metadata_changes() {
-        let mut a = image([1, 2, 3, 4, 9, 8, 7, 6, 5, 4, 3, 2, 10, 11, 12, 13]);
+        let a = image([1, 2, 3, 4, 9, 8, 7, 6, 5, 4, 3, 2, 10, 11, 12, 13]);
         let mut b = a.clone();
         b.alpha_type = ImageAlphaType::AlphaPremultiplied;
         assert_ne!(ImageKey::derive(&a), ImageKey::derive(&b));
 
-        a.format = ImageFormat::Bgra8;
-        assert_ne!(ImageKey::derive(&a), ImageKey::derive(&b));
-    }
-
-    #[test]
-    fn image_touch() {
-        let a = image([1, 2, 3, 4, 9, 8, 7, 6, 5, 4, 3, 2, 10, 11, 12, 13]);
-        let b = image([13, 12, 11, 10, 2, 3, 4, 5, 6, 7, 8, 9, 4, 3, 2, 1]);
-
-        let bytes_used = a.data.len() + b.data.len();
-
-        let a_key = ImageKey::derive(&a);
-        let b_key = ImageKey::derive(&b);
-
-        let a_ri = RegisteredImage {
-            key: a_key,
-            id: ImageId::new(0),
-            may_have_opacities: true,
-            bytes: a.data.len(),
-        };
-        let b_ri = RegisteredImage {
-            key: b_key,
-            id: ImageId::new(1),
-            may_have_opacities: true,
-            bytes: b.data.len(),
-        };
-
-        let mut live = VecDeque::new();
-        live.push_back(a_ri);
-        live.push_back(b_ri);
-
-        let mut registry = HybridImageRegistry {
-            live,
-            max_bytes: 1000 * 1000 * 1000,
-            bytes_used,
-        };
-
-        // Touching the last entry is a no-op
-        assert_eq!(registry.touch(1), 1);
-        assert_eq!(registry.live.get(1).unwrap().id, ImageId::new(1));
-
-        // Touching the first entry moves it to the end
-        assert_eq!(registry.touch(0), 1);
-        assert_eq!(registry.live.get(1).unwrap().id, ImageId::new(0));
+        let mut c = a.clone();
+        c.format = ImageFormat::Bgra8;
+        assert_ne!(ImageKey::derive(&a), ImageKey::derive(&c));
     }
 }

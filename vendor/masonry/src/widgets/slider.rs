@@ -163,6 +163,9 @@ impl Widget for Slider {
                 if self.update_value_from_position(local_pos.x, width) {
                     ctx.submit_action::<Self::Action>(SliderMoved { value: self.value });
                 }
+                // PATCH (deltaui): the drag belongs to the slider: a scrolling container around
+                // it must not pan with a finger that drifts up or down.
+                ctx.set_handled();
             }
             PointerEvent::Move(PointerUpdate { current, .. }) if ctx.is_active() => {
                 let local_pos = ctx.local_position(current.position);
@@ -171,6 +174,7 @@ impl Widget for Slider {
                     ctx.submit_action::<Self::Action>(SliderMoved { value: self.value });
                 }
                 ctx.request_render();
+                ctx.set_handled();
             }
             _ => {}
         }

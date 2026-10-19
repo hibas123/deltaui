@@ -87,4 +87,6 @@ speed; the numbers are for the gallery (about 1,500 widgets, release build).
 - `properties/box_shadow.rs`: `set_blurred_shapes_supported(false)` makes box shadows draw 16 stacked
   rounded rectangles following the Gaussian edge profile instead of a blurred rounded rectangle, for
   renderers that lack the primitive (Vello Hybrid).
+- `widgets/slider.rs`: the slider marks the pointer events of its drag as handled, so a scrolling container
+  around it doesn't pan (and take the pointer capture) when the finger drifts up or down.
 

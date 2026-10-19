@@ -157,6 +157,7 @@
 #![deny(unsafe_code)]
 #![cfg_attr(not(test), warn(unused_crate_dependencies))]
 
+mod glyph_cache;
 mod image_registry;
 mod scene_sink;
 mod wgpu_support;
@@ -214,6 +215,8 @@ pub(crate) struct VelloHybridRendererState {
     queue: wgpu::Queue,
     tolerance: f64,
     image_registry: HybridImageRegistry,
+    /// PATCH (deltaui): rasterized glyphs, drawn as tinted images.
+    glyph_cache: glyph_cache::GlyphCache,
 }
 
 /// Target-oriented renderer that executes `imaging` commands using `vello_hybrid` + `wgpu`.
@@ -254,22 +257,24 @@ impl VelloHybridRendererState {
             queue,
             tolerance: 0.1,
             image_registry: HybridImageRegistry::default(),
+            glyph_cache: glyph_cache::GlyphCache::new(),
         }
     }
 
     pub(crate) fn begin_image_upload_session(
         &mut self,
         label: &'static str,
-    ) -> HybridImageUploadSession<'_> {
+    ) -> (HybridImageUploadSession<'_>, &mut glyph_cache::GlyphCache) {
         let encoder = self
             .device
             .create_command_encoder(&CommandEncoderDescriptor { label: Some(label) });
-        self.image_registry.begin_upload_session(
+        let session = self.image_registry.begin_upload_session(
             &mut self.renderer,
             &self.device,
             &self.queue,
             encoder,
-        )
+        );
+        (session, &mut self.glyph_cache)
     }
 
     fn clear_cached_images(&mut self) {
@@ -338,7 +343,7 @@ impl VelloHybridRenderer {
     pub(crate) fn begin_image_upload_session(
         &mut self,
         label: &'static str,
-    ) -> HybridImageUploadSession<'_> {
+    ) -> (HybridImageUploadSession<'_>, &mut glyph_cache::GlyphCache) {
         self.state.begin_image_upload_session(label)
     }
 
@@ -951,5 +956,81 @@ mod tests {
         let image = renderer.render(&native, 20, 20).unwrap();
         assert_eq!(image.width, 20);
         assert_eq!(image.height, 20);
+    }
+
+    // PATCH (deltaui): text drawn from the glyph cache looks like text drawn from outlines.
+    #[test]
+    fn cached_glyphs_match_outline_glyphs() {
+        use peniko::{Blob, FontData};
+        use skrifa::MetadataProvider as _;
+
+        let Ok((device, queue)) = try_init_device_and_queue() else {
+            return;
+        };
+        let bytes: &'static [u8] =
+            include_bytes!("../../../crates/deltaui/assets/fonts/Roboto-Regular.ttf");
+        let font = FontData::new(Blob::new(Arc::new(bytes)), 0);
+        let font_ref = skrifa::FontRef::from_index(bytes, 0).unwrap();
+        let size = 21.0_f32;
+        let charmap = font_ref.charmap();
+        let metrics = font_ref.glyph_metrics(
+            skrifa::instance::Size::new(size),
+            skrifa::instance::LocationRef::default(),
+        );
+        let mut x = 0.0_f32;
+        let glyphs: Vec<imaging::record::Glyph> = "Hello, Wörld! 0123 gjpqy"
+            .chars()
+            .map(|c| {
+                let id = charmap.map(c).unwrap();
+                let glyph = imaging::record::Glyph {
+                    id: id.to_u32(),
+                    x,
+                    y: 0.0,
+                };
+                x += metrics.advance_width(id).unwrap_or(0.0);
+                glyph
+            })
+            .collect();
+
+        let mut scene = Scene::new();
+        {
+            let mut painter = Painter::new(&mut scene);
+            painter
+                .fill(Rect::new(0.0, 0.0, 300.0, 60.0), Color::WHITE)
+                .draw();
+            let style = peniko::Style::Fill(peniko::Fill::NonZero);
+            // A fractional position, to use a subpixel variant of every glyph.
+            painter
+                .glyphs(&font, Color::from_rgba8(20, 30, 60, 255))
+                .transform(kurbo::Affine::translate((6.3, 38.0)))
+                .font_size(size)
+                .hint(true)
+                .draw(&style, glyphs.iter());
+        }
+
+        let mut renderer = VelloHybridRenderer::new(device, queue);
+        let mut source = &scene;
+        let cached = ImageRenderer::render_source(&mut renderer, &mut source, 300, 60).unwrap();
+        renderer.state.glyph_cache.disabled = true;
+        let mut source = &scene;
+        let outlines = ImageRenderer::render_source(&mut renderer, &mut source, 300, 60).unwrap();
+
+        let ink = |image: &RgbaImage| image.data.chunks_exact(4).filter(|p| p[0] < 200).count();
+        let (ink_cached, ink_outlines) = (ink(&cached), ink(&outlines));
+        assert!(ink_outlines > 200, "the text was drawn: {ink_outlines}");
+        let ink_difference = ink_cached.abs_diff(ink_outlines) as f64 / ink_outlines as f64;
+        assert!(
+            ink_difference < 0.08,
+            "similar amount of ink: {ink_cached} vs {ink_outlines}"
+        );
+        let total: u64 = cached
+            .data
+            .iter()
+            .zip(&outlines.data)
+            .map(|(a, b)| u64::from(a.abs_diff(*b)))
+            .sum();
+        let mean = total as f64 / cached.data.len() as f64;
+        println!("glyph cache: ink {ink_cached} vs {ink_outlines}, mean difference {mean:.3}");
+        assert!(mean < 4.0, "the images are close: mean difference {mean}");
     }
 }

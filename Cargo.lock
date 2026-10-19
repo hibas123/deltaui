@@ -1696,7 +1696,10 @@ dependencies = [
  "imaging_wgpu",
  "kurbo",
  "peniko",
+ "pollster",
+ "skrifa",
  "vello_common",
+ "vello_cpu",
  "vello_hybrid",
  "wgpu",
 ]

@@ -2,7 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 use super::Error;
-use crate::{VelloHybridRenderer, image_registry::HybridImageUploadSession};
+use crate::{
+    VelloHybridRenderer,
+    glyph_cache::{self, GlyphCache, GlyphKey},
+    image_registry::HybridImageUploadSession,
+};
 use imaging::{
     BlurredRoundedRect, ClipRef, Composite, FillRef, GeometryRef, GlyphRunRef, GroupRef, PaintSink,
     StrokeRef,
@@ -15,6 +19,8 @@ use vello_common::glyph::Glyph as VelloGlyph;
 pub struct VelloHybridSceneSink<'a> {
     scene: &'a mut vello_hybrid::Scene,
     image_upload: Option<HybridImageUploadSession<'a>>,
+    /// PATCH (deltaui): rasterized glyphs (only with a renderer: they are images).
+    glyph_cache: Option<&'a mut GlyphCache>,
     tolerance: f64,
     error: Option<Error>,
     clip_depth: u32,
@@ -38,6 +44,7 @@ impl<'a> VelloHybridSceneSink<'a> {
         Self {
             scene,
             image_upload: None,
+            glyph_cache: None,
             tolerance: 0.1,
             error: None,
             clip_depth: 0,
@@ -54,11 +61,12 @@ impl<'a> VelloHybridSceneSink<'a> {
         scene: &'a mut vello_hybrid::Scene,
         renderer: &'a mut VelloHybridRenderer,
     ) -> Self {
+        let (session, glyph_cache) =
+            renderer.begin_image_upload_session("imaging_vello_hybrid scene upload images");
         Self {
             scene,
-            image_upload: Some(
-                renderer.begin_image_upload_session("imaging_vello_hybrid scene upload images"),
-            ),
+            image_upload: Some(session),
+            glyph_cache: Some(glyph_cache),
             tolerance: 0.1,
             error: None,
             clip_depth: 0,
@@ -161,6 +169,9 @@ impl<'a> VelloHybridSceneSink<'a> {
         glyph_run: GlyphRunRef<'_>,
         glyphs: &mut dyn Iterator<Item = imaging::record::Glyph>,
     ) {
+        if self.draw_glyph_run_cached(&glyph_run, glyphs) {
+            return;
+        }
         let Some(paint) = self.brush_to_paint(glyph_run.brush, glyph_run.composite) else {
             return;
         };
@@ -212,6 +223,95 @@ impl<'a> VelloHybridSceneSink<'a> {
                 builder.stroke_glyphs(glyphs);
             }
         }
+    }
+
+    /// PATCH (deltaui): draws a run of filled glyphs from the glyph cache, as tinted images on
+    /// whole device pixels. Returns `false`, having consumed nothing, if the run needs the general
+    /// path (strokes, gradients, rotation, huge glyphs, ...).
+    fn draw_glyph_run_cached(
+        &mut self,
+        run: &GlyphRunRef<'_>,
+        glyphs: &mut dyn Iterator<Item = imaging::record::Glyph>,
+    ) -> bool {
+        use vello_common::paint::{PaintType, Tint, TintMode};
+
+        let (Some(cache), Some(upload)) =
+            (self.glyph_cache.as_deref_mut(), self.image_upload.as_mut())
+        else {
+            return false;
+        };
+        if cache.disabled
+            || !matches!(run.style, Style::Fill(_))
+            || run.glyph_transform.is_some()
+            || run.brush_transform.is_some()
+        {
+            return false;
+        }
+        // A plain color, and a transform that only scales (the same in x and y) and moves.
+        let BrushRef::Solid(color) = run.brush else {
+            return false;
+        };
+        let [sx, b, c, sy, tx, ty] = run.transform.as_coeffs();
+        let uniform = (sx - sy).abs() <= 1e-4 * sx.abs().max(1.0);
+        if b.abs() > 1e-6 || c.abs() > 1e-6 || sx <= 0.0 || !uniform {
+            return false;
+        }
+        let pixel_size = run.font_size * sx as f32;
+        if !(1.0..=glyph_cache::MAX_PIXEL_SIZE).contains(&pixel_size) {
+            return false;
+        }
+
+        let color = color.multiply_alpha(run.composite.alpha);
+        self.scene.set_blend_mode(run.composite.blend);
+        self.scene.set_paint_transform(Affine::IDENTITY);
+        self.scene.set_tint(Some(Tint {
+            color,
+            mode: TintMode::AlphaMask,
+        }));
+        let subpixels = glyph_cache::SUBPIXELS as f64;
+        for glyph in glyphs {
+            let x = sx * f64::from(glyph.x) + tx;
+            let y = sy * f64::from(glyph.y) + ty;
+            // Whole pixels vertically, quarters horizontally.
+            let quarters = (x * subpixels).round();
+            let whole = (quarters / subpixels).floor();
+            let subpixel = (quarters - whole * subpixels) as u8;
+            let baseline = y.round();
+            let key = GlyphKey::new(
+                run.font,
+                glyph.id,
+                pixel_size,
+                subpixel,
+                run.hint,
+                run.normalized_coords,
+            );
+            let cached = cache.get(&key, run.font, pixel_size, run.normalized_coords);
+            let Some(brush) = &cached.image else {
+                continue;
+            };
+            let image = match upload.resolve_image_brush(brush) {
+                Ok(image) => image,
+                Err(error) => {
+                    if self.error.is_none() {
+                        self.error = Some(error);
+                    }
+                    break;
+                }
+            };
+            self.scene.set_paint(PaintType::Image(image));
+            self.scene.set_transform(Affine::translate((
+                whole + f64::from(cached.left),
+                baseline + f64::from(cached.top),
+            )));
+            self.scene.fill_rect(&kurbo::Rect::new(
+                0.0,
+                0.0,
+                f64::from(cached.width),
+                f64::from(cached.height),
+            ));
+        }
+        self.scene.reset_tint();
+        true
     }
 
     fn draw_blurred_rounded_rect(&mut self, _draw: BlurredRoundedRect) {
