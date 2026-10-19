@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Builds the gallery: the Rust library with cargo, then the Java side with Gradle.
-#   android/build.sh [--release] [--aab] [--abis arm64-v8a,x86_64] [--install]
+#   android/build.sh [--release|--profile] [--aab] [--abis arm64-v8a,x86_64] [--install]
 #     --release   a release APK: optimized, shrunk (R8), signed (see below)
+#     --profile   a release build that simpleperf can sample (never publish it)
 #     --aab       a release app bundle for Google Play (implies --release)
 #     --abis      the CPU architectures to build (default arm64-v8a; add x86_64 for emulators)
 #     --install   installs the APK on the connected device and starts it
@@ -19,10 +20,11 @@ export JAVA_HOME=${JAVA_HOME_ANDROID:-$HOME/Android/jdk}
 NDK=${ANDROID_NDK_HOME:-$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -1)}
 GRADLE=${GRADLE:-$(ls -d "$HOME"/Android/gradle-*/bin/gradle | tail -1)}
 API=26
-PROFILE=debug; FLAGS=(); TASK=assembleDebug; INSTALL=0; ABIS=arm64-v8a; OUTPUT=apk
+PROFILE=debug; VARIANT=debug; FLAGS=(); TASK=assembleDebug; INSTALL=0; ABIS=arm64-v8a; OUTPUT=apk
 while [ $# -gt 0 ]; do
   case $1 in
-    --release) PROFILE=release; FLAGS=(--release); TASK=assembleRelease;;
+    --release) PROFILE=release; VARIANT=release; FLAGS=(--release); TASK=assembleRelease;;
+    --profile) PROFILE=release; VARIANT=profile; FLAGS=(--release); TASK=assembleProfile;;
     --aab) PROFILE=release; FLAGS=(--release); TASK=bundleRelease; OUTPUT=bundle;;
     --abis) ABIS=$2; shift;;
     --install) INSTALL=1;;
@@ -59,7 +61,7 @@ if [ $OUTPUT = bundle ]; then
   echo "built $(ls android/app/build/outputs/bundle/release/*.aab | head -1)"
   exit 0
 fi
-APK=$(ls android/app/build/outputs/apk/${PROFILE}/*.apk | head -1)
+APK=$(ls android/app/build/outputs/apk/${VARIANT}/*.apk | head -1)
 echo "built $APK"
 if [ $INSTALL = 1 ]; then
   ADB=$ANDROID_HOME/platform-tools/adb

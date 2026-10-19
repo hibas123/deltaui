@@ -1691,8 +1691,6 @@ dependencies = [
 [[package]]
 name = "imaging_vello_hybrid"
 version = "0.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4d356056536b6ae939f9f6f3604bc6c29a876097285f726d26cf533f2a7eda38"
 dependencies = [
  "imaging",
  "imaging_wgpu",

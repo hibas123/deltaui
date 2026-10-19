@@ -14,7 +14,11 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Parcelable;
+import android.view.Display;
+import android.view.Surface;
+import android.view.SurfaceHolder;
 import android.view.View;
+import android.view.WindowManager;
 import android.view.WindowInsetsController;
 import android.provider.OpenableColumns;
 import android.webkit.MimeTypeMap;
@@ -241,6 +245,57 @@ public class DeltauiActivity extends GameActivity {
                     int mask = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
                             | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
                     decor.setSystemUiVisibility(light ? flags | mask : flags & ~mask);
+                }
+            }
+        });
+    }
+
+    // --- Refresh rate
+
+    @Override
+    public void surfaceCreated(SurfaceHolder holder) {
+        super.surfaceCreated(holder);
+        requestHighFrameRate(holder.getSurface());
+    }
+
+    @Override
+    public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
+        super.surfaceChanged(holder, format, width, height);
+        requestHighFrameRate(holder.getSurface());
+    }
+
+    /**
+     * Tells the system the app can draw at the display's highest refresh rate (at the current
+     * resolution). Without it Android may keep a 60 Hz mode for an app it knows nothing about;
+     * the display still slows down when nothing is drawn.
+     */
+    private void requestHighFrameRate(Surface surface) {
+        if (Build.VERSION.SDK_INT < 30 || surface == null || !surface.isValid()) {
+            return;
+        }
+        Display display = getDisplay();
+        if (display == null) {
+            return;
+        }
+        Display.Mode current = display.getMode();
+        float best = current.getRefreshRate();
+        for (Display.Mode mode : display.getSupportedModes()) {
+            if (mode.getPhysicalWidth() == current.getPhysicalWidth()
+                    && mode.getPhysicalHeight() == current.getPhysicalHeight()
+                    && mode.getRefreshRate() > best) {
+                best = mode.getRefreshRate();
+            }
+        }
+        surface.setFrameRate(best, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
+        // Some systems (vendor policies) only look at the window's attributes.
+        final float rate = best;
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                WindowManager.LayoutParams attributes = getWindow().getAttributes();
+                if (attributes.preferredRefreshRate != rate) {
+                    attributes.preferredRefreshRate = rate;
+                    getWindow().setAttributes(attributes);
                 }
             }
         });

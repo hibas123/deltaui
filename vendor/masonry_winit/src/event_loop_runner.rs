@@ -414,11 +414,13 @@ impl MasonryState {
             clipboard_cx.unwrap()
         };
 
+        let cpu = cpu_rendering_from_env().then(CpuRendering::default);
+        Self::announce_blur_support(cpu.is_some());
         Self {
             is_suspended: true,
             render_cx,
             renderer: ImagingRenderer::new(),
-            cpu: cpu_rendering_from_env().then(CpuRendering::default),
+            cpu,
             event_loop_proxy,
             #[cfg(feature = "tracy")]
             frame: None,
@@ -620,6 +622,15 @@ impl MasonryState {
     pub fn set_cpu_rendering(&mut self, cpu: bool) {
         self.surfaces.clear();
         self.cpu = cpu.then(CpuRendering::default);
+        Self::announce_blur_support(cpu);
+    }
+
+    /// PATCH (deltaui): Vello Hybrid fails a frame that has a blurred rounded rectangle (box
+    /// shadow); box shadows draw an approximation with it instead (see masonry_core's
+    /// `set_blurred_shapes_supported`).
+    fn announce_blur_support(cpu: bool) {
+        let supported = cpu || ImagingRenderer::BACKEND_NAME != "imaging_vello_hybrid";
+        masonry_core::properties::set_blurred_shapes_supported(supported);
     }
 
     /// PATCH (deltaui): the same as `redraw`, with Vello CPU and softbuffer.

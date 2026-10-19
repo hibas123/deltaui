@@ -15,3 +15,13 @@ WARP (`STATUS_ACCESS_VIOLATION` on the first frame). masonry_winit could only re
 
 deltaui picks the renderer in `desktop.rs` (`prefer_cpu_rendering`): `DELTAUI_RENDERER=cpu|gpu`,
 else the CPU when DXGI lists no hardware adapter (Windows only).
+- `Cargo.toml`: the default renderer is Vello Hybrid (`imaging_vello_hybrid`); full Vello is the
+  `imaging_vello` feature. On a phone (Adreno 660, 1440x3216) full Vello needed 23 ms of GPU time per frame,
+  Hybrid 5 ms.
+- `src/event_loop_runner.rs`: `present_surface` doesn't wait for the GPU (`device.poll(Poll)`
+  instead of `wait_indefinitely`): the CPU prepares the next frame while the GPU draws this one.
+  `announce_blur_support`: tells masonry_core's box shadows whether the renderer can blur (Hybrid
+  can't: it drops the whole frame on a blurred rounded rectangle).
+- `src/frame_stats.rs`: `DELTAUI_FRAME_STATS=1` prints per second how long the phases of a redraw take
+  (scene, acquire, encode, present, GPU wait) and which adapter draws.
+

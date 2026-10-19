@@ -26,6 +26,8 @@ masonry_winit = { path = "vendor/masonry_winit" }
 winit = { path = "vendor/winit" }
 # accesskit_android that survives Java exceptions while raising events (see vendor/accesskit_android/PATCHES.md).
 accesskit_android = { path = "vendor/accesskit_android" }
+# imaging_vello_hybrid that keeps its native scene (and the glyph caches in it) between frames.
+imaging_vello_hybrid = { path = "vendor/imaging_vello_hybrid" }
 
 # Dependencies (Masonry, Vello, Parley, …) are far too slow without optimizations;
 # compile them optimized even in dev builds, keep our own crates debuggable.

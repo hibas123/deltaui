@@ -3,7 +3,7 @@
 
 use crate::core::{Property, UsesProperty, Widget};
 use crate::imaging::{BlurredRoundedRect, Composite, Painter};
-use crate::kurbo::{Affine, BezPath, Insets, Point, RoundedRect, Shape as _};
+use crate::kurbo::{Affine, BezPath, Insets, Point, Rect, RoundedRect, Shape as _};
 use crate::layout::Length;
 use crate::peniko::color::{AlphaColor, Srgb};
 
@@ -50,6 +50,26 @@ impl Default for BoxShadow {
     fn default() -> Self {
         *Self::static_default()
     }
+}
+
+/// PATCH (deltaui): whether the renderer draws blurred rounded rectangles. Renderers that don't
+/// (Vello Hybrid fails the whole frame on one) get a stack of rounded rectangles that follows
+/// the same falloff.
+static BLUR_SUPPORTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+/// PATCH (deltaui): tells box shadows whether the renderer can draw a blurred rounded rectangle.
+pub fn set_blurred_shapes_supported(supported: bool) {
+    BLUR_SUPPORTED.store(supported, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The complementary error function (Abramowitz & Stegun 7.1.26, error below 1.5e-7).
+fn erfc(x: f64) -> f64 {
+    let t = 1.0 / (1.0 + 0.327_591_1 * x.abs());
+    let poly = t
+        * (0.254_829_592
+            + t * (-0.284_496_736 + t * (1.421_413_741 + t * (-1.453_152_027 + t * 1.061_405_429))));
+    let y = poly * (-x * x).exp();
+    if x >= 0.0 { y } else { 2.0 - y }
 }
 
 impl BoxShadow {
@@ -104,7 +124,39 @@ impl BoxShadow {
                 .chain(carve_out_rect.to_path(0.1).reverse_subpaths()),
         );
 
+        let supported = BLUR_SUPPORTED.load(std::sync::atomic::Ordering::Relaxed);
         painter.with_fill_clip_transformed(clip_shape, transform, |painter| {
+            if !supported {
+                // PATCH (deltaui): rounded rectangles of growing size, each adding the opacity
+                // the Gaussian edge profile needs in its band. Outermost first.
+                const LAYERS: usize = 16;
+                let sigma = blur_radius.max(0.5);
+                let reach = 2.5 * sigma;
+                let base_alpha = self.color.components[3] as f64;
+                let mut covered = 0.0f64;
+                for i in 0..LAYERS {
+                    let outer = reach - 2.0 * reach * i as f64 / LAYERS as f64;
+                    let middle = reach - 2.0 * reach * (i as f64 + 0.5) / LAYERS as f64;
+                    // Opacity wanted in this band: 0.5 * erfc(distance / (sigma * sqrt 2)).
+                    let wanted = base_alpha * 0.5 * erfc(middle / (sigma * std::f64::consts::SQRT_2));
+                    let layer_alpha = if covered < 1.0 {
+                        ((wanted - covered) / (1.0 - covered)).clamp(0.0, 1.0)
+                    } else {
+                        0.0
+                    };
+                    covered += (1.0 - covered) * layer_alpha;
+                    if layer_alpha <= 0.0 {
+                        continue;
+                    }
+                    let grown: Rect = rect.rect().inflate(outer, outer);
+                    let shape = RoundedRect::from_rect(grown, (radius + outer).max(0.0));
+                    painter
+                        .fill(shape, self.color.with_alpha(layer_alpha as f32))
+                        .transform(transform)
+                        .draw();
+                }
+                return;
+            }
             painter.blurred_rounded_rect(BlurredRoundedRect {
                 transform,
                 rect: rect.rect(),

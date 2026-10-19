@@ -48,6 +48,11 @@ android {
                 signingConfigs.getByName("debug")
             }
         }
+        // A release build that `simpleperf` can sample (see src/profile): android/build.sh --profile.
+        create("profile") {
+            initWith(getByName("release"))
+            matchingFallbacks += listOf("release")
+        }
     }
     packaging { jniLibs { useLegacyPackaging = false } }
     // deltaui's Java part (the activity with the system document pickers, shares, notifications).

@@ -251,6 +251,10 @@ pub(crate) fn compact() -> bool {
 
 pub fn app() -> impl View {
     init_i18n();
+    // Made before the pages: they read it while they are built (and an earlier app instance's
+    // signal, in the same thread, is disposed).
+    let refreshes = signal(0u32);
+    REFRESHES.with(|r| *r.borrow_mut() = Some(refreshes));
     // Dark / light mode and the font size follow the system's settings where the platform
     // reports them (Android, Windows, the web, ...).
     deltaui::follow_system_theme();
@@ -331,8 +335,6 @@ pub fn app() -> impl View {
     });
     // Pulling the page down at the top refreshes it: the Async page loads again, the rest just
     // shows the spinner for a moment.
-    let refreshes = signal(0u32);
-    REFRESHES.with(|r| *r.borrow_mut() = Some(refreshes));
     let refreshing = signal(false);
     let page = scroll(ui! {
         switcher(active, style: { padding: if narrow() { 12.0 } else { 24.0 } }) { ..pages }

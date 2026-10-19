@@ -84,4 +84,7 @@ speed; the numbers are for the gallery (about 1,500 widgets, release build).
   about it. Used by `field()` to name the focusable control inside it.
 - `core/contexts.rs`: `set_long_press_hook` / `long_press_feedback`: the host gets told when a text
   area recognises a long press (haptic feedback on Android).
+- `properties/box_shadow.rs`: `set_blurred_shapes_supported(false)` makes box shadows draw 16 stacked
+  rounded rectangles following the Gaussian edge profile instead of a blurred rounded rectangle, for
+  renderers that lack the primitive (Vello Hybrid).
 
