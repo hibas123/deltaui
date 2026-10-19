@@ -358,10 +358,11 @@ impl View for CalendarView {
             .map(|d| {
                 text(move || crate::i18n::weekday_short(d))
                     .font_xsmall()
-                    .style(|s| s.width(36.0).color(theme().text_muted))
+                    .style(|s| s.width(35.0).color(theme().text_muted))
                     .into_any()
             })
-            .collect::<Vec<_>>());
+            .collect::<Vec<_>>())
+        .style(|s| s.gap(2.0));
 
         let grid = crate::control::dynamic(
             move || shown.get(),
@@ -495,7 +496,7 @@ fn day_cell(
             let t = theme();
             let selected = value.get() == Some(date);
             let s = s
-                .size(36.0, 32.0)
+                .size(35.0, 32.0)
                 .radius(theme().radius)
                 .padding_xy(0.0, 6.0);
             let s = if selected {

@@ -1,7 +1,8 @@
 //! The gallery's pages. Each one is an ordinary component.
 
+use crate::{cap, compact};
 use deltaui::prelude::*;
-use deltaui::{ButtonView, IntoChild};
+use deltaui::{AnyView, ButtonView, IntoChild};
 
 /// The title, an introduction and the page's content.
 fn page(title: &'static str, intro: &'static str, content: impl IntoChild) -> impl View {
@@ -96,28 +97,55 @@ pub fn inputs() -> impl View {
     };
 
     let label = |t: &'static str| ui! { text(t, style: { color: theme().text_muted }) };
+    // Label and control side by side in a grid; on a small page the label sits above its control.
+    let form = move || {
+        dynamic(compact, move |compact: bool| {
+            let rows: Vec<(&'static str, AnyView)> = vec![
+                ("Name", ui! { text_input(name, placeholder: "Your name") }.into_any()),
+                ("Country", select(country, COUNTRIES).into_any()),
+                ("Volume", slider(volume, 0.0..=1.0).step(0.05).into_any()),
+                ("Notifications", switch(notifications).into_any()),
+                (
+                    "Plan",
+                    radio_group(plan, [("free", "Free"), ("pro", "Pro"), ("team", "Team")])
+                        .horizontal()
+                        .into_any(),
+                ),
+                ("Seats", number_input(seats, 1..=50).step(1).into_any()),
+                (
+                    "Bio",
+                    ui! { text_area(bio, placeholder: "Tell us about yourself", style: { height: 90.0 }) }
+                        .into_any(),
+                ),
+            ];
+            if compact {
+                let stacked: Vec<AnyView> = rows
+                    .into_iter()
+                    .map(|(name, control)| {
+                        ui! {
+                            column {
+                                style { gap: 4.0, fill_width },
+                                label(name),
+                                control,
+                            }
+                        }
+                        .into_any()
+                    })
+                    .collect();
+                ui! { column { style { gap: 10.0, fill_width }, ..stacked } }.into_any()
+            } else {
+                let mut cells = grid([Track::Px(130.0), Track::Fr(1.0)], [Track::Auto; 7]);
+                for (row, (name, control)) in (0u16..).zip(rows) {
+                    cells = cells.cell(0, row, label(name)).cell(1, row, control);
+                }
+                cells.style(|s| s.gap(10.0).fill_width()).into_any()
+            }
+        })
+    };
     ui! {
         page("Inputs", "Every control is bound two-way to a signal.") {
             column {
-                card {
-                    grid([Track::Px(130.0), Track::Fr(1.0)], [Track::Auto; 7],
-                        style: { gap: 10.0, fill_width },
-                    )
-                    .cell(0, 0, label("Name"))
-                    .cell(1, 0, ui! { text_input(name, placeholder: "Your name") })
-                    .cell(0, 1, label("Country"))
-                    .cell(1, 1, select(country, COUNTRIES))
-                    .cell(0, 2, label("Volume"))
-                    .cell(1, 2, slider(volume, 0.0..=1.0).step(0.05))
-                    .cell(0, 3, label("Notifications"))
-                    .cell(1, 3, switch(notifications))
-                    .cell(0, 4, label("Plan"))
-                    .cell(1, 4, radio_group(plan, [("free", "Free"), ("pro", "Pro"), ("team", "Team")]).horizontal())
-                    .cell(0, 5, label("Seats"))
-                    .cell(1, 5, number_input(seats, 1..=50).step(1))
-                    .cell(0, 6, label("Bio"))
-                    .cell(1, 6, ui! { text_area(bio, placeholder: "Tell us about yourself", style: { height: 90.0 }) })
-                },
+                card { form() },
                 checkbox(newsletter, "Subscribe to the newsletter"),
                 checkbox_demo(),
                 progress(move || Some(volume.get()), style: { fill_width }),
@@ -253,7 +281,7 @@ pub fn layout() -> impl View {
                 },
                 switcher(move || tab.get()) {
                     card {
-                        uniform_grid(3, 2, style: { gap: 8.0, width: 480.0 })
+                        uniform_grid(3, 2, style: { gap: 8.0, width: cap(480.0) })
                             .cell(0, 0, swatch(rgb(59, 130, 246), "1"))
                             .cell(1, 0, swatch(rgb(16, 185, 129), "2"))
                             .cell(2, 0, swatch(rgb(245, 158, 11), "3"))
@@ -264,7 +292,7 @@ pub fn layout() -> impl View {
                         zstack {
                             container {
                                 style {
-                                    size: (240.0, 120.0),
+                                    size: (cap(240.0), 120.0),
                                     background: theme().control,
                                     radius: theme().radius_large(),
                                 },
@@ -282,7 +310,7 @@ pub fn layout() -> impl View {
                         split(
                             ui! { center { text("Drag the divider →") } },
                             ui! { center { text("Right pane") } },
-                            style: { size: (480.0, 160.0) },
+                            style: { size: (cap(480.0), 160.0) },
                         )
                         .fraction(0.4)
                     },
@@ -293,7 +321,7 @@ pub fn layout() -> impl View {
                 divider(),
                 row(align: Align::Center) {
                     spinner(),
-                    text("A spinner, a divider above and selectable text below."),
+                    text("A spinner, a divider above and selectable text below.").wrap().flex(1.0),
                 },
                 selectable_text("You can select and copy this text."),
             }
@@ -389,7 +417,7 @@ pub fn todos() -> impl View {
         page("To-dos", "A store with a nested list: editing one item only updates that item.") {
             card {
                 column {
-                    style { gap: 10.0, width: 480.0 },
+                    style { gap: 10.0, width: cap(480.0) },
                     row {
                         text_input(state.draft, placeholder: "What needs to be done?")
                             .on_submit(move |_| add())
@@ -422,7 +450,7 @@ pub fn lists() -> impl View {
     ui! {
         page("Big lists", "virtual_list only builds the rows that are visible.") {
             column {
-                row(align: Align::Center) {
+                wrap(gap: 8.0) {
                     button("10", on_click: move || count.set(10)),
                     button("1 000", on_click: move || count.set(1_000)),
                     button("100 000", on_click: move || count.set(100_000)),
@@ -438,7 +466,7 @@ pub fn lists() -> impl View {
                                 text("Row number {i}"),
                             }
                         },
-                        style: { size: (480.0, 360.0) },
+                        style: { size: (cap(480.0), 360.0) },
                     )
                 },
             }
@@ -498,7 +526,7 @@ pub fn async_page() -> impl View {
             column {
                 card {
                     column {
-                        style { gap: 10.0, width: 420.0 },
+                        style { gap: 10.0, width: cap(420.0) },
                         row(align: Align::Center) {
                             button("Previous", on_click: move || user_id.update(|id| *id = id.saturating_sub(1))),
                             text("id = {user_id}"),
@@ -523,14 +551,14 @@ pub fn async_page() -> impl View {
                 },
                 card {
                     column {
-                        style { gap: 8.0, width: 420.0 },
+                        style { gap: 8.0, width: cap(420.0) },
                         text_input(query, placeholder: "Search (debounced)…"),
                         text(search_text, style: { color: theme().text_muted }),
                     }
                 },
                 text("This page has been visible for {elapsed} s (interval_while).",
                     style: { color: theme().text_muted },
-                ),
+                ).wrap(),
             }
         }
     }
@@ -557,7 +585,7 @@ pub fn overlays() -> impl View {
                 modal(dialog, move || ui! {
                     card(style: { shadow: (0.0, 12.0, 32.0, rgba(0, 0, 0, 140)) }) {
                         column {
-                            style { gap: 12.0, width: 340.0 },
+                            style { gap: 12.0, width: cap(340.0) },
                             text("Delete everything?").font_size(18.0).bold(),
                             text("This dialog is a modal layer above the app.",
                                 style: { color: theme().text_muted },
@@ -665,8 +693,7 @@ pub fn visuals() -> impl View {
         ) {
             column {
                 style { gap: 16.0 },
-                row(align: Align::Start) {
-                    style { gap: 16.0 },
+                wrap(gap: 16.0) {
                     card {
                         column {
                             style { gap: 10.0 },
@@ -705,7 +732,7 @@ pub fn visuals() -> impl View {
                                 circular_progress(|| None).size(32.0),
                                 circular_progress(move || upload.get()).size(24.0).thickness(3.0),
                             },
-                            segmented_progress(move || done.get(), 5, style: { width: 240.0 }),
+                            segmented_progress(move || done.get(), 5, style: { width: cap(240.0) }),
                             row {
                                 style { gap: 8.0 },
                                 button("Back", on_click: move || done.update(|d| *d = d.saturating_sub(1))),
@@ -714,13 +741,12 @@ pub fn visuals() -> impl View {
                         }
                     },
                 },
-                row(align: Align::Start) {
-                    style { gap: 16.0 },
+                wrap(gap: 16.0) {
                     card {
                         column {
                             style { gap: 12.0 },
                             row {
-                                style { gap: 8.0, width: 300.0 },
+                                style { gap: 8.0, width: cap(300.0) },
                                 text("Skeleton").bold(),
                                 spacer(),
                                 checkbox(loading, "Loading"),
@@ -746,7 +772,7 @@ pub fn visuals() -> impl View {
                                     },
                                 }
                             },
-                            skeleton_text(3, style: { width: 300.0 }),
+                            skeleton_text(3, style: { width: cap(300.0) }),
                         }
                     },
                     card {
@@ -765,8 +791,7 @@ pub fn visuals() -> impl View {
                         }
                     },
                 },
-                row(align: Align::Start) {
-                    style { gap: 16.0 },
+                wrap(gap: 16.0) {
                     card {
                         column {
                             style { gap: 10.0 },
@@ -778,7 +803,7 @@ pub fn visuals() -> impl View {
                                 },
                                 height: 200.0,
                                 autoplay: Duration::from_secs(5),
-                                style: { width: 360.0 },
+                                style: { width: cap(360.0) },
                             ),
                         }
                     },
@@ -786,15 +811,15 @@ pub fn visuals() -> impl View {
                         column {
                             style { gap: 10.0 },
                             row {
-                                style { width: 360.0 },
+                                style { width: cap(360.0) },
                                 text("Image viewer").bold(),
                                 spacer(),
                                 button("Open as dialog", on_click: move || lightbox_open.set(true)),
                             },
-                            image_viewer(move || viewer_image.clone(), style: { size: (360.0, 220.0) }),
+                            image_viewer(move || viewer_image.clone(), style: { size: (cap(360.0), 220.0) }),
                             text("Drag to pan, pinch or Ctrl+wheel to zoom, double-click to zoom.",
                                 style: { color: theme().text_muted },
-                            ),
+                            ).wrap(),
                         }
                     },
                 },
@@ -838,10 +863,10 @@ pub fn canvas() -> impl View {
             column {
                 row(align: Align::Center) {
                     text("Speed"),
-                    slider(speed, 0.0..=4.0, style: { width: 200.0 }),
+                    slider(speed, 0.0..=4.0, style: { width: cap(200.0) }),
                 },
                 card {
-                    deltaui::canvas(drawing, style: { size: (480.0, 300.0) })
+                    deltaui::canvas(drawing, style: { size: (cap(480.0), 300.0) })
                 },
             }
         }
@@ -879,7 +904,7 @@ pub fn windows() -> impl View {
             "Each window is a signal and shares state with its component. On the web: floating panels.",
         ) {
             column {
-                row {
+                wrap(gap: 8.0) {
                     button("Open editor", on_click: move || editor_open.set(true), style: primary_style),
                     button(text(move || if stats_open.get() { "Close stats" } else { "Open stats" }),
                         on_click: move || stats_open.update(|o| *o = !*o),
@@ -888,8 +913,8 @@ pub fn windows() -> impl View {
                 card {
                     column {
                         style { gap: 8.0 },
-                        text(window_info),
-                        row {
+                        text(window_info).wrap(),
+                        wrap(gap: 8.0) {
                             button("Resize to 900 × 600", on_click: move || win.set_size(900.0, 600.0)),
                             button(text(move || if win.is_maximized() { "Restore" } else { "Maximize" }),
                                 on_click: move || win.set_maximized(!win.is_maximized()),
@@ -898,7 +923,7 @@ pub fn windows() -> impl View {
                         },
                     }
                 },
-                card { text_area(notes, style: { size: (460.0, 100.0) }) },
+                card { text_area(notes, style: { size: (cap(460.0), 100.0) }) },
                 text("{words} words", style: { color: theme().text_muted }),
                 window(
                     editor_open,
@@ -956,7 +981,7 @@ pub fn gestures() -> impl View {
                 let center = Point::new(size.width / 2.0, size.height / 2.0) + o;
                 p.fill(Circle::new(center, 30.0 * z), t.accent).draw();
             },
-            style: { size: (460.0, 220.0), radius: theme().radius_large() },
+            style: { size: (cap(460.0), 220.0), radius: theme().radius_large() },
             on_drag: move |d| offset.update(|o| *o += d.delta),
             on_pinch: move |p| zoom.update(|z| *z = (*z * p.scale).clamp(0.2, 8.0)),
             on_tap: move |t| {
@@ -1020,12 +1045,12 @@ pub fn gestures() -> impl View {
         ) {
             style {
                 padding: 16.0,
-                width: 200.0,
+                width: cap(200.0),
                 radius: theme().radius_large(),
                 border: (2.0, if trash_over.get() { theme().danger } else { theme().border }),
                 color: if trash_over.get() { theme().danger } else { theme().text_muted },
             },
-            text("Drop here to delete"),
+            text("Drop here to delete").wrap(),
         }
     };
 
@@ -1056,11 +1081,11 @@ pub fn gestures() -> impl View {
         container {
             style {
                 padding: 16.0,
-                width: 460.0,
+                width: cap(460.0),
                 radius: theme().radius_large(),
                 border: (2.0, if win.is_file_hovering() { theme().accent } else { theme().border }),
             },
-            text(drop_text),
+            text(drop_text).wrap(),
         }
     };
 
@@ -1083,7 +1108,7 @@ pub fn gestures() -> impl View {
                 background: theme().accent,
                 color: theme().on_accent,
             },
-            text("Drag me to your desktop or an editor: tasks.txt"),
+            text("Drag me to your desktop or an editor: tasks.txt").wrap(),
         }
     };
 
@@ -1093,14 +1118,13 @@ pub fn gestures() -> impl View {
         ) {
             column {
                 board,
-                row(align: Align::Start) {
-                    style { gap: 20.0 },
-                    for task in tasks.get(), key = *task, style { gap: 6.0, width: 220.0 } {
+                wrap(gap: 20.0) {
+                    for task in tasks.get(), key = *task, style { gap: 6.0, width: cap(220.0) } {
                         task_row(task)
                     },
                     trash,
                 },
-                row {
+                wrap(gap: 12.0) {
                     export,
                     text("{exported}", style: { color: theme().success }),
                 },
@@ -1138,11 +1162,11 @@ enum Align3 {
 
 pub fn menus() -> impl View {
     let log = signal(String::from("nothing yet"));
-    let wrap = signal(true);
+    let word_wrap = signal(true);
     let align = signal(Align3::Left);
     let tab = signal(0);
     let say = move |what: &'static str| move || log.set(what.into());
-    let wrap_text = move || if wrap.get() { "on" } else { "off" };
+    let wrap_text = move || if word_wrap.get() { "on" } else { "off" };
     ui! {
         page("Menus & tabs", "Menus, SVG icons, tooltips, toasts and tabs.") {
             column(align: Align::Start) {
@@ -1180,7 +1204,7 @@ pub fn menus() -> impl View {
                         })
                         .menu("View", move || {
                             menu()
-                                .check("Word wrap", wrap)
+                                .check("Word wrap", word_wrap)
                                 .separator()
                                 .submenu("Align", move || {
                                     menu()
@@ -1190,8 +1214,7 @@ pub fn menus() -> impl View {
                                 })
                         })
                 },
-                row {
-                    style { gap: 12.0 },
+                wrap(gap: 12.0) {
                     card(context_menu: move || {
                         menu()
                             .item(menu_item("Save").icon(Icon::svg(ICON_SAVE)), say("save"))
@@ -1199,9 +1222,9 @@ pub fn menus() -> impl View {
                             .item("Paste", say("paste"))
                             .item(menu_item("Delete").icon(Icon::svg(ICON_TRASH)), say("delete"))
                             .separator()
-                            .check("Word wrap", wrap)
+                            .check("Word wrap", word_wrap)
                     }) {
-                        text("Right-click me (or long-press, or Menu key)")
+                        text("Right-click me (or long-press, or Menu key)").wrap()
                     },
                     menu_button("Export", move || {
                         menu().item("PNG", say("export png")).item("SVG", say("export svg"))
@@ -1210,9 +1233,8 @@ pub fn menus() -> impl View {
                 },
                 text("Last action: {log} · word wrap {wrap_text()} · align {align.get():?}",
                     style: { color: theme().text_muted },
-                ),
-                row(align: Align::Center) {
-                    style { gap: 8.0 },
+                ).wrap(),
+                wrap(gap: 8.0) {
                     icon_button(ICON_SAVE, "Save").on_click(|| toast("Saved")),
                     icon_button(ICON_TRASH, "Delete", style: {
                         color: theme().danger,
@@ -1221,8 +1243,7 @@ pub fn menus() -> impl View {
                     button(tooltip: "Search") { svg_icon(ICON_SEARCH, style: { size: (18.0, 18.0) }) },
                     deltaui::svg(LOGO).height(32.0).alt("deltaui logo"),
                 },
-                row {
-                    style { gap: 8.0 },
+                wrap(gap: 8.0) {
                     button("Info toast", on_click: || toast("Saved to notes.md")),
                     button("Success", on_click: || toast(Toast::success("Upload finished"))),
                     button("With action", on_click: move || {
@@ -1230,7 +1251,7 @@ pub fn menus() -> impl View {
                     }),
                     button("Error", on_click: || toast(Toast::error("Couldn't reach the server"))),
                 },
-                card(style: { width: 520.0 }) {
+                card(style: { width: cap(520.0) }) {
                     tabs(tab)
                         .tab("General", || {
                             let name = signal(String::from("Ada"));
@@ -1302,8 +1323,7 @@ pub fn table_tree() -> impl View {
             "2000 virtualized rows: sort, resize, keyboard, double-click, right-click. Ctrl+click toggles, Shift+click and Shift+arrows select ranges, Ctrl+A selects all.") {
             column {
                 style { gap: 12.0 },
-            row(align: Align::Start) {
-                style { gap: 16.0 },
+            wrap(gap: 16.0) {
                 card(style: { padding: 8.0 }) {
                     table(move || files.get(),
                         column: table_column("Name", |f: &FileRow| text(f.name.clone()))
@@ -1326,7 +1346,7 @@ pub fn table_tree() -> impl View {
                                     toast(Toast::new(format!("Deleted {}", f.name)))
                                 })
                         },
-                        style: { height: 380.0, width: 540.0 },
+                        style: { height: 380.0, width: cap(540.0) },
                     )
                 },
                 card(style: { padding: 8.0 }) {
@@ -1342,7 +1362,7 @@ pub fn table_tree() -> impl View {
                         selection: selected_path,
                         multi_selection: selected_paths,
                         on_activate: |path: String| toast(format!("Opened {path}")),
-                        style: { height: 380.0, width: 260.0 },
+                        style: { height: 380.0, width: cap(260.0) },
                     )
                 },
             },
@@ -1427,7 +1447,7 @@ pub fn forms() -> impl View {
                         move || async move { deltaui::ImageSource::from_file(&file).await },
                         fit: Fit::Cover,
                         on_error: |e| text(format!("Couldn't load: {e}")),
-                        style: { size: (240.0, 160.0), radius: theme().radius_large() },
+                        style: { size: (cap(240.0), 160.0), radius: theme().radius_large() },
                     )
                 }
                 .into_any(),
@@ -1442,7 +1462,7 @@ pub fn forms() -> impl View {
                 style { gap: 16.0 },
                 card {
                     column {
-                        style { gap: 12.0, width: 420.0 },
+                        style { gap: 12.0, width: cap(420.0) },
                         field("Name", text_input(name))
                             .required()
                             .validate(&form, move || validate::required(&name.get())),
@@ -1471,7 +1491,7 @@ pub fn forms() -> impl View {
                 },
                 card {
                     column {
-                        style { gap: 8.0, width: 420.0 },
+                        style { gap: 8.0, width: cap(420.0) },
                         search_field(query,
                             placeholder: "Search the docs",
                             on_search: move |q| searched.set(q),
@@ -1527,7 +1547,7 @@ fn tabs_demo() -> impl View {
     ui! {
         card {
             column {
-                style { gap: 8.0, width: 560.0 },
+                style { gap: 8.0, width: cap(560.0) },
                 text("Dynamic tabs (close, add, drag to reorder)").bold(),
                 dynamic_tabs(
                     move || docs.get(),
@@ -1606,7 +1626,7 @@ fn loading_and_dialogs() -> impl View {
         wrap(gap: 16.0) {
             card {
                 column {
-                    style { gap: 8.0, width: 260.0 },
+                    style { gap: 8.0, width: cap(260.0) },
                     text("A growing list").bold(),
                     text("Showing {shown} of 20", style: { color: theme().text_muted }),
                     for n in (1..=shown.get()).collect::<Vec<_>>(), key = *n {
@@ -1624,7 +1644,7 @@ fn loading_and_dialogs() -> impl View {
             },
             card {
                 column {
-                    style { gap: 8.0, width: 220.0 },
+                    style { gap: 8.0, width: cap(220.0) },
                     text("Dependent dropdowns").bold(),
                     dropdown(country, [("de", "Germany"), ("fr", "France"), ("es", "Spain")]),
                     dropdown_dynamic(city, cities),
@@ -1643,8 +1663,7 @@ fn small_widgets() -> impl View {
             column {
                 style { gap: 12.0 },
                 text("Icons, dividers and placement").bold(),
-                row {
-                    style { gap: 12.0, height: 32.0 },
+                wrap(gap: 12.0) {
                     icon_sized(Icon::Check, 28.0),
                     vertical_divider(),
                     icon_dynamic(move || if on.get() { Icon::Check } else { Icon::Close }),
@@ -1656,7 +1675,7 @@ fn small_widgets() -> impl View {
                     text("Switch the dynamic icons"),
                 },
                 container(style: {
-                    size: (320.0, 80.0),
+                    size: (cap(320.0), 80.0),
                     border: (1.0, theme().border),
                     radius: theme().radius,
                 }) {
@@ -1735,7 +1754,7 @@ pub fn more_widgets() -> impl View {
                 breadcrumbs(crumbs, move |i| path.update(|p| p.truncate(i + 1))),
                 card {
                     column {
-                        style { gap: 8.0, width: 560.0 },
+                        style { gap: 8.0, width: cap(560.0) },
                         rich_text([
                             span("Rich text mixes "),
                             span("bold").bold(),
@@ -1747,15 +1766,13 @@ pub fn more_widgets() -> impl View {
                             span("links").link(move || log.set("link clicked".into())),
                             span(" in one wrapping paragraph."),
                         ]),
-                        row {
-                            style { gap: 16.0 },
+                        wrap(gap: 16.0) {
                             link("Rename…", rename),
                             text("Last action: {log}", style: { color: theme().text_muted }),
                         },
                     }
                 },
-                row(align: Align::Start) {
-                    style { gap: 16.0 },
+                wrap(gap: 16.0) {
                     card {
                         column {
                             style { gap: 8.0 },
@@ -1767,7 +1784,7 @@ pub fn more_widgets() -> impl View {
                     },
                     card {
                         column {
-                            style { gap: 8.0, width: 280.0 },
+                            style { gap: 8.0, width: cap(280.0) },
                             text("Range and tags").bold(),
                             range_slider(low, high, 0.0..=100.0).step(1.0),
                             text("{low.get():.0} – {high.get():.0}"),
@@ -1775,18 +1792,17 @@ pub fn more_widgets() -> impl View {
                         }
                     },
                 },
-                row(align: Align::Start) {
-                    style { gap: 16.0 },
+                wrap(gap: 16.0) {
                     card {
                         column {
-                            style { gap: 8.0, width: 280.0 },
+                            style { gap: 8.0, width: cap(280.0) },
                             text("Reorder (drag or Alt+Up/Down)").bold(),
                             reorderable_list(tasks, |t: &&'static str| *t, |t: &'static str| text(t)),
                         }
                     },
                     card {
                         column {
-                            style { gap: 12.0, width: 300.0 },
+                            style { gap: 12.0, width: cap(300.0) },
                             stepper(step, ["Account", "Profile", "Done"]),
                             row {
                                 style { gap: 8.0 },

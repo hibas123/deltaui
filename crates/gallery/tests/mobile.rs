@@ -1,0 +1,96 @@
+//! Every page of the gallery fits a phone-sized window.
+
+use deltaui::persist::persisted;
+use deltaui::testing::Harness;
+
+const PAGES: [&str; 17] = [
+    "counter",
+    "inputs",
+    "forms",
+    "layout",
+    "todos",
+    "lists",
+    "async",
+    "overlays",
+    "menus",
+    "table",
+    "more",
+    "visuals",
+    "canvas",
+    "gestures",
+    "windows",
+    "theme",
+    "languages",
+];
+
+/// Widgets of the app that reach past the window's right edge: (type, left, right, text).
+/// With `leaves` only those whose children don't. What is inside a nested scroller (a tab strip,
+/// a list) may be wider on purpose: it scrolls.
+fn overflowing(h: &Harness, width: f64, leaves: bool) -> Vec<(String, f64, f64, String)> {
+    let mut out = Vec::new();
+    let mut stack = vec![(h.layer_roots()[0], 0usize)];
+    let past = |id| {
+        let w = h.widget(id);
+        let ctx = w.ctx();
+        let r = ctx.window_transform().transform_rect_bbox(ctx.border_box());
+        r.width() > 0.0 && r.x1 > width + 1.0
+    };
+    while let Some((id, scrollers)) = stack.pop() {
+        let w = h.widget(id);
+        let ctx = w.ctx();
+        let r = ctx.window_transform().transform_rect_bbox(ctx.border_box());
+        let children = w.children();
+        // The page's own scroller is the first one; any further one clips its content.
+        let scrollers = scrollers + usize::from(w.short_type_name() == "Portal");
+        if scrollers > 1 {
+            continue;
+        }
+        if past(id) && (!leaves || !children.iter().any(|c| past(c.id()))) {
+            out.push((
+                w.short_type_name().to_string(),
+                r.x0,
+                r.x1,
+                h.texts(id).join("|").chars().take(40).collect(),
+            ));
+        }
+        for c in children {
+            stack.push((c.id(), scrollers));
+        }
+    }
+    out
+}
+
+fn open(page: &str, width: u32) -> Harness {
+    // The page is chosen through the saved state.
+    let saved = persisted("page", String::new());
+    saved.set(page.to_string());
+    let mut h = Harness::with_size(width, 800, gallery::app);
+    h.pump();
+    h.animate(100);
+    h.render();
+    h
+}
+
+#[test]
+fn every_page_fits_phone_widths() {
+    let mut failures = Vec::new();
+    for width in [320u32, 360, 412] {
+        for page in PAGES {
+            let h = open(page, width);
+            let over = overflowing(&h, f64::from(width), true);
+            if !over.is_empty() {
+                let shown: Vec<String> = over
+                    .iter()
+                    .take(4)
+                    .map(|(n, a, b, t)| format!("{n} {a:.0}..{b:.0} {t:?}"))
+                    .collect();
+                failures.push(format!("{page} at {width}px: {}", shown.join("; ")));
+            }
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "overflowing pages:\n{}",
+        failures.join("\n")
+    );
+}

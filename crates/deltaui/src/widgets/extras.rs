@@ -410,33 +410,59 @@ impl Widget for WrapWidget {
         len_req: LenReq,
         cross_length: Option<Length>,
     ) -> Length {
+        let none = masonry::layout::LayoutSize::NONE;
+        // A child wider than the line is shrunk to it (its text wraps).
+        let available = match axis {
+            Axis::Horizontal => match len_req {
+                LenReq::FitContent(space) => space.get(),
+                _ => f64::INFINITY,
+            },
+            Axis::Vertical => cross_length.map_or(f64::INFINITY, |l| l.get()),
+        };
         let sizes: Vec<Size> = self
             .children
             .iter_mut()
             .map(|c| {
-                let none = masonry::layout::LayoutSize::NONE;
-                let w =
-                    ctx.compute_length(c, LenReq::MaxContent.into(), none, Axis::Horizontal, None);
-                let h =
-                    ctx.compute_length(c, LenReq::MaxContent.into(), none, Axis::Vertical, Some(w));
-                Size::new(w.get(), h.get())
+                let w = ctx
+                    .compute_length(c, LenReq::MaxContent.into(), none, Axis::Horizontal, None)
+                    .get()
+                    .min(available);
+                let h = ctx
+                    .compute_length(
+                        c,
+                        LenReq::MaxContent.into(),
+                        none,
+                        Axis::Vertical,
+                        Some(Length::px(w)),
+                    )
+                    .get();
+                Size::new(w, h)
             })
             .collect();
         match axis {
-            Axis::Horizontal => {
-                let natural = self.arrange(&sizes, f64::INFINITY).2;
-                match len_req {
-                    LenReq::FitContent(space) => Length::px(natural.min(space.get())),
-                    LenReq::MinContent => {
-                        Length::px(sizes.iter().map(|s| s.width).fold(0.0, f64::max))
-                    }
-                    LenReq::MaxContent => Length::px(natural),
+            Axis::Horizontal => match len_req {
+                LenReq::FitContent(space) => {
+                    Length::px(self.arrange(&sizes, space.get()).2.min(space.get()))
                 }
-            }
-            Axis::Vertical => {
-                let width = cross_length.map_or(f64::INFINITY, |l| l.get());
-                Length::px(self.arrange(&sizes, width).1)
-            }
+                // The widest child, as narrow as it can go.
+                LenReq::MinContent => Length::px(
+                    self.children
+                        .iter_mut()
+                        .map(|c| {
+                            ctx.compute_length(
+                                c,
+                                LenReq::MinContent.into(),
+                                none,
+                                Axis::Horizontal,
+                                None,
+                            )
+                            .get()
+                        })
+                        .fold(0.0, f64::max),
+                ),
+                LenReq::MaxContent => Length::px(self.arrange(&sizes, f64::INFINITY).2),
+            },
+            Axis::Vertical => Length::px(self.arrange(&sizes, available).1),
         }
     }
 
@@ -444,7 +470,16 @@ impl Widget for WrapWidget {
         let sizes: Vec<Size> = self
             .children
             .iter_mut()
-            .map(|c| ctx.compute_size(c, SizeDef::MAX, size.into()))
+            .map(|c| {
+                let preferred = ctx.compute_size(c, SizeDef::MAX, size.into());
+                if preferred.width > size.width {
+                    // Wider than the line: fit into it.
+                    let room = Size::new(size.width, size.height.max(1.0e5));
+                    ctx.compute_size(c, SizeDef::fit(room), room.into())
+                } else {
+                    preferred
+                }
+            })
             .collect();
         let (points, _, _) = self.arrange(&sizes, size.width);
         for ((child, child_size), point) in self.children.iter_mut().zip(sizes).zip(points) {
@@ -912,7 +947,7 @@ impl View for BannerView {
         let content = row((
             container(crate::widgets::empty())
                 .style(move |s| s.size(4.0, 22.0).radius(2.0).background(accent())),
-            text(self.message).flex(1.0),
+            text(self.message).wrap().flex(1.0),
             self.action
                 .map(|(label, f)| button(label).on_click(move || f())),
             self.on_dismiss.map(|f| {

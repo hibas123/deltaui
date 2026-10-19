@@ -449,7 +449,9 @@ impl Widget for OverflowRow {
             // As wide as offered (it shrinks into the overflow menu).
             Axis::Horizontal => match len_req {
                 LenReq::FitContent(space) => space,
-                _ => lengths.iter().fold(Length::ZERO, |a, b| {
+                // Everything can go into the overflow menu: only its button is a must.
+                LenReq::MinContent => lengths.last().copied().unwrap_or(Length::ZERO),
+                LenReq::MaxContent => lengths.iter().fold(Length::ZERO, |a, b| {
                     a.saturating_add(*b).saturating_add(Length::px(self.gap))
                 }),
             },

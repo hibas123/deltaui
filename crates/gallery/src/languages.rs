@@ -1,5 +1,6 @@
 //! The "Languages" page: everything here is translated through catalogs.
 
+use crate::cap;
 use deltaui::i18n::{self, DateStyle};
 use deltaui::prelude::*;
 
@@ -55,35 +56,34 @@ pub fn languages() -> impl View {
             style { gap: 14.0, fill_width },
             text(t("lang.title")).font_size(26.0).bold(),
             text(t("lang.intro")).wrap().style(|s| s.color(theme().text_muted)),
-            row(align: Align::Start) {
-                style { gap: 16.0 },
+            wrap(gap: 16.0) {
                 card {
                     column {
                         style { gap: 10.0 },
-                        text(t("lang.numbers")).bold(),
-                        text_input(name, placeholder: t("lang.name"), style: { width: 280.0 }),
-                        text(greeting),
-                        number_input(files, 0..=2_000_000, style: { width: 280.0 }),
-                        text(file_count),
-                        slider(price, 0.0..=100_000.0, step: 0.5, style: { width: 280.0 }),
-                        text(price_text),
-                        date_picker(date, style: { width: 280.0 }),
-                        text(today_text),
-                        text(short_date, style: { color: theme().text_muted }),
+                        text(t("lang.numbers")).bold().wrap(),
+                        text_input(name, placeholder: t("lang.name"), style: { width: cap(280.0) }),
+                        text(greeting).wrap(),
+                        number_input(files, 0..=2_000_000, style: { width: cap(280.0) }),
+                        text(file_count).wrap(),
+                        slider(price, 0.0..=100_000.0, step: 0.5, style: { width: cap(280.0) }),
+                        text(price_text).wrap(),
+                        date_picker(date, style: { width: cap(280.0) }),
+                        text(today_text).wrap(),
+                        text(short_date, style: { color: theme().text_muted }).wrap(),
                     }
                 },
                 card {
                     column {
                         style { gap: 10.0 },
-                        text(t("lang.library")).bold(),
-                        text(t("lang.library_hint")).wrap().style(|s| s.color(theme().text_muted).width(300.0)),
-                        search_field(query, style: { width: 300.0 }),
-                        password_input(password, style: { width: 300.0 }),
-                        tag_input(tags, style: { width: 300.0 }),
+                        text(t("lang.library")).bold().wrap(),
+                        text(t("lang.library_hint")).wrap().style(|s| s.color(theme().text_muted).width(cap(300.0))),
+                        search_field(query, style: { width: cap(300.0) }),
+                        password_input(password, style: { width: cap(300.0) }),
+                        tag_input(tags, style: { width: cap(300.0) }),
                         pagination(page, || 12),
                         button(t("lang.open_dialog"), on_click: confirm_delete),
                         if i18n::is_rtl() { text(t("lang.rtl")) },
-                        text(t("lang.missing")).wrap().style(|s| s.color(theme().text_muted).width(300.0)),
+                        text(t("lang.missing")).wrap().style(|s| s.color(theme().text_muted).width(cap(300.0))),
                     }
                 },
             },

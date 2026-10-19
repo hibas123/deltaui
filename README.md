@@ -763,6 +763,8 @@ fn android_main(app: deltaui::android::AndroidApp) {
 }
 ```
 
+The gallery is laid out for phones too: below ~520px its pages stack their cards, cap fixed widths to the room, and wrap text and button rows (`wrap(gap: ..)`); a test (`crates/gallery/tests/mobile.rs`) opens every page at 320, 360 and 412px and fails if anything reaches past the right edge.
+
 `android/build.sh [--release] [--install]` builds the gallery as an APK and installs it on a
 connected device (needs the Android SDK + NDK, JDK 21 and Gradle; see the script's header). What
 works: rendering, touch (including scrolling by dragging, with fling), the soft keyboard (composition and deletion; through a patched winit,

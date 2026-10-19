@@ -217,8 +217,42 @@ impl deltaui::persist::Persist for Page {
     }
 }
 
+thread_local! {
+    /// The width the current page has for its content (logical px): the window minus the
+    /// sidebar and the page's padding. Made anew for every app instance.
+    static ROOM: std::cell::RefCell<Option<Signal<f64>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// `px`, but never wider than the page's room: for content that has a comfortable width on a
+/// large window and shrinks on a small one. Read inside a style, it follows the window.
+pub(crate) fn cap(px: f64) -> f64 {
+    // The card around most content takes padding and border.
+    let room = ROOM.with(|r| r.borrow().map(|s| s.get())).unwrap_or(2000.0);
+    px.min(room - 36.0).max(120.0)
+}
+
+/// Whether the page has little room (a phone): layouts then stack instead of sitting side by
+/// side. Reactive, like [`cap`].
+pub(crate) fn compact() -> bool {
+    ROOM.with(|r| r.borrow().map(|s| s.get())).unwrap_or(2000.0) < 520.0
+}
+
 pub fn app() -> impl View {
     init_i18n();
+    {
+        let window = use_window();
+        let room = move || {
+            let width = window.size().width;
+            if width < NARROW {
+                width - 24.0
+            } else {
+                width - 190.0 - 48.0
+            }
+        };
+        let signal = Signal::new(room());
+        ROOM.with(|r| *r.borrow_mut() = Some(signal));
+        effect(move || signal.set_if_changed(room()));
+    }
     // The page you were on survives a restart (and Android killing the app in the background);
     // a page named in the URL wins.
     let current = persisted("page", Page::Counter);

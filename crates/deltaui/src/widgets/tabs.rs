@@ -163,7 +163,11 @@ impl View for TabsView {
             InteractState::default(),
         )));
         column((
-            column((tab_list, crate::widgets::divider())),
+            // A strip that doesn't fit scrolls sideways instead of widening its container.
+            column((
+                crate::widgets::scroll(tab_list).horizontal(),
+                crate::widgets::divider(),
+            )),
             panel.flex(1.0),
         ))
         .style(|s| s.gap(crate::space(8.0)))
@@ -495,7 +499,11 @@ where
             InteractState::default(),
         )));
         column((
-            column((tab_list, crate::widgets::divider())),
+            // A strip that doesn't fit scrolls sideways instead of widening its container.
+            column((
+                crate::widgets::scroll(tab_list).horizontal(),
+                crate::widgets::divider(),
+            )),
             panel.flex(1.0),
         ))
         .style(|s| s.gap(crate::space(8.0)))

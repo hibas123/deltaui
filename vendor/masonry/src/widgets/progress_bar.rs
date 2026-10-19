@@ -157,7 +157,10 @@ impl Widget for ProgressBar {
 
         let potential_length = match axis {
             Axis::Horizontal => match len_req {
-                LenReq::MinContent | LenReq::MaxContent => DEFAULT_WIDTH,
+                // PATCH (deltaui): the preferred width is not the minimum: a progress bar in a
+                // narrow container shrinks (it used to keep the container at least 400px wide).
+                LenReq::MinContent => Length::ZERO,
+                LenReq::MaxContent => DEFAULT_WIDTH,
                 LenReq::FitContent(space) => space,
             },
             Axis::Vertical => theme::BASIC_WIDGET_HEIGHT,

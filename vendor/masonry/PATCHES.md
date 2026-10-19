@@ -43,6 +43,9 @@ upstream supports scrolling to the caret.
   gains focus and whenever it changes (for the on-screen keyboard's predictions). Cut and copy
   shortcuts also work on Android.
 
+- `widgets/progress_bar.rs`: the minimum width is the label's, not the 400px preferred width, so a
+  progress bar in a narrow container shrinks instead of widening it.
+
 ## masonry_core (`vendor/masonry_core`)
 
 A vendored copy of `masonry_core` (same rev), used through `[patch]` as well. All patches are about

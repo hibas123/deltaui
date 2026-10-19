@@ -1,6 +1,7 @@
 //! The theme editor: pick a token, change its color, see the whole gallery follow, and copy
 //! the result as Rust code.
 
+use crate::cap;
 use deltaui::AnyView;
 use deltaui::prelude::*;
 use deltaui::reactive::{StoredValue, debounced, untrack};
@@ -100,10 +101,9 @@ fn preview() -> impl View {
     ui! {
         card {
             column {
-                style { gap: 10.0, width: 320.0 },
+                style { gap: 10.0, width: cap(320.0) },
                 text("Preview").bold(),
-                row {
-                    style { gap: 8.0 },
+                wrap(gap: 8.0) {
                     button("Button"),
                     button("Accent", style: {
                         background: theme().accent,
@@ -225,14 +225,13 @@ pub fn theme_editor() -> impl View {
             text("Theme editor").font_size(26.0).bold(),
             text("Pick a color, change it, and the whole gallery follows. Copy the result as Rust.",
                 style: { color: theme().text_muted },
-            ),
-            row(align: Align::Start) {
-                style { gap: 16.0 },
+            ).wrap(),
+            wrap(gap: 16.0) {
                 card {
                     column {
                         style { gap: 10.0 },
                         text("Colors").bold(),
-                        scroll(style: { size: (300.0, 440.0) }) {
+                        scroll(style: { size: (cap(300.0), 440.0) }) {
                             column {
                                 style { gap: 2.0, fill_width, padding_each: (0.0, 14.0, 0.0, 0.0) },
                                 ..rows,
@@ -253,34 +252,33 @@ pub fn theme_editor() -> impl View {
                         column {
                             style { gap: 12.0 },
                             row {
-                                style { width: 240.0 },
+                                style { width: cap(240.0) },
                                 text("Corner radius"),
                                 spacer(),
                                 text("{radius:.0}"),
                             },
-                            slider(radius, 0.0..=16.0, step: 1.0, style: { width: 240.0 }),
+                            slider(radius, 0.0..=16.0, step: 1.0, style: { width: cap(240.0) }),
                             row {
-                                style { width: 240.0 },
+                                style { width: cap(240.0) },
                                 text("Font size"),
                                 spacer(),
                                 text("{font_size:.0}"),
                             },
-                            slider(font_size, 10.0..=24.0, step: 1.0, style: { width: 240.0 }),
+                            slider(font_size, 10.0..=24.0, step: 1.0, style: { width: cap(240.0) }),
                             row {
-                                style { width: 240.0 },
+                                style { width: cap(240.0) },
                                 text("Spacing"),
                                 spacer(),
                                 text("{spacing:.0}"),
                             },
-                            slider(spacing, 2.0..=8.0, step: 1.0, style: { width: 240.0 }),
+                            slider(spacing, 2.0..=8.0, step: 1.0, style: { width: cap(240.0) }),
                             row {
-                                style { width: 240.0 },
+                                style { width: cap(240.0) },
                                 text("Dark theme"),
                                 spacer(),
                                 switch(is_dark),
                             },
-                            row {
-                                style { gap: 8.0 },
+                            wrap(gap: 8.0) {
                                 button("Start from dark", on_click: || set_theme(Theme::dark())),
                                 button("Start from light", on_click: || set_theme(Theme::light())),
                             },
@@ -288,8 +286,7 @@ pub fn theme_editor() -> impl View {
                     },
                 },
             },
-            row(align: Align::Start) {
-                style { gap: 16.0 },
+            wrap(gap: 16.0) {
                 preview(),
                 column {
                     style { gap: 16.0 },
@@ -297,12 +294,12 @@ pub fn theme_editor() -> impl View {
                         column {
                             style { gap: 10.0 },
                             row {
-                                style { width: 320.0 },
+                                style { width: cap(320.0) },
                                 text("Rust code").bold(),
                                 spacer(),
                                 button("Copy theme", on_click: copy_theme),
                             },
-                            scroll(style: { size: (320.0, 260.0) }) {
+                            scroll(style: { size: (cap(320.0), 260.0) }) {
                                 selectable_text(move || settled.with(Theme::to_rust)),
                             },
                         }
