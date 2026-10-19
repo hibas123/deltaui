@@ -706,10 +706,15 @@ impl Widget for VirtualScroll {
                 (Axis::Horizontal, true, _) | (Axis::Vertical, _, false) => delta_px.y,
             };
 
+            let before = self.virtual_list.scroll_offset();
             if self.scroll_by(-delta) {
                 ctx.request_layout();
             }
             ctx.request_compose();
+            // Only what we can't scroll any further goes on to the enclosing scroll area.
+            if self.virtual_list.scroll_offset() != before {
+                ctx.set_handled();
+            }
         }
     }
 

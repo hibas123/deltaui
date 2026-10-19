@@ -427,3 +427,36 @@ fn column_resize_handle_shows_a_resize_cursor() {
     }
     assert!(seen, "no resize cursor over the header");
 }
+
+#[test]
+fn wheel_over_a_table_scrolls_the_table_before_the_page() {
+    let mut h = Harness::with_size(480, 400, || {
+        let rows: Vec<File> = (0..100)
+            .map(|i| File {
+                name: Box::leak(format!("row{i:03}").into_boxed_str()),
+                size: i,
+            })
+            .collect();
+        scroll(ui! {
+            column {
+                text("page top"),
+                table(move || rows.clone())
+                    .column(table_column("Name", |f: &File| text(f.name)))
+                    .style(|s| s.fill_width().height(200.0)),
+                spacer().style(|s| s.height(600.0)),
+                text("page bottom"),
+            }
+        })
+    });
+    let top = y_of(&h, "page top");
+    let first = y_of(&h, "row000");
+    let id = h.find_text("row001").unwrap();
+    h.hover(id);
+
+    h.scroll_wheel(0.0, -60.0);
+    assert!(
+        y_of(&h, "row000") < first - 1.0,
+        "the table scrolled under the pointer"
+    );
+    assert_eq!(y_of(&h, "page top"), top, "the page stayed where it was");
+}
