@@ -19,6 +19,7 @@ masonry_winit = { git = "https://github.com/linebender/xilem", rev = "271a27a6d4
 [patch."https://github.com/linebender/xilem"]
 masonry = { path = "vendor/masonry" }
 masonry_core = { path = "vendor/masonry_core" }
+masonry_winit = { path = "vendor/masonry_winit" }
 
 # winit with soft-keyboard text input on Android (see vendor/winit/PATCHES.md).
 [patch.crates-io]
