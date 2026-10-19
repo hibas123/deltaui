@@ -583,11 +583,27 @@ pub fn overlays() -> impl View {
             "Modal dialogs and popovers live in their own layer. Click outside or press Escape to close.",
         ) {
             column {
-                row {
+                wrap(gap: 8.0) {
                     button("Open dialog", on_click: move || dialog.set(true), style: primary_style),
                     menu,
+                    button("Send a notification", on_click: move || {
+                        spawn_local(async move {
+                            // Asks the first time (Android 13+); desktop platforms have none yet.
+                            if deltaui::request_notification_permission().await
+                                && deltaui::notify(
+                                    deltaui::Notification::new("deltaui gallery")
+                                        .body("This is a system notification.")
+                                        .id(1),
+                                )
+                            {
+                                last.set("notification sent".into());
+                            } else {
+                                last.set("notifications are not available or not allowed".into());
+                            }
+                        });
+                    }),
                 },
-                text("Last choice: {last}"),
+                text("Last choice: {last}").wrap(),
                 modal(dialog, move || ui! {
                     card(style: { shadow: (0.0, 12.0, 32.0, rgba(0, 0, 0, 140)) }) {
                         column {

@@ -140,6 +140,83 @@ pub(crate) fn refresh_system_settings() {
     }
 }
 
+/// Whether notifications may be shown; `None` if the activity isn't reachable.
+pub(crate) fn notifications_allowed() -> Option<bool> {
+    let app = app()?;
+    with_activity(&app, |env, activity| {
+        env.call_method(activity, "deltauiNotificationsAllowed", "()Z", &[])?
+            .z()
+    })
+}
+
+/// Shows the permission prompt for notifications and waits for the answer.
+pub(crate) async fn ask_notifications() -> bool {
+    let Some(app) = app() else {
+        return false;
+    };
+    let started = with_activity(&app, |env, activity| {
+        env.call_method(activity, "deltauiAskNotifications", "()V", &[])?;
+        Ok(())
+    });
+    if started.is_none() {
+        return false;
+    }
+    loop {
+        deltaui_reactive::sleep(std::time::Duration::from_millis(150)).await;
+        let answer = with_activity(&app, |env, activity| {
+            let class = env.get_object_class(activity)?;
+            env.call_static_method(&class, "deltauiTakeNotificationAnswer", "()I", &[])?
+                .i()
+        });
+        match answer {
+            Some(1) => return true,
+            Some(0) | None => return false,
+            _ => {}
+        }
+    }
+}
+
+/// Shows (or replaces) notification `id`.
+pub(crate) fn notify(id: i32, title: &str, body: &str) -> bool {
+    use jni::objects::JValue;
+
+    let Some(app) = app() else {
+        return false;
+    };
+    with_activity(&app, |env, activity| {
+        let title = env.new_string(title)?;
+        let body = env.new_string(body)?;
+        env.call_method(
+            activity,
+            "deltauiNotify",
+            "(ILjava/lang/String;Ljava/lang/String;)V",
+            &[
+                JValue::Int(id),
+                JValue::Object(&title),
+                JValue::Object(&body),
+            ],
+        )?;
+        Ok(())
+    })
+    .is_some()
+}
+
+/// Removes notification `id`.
+pub(crate) fn cancel_notification(id: i32) {
+    let Some(app) = app() else {
+        return;
+    };
+    with_activity(&app, |env, activity| {
+        env.call_method(
+            activity,
+            "deltauiCancelNotification",
+            "(I)V",
+            &[jni::objects::JValue::Int(id)],
+        )?;
+        Ok(())
+    });
+}
+
 /// Keeps the system's Back gesture off (part of) a screen edge while a drawer opens by a swipe
 /// from there.
 pub(crate) fn exclude_gesture_edge(right: bool, enable: bool) {

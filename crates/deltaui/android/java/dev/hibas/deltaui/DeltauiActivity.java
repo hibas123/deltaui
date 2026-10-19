@@ -1,6 +1,11 @@
 package dev.hibas.deltaui;
 
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.content.ClipData;
+import android.content.pm.PackageManager;
 import android.content.Intent;
 import android.database.Cursor;
 import android.graphics.Rect;
@@ -129,6 +134,83 @@ public class DeltauiActivity extends GameActivity {
             incoming.clear();
             return all;
         }
+    }
+
+    private static final int NOTIFICATION_REQUEST = 4242;
+    /** The answer to the notification permission prompt: -1 none yet, 0 denied, 1 granted. */
+    private static volatile int notificationAnswer = -1;
+
+    /** Whether the app may show notifications (the permission, and not switched off). */
+    public boolean deltauiNotificationsAllowed() {
+        NotificationManager manager = getSystemService(NotificationManager.class);
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission("android.permission.POST_NOTIFICATIONS")
+                        != PackageManager.PERMISSION_GRANTED) {
+            return false;
+        }
+        return manager.areNotificationsEnabled();
+    }
+
+    /** Asks for the permission to show notifications (Android 13 and later); see {@link #deltauiTakeNotificationAnswer}. */
+    public void deltauiAskNotifications() {
+        notificationAnswer = -1;
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (deltauiNotificationsAllowed()) {
+                    notificationAnswer = 1;
+                } else if (Build.VERSION.SDK_INT >= 33
+                        && checkSelfPermission("android.permission.POST_NOTIFICATIONS")
+                                != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(new String[] {"android.permission.POST_NOTIFICATIONS"},
+                            NOTIFICATION_REQUEST);
+                } else {
+                    // Switched off in the system settings: nothing to ask.
+                    notificationAnswer = 0;
+                }
+            }
+        });
+    }
+
+    /** The answer to {@link #deltauiAskNotifications}: -1 while there is none. */
+    public static int deltauiTakeNotificationAnswer() {
+        return notificationAnswer;
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(code, permissions, results);
+        if (code == NOTIFICATION_REQUEST) {
+            notificationAnswer =
+                    results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED ? 1 : 0;
+        }
+    }
+
+    /** Shows a notification; tapping it brings the app back. */
+    public void deltauiNotify(int id, String title, String body) {
+        NotificationManager manager = getSystemService(NotificationManager.class);
+        manager.createNotificationChannel(new NotificationChannel(
+                "deltaui", "Notifications", NotificationManager.IMPORTANCE_DEFAULT));
+        Intent open = new Intent(this, getClass());
+        open.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent tap = PendingIntent.getActivity(this, 0, open,
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        int icon = getApplicationInfo().icon != 0
+                ? getApplicationInfo().icon
+                : android.R.drawable.ic_dialog_info;
+        Notification notification = new Notification.Builder(this, "deltaui")
+                .setSmallIcon(icon)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setContentIntent(tap)
+                .setAutoCancel(true)
+                .build();
+        manager.notify(id, notification);
+    }
+
+    /** Removes a notification. */
+    public void deltauiCancelNotification(int id) {
+        getSystemService(NotificationManager.class).cancel(id);
     }
 
     private boolean excludeLeft;

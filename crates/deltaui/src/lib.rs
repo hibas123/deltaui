@@ -141,6 +141,7 @@ pub mod i18n;
 pub mod ime;
 mod incoming;
 mod inherit;
+mod notifications;
 pub mod persist;
 mod shortcuts;
 mod style;
@@ -172,6 +173,10 @@ pub use files::{DroppedFile, on_file_drop};
 pub use haptics::{Haptic, haptic};
 pub use i18n::{Plural, Tr, t};
 pub use incoming::{Incoming, on_incoming};
+pub use notifications::{
+    Notification, cancel_notification, notifications_allowed, notify,
+    request_notification_permission,
+};
 pub use shortcuts::{Shortcut, ShortcutKey, on_key, on_shortcut};
 pub use style::{Style, Variant, hex, rgb, rgba};
 pub use system::{follow_system_font_scale, follow_system_theme, font_scale, prefers_dark};
