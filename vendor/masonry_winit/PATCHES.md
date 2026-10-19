@@ -25,3 +25,10 @@ else the CPU when DXGI lists no hardware adapter (Windows only).
 - `src/frame_stats.rs`: `DELTAUI_FRAME_STATS=1` prints per second how long the phases of a redraw take
   (scene, acquire, encode, present, GPU wait) and which adapter draws.
 
+
+## No shader debug info by default
+
+`vello_util.rs` removes `InstanceFlags::DEBUG` (which `from_build_config` sets in debug builds) before
+`with_env()`. With it, naga writes SPIR-V debug info, and the PowerVR Vulkan driver of the Pixel 10
+aborts the process (`SIGABRT` in `libufwriter`, `LLVMDIWriter::Init`, inside
+`vkCreateGraphicsPipelines`) on the first frame. `WGPU_DEBUG=1` turns it back on.

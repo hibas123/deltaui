@@ -59,7 +59,12 @@ pub(crate) struct DeviceHandle {
 impl RenderContext {
     pub(crate) fn new() -> Self {
         let backends = wgpu::Backends::from_env().unwrap_or_default();
-        let flags = wgpu::InstanceFlags::from_build_config().with_env();
+        // Debug builds ask for shader debug info (SPIR-V names and lines). The PowerVR driver of
+        // the Pixel 10 aborts the whole process compiling such a shader, so it is opt-in
+        // (`WGPU_DEBUG=1`).
+        let mut flags = wgpu::InstanceFlags::from_build_config();
+        flags.remove(wgpu::InstanceFlags::DEBUG);
+        let flags = flags.with_env();
         let backend_options = wgpu::BackendOptions::from_env_or_default();
         let instance = Instance::new(&wgpu::InstanceDescriptor {
             backends,

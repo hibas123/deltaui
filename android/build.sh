@@ -47,7 +47,9 @@ for ABI in ${ABIS//,/ }; do
   export "AR_${TARGET//-/_}=$BIN/llvm-ar"
   export "CARGO_TARGET_${UPPER}_LINKER=$BIN/${CLANG}${API}-clang"
   # The gallery crate is a plain library; the activity loads it as a cdylib.
-  cargo rustc -p gallery --lib --crate-type cdylib --target "$TARGET" "${FLAGS[@]}"
+  # 16 KB pages (Pixel 8+ can run with them, Google Play requires it): NDK 27 still links 4 KB.
+  cargo rustc -p gallery --lib --crate-type cdylib --target "$TARGET" "${FLAGS[@]}" \
+    -- -C link-arg=-Wl,-z,max-page-size=16384
   mkdir -p "android/app/src/main/jniLibs/$ABI"
   cp "target/$TARGET/$PROFILE/libgallery.so" "android/app/src/main/jniLibs/$ABI/"
 done
