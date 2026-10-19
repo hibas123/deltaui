@@ -964,12 +964,7 @@ fn has_hardware_gpu() -> bool {
             if get_desc(adapter, &mut desc) >= 0 {
                 let software = desc.flags & FLAG_SOFTWARE != 0;
                 let memory = desc.dedicated_video_memory + desc.shared_system_memory;
-                tracing::debug!(
-                    vendor = desc.vendor_id,
-                    software,
-                    memory,
-                    "DXGI adapter"
-                );
+                tracing::debug!(vendor = desc.vendor_id, software, memory, "DXGI adapter");
                 // 0x1414 is Microsoft (WARP / Basic Render Driver).
                 found |= !software && desc.vendor_id != 0x1414 && memory > 0;
             }

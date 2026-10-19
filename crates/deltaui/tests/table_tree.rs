@@ -461,7 +461,6 @@ fn wheel_over_a_table_scrolls_the_table_before_the_page() {
     assert_eq!(y_of(&h, "page top"), top, "the page stayed where it was");
 }
 
-
 #[test]
 fn scrollbar_thumb_follows_the_wheel() {
     let (mut h, _) = files_table(500);
@@ -492,5 +491,8 @@ fn scrollbar_thumb_follows_the_wheel() {
         h.scroll_wheel(0.0, -20.0);
     }
     let after = thumb_top(&mut h).expect("a thumb");
-    assert!(after > before, "the thumb moved down with the wheel ({before} -> {after})");
+    assert!(
+        after > before,
+        "the thumb moved down with the wheel ({before} -> {after})"
+    );
 }
