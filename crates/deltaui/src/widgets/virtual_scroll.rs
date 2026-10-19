@@ -707,7 +707,7 @@ impl Widget for VirtualScroll {
             };
 
             let before = self.virtual_list.scroll_offset();
-            if self.scroll_by(-delta) {
+            if self.scroll_by(-delta) || self.virtual_list.scroll_offset() != before {
                 ctx.request_layout();
             }
             ctx.request_compose();
@@ -723,7 +723,8 @@ impl Widget for VirtualScroll {
             return;
         }
         let dt = interval as f64 / 1e9;
-        if self.scroll_by(self.fling * dt) {
+        let before = self.virtual_list.scroll_offset();
+        if self.scroll_by(self.fling * dt) || self.virtual_list.scroll_offset() != before {
             ctx.request_layout();
         }
         ctx.request_compose();
@@ -955,6 +956,11 @@ impl Widget for VirtualScroll {
         } else {
             state.total.set(0.0);
         }
+        // The thumb moves with every scroll, also those that need no new rows.
+        let thumb = (state.total.get(), state.viewport.get(), state.offset.get());
+        if state.shown.replace(thumb) != thumb {
+            ctx.mutate_later(self.scrollbar.id(), |mut bar| bar.ctx.request_paint_only());
+        }
         let bar_size = if state.overflows() {
             Size::new(SCROLLBAR_WIDTH, size.height)
         } else {
@@ -1152,6 +1158,8 @@ struct ScrollBarState {
     offset: Cell<f64>,
     /// A scroll offset the scrollbar asks for (applied in the list's next layout).
     request: Cell<Option<f64>>,
+    /// (total, viewport, offset) the thumb was last laid out for.
+    shown: Cell<(f64, f64, f64)>,
 }
 
 impl ScrollBarState {

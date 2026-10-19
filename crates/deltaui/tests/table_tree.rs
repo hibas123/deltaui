@@ -460,3 +460,37 @@ fn wheel_over_a_table_scrolls_the_table_before_the_page() {
     );
     assert_eq!(y_of(&h, "page top"), top, "the page stayed where it was");
 }
+
+
+#[test]
+fn scrollbar_thumb_follows_the_wheel() {
+    let (mut h, _) = files_table(500);
+    let list = h.find_all::<deltaui::raw::VirtualScroll>()[0];
+    let rect = {
+        let w = h.widget(list);
+        w.ctx()
+            .window_transform()
+            .transform_rect_bbox(w.ctx().border_box())
+    };
+    h.mouse_move((rect.x0 + 40.0, rect.y0 + 60.0));
+    // Where the thumb is drawn: the first bright pixel in its column (rows' hover highlight
+    // is darker).
+    let thumb_top = |h: &mut Harness| {
+        let image = h.render();
+        let x = (rect.x1 - 4.0) as u32;
+        (rect.y0 as u32..rect.y1 as u32).find(|&y| image.get_pixel(x, y).0[0] >= 60)
+    };
+    let first_y = y_of(&h, "notes.txt");
+    let before = thumb_top(&mut h).expect("a thumb");
+    // A few wheel steps, not enough to cross a row: no new rows are needed, only the thumb moves.
+    for _ in 0..12 {
+        h.scroll_wheel(0.0, -2.0);
+    }
+    assert!(y_of(&h, "notes.txt") < first_y - 1.0, "the rows scrolled");
+    // 24 px of 500 rows (14000 px) is a fraction of a pixel of thumb travel: scroll far enough.
+    for _ in 0..200 {
+        h.scroll_wheel(0.0, -20.0);
+    }
+    let after = thumb_top(&mut h).expect("a thumb");
+    assert!(after > before, "the thumb moved down with the wheel ({before} -> {after})");
+}
