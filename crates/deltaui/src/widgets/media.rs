@@ -126,6 +126,7 @@ impl View for CarouselView {
                         .color(Color::WHITE)
                         .hovered(|s| s.background(Color::from_rgba8(0, 0, 0, 170)))
                 })
+                .label(label.clone())
                 .tooltip(label)
         };
         let mut layers: Vec<AnyView> = vec![content.into_any()];
@@ -359,6 +360,7 @@ pub fn image_viewer(source: impl Fn() -> ImageSource + 'static) -> Element {
                     .color(Color::WHITE)
                     .hovered(|s| s.background(Color::from_rgba8(0, 0, 0, 190)))
             })
+            .label(tip.clone())
             .tooltip(tip)
     };
     let (zoom_in, zoom_out) = (center_zoom.clone(), center_zoom);

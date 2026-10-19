@@ -195,6 +195,7 @@ impl View for TextView {
 pub struct ButtonView {
     child: Element,
     on_click: Option<Box<dyn FnMut()>>,
+    label: Option<crate::view::TextSource>,
 }
 
 /// A button. `button("Save")` or `button(text(move || …))`.
@@ -202,10 +203,17 @@ pub fn button(child: impl crate::view::IntoChild) -> ButtonView {
     ButtonView {
         child: child.into_child().build(),
         on_click: None,
+        label: None,
     }
 }
 
 impl ButtonView {
+    /// The name screen readers announce, for a button that shows only an icon.
+    pub fn label(mut self, label: impl IntoText) -> Self {
+        self.label = Some(label.into_text());
+        self
+    }
+
     /// Called when the button is clicked (or activated by keyboard or screen reader).
     pub fn on_click(mut self, f: impl FnMut() + 'static) -> Self {
         self.on_click = Some(Box::new(f));
@@ -215,7 +223,23 @@ impl ButtonView {
 
 impl View for ButtonView {
     fn build(self) -> Element {
-        let widget = NewWidget::new(Button::new(self.child.widget));
+        let mut button = Button::new(self.child.widget);
+        let mut dynamic_label = None;
+        match self.label {
+            Some(crate::view::TextSource::Static(label)) => {
+                button = button.with_label(label.to_string());
+            }
+            Some(crate::view::TextSource::Dynamic(f)) => dynamic_label = Some(f),
+            None => {}
+        }
+        let id = bridge::LazyId::new();
+        if let Some(f) = dynamic_label {
+            // Follows the language (and any signal the text reads).
+            let initial = bridge::bind_widget::<Button, _>(&id, f, Button::set_label);
+            button = button.with_label(initial);
+        }
+        let widget = NewWidget::new(button);
+        id.set(widget.id());
         if let Some(mut on_click) = self.on_click {
             bridge::on_typed_action::<ButtonPress>(widget.id(), move |press: &ButtonPress| {
                 // Right clicks are for context menus.

@@ -94,6 +94,7 @@ fn top_bar(current: Signal<Page>, menu_open: Signal<bool>) -> impl View {
         row(align: Align::Center) {
             style { gap: 8.0, padding_xy: (8.0, 6.0), background: theme().surface },
             button(
+                label: t("nav.menu"),
                 on_click: move || menu_open.set(true),
                 style: { padding: 8.0, background: Color::TRANSPARENT, border: (0.0, Color::TRANSPARENT) },
             ) {

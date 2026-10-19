@@ -763,6 +763,8 @@ fn android_main(app: deltaui::android::AndroidApp) {
 }
 ```
 
+Screen readers: TalkBack works through AccessKit's Android adapter (`accesskit_winit` with its `accesskit_android` feature, patched in `vendor/accesskit_android` so a Java exception while sending events can't abort the app). The widget tree is exposed as it is on the desktop (roles, names, checked / selected state, values); icon-only buttons take a name with `button(icon(..)).label("Close")` (the library's own close, clear, previous / next buttons have one).
+
 The gallery is laid out for phones too: below ~520px its pages stack their cards, cap fixed widths to the room, and wrap text and button rows (`wrap(gap: ..)`); a test (`crates/gallery/tests/mobile.rs`) opens every page at 320, 360 and 412px and fails if anything reaches past the right edge.
 
 `android/build.sh [--release] [--install]` builds the gallery as an APK and installs it on a

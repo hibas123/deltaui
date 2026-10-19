@@ -33,6 +33,8 @@ use crate::widgets::Label;
 )]
 pub struct Button {
     child: WidgetPod<dyn Widget>,
+    /// PATCH (deltaui): the name for screen readers, for buttons without text (icons).
+    label: Option<String>,
 }
 
 // --- MARK: BUILDERS
@@ -53,7 +55,14 @@ impl Button {
     pub fn new(child: NewWidget<impl Widget + ?Sized>) -> Self {
         Self {
             child: child.erased().to_pod(),
+            label: None,
         }
+    }
+
+    /// PATCH (deltaui): sets the name screen readers announce (for buttons that only show an icon).
+    pub fn with_label(mut self, label: impl Into<String>) -> Self {
+        self.label = Some(label.into());
+        self
     }
 
     /// Creates a new button with a label widget.
@@ -79,6 +88,14 @@ impl Button {
             &mut this.widget.child,
             child.erased().to_pod(),
         ));
+    }
+
+    /// PATCH (deltaui): changes the name screen readers announce.
+    pub fn set_label(this: &mut WidgetMut<'_, Self>, label: String) {
+        if this.widget.label.as_deref() != Some(label.as_str()) {
+            this.widget.label = Some(label);
+            this.ctx.request_accessibility_update();
+        }
     }
 
     /// Returns a mutable reference to the child.
@@ -231,6 +248,9 @@ impl Widget for Button {
         node: &mut Node,
     ) {
         node.add_action(accesskit::Action::Click);
+        if let Some(label) = &self.label {
+            node.set_label(label.clone());
+        }
     }
 
     fn children_ids(&self) -> ChildrenIds {

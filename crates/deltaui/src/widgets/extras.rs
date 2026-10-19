@@ -553,6 +553,7 @@ impl View for ChipView {
                         .border_color(masonry::peniko::Color::TRANSPARENT)
                         .hovered(|s| s.background(theme().control_active))
                 })
+                .label(crate::i18n::ui("remove"))
                 .tooltip(crate::i18n::ui("remove"))
         });
         let selected = self.selected.clone();
@@ -812,6 +813,7 @@ pub fn pagination(page: Signal<usize>, page_count: impl Fn() -> usize + 'static)
             let nav = |label: Icon, target: Option<usize>, tip: crate::i18n::Tr| {
                 let enabled = target.is_some();
                 button(icon(label))
+                    .label(tip.clone())
                     .on_click(move || {
                         if let Some(t) = target {
                             page.set(t);
@@ -958,6 +960,7 @@ impl View for BannerView {
                             .background(masonry::peniko::Color::TRANSPARENT)
                             .border_color(masonry::peniko::Color::TRANSPARENT)
                     })
+                    .label(crate::i18n::ui("dismiss"))
                     .tooltip(crate::i18n::ui("dismiss"))
             }),
         ))

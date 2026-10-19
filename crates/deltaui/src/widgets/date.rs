@@ -331,6 +331,7 @@ impl View for CalendarView {
                     shown.set((previous.year, previous.month));
                 })
                 .style(|s| s.padding(4.0))
+                .label(crate::i18n::ui("previous_month"))
                 .tooltip(crate::i18n::ui("previous_month")),
             text(move || {
                 let (y, m) = shown.get();
@@ -351,6 +352,7 @@ impl View for CalendarView {
                     shown.set((next.year, next.month));
                 })
                 .style(|s| s.padding(4.0))
+                .label(crate::i18n::ui("next_month"))
                 .tooltip(crate::i18n::ui("next_month")),
         ))
         .style(|s| s.fill_width());

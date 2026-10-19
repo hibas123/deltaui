@@ -232,6 +232,14 @@ pub struct Styled<V> {
     style: Box<dyn Fn(Style) -> Style>,
 }
 
+impl Styled<crate::widgets::ButtonView> {
+    /// [`ButtonView::label`](crate::widgets::ButtonView::label), after a `.style(..)`.
+    pub fn label(mut self, label: impl IntoText) -> Self {
+        self.inner = self.inner.label(label);
+        self
+    }
+}
+
 impl<V: View> View for Styled<V> {
     fn build(self) -> Element {
         let mut element = self.inner.build();

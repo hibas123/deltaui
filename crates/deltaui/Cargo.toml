@@ -36,6 +36,8 @@ rfd = "0.17"
 [target.'cfg(target_os = "android")'.dependencies]
 winit = { version = "0.30", features = ["android-game-activity"] }
 jni = "0.21"
+# Screen reader (TalkBack) support: the adapter is part of accesskit_winit, behind this feature.
+accesskit_winit = { version = "0.32", default-features = false, features = ["accesskit_android"] }
 
 # Windows 11 acrylic backdrop for blurred transparent windows.
 [target.'cfg(windows)'.dependencies]

@@ -23,6 +23,8 @@ masonry_core = { path = "vendor/masonry_core" }
 # winit with soft-keyboard text input on Android (see vendor/winit/PATCHES.md).
 [patch.crates-io]
 winit = { path = "vendor/winit" }
+# accesskit_android that survives Java exceptions while raising events (see vendor/accesskit_android/PATCHES.md).
+accesskit_android = { path = "vendor/accesskit_android" }
 
 # Dependencies (Masonry, Vello, Parley, …) are far too slow without optimizations;
 # compile them optimized even in dev builds, keep our own crates debuggable.

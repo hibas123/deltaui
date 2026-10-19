@@ -903,6 +903,7 @@ impl View for SearchFieldView {
                             .color(theme().text_muted)
                             .hovered(|s| s.background(theme().control_hover))
                     })
+                    .label(crate::i18n::ui("clear"))
                     .tooltip(crate::i18n::ui("clear"))
             },
         );

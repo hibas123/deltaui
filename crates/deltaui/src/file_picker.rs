@@ -543,6 +543,7 @@ fn picker(
                     dir.set(parent.to_path_buf());
                 }
             })
+            .label(ui("parent_folder"))
             .tooltip(ui("parent_folder"));
         let path_field = text_input(path_text)
             .placeholder(ui("places_computer"))

@@ -318,6 +318,7 @@ where
                             .color(theme().text_muted)
                             .hovered(|s| s.background(theme().control_hover))
                     })
+                    .label(crate::i18n::ui("close"))
                     .tooltip(crate::i18n::ui("close"))
                 });
                 let label = column((
@@ -421,6 +422,7 @@ where
                         .border_color(masonry::peniko::Color::TRANSPARENT)
                         .hovered(|s| s.background(theme().control_hover))
                 })
+                .label(crate::i18n::ui("new_tab"))
                 .tooltip(crate::i18n::ui("new_tab"))
         });
         let tab_list = Element::new(NewWidget::new(InteractWidget::new(

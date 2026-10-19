@@ -1,3 +1,4 @@
+nav.menu = Menu
 nav.counter = Counter
 nav.inputs = Inputs
 nav.forms = Forms
