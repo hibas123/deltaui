@@ -16,27 +16,59 @@ LINE = re.compile(r"deltaui gpu: (\d+) frames/s \| per frame: scene ([\d.]+) ms,
                   r"encode ([\d.]+), present ([\d.]+), gpu wait ([\d.]+) \| frame gap avg ([\d.]+) max ([\d.]+)")
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
-def run(binary, page, size, seconds):
-    env = dict(os.environ, DELTAUI_PAGE=page, DELTAUI_FRAME_STATS="1", DELTAUI_BENCH=str(seconds))
-    if size:
-        env["DELTAUI_WINDOW_SIZE"] = size
-    proc = subprocess.run(["/usr/bin/time", "-f", "TIME %U %S %M %e", binary], env=env,
-                          capture_output=True, text=True, timeout=seconds + 30)
-    text = ANSI.sub("", proc.stderr)
+def run_on_hyprland(binary, page, size, seconds, workspace):
+    """Starts the benchmark through `hyprctl dispatch exec` with inline window rules (nothing global
+    changes), floating at `size` on `workspace`, and reads its output from a file."""
+    import tempfile, time
+    log = tempfile.mktemp(prefix="deltaui-bench-", suffix=".log")
+    w, h = (size or "1920x1080").split("x")
+    command = (f"cd {os.getcwd()} && env DELTAUI_PAGE={page} DELTAUI_FRAME_STATS=1 "
+               f"DELTAUI_BENCH={seconds} DELTAUI_WINDOW_SIZE={size or '1920x1080'} "
+               f"/usr/bin/time -f 'TIME %U %S %M %e' {binary} 2> {log}")
+    # Hyprland 0.56+ (Lua): window rules go with the command.
+    lua = (f'hl.exec_cmd([==[sh -c "{command}"]==], {{float=true, workspace="{workspace} silent", '
+           f'size="{w} {h}", move="0 0"}}) return "ok"')
+    subprocess.run(["hyprctl", "repl", lua], check=True, capture_output=True)
+    deadline = time.time() + seconds + 30
+    text = ""
+    while time.time() < deadline:
+        time.sleep(0.5)
+        if os.path.exists(log):
+            text = ANSI.sub("", open(log).read())
+            if "TIME " in text:
+                break
+    if os.path.exists(log):
+        os.remove(log)
+    return 0, text
+
+def run(binary, page, size, seconds, workspace=0):
+    if workspace:
+        code, text = run_on_hyprland(binary, page, size, seconds, workspace)
+    else:
+        env = dict(os.environ, DELTAUI_PAGE=page, DELTAUI_FRAME_STATS="1", DELTAUI_BENCH=str(seconds))
+        if size:
+            env["DELTAUI_WINDOW_SIZE"] = size
+        proc = subprocess.run(["/usr/bin/time", "-f", "TIME %U %S %M %e", binary], env=env,
+                              capture_output=True, text=True, timeout=seconds + 30)
+        code, text = proc.returncode, ANSI.sub("", proc.stderr)
     rows = [tuple(map(float, m.groups())) for m in LINE.finditer(text)][2:]  # the first seconds warm up
     t = re.search(r"TIME ([\d.]+) ([\d.]+) (\d+) ([\d.]+)", text)
-    return proc.returncode, rows, t
+    window = re.search(r"bench: window (\d+) x (\d+) logical, scale ([\d.]+)", text)
+    return code, rows, t, window
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--size", default="")
     ap.add_argument("--seconds", type=float, default=5)
     ap.add_argument("--binary", default="target/release/gallery")
+    ap.add_argument("--hypr-workspace", type=int, default=0,
+                    help="Hyprland: open the window floating on this workspace at --size (a tiling "
+                         "compositor would otherwise force its own size)")
     ap.add_argument("pages", nargs="*")
     args = ap.parse_args()
     print(f"{'page':10} {'fps':>5} {'scene':>6} {'encode':>7} {'present':>8} {'work':>6} {'cpu/frame':>10} {'rss MB':>7} {'worst gap':>10}  exit")
     for page in args.pages or PAGES:
-        code, rows, t = run(args.binary, page, args.size, args.seconds)
+        code, rows, t, window = run(args.binary, page, args.size, args.seconds, args.hypr_workspace)
         if not rows or not t:
             print(f"{page:10} no data (exit {code})")
             continue
@@ -46,7 +78,8 @@ def main():
         user, system, rss, wall = float(t[1]), float(t[2]), int(t[3]), float(t[4])
         frames = fps * wall
         cpu = (user + system) * 1000 / max(frames, 1)
-        print(f"{page:10} {fps:5.0f} {scene:6.2f} {encode:7.2f} {present:8.2f} {work:6.2f} {cpu:8.2f}ms {rss/1024:7.0f} {max(r[7] for r in rows):8.1f}ms  {code}")
+        size_note = f"  {window.group(1)}x{window.group(2)}@{window.group(3)}" if window else ""
+        print(f"{page:10} {fps:5.0f} {scene:6.2f} {encode:7.2f} {present:8.2f} {work:6.2f} {cpu:8.2f}ms {rss/1024:7.0f} {max(r[7] for r in rows):8.1f}ms  {code}{size_note}")
 
 if __name__ == "__main__":
     sys.exit(main())
