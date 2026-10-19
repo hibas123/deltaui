@@ -427,3 +427,70 @@ fn column_resize_handle_shows_a_resize_cursor() {
     }
     assert!(seen, "no resize cursor over the header");
 }
+
+#[test]
+fn wheel_over_a_table_scrolls_the_table_before_the_page() {
+    let mut h = Harness::with_size(480, 400, || {
+        let rows: Vec<File> = (0..100)
+            .map(|i| File {
+                name: Box::leak(format!("row{i:03}").into_boxed_str()),
+                size: i,
+            })
+            .collect();
+        scroll(ui! {
+            column {
+                text("page top"),
+                table(move || rows.clone())
+                    .column(table_column("Name", |f: &File| text(f.name)))
+                    .style(|s| s.fill_width().height(200.0)),
+                spacer().style(|s| s.height(600.0)),
+                text("page bottom"),
+            }
+        })
+    });
+    let top = y_of(&h, "page top");
+    let first = y_of(&h, "row000");
+    let id = h.find_text("row001").unwrap();
+    h.hover(id);
+
+    h.scroll_wheel(0.0, -60.0);
+    assert!(
+        y_of(&h, "row000") < first - 1.0,
+        "the table scrolled under the pointer"
+    );
+    assert_eq!(y_of(&h, "page top"), top, "the page stayed where it was");
+}
+
+
+#[test]
+fn scrollbar_thumb_follows_the_wheel() {
+    let (mut h, _) = files_table(500);
+    let list = h.find_all::<deltaui::raw::VirtualScroll>()[0];
+    let rect = {
+        let w = h.widget(list);
+        w.ctx()
+            .window_transform()
+            .transform_rect_bbox(w.ctx().border_box())
+    };
+    h.mouse_move((rect.x0 + 40.0, rect.y0 + 60.0));
+    // Where the thumb is drawn: the first bright pixel in its column (rows' hover highlight
+    // is darker).
+    let thumb_top = |h: &mut Harness| {
+        let image = h.render();
+        let x = (rect.x1 - 4.0) as u32;
+        (rect.y0 as u32..rect.y1 as u32).find(|&y| image.get_pixel(x, y).0[0] >= 60)
+    };
+    let first_y = y_of(&h, "notes.txt");
+    let before = thumb_top(&mut h).expect("a thumb");
+    // A few wheel steps, not enough to cross a row: no new rows are needed, only the thumb moves.
+    for _ in 0..12 {
+        h.scroll_wheel(0.0, -2.0);
+    }
+    assert!(y_of(&h, "notes.txt") < first_y - 1.0, "the rows scrolled");
+    // 24 px of 500 rows (14000 px) is a fraction of a pixel of thumb travel: scroll far enough.
+    for _ in 0..200 {
+        h.scroll_wheel(0.0, -20.0);
+    }
+    let after = thumb_top(&mut h).expect("a thumb");
+    assert!(after > before, "the thumb moved down with the wheel ({before} -> {after})");
+}

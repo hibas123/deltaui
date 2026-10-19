@@ -111,6 +111,7 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
         modifiers: Default::default(),
         dropped: Vec::new(),
     };
+    host.state.set_cpu_rendering(prefer_cpu_rendering());
     event_loop.run_app(&mut host).map_err(Error::new)
 }
 
@@ -883,4 +884,103 @@ impl AppDriver for Driver {
             }
         }
     }
+}
+
+// --- MARK: Renderer choice
+
+/// Whether to draw on the CPU: `DELTAUI_RENDERER=cpu` or `gpu` decides; otherwise the CPU is
+/// used when the machine has no GPU a driver could use (a VM, remote desktop), where wgpu's
+/// DX12 backend can crash inside the software rasterizer.
+pub(crate) fn prefer_cpu_rendering() -> bool {
+    match std::env::var("DELTAUI_RENDERER").as_deref() {
+        Ok(v) if v.eq_ignore_ascii_case("cpu") => return true,
+        Ok(v) if v.eq_ignore_ascii_case("gpu") => return false,
+        _ => {}
+    }
+    #[cfg(windows)]
+    {
+        return !has_hardware_gpu();
+    }
+    #[allow(unreachable_code)]
+    false
+}
+
+/// Whether DXGI lists an adapter with video memory that is not a software rasterizer
+/// (`Microsoft Basic Render Driver`, WARP) or a display-only virtual adapter.
+#[cfg(windows)]
+fn has_hardware_gpu() -> bool {
+    use std::ffi::c_void;
+    use windows_sys::core::GUID;
+
+    /// `DXGI_ADAPTER_DESC1`.
+    #[repr(C)]
+    struct AdapterDesc1 {
+        description: [u16; 128],
+        vendor_id: u32,
+        device_id: u32,
+        sub_sys_id: u32,
+        revision: u32,
+        dedicated_video_memory: usize,
+        dedicated_system_memory: usize,
+        shared_system_memory: usize,
+        luid: [u32; 2],
+        flags: u32,
+    }
+    /// `DXGI_ADAPTER_FLAG_SOFTWARE`.
+    const FLAG_SOFTWARE: u32 = 2;
+
+    #[link(name = "dxgi")]
+    unsafe extern "system" {
+        fn CreateDXGIFactory1(riid: *const GUID, factory: *mut *mut c_void) -> i32;
+    }
+
+    // IID_IDXGIFactory1
+    const FACTORY1: GUID = GUID::from_u128(0x770aae78_f26f_4dba_a829_253c83d1b387);
+    type Fun = unsafe extern "system" fn();
+    // Reads vtable slot `i` of the COM object `p`.
+    unsafe fn slot(p: *mut c_void, i: usize) -> Fun {
+        unsafe { *(*(p as *const *const Fun)).add(i) }
+    }
+
+    let mut found = false;
+    // SAFETY: plain COM calls on interfaces we got from DXGI: vtable slots 12 (`EnumAdapters1`)
+    // and 2 (`Release`) of `IDXGIFactory1`, 10 (`GetDesc1`) and 2 of `IDXGIAdapter1`.
+    unsafe {
+        let mut factory: *mut c_void = std::ptr::null_mut();
+        if CreateDXGIFactory1(&FACTORY1, &mut factory) < 0 || factory.is_null() {
+            return true; // can't tell: leave it to wgpu
+        }
+        let enum_adapters: unsafe extern "system" fn(*mut c_void, u32, *mut *mut c_void) -> i32 =
+            std::mem::transmute(slot(factory, 12));
+        let mut index = 0;
+        loop {
+            let mut adapter: *mut c_void = std::ptr::null_mut();
+            if enum_adapters(factory, index, &mut adapter) < 0 || adapter.is_null() {
+                break;
+            }
+            let get_desc: unsafe extern "system" fn(*mut c_void, *mut AdapterDesc1) -> i32 =
+                std::mem::transmute(slot(adapter, 10));
+            let mut desc: AdapterDesc1 = std::mem::zeroed();
+            if get_desc(adapter, &mut desc) >= 0 {
+                let software = desc.flags & FLAG_SOFTWARE != 0;
+                let memory = desc.dedicated_video_memory + desc.shared_system_memory;
+                tracing::debug!(
+                    vendor = desc.vendor_id,
+                    software,
+                    memory,
+                    "DXGI adapter"
+                );
+                // 0x1414 is Microsoft (WARP / Basic Render Driver).
+                found |= !software && desc.vendor_id != 0x1414 && memory > 0;
+            }
+            let release: unsafe extern "system" fn(*mut c_void) -> u32 =
+                std::mem::transmute(slot(adapter, 2));
+            release(adapter);
+            index += 1;
+        }
+        let release: unsafe extern "system" fn(*mut c_void) -> u32 =
+            std::mem::transmute(slot(factory, 2));
+        release(factory);
+    }
+    found
 }
