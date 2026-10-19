@@ -504,7 +504,7 @@ pub fn close_window() {
 
 /// A separate window, open while `open` is `true`. Place it anywhere in your view tree
 /// (it takes no space); its content shares the surrounding component's state.
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
 pub fn window<V: View>(
     open: Signal<bool>,
     options: WindowOptions,
@@ -575,9 +575,9 @@ pub fn window<V: View>(
     crate::widgets::empty()
 }
 
-/// On the web there are no OS windows: the window is shown as a floating panel with a
-/// title bar and a close button.
-#[cfg(target_arch = "wasm32")]
+/// On the web and on Android there are no OS windows: the window is shown as a floating panel
+/// with a title bar and a close button (kept inside the app's window, and closed by Back).
+#[cfg(any(target_arch = "wasm32", target_os = "android"))]
 pub fn window<V: View>(
     open: Signal<bool>,
     options: WindowOptions,
@@ -587,6 +587,7 @@ pub fn window<V: View>(
     let options = Rc::new(options);
     let content = Rc::new(content);
     crate::widgets::modal(open, move || {
+        let host = use_window();
         // The panel acts as its own window: `close_window()` inside it closes the panel.
         let key = WindowKey::next();
         provide_context(WindowContext {
@@ -611,7 +612,13 @@ pub fn window<V: View>(
                     .fill_width()
                     .background(theme().control)
             }),
-            container(content()).style(move |s| s.size(width, height)),
+            container(content()).style(move |s| {
+                // Never bigger than the window it floats in.
+                s.size(
+                    width.min((host.width() - 32.0).max(120.0)),
+                    height.min((host.height() - 96.0).max(80.0)),
+                )
+            }),
         ))
         .style(|s| {
             s.gap(0.0)

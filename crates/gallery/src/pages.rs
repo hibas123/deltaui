@@ -901,7 +901,7 @@ pub fn windows() -> impl View {
     };
     ui! {
         page("Windows",
-            "Each window is a signal and shares state with its component. On the web: floating panels.",
+            "Each window is a signal and shares state with its component. On the web and on phones: floating panels.",
         ) {
             column {
                 wrap(gap: 8.0) {

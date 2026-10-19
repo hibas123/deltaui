@@ -94,3 +94,34 @@ fn every_page_fits_phone_widths() {
         failures.join("\n")
     );
 }
+
+fn center_of(h: &Harness, id: deltaui::masonry::core::WidgetId) -> (f64, f64) {
+    let w = h.widget(id);
+    let ctx = w.ctx();
+    let r = ctx.window_transform().transform_rect_bbox(ctx.border_box());
+    ((r.x0 + r.x1) / 2.0, (r.y0 + r.y1) / 2.0)
+}
+
+/// Back is Escape: after a tap that opens a dialog it must close the dialog.
+#[test]
+fn back_closes_a_dialog_opened_by_touch() {
+    use deltaui::masonry::core::keyboard::NamedKey;
+    let mut h = open("overlays", 360);
+    let button = h.find_text("Open dialog").expect("button");
+    let at = center_of(&h, button);
+    h.touch_down(0, at);
+    h.touch_up(0, at);
+    h.animate(300);
+    assert!(
+        h.find_text("This dialog is a modal layer above the app.")
+            .is_some(),
+        "dialog open"
+    );
+    h.press_key(NamedKey::Escape);
+    h.animate(300);
+    assert!(
+        h.find_text("This dialog is a modal layer above the app.")
+            .is_none(),
+        "dialog still open"
+    );
+}
