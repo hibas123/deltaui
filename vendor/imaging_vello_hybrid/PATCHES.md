@@ -17,4 +17,12 @@
   it) instead of a linear search by a hash of the pixels: the glyph cache resolves an image for every glyph it
   draws. Least recently used images are evicted first. Two images with equal pixels but separate blobs are
   uploaded twice.
+- `src/scene_sink.rs` (`LazyClip`, `push_pending`): clips are not pushed to the scene when they are
+  recorded. Each draw is first tested against the clips: a draw entirely outside one is skipped (a scrolling
+  page draws all its widgets, about half of them off-screen); a draw that lies inside the clip's rectangle (a
+  rounded one, less its corner radius) is drawn without it; only for a draw that crosses an edge are the clips
+  that cut it pushed, for that one draw. Intersecting every glyph and shape with the strips of its clip was a
+  fifth of the CPU time of a text list. A group (opacity layer) pushes all pending clips first.
+  `DELTAUI_LAZY_CLIPS=off` pushes every clip at once as before. Test: `lazy_clips_match_eager_clips`
+  (identical pixels).
 

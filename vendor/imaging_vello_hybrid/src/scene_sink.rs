@@ -25,6 +25,30 @@ pub struct VelloHybridSceneSink<'a> {
     error: Option<Error>,
     clip_depth: u32,
     group_depth: u32,
+    /// PATCH (deltaui): clips that are not pushed to the scene yet (see [`LazyClip`]).
+    clips: Vec<LazyClip>,
+}
+
+/// PATCH (deltaui): a clip that is only pushed to `vello_hybrid` when something is drawn that is
+/// not certain to lie inside it. Intersecting every shape and glyph with the clip's strips costs
+/// as much as drawing it (a fifth of the CPU time of a text list); a label's clip or a scroll
+/// area's clip contains almost everything drawn under it.
+/// PATCH (deltaui): off, every clip is pushed before the first thing drawn under it (for tests
+/// that compare the two).
+pub(crate) static LAZY_CLIPS: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(true);
+
+struct LazyClip {
+    transform: Affine,
+    path: kurbo::BezPath,
+    fill_rule: peniko::Fill,
+    /// A rectangle in device space that lies entirely inside the clip (`None`: no cheap test).
+    inner: Option<kurbo::Rect>,
+    /// A rectangle in device space that contains the whole clip: what lies outside it is not
+    /// drawn at all.
+    outer: kurbo::Rect,
+    /// Pushed to the scene: it clips everything drawn from now on until it is popped.
+    pushed: bool,
 }
 
 impl core::fmt::Debug for VelloHybridSceneSink<'_> {
@@ -49,6 +73,7 @@ impl<'a> VelloHybridSceneSink<'a> {
             error: None,
             clip_depth: 0,
             group_depth: 0,
+            clips: Vec::new(),
         }
     }
 
@@ -71,6 +96,7 @@ impl<'a> VelloHybridSceneSink<'a> {
             error: None,
             clip_depth: 0,
             group_depth: 0,
+            clips: Vec::new(),
         }
     }
 
@@ -164,6 +190,78 @@ impl<'a> VelloHybridSceneSink<'a> {
         }
     }
 
+    /// Pushes every clip that is still lazy for good (before a group opens above them).
+    fn flush_clips(&mut self) {
+        for clip in self.clips.iter_mut().filter(|clip| !clip.pushed) {
+            self.scene.set_transform(clip.transform);
+            self.scene.set_fill_rule(clip.fill_rule);
+            self.scene.push_clip_path(&clip.path);
+            clip.pushed = true;
+        }
+    }
+
+    /// Before a draw: pushes the clips that are still lazy for the length of this one draw,
+    /// unless `bounds` (the device space box of what is about to be drawn) lies inside every
+    /// one of them. Returns how many were pushed: call [`pop_pending`](Self::pop_pending) with
+    /// it after the draw, or `None` if the draw is entirely outside a clip and can be skipped.
+    /// Clips stay lazy: a draw that crosses an edge pays for the clip, the
+    /// thousand drawn inside it do not (`None`: bounds unknown, push them).
+    fn push_pending(&mut self, bounds: Option<kurbo::Rect>) -> Option<usize> {
+        Self::push_pending_in(self.scene, &mut self.clips, bounds)
+    }
+
+    /// [`push_pending`](Self::push_pending) on just the fields it needs, for callers that hold
+    /// other fields.
+    fn push_pending_in(
+        scene: &mut vello_hybrid::Scene,
+        clips: &mut [LazyClip],
+        bounds: Option<kurbo::Rect>,
+    ) -> Option<usize> {
+        if let Some(bounds) = bounds
+            && clips.iter().any(|clip| {
+                bounds.x1 <= clip.outer.x0
+                    || bounds.x0 >= clip.outer.x1
+                    || bounds.y1 <= clip.outer.y0
+                    || bounds.y0 >= clip.outer.y1
+            })
+        {
+            return None;
+        }
+        // Only the clips that don't contain the draw can cut it: pushing the others would only
+        // cost (every push makes strips for its whole area).
+        let cuts = |clip: &LazyClip| {
+            !clip.pushed
+                && !bounds
+                    .zip(clip.inner)
+                    .is_some_and(|(bounds, inner)| inner.contains_rect(bounds))
+        };
+        let mut pushed = 0;
+        for clip in clips.iter().filter(|clip| cuts(clip)) {
+            scene.set_transform(clip.transform);
+            scene.set_fill_rule(clip.fill_rule);
+            scene.push_clip_path(&clip.path);
+            pushed += 1;
+        }
+        Some(pushed)
+    }
+
+    fn pop_pending(scene: &mut vello_hybrid::Scene, pushed: usize) {
+        for _ in 0..pushed {
+            scene.pop_clip_path();
+        }
+    }
+
+    /// The box a shape covers in device space (`None` if the transform isn't a scale and move).
+    fn device_bounds(transform: Affine, shape: &GeometryRef<'_>, grow: f64) -> Option<kurbo::Rect> {
+        let bounds = match shape {
+            GeometryRef::Rect(rect) => *rect,
+            GeometryRef::RoundedRect(rounded) => rounded.rect(),
+            GeometryRef::Path(path) => path.bounding_box(),
+            GeometryRef::OwnedPath(path) => path.bounding_box(),
+        };
+        Some(transform.transform_rect_bbox(bounds.inflate(grow, grow)))
+    }
+
     fn draw_glyph_run(
         &mut self,
         glyph_run: GlyphRunRef<'_>,
@@ -175,6 +273,7 @@ impl<'a> VelloHybridSceneSink<'a> {
         let Some(paint) = self.brush_to_paint(glyph_run.brush, glyph_run.composite) else {
             return;
         };
+        let pushed = self.push_pending(None).unwrap_or(0);
         self.scene.set_transform(glyph_run.transform);
         self.scene
             .set_paint_transform(glyph_run.brush_transform.unwrap_or(Affine::IDENTITY));
@@ -223,6 +322,7 @@ impl<'a> VelloHybridSceneSink<'a> {
                 builder.stroke_glyphs(glyphs);
             }
         }
+        Self::pop_pending(self.scene, pushed);
     }
 
     /// PATCH (deltaui): draws a run of filled glyphs from the glyph cache, as tinted images on
@@ -298,17 +398,31 @@ impl<'a> VelloHybridSceneSink<'a> {
                     break;
                 }
             };
-            self.scene.set_paint(PaintType::Image(image));
-            self.scene.set_transform(Affine::translate((
+            let (left, top) = (
                 whole + f64::from(cached.left),
                 baseline + f64::from(cached.top),
-            )));
+            );
+            let Some(pushed) = Self::push_pending_in(
+                self.scene,
+                &mut self.clips,
+                Some(kurbo::Rect::new(
+                    left,
+                    top,
+                    left + f64::from(cached.width),
+                    top + f64::from(cached.height),
+                )),
+            ) else {
+                continue;
+            };
+            self.scene.set_paint(PaintType::Image(image));
+            self.scene.set_transform(Affine::translate((left, top)));
             self.scene.fill_rect(&kurbo::Rect::new(
                 0.0,
                 0.0,
                 f64::from(cached.width),
                 f64::from(cached.height),
             ));
+            Self::pop_pending(self.scene, pushed);
         }
         self.scene.reset_tint();
         true
@@ -324,10 +438,53 @@ impl PaintSink for VelloHybridSceneSink<'_> {
         if self.error.is_some() {
             return;
         }
-        let (xf, path, fill_rule) = self.clip_to_path(clip);
-        self.scene.set_transform(xf);
-        self.scene.set_fill_rule(fill_rule);
-        self.scene.push_clip_path(&path);
+        // The rectangle that certainly lies inside a rectangular or rounded rectangular clip
+        // (a rounded one, less its corner radius), in device space.
+        let lazy = LAZY_CLIPS.load(std::sync::atomic::Ordering::Relaxed);
+        let inner = match &clip {
+            ClipRef::Fill {
+                transform, shape, ..
+            } => {
+                let rect = match shape {
+                    GeometryRef::Rect(rect) => Some(*rect),
+                    GeometryRef::RoundedRect(rounded) => {
+                        let radii = rounded.radii();
+                        let radius = radii
+                            .top_left
+                            .max(radii.top_right)
+                            .max(radii.bottom_left)
+                            .max(radii.bottom_right);
+                        let inner = rounded.rect().inset(-radius);
+                        (inner.width() > 0.0 && inner.height() > 0.0).then_some(inner)
+                    }
+                    _ => None,
+                };
+                let [_, b, c, _, _, _] = transform.as_coeffs();
+                rect.filter(|_| lazy && b.abs() < 1e-9 && c.abs() < 1e-9)
+                    .map(|rect| transform.transform_rect_bbox(rect))
+            }
+            ClipRef::Stroke { .. } => None,
+        };
+        let (transform, path, fill_rule) = self.clip_to_path(clip);
+        let outer = transform.transform_rect_bbox(path.bounding_box());
+        if !lazy {
+            // As before: the clip is on the scene right away and nothing is skipped.
+            self.scene.set_transform(transform);
+            self.scene.set_fill_rule(fill_rule);
+            self.scene.push_clip_path(&path);
+        }
+        self.clips.push(LazyClip {
+            transform,
+            path,
+            fill_rule,
+            inner,
+            outer: if lazy {
+                outer
+            } else {
+                kurbo::Rect::new(f64::MIN, f64::MIN, f64::MAX, f64::MAX)
+            },
+            pushed: !lazy,
+        });
         self.clip_depth += 1;
     }
 
@@ -335,11 +492,13 @@ impl PaintSink for VelloHybridSceneSink<'_> {
         if self.error.is_some() {
             return;
         }
-        if self.clip_depth == 0 {
+        let Some(clip) = self.clips.pop() else {
             self.set_error_once(Error::Internal("pop_clip underflow"));
             return;
+        };
+        if clip.pushed {
+            self.scene.pop_clip_path();
         }
-        self.scene.pop_clip_path();
         self.clip_depth -= 1;
     }
 
@@ -355,6 +514,8 @@ impl PaintSink for VelloHybridSceneSink<'_> {
             self.set_error_once(Error::UnsupportedFilter);
             return;
         }
+        // The group must sit above every clip pushed so far.
+        self.flush_clips();
         let clip_path = group.clip.map(|clip| {
             let (xf, path, fill_rule) = self.clip_to_path(clip);
             self.scene.set_transform(xf);
@@ -386,7 +547,12 @@ impl PaintSink for VelloHybridSceneSink<'_> {
             return;
         }
 
+        let bounds = Self::device_bounds(draw.transform, &draw.shape, 0.0);
+        let Some(pushed) = self.push_pending(bounds) else {
+            return;
+        };
         let Some(paint) = self.brush_to_paint(draw.brush, draw.composite) else {
+            Self::pop_pending(self.scene, pushed);
             return;
         };
         self.scene.set_transform(draw.transform);
@@ -414,6 +580,7 @@ impl PaintSink for VelloHybridSceneSink<'_> {
             GeometryRef::Path(p) => self.scene.fill_path(p),
             GeometryRef::OwnedPath(p) => self.scene.fill_path(&p),
         }
+        Self::pop_pending(self.scene, pushed);
     }
 
     fn stroke(&mut self, draw: StrokeRef<'_>) {
@@ -421,7 +588,13 @@ impl PaintSink for VelloHybridSceneSink<'_> {
             return;
         }
 
+        let reach = draw.stroke.width * draw.stroke.miter_limit.max(1.0);
+        let bounds = Self::device_bounds(draw.transform, &draw.shape, reach);
+        let Some(pushed) = self.push_pending(bounds) else {
+            return;
+        };
         let Some(paint) = self.brush_to_paint(draw.brush, draw.composite) else {
+            Self::pop_pending(self.scene, pushed);
             return;
         };
         self.scene.set_transform(draw.transform);
@@ -449,6 +622,7 @@ impl PaintSink for VelloHybridSceneSink<'_> {
             GeometryRef::Path(p) => self.scene.stroke_path(p),
             GeometryRef::OwnedPath(p) => self.scene.stroke_path(&p),
         }
+        Self::pop_pending(self.scene, pushed);
     }
 
     fn glyph_run(

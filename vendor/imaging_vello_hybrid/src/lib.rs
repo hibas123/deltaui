@@ -323,6 +323,10 @@ impl VelloHybridRenderer {
     /// Create a renderer bound to an existing `wgpu` device and queue.
     #[must_use]
     pub fn new(device: wgpu::Device, queue: wgpu::Queue) -> Self {
+        // PATCH (deltaui): `DELTAUI_LAZY_CLIPS=off` pushes every clip at once (to compare).
+        if std::env::var("DELTAUI_LAZY_CLIPS").is_ok_and(|v| v == "0" || v == "off") {
+            scene_sink::LAZY_CLIPS.store(false, std::sync::atomic::Ordering::Relaxed);
+        }
         Self {
             state: VelloHybridRendererState::new(device, queue),
             target: None,
@@ -1032,5 +1036,137 @@ mod tests {
         let mean = total as f64 / cached.data.len() as f64;
         println!("glyph cache: ink {ink_cached} vs {ink_outlines}, mean difference {mean:.3}");
         assert!(mean < 4.0, "the images are close: mean difference {mean}");
+    }
+
+    // PATCH (deltaui): clips pushed lazily clip exactly like clips pushed at once.
+    #[test]
+    fn lazy_clips_match_eager_clips() {
+        use peniko::{Blob, FontData};
+        use skrifa::MetadataProvider as _;
+        use std::sync::atomic::Ordering;
+
+        let Ok((device, queue)) = try_init_device_and_queue() else {
+            return;
+        };
+        let bytes: &'static [u8] =
+            include_bytes!("../../../crates/deltaui/assets/fonts/Roboto-Regular.ttf");
+        let font = FontData::new(Blob::new(Arc::new(bytes)), 0);
+        let font_ref = skrifa::FontRef::from_index(bytes, 0).unwrap();
+        let charmap = font_ref.charmap();
+        let metrics = font_ref.glyph_metrics(
+            skrifa::instance::Size::new(18.0),
+            skrifa::instance::LocationRef::default(),
+        );
+        let mut x = 0.0_f32;
+        let glyphs: Vec<imaging::record::Glyph> = "Clip me, clip me, clip me please"
+            .chars()
+            .map(|c| {
+                let id = charmap.map(c).unwrap();
+                let glyph = imaging::record::Glyph {
+                    id: id.to_u32(),
+                    x,
+                    y: 0.0,
+                };
+                x += metrics.advance_width(id).unwrap_or(0.0);
+                glyph
+            })
+            .collect();
+
+        let mut scene = Scene::new();
+        {
+            let mut painter = Painter::new(&mut scene);
+            let style = peniko::Style::Fill(peniko::Fill::NonZero);
+            painter
+                .fill(Rect::new(0.0, 0.0, 320.0, 220.0), Color::WHITE)
+                .draw();
+            let ink = Color::from_rgba8(20, 30, 60, 255);
+            // A rectangular clip: a shape inside, one across its edge, one outside, text across the
+            // right edge, then a rounded clip within it.
+            painter.with_fill_clip_transformed(
+                Rect::new(20.0, 20.0, 200.0, 140.0),
+                kurbo::Affine::IDENTITY,
+                |painter| {
+                    painter
+                        .fill(
+                            Rect::new(30.0, 30.0, 70.0, 60.0),
+                            Color::from_rgb8(200, 40, 40),
+                        )
+                        .draw();
+                    painter
+                        .fill(
+                            Rect::new(180.0, 110.0, 260.0, 180.0),
+                            Color::from_rgb8(40, 160, 60),
+                        )
+                        .draw();
+                    painter
+                        .fill(
+                            Rect::new(250.0, 10.0, 300.0, 40.0),
+                            Color::from_rgb8(40, 40, 200),
+                        )
+                        .draw();
+                    painter
+                        .glyphs(&font, ink)
+                        .transform(kurbo::Affine::translate((24.0, 80.0)))
+                        .font_size(18.0)
+                        .hint(true)
+                        .draw(&style, glyphs.iter());
+                    painter.with_fill_clip_transformed(
+                        kurbo::RoundedRect::new(60.0, 90.0, 190.0, 135.0, 14.0),
+                        kurbo::Affine::IDENTITY,
+                        |painter| {
+                            painter
+                                .fill(
+                                    Rect::new(0.0, 100.0, 320.0, 120.0),
+                                    Color::from_rgb8(230, 150, 20),
+                                )
+                                .draw();
+                            painter
+                                .glyphs(&font, ink)
+                                .transform(kurbo::Affine::translate((66.0, 118.0)))
+                                .font_size(18.0)
+                                .draw(&style, glyphs.iter());
+                        },
+                    );
+                },
+            );
+            // Outside every clip again.
+            painter
+                .fill(
+                    Rect::new(10.0, 190.0, 310.0, 210.0),
+                    Color::from_rgb8(120, 120, 120),
+                )
+                .draw();
+            // Text under a clip that is fully inside, and one that cuts through a glyph.
+            painter.with_fill_clip_transformed(
+                Rect::new(10.0, 150.0, 61.5, 185.0),
+                kurbo::Affine::IDENTITY,
+                |painter| {
+                    painter
+                        .glyphs(&font, ink)
+                        .transform(kurbo::Affine::translate((12.0, 172.0)))
+                        .font_size(18.0)
+                        .draw(&style, glyphs.iter());
+                },
+            );
+        }
+
+        let mut renderer = VelloHybridRenderer::new(device, queue);
+        let mut source = &scene;
+        scene_sink::LAZY_CLIPS.store(true, Ordering::Relaxed);
+        let lazy = ImageRenderer::render_source(&mut renderer, &mut source, 320, 220).unwrap();
+        scene_sink::LAZY_CLIPS.store(false, Ordering::Relaxed);
+        let mut source = &scene;
+        let eager = ImageRenderer::render_source(&mut renderer, &mut source, 320, 220).unwrap();
+        scene_sink::LAZY_CLIPS.store(true, Ordering::Relaxed);
+
+        let worst = lazy
+            .data
+            .iter()
+            .zip(&eager.data)
+            .map(|(a, b)| a.abs_diff(*b))
+            .max()
+            .unwrap();
+        println!("lazy clips: largest difference to eager clips {worst}");
+        assert!(worst <= 2, "lazy and eager clips differ by {worst}");
     }
 }

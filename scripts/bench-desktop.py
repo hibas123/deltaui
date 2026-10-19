@@ -61,11 +61,17 @@ def main():
     ap.add_argument("--size", default="")
     ap.add_argument("--seconds", type=float, default=5)
     ap.add_argument("--binary", default="target/release/gallery")
-    ap.add_argument("--hypr-workspace", type=int, default=0,
+    ap.add_argument("--hypr-workspace", type=int, default=None,
                     help="Hyprland: open the window floating on this workspace at --size (a tiling "
-                         "compositor would otherwise force its own size)")
+                         "compositor would otherwise force its own size). Default: workspace 7 when "
+                         "hyprctl exists, so benchmark windows never open on the workspaces in use")
+    ap.add_argument("--here", action="store_true",
+                    help="open the window wherever the compositor puts it")
     ap.add_argument("pages", nargs="*")
     args = ap.parse_args()
+    import shutil
+    if args.hypr_workspace is None:
+        args.hypr_workspace = 0 if args.here or not shutil.which("hyprctl") else 7
     print(f"{'page':10} {'fps':>5} {'scene':>6} {'encode':>7} {'present':>8} {'work':>6} {'cpu/frame':>10} {'rss MB':>7} {'worst gap':>10}  exit")
     for page in args.pages or PAGES:
         code, rows, t, window = run(args.binary, page, args.size, args.seconds, args.hypr_workspace)
