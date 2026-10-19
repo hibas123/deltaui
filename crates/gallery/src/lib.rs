@@ -240,6 +240,10 @@ pub(crate) fn compact() -> bool {
 
 pub fn app() -> impl View {
     init_i18n();
+    // Dark / light mode and the font size follow the system's settings where the platform
+    // reports them (Android, Windows, the web, ...).
+    deltaui::follow_system_theme();
+    deltaui::follow_system_font_scale();
     {
         let window = use_window();
         let room = move || {

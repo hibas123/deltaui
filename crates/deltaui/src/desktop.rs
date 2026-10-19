@@ -306,6 +306,16 @@ impl ApplicationHandler<MasonryUserEvent> for Host {
                 WinitWindowEvent::DroppedFile(path) => self.dropped.push((key, path.clone())),
                 WinitWindowEvent::ModifiersChanged(modifiers) => self.modifiers = modifiers.state(),
                 WinitWindowEvent::Focused(true) => crate::clipboard::backend::forget_forwarded(),
+                WinitWindowEvent::ThemeChanged(theme) => {
+                    crate::system::report_dark(*theme == masonry_winit::winit::window::Theme::Dark);
+                    wake();
+                }
+                // Android reports a changed configuration (dark mode, font size, ...) this way.
+                #[cfg(target_os = "android")]
+                WinitWindowEvent::ScaleFactorChanged { .. } => {
+                    crate::android::refresh_system_settings();
+                    wake();
+                }
                 WinitWindowEvent::KeyboardInput {
                     event: key_event, ..
                 } if key_event.state.is_pressed()
@@ -661,6 +671,9 @@ impl Driver {
 
     /// Reports window state that winit only offers by polling (position, maximized).
     fn poll_window_state(&mut self, ctx: &mut DriverCtx<'_>) {
+        if let Some(theme) = self.handle(ctx, MAIN_WINDOW).and_then(|w| w.theme()) {
+            crate::system::report_dark(theme == masonry_winit::winit::window::Theme::Dark);
+        }
         for (key, blur) in &self.blur {
             if self.blur_applied.get(key) != Some(blur)
                 && let Some((id, _)) = self.windows.get(key)
@@ -788,6 +801,9 @@ impl AppDriver for Driver {
         // wake-ups would be swallowed and async work would only advance on the next input.
         // Everything queued so far is run right here.
         self.wake_pending.store(false, Ordering::Release);
+        crate::haptics::install_hooks();
+        #[cfg(target_os = "android")]
+        crate::android::refresh_system_settings();
         // Apply everything queued while building (e.g. property stacks) before the first frame.
         run_tasks();
         let main_root = self.windows[&MAIN_WINDOW].1;

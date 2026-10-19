@@ -1085,6 +1085,7 @@ impl<const EDITABLE: bool> Widget for TextArea<EDITABLE> {
                 if press.elapsed_ns >= LONG_PRESS_NS {
                     let at = press.start;
                     self.touch_press = None;
+                    crate::core::long_press_feedback();
                     let over_word = self.over_word(at);
                     let (fctx, lctx) = ctx.text_contexts();
                     let mut driver = self.editor.driver(fctx, lctx);

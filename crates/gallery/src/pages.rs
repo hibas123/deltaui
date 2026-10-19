@@ -104,7 +104,8 @@ pub fn inputs() -> impl View {
                 ("Name", ui! { text_input(name, placeholder: "Your name") }.into_any()),
                 ("Country", select(country, COUNTRIES).into_any()),
                 ("Volume", slider(volume, 0.0..=1.0).step(0.05).into_any()),
-                ("Notifications", switch(notifications).into_any()),
+                // In a row, so the grid cell doesn't center it.
+                ("Notifications", ui! { row { switch(notifications) } }.into_any()),
                 (
                     "Plan",
                     radio_group(plan, [("free", "Free"), ("pro", "Pro"), ("team", "Team")])

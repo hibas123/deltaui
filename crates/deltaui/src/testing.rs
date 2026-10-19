@@ -486,6 +486,18 @@ impl Harness {
         state
     }
 
+    /// Pretends the system switched to dark (or light) mode.
+    pub fn set_system_dark(&mut self, dark: bool) {
+        crate::system::report_dark(dark);
+        self.pump();
+    }
+
+    /// Pretends the user changed the system's font size setting.
+    pub fn set_system_font_scale(&mut self, scale: f64) {
+        crate::system::report_font_scale(scale);
+        self.pump();
+    }
+
     /// Puts finger `finger` down at `pos` (window coordinates).
     pub fn touch_down(&mut self, finger: u64, pos: impl Into<Point>) {
         self.root

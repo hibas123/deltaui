@@ -370,6 +370,7 @@ impl Widget for InteractWidget {
         touch.held_ns += interval;
         if touch.held_ns >= LONG_PRESS_NS {
             touch.fired = true;
+            crate::haptics::haptic(crate::haptics::Haptic::LongPress);
             ctx.submit_action::<InteractAction>(InteractAction::ContextMenu {
                 at: touch.start,
                 keyboard: false,

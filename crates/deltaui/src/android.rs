@@ -105,6 +105,63 @@ pub(crate) fn system_insets(app: &AndroidApp) -> Option<(i32, i32, i32, i32)> {
     result.ok().flatten()
 }
 
+/// Reads the system's dark mode and font size setting from the activity's `Configuration`
+/// and reports them (see [`crate::system`]). Called at start and whenever the configuration
+/// changes.
+pub(crate) fn refresh_system_settings() {
+    let Some(app) = app() else {
+        return;
+    };
+    let settings = with_activity(&app, |env, activity| {
+        let resources = env
+            .call_method(
+                activity,
+                "getResources",
+                "()Landroid/content/res/Resources;",
+                &[],
+            )?
+            .l()?;
+        let config = env
+            .call_method(
+                &resources,
+                "getConfiguration",
+                "()Landroid/content/res/Configuration;",
+                &[],
+            )?
+            .l()?;
+        let ui_mode = env.get_field(&config, "uiMode", "I")?.i()?;
+        let font_scale = env.get_field(&config, "fontScale", "F")?.f()?;
+        // UI_MODE_NIGHT_MASK = 0x30, UI_MODE_NIGHT_YES = 0x20.
+        Ok(((ui_mode & 0x30) == 0x20, f64::from(font_scale)))
+    });
+    if let Some((dark, scale)) = settings {
+        crate::system::report_dark(dark);
+        crate::system::report_font_scale(scale);
+    }
+}
+
+/// `View.performHapticFeedback(constant)` on the activity's decor view.
+pub(crate) fn haptic(constant: i32) {
+    let Some(app) = app() else {
+        return;
+    };
+    with_activity(&app, |env, activity| {
+        let window = env
+            .call_method(activity, "getWindow", "()Landroid/view/Window;", &[])?
+            .l()?;
+        let view = env
+            .call_method(&window, "getDecorView", "()Landroid/view/View;", &[])?
+            .l()?;
+        env.call_method(
+            &view,
+            "performHapticFeedback",
+            "(I)Z",
+            &[jni::objects::JValue::Int(constant)],
+        )?;
+        Ok(())
+    });
+}
+
 /// Moves the app's task to the background (what Back does at the root of an app).
 pub(crate) fn move_to_background(app: &AndroidApp) {
     use jni::JavaVM;

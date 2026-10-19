@@ -663,6 +663,11 @@ pub fn theme() -> Theme {
     theme_signal().get()
 }
 
+/// The current theme without subscribing to it.
+pub(crate) fn theme_untracked() -> Theme {
+    theme_signal().get_untracked()
+}
+
 /// Reads a single value from the current theme (avoids cloning the whole theme).
 pub fn theme_with<R>(f: impl FnOnce(&Theme) -> R) -> R {
     theme_signal().with(f)

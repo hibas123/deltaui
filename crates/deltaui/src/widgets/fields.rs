@@ -355,6 +355,7 @@ impl Widget for PasswordWidget {
                 *elapsed += interval;
                 if *elapsed >= LONG_PRESS_NS {
                     // A long press selects everything (a word means nothing in dots).
+                    crate::haptics::haptic(crate::haptics::Haptic::LongPress);
                     self.touch_press = None;
                     self.anchor = 0;
                     self.caret = self.text.len();

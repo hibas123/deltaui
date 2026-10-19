@@ -77,7 +77,10 @@ impl View for SwitchView {
         let initial = bind_widget::<Switch, _>(&id, move || on.get(), Switch::set_on);
         let widget = NewWidget::new(Switch::new(initial));
         id.set(widget.id());
-        bridge::on_typed_action::<SwitchToggled>(widget.id(), move |t| on.set_if_changed(t.0));
+        bridge::on_typed_action::<SwitchToggled>(widget.id(), move |t| {
+            crate::haptics::haptic(crate::haptics::Haptic::Toggle);
+            on.set_if_changed(t.0)
+        });
         Element::new(widget)
     }
 }
@@ -130,6 +133,7 @@ impl<T: PartialEq + Clone + 'static> View for RadioGroupView<T> {
             let widget = NewWidget::new(RadioButton::new(checked, label));
             id.set(widget.id());
             bridge::on_typed_action::<RadioButtonSelected>(widget.id(), move |_| {
+                crate::haptics::haptic(crate::haptics::Haptic::Toggle);
                 selected.set(value.clone());
             });
             flex = flex.with_fixed(widget);

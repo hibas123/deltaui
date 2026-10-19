@@ -367,6 +367,7 @@ impl View for CheckboxView {
         );
         let on_toggle = self.on_toggle;
         bridge::on_typed_action::<CheckboxToggled>(id, move |toggled| {
+            crate::haptics::haptic(crate::haptics::Haptic::Toggle);
             checked.set(toggled.0);
             if let Some(f) = &on_toggle {
                 f(toggled.0);

@@ -358,6 +358,7 @@ impl Widget for GestureWidget {
         press.held_ns += interval;
         if press.held_ns >= LONG_PRESS_NS {
             press.long_pressed = true;
+            crate::haptics::haptic(crate::haptics::Haptic::LongPress);
             ctx.submit_action::<GestureAction>(GestureAction::LongPress(press.start));
         } else {
             ctx.request_anim_frame();

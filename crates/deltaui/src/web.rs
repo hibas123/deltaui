@@ -177,6 +177,15 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
 
     // --- Masonry
     set_wake_handler(schedule_tick);
+    // The system's dark mode, now and when it changes.
+    if let Ok(Some(query)) = window().match_media("(prefers-color-scheme: dark)") {
+        crate::system::report_dark(query.matches());
+        listen::<web_sys::Event>(&query, "change", true, move |_| {
+            if let Ok(Some(query)) = window().match_media("(prefers-color-scheme: dark)") {
+                crate::system::report_dark(query.matches());
+            }
+        });
+    }
     let owner = Owner::new_root();
     let root_widget =
         owner.with(|| crate::window::build_root(crate::window::MAIN_WINDOW, app.size, false, root));

@@ -133,6 +133,7 @@ mod files;
 mod fonts;
 #[cfg(not(target_arch = "wasm32"))]
 mod frame_stats;
+pub mod haptics;
 pub mod i18n;
 #[doc(hidden)]
 pub mod ime;
@@ -140,6 +141,7 @@ mod inherit;
 pub mod persist;
 mod shortcuts;
 mod style;
+pub mod system;
 #[cfg(feature = "testing")]
 pub mod testing;
 mod theme;
@@ -164,9 +166,11 @@ pub use control::{Dynamic, For, Show, dynamic, for_each, show, suspense};
 pub use dialog::{FileDialog, FileDialogMode, set_file_dialog_mode};
 pub use drag_out::{DragData, DragOut};
 pub use files::{DroppedFile, on_file_drop};
+pub use haptics::{Haptic, haptic};
 pub use i18n::{Plural, Tr, t};
 pub use shortcuts::{Shortcut, ShortcutKey, on_key, on_shortcut};
 pub use style::{Style, Variant, hex, rgb, rgba};
+pub use system::{follow_system_font_scale, follow_system_theme, font_scale, prefers_dark};
 pub use theme::{Theme, set_theme, space, theme, theme_with, update_theme};
 pub use view::{
     AnyView, Children, Element, IntoChild, IntoText, TextSource, View, ViewExt, ViewSeq,

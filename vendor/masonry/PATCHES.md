@@ -79,3 +79,6 @@ speed; the numbers are for the gallery (about 1,500 widgets, release build).
 - `core/contexts.rs` + `passes/accessibility.rs`: `set_labelled_by(widget, label)`: a label widget names any
   other widget for screen readers (AccessKit `labelled_by`), without that widget type knowing
   about it. Used by `field()` to name the focusable control inside it.
+- `core/contexts.rs`: `set_long_press_hook` / `long_press_feedback`: the host gets told when a text
+  area recognises a long press (haptic feedback on Android).
+

@@ -11,9 +11,25 @@
 use std::cell::RefCell;
 
 thread_local! {
+    static HAPTIC_HOOK: RefCell<Option<Box<dyn Fn()>>> = const { RefCell::new(None) };
     static LABELLED_BY: RefCell<std::collections::HashMap<WidgetId, WidgetId>> =
         RefCell::new(std::collections::HashMap::new());
     static CLIPBOARD_HOOK: RefCell<Option<Box<dyn Fn(&str)>>> = const { RefCell::new(None) };
+}
+
+/// PATCH (deltaui): called when a widget recognises a long press (touch selection), so the host
+/// can give haptic feedback.
+pub fn set_long_press_hook(hook: impl Fn() + 'static) {
+    HAPTIC_HOOK.with(|h| *h.borrow_mut() = Some(Box::new(hook)));
+}
+
+/// PATCH (deltaui): tells the host that a long press was recognised (see [`set_long_press_hook`]).
+pub fn long_press_feedback() {
+    HAPTIC_HOOK.with(|h| {
+        if let Some(hook) = &*h.borrow() {
+            hook();
+        }
+    });
 }
 
 /// PATCH (deltaui): `label` names `widget` for screen readers (AccessKit's `labelled_by`), whatever
