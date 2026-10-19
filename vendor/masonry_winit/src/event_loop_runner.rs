@@ -641,7 +641,10 @@ impl MasonryState {
         let animation_continues = window.render_root.needs_anim();
         self.last_anim = animation_continues.then_some(now);
 
+        crate::frame_stats::frame_start();
+        let scene_timer = crate::frame_stats::time(crate::frame_stats::Phase::Scene);
         let (visual_layers, tree_update) = window.render_root.redraw();
+        drop(scene_timer);
         let overlays: Vec<_> = visual_layers
             .overlay_layers()
             .map(|layer| {
@@ -713,6 +716,7 @@ impl MasonryState {
 
             if self.render_cx.devices.len() != devices_before {
                 let device_handle = &self.render_cx.devices[dev_id];
+                crate::frame_stats::log_adapter(&device_handle.adapter.get_info());
                 let wgpu = WgpuContext {
                     instance: &self.render_cx.instance,
                     adapter: &device_handle.adapter,
@@ -747,7 +751,10 @@ impl MasonryState {
             self.render_cx.on_window_resize_state_change(surface, true);
         }
 
+        crate::frame_stats::frame_start();
+        let scene_timer = crate::frame_stats::time(crate::frame_stats::Phase::Scene);
         let (visual_layers, tree_update) = window.render_root.redraw();
+        drop(scene_timer);
         let overlays: Vec<_> = visual_layers
             .overlay_layers()
             .map(|layer| {
@@ -794,17 +801,20 @@ impl MasonryState {
         let dev_id = surface.dev_id;
         let device = &render_cx.devices[dev_id].device;
         let queue = &render_cx.devices[dev_id].queue;
+        let acquire_timer = crate::frame_stats::time(crate::frame_stats::Phase::Acquire);
         let Some(surface_texture) = Self::acquire_surface_texture(surface, window, render_cx)
         else {
             return;
         };
+        drop(acquire_timer);
 
         let _render_span = tracing::info_span!(
             "Rendering Masonry window",
             backend = ImagingRenderer::BACKEND_NAME
         )
         .entered();
-        if let Err(err) = renderer.render_to_texture(
+        let encode_timer = crate::frame_stats::time(crate::frame_stats::Phase::Encode);
+        let rendered = renderer.render_to_texture(
             ImagingRenderTarget {
                 adapter: &render_cx.devices[dev_id].adapter,
                 device,
@@ -813,7 +823,9 @@ impl MasonryState {
                 view: &surface.target_view,
             },
             frame,
-        ) {
+        );
+        drop(encode_timer);
+        if let Err(err) = rendered {
             tracing::error!(
                 backend = ImagingRenderer::BACKEND_NAME,
                 "Couldn't render Masonry content into target texture: {err}"
@@ -872,13 +884,20 @@ impl MasonryState {
                 .texture
                 .create_view(&wgpu::TextureViewDescriptor::default()),
         );
+        let present_timer = crate::frame_stats::time(crate::frame_stats::Phase::Present);
         queue.submit([encoder.finish()]);
         window.pre_present_notify();
         surface_texture.present();
+        drop(present_timer);
         {
             let _render_poll_span =
                 tracing::info_span!("Waiting for GPU to finish rendering").entered();
-            device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+            let _wait_timer = crate::frame_stats::time(crate::frame_stats::Phase::GpuWait);
+            // PATCH (deltaui): don't wait for the GPU here. Waiting made every frame
+            // "CPU work, then GPU work" one after the other; the swapchain
+            // (`desired_maximum_frame_latency`) already keeps the queue short, and the CPU
+            // prepares the next frame while the GPU draws this one.
+            device.poll(wgpu::PollType::Poll).unwrap();
         }
     }
 

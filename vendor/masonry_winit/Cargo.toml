@@ -11,8 +11,9 @@ repository = "https://github.com/linebender/xilem"
 publish = false
 
 [features]
-default = ["imaging_vello"]
+default = ["imaging_vello_hybrid"]
 imaging_vello = ["masonry_imaging/imaging_vello"]
+imaging_vello_hybrid = ["masonry_imaging/imaging_vello_hybrid"]
 tracy = []
 
 [dependencies]

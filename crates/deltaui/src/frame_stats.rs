@@ -24,7 +24,10 @@ thread_local! {
 
 /// Switches the statistics on if `DELTAUI_FRAME_STATS` is set.
 pub(crate) fn init() {
-    if std::env::var_os("DELTAUI_FRAME_STATS").is_some() {
+    // Also at build time, for Android (apps can't set environment variables).
+    if std::env::var_os("DELTAUI_FRAME_STATS").is_some()
+        || option_env!("DELTAUI_FRAME_STATS").is_some()
+    {
         STATS.with(|s| {
             *s.borrow_mut() = Some(Stats {
                 started: Instant::now(),
