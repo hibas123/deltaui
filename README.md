@@ -802,8 +802,13 @@ Measured in headless Chromium on a Radeon RX 7900 XTX, repainting the Visuals pa
 | 1280 × 800 | 6.2 ms | 4.5 ms | 4.7 ms |
 | 3840 × 2160 | 18.2 ms | 6.0 ms | 6.2 ms |
 
-The output matches the CPU rasterizer (under 0.01% of pixels differ visibly on three gallery
-pages). Not checked yet: input on a real page, resizing, losing the GPU context, Safari and
+With the glyph cache, lazy clips and scene reuse the Visuals page costs 3.0 ms (WebGL2) and 3.1 ms
+(WebGPU) of main-thread time at 1280 × 800, with 18.5 ms / 6-9 ms of GPU time per frame (headless,
+software-timed). The output matches the CPU rasterizer: WebGPU differs from it in 84 pixels of
+the Visuals page (text edges), WebGL only where animations ran at different moments (carousel
+slide, progress percentage). `scripts/web-check.py` drives the build in headless Chromium (clicks, screenshot, console);
+note that headless WebGPU screenshots only show a new frame after the layout changed (`--resize`).
+Box shadows use the stacked approximation while the GPU renders (Vello Hybrid can't blur). Not checked yet: input on a real page, resizing, losing the GPU context, Safari and
 Firefox, and transparent canvases.
 
 On the web only bundled fonts exist (Roboto is built in). Add more with

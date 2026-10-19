@@ -7,8 +7,10 @@ license.workspace = true
 publish = false
 
 [lib]
-# `cdylib` is the Android app (`libgallery.so`, loaded by the activity); wasm uses it too.
-crate-type = ["lib", "cdylib"]
+# Only a plain library: a `cdylib` here would make trunk find two `gallery.wasm` artifacts. The
+# Android app (`libgallery.so`, loaded by the activity) is built with
+# `cargo rustc --lib --crate-type cdylib` (see android/build.sh).
+crate-type = ["lib"]
 
 [dependencies]
 deltaui = { path = "../deltaui" }

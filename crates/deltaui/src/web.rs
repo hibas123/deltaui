@@ -337,6 +337,9 @@ fn start_gpu(
                 web_sys::console::log_1(
                     &format!("deltaui: GPU rendering on {}", gpu.backend).into(),
                 );
+                // Vello Hybrid can't draw a blurred rounded rectangle (box shadows) and rejects
+                // the whole frame: shadows draw an approximation while the GPU renders.
+                masonry::properties::set_blurred_shapes_supported(false);
                 with_shell(|shell| {
                     shell.gpu = Some(gpu);
                     shell.gpu_canvas = Some(gpu_canvas);
@@ -562,6 +565,8 @@ impl Shell {
                         &format!("deltaui: GPU rendering failed ({err}), using the CPU").into(),
                     );
                     self.gpu = None;
+                    // The CPU rasterizer blurs for real.
+                    masonry::properties::set_blurred_shapes_supported(true);
                     if let Some(canvas) = self.gpu_canvas.take() {
                         canvas.remove();
                     }

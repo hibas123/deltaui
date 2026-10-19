@@ -46,7 +46,8 @@ for ABI in ${ABIS//,/ }; do
   export "CXX_${TARGET//-/_}=$BIN/${CLANG}${API}-clang++"
   export "AR_${TARGET//-/_}=$BIN/llvm-ar"
   export "CARGO_TARGET_${UPPER}_LINKER=$BIN/${CLANG}${API}-clang"
-  cargo build -p gallery --lib --target "$TARGET" "${FLAGS[@]}"
+  # The gallery crate is a plain library; the activity loads it as a cdylib.
+  cargo rustc -p gallery --lib --crate-type cdylib --target "$TARGET" "${FLAGS[@]}"
   mkdir -p "android/app/src/main/jniLibs/$ABI"
   cp "target/$TARGET/$PROFILE/libgallery.so" "android/app/src/main/jniLibs/$ABI/"
 done
