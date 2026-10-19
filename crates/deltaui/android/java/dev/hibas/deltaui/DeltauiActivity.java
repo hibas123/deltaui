@@ -3,7 +3,10 @@ package dev.hibas.deltaui;
 import android.content.ClipData;
 import android.content.Intent;
 import android.database.Cursor;
+import android.graphics.Rect;
 import android.net.Uri;
+import android.os.Build;
+import android.view.View;
 import android.provider.OpenableColumns;
 import android.webkit.MimeTypeMap;
 
@@ -30,6 +33,60 @@ import java.util.ArrayList;
 public class DeltauiActivity extends GameActivity {
     /** The last picker's answer: {request, "1" if chosen, uri, uri, ...}; null when none. */
     private static String[] result;
+
+    private boolean excludeLeft;
+    private boolean excludeRight;
+    private boolean excludeListener;
+
+    /**
+     * Keeps the system's Back gesture off a strip of the left or right screen edge (a drawer
+     * opens by a swipe from there). Android only honors 200dp of height per edge: the strip
+     * is centered.
+     */
+    public void deltauiExcludeEdge(final boolean right, final boolean enable) {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (right) {
+                    excludeRight = enable;
+                } else {
+                    excludeLeft = enable;
+                }
+                applyExclusion();
+                if (!excludeListener && Build.VERSION.SDK_INT >= 29) {
+                    excludeListener = true;
+                    getWindow().getDecorView().addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+                        @Override
+                        public void onLayoutChange(View v, int l, int t, int r, int b,
+                                int ol, int ot, int or, int ob) {
+                            applyExclusion();
+                        }
+                    });
+                }
+            }
+        });
+    }
+
+    private void applyExclusion() {
+        if (Build.VERSION.SDK_INT < 29) {
+            return;
+        }
+        View view = getWindow().getDecorView();
+        float density = getResources().getDisplayMetrics().density;
+        int width = view.getWidth();
+        int height = view.getHeight();
+        int zoneWidth = (int) (40 * density);
+        int zoneHeight = Math.min(height, (int) (200 * density));
+        int top = (height - zoneHeight) / 2;
+        ArrayList<Rect> rects = new ArrayList<Rect>();
+        if (excludeLeft) {
+            rects.add(new Rect(0, top, zoneWidth, top + zoneHeight));
+        }
+        if (excludeRight) {
+            rects.add(new Rect(width - zoneWidth, top, width, top + zoneHeight));
+        }
+        view.setSystemGestureExclusionRects(rects);
+    }
 
     /** Asks the person to choose one or several documents. */
     public void deltauiOpen(final int request, final boolean multiple, final String[] extensions) {

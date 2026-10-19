@@ -265,3 +265,56 @@ fn stepper_fills_the_width() {
         .x1;
     assert!(right > 380.0, "the last step sits at the far end: {right}");
 }
+
+fn drawer_x(h: &Harness) -> f64 {
+    let id = h.find_text("Inbox").unwrap();
+    (h.widget(id).ctx().window_transform() * masonry::kurbo::Point::ORIGIN).x
+}
+
+fn open_drawer(open_slot: &mut Option<Signal<bool>>) -> Harness {
+    Harness::with_size(500, 300, || {
+        let open = signal(false);
+        *open_slot = Some(open);
+        column((
+            button("Menu").on_click(move || open.set(true)),
+            drawer(open, Edge::Left, || {
+                column((text("Inbox"), text("Settings")))
+            }),
+        ))
+        .style(|s| s.padding(16.0))
+    })
+}
+
+#[test]
+fn a_drawer_follows_a_finger_and_closes_when_dragged_away() {
+    let mut slot = None;
+    let mut h = open_drawer(&mut slot);
+    let open = slot.unwrap();
+    h.click_text("Menu");
+    h.animate(300);
+    let shown = drawer_x(&h);
+
+    // Dragged a little to the left: it follows the finger and springs back when let go.
+    h.touch_down(0, (200.0, 150.0));
+    h.touch_move(0, (170.0, 150.0));
+    h.touch_move(0, (150.0, 150.0));
+    h.animate(16);
+    assert!(
+        drawer_x(&h) < shown - 20.0,
+        "follows the finger: {} vs {shown}",
+        drawer_x(&h)
+    );
+    h.touch_up(0, (150.0, 150.0));
+    h.animate(400);
+    assert!(open.get_untracked(), "a short drag doesn't close it");
+    assert!((drawer_x(&h) - shown).abs() < 1.0, "springs back");
+
+    // Dragged most of the way: it slides out and is dismissed.
+    h.touch_down(0, (250.0, 150.0));
+    for x in (60..250).rev().step_by(30) {
+        h.touch_move(0, (x as f64, 150.0));
+    }
+    h.touch_up(0, (60.0, 150.0));
+    h.animate(500);
+    assert!(!open.get_untracked(), "a long drag closes it");
+}

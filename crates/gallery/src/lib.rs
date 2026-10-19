@@ -309,7 +309,7 @@ pub fn app() -> impl View {
                     switcher(active, style: { padding: if narrow() { 12.0 } else { 24.0 } }) { ..pages },
                 },
             },
-            drawer(menu_open, Edge::Left, move || sidebar(current, true)),
+            drawer(menu_open, Edge::Left, move || sidebar(current, true)).swipe_open(),
         }
     }
 }

@@ -39,7 +39,31 @@ struct Backdrop {
     /// Space the system's bars (and the on-screen keyboard) take: a centered child stays out
     /// of it.
     insets: crate::window::Insets,
+    /// A finger on a drawer: dragging it toward its edge closes it.
+    drag: Option<DrawerDrag>,
+    /// How far the drawer is out of the window while a finger drags it or it settles
+    /// (0 = fully shown, 1 = hidden); `None` while it just sits there or slides in.
+    dragged_hidden: Option<f64>,
+    /// Where a released drawer settles: 0 (back) or 1 (away, then dismissed).
+    settle: Option<f64>,
+    /// The drawer's size along its edge's axis (px).
+    extent: f64,
 }
+
+/// A touch that may become a drag of a drawer.
+struct DrawerDrag {
+    start: Point,
+    last: Point,
+    last_time: u64,
+    active: bool,
+    /// Speed toward the edge (px/s).
+    velocity: f64,
+    /// `hidden` when the drag began.
+    from: f64,
+}
+
+/// Pixels a finger must move before it drags a drawer.
+const DRAWER_SLOP: f64 = 10.0;
 
 thread_local! {
     /// The centered backdrops (modals) that are open, to tell them when the insets change.
@@ -47,6 +71,96 @@ thread_local! {
 }
 
 impl Backdrop {
+    /// Direction of "toward the edge" as a unit vector.
+    fn toward_edge(edge: Edge) -> Vec2 {
+        match edge {
+            Edge::Left => Vec2::new(-1.0, 0.0),
+            Edge::Right => Vec2::new(1.0, 0.0),
+            Edge::Bottom => Vec2::new(0.0, 1.0),
+        }
+    }
+
+    /// Dragging a drawer with a finger: it follows the finger toward its edge, and is
+    /// dismissed when let go past halfway (or flicked).
+    fn drawer_touch(&mut self, ctx: &mut EventCtx<'_>, event: &PointerEvent, edge: Edge) {
+        use masonry::core::{PointerType, PointerUpdate};
+        let dir = Self::toward_edge(edge);
+        let scale = ctx.scale_factor();
+        match *event {
+            PointerEvent::Down(PointerButtonEvent {
+                ref pointer,
+                ref state,
+                ..
+            }) if pointer.pointer_type == PointerType::Touch
+                && self.progress >= 1.0
+                && self.settle.is_none() =>
+            {
+                let at = Point::new(state.position.x / scale, state.position.y / scale);
+                self.drag = Some(DrawerDrag {
+                    start: at,
+                    last: at,
+                    last_time: state.time,
+                    active: false,
+                    velocity: 0.0,
+                    from: self.dragged_hidden.unwrap_or(0.0),
+                });
+            }
+            PointerEvent::Move(PointerUpdate {
+                ref pointer,
+                ref current,
+                ..
+            }) if pointer.pointer_type == PointerType::Touch && self.drag.is_some() => {
+                let at = Point::new(current.position.x / scale, current.position.y / scale);
+                let mut drag = self.drag.take().unwrap();
+                let moved = at - drag.start;
+                let along = moved.dot(dir);
+                if !drag.active {
+                    // Mostly toward the edge: a drawer drag. Anything else is a scroll or a tap.
+                    if along > DRAWER_SLOP && along > moved.dot(Vec2::new(dir.y, dir.x)).abs() {
+                        drag.active = true;
+                        ctx.capture_pointer_override();
+                    }
+                }
+                if drag.active {
+                    let dt = current.time.saturating_sub(drag.last_time) as f64 / 1e9;
+                    if dt > 0.0 {
+                        let speed = (at - drag.last).dot(dir) / dt;
+                        drag.velocity = drag.velocity * 0.4 + speed * 0.6;
+                    }
+                    drag.last = at;
+                    drag.last_time = current.time;
+                    let extent = self.extent.max(1.0);
+                    self.dragged_hidden =
+                        Some((drag.from + along.max(0.0) / extent).clamp(0.0, 1.0));
+                    ctx.request_layout();
+                    ctx.set_handled();
+                }
+                self.drag = Some(drag);
+            }
+            PointerEvent::Up(PointerButtonEvent { ref pointer, .. })
+                if pointer.pointer_type == PointerType::Touch =>
+            {
+                if let Some(drag) = self.drag.take()
+                    && drag.active
+                {
+                    let hidden = self.dragged_hidden.unwrap_or(0.0);
+                    // Flicked toward the edge, or dragged past halfway.
+                    let away = drag.velocity > 600.0 || (hidden > 0.5 && drag.velocity > -600.0);
+                    self.settle = Some(if away { 1.0 } else { 0.0 });
+                    ctx.request_anim_frame();
+                    ctx.set_handled();
+                }
+            }
+            PointerEvent::Cancel(_) => {
+                if self.drag.take().is_some_and(|d| d.active) {
+                    self.settle = Some(0.0);
+                    ctx.request_anim_frame();
+                }
+            }
+            _ => {}
+        }
+    }
+
     fn set_insets(this: &mut masonry::core::WidgetMut<'_, Self>, insets: crate::window::Insets) {
         if this.widget.insets != insets {
             this.widget.insets = insets;
@@ -100,6 +214,12 @@ impl Widget for Backdrop {
         _: &mut PropertiesMut<'_>,
         event: &PointerEvent,
     ) {
+        if let Some(edge) = self.edge {
+            self.drawer_touch(ctx, event, edge);
+            if ctx.is_handled() {
+                return;
+            }
+        }
         if let PointerEvent::Down(_) = event
             && ctx.target() == ctx.widget_id()
         {
@@ -183,7 +303,13 @@ impl Widget for Backdrop {
             Edge::Bottom => Size::new(size.width, child_size.height),
         };
         ctx.run_layout(&mut self.child, child_size);
-        let hidden = 1.0 - self.progress * (2.0 - self.progress); // ease out
+        self.extent = match edge {
+            Edge::Left | Edge::Right => child_size.width,
+            Edge::Bottom => child_size.height,
+        };
+        let hidden = self
+            .dragged_hidden
+            .unwrap_or(1.0 - self.progress * (2.0 - self.progress)); // ease out
         let origin = match edge {
             Edge::Left => Point::new(-child_size.width * hidden, 0.0),
             Edge::Right => Point::new(size.width - child_size.width * (1.0 - hidden), 0.0),
@@ -204,6 +330,29 @@ impl Widget for Backdrop {
     }
 
     fn on_anim_frame(&mut self, ctx: &mut UpdateCtx<'_>, _: &mut PropertiesMut<'_>, interval: u64) {
+        // A released drawer slides to where it's going.
+        if let Some(target) = self.settle {
+            let hidden = self.dragged_hidden.unwrap_or(0.0);
+            let step = interval as f64 / SLIDE_NS;
+            let next = if target > hidden {
+                (hidden + step).min(target)
+            } else {
+                (hidden - step).max(target)
+            };
+            self.dragged_hidden = Some(next);
+            ctx.request_layout();
+            if (next - target).abs() < f64::EPSILON {
+                self.settle = None;
+                if target >= 1.0 {
+                    ctx.submit_action::<Dismissed>(Dismissed);
+                } else {
+                    self.dragged_hidden = None;
+                }
+            } else {
+                ctx.request_anim_frame();
+            }
+            return;
+        }
         if self.edge.is_none() || self.progress >= 1.0 {
             return;
         }
@@ -666,33 +815,82 @@ pub fn drawer<V: View>(
     open: Signal<bool>,
     edge: Edge,
     content: impl Fn() -> V + 'static,
-) -> Element {
-    layer_view(
+) -> DrawerView {
+    let content: Rc<dyn Fn() -> Element> = Rc::new(move || {
+        let inset = crate::window::safe_area_now();
+        crate::view::ViewExt::style(content(), move |s| {
+            let t = crate::theme::theme();
+            let pad = crate::space(16.0);
+            // Docked to a screen edge: keep clear of the system bars.
+            s.padding_each(
+                pad + inset.top,
+                pad + inset.right,
+                pad + inset.bottom,
+                pad + inset.left,
+            )
+            .background(t.surface)
+            .color(t.text)
+            .width(300.0)
+        })
+        .build()
+    });
+    DrawerView {
         open,
-        move |element, _tree| {
-            let root = backdrop_at(element, Some(edge));
-            let id = root.id();
-            Some(LayerRoot::new(root).focus(id))
-        },
-        Rc::new(move || {
-            let inset = crate::window::safe_area_now();
-            crate::view::ViewExt::style(content(), move |s| {
-                let t = crate::theme::theme();
-                let pad = crate::space(16.0);
-                // Docked to a screen edge: keep clear of the system bars.
-                s.padding_each(
-                    pad + inset.top,
-                    pad + inset.right,
-                    pad + inset.bottom,
-                    pad + inset.left,
-                )
-                .background(t.surface)
-                .color(t.text)
-                .width(300.0)
-            })
-            .build()
-        }),
-    )
+        edge,
+        content,
+        swipe_open: false,
+    }
+}
+
+/// A drawer; see [`drawer`].
+pub struct DrawerView {
+    open: Signal<bool>,
+    edge: Edge,
+    content: Rc<dyn Fn() -> Element>,
+    swipe_open: bool,
+}
+
+impl DrawerView {
+    /// Also opens when a finger swipes in from the drawer's screen edge (touch screens). It
+    /// follows the finger when closing: drag the open drawer toward its edge. On Android with
+    /// gesture navigation the system takes swipes from the left and right edges for Back; a
+    /// drawer on the left is then opened from a bit further in, or by the menu button.
+    pub fn swipe_open(mut self) -> Self {
+        self.swipe_open = true;
+        self
+    }
+}
+
+impl View for DrawerView {
+    fn build(self) -> Element {
+        let (open, edge, content) = (self.open, self.edge, self.content);
+        if self.swipe_open && edge != Edge::Bottom {
+            // Android's Back gesture would take the swipe: ask for the strip.
+            #[cfg(target_os = "android")]
+            {
+                crate::android::exclude_gesture_edge(edge == Edge::Right, true);
+                deltaui_reactive::on_cleanup(move || {
+                    crate::android::exclude_gesture_edge(edge == Edge::Right, false)
+                });
+            }
+            crate::edge_swipe::on_edge_swipe(edge, move || {
+                if open.get_untracked() {
+                    return false;
+                }
+                open.set(true);
+                true
+            });
+        }
+        layer_view(
+            open,
+            move |element, _tree| {
+                let root = backdrop_at(element, Some(edge));
+                let id = root.id();
+                Some(LayerRoot::new(root).focus(id))
+            },
+            Rc::new(move || content()),
+        )
+    }
 }
 
 /// A modal dialog shown above the app while `open` is true. Clicking outside of it or
@@ -731,6 +929,10 @@ pub(crate) fn backdrop_at(element: Element, edge: Option<Edge>) -> NewWidget<dyn
         edge,
         progress: if edge.is_some() { 0.0 } else { 1.0 },
         insets: crate::window::safe_area_now(),
+        drag: None,
+        dragged_hidden: None,
+        settle: None,
+        extent: 1.0,
     });
     if edge.is_none() {
         BACKDROPS.with(|b| b.borrow_mut().push(widget.id()));

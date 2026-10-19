@@ -127,6 +127,7 @@ mod control;
 mod desktop;
 mod dialog;
 mod drag_out;
+mod edge_swipe;
 #[cfg(not(target_arch = "wasm32"))]
 mod file_picker;
 mod files;

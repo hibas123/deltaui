@@ -140,6 +140,26 @@ pub(crate) fn refresh_system_settings() {
     }
 }
 
+/// Keeps the system's Back gesture off (part of) a screen edge while a drawer opens by a swipe
+/// from there.
+pub(crate) fn exclude_gesture_edge(right: bool, enable: bool) {
+    let Some(app) = app() else {
+        return;
+    };
+    with_activity(&app, |env, activity| {
+        env.call_method(
+            activity,
+            "deltauiExcludeEdge",
+            "(ZZ)V",
+            &[
+                jni::objects::JValue::Bool(right.into()),
+                jni::objects::JValue::Bool(enable.into()),
+            ],
+        )?;
+        Ok(())
+    });
+}
+
 /// `View.performHapticFeedback(constant)` on the activity's decor view.
 pub(crate) fn haptic(constant: i32) {
     let Some(app) = app() else {

@@ -287,12 +287,43 @@ impl ApplicationHandler<MasonryUserEvent> for Host {
         &mut self,
         event_loop: &ActiveEventLoop,
         id: WinitWindowId,
-        #[cfg_attr(not(target_os = "android"), allow(unused_mut))] mut event: WinitWindowEvent,
+        mut event: WinitWindowEvent,
     ) {
         // Android's Back button acts as Escape (closes the drawer, dialog or popup on top);
         // if the app doesn't use it, the app goes to the background.
         #[cfg(target_os = "android")]
         let back_pressed = translate_back(&mut event);
+        // A swipe from the screen's edge (a drawer opening) takes the touch from the app.
+        if let WinitWindowEvent::Touch(touch) = &event
+            && let Some(key) = self.driver.winit_ids.get(&id).copied()
+            && let Some(handle) = window::handle_of(key)
+        {
+            use crate::edge_swipe::{Phase, Verdict};
+            use masonry_winit::winit::event::TouchPhase;
+            let scale = untrack(|| handle.scale_factor()).max(0.1);
+            let width = untrack(|| handle.width());
+            let at = (touch.location.x / scale, touch.location.y / scale);
+            let phase = match touch.phase {
+                TouchPhase::Started => Phase::Start,
+                TouchPhase::Moved => Phase::Move,
+                TouchPhase::Ended | TouchPhase::Cancelled => Phase::End,
+            };
+            match crate::edge_swipe::touch(touch.id, phase, at, width) {
+                Verdict::Pass => {}
+                Verdict::Swallow => {
+                    wake();
+                    return;
+                }
+                Verdict::Fired => {
+                    // The widgets under the finger see the touch end (they may have started to
+                    // scroll or select).
+                    let mut cancelled = touch.clone();
+                    cancelled.phase = TouchPhase::Cancelled;
+                    event = WinitWindowEvent::Touch(cancelled);
+                    wake();
+                }
+            }
+        }
         if let Some(key) = self.driver.winit_ids.get(&id).copied() {
             match &event {
                 WinitWindowEvent::HoveredFile(_) => {
