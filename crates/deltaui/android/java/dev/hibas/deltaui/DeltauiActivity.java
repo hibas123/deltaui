@@ -15,6 +15,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Parcelable;
 import android.view.View;
+import android.view.WindowInsetsController;
 import android.provider.OpenableColumns;
 import android.webkit.MimeTypeMap;
 
@@ -216,6 +217,33 @@ public class DeltauiActivity extends GameActivity {
     /** Removes a notification. */
     public void deltauiCancelNotification(int id) {
         getSystemService(NotificationManager.class).cancel(id);
+    }
+
+    /**
+     * Dark icons on the status and navigation bars (for a light app) or light ones (for a dark
+     * app). Matters from Android 15 on, where the app draws behind the bars.
+     */
+    @SuppressWarnings("deprecation")
+    public void deltauiSystemBarsLight(final boolean light) {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                View decor = getWindow().getDecorView();
+                if (Build.VERSION.SDK_INT >= 30) {
+                    WindowInsetsController controller = decor.getWindowInsetsController();
+                    if (controller != null) {
+                        int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                                | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                        controller.setSystemBarsAppearance(light ? mask : 0, mask);
+                    }
+                } else {
+                    int flags = decor.getSystemUiVisibility();
+                    int mask = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+                            | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                    decor.setSystemUiVisibility(light ? flags | mask : flags & ~mask);
+                }
+            }
+        });
     }
 
     private boolean excludeLeft;

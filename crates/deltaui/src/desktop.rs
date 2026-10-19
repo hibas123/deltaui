@@ -60,6 +60,14 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
     let owner = Owner::new_root();
     let root_widget = owner.with(|| window::build_root(MAIN_WINDOW, app.size, false, root));
     let root_id = root_widget.id();
+    // The status and navigation bars' icons follow the app's brightness (the app draws behind
+    // the bars on Android 15 and later).
+    #[cfg(target_os = "android")]
+    owner.with(|| {
+        deltaui_reactive::Effect::new(|| {
+            crate::android::set_system_bars_light(!theme_with(|t| t.is_dark));
+        });
+    });
 
     let attributes = Window::default_attributes()
         .with_title(app.title)

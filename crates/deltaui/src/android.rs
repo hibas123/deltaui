@@ -140,6 +140,22 @@ pub(crate) fn refresh_system_settings() {
     }
 }
 
+/// Dark icons on the system bars (`light`: the app is light) or light ones.
+pub(crate) fn set_system_bars_light(light: bool) {
+    let Some(app) = app() else {
+        return;
+    };
+    with_activity(&app, |env, activity| {
+        env.call_method(
+            activity,
+            "deltauiSystemBarsLight",
+            "(Z)V",
+            &[jni::objects::JValue::Bool(light.into())],
+        )?;
+        Ok(())
+    });
+}
+
 /// Whether notifications may be shown; `None` if the activity isn't reachable.
 pub(crate) fn notifications_allowed() -> Option<bool> {
     let app = app()?;
