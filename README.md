@@ -9,9 +9,9 @@ toolkit: Vello rendering, Parley text, AccessKit).
 - **Async built in.** Resources, actions, suspense, timers – all cancelled automatically
   when the component that started them goes away.
 - **Typed styles, no CSS.** `.style(|s| s.padding(8.0).hovered(|s| …))`, themes with dark and
-  light mode, switchable at runtime.
-- **One codebase for Linux (Wayland), Windows and the web.** The web backend renders into a
-  canvas and needs no WebGPU.
+  light mode (and the neon Cybercore theme) that restyle every widget, switchable at runtime.
+- **One codebase for Linux (Wayland), Windows, the web and Android.** The web backend draws on
+  the GPU (WebGPU, else WebGL2) and falls back to a CPU rasterizer where neither exists.
 - **Testable.** A headless harness clicks, types and renders PNGs, without a window or a GPU.
 
 | | | |
@@ -177,8 +177,13 @@ button("Save").style(|s| {
 - Styles are typed: `padding`, `background`, `border`, `radius`, `shadow`, `width`,
   `height`, `gap`, `color`, … plus `hover`, `pressed`, `focused` and `disabled` variants.
 - A style closure that reads signals is reactive: `s.when(selected.get(), |s| …)`.
-- `Theme::dark()` and `Theme::light()` hold the design tokens. `set_theme(...)` restyles the
-  whole app at runtime, and styles reading `theme()` follow automatically.
+- `Theme::dark()`, `Theme::light()` and `Theme::cybercore()` hold the design tokens: colors, the
+  base radius, text size and spacing, plus the shape of corners and borders, shadows, the dialog
+  scrim, terminal colors and a style per widget (`Components`). `set_theme(...)` restyles the
+  whole app at runtime, and styles reading `theme()` follow automatically. A theme sets only what
+  should differ: `Theme { accent: …, ..Theme::dark() }`. The full model (what a theme can
+  change, how it stacks with `.style(..)`, writing your own) is in
+  [`docs/theming.md`](docs/theming.md).
 - `font_size` is the base text size (15 px). `theme().font_small()`, `font_xsmall()` and
   `font_large()` derive from it, and `text(…).font_small()` (also `.font_xsmall()`, `.font_large()`)
   follows it. Changing it at runtime resizes all labels, text fields and rich text, except
@@ -301,6 +306,8 @@ Every widget is a function returning a `View`; the full signatures are in the ru
 | `badge`, `badged`, `chip` | Pills, notification badge on a corner, removable/selectable chips |
 | `avatar`, `avatar_group` | Picture or initials, overlapping with "+N" |
 | `banner` | Message inside the page (info, success, warning, error) |
+| `card` | A surface with the theme's border, radius and corner marks; `card_style` styles other views the same way |
+| `terminal` | Terminal window: header with title, colored lines that follow the newest, a cursor or a command line (`on_submit`) |
 | `divider`, `vertical_divider` | Separators |
 | `image`, `image_async`, `image_viewer`, `lightbox`, `carousel` | Images: loading, zoom and pan, dialog, slides |
 | `svg`, `svg_icon`, `svg_dynamic` | SVG in its own colors / in the text color |
@@ -708,6 +715,10 @@ DELTAUI_SCREENSHOT=out.png DELTAUI_SCRIPT="click:Inputs;input:0;type:Hi;enter" \
   how many redraws, wheel events and pointer moves the event loop handled, and how long they
   took (in total and the slowest one). Lag with few redraws means the event handlers are slow;
   lag with many redraws means building or drawing the scene is.
+- **How fast is it right now?** `deltaui::frames_painted()` counts the frames the window has
+  drawn. Windows only redraw when something changed, so sampling it at a fixed rate gives the
+  frame rate while the UI is busy and no change while it is idle. The gallery's sidebar has an
+  FPS switch built on it.
 - **Timings without a window.** `crates/gallery/tests/perf.rs` measures interactions on the real
   gallery with the test harness: `cargo test --release -p gallery --features testing --test perf
   -- --nocapture`. Dependencies are compiled with optimizations even in dev builds, but your own
@@ -721,7 +732,7 @@ DELTAUI_SCREENSHOT=out.png DELTAUI_SCRIPT="click:Inputs;input:0;type:Hi;enter" \
   every change (a color while dragging) is cheaper without variants.
 - Masonry runs its passes (layout, …) over the whole window after each change it is told about.
   deltaui batches the changes of an update, and patches Masonry where it walked the tree too often;
-  see [`vendor/masonry/PATCHES.md`](vendor/masonry/PATCHES.md).
+  see [`docs/forks.md`](docs/forks.md).
 
 ### Saving state
 
@@ -746,7 +757,7 @@ decodes is ignored). Storage: a file named after the app's title in `$XDG_STATE_
 |---|---|
 | Linux (Wayland) | ✅ via `masonry_winit` (wgpu + Vello) |
 | Windows | ✅ builds and runs (checked with MinGW + Wine); blurred transparent windows use the Windows 11 acrylic backdrop |
-| Web (wasm32) | ✅ canvas + CPU rasterizer, DOM events, IME through a hidden textarea, accessibility through an ARIA mirror of the AccessKit tree, ~1.2 MB gzipped |
+| Web (wasm32) | ✅ canvas drawn on the GPU (WebGPU, else WebGL2, else a CPU rasterizer), DOM events, IME through a hidden textarea, accessibility through an ARIA mirror of the AccessKit tree, page zoom, about 4 MB gzipped (3 MB without GPU rendering) |
 | macOS | should work (`masonry_winit`), untested |
 | Android | 🚧 runs on a real phone (arm64, GameActivity): rendering on the GPU (Vello), touch, soft keyboard, system-bar insets; see below |
 
@@ -763,7 +774,7 @@ fn android_main(app: deltaui::android::AndroidApp) {
 }
 ```
 
-Screen readers: TalkBack works through AccessKit's Android adapter (`accesskit_winit` with its `accesskit_android` feature, patched in `vendor/accesskit_android` so a Java exception while sending events can't abort the app). The widget tree is exposed as it is on the desktop (roles, names, checked / selected state, values); icon-only buttons take a name with `button(icon(..)).label("Close")` (the library's own close, clear, previous / next buttons have one); `field(label, control)` and `labelled(label, control)` make the label the control's name.
+Screen readers: TalkBack works through AccessKit's Android adapter (`accesskit_winit` with its `accesskit_android` feature, patched in our `accesskit` fork (`docs/forks.md`) so a Java exception while sending events can't abort the app). The widget tree is exposed as it is on the desktop (roles, names, checked / selected state, values); icon-only buttons take a name with `button(icon(..)).label("Close")` (the library's own close, clear, previous / next buttons have one); `field(label, control)` and `labelled(label, control)` make the label the control's name.
 
 Notifications: `request_notification_permission().await` (the system prompt on Android 13+, the manifest declares `POST_NOTIFICATIONS`), then `notify(Notification::new("Title").body("Text").id(1))` shows a system notification that brings the app back when tapped; `cancel_notification(id)` removes it. Other platforms return `false` for now.
 
@@ -775,25 +786,27 @@ System settings: `follow_system_theme()` switches between `Theme::dark()` and `T
 
 The gallery is laid out for phones too: below ~520px its pages stack their cards, cap fixed widths to the room, and wrap text and button rows (`wrap(gap: ..)`); a test (`crates/gallery/tests/mobile.rs`) opens every page at 320, 360 and 412px and fails if anything reaches past the right edge.
 
-**Rendering performance.** Frames are drawn with Vello Hybrid (the CPU prepares the paths, the GPU only composites them) instead of full Vello, whose compute shaders took 23 ms of GPU time per frame at the phone's 1440x3216 (Adreno 660): scrolling a long list went from 28 to a locked 60 fps, and with the refresh rate request below to 117 fps on a 120 Hz panel. The CPU no longer waits for the GPU after every frame, so preparing frame N+1 overlaps with drawing frame N. Text is drawn from a glyph cache: each glyph is rasterized once (with the same hinting) and drawn as a tinted image rectangle, which took the CPU time per frame of a scrolling text list from 5.5 to 4.0 ms (`DELTAUI_GLYPH_CACHE=off` switches it off to compare). Clips are pushed lazily (a draw that is off-screen is skipped, one inside its clip is drawn without it): on the phone this took the encode time of the long list from 4.0 to 2.6 ms per frame together with a faster hasher (`DELTAUI_LAZY_CLIPS=off` to compare). Hybrid can't draw blurred rounded rectangles (it drops the frame), so box shadows draw an approximation (stacked rounded rectangles following the Gaussian edge) with it; full Vello is still available as the `imaging_vello` feature of the vendored `masonry_winit`. On Android the activity asks for the display's highest refresh rate only while something moves (a burst of redraws; `refresh.rs`) and for no preference otherwise, so an idle app lets the panel drop to 60 Hz (`Surface.setFrameRate` and the window's `preferredRefreshRate`: some vendors cap apps they don't know at 60 Hz, and the panel then stays there). `scripts/bench-desktop.py` benchmarks the gallery on a desktop: every page, with forced redraws and synthetic scrolling (`DELTAUI_BENCH=<seconds>`, `DELTAUI_PAGE=<page>`; no real input), and prints frames per second, time per phase and CPU time per frame. On a 240 Hz display every page runs at the display's rate with 0.6-2 ms of work per frame. On a tiling compositor the window gets its own size; `--hypr-workspace N --size WxH` (Hyprland 0.56 and later) opens it floating at that size on a workspace (nothing else changes). At 2560x1440 and 3840x2160 every page still holds a 144 Hz display with 1.2-3.4 ms of work per frame. `DELTAUI_FRAME_STATS=1` prints once a second where a frame went (scene, acquire, encode, present, GPU wait, and which adapter draws); for an Android build set it when building: `DELTAUI_FRAME_STATS=1 android/build.sh --release --install`, and read it in logcat.
+**Rendering performance.** Frames are drawn with Vello Hybrid (the CPU prepares the paths, the GPU only composites them) instead of full Vello, whose compute shaders took 23 ms of GPU time per frame at the phone's 1440x3216 (Adreno 660): scrolling a long list went from 28 to a locked 60 fps, and with the refresh rate request below to 117 fps on a 120 Hz panel. The CPU no longer waits for the GPU after every frame, so preparing frame N+1 overlaps with drawing frame N. Text is drawn from a glyph cache: each glyph is rasterized once (with the same hinting) and drawn as a tinted image rectangle, which took the CPU time per frame of a scrolling text list from 5.5 to 4.0 ms (`DELTAUI_GLYPH_CACHE=off` switches it off to compare). Clips are pushed lazily (a draw that is off-screen is skipped, one inside its clip is drawn without it): on the phone this took the encode time of the long list from 4.0 to 2.6 ms per frame together with a faster hasher (`DELTAUI_LAZY_CLIPS=off` to compare). Hybrid can't draw blurred rounded rectangles (it drops the frame), so box shadows draw an approximation (stacked rounded rectangles following the Gaussian edge) with it; full Vello is still available as the `imaging_vello` feature of `masonry_winit` (our fork, `docs/forks.md`). On Android the activity asks for the display's highest refresh rate only while something moves (a burst of redraws; `refresh.rs`) and for no preference otherwise, so an idle app lets the panel drop to 60 Hz (`Surface.setFrameRate` and the window's `preferredRefreshRate`: some vendors cap apps they don't know at 60 Hz, and the panel then stays there). `scripts/bench-desktop.py` benchmarks the gallery on a desktop: every page, with forced redraws and synthetic scrolling (`DELTAUI_BENCH=<seconds>`, `DELTAUI_PAGE=<page>`; no real input), and prints frames per second, time per phase and CPU time per frame. On a 240 Hz display every page runs at the display's rate with 0.6-2 ms of work per frame. On a tiling compositor the window gets its own size; `--hypr-workspace N --size WxH` (Hyprland 0.56 and later) opens it floating at that size on a workspace (nothing else changes). At 2560x1440 and 3840x2160 every page still holds a 144 Hz display with 1.2-3.4 ms of work per frame. `DELTAUI_FRAME_STATS=1` prints once a second where a frame went (scene, acquire, encode, present, GPU wait, and which adapter draws); for an Android build set it when building: `DELTAUI_FRAME_STATS=1 android/build.sh --release --install`, and read it in logcat.
 
 **Release builds.** `android/build.sh --release` builds an optimized APK (whole-program LTO; the Java side is shrunk and obfuscated by R8, the rules are in `android/app/proguard-rules.pro`; resources are shrunk), `--aab` a bundle for Google Play, `--abis arm64-v8a,x86_64` picks the CPU architectures (x86_64 is for emulators). Version code and name come from the commit count and the gallery crate's version. Signing uses a key from the environment, never from the repository: create one with `android/make-keystore.sh` (once, and keep it: an app can only be updated with the key it was published with), then `DELTAUI_KEYSTORE=... DELTAUI_KEYSTORE_PASSWORD=... android/build.sh --release`; without a keystore the release is signed with the debug key. The app has an adaptive launcher icon (also themed), a flat notification icon, the system splash screen in the app's background color, and no backups (`allowBackup` off, with data extraction rules for Android 12+). `gradle lintRelease` (Android Lint, in `android/`) runs clean. Tested on a phone (Android 14, arm64) and on an Android 15 emulator (x86_64): from Android 15 on the app draws behind the system bars, so their icons follow the theme's brightness (dark icons on a light app). A release APK is about 21 MB for arm64 (the native library is stored uncompressed and page-aligned, which Play compresses on delivery).
 
 `android/build.sh [--release] [--install]` builds the gallery as an APK and installs it on a
 connected device (needs the Android SDK + NDK, JDK 21 and Gradle; see the script's header). What
 works: rendering, touch (including scrolling by dragging, with fling), the soft keyboard (composition and deletion; through a patched winit,
-see `vendor/winit/PATCHES.md`), the Back button (it acts as Escape, so it closes a drawer, dialog or popup first and only then moves the app to the background), going to the background and back (the process keeps its state while Android lets it live), the system clipboard (`clipboard::write_text` / `read_text` use Android's `ClipboardManager`), touch text selection (a tap shows a drop handle under the caret: drag it to move the caret, tap it for Paste / Select all; a long press or double tap selects a word, with draggable handles and a Cut / Copy / Paste / Select all toolbar that keeps the keyboard open; the same in password fields, which only offer Paste and Select all; `text(..).selectable()` makes a label selectable and copyable, with the mouse and by touch; multi-line fields get an Enter key that inserts a newline; the keyboard gets the text before the caret as context, so predictions and autocorrect use what is already in the field), the system's file dialogs (`FileDialog::open_file(s)` and `save(bytes)` use Android's document picker, so files from any app's storage can be opened and written; folder choice and `save_file` use the built-in picker), system-bar insets (the root keeps content out of them,
+see our `winit` fork in `docs/forks.md`), the Back button (it acts as Escape, so it closes a drawer, dialog or popup first and only then moves the app to the background), going to the background and back (the process keeps its state while Android lets it live), the system clipboard (`clipboard::write_text` / `read_text` use Android's `ClipboardManager`), touch text selection (a tap shows a drop handle under the caret: drag it to move the caret, tap it for Paste / Select all; a long press or double tap selects a word, with draggable handles and a Cut / Copy / Paste / Select all toolbar that keeps the keyboard open; the same in password fields, which only offer Paste and Select all; `text(..).selectable()` makes a label selectable and copyable, with the mouse and by touch; multi-line fields get an Enter key that inserts a newline; the keyboard gets the text before the caret as context, so predictions and autocorrect use what is already in the field), the system's file dialogs (`FileDialog::open_file(s)` and `save(bytes)` use Android's document picker, so files from any app's storage can be opened and written; folder choice and `save_file` use the built-in picker), system-bar insets (the root keeps content out of them,
 `use_window().safe_area()` reports them, drawers respect them) and the built-in file picker.
 Not yet: touch-specific styling, other ABIs
-than arm64. The gallery switches to a drawer layout below 700 px; many of its pages still use
-fixed widths made for desktop.
+than arm64. The gallery switches to a drawer layout below 700 px, and its pages fit down to
+320 px (`crates/gallery/tests/phone_dump.rs` renders every page at phone width to look at).
 
 **GPU rendering on the web.** On by default: `deltaui`'s `web-gpu` feature is a default feature, so
 every web build draws the canvas with `vello_hybrid`
 on WebGPU, or on WebGL2 where WebGPU is missing, with the CPU rasterizer as the fallback when
-neither is available. `default-features = false` leaves it out. `?gpu=webgpu`, `?gpu=webgl` or `?gpu=off` in the URL picks one, and
-`?deltaui-bench` repaints every frame and logs the cost per frame to the console. It costs about 1 MB more
-download (gzipped). The gallery also opens the page named in the URL (`#canvas`).
+neither is available. `default-features = false` leaves it out and saves about 1 MB of download
+(gzipped; the gallery's wasm is about 3 MB without it and 4 MB with it). `?gpu=webgpu`,
+`?gpu=webgl` or `?gpu=off` in the URL picks one, and `?deltaui-bench` repaints every frame and
+logs the cost per frame to the console. On a 240 Hz display the gallery ran at about 30 FPS
+with the CPU rasterizer and 140-170 FPS with the GPU, in Chrome and Firefox. The gallery also opens the page named in the URL (`#canvas`).
 Measured in headless Chromium on a Radeon RX 7900 XTX, repainting the Visuals page every frame
 (main-thread time per frame):
 
@@ -808,8 +821,16 @@ software-timed). The output matches the CPU rasterizer: WebGPU differs from it i
 the Visuals page (text edges), WebGL only where animations ran at different moments (carousel
 slide, progress percentage). `scripts/web-check.py` drives the build in headless Chromium (clicks, screenshot, console);
 note that headless WebGPU screenshots only show a new frame after the layout changed (`--resize`).
-Box shadows use the stacked approximation while the GPU renders (Vello Hybrid can't blur). Not checked yet: input on a real page, resizing, losing the GPU context, Safari and
-Firefox, and transparent canvases.
+Box shadows use the stacked approximation while the GPU renders (Vello Hybrid can't blur). Input,
+resizing and page zoom work in Chrome, Firefox, Vivaldi and Safari. Not checked yet: losing the
+GPU context and transparent canvases.
+
+**Page zoom.** The browser's zoom (Ctrl +, Ctrl −, Ctrl 0, Ctrl+wheel, pinch) changes the page's
+device pixel ratio, and the canvas follows it: the app is laid out in the new, smaller or
+larger, number of logical pixels and drawn at the device resolution. The browser's own keys
+(zoom, reload, F5, developer tools) are not swallowed by the app. A Ctrl+wheel only goes to the
+app when a widget uses it (a zoomable image or canvas); anywhere else it zooms the page.
+`scripts/web-check.py --zoom 1.35` checks a page at a zoom level in headless Chromium.
 
 On the web only bundled fonts exist (Roboto is built in). Add more with
 `App::font(include_bytes!("…"))`. Registered fonts also act as fallback for missing
@@ -831,3 +852,7 @@ deltaui implements itself are in `deltaui::raw`.
 | `crates/gallery` | Showcase app (desktop + web) |
 
 `scripts/screenshots.sh` regenerates the screenshots above.
+
+More documentation: [`docs/theming.md`](docs/theming.md) (themes, styles, writing a theme),
+[`docs/forks.md`](docs/forks.md) (the Masonry, winit, accesskit and imaging forks and why),
+[`docs/ci.md`](docs/ci.md) (Woodpecker pipelines and running the same checks locally).

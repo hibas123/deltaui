@@ -2,6 +2,8 @@
 //!
 //! The current theme lives in a global signal, so styles that read [`theme()`] update
 //! automatically when [`set_theme`] is called.
+//!
+//! The whole model, with examples, is in `docs/theming.md` in the repository.
 
 use std::any::TypeId;
 use std::cell::{Cell, RefCell};

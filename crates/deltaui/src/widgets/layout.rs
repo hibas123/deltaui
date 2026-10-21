@@ -249,7 +249,7 @@ impl ScrollView {
 
     /// Pulling the content down with a finger at the top calls `on_refresh`. A spinner shows
     /// until `refreshing` returns `false` again: `on_refresh` starts the work and makes
-    /// `refreshing` true (an [`action`](crate::action) or [`resource`](crate::resource) that is
+    /// `refreshing` true (an `action` or `resource` that is
     /// loading, or a signal you set).
     ///
     /// ```ignore

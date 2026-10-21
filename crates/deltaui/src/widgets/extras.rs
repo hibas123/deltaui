@@ -479,9 +479,19 @@ impl Widget for WrapWidget {
             .map(|c| {
                 let preferred = ctx.compute_size(c, SizeDef::MAX, size.into());
                 if preferred.width > size.width {
-                    // Wider than the line: fit into it.
-                    let room = Size::new(size.width, size.height.max(1.0e5));
-                    ctx.compute_size(c, SizeDef::fit(room), room.into())
+                    // Wider than the line: as wide as the line, as tall as its content then is
+                    // (the same as `measure` worked out).
+                    let none = masonry::layout::LayoutSize::NONE;
+                    let height = ctx
+                        .compute_length(
+                            c,
+                            LenReq::MaxContent.into(),
+                            none,
+                            Axis::Vertical,
+                            Some(Length::px(size.width)),
+                        )
+                        .get();
+                    Size::new(size.width, height)
                 } else {
                     preferred
                 }
@@ -944,20 +954,30 @@ impl BannerView {
 }
 
 impl View for BannerView {
-    fn build(self) -> Element {
+    fn base_style(&self) -> Option<crate::view::BaseStyle> {
         let kind = self.kind;
-        let accent = move || {
-            let t = theme();
-            match kind {
-                BannerKind::Info => t.accent,
-                BannerKind::Success => t.success,
-                BannerKind::Warning => t.warning,
-                BannerKind::Error => t.danger,
-            }
-        };
+        Some(Rc::new(move |s| {
+            let a = banner_accent(kind);
+            s.fill_width()
+                .padding_xy(12.0, 8.0)
+                .rounded_large()
+                .background(a.with_alpha(0.12))
+                .border(crate::theme::border_width(), a.with_alpha(0.45))
+        }))
+    }
+
+    fn build(self) -> Element {
+        crate::view::ViewExt::style(self, |s| s).build()
+    }
+
+    fn build_unstyled(self) -> Element {
+        let kind = self.kind;
         let content = row((
-            container(crate::widgets::empty())
-                .style(move |s| s.size(4.0, 22.0).radius(2.0).background(accent())),
+            container(crate::widgets::empty()).style(move |s| {
+                s.size(4.0, 22.0)
+                    .radius(2.0)
+                    .background(banner_accent(kind))
+            }),
             text(self.message).wrap().flex(1.0),
             self.action
                 .map(|(label, f)| button(label).on_click(move || f())),
@@ -986,15 +1006,17 @@ impl View for BannerView {
             InteractFlags::default(),
             InteractState::default(),
         )))
-        .style(move |s| {
-            let a = accent();
-            s.fill_width()
-                .padding_xy(12.0, 8.0)
-                .rounded_large()
-                .background(a.with_alpha(0.12))
-                .border(crate::theme::border_width(), a.with_alpha(0.45))
-        })
-        .build()
+    }
+}
+
+/// The color of a banner of `kind` in the current theme.
+fn banner_accent(kind: BannerKind) -> masonry::peniko::Color {
+    let t = theme();
+    match kind {
+        BannerKind::Info => t.accent,
+        BannerKind::Success => t.success,
+        BannerKind::Warning => t.warning,
+        BannerKind::Error => t.danger,
     }
 }
 

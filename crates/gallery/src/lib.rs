@@ -80,7 +80,7 @@ fn nav_item(current: Signal<Page>, page: Page, key: &'static str) -> impl View {
 const ICON_MENU: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/></svg>"#;
 
 /// Below this window width (logical px) the sidebar moves into a drawer.
-const NARROW: f64 = 700.0;
+pub(crate) const NARROW: f64 = 700.0;
 
 /// The bar on narrow windows: the menu button and the current page's name.
 fn top_bar(current: Signal<Page>, menu_open: Signal<bool>) -> impl View {

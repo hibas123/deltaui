@@ -231,7 +231,20 @@ fn cursor_line(prompt: String, blink: Rc<dyn Fn() -> bool>) -> Element {
 }
 
 impl View for TerminalView {
+    fn base_style(&self) -> Option<crate::view::BaseStyle> {
+        Some(std::rc::Rc::new(|s| {
+            s.fill_width()
+                .gap(0.0)
+                .background(palette().background)
+                .border(crate::theme::border_width(), palette().border)
+        }))
+    }
+
     fn build(self) -> Element {
+        crate::view::ViewExt::style(self, |s| s).build()
+    }
+
+    fn build_unstyled(self) -> Element {
         let TerminalView {
             lines,
             title,
@@ -318,14 +331,7 @@ impl View for TerminalView {
             );
         }
 
-        column(parts)
-            .style(|s| {
-                s.fill_width()
-                    .gap(0.0)
-                    .background(palette().background)
-                    .border(crate::theme::border_width(), palette().border)
-            })
-            .build()
+        column(parts).build()
     }
 }
 

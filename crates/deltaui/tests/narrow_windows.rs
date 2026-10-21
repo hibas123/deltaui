@@ -76,3 +76,52 @@ fn a_drawer_leaves_room_to_tap_outside() {
         .x1;
     assert!(right <= 250.0 - 56.0, "the drawer reaches {right} of 250");
 }
+
+fn rect_of(h: &Harness, label: &str) -> deltaui::masonry::kurbo::Rect {
+    let id = h.find_text(label).unwrap_or_else(|| panic!("no {label:?}"));
+    let w = h.widget(id);
+    w.ctx()
+        .window_transform()
+        .transform_rect_bbox(w.ctx().border_box())
+}
+
+#[test]
+fn a_wrap_with_children_wider_than_the_line_stacks_them_at_their_own_height() {
+    // Each card's text is a single line that is wider than the window; the cards go on a line of
+    // their own and are as tall as their (wrapped) content, not as tall as the window.
+    let long = "Every text on this page comes from a catalog and it is much too long for a phone";
+    let mut h = Harness::with_size(240, 900, move || {
+        wrap((
+            column((text(format!("first {long}")).wrap(),)).style(|s| s.padding(8.0)),
+            column((text(format!("second {long}")).wrap(),)).style(|s| s.padding(8.0)),
+        ))
+        .gap(8.0)
+    });
+    h.pump();
+    let first = rect_of(&h, &format!("first {long}"));
+    let second = rect_of(&h, &format!("second {long}"));
+    assert!(first.width() <= 240.0, "{first:?}");
+    assert!(
+        first.height() < 200.0,
+        "the first card is {} px tall",
+        first.height()
+    );
+    assert!(second.y0 > first.y1, "{first:?} then {second:?}");
+    assert!(second.y1 < 900.0, "{second:?}");
+}
+
+#[test]
+fn clipped_text_stays_inside_its_label() {
+    let mut h = Harness::with_size(300, 100, || {
+        row((
+            text("a label that is far too long for its cell")
+                .clip()
+                .style(|s| s.width(60.0)),
+            text("next"),
+        ))
+    });
+    h.pump();
+    let first = rect_of(&h, "a label that is far too long for its cell");
+    assert!(first.width() <= 60.5, "{first:?}");
+    assert!(rect_of(&h, "next").x0 >= first.x1 - 0.5);
+}

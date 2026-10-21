@@ -1,6 +1,6 @@
 # DeltaUI – Plan
 
-> Arbeitsname `deltaui`. Stand: 2026-10-17.
+> Arbeitsname `deltaui`. Stand: 2026-10-21.
 
 ## Ziel
 
@@ -86,12 +86,12 @@ Kern-Anforderungen:
 
 ## Offene Punkte / Risiken
 
-- Masonry ist 0.x und ändert sich schnell → Abhängigkeit auf festen Git-Commit pinnen.
+- Masonry ist 0.x und ändert sich schnell → Abhängigkeit auf festen Git-Commit pinnen. Umgesetzt: eigene Forks (`deltaui/xilem`, `winit`, `accesskit`, `imaging`, Branch `deltaui`, je mit `PATCHES.md`), per Rev gepinnt; siehe `docs/forks.md`. Allgemeine Fixes (Update-Props-Reihenfolge, `hovered-within`, Progress-Label, `follow_end`) sollten upstream gehen, damit der Fork schrumpft.
 - `masonry_winit` kann kein Wasm → Web-Shell selbst bauen (Phase 0b).
 - Bietet Masonrys Property-/Selector-System genug für unsere Style-API, oder brauchen wir eine eigene Schicht?
 - Hat Masonrys Grid alles, was wir brauchen (Grid-Areas, auto-placement)? Sonst taffy integrieren.
 
-## Stand (2026-10-17)
+## Stand (2026-10-21)
 
 Phase 0a (Masonry-Spike) ist abgeschlossen: **Masonry passt**. Darauf aufbauend ist eine
 funktionsfähige 0.1 entstanden:
@@ -104,13 +104,13 @@ funktionsfähige 0.1 entstanden:
 | Layout | Row/Column (Flex), Grid (Tracks/Spans), ZStack, Scroll, Split, Switcher (Tabs), Collapsible, Center/Align/Container |
 | Kontrollfluss | `show`, `dynamic`, keyed `for_each`, `virtual_list`, `suspense`; in Zeilen/Spalten als Fragmente (keine Wrapper-Widgets) |
 | Overlays | `modal`, `drawer`, `popover`, Fenster (`window`), Toasts, Tooltips (eigene Layer-Widgets) |
-| Styles | typisiert, Varianten hover/pressed/focused/disabled, Farbvererbung, Themes dunkel/hell, Laufzeit-Wechsel; Tokens: Farben, `radius`, `font_size` (+ abgeleitete Größen), `spacing`; transparente Fenster mit optionalem Blur |
-| Plattformen | Linux/Wayland ✅, Windows ✅ (MinGW + Wine geprüft), Web ✅ (Canvas + vello_cpu, IME, Paste) |
+| Styles | typisiert, Varianten hover/pressed/focused/disabled, Farbvererbung (`ContentColor` wird in Masonry vererbt), Themes dunkel/hell/Cybercore, Laufzeit-Wechsel; Tokens: Farben, `radius`, `font_size` (+ abgeleitete Größen), `spacing`, `Shape` (Rahmen, Radien, Ecken einzeln), `Shadows`, `scrim`, `TerminalColors` und ein `Style` je Widget (`Components`, alles optional mit `Default`); Views mit eigenem Aussehen über `base_style`, damit `.style(..)` und Theme sich nicht in die Quere kommen (`tests/user_style.rs`); transparente Fenster mit optionalem Blur. Siehe `docs/theming.md` |
+| Plattformen | Linux/Wayland ✅, Windows ✅ (MinGW + Wine geprüft), Web ✅ (Canvas, WebGPU/WebGL2 per Default mit `vello_cpu` als Fallback, IME, Paste, Seitenzoom), Android ✅ läuft auf echten Geräten (GameActivity, Soft-Keyboard, Insets, Gesten; Details im README) |
 | Datei-Dialoge | System-Dialog (rfd/Portal) mit eingebautem Picker als Fallback (`FileDialogMode`, `.builtin()`): sofort schließender Dialog = nicht verfügbar, hängender Dialog bekommt nach 1,5 s einen Toast „Eingebaute Auswahl verwenden“ (waypipe) |
-| Testen | `deltaui::testing::Harness` (headless, Input-Simulation, PNG, Cursor), Screenshot-Modus für jede App, 182 Tests, Perf-Tests der Galerie (`crates/gallery/tests/perf.rs`) |
+| Testen | `deltaui::testing::Harness` (headless, Input-Simulation, PNG, Cursor), Screenshot-Modus für jede App, 302 Tests (u. a. Themes, enge Fenster, `.style` + Theme-Wechsel je Widget), Perf-Tests der Galerie (`crates/gallery/tests/perf.rs`), `scripts/web-check.py` (Chromium, Zoom), Woodpecker-CI |
 | Tastatur | `on_shortcut`/`on_key` (komponentengebunden, nur für unbehandelte Tasten) |
 | Performance | Reaktiv-Graph linear (100k Effects: ~14 ms/Update), Web-Frame 4K ~11 ms (CPU); Theme-Wechsel ~5 ms (Release, Galerie), Mausbewegung im Theme-Editor ~0,1 ms; `DELTAUI_FRAME_STATS=1` zeigt pro Sekunde, wo die Event-Loop Zeit verbringt. Siehe unten |
-| Doku | README (Widget-Übersicht, `ui!`, Themes, Performance), Rustdoc, Galerie-App (Desktop + Web, jedes Widget), `scripts/screenshots.sh` |
+| Doku | README (Widget-Übersicht, `ui!`, Themes, Performance), `docs/theming.md`, `docs/forks.md`, `docs/ci.md`, Rustdoc, Galerie-App (Desktop, Web, Android, jedes Widget; FPS-Anzeige in der Seitenleiste), `scripts/screenshots.sh` |
 
 ### Performance-Notizen
 
@@ -133,11 +133,11 @@ Gefunden mit `perf` und `DELTAUI_FRAME_STATS=1` (Galerie, ca. 1 500 Widgets):
 ### Bekannte Lücken / nächste Schritte
 
 1. ~~A11y im Web~~ ✅ ARIA-DOM-Spiegel des AccessKit-Baums (Rollen, Namen, Zustände, Screenreader-Klicks). Offen: Textauswahl/Caret für Screenreader, Live-Regions.
-2. **GPU im Web**: Spike ✅ (Feature `web-gpu`, inzwischen Default für wasm: `vello_hybrid` über wgpu auf WebGPU oder WebGL2, `vello_cpu` als Fallback, zweiter Canvas unter dem 2D-Canvas). Gemessen in Chromium (RX 7900 XTX): 4K-Frame 18,2 ms (CPU) → 6,0 ms (WebGL2) / 6,2 ms (WebGPU) Hauptthread, bei 1280×800 nur 6,2 → 4,5 ms, weil `vello_hybrid` Pfad-Flattening und Strips weiter auf der CPU macht. Ausgabe pixelgleich mit der CPU-Variante, +1 MB gzip. Offen: Eingabe/Resize/Kontextverlust in echtem Browser testen, Safari/Firefox, transparente Canvas, Default-Entscheidung.
+2. **GPU im Web**: Spike ✅ (Feature `web-gpu`, inzwischen Default für wasm: `vello_hybrid` über wgpu auf WebGPU oder WebGL2, `vello_cpu` als Fallback, zweiter Canvas unter dem 2D-Canvas). Gemessen in Chromium (RX 7900 XTX): 4K-Frame 18,2 ms (CPU) → 6,0 ms (WebGL2) / 6,2 ms (WebGPU) Hauptthread, bei 1280×800 nur 6,2 → 4,5 ms, weil `vello_hybrid` Pfad-Flattening und Strips weiter auf der CPU macht. Ausgabe pixelgleich mit der CPU-Variante, +1 MB gzip. Default für wasm ✅ (`default-features = false` schaltet es ab); Eingabe, Resize und Seitenzoom in Chrome, Firefox, Vivaldi und Safari von Hand bestätigt (auf einem 240-Hz-Display 30 FPS mit CPU, 140–170 FPS mit GPU). Offen: Kontextverlust, transparenter Canvas.
 3. ~~Echte Fragmente für `show`/`for_each`~~ ✅ in Zeilen/Spalten (Kinder des Stacks, Gap des Stacks gilt, nichts bleibt zurück wenn `show` leer ist). Mit eigenem Container (`.horizontal()`, `.align()`, `.style()`) oder in anderen Eltern (container, grid, …) bleibt ein Wrapper.
 4. ~~Globale Tastenkürzel~~ ✅. ~~Mehrfenster~~ ✅ (`window(open, WindowOptions, view)`, reaktive Titel, `close_window()`, Web: Panels). ~~Fenstergröße/-position, Fenster-Events als Signale~~ ✅ (`use_window()`: Größe, Scale, Fokus, Maximiert, Position + Setter). Position wird jetzt live über eigene winit-Event-Behandlung (`Moved`) aktualisiert.
 7. Interaktiver Test des Desktop-Fensters (GPU-Pfad): automatisiert ist nur die Headless-Variante getestet. Das echte Fenster wurde bisher nur von Hand und mit `DELTAUI_FRAME_STATS=1`/`perf` untersucht (siehe Performance-Notizen), z. B. die Last beim Ziehen des Listen-Scrollbalkens. Unter Windows (Acrylic-Blur) und im Browser (`backdrop-filter`) ist der Blur nur kompiliert, nicht gesehen.
 8. ~~Gesten, Drag & Drop~~ ✅ (`on_tap/on_long_press/on_drag/on_pinch`, `draggable/drop_target`, `on_file_drop` inkl. eigener Wayland-DnD-Implementierung). Wayland-Dateidrop manuell unter Hyprland bestätigt. Drag aus der App ins OS ✅ für Wayland (eigene `wl_data_source`, unter Hyprland manuell bestätigt) und Web (natives HTML5-Drag, `DownloadURL`). Offen: Drag-out auf Windows (OLE), macOS (NSDraggingSession), X11 (XDND).
 9. ~~Fehlende Standard-Widgets~~ ✅ Tooltips, Kontextmenüs, Menü-Buttons, Menüleiste (Untermenüs, Check/Radio, Tastatur), Tabs, Toasts, Tabelle (Sortieren, Spaltenbreite, Auswahl, Zeilenmenü), Baum (lazy Kinder). Gemeinsame Basis: `FloatingLayer` (bleibt im Fenster, Klicks daneben gehen durch) und `InteractWidget` (Rolle/Zustand/Aktionen). `VirtualScroll` als eigene Kopie mit Fix (gestashte Zeilen wurden weiter gelayoutet → Panic bei Tastaturnavigation). Mehrfachauswahl in Tabelle/Baum ✅ (Strg/Umschalt-Klick, Umschalt+Pfeile, Strg+A), dynamische Tabs ✅ (schließen, hinzufügen, umsortieren), Resize-Cursor am Spaltengriff ✅ (`cursor_area`).
 5. ~~`view!`-Makro~~ ✅ als `ui!` (Knoten, benannte Argumente, `style { … }`, Interpolation `"{x}"`, `if`/`for`/`match`, `Children`-Slots; alle Beispiele und Galerie-Seiten umgestellt). Theme-Token `font_size` ✅ (`TextSize`-Property in Masonry, abgeleitet `font_small/xsmall/large`). Theme-Token `spacing` ✅ (`space(px)`, Defaults der Controls, Dialoge/Menüs/Tabs/Toasts/Bars).
-6. Android (Phase 4).
+6. Android (Phase 4): läuft auf echten Geräten (siehe README). Offen: touch-spezifisches Styling, weitere ABIs als arm64, der Android-Workflow der CI ist noch nicht gelaufen.

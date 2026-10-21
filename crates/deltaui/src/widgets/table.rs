@@ -232,7 +232,7 @@ impl<T: Clone + PartialEq + 'static> View for TableView<T> {
         for (index, (column, title)) in columns.iter().zip(titles).enumerate() {
             let sortable = column.sort.is_some();
             let content = row((
-                text(title).bold().flex(1.0),
+                text(title).bold().clip().flex(1.0),
                 icon_dynamic(move || match sort.get() {
                     Some((c, true)) if c == index => Icon::ChevronUp,
                     Some((c, false)) if c == index => Icon::ChevronDown,

@@ -26,6 +26,7 @@ pub struct TextView {
     themed_size: Option<fn(&crate::Theme) -> f32>,
     weight: Option<FontWeight>,
     wrap: bool,
+    clip: bool,
     selectable: bool,
 }
 
@@ -37,6 +38,7 @@ pub fn text(text: impl IntoText) -> TextView {
         themed_size: None,
         weight: None,
         wrap: false,
+        clip: false,
         selectable: false,
     }
 }
@@ -46,6 +48,13 @@ impl TextView {
     /// `.style(|s| s.width(300.0))` or inside a fixed-width container).
     pub fn wrap(mut self) -> Self {
         self.wrap = true;
+        self
+    }
+
+    /// Cuts long text off at the width the label is given, instead of letting it run over what
+    /// is next to it (table cells, narrow columns). Ignored by [`wrap`](Self::wrap).
+    pub fn clip(mut self) -> Self {
+        self.clip = true;
         self
     }
 
@@ -169,6 +178,10 @@ impl View for TextView {
         if self.wrap {
             widget = widget.with_props(masonry::core::PropertySet::one(
                 masonry::properties::LineBreaking::WordWrap,
+            ));
+        } else if self.clip {
+            widget = widget.with_props(masonry::core::PropertySet::one(
+                masonry::properties::LineBreaking::Clip,
             ));
         }
         id_cell.set(Some(widget.id()));

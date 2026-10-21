@@ -71,7 +71,21 @@ impl<T> SegmentedView<T> {
 }
 
 impl<T: Clone + PartialEq + 'static> View for SegmentedView<T> {
+    fn base_style(&self) -> Option<crate::view::BaseStyle> {
+        Some(Rc::new(|s| {
+            let t = theme();
+            s.padding(crate::space(2.0))
+                .rounded_large()
+                .background(t.control)
+                .border(crate::theme::border_width(), t.border)
+        }))
+    }
+
     fn build(self) -> Element {
+        crate::view::ViewExt::style(self, |s| s).build()
+    }
+
+    fn build_unstyled(self) -> Element {
         let value = self.value;
         let options = Rc::new(self.options);
         let count = options.len();
@@ -168,14 +182,6 @@ impl<T: Clone + PartialEq + 'static> View for SegmentedView<T> {
             InteractFlags::default(),
             InteractState::default(),
         )))
-        .style(|s| {
-            let t = theme();
-            s.padding(crate::space(2.0))
-                .rounded_large()
-                .background(t.control)
-                .border(crate::theme::border_width(), t.border)
-        })
-        .build()
     }
 }
 
@@ -298,7 +304,19 @@ type OverflowEntry = (
 );
 
 impl View for ToolbarView {
+    fn base_style(&self) -> Option<crate::view::BaseStyle> {
+        Some(Rc::new(|s| {
+            s.fill_width()
+                .padding_xy(crate::space(6.0), crate::space(4.0))
+                .background(theme().surface)
+        }))
+    }
+
     fn build(self) -> Element {
+        crate::view::ViewExt::style(self, |s| s).build()
+    }
+
+    fn build_unstyled(self) -> Element {
         let mut children = Vec::new();
         let mut flexible = Vec::new();
         let mut entries: Vec<OverflowEntry> = Vec::new();
@@ -394,13 +412,6 @@ impl View for ToolbarView {
             InteractFlags::default(),
             InteractState::default(),
         )))
-        .style(|s| {
-            let t = theme();
-            s.fill_width()
-                .padding_xy(crate::space(6.0), crate::space(4.0))
-                .background(t.surface)
-        })
-        .build()
     }
 }
 
@@ -653,7 +664,23 @@ impl<K: Clone + PartialEq + 'static> SidebarView<K> {
 }
 
 impl<K: Clone + PartialEq + 'static> View for SidebarView<K> {
+    fn base_style(&self) -> Option<crate::view::BaseStyle> {
+        // Only the caller can collapse it.
+        let collapsed = self.collapsed;
+        Some(Rc::new(move |s| {
+            let narrow = collapsed.is_some_and(|c| c.get());
+            s.width(if narrow { 60.0 } else { 220.0 })
+                .fill_height()
+                .padding(crate::space(8.0))
+                .background(theme().surface)
+        }))
+    }
+
     fn build(self) -> Element {
+        crate::view::ViewExt::style(self, |s| s).build()
+    }
+
+    fn build_unstyled(self) -> Element {
         let selected = self.selected;
         let collapsed = self.collapsed.unwrap_or_else(|| Signal::new(false));
         let ids: Rc<RefCell<Vec<(K, masonry::core::WidgetId)>>> = Rc::default();
@@ -779,13 +806,5 @@ impl<K: Clone + PartialEq + 'static> View for SidebarView<K> {
             InteractFlags::default(),
             InteractState::default(),
         )))
-        .style(move |s| {
-            let t = theme();
-            s.width(if collapsed.get() { 60.0 } else { 220.0 })
-                .fill_height()
-                .padding(crate::space(8.0))
-                .background(t.surface)
-        })
-        .build()
     }
 }

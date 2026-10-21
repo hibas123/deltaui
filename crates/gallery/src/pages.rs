@@ -1315,6 +1315,9 @@ fn folder_children(path: &str) -> Vec<String> {
 }
 
 pub fn table_tree() -> impl View {
+    // The fixed columns shrink on a phone, so the name keeps some room.
+    let phone = use_window().size().width < crate::NARROW;
+    let (kind_width, size_width) = if phone { (70.0, 65.0) } else { (110.0, 100.0) };
     let kinds = ["Document", "Image", "Archive", "Audio"];
     let files: Vec<FileRow> = (0..2000)
         .map(|i| FileRow {
@@ -1336,13 +1339,13 @@ pub fn table_tree() -> impl View {
             wrap(gap: 16.0) {
                 card(style: { padding: 8.0 }) {
                     table(move || files.get(),
-                        column: table_column("Name", |f: &FileRow| text(f.name.clone()))
+                        column: table_column("Name", |f: &FileRow| text(f.name.clone()).clip())
                             .sort_by_key(|f: &FileRow| f.name.clone()),
-                        column: table_column("Kind", |f: &FileRow| text(f.kind))
-                            .width(110.0)
+                        column: table_column("Kind", |f: &FileRow| text(f.kind).clip())
+                            .width(kind_width)
                             .sort_by_key(|f: &FileRow| f.kind),
                         column: table_column("Size", |f: &FileRow| text(human_size(f.size)))
-                            .width(100.0)
+                            .width(size_width)
                             .sort_by_key(|f: &FileRow| f.size),
                         selection: selected,
                         multi_selection: selected_many,
@@ -1506,7 +1509,7 @@ pub fn forms() -> impl View {
                             placeholder: "Search the docs",
                             on_search: move |q| searched.set(q),
                         ),
-                        text(search_status, style: { color: theme().text_muted }),
+                        text(search_status).wrap().style(|s| s.color(theme().text_muted)),
                     }
                 },
                 card {
