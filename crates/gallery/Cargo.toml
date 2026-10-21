@@ -20,5 +20,3 @@ web-sys = { version = "0.3", features = ["Window", "Location"] }
 
 [features]
 testing = ["deltaui/testing"]
-## Experimental: render on the GPU in the browser (WebGPU or WebGL2), see `deltaui/web-gpu`.
-web-gpu = ["deltaui/web-gpu"]

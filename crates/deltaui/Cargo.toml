@@ -72,10 +72,12 @@ web-sys = { version = "0.3", features = [
 ] }
 
 [features]
+default = ["web-gpu"]
 ## Headless test harness (`deltaui::testing`).
 testing = ["masonry/testing", "dep:imaging_vello_cpu"]
-## Experimental: draw on the GPU in the browser (WebGPU, or WebGL2 through `vello_hybrid`), with the
-## CPU rasterizer as fallback. Choose with `?gpu=webgpu`, `?gpu=webgl` or `?gpu=off` in the URL.
+## Draw on the GPU in the browser (WebGPU, or WebGL2 through `vello_hybrid`), with the CPU
+## rasterizer as fallback. Choose with `?gpu=webgpu`, `?gpu=webgl` or `?gpu=off` in the URL. Only
+## has an effect on wasm; `default-features = false` leaves it out (about 1 MB less to download).
 web-gpu = ["dep:imaging_vello_hybrid", "dep:imaging_wgpu", "dep:wgpu"]
 
 [dev-dependencies]

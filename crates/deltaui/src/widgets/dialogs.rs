@@ -139,6 +139,8 @@ fn panel(
     body: Option<Element>,
     buttons: Element,
 ) -> Element {
+    // The dialog is 400 px wide, or less in a window that is narrower.
+    let window = crate::window::current_window_handle();
     column((
         text(title).font_large().bold().style(dialog_title_style),
         detail.map(|d| text(d).style(|s| s.color(theme().text_muted))),
@@ -152,10 +154,10 @@ fn panel(
             )
         }),
     ))
-    .style(|s| {
+    .style(move |s| {
         dialog_style(
             s.gap(crate::space(10.0))
-                .width(400.0)
+                .width(crate::window::fit_width(window, 400.0, 16.0))
                 .padding(crate::space(20.0)),
         )
     })

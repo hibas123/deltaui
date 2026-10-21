@@ -381,8 +381,11 @@ impl WindowHandle {
     }
 
     #[cfg_attr(not(target_os = "android"), allow(dead_code))]
-    pub(crate) fn report_safe_area(&self, insets: Insets) {
+    /// Whether the insets differ from the ones before.
+    pub(crate) fn report_safe_area(&self, insets: Insets) -> bool {
+        let changed = self.safe_area.with_untracked(|old| *old != insets);
         self.safe_area.set_if_changed(insets);
+        changed
     }
 
     pub(crate) fn report_focus(&self, focused: bool) {
@@ -428,6 +431,36 @@ pub(crate) fn safe_area_now() -> Insets {
 #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub(crate) fn handle_of(key: WindowKey) -> Option<WindowHandle> {
     HANDLES.with(|h| h.borrow().get(&key).copied())
+}
+
+/// `px`, but at most the room `window` has: its width less the system bars and `margin` on both
+/// sides. For content with a comfortable width in a large window that has to shrink in a small
+/// one (a dialog on a phone). Read inside a style, it follows the window. Without a window: `px`.
+pub(crate) fn fit_width(window: Option<WindowHandle>, px: f64, margin: f64) -> f64 {
+    let Some(window) = window else {
+        return px;
+    };
+    let bars = window.safe_area();
+    px.min(window.width() - bars.left - bars.right - 2.0 * margin)
+        .max(MIN_FIT)
+}
+
+/// Like [`fit_width`], for a height.
+pub(crate) fn fit_height(window: Option<WindowHandle>, px: f64, margin: f64) -> f64 {
+    let Some(window) = window else {
+        return px;
+    };
+    let bars = window.safe_area();
+    px.min(window.height() - bars.top - bars.bottom - 2.0 * margin)
+        .max(MIN_FIT)
+}
+
+/// The least [`fit_width`] and [`fit_height`] go down to.
+const MIN_FIT: f64 = 120.0;
+
+/// The handle of the window the current component lives in, if it lives in one.
+pub(crate) fn current_window_handle() -> Option<WindowHandle> {
+    use_context::<WindowContext>().map(|ctx| ctx.handle)
 }
 
 /// The window the current component lives in.

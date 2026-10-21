@@ -18,6 +18,7 @@ nav.theme = Éditeur de thème
 nav.languages = Langues
 nav.dark = Sombre
 nav.cybercore = Cybercore
+nav.fps = FPS
 nav.language = Langue
 
 lang.title = Langues

@@ -135,6 +135,7 @@ mod files;
 mod fonts;
 #[cfg(not(target_arch = "wasm32"))]
 mod frame_stats;
+mod frames;
 pub mod haptics;
 pub mod i18n;
 #[doc(hidden)]
@@ -170,6 +171,7 @@ pub use control::{Dynamic, For, Show, dynamic, for_each, show, suspense};
 pub use dialog::{FileDialog, FileDialogMode, set_file_dialog_mode};
 pub use drag_out::{DragData, DragOut};
 pub use files::{DroppedFile, on_file_drop};
+pub use frames::frames_painted;
 pub use haptics::{Haptic, haptic};
 pub use i18n::{Plural, Tr, t};
 pub use incoming::{Incoming, on_incoming};

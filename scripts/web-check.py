@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Drives the web build in headless Chromium (no window) over the DevTools protocol.
 
-    trunk build --release --features web-gpu --dist /tmp/web-dist   (in crates/gallery)
+    trunk build --release --dist /tmp/web-dist   (in crates/gallery)
     python3 -m http.server 8123 --directory /tmp/web-dist &
-    scripts/web-check.py [--gpu webgpu|webgl|off] [--page overlays] [--click X,Y ...] [--shot out.png]
+    scripts/web-check.py [--gpu webgpu|webgl|off] [--page overlays] [--click X,Y ...] [--zoom 2] [--shot out.png]
 
 Loads `?gpu=<mode>#<page>`, performs the clicks (viewport pixels, 1280x800), waits, prints every
 console message (warnings and errors flagged) and saves a screenshot.
@@ -22,6 +22,9 @@ async def main():
     ap.add_argument("--wait", type=float, default=1.5, help="seconds after each step")
     ap.add_argument("--shot", default="")
     ap.add_argument("--resize", default="", help="WxH viewport override applied after the clicks")
+    ap.add_argument("--zoom", type=float, default=0,
+                    help="emulates the browser's page zoom (2 = 200%%) after the clicks: the viewport "
+                         "shrinks in CSS pixels and the device pixel ratio grows by that factor; applied before the clicks")
     ap.add_argument("--eval", default="", help="JavaScript to evaluate before the screenshot")
     args = ap.parse_args()
 
@@ -81,6 +84,10 @@ async def main():
             await call("Page.enable")
             await call("Page.navigate", url=f"{args.url}?gpu={args.gpu}{'&' + args.extra if args.extra else ''}#{args.page}")
             await pump(args.wait * 3)
+            if args.zoom:
+                await call("Emulation.setDeviceMetricsOverride", width=round(1280 / args.zoom),
+                           height=round(800 / args.zoom), deviceScaleFactor=args.zoom, mobile=False)
+                await pump(args.wait)
             for xy in args.click:
                 x, y = (float(v) for v in xy.split(","))
                 for kind in ("mouseMoved", "mousePressed", "mouseReleased"):
@@ -91,7 +98,7 @@ async def main():
                 await call("Emulation.setDeviceMetricsOverride", width=w, height=h, deviceScaleFactor=1, mobile=False)
                 await pump(args.wait)
             if args.eval:
-                got = await call("Runtime.evaluate", expression=args.eval, returnByValue=True)
+                got = await call("Runtime.evaluate", expression=args.eval, returnByValue=True, awaitPromise=True)
                 print("[eval]", json.dumps(got.get("result", {}).get("value")))
             if args.shot:
                 await pump(args.wait)

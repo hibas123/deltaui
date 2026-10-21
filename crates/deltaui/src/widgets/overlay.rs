@@ -816,6 +816,7 @@ pub fn drawer<V: View>(
 ) -> DrawerView {
     let content: Rc<dyn Fn() -> Element> = Rc::new(move || {
         let inset = crate::window::safe_area_now();
+        let window = crate::window::current_window_handle();
         crate::view::ViewExt::style(content(), move |s| {
             let t = crate::theme::theme();
             let pad = crate::space(16.0);
@@ -828,7 +829,8 @@ pub fn drawer<V: View>(
             )
             .background(t.surface)
             .color(t.text)
-            .width(300.0)
+            // 300 px, but a strip of 56 px stays free to tap outside, in a narrow window too.
+            .width(crate::window::fit_width(window, 300.0, 28.0))
         })
         .build()
     });

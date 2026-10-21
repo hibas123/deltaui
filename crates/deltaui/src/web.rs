@@ -16,14 +16,14 @@ use imaging_vello_cpu::VelloCpuRenderer;
 use masonry::app::{
     RenderRoot, RenderRootOptions, RenderRootSignal, VisualLayerKind, WindowSizePolicy,
 };
-use masonry::core::keyboard::{Key, KeyState};
+use masonry::core::keyboard::{Key, KeyState, NamedKey};
 use masonry::core::{
     ErasedAction, Ime, PointerEvent, ScrollDelta, TextEvent, WidgetId, WindowEvent,
 };
 use masonry::dpi::{PhysicalPosition, PhysicalSize};
 use masonry::imaging::record::{Scene, replay_transformed};
 use masonry::imaging::{ImageRenderer as _, Painter};
-use masonry::kurbo::Rect;
+use masonry::kurbo::{Affine, Rect};
 use masonry::peniko::Blob;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::{Clamped, JsCast};
@@ -474,6 +474,7 @@ impl Shell {
     fn paint(&mut self) {
         let start = window().performance().map(|p| p.now());
         self.paint_inner();
+        crate::frames::painted();
         if let (Some(start), Some(perf)) = (start, window().performance()) {
             let elapsed = perf.now() - start;
             if DEBUG_TIMING.with(|d| *d) {
@@ -530,7 +531,12 @@ impl Shell {
             );
             for layer in &layers.layers {
                 if let VisualLayerKind::Scene(layer_scene) = &layer.kind {
-                    replay_transformed(layer_scene, &mut scene, layer.transform);
+                    // Masonry lays out and paints in logical pixels; the canvas is in device pixels.
+                    replay_transformed(
+                        layer_scene,
+                        &mut scene,
+                        Affine::scale(self.scale) * layer.transform,
+                    );
                 }
             }
         }
@@ -593,13 +599,15 @@ impl Shell {
         record_stages(stage_start, render_started);
     }
 
-    fn pointer(&mut self, mut event: PointerEvent) {
+    /// Whether a widget handled the event.
+    fn pointer(&mut self, mut event: PointerEvent) -> bool {
         // DOM coordinates are relative to the viewport; Masonry wants canvas-relative ones.
         let rect = self.canvas.get_bounding_client_rect();
         let (dx, dy) = (rect.left() * self.scale, rect.top() * self.scale);
         offset_pointer(&mut event, dx, dy);
-        self.root.handle_pointer_event(event);
+        let handled = self.root.handle_pointer_event(event).is_handled();
         self.pump();
+        handled
     }
 
     fn text(&mut self, event: TextEvent) {
@@ -739,6 +747,23 @@ fn install_a11y_listener() {
     });
 }
 
+/// Keys that belong to the browser: page zoom (Ctrl +, -, 0), reload (F5, Ctrl+R) and the
+/// developer tools (F12, Ctrl+Shift+I/J/C). The app still gets them, but the browser's reaction
+/// isn't suppressed.
+fn is_browser_key(event: &masonry::core::keyboard::KeyboardEvent) -> bool {
+    let action = event.modifiers.ctrl() || event.modifiers.meta();
+    match &event.key {
+        Key::Named(NamedKey::F5 | NamedKey::F12) => true,
+        Key::Character(c) if action => {
+            let c = c.to_lowercase();
+            matches!(c.as_str(), "+" | "=" | "-" | "_" | "0")
+                || (c == "r" && !event.modifiers.shift())
+                || (event.modifiers.shift() && matches!(c.as_str(), "i" | "j" | "c"))
+        }
+        _ => false,
+    }
+}
+
 fn install_listeners(canvas: &HtmlCanvasElement, input: &HtmlTextAreaElement) {
     let canvas_target: &web_sys::EventTarget = canvas.as_ref();
     for name in [
@@ -759,14 +784,19 @@ fn install_listeners(canvas: &HtmlCanvasElement, input: &HtmlTextAreaElement) {
             else {
                 return;
             };
-            match e.type_().as_str() {
-                // Handled after the app saw the press (see below).
-                "pointerdown" => {}
-                "wheel" => e.prevent_default(),
-                _ => {}
-            }
             let kind = e.type_();
-            with_shell(|shell| shell.pointer(event));
+            let handled = with_shell(|shell| shell.pointer(event)).unwrap_or(false);
+            if kind == "wheel" {
+                // The page doesn't scroll under the canvas. Ctrl + wheel (and the trackpad's
+                // pinch, which browsers send as one) is the browser's page zoom, unless a
+                // widget used it itself (a zoomable image).
+                let zoom = e
+                    .dyn_ref::<web_sys::WheelEvent>()
+                    .is_some_and(|w| w.ctrl_key() || w.meta_key());
+                if !zoom || handled {
+                    e.prevent_default();
+                }
+            }
             match kind.as_str() {
                 // A press on a `drag_out` view: let the browser start a native drag. That
                 // needs the default action of the press, and no pointer capture.
@@ -835,7 +865,10 @@ fn install_listeners(canvas: &HtmlCanvasElement, input: &HtmlTextAreaElement) {
         {
             return; // Let the browser fire a `paste` event.
         }
-        e.prevent_default();
+        // The browser's own keys (zoom, reload, the developer tools) are left to it.
+        if !is_browser_key(&event) {
+            e.prevent_default();
+        }
         if let Key::Named(key) = &event.key
             && crate::shortcuts::captured(*key, event.modifiers)
         {

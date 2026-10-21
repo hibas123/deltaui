@@ -232,3 +232,31 @@ fn hovering_an_options_item_keeps_its_text_readable() {
     );
     deltaui::set_theme(deltaui::Theme::dark());
 }
+
+#[test]
+fn the_theme_choice_survives_the_sidebar_being_rebuilt() {
+    // A narrow window shows the sidebar in a drawer that is built each time it opens.
+    let mut h = Harness::with_size(420, 800, gallery::app);
+    deltaui::set_theme(deltaui::Theme::dark());
+    settle(&mut h);
+    let open_drawer = |h: &mut Harness| {
+        let bar = h.find_all::<deltaui::masonry::widgets::Button>();
+        // The menu button is the first button in the top bar.
+        h.click(bar[0]);
+        settle(h);
+    };
+    open_drawer(&mut h);
+    h.click_text("Cybercore");
+    // The switch is next to its label: the label alone doesn't toggle it, so use the switch.
+    let switches = h.find_all::<deltaui::masonry::widgets::Switch>();
+    // Dark, Cybercore and the FPS switch come last, in that order.
+    h.click(switches[switches.len() - 2]);
+    settle(&mut h);
+    assert_eq!(deltaui::theme().accent, deltaui::Theme::cybercore().accent);
+    // Close the drawer by picking a page, open it again: the theme must still be Cybercore.
+    h.click_text("Inputs");
+    settle(&mut h);
+    open_drawer(&mut h);
+    assert_eq!(deltaui::theme().accent, deltaui::Theme::cybercore().accent);
+    deltaui::set_theme(deltaui::Theme::dark());
+}

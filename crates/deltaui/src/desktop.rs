@@ -171,7 +171,12 @@ fn report_android_insets() {
         bottom: bottom as f64 / scale,
     };
     tracing::trace!(scale, left, top, right, bottom, "android insets");
-    handle.report_safe_area(insets);
+    // This runs while the loop goes to sleep: the edit the new insets cause (the window's content
+    // moves) is only applied when something wakes it again. Without this the app kept the room of
+    // the keyboard for a second or two after it was gone.
+    if handle.report_safe_area(insets) {
+        wake();
+    }
 }
 
 // --- MARK: Blur
@@ -516,6 +521,7 @@ impl ApplicationHandler<MasonryUserEvent> for Host {
         {
             crate::android::set_high_refresh(high);
         }
+        let redraw = matches!(event, WinitWindowEvent::RedrawRequested);
         let copied = matches!(&event, WinitWindowEvent::KeyboardInput { event: e, .. }
             if self.copy_shortcut(e));
         let _timer = crate::frame_stats::time(match &event {
@@ -549,6 +555,9 @@ impl ApplicationHandler<MasonryUserEvent> for Host {
             );
         }
         drop(_timer);
+        if redraw {
+            crate::frames::painted();
+        }
         #[cfg(target_os = "android")]
         if back_pressed
             && crate::shortcuts::take_escape_unhandled()

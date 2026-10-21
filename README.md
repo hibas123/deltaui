@@ -788,12 +788,12 @@ Not yet: touch-specific styling, other ABIs
 than arm64. The gallery switches to a drawer layout below 700 px; many of its pages still use
 fixed widths made for desktop.
 
-**Experimental GPU rendering on the web.** Build with the `web-gpu` feature
-(`cd crates/gallery && trunk serve --features web-gpu`) and the canvas is drawn by `vello_hybrid`
+**GPU rendering on the web.** On by default: `deltaui`'s `web-gpu` feature is a default feature, so
+every web build draws the canvas with `vello_hybrid`
 on WebGPU, or on WebGL2 where WebGPU is missing, with the CPU rasterizer as the fallback when
-neither is available. `?gpu=webgpu`, `?gpu=webgl` or `?gpu=off` in the URL picks one, and
-`?deltaui-bench` repaints every frame and logs the cost per frame to the console. It costs about
-1 MB more download (gzipped). The gallery also opens the page named in the URL (`#canvas`).
+neither is available. `default-features = false` leaves it out. `?gpu=webgpu`, `?gpu=webgl` or `?gpu=off` in the URL picks one, and
+`?deltaui-bench` repaints every frame and logs the cost per frame to the console. It costs about 1 MB more
+download (gzipped). The gallery also opens the page named in the URL (`#canvas`).
 Measured in headless Chromium on a Radeon RX 7900 XTX, repainting the Visuals page every frame
 (main-thread time per frame):
 

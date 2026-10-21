@@ -403,6 +403,14 @@ pub fn lightbox(open: Signal<bool>, source: impl Fn() -> ImageSource + 'static) 
     let source = Rc::new(source);
     modal(open, move || {
         let source = source.clone();
-        column((image_viewer(move || source()),)).style(|s| s.size(760.0, 480.0).padding(8.0))
+        let window = crate::window::current_window_handle();
+        // 760 x 480 px, or what a smaller window has room for.
+        column((image_viewer(move || source()),)).style(move |s| {
+            s.size(
+                crate::window::fit_width(window, 760.0, 16.0),
+                crate::window::fit_height(window, 480.0, 16.0),
+            )
+            .padding(8.0)
+        })
     })
 }

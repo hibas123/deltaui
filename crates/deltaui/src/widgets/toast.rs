@@ -289,9 +289,11 @@ fn toast_view(host: Host, id: u64, entry: Rc<ToastEntry>) -> Element {
             })
         })
     });
+    let window = crate::window::current_window_handle();
     let content = row((
         container(empty()).style(move |s| s.size(4.0, 20.0).radius(2.0).background(accent())),
-        text(message).flex(1.0),
+        // Wraps: in a narrow window the toast is narrower than its message.
+        text(message).wrap().flex(1.0),
         action,
         button(icon(Icon::Close))
             .on_click(move || close(toasts, id))
@@ -333,7 +335,7 @@ fn toast_view(host: Host, id: u64, entry: Rc<ToastEntry>) -> Element {
                 crate::space(10.0),
                 crate::space(12.0),
             )
-            .width(360.0)
+            .width(crate::window::fit_width(window, 360.0, 12.0))
             .background(t.surface)
             // The border is the toast's own color.
             .border(crate::theme::border_width(), accent())

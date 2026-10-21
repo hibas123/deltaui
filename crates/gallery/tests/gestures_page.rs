@@ -23,7 +23,7 @@ fn task_order(h: &Harness) -> Vec<String> {
 
 #[test]
 fn dropping_on_the_last_item_moves_behind_it() {
-    let mut h = Harness::with_size(980, 680, gallery::app);
+    let mut h = Harness::with_size(980, 760, gallery::app);
     h.click_text("Gestures & drop");
     // Down onto the last item: the dragged one takes its place, so it ends up last.
     h.drag(center(&h, "Design"), center(&h, "Celebrate"), 12);
@@ -47,7 +47,7 @@ fn dropping_on_the_last_item_moves_behind_it() {
 
 #[test]
 fn reorder_delete_and_drop_files() {
-    let mut h = Harness::with_size(980, 680, gallery::app);
+    let mut h = Harness::with_size(980, 760, gallery::app);
     h.click_text("Gestures & drop");
     assert_eq!(
         task_order(&h),
