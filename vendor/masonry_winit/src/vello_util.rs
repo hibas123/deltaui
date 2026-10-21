@@ -62,8 +62,13 @@ impl RenderContext {
         // Debug builds ask for shader debug info (SPIR-V names and lines). The PowerVR driver of
         // the Pixel 10 aborts the whole process compiling such a shader, so it is opt-in
         // (`WGPU_DEBUG=1`).
+        //
+        // The Vulkan validation layer (also on in debug builds) is opt-in as well
+        // (`WGPU_VALIDATION=1`): it prints "VUID-StandaloneSpirv-None-10684" errors at startup for
+        // the SPIR-V that naga generates for Vello Hybrid's shaders (variables of the Function
+        // storage class with explicit layout decorations). Drivers accept those shaders.
         let mut flags = wgpu::InstanceFlags::from_build_config();
-        flags.remove(wgpu::InstanceFlags::DEBUG);
+        flags.remove(wgpu::InstanceFlags::DEBUG | wgpu::InstanceFlags::VALIDATION);
         let flags = flags.with_env();
         let backend_options = wgpu::BackendOptions::from_env_or_default();
         let instance = Instance::new(&wgpu::InstanceDescriptor {

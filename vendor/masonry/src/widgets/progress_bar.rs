@@ -14,10 +14,12 @@ use crate::core::{
     paint_box_shadow,
 };
 use crate::imaging::Painter;
-use crate::kurbo::{Axis, Size};
+use crate::kurbo::{Axis, Point, Rect, Size};
 use crate::layout::{LayoutSize, LenReq, Length, SizeDef};
 use crate::peniko::{Color, Gradient};
-use crate::properties::{BarColor, BorderColor, BorderWidth, CornerRadius, LineBreaking};
+use crate::properties::{
+    BarColor, BorderColor, BorderWidth, CornerRadius, LineBreaking, Padding,
+};
 use crate::theme;
 use crate::widgets::Label;
 
@@ -37,6 +39,9 @@ pub struct ProgressBar {
     /// It is also used if an invalid float (outside of [0, 1]) is passed.
     progress: Option<f64>,
     label: WidgetPod<Label>,
+    /// PATCH (deltaui): the same text again, in another color and clipped to the filled part of
+    /// the bar, so every letter has the color that reads on what is behind it.
+    label_on_bar: WidgetPod<ClipLabel>,
 }
 
 // --- MARK: BUILDERS
@@ -50,9 +55,19 @@ impl ProgressBar {
         let progress = clamp_progress(progress);
         let label_props = PropertySet::one(LineBreaking::Overflow);
         let label = NewWidget::new(Label::new(Self::value(progress)))
-            .with_props(label_props)
+            .with_props(label_props.clone())
             .to_pod();
-        Self { progress, label }
+        let on_bar = NewWidget::new(Label::new(Self::value(progress))).with_props(label_props);
+        let label_on_bar = NewWidget::new(ClipLabel {
+            label: on_bar.to_pod(),
+            clip: 0.0,
+        })
+        .to_pod();
+        Self {
+            progress,
+            label,
+            label_on_bar,
+        }
     }
 }
 
@@ -87,11 +102,31 @@ impl ProgressBar {
         let progress_changed = this.widget.progress != progress;
         if progress_changed {
             this.widget.progress = progress;
-            let mut label = this.ctx.get_mut(&mut this.widget.label);
-            Label::set_text(&mut label, Self::value(progress));
+            {
+                let mut label = this.ctx.get_mut(&mut this.widget.label);
+                Label::set_text(&mut label, Self::value(progress));
+            }
+            let mut on_bar = this.ctx.get_mut(&mut this.widget.label_on_bar);
+            let mut on_bar_label = on_bar.ctx.get_mut(&mut on_bar.widget.label);
+            Label::set_text(&mut on_bar_label, Self::value(progress));
         }
         this.ctx.request_layout();
         this.ctx.request_render();
+    }
+}
+
+impl ProgressBar {
+    /// PATCH (deltaui): the colors of the percentage text: `off_bar` where it is on the track,
+    /// `on_bar` where the filled part of the bar is behind it (the text changes color letter by
+    /// letter, where the fill ends). Over the style's color.
+    pub fn set_label_colors(this: &mut WidgetMut<'_, Self>, off_bar: Color, on_bar: Color) {
+        {
+            let mut label = this.ctx.get_mut(&mut this.widget.label);
+            label.insert_prop(crate::properties::ContentColor::new(off_bar));
+        }
+        let mut clipped = this.ctx.get_mut(&mut this.widget.label_on_bar);
+        let mut label = clipped.ctx.get_mut(&mut clipped.widget.label);
+        label.insert_prop(crate::properties::ContentColor::new(on_bar));
     }
 }
 
@@ -107,12 +142,85 @@ fn clamp_progress(progress: Option<f64>) -> Option<f64> {
     }
 }
 
+// --- MARK: CLIPLABEL
+/// A label that shows only its left `clip` pixels (the part of the progress text over the bar).
+struct ClipLabel {
+    label: WidgetPod<Label>,
+    clip: f64,
+}
+
+impl crate::core::AllowRawMut for ClipLabel {}
+
+impl Widget for ClipLabel {
+    type Action = NoAction;
+
+    fn register_children(&mut self, ctx: &mut RegisterCtx<'_>) {
+        ctx.register_child(&mut self.label);
+    }
+
+    fn measure(
+        &mut self,
+        ctx: &mut MeasureCtx<'_>,
+        _props: &PropertiesRef<'_>,
+        axis: Axis,
+        len_req: LenReq,
+        cross_length: Option<Length>,
+    ) -> Length {
+        let auto_length = len_req.into();
+        let context_size = LayoutSize::maybe(axis.cross(), cross_length);
+        ctx.compute_length(&mut self.label, auto_length, context_size, axis, cross_length)
+    }
+
+    fn layout(&mut self, ctx: &mut LayoutCtx<'_>, _props: &PropertiesRef<'_>, size: Size) {
+        let label_size = ctx.compute_size(&mut self.label, SizeDef::fit(size), size.into());
+        ctx.run_layout(&mut self.label, label_size);
+        ctx.place_child(&mut self.label, Point::ZERO);
+        ctx.set_clip_path(Rect::new(0.0, 0.0, self.clip.clamp(0.0, size.width), size.height));
+        ctx.derive_baselines(&self.label);
+    }
+
+    fn paint(
+        &mut self,
+        _ctx: &mut PaintCtx<'_>,
+        _props: &PropertiesRef<'_>,
+        _painter: &mut Painter<'_>,
+    ) {
+    }
+
+    fn accessibility_role(&self) -> Role {
+        // The text is already there once, in the label below the bar's own node.
+        Role::GenericContainer
+    }
+
+    fn accessibility(
+        &mut self,
+        _ctx: &mut AccessCtx<'_>,
+        _props: &PropertiesRef<'_>,
+        node: &mut Node,
+    ) {
+        node.set_hidden();
+    }
+
+    fn accepts_pointer_interaction(&self) -> bool {
+        false
+    }
+
+    fn children_ids(&self) -> ChildrenIds {
+        ChildrenIds::from_slice(&[self.label.id()])
+    }
+
+    fn make_trace_span(&self, id: WidgetId) -> Span {
+        trace_span!("ProgressBarClipLabel", id = id.trace())
+    }
+}
+
 // --- MARK: IMPL WIDGET
 impl Widget for ProgressBar {
     type Action = NoAction;
 
     fn register_children(&mut self, ctx: &mut RegisterCtx<'_>) {
         ctx.register_child(&mut self.label);
+        ctx.register_child(&mut self.label_on_bar);
     }
 
     fn property_changed(&mut self, ctx: &mut UpdateCtx<'_>, property_type: TypeId) {
@@ -170,12 +278,27 @@ impl Widget for ProgressBar {
         potential_length.max(label_length)
     }
 
-    fn layout(&mut self, ctx: &mut LayoutCtx<'_>, _props: &PropertiesRef<'_>, size: Size) {
+    fn layout(&mut self, ctx: &mut LayoutCtx<'_>, props: &PropertiesRef<'_>, size: Size) {
         let label_size = ctx.compute_size(&mut self.label, SizeDef::fit(size), size.into());
         ctx.run_layout(&mut self.label, label_size);
 
         let child_origin = ((size - label_size).to_vec2() * 0.5).to_point();
         ctx.place_child(&mut self.label, child_origin);
+
+        // The second label sits exactly on the first, and shows only what is over the fill.
+        // The filled part is `progress` of the bar between its borders (this is what `paint`
+        // fills), in the coordinates of the content box.
+        let cache = ctx.property_cache();
+        let padding = *props.get::<Padding>(cache);
+        let (pad_left, pad_right) = (padding.left.get(), padding.right.get());
+        let bar_width = size.width + pad_left + pad_right;
+        let fill_x = self.progress.unwrap_or(0.0) * bar_width - pad_left;
+        let (clipped, mut clipped_ctx) = ctx.get_raw_mut(&mut self.label_on_bar);
+        clipped.clip = (fill_x - child_origin.x).clamp(0.0, label_size.width);
+        clipped_ctx.request_layout();
+        drop(clipped_ctx);
+        ctx.run_layout(&mut self.label_on_bar, label_size);
+        ctx.place_child(&mut self.label_on_bar, child_origin);
 
         ctx.derive_baselines(&self.label);
     }
@@ -257,7 +380,7 @@ impl Widget for ProgressBar {
     }
 
     fn children_ids(&self) -> ChildrenIds {
-        ChildrenIds::from_slice(&[self.label.id()])
+        ChildrenIds::from_slice(&[self.label.id(), self.label_on_bar.id()])
     }
 
     fn make_trace_span(&self, id: WidgetId) -> Span {

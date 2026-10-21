@@ -409,7 +409,7 @@ fn rich_text_sized(spans: impl IntoIterator<Item = impl Into<Span>>, scale: f32)
 /// A link: accent colored, underlined text that runs `on_click` (click, Enter, Space).
 /// Use [`open_url`] to open a web page.
 pub fn link(label: impl Into<String>, on_click: impl Fn() + 'static) -> Element {
-    let content = rich_text([span(label).underline().color(theme().accent)]);
+    let content = rich_text([span(label).underline()]);
     let widget = NewWidget::new(InteractWidget::new(
         content.widget,
         Role::Link,
@@ -427,8 +427,13 @@ pub fn link(label: impl Into<String>, on_click: impl Fn() + 'static) -> Element 
     });
     Element::new(widget)
         .style(|s| {
+            // The text color is inherited by the label, so links follow the theme.
             s.radius(3.0)
-                .border(1.0, masonry::peniko::Color::TRANSPARENT)
+                .color(theme().accent)
+                .border(
+                    crate::theme::border_width(),
+                    masonry::peniko::Color::TRANSPARENT,
+                )
                 .focused(|s| s.border_color(theme().focus))
         })
         .build()
@@ -592,10 +597,7 @@ pub fn markdown(source: &str) -> Element {
             Block::Code(code) => crate::widgets::container(rich_text([span(code).code()]))
                 .style(|s| {
                     let t = theme();
-                    s.padding(10.0)
-                        .radius(theme().radius)
-                        .background(t.control)
-                        .fill_width()
+                    s.padding(10.0).rounded().background(t.control).fill_width()
                 })
                 .into_any(),
             Block::Rule => crate::widgets::divider().into_any(),

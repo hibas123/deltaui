@@ -60,7 +60,7 @@ pub fn default_property_set() -> DefaultProperties {
 
     // Badge
     properties.insert::<Badge, _>(Padding::from_vh(3.px(), 5.px()));
-    properties.insert::<Badge, _>(CornerRadius { radius: 999.px() });
+    properties.insert::<Badge, _>(CornerRadius::all(999.px()));
     properties.insert::<Badge, _>(BorderWidth { width: 0.px() });
     properties.insert::<Badge, _>(Background::Color(ACCENT_COLOR));
     properties.insert::<Badge, _>(BorderColor { color: ZYNC_700 });
@@ -75,7 +75,7 @@ pub fn default_property_set() -> DefaultProperties {
 
     // Button
     properties.insert::<Button, _>(Padding::from_vh(6.px(), 16.px()));
-    properties.insert::<Button, _>(CornerRadius { radius: 6.px() });
+    properties.insert::<Button, _>(CornerRadius::all(6.px()));
     properties.insert::<Button, _>(BorderWidth {
         width: BORDER_WIDTH,
     });
@@ -103,7 +103,7 @@ pub fn default_property_set() -> DefaultProperties {
     }
 
     // Checkbox
-    properties.insert::<Checkbox, _>(CornerRadius { radius: 4.px() });
+    properties.insert::<Checkbox, _>(CornerRadius::all(4.px()));
     properties.insert::<Checkbox, _>(BorderWidth {
         width: BORDER_WIDTH,
     });
@@ -148,7 +148,7 @@ pub fn default_property_set() -> DefaultProperties {
     properties.insert::<Divider, _>(ContentColor::new(ZYNC_500));
 
     // Switch
-    properties.insert::<Switch, _>(CornerRadius { radius: 10.px() }); // Full pill shape
+    properties.insert::<Switch, _>(CornerRadius::all(10.px())); // Full pill shape
     properties.insert::<Switch, _>(BorderWidth {
         width: BORDER_WIDTH,
     });
@@ -187,7 +187,7 @@ pub fn default_property_set() -> DefaultProperties {
 
     // Selector
     properties.insert::<SelectorButton, _>(Padding::from_vh(6.px(), 16.px()));
-    properties.insert::<SelectorButton, _>(CornerRadius { radius: 2.px() });
+    properties.insert::<SelectorButton, _>(CornerRadius::all(2.px()));
     properties.insert::<SelectorButton, _>(BorderWidth {
         width: BORDER_WIDTH,
     });
@@ -239,7 +239,7 @@ pub fn default_property_set() -> DefaultProperties {
 
     // TextInput
     properties.insert::<TextInput, _>(Padding::from_vh(6.px(), 12.px()));
-    properties.insert::<TextInput, _>(CornerRadius { radius: 4.px() });
+    properties.insert::<TextInput, _>(CornerRadius::all(4.px()));
     properties.insert::<TextInput, _>(BorderWidth {
         width: BORDER_WIDTH,
     });
@@ -309,7 +309,7 @@ pub fn default_property_set() -> DefaultProperties {
     }
 
     // ProgressBar
-    properties.insert::<ProgressBar, _>(CornerRadius { radius: 2.px() });
+    properties.insert::<ProgressBar, _>(CornerRadius::all(2.px()));
     properties.insert::<ProgressBar, _>(BorderWidth {
         width: BORDER_WIDTH,
     });
@@ -404,7 +404,7 @@ pub fn default_text_styles(styles: &mut StyleSet) {
 
 fn default_step_input_style<T: Steppable>(properties: &mut DefaultProperties) {
     properties.insert::<StepInput<T>, _>(Padding::from_vh(6.px(), 0.px()));
-    properties.insert::<StepInput<T>, _>(CornerRadius { radius: 6.px() });
+    properties.insert::<StepInput<T>, _>(CornerRadius::all(6.px()));
     properties.insert::<StepInput<T>, _>(BorderWidth {
         width: BORDER_WIDTH,
     });

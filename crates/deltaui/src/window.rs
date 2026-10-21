@@ -625,10 +625,10 @@ pub fn window<V: View>(
         ))
         .style(|s| {
             s.gap(0.0)
-                .radius(theme().radius)
+                .rounded()
                 .background(theme().background)
-                .border(1.0, theme().border)
-                .shadow(0.0, 12.0, 32.0, rgba(0, 0, 0, 140))
+                .border(crate::theme::border_width(), theme().border)
+                .shadow_of(crate::theme::shadow_large())
         })
     })
 }

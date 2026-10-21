@@ -108,3 +108,127 @@ fn dragging_in_the_picker_restyles_only_once_things_settle() {
     );
     deltaui::set_theme(deltaui::Theme::dark());
 }
+
+#[test]
+fn switching_to_cybercore_after_zeroing_the_radius_lays_out() {
+    deltaui::set_theme(deltaui::Theme::dark());
+    let mut h = Harness::with_size(980, 1300, gallery::app);
+    h.click_text("Theme editor");
+    deltaui::update_theme(|t| t.radius = 0.0);
+    settle(&mut h);
+    h.click_text("Start from cybercore");
+    settle(&mut h);
+    for label in [
+        "Start from dark",
+        "Start from light",
+        "Start from cybercore",
+        "Copy theme",
+        "Button",
+    ] {
+        if let Some(id) = h.find_text(label) {
+            h.hover(id);
+            settle(&mut h);
+        }
+    }
+    for page in ["Inputs", "Menus & tabs", "More widgets", "Overlays"] {
+        h.click_text(page);
+        settle(&mut h);
+        h.click_text("Theme editor");
+        settle(&mut h);
+    }
+    deltaui::set_theme(deltaui::Theme::dark());
+}
+
+/// Lets the debounced theme changes of the page happen.
+fn settle(h: &mut Harness) {
+    for _ in 0..5 {
+        std::thread::sleep(std::time::Duration::from_millis(80));
+        h.pump();
+    }
+}
+
+#[test]
+fn every_page_survives_theme_switches() {
+    use deltaui::Theme;
+    deltaui::set_theme(Theme::dark());
+    let mut h = Harness::with_size(980, 1300, gallery::app);
+    let square = Theme {
+        radius: 0.0,
+        ..Theme::dark()
+    };
+    for page in [
+        "Counter",
+        "Inputs",
+        "Forms",
+        "Layout",
+        "To-dos",
+        "Big lists",
+        "Async",
+        "Overlays",
+        "Menus & tabs",
+        "Table & tree",
+        "More widgets",
+        "Visuals & media",
+        "Canvas",
+        "Gestures & drop",
+        "Windows",
+        "Theme editor",
+    ] {
+        if h.find_text(page).is_none() {
+            continue;
+        }
+        h.click_text(page);
+        settle(&mut h);
+        for theme in [
+            square.clone(),
+            Theme::cybercore(),
+            Theme::light(),
+            Theme::dark(),
+        ] {
+            deltaui::set_theme(theme);
+            settle(&mut h);
+        }
+    }
+    deltaui::set_theme(Theme::dark());
+}
+
+#[test]
+fn buttons_in_a_dialog_keep_their_own_label_colors() {
+    use deltaui::masonry::properties::ContentColor;
+    let mut h = Harness::with_size(980, 700, gallery::app);
+    deltaui::set_theme(deltaui::Theme::cybercore());
+    settle(&mut h);
+    h.click_text("Overlays");
+    h.click_text("Open dialog");
+    settle(&mut h);
+    let t = deltaui::Theme::cybercore();
+    let cancel = h.find_text("Cancel").unwrap();
+    assert_eq!(
+        h.property::<ContentColor>(cancel),
+        ContentColor::new(t.accent)
+    );
+    deltaui::set_theme(deltaui::Theme::dark());
+}
+
+#[test]
+fn hovering_an_options_item_keeps_its_text_readable() {
+    use deltaui::masonry::properties::ContentColor;
+    let mut h = Harness::with_size(980, 700, gallery::app);
+    // The app picks its theme while it is built.
+    deltaui::set_theme(deltaui::Theme::cybercore());
+    settle(&mut h);
+    h.click_text("Overlays");
+    h.click_text("Options");
+    settle(&mut h);
+    let t = deltaui::Theme::cybercore();
+    let copy = h.find_text("Copy").unwrap();
+    h.hover(copy);
+    settle(&mut h);
+    // The item has its own hover background, so the theme's dark hover text (made for the
+    // theme's bright hover fill) must not apply.
+    assert_eq!(
+        h.property::<ContentColor>(copy),
+        ContentColor::new(t.accent)
+    );
+    deltaui::set_theme(deltaui::Theme::dark());
+}

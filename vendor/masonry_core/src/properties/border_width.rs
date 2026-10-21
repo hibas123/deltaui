@@ -128,7 +128,7 @@ impl BorderWidth {
         let border_width = self.width.get();
         border_box
             .inset(-border_width)
-            .to_rounded_rect(border_radius.radius.saturating_sub(self.width).get())
+            .to_rounded_rect(border_radius.radii_inset(self.width))
     }
 
     /// Creates a rounded rectangle that is inset by half the border width.
@@ -140,6 +140,6 @@ impl BorderWidth {
         let border_width = self.width.get();
         border_box
             .inset(-border_width / 2.0)
-            .to_rounded_rect(border_radius.radius.get())
+            .to_rounded_rect(border_radius.radii_inset(Length::ZERO))
     }
 }

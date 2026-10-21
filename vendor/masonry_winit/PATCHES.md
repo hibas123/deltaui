@@ -32,3 +32,8 @@ else the CPU when DXGI lists no hardware adapter (Windows only).
 `with_env()`. With it, naga writes SPIR-V debug info, and the PowerVR Vulkan driver of the Pixel 10
 aborts the process (`SIGABRT` in `libufwriter`, `LLVMDIWriter::Init`, inside
 `vkCreateGraphicsPipelines`) on the first frame. `WGPU_DEBUG=1` turns it back on.
+
+The same code removes `InstanceFlags::VALIDATION` (also set by `from_build_config` in debug builds).
+The Vulkan validation layer reports `VUID-StandaloneSpirv-None-10684` for several of the SPIR-V
+shaders naga generates for Vello Hybrid ("Function storage class has an explicit layout"), at
+every start of a debug build; the drivers accept the shaders. `WGPU_VALIDATION=1` turns it back on.

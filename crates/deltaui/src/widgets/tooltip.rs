@@ -192,14 +192,9 @@ impl<V: View> View for Tooltip<V> {
                         let t = theme();
                         s.padding_xy(crate::space(8.0), crate::space(4.0))
                             .background(t.surface)
-                            .border(1.0, t.border)
-                            .radius(theme().radius_small())
-                            .shadow(
-                                0.0,
-                                2.0,
-                                8.0,
-                                masonry::peniko::Color::BLACK.with_alpha(0.25),
-                            )
+                            .border(crate::theme::border_width(), t.border)
+                            .rounded_small()
+                            .shadow_of(crate::theme::shadow_small())
                             .color(t.text)
                     })
                     .build()

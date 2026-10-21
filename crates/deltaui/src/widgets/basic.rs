@@ -248,6 +248,23 @@ impl View for ButtonView {
                 }
             });
         }
+        // The label's colors come from the theme's button override (the label inherits
+        // them, a style on the button widget alone doesn't reach it). A color the button's
+        // own style sets wins.
+        let button_id = widget.id();
+        let colors = || {
+            crate::theme::theme_with(|t| {
+                let button = &t.components.button;
+                (
+                    button.text_color(),
+                    button.variant_text_color(crate::style::Variant::Hovered),
+                )
+            })
+        };
+        let (color, hover) = bridge::bind(colors, move |(color, hover)| {
+            crate::inherit::set_theme_color(button_id, color, hover)
+        });
+        crate::inherit::set_theme_color(button_id, color, hover);
         Element::new(widget)
     }
 }

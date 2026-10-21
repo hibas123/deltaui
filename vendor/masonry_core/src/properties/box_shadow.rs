@@ -129,14 +129,15 @@ impl BoxShadow {
             if !supported {
                 // PATCH (deltaui): rounded rectangles of growing size, each adding the opacity
                 // the Gaussian edge profile needs in its band. Outermost first.
-                const LAYERS: usize = 16;
                 let sigma = blur_radius.max(0.5);
                 let reach = 2.5 * sigma;
+                // Enough layers that the steps stay about a pixel and a half wide.
+                let layers = ((2.0 * reach / 1.5) as usize).clamp(16, 64);
                 let base_alpha = self.color.components[3] as f64;
                 let mut covered = 0.0f64;
-                for i in 0..LAYERS {
-                    let outer = reach - 2.0 * reach * i as f64 / LAYERS as f64;
-                    let middle = reach - 2.0 * reach * (i as f64 + 0.5) / LAYERS as f64;
+                for i in 0..layers {
+                    let outer = reach - 2.0 * reach * i as f64 / layers as f64;
+                    let middle = reach - 2.0 * reach * (i as f64 + 0.5) / layers as f64;
                     // Opacity wanted in this band: 0.5 * erfc(distance / (sigma * sqrt 2)).
                     let wanted = base_alpha * 0.5 * erfc(middle / (sigma * std::f64::consts::SQRT_2));
                     let layer_alpha = if covered < 1.0 {
@@ -144,10 +145,12 @@ impl BoxShadow {
                     } else {
                         0.0
                     };
-                    covered += (1.0 - covered) * layer_alpha;
-                    if layer_alpha <= 0.0 {
+                    // Renderers store 8 bits per channel, and Vello Hybrid panics on a
+                    // fill that rounds to no opacity: leave faint layers to the next one.
+                    if layer_alpha < 2.0 / 255.0 {
                         continue;
                     }
+                    covered += (1.0 - covered) * layer_alpha;
                     let grown: Rect = rect.rect().inflate(outer, outer);
                     let shape = RoundedRect::from_rect(grown, (radius + outer).max(0.0));
                     painter

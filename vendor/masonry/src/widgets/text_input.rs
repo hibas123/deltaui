@@ -11,7 +11,7 @@ use crate::core::{
     AccessCtx, ArcStr, ChildrenIds, EventCtx, LayoutCtx, MeasureCtx, NewWidget, NoAction, PaintCtx,
     PointerButton, PointerButtonEvent, PointerEvent, PointerScrollEvent, PrePaintProps, PropertiesMut, PropertiesRef,
     RegisterCtx, TextEvent, Update, UpdateCtx, UsesProperty, Widget, WidgetId, WidgetMut,
-    WidgetPod, paint_background, paint_border, paint_box_shadow,
+    WidgetPod, paint_accent_bar, paint_background, paint_border, paint_box_shadow,
 };
 use crate::dpi::PhysicalPosition;
 use crate::imaging::Painter;
@@ -447,6 +447,7 @@ impl Widget for TextInput {
             p.border_width,
             p.corner_radius,
         );
+        paint_accent_bar(painter, bbox, p.accent_bar, p.corner_radius);
     }
 
     fn paint(

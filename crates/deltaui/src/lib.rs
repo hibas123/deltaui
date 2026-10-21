@@ -181,7 +181,11 @@ pub use notifications::{
 pub use shortcuts::{Shortcut, ShortcutKey, on_key, on_shortcut};
 pub use style::{Style, Variant, hex, rgb, rgba};
 pub use system::{follow_system_font_scale, follow_system_theme, font_scale, prefers_dark};
-pub use theme::{Theme, set_theme, space, theme, theme_with, update_theme};
+pub use theme::{
+    Components, Corners, Shadow, Shadows, Shape, TerminalColors, TerminalPalette, Theme,
+    border_width, radius_pill, set_theme, shadow_large, shadow_medium, shadow_small, space, theme,
+    theme_with, update_theme,
+};
 pub use view::{
     AnyView, Children, Element, IntoChild, IntoText, TextSource, View, ViewExt, ViewSeq,
 };
@@ -212,7 +216,10 @@ pub use widgets::{CarouselView, carousel, image_viewer, lightbox};
 // Lists
 pub use widgets::reorderable_list;
 // Dialogs
-pub use widgets::{AlertDialog, ConfirmDialog, DialogFuture, PromptDialog, alert, confirm, prompt};
+pub use widgets::{
+    AlertDialog, ConfirmDialog, DialogFuture, PromptDialog, alert, confirm, dialog_style,
+    dialog_title_style, prompt,
+};
 // Dropdowns
 pub use widgets::{
     ComboboxView, DropdownOption, DropdownView, combobox, dropdown, dropdown_dynamic,
@@ -225,8 +232,9 @@ pub use widgets::{
 pub use widgets::{PasswordInputView, SearchFieldView, password_input, search_field};
 // Layout
 pub use widgets::{
-    Align, GridView, Justify, ScrollView, SplitView, StackView, Track, center, column, container,
-    cursor_area, empty, grid, place, row, scroll, spacer, split, switcher, uniform_grid, zstack,
+    Align, GridView, Justify, ScrollView, SplitView, StackView, Track, card, card_style, center,
+    column, container, cursor_area, empty, grid, place, row, scroll, spacer, split, switcher,
+    uniform_grid, zstack,
 };
 // Inputs
 pub use widgets::{
@@ -241,8 +249,9 @@ pub use widgets::{
 };
 // Tabs, toasts, tables and trees
 pub use widgets::{
-    DynamicTabsView, TableColumn, TableView, TabsView, Toast, ToastHandle, ToastKind, TreeView,
-    dynamic_tabs, show_toast, table, table_column, tabs, toast, tree,
+    DynamicTabsView, LineKind, TableColumn, TableView, TabsView, TerminalLine, TerminalView, Toast,
+    ToastHandle, ToastKind, TreeView, dynamic_tabs, show_toast, tab_indicator_style, tab_style,
+    table, table_column, tabs, terminal, toast, tree,
 };
 // Images
 pub use widgets::{AsyncImageView, Fit, ImageError, image_async};
@@ -324,11 +333,11 @@ pub mod prelude {
     pub use crate::{Children, View, ViewExt, dynamic, for_each, show, suspense, ui};
     // Widgets
     pub use crate::{
-        Align, Icon, ImageSource, Justify, Track, badge, button, canvas, center, checkbox,
-        checkbox_group, collapsible, column, container, cursor_area, divider, empty, grid, icon,
-        image, number_input, place, progress, radio_group, row, scroll, select, selectable_text,
-        slider, spacer, spinner, split, switch, switcher, text, text_area, text_input,
-        uniform_grid, vertical_divider, virtual_list, zstack,
+        Align, Icon, ImageSource, Justify, Track, badge, button, canvas, card, card_style, center,
+        checkbox, checkbox_group, collapsible, column, container, cursor_area, divider, empty,
+        grid, icon, image, number_input, place, progress, radio_group, row, scroll, select,
+        selectable_text, slider, spacer, spinner, split, switch, switcher, text, text_area,
+        text_input, uniform_grid, vertical_divider, virtual_list, zstack,
     };
     // Images and SVG
     pub use crate::{Fit, icon_dynamic, icon_sized, image_async, svg, svg_dynamic, svg_icon};
@@ -354,11 +363,17 @@ pub mod prelude {
     // Carousel and image viewer
     pub use crate::{carousel, image_viewer, lightbox};
     // Dialogs, links, rich text
-    pub use crate::{alert, confirm, link, markdown, open_url, prompt, rich_text, span};
+    pub use crate::{
+        alert, confirm, dialog_style, dialog_title_style, link, markdown, open_url, prompt,
+        rich_text, span,
+    };
     // Bars and navigation
     pub use crate::{segmented, sidebar, status_bar, toolbar};
     // Tabs, toasts, tables and trees
-    pub use crate::{Toast, dynamic_tabs, table, table_column, tabs, toast, tree};
+    pub use crate::{
+        LineKind, TerminalLine, Toast, dynamic_tabs, tab_indicator_style, tab_style, table,
+        table_column, tabs, terminal, toast, tree,
+    };
     // Input, gestures, drag & drop, files
     pub use crate::{
         DragData, DragPhase, DroppedFile, Modifiers, NamedKey, Shortcut, is_dragging, on_file_drop,

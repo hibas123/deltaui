@@ -26,6 +26,48 @@ pub fn container(child: impl crate::view::IntoChild) -> Element {
     Element::new(NewWidget::new(SizedBox::new(child.widget)))
 }
 
+/// A raised surface around one view: padding, the theme's surface color, border and corner
+/// radius. Cybercore also puts bracket marks on its corners; a theme sets such things in
+/// [`Components::card`](crate::Components::card). Adjust one card with `.style(..)`.
+///
+/// ```ignore
+/// card(column((text("Title").bold(), text("Some content"))))
+/// ```
+pub fn card(child: impl crate::view::IntoChild) -> CardView {
+    CardView {
+        child: child.into_child().build(),
+    }
+}
+
+/// A card; see [`card`].
+pub struct CardView {
+    child: Element,
+}
+
+impl View for CardView {
+    fn base_style(&self) -> Option<crate::view::BaseStyle> {
+        Some(std::rc::Rc::new(card_style))
+    }
+
+    fn build_unstyled(self) -> Element {
+        container(self.child).build()
+    }
+
+    fn build(self) -> Element {
+        crate::view::ViewExt::style(self, |s| s).build()
+    }
+}
+
+/// `s` as the box of a [`card`]: for cards built from other views.
+pub fn card_style(s: crate::Style) -> crate::Style {
+    let t = crate::theme();
+    s.padding(crate::space(16.0))
+        .rounded_large()
+        .background(t.surface)
+        .border(crate::theme::border_width(), t.border)
+        .merged(&t.components.card)
+}
+
 /// Centers its child in the available space.
 pub fn center(child: impl crate::view::IntoChild) -> Element {
     let child = child.into_child().build();
@@ -168,6 +210,7 @@ pub fn scroll(child: impl crate::view::IntoChild) -> ScrollView {
         child: child.into_child().build(),
         horizontal: false,
         both: false,
+        follow_end: false,
         refresh: None,
     }
 }
@@ -177,6 +220,7 @@ pub struct ScrollView {
     child: Element,
     horizontal: bool,
     both: bool,
+    follow_end: bool,
     refresh: Option<(Rc<dyn Fn()>, Box<dyn Fn() -> bool>)>,
 }
 
@@ -184,6 +228,13 @@ impl ScrollView {
     /// Scrolls horizontally instead of vertically.
     pub fn horizontal(mut self) -> Self {
         self.horizontal = true;
+        self
+    }
+
+    /// Keeps the end in view while the content grows, as long as it was in view before (a
+    /// log or a terminal; scrolling up stops following until the end is reached again).
+    pub fn follow_end(mut self) -> Self {
+        self.follow_end = true;
         self
     }
 
@@ -215,7 +266,8 @@ impl View for ScrollView {
     fn build(self) -> Element {
         let mut portal = Portal::new(self.child.widget)
             .constrain_horizontal(!self.horizontal && !self.both)
-            .constrain_vertical(self.horizontal && !self.both);
+            .constrain_vertical(self.horizontal && !self.both)
+            .with_follow_end(self.follow_end);
         let mut refreshing = None;
         if let Some((on_refresh, state)) = self.refresh {
             portal = portal.with_pull_to_refresh(on_refresh);

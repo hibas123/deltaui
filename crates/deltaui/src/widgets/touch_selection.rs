@@ -438,14 +438,9 @@ fn toolbar(ops: &Ops, range: bool) -> Element {
         .style(|s| {
             let t = theme();
             s.background(t.surface)
-                .border(1.0, t.border)
-                .radius(t.radius)
-                .shadow(
-                    0.0,
-                    2.0,
-                    10.0,
-                    masonry::peniko::Color::BLACK.with_alpha(0.3),
-                )
+                .border(crate::theme::border_width(), t.border)
+                .rounded()
+                .shadow_of(crate::theme::shadow_small())
                 .color(t.text)
         })
         .build()

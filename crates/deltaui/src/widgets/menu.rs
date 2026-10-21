@@ -219,12 +219,14 @@ fn navigate(items: &NavList, from: Option<usize>, key: NavKey) {
 
 fn item_style(s: crate::Style) -> crate::Style {
     let t = theme();
-    s.padding_xy(crate::space(10.0), crate::space(5.0))
-        .radius(theme().radius_small())
+    let s = s
+        .padding_xy(crate::space(10.0), crate::space(5.0))
+        .rounded_small()
         .fill_width()
         // Translucent, so the inherited text color stays readable in both themes.
         .focused(|s| s.background(t.accent.with_alpha(0.28)))
-        .disabled(|s| s.color(t.text_disabled))
+        .disabled(|s| s.color(t.text_disabled));
+    crate::theme::popup_item_style(s, false)
 }
 
 fn build_menu(menu: Menu, cx: MenuCtx) -> BuiltMenu {
@@ -515,17 +517,14 @@ fn build_menu(menu: Menu, cx: MenuCtx) -> BuiltMenu {
     let element = Element::new(widget)
         .style(|s| {
             let t = theme();
-            s.padding(crate::space(4.0))
+            let s = s
+                .padding(crate::space(4.0))
                 .background(t.surface)
-                .border(1.0, t.border)
-                .radius(theme().radius_large())
-                .shadow(
-                    0.0,
-                    6.0,
-                    20.0,
-                    masonry::peniko::Color::BLACK.with_alpha(0.3),
-                )
-                .color(t.text)
+                .border(crate::theme::border_width(), t.border)
+                .rounded_large()
+                .shadow_of(crate::theme::shadow_medium())
+                .color(t.text);
+            crate::theme::popup_style(s)
         })
         .build();
     BuiltMenu {
@@ -699,9 +698,9 @@ pub fn menu_button(label: impl IntoText, menu: impl Fn() -> Menu + 'static) -> E
 pub(crate) fn button_style(s: crate::Style) -> crate::Style {
     let t = theme();
     s.padding_xy(crate::space(12.0), crate::space(6.0))
-        .radius(theme().radius)
+        .rounded()
         .background(t.control)
-        .border(1.0, t.border)
+        .border(crate::theme::border_width(), t.border)
         .hovered(|s| s.background(t.control_hover).border_color(t.border_hover))
         .pressed(|s| s.background(t.control_active))
         .focused(|s| s.border_color(t.focus))
@@ -833,7 +832,7 @@ impl View for MenuBar {
                     .style(move |s| {
                         let t = theme();
                         s.padding_xy(crate::space(10.0), crate::space(4.0))
-                            .radius(theme().radius_small())
+                            .rounded_small()
                             .when(open.get(), |s| s.background(t.control_active))
                             .hovered(|s| s.background(t.control_hover))
                             .focused(|s| s.background(t.control_hover))

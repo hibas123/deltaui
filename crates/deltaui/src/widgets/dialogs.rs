@@ -114,6 +114,25 @@ pub(crate) fn show<R: Clone + 'static>(
     DialogFuture(pending)
 }
 
+/// `s` as the box of a dialog: the surface, border and shadow of the theme (and its
+/// [`dialog`](crate::Components::dialog) override). For dialogs built with
+/// [`modal`](crate::modal).
+pub fn dialog_style(s: crate::Style) -> crate::Style {
+    let t = theme();
+    s.rounded_large()
+        .background(t.surface)
+        .border(crate::theme::border_width(), t.border)
+        .shadow_of(crate::theme::shadow_large())
+        .color(t.text)
+        .merged(&t.components.dialog)
+}
+
+/// `s` as the title of a dialog: the theme's [`dialog_title`](crate::Components::dialog_title)
+/// override over the text color.
+pub fn dialog_title_style(s: crate::Style) -> crate::Style {
+    s.merged(&theme().components.dialog_title)
+}
+
 fn panel(
     title: String,
     detail: Option<String>,
@@ -121,7 +140,7 @@ fn panel(
     buttons: Element,
 ) -> Element {
     column((
-        text(title).font_large().bold(),
+        text(title).font_large().bold().style(dialog_title_style),
         detail.map(|d| text(d).style(|s| s.color(theme().text_muted))),
         body,
         row((spacer(), buttons)).style(|s| {
@@ -134,20 +153,11 @@ fn panel(
         }),
     ))
     .style(|s| {
-        let t = theme();
-        s.gap(crate::space(10.0))
-            .width(400.0)
-            .padding(crate::space(20.0))
-            .radius(theme().radius_large())
-            .background(t.surface)
-            .border(1.0, t.border)
-            .shadow(
-                0.0,
-                12.0,
-                32.0,
-                masonry::peniko::Color::BLACK.with_alpha(0.4),
-            )
-            .color(t.text)
+        dialog_style(
+            s.gap(crate::space(10.0))
+                .width(400.0)
+                .padding(crate::space(20.0)),
+        )
     })
     .build()
 }

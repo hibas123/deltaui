@@ -13,7 +13,7 @@ use masonry::core::{
     TextEvent, Update, UpdateCtx, Widget, WidgetMut, WidgetPod,
 };
 use masonry::imaging::Painter;
-use masonry::kurbo::{Axis, Circle, Point, Rect, Size};
+use masonry::kurbo::{Axis, Point, Rect, Size};
 use masonry::layout::{LenReq, Length, SizeDef};
 
 use crate::bridge::{self, LazyId, bind_widget};
@@ -237,16 +237,19 @@ impl Widget for RangeSliderWidget {
             .draw();
         painter.fill(track(xl, xh), t.accent).draw();
         let focused = ctx.is_focus_target();
+        // The knobs take the pill radius of the theme (a circle unless it squares its pills),
+        // and are filled like the knob of the plain slider.
+        let corner = t.radius_pill().min(THUMB);
+        let knob = |x: f64, grow: f64| {
+            let r = THUMB + grow;
+            Rect::new(x - r, y - r, x + r, y + r).to_rounded_rect((corner + grow).max(0.0))
+        };
         for (i, x) in [xl, xh].into_iter().enumerate() {
-            painter.fill(Circle::new((x, y), THUMB), t.accent).draw();
-            painter
-                .fill(Circle::new((x, y), THUMB - 3.0), t.surface)
-                .draw();
+            painter.fill(knob(x, 0.0), t.accent).draw();
+            painter.fill(knob(x, -3.0), t.on_accent).draw();
             if focused && i == self.active {
                 let ring = masonry::kurbo::Stroke::new(2.0);
-                painter
-                    .stroke(Circle::new((x, y), THUMB + 2.5), &ring, t.focus)
-                    .draw();
+                painter.stroke(knob(x, 2.5), &ring, t.focus).draw();
             }
         }
     }
@@ -596,7 +599,10 @@ impl View for ChipView {
             .style(move |s| {
                 let t = theme();
                 let on = selected.as_ref().is_some_and(|f| f());
-                let s = s.padding_xy(10.0, 3.0).radius(999.0).border(1.0, t.border);
+                let s = s
+                    .padding_xy(10.0, 3.0)
+                    .radius(crate::theme::radius_pill())
+                    .border(crate::theme::border_width(), t.border);
                 let s = if on {
                     s.background(t.accent.with_alpha(0.25))
                 } else {
@@ -694,8 +700,8 @@ pub fn tag_input(tags: Signal<Vec<String>>) -> Element {
             let t = theme();
             s.gap(4.0)
                 .padding(6.0)
-                .radius(theme().radius)
-                .border(1.0, t.border_input)
+                .rounded()
+                .border(crate::theme::border_width(), t.border_input)
                 .background(t.input_background)
                 .fill_width()
         })
@@ -984,9 +990,9 @@ impl View for BannerView {
             let a = accent();
             s.fill_width()
                 .padding_xy(12.0, 8.0)
-                .radius(theme().radius_large())
+                .rounded_large()
                 .background(a.with_alpha(0.12))
-                .border(1.0, a.with_alpha(0.45))
+                .border(crate::theme::border_width(), a.with_alpha(0.45))
         })
         .build()
     }
@@ -1077,9 +1083,12 @@ impl View for AccordionView {
                         let t = theme();
                         s.fill_width()
                             .padding_xy(8.0, 10.0)
-                            .radius(theme().radius)
+                            .rounded()
                             .hovered(|s| s.background(t.control_hover))
-                            .border(1.0, masonry::peniko::Color::TRANSPARENT)
+                            .border(
+                                crate::theme::border_width(),
+                                masonry::peniko::Color::TRANSPARENT,
+                            )
                             .focused(|s| s.border_color(t.focus))
                     })
                     .into_any(),
@@ -1127,24 +1136,19 @@ pub fn stepper(
         let marker = crate::control::dynamic(
             move || current.get().cmp(&index),
             move |state| {
-                let t = theme();
-                let (content, background, color): (AnyView, _, _) = match state {
-                    std::cmp::Ordering::Greater => {
-                        (icon(Icon::Check).into_any(), t.accent, t.on_accent)
-                    }
-                    std::cmp::Ordering::Equal => (
-                        text((index + 1).to_string()).bold().into_any(),
-                        t.accent,
-                        t.on_accent,
-                    ),
-                    std::cmp::Ordering::Less => (
-                        text((index + 1).to_string()).into_any(),
-                        t.control,
-                        t.text_muted,
-                    ),
+                let content: AnyView = match state {
+                    std::cmp::Ordering::Greater => icon(Icon::Check).into_any(),
+                    std::cmp::Ordering::Equal => text((index + 1).to_string()).bold().into_any(),
+                    std::cmp::Ordering::Less => text((index + 1).to_string()).into_any(),
                 };
+                // The colors are read in the style so they follow the theme.
                 crate::widgets::center(content)
                     .style(move |s| {
+                        let t = theme();
+                        let (background, color) = match state {
+                            std::cmp::Ordering::Less => (t.control, t.text_muted),
+                            _ => (t.accent, t.on_accent),
+                        };
                         s.size(26.0, 26.0)
                             .radius(999.0)
                             .background(background)

@@ -919,11 +919,7 @@ pub(crate) fn backdrop(element: Element) -> NewWidget<dyn Widget> {
 
 /// Like [`backdrop`], docked to `edge` (drawers).
 pub(crate) fn backdrop_at(element: Element, edge: Option<Edge>) -> NewWidget<dyn Widget> {
-    let dim = if crate::theme::theme_with(|t| t.is_dark) {
-        0.55
-    } else {
-        0.35
-    };
+    let scrim = crate::theme::theme_with(|t| t.scrim_color());
     let widget = NewWidget::new(Backdrop {
         child: element.widget.to_pod(),
         edge,
@@ -940,9 +936,7 @@ pub(crate) fn backdrop_at(element: Element, edge: Option<Edge>) -> NewWidget<dyn
     widget
         .with_props(
             PropertySet::new()
-                .with(Background::Color(
-                    masonry::peniko::Color::BLACK.with_alpha(dim),
-                ))
+                .with(Background::Color(scrim))
                 .with(Dimensions::new(Dim::Stretch, Dim::Stretch)),
         )
         .erased()

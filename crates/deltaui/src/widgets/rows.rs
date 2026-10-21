@@ -303,9 +303,12 @@ where
                     let s = s
                         .fill_width()
                         .padding_xy(8.0, 6.0)
-                        .radius(theme().radius)
+                        .rounded()
                         .when(hovered.get(), |s| s.background(t.control_hover))
-                        .border(1.0, masonry::peniko::Color::TRANSPARENT)
+                        .border(
+                            crate::theme::border_width(),
+                            masonry::peniko::Color::TRANSPARENT,
+                        )
                         .focused(|s| s.border_color(t.focus));
                     // Where the dragged row will land.
                     if over.get() {
@@ -325,15 +328,10 @@ where
                         let t = theme();
                         s.gap(8.0)
                             .padding_xy(12.0, 8.0)
-                            .radius(theme().radius)
+                            .rounded()
                             .background(t.surface)
-                            .border(1.0, t.accent)
-                            .shadow(
-                                0.0,
-                                6.0,
-                                16.0,
-                                masonry::peniko::Color::from_rgba8(0, 0, 0, 100),
-                            )
+                            .border(crate::theme::border_width(), t.accent)
+                            .shadow_of(crate::theme::shadow_medium())
                     })
                 })
                 .drop_target(move |dragged: DraggedRow| {

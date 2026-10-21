@@ -497,10 +497,7 @@ fn day_cell(
         .style(move |s| {
             let t = theme();
             let selected = value.get() == Some(date);
-            let s = s
-                .size(35.0, 32.0)
-                .radius(theme().radius)
-                .padding_xy(0.0, 6.0);
+            let s = s.size(35.0, 32.0).rounded().padding_xy(0.0, 6.0);
             let s = if selected {
                 s.background(t.accent).color(t.on_accent)
             } else if !enabled {
@@ -512,7 +509,7 @@ fn day_cell(
                 s.hovered(|s| s.background(t.control_hover))
             };
             let s = if date == today && !selected {
-                s.border(1.0, t.accent)
+                s.border(crate::theme::border_width(), t.accent)
             } else {
                 s
             };
@@ -616,17 +613,14 @@ impl View for DatePickerView {
                 }
                 cal.style(|s| {
                     let t = theme();
-                    s.padding(10.0)
-                        .radius(theme().radius_large())
+                    let s = s
+                        .padding(10.0)
+                        .rounded_large()
                         .background(t.surface)
-                        .border(1.0, t.border)
-                        .shadow(
-                            0.0,
-                            8.0,
-                            24.0,
-                            masonry::peniko::Color::BLACK.with_alpha(0.3),
-                        )
-                        .color(t.text)
+                        .border(crate::theme::border_width(), t.border)
+                        .shadow_of(crate::theme::shadow_medium())
+                        .color(t.text);
+                    crate::theme::popup_style(s)
                 })
                 .build()
             }),

@@ -325,7 +325,7 @@ fn toast_view(host: Host, id: u64, entry: Rc<ToastEntry>) -> Element {
         }
     });
     Element::new(widget)
-        .style(|s| {
+        .style(move |s| {
             let t = theme();
             s.padding_each(
                 crate::space(10.0),
@@ -335,14 +335,10 @@ fn toast_view(host: Host, id: u64, entry: Rc<ToastEntry>) -> Element {
             )
             .width(360.0)
             .background(t.surface)
-            .border(1.0, t.border)
-            .radius(theme().radius_large())
-            .shadow(
-                0.0,
-                6.0,
-                20.0,
-                masonry::peniko::Color::BLACK.with_alpha(0.3),
-            )
+            // The border is the toast's own color.
+            .border(crate::theme::border_width(), accent())
+            .rounded_large()
+            .shadow_of(crate::theme::shadow_medium())
             .color(t.text)
         })
         .build()

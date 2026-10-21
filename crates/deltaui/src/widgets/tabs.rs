@@ -18,6 +18,44 @@ use crate::widgets::{
     container, empty, row, switcher, text,
 };
 
+/// The look of one tab: muted text that brightens on hover, plain text when selected, then the
+/// theme's [`tab`](crate::Components::tab) (and, when selected,
+/// [`tab_selected`](crate::Components::tab_selected)) on top. The color is inherited by the
+/// title.
+pub fn tab_style(s: crate::Style, selected: bool) -> crate::Style {
+    let t = theme();
+    let base = crate::Style::default()
+        .rounded_small()
+        .color(if selected { t.text } else { t.text_muted })
+        .hovered(|s| s.background(t.control_hover).color(t.text));
+    let s = s.merged(&base).merged(&t.components.tab);
+    if selected {
+        s.merged(&t.components.tab_selected)
+    } else {
+        s
+    }
+}
+
+/// The line under a tab: accent colored and glowing while the tab is selected.
+pub fn tab_indicator_style(s: crate::Style, selected: bool) -> crate::Style {
+    let t = theme();
+    let s = s.height(2.0).fill_width().radius(1.0);
+    if !selected {
+        return s;
+    }
+    let s = s.background(t.accent);
+    match t.glow() {
+        Some(glow) => s.shadow_of(glow),
+        None => s,
+    }
+}
+
+/// The strip behind the tabs, if the theme has one.
+pub(crate) fn strip_style(s: crate::Style) -> crate::Style {
+    s.gap(crate::space(2.0))
+        .merged(&theme().components.tab_list)
+}
+
 /// Tabs with titles and content. `selected` is the index of the shown tab.
 ///
 /// ```ignore
@@ -66,16 +104,8 @@ impl View for TabsView {
         for (index, (title, content)) in self.tabs.into_iter().enumerate() {
             let is_selected = move || selected.get() == index;
             let label = column((
-                text(title).style(move |s| {
-                    s.padding_xy(crate::space(14.0), crate::space(8.0))
-                        .when(!is_selected(), |s| s.color(theme().text_muted))
-                }),
-                container(empty()).style(move |s| {
-                    s.height(2.0)
-                        .fill_width()
-                        .radius(1.0)
-                        .when(is_selected(), |s| s.background(theme().accent))
-                }),
+                text(title).style(|s| s.padding_xy(crate::space(14.0), crate::space(8.0))),
+                container(empty()).style(move |s| tab_indicator_style(s, is_selected())),
             ))
             .build();
             let id = LazyId::new();
@@ -121,10 +151,7 @@ impl View for TabsView {
             });
             titles.push(
                 Element::new(widget)
-                    .style(|s| {
-                        s.hovered(|s| s.background(theme().control_hover))
-                            .radius(theme().radius_small())
-                    })
+                    .style(move |s| tab_style(s, is_selected()))
                     .into_any(),
             );
 
@@ -148,7 +175,7 @@ impl View for TabsView {
             );
         }
 
-        let list = row(titles).style(|s| s.gap(crate::space(2.0))).build();
+        let list = row(titles).style(strip_style).build();
         let tab_list = Element::new(NewWidget::new(InteractWidget::new(
             list.widget,
             Role::TabList,
@@ -322,14 +349,7 @@ where
                     .tooltip(crate::i18n::ui("close"))
                 });
                 let label = column((
-                    row((
-                        text(title_text).style({
-                            let is_selected = is_selected.clone();
-                            move |s| s.when(!is_selected(), |s| s.color(theme().text_muted))
-                        }),
-                        close,
-                    ))
-                    .style(|s| {
+                    row((text(title_text), close)).style(|s| {
                         s.gap(crate::space(6.0)).padding_each(
                             crate::space(6.0),
                             crate::space(8.0),
@@ -339,12 +359,7 @@ where
                     }),
                     container(empty()).style({
                         let is_selected = is_selected.clone();
-                        move |s| {
-                            s.height(2.0)
-                                .fill_width()
-                                .radius(1.0)
-                                .when(is_selected(), |s| s.background(theme().accent))
-                        }
+                        move |s| tab_indicator_style(s, is_selected())
                     }),
                 ))
                 .build();
@@ -389,9 +404,9 @@ where
                     };
                     selected.set(Some(keys[target].clone()));
                 });
-                let tab = Element::new(widget).style(|s| {
-                    s.hovered(|s| s.background(theme().control_hover))
-                        .radius(theme().radius_small())
+                let tab = Element::new(widget).style({
+                    let is_selected = is_selected.clone();
+                    move |s| tab_style(s, is_selected())
                 });
                 match &on_reorder {
                     Some(reorder) => {
@@ -426,10 +441,7 @@ where
                 .tooltip(crate::i18n::ui("new_tab"))
         });
         let tab_list = Element::new(NewWidget::new(InteractWidget::new(
-            row((strip, add))
-                .style(|s| s.gap(crate::space(2.0)))
-                .build()
-                .widget,
+            row((strip, add)).style(strip_style).build().widget,
             Role::TabList,
             InteractFlags::default(),
             InteractState::default(),

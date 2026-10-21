@@ -2,8 +2,8 @@ use masonry::core::{PropertySet, PropertyStack, Selector, Widget, WidgetMut};
 use masonry::layout::{Dim, Length};
 use masonry::peniko::Color;
 use masonry::properties::{
-    Background, BorderColor, BorderWidth, BoxShadow, ContentColor, CornerRadius, Dimensions, Gap,
-    Padding,
+    AccentBar, Background, BorderColor, BorderWidth, BoxShadow, ContentColor, CornerMarks,
+    CornerRadius, Dimensions, Gap, Padding,
 };
 
 /// Typed visual properties of a widget. Built with chained setters:
@@ -27,6 +27,8 @@ pub struct Style {
     border_width: Option<BorderWidth>,
     corner_radius: Option<CornerRadius>,
     shadow: Option<BoxShadow>,
+    accent_bar: Option<AccentBar>,
+    corner_marks: Option<CornerMarks>,
     width: Option<Dim>,
     height: Option<Dim>,
     gap: Option<Gap>,
@@ -125,11 +127,115 @@ impl Style {
         self
     }
 
+    /// Different radii per corner, clockwise from the top left.
+    pub fn radius_each(
+        mut self,
+        top_left: f64,
+        top_right: f64,
+        bottom_right: f64,
+        bottom_left: f64,
+    ) -> Self {
+        self.corner_radius = Some(CornerRadius::new(
+            Length::px(top_left),
+            Length::px(top_right),
+            Length::px(bottom_right),
+            Length::px(bottom_left),
+        ));
+        self
+    }
+
+    /// The theme's corner radius for controls, in the theme's corner shape.
+    pub fn rounded(mut self) -> Self {
+        self.corner_radius = Some(crate::theme::theme_with(|t| t.corner_radius(t.radius)));
+        self
+    }
+
+    /// The theme's corner radius for small elements (list items, tabs, checkboxes).
+    pub fn rounded_small(mut self) -> Self {
+        self.corner_radius = Some(crate::theme::theme_with(|t| {
+            t.corner_radius(t.radius_small())
+        }));
+        self
+    }
+
+    /// The theme's corner radius for large surfaces (cards, dialogs, menus, popups).
+    pub fn rounded_large(mut self) -> Self {
+        self.corner_radius = Some(crate::theme::theme_with(|t| {
+            t.corner_radius(t.radius_large())
+        }));
+        self
+    }
+
+    /// The theme's corner radius for pills (chips, badges).
+    pub fn rounded_pill(mut self) -> Self {
+        self.corner_radius = Some(CornerRadius::all(Length::px(crate::theme::radius_pill())));
+        self
+    }
+
+    /// This style with everything `other` sets laid over it (its states replace the
+    /// states of the same kind).
+    pub fn merged(mut self, other: &Style) -> Self {
+        macro_rules! over {
+            ($($field:ident),*) => {$(
+                if other.$field.is_some() {
+                    self.$field = other.$field.clone();
+                }
+            )*};
+        }
+        over!(
+            padding,
+            background,
+            border_color,
+            border_width,
+            corner_radius,
+            shadow,
+            accent_bar,
+            corner_marks,
+            width,
+            height,
+            gap,
+            color
+        );
+        for (variant, style) in &other.variants {
+            match self.variants.iter_mut().find(|(v, _)| v == variant) {
+                Some((_, mine)) => *mine = std::mem::take(mine).merged(style),
+                None => self.variants.push((*variant, style.clone())),
+            }
+        }
+        self
+    }
+
     /// A drop shadow: offset, blur radius and color.
     pub fn shadow(mut self, x: f64, y: f64, blur: f64, color: Color) -> Self {
         let mut shadow = BoxShadow::new(color, (x, y));
         shadow.blur_radius = Length::px(blur);
         self.shadow = Some(shadow);
+        self
+    }
+
+    /// A bar of `width` px in `color` along the left edge, drawn over the border (like CSS
+    /// `border-left`, but it takes no space: add padding for it).
+    pub fn accent_bar(mut self, width: f64, color: Color) -> Self {
+        self.accent_bar = Some(AccentBar::new(Length::px(width), color));
+        self
+    }
+
+    /// Bracket marks at the top left and bottom right corners: arms of `length` px and a line
+    /// width of `thickness` px in `color`, drawn over the border (they take no space).
+    pub fn corner_marks(mut self, length: f64, thickness: f64, color: Color) -> Self {
+        self.corner_marks = Some(CornerMarks::new(
+            Length::px(length),
+            Length::px(thickness),
+            color,
+        ));
+        self
+    }
+
+    /// A theme shadow, see [`Shadow`](crate::Shadow).
+    pub fn shadow_of(mut self, shadow: crate::Shadow) -> Self {
+        let mut s = BoxShadow::new(shadow.color, (shadow.x, shadow.y));
+        s.blur_radius = Length::px(shadow.blur);
+        self.shadow = Some(s);
         self
     }
 
@@ -227,6 +333,13 @@ impl Style {
             .and_then(|(_, s)| s.text_color())
     }
 
+    /// Whether the hovered state sets a background.
+    pub(crate) fn sets_hover_background(&self) -> bool {
+        self.variants
+            .iter()
+            .any(|(v, s)| *v == Variant::Hovered && s.background.is_some())
+    }
+
     pub(crate) fn has_variants(&self) -> bool {
         !self.variants.is_empty()
     }
@@ -263,6 +376,8 @@ impl Style {
             self.border_width,
             self.corner_radius,
             self.shadow,
+            self.accent_bar,
+            self.corner_marks,
             self.dimensions(),
             self.gap,
             self.color
@@ -271,7 +386,17 @@ impl Style {
 
     /// Appends this style's layers (base, then variants in a fixed order) to `stack`.
     pub(crate) fn push_layers(&self, stack: &mut PropertyStack) {
+        self.push_base_layer(stack);
+        self.push_variant_layers(stack);
+    }
+
+    /// Appends the layer of the properties that apply in every state.
+    pub(crate) fn push_base_layer(&self, stack: &mut PropertyStack) {
         stack.push_layer(Selector::new(), self.property_set());
+    }
+
+    /// Appends the layers of the interaction states.
+    pub(crate) fn push_variant_layers(&self, stack: &mut PropertyStack) {
         // Later layers win: pressed beats hover, disabled beats everything.
         for variant in [
             Variant::Hovered,
@@ -281,6 +406,14 @@ impl Style {
         ] {
             if let Some((_, style)) = self.variants.iter().find(|(v, _)| *v == variant) {
                 stack.push_layer(variant.selector(), style.property_set());
+                // Interactive widgets that wrap other widgets are hovered through their
+                // children: they carry a class instead.
+                if variant == Variant::Hovered {
+                    stack.push_layer(
+                        Selector::classes(&[crate::widgets::HOVERED_WITHIN]),
+                        style.property_set(),
+                    );
+                }
             }
         }
     }
@@ -305,6 +438,8 @@ impl Style {
             BorderWidth => self.border_width, old.border_width;
             CornerRadius => self.corner_radius, old.corner_radius;
             BoxShadow => self.shadow, old.shadow;
+            AccentBar => self.accent_bar, old.accent_bar;
+            CornerMarks => self.corner_marks, old.corner_marks;
             Dimensions => self.dimensions(), old.dimensions();
             Gap => self.gap, old.gap;
             ContentColor => self.color, old.color;

@@ -64,11 +64,32 @@ impl Child {
     }
 }
 
+/// A style a view starts from; see [`View::base_style`].
+pub type BaseStyle = Rc<dyn Fn(Style) -> Style>;
+
 /// Something that can be turned into a widget. Components are plain functions
 /// returning `impl View`; they run exactly once.
 pub trait View: 'static {
     /// Creates the widget(s) for this view. Called once.
     fn build(self) -> Element;
+
+    /// The look this view brings itself (a card's surface, say). A `.style(..)` on the view is
+    /// merged over it, so that one style manages the widget, instead of two fighting over its
+    /// properties. Views without one return `None`.
+    #[doc(hidden)]
+    fn base_style(&self) -> Option<BaseStyle> {
+        None
+    }
+
+    /// Like [`build`](Self::build), but without applying [`base_style`](Self::base_style): the
+    /// caller does. Only views with a base style need to implement it.
+    #[doc(hidden)]
+    fn build_unstyled(self) -> Element
+    where
+        Self: Sized,
+    {
+        self.build()
+    }
 
     /// Like [`build`](Self::build), for a view that is the child of a row or column. Views
     /// without a widget of their own (`show`, `for_each`) return a fragment there, so that
@@ -133,7 +154,7 @@ pub trait ViewExt: View + Sized {
     fn style(self, f: impl Fn(Style) -> Style + 'static) -> Styled<Self> {
         Styled {
             inner: self,
-            style: Box::new(f),
+            style: Rc::new(f),
         }
     }
 
@@ -229,7 +250,7 @@ impl<V: View> ViewExt for V {}
 
 pub struct Styled<V> {
     inner: V,
-    style: Box<dyn Fn(Style) -> Style>,
+    style: Rc<dyn Fn(Style) -> Style>,
 }
 
 impl Styled<crate::widgets::ButtonView> {
@@ -241,8 +262,23 @@ impl Styled<crate::widgets::ButtonView> {
 }
 
 impl<V: View> View for Styled<V> {
+    /// The base of the view below, with this style merged over it, so that a chain of
+    /// `.style(..)` calls is applied by one manager in the end.
+    fn base_style(&self) -> Option<BaseStyle> {
+        let user = self.style.clone();
+        Some(match self.inner.base_style() {
+            Some(base) => Rc::new(move |s| base(s).merged(&user(Style::default()))),
+            None => Rc::new(move |s| s.merged(&user(Style::default()))),
+        })
+    }
+
+    fn build_unstyled(self) -> Element {
+        self.inner.build_unstyled()
+    }
+
     fn build(self) -> Element {
-        let mut element = self.inner.build();
+        let composed = self.base_style().unwrap_or_else(|| Rc::new(|s| s));
+        let mut element = self.inner.build_unstyled();
         let id = element.id();
         let type_id = {
             let widget: &dyn std::any::Any = &*element.widget.widget;
@@ -250,9 +286,8 @@ impl<V: View> View for Styled<V> {
         };
         let state = Rc::new(RefCell::new(StyleState::default()));
         let update_state = state.clone();
-        let style_fn = self.style;
         let initial = bridge::bind(
-            move || style_fn(Style::default()),
+            move || composed(Style::default()),
             move |style: Style| update_state.borrow_mut().update(id, type_id, style),
         );
 
@@ -264,9 +299,15 @@ impl<V: View> View for Styled<V> {
         } else {
             initial.write_to(&mut element.widget.properties);
         }
+        inherit::set_own_hover_background(
+            id,
+            initial.sets_hover_background()
+                && initial.variant_text_color(Variant::Hovered).is_none(),
+        );
         if let Some(color) = initial.text_color() {
             let disabled = initial.variant_text_color(Variant::Disabled);
-            inherit::set_color(id, Some(color), disabled);
+            let hover = initial.variant_text_color(Variant::Hovered);
+            inherit::set_color(id, Some(color), disabled, hover);
         }
         state.borrow_mut().current = initial;
 
@@ -293,10 +334,13 @@ impl StyleState {
     fn update(&mut self, id: WidgetId, type_id: std::any::TypeId, new: Style) {
         let old = std::mem::replace(&mut self.current, new.clone());
         let disabled = new.variant_text_color(Variant::Disabled);
+        let hover = new.variant_text_color(Variant::Hovered);
+        inherit::set_own_hover_background(id, new.sets_hover_background() && hover.is_none());
         if new.text_color() != old.text_color()
             || disabled != old.variant_text_color(Variant::Disabled)
+            || hover != old.variant_text_color(Variant::Hovered)
         {
-            inherit::set_color(id, new.text_color(), disabled);
+            inherit::set_color(id, new.text_color(), disabled, hover);
         }
         // Styles without variants live in local properties (cheap). Styles with variants
         // live in a (shared) property stack, because local properties would override them.

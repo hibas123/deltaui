@@ -228,7 +228,7 @@ impl View for ColorPickerView {
                 from_hsv((h, s, v), 1.0),
             );
         })
-        .style(|s| s.size(PICKER_WIDTH, AREA_HEIGHT).radius(theme().radius));
+        .style(|s| s.size(PICKER_WIDTH, AREA_HEIGHT).rounded());
         let set_area = move |at: Point| {
             let (h, _, _) = hsv.get_untracked();
             hsv.set((
@@ -308,8 +308,8 @@ impl View for ColorPickerView {
         })
         .style(|s| {
             s.size(32.0, 32.0)
-                .radius(theme().radius)
-                .border(1.0, theme().border)
+                .rounded()
+                .border(crate::theme::border_width(), theme().border)
         });
         parts.push(
             row((
@@ -330,17 +330,14 @@ impl View for ColorPickerView {
                     container(empty())
                         .style(move |s| {
                             let selected = value.get() == color;
-                            s.size(22.0, 22.0)
-                                .radius(theme().radius_small())
-                                .background(color)
-                                .border(
-                                    if selected { 2.0 } else { 1.0 },
-                                    if selected {
-                                        theme().focus
-                                    } else {
-                                        theme().border
-                                    },
-                                )
+                            s.size(22.0, 22.0).rounded_small().background(color).border(
+                                if selected { 2.0 } else { 1.0 },
+                                if selected {
+                                    theme().focus
+                                } else {
+                                    theme().border
+                                },
+                            )
                         })
                         .on_tap(move |_| value.set(color))
                         .into_any()
@@ -928,7 +925,7 @@ impl View for BadgedView {
                             s.padding_xy(5.0, 1.0)
                                 .radius(999.0)
                                 .background(badge_color())
-                                .color(Color::WHITE)
+                                .color(theme().on_accent)
                                 .border(2.0, theme().background)
                         })
                     },
@@ -940,7 +937,7 @@ impl View for BadgedView {
                 move || {
                     container(empty()).style(move |s| {
                         s.size(10.0, 10.0)
-                            .radius(theme().radius_small())
+                            .rounded_small()
                             .background(badge_color())
                             .border(2.0, theme().background)
                     })
@@ -1036,7 +1033,7 @@ pub fn timeline(items: impl IntoIterator<Item = TimelineItem>) -> Element {
                         s.size(22.0, 22.0)
                             .radius(11.0)
                             .background(color())
-                            .color(Color::WHITE)
+                            .color(theme().on_accent)
                     })
                     .into_any(),
                 None => canvas(move |p, size| {

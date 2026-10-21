@@ -52,13 +52,7 @@ fn color_hex(color: Color) -> String {
 
 fn card(content: Children) -> impl View {
     ui! {
-        container {
-            style {
-                padding: 16.0,
-                radius: theme().radius_large(),
-                background: theme().surface,
-                border: (1.0, theme().border),
-            },
+        container.style(card_style) {
             ..content,
         }
     }
@@ -71,7 +65,7 @@ fn token_row(index: usize, selected: Signal<usize>, draft: Signal<Theme>) -> imp
             style {
                 padding_xy: (8.0, 5.0),
                 gap: 10.0,
-                radius: theme().radius,
+                rounded,
                 fill_width,
                 hovered { background: theme().control_hover },
                 when(selected.get() == index) { background: theme().control_active },
@@ -79,7 +73,7 @@ fn token_row(index: usize, selected: Signal<usize>, draft: Signal<Theme>) -> imp
             container {
                 style {
                     size: (22.0, 22.0),
-                    radius: theme().radius_small(),
+                    rounded_small,
                     background: draft.with(get),
                     border: (1.0, theme().border_hover),
                 },
@@ -281,6 +275,7 @@ pub fn theme_editor() -> impl View {
                             wrap(gap: 8.0) {
                                 button("Start from dark", on_click: || set_theme(Theme::dark())),
                                 button("Start from light", on_click: || set_theme(Theme::light())),
+                                button("Start from cybercore", on_click: || set_theme(Theme::cybercore())),
                             },
                         }
                     },

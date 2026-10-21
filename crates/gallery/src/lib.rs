@@ -52,28 +52,29 @@ const PAGES: [(Page, &str); 17] = [
 ];
 
 fn nav_item(current: Signal<Page>, page: Page, key: &'static str) -> impl View {
-    ui! {
-        button(
-            on_click: move || current.set(page),
-            style: {
-                fill_width,
-                padding_xy: (12.0, 8.0),
-                radius: theme().radius,
-                border: (0.0, Color::TRANSPARENT),
-                background: Color::TRANSPARENT,
-                color: theme().text_muted,
-                hovered { background: theme().control_hover },
-                pressed { background: theme().control_active },
-                when(current.get() == page) {
-                    background: theme().accent,
-                    color: theme().on_accent,
-                    hovered { background: theme().accent_hover },
-                },
-            },
-        ) {
-            row { text(t(format!("nav.{key}"))), spacer() },
-        }
-    }
+    let selected = move || current.get() == page;
+    // A tab turned on its side: the indicator is the bar at the right edge.
+    button(
+        row((
+            text(t(format!("nav.{key}"))).style(|s| s.padding_xy(12.0, 8.0)),
+            spacer(),
+            container(empty())
+                .style(move |s| tab_indicator_style(s, selected()).width(3.0).fill_height()),
+        ))
+        .style(|s| s.fill_width()),
+    )
+    .on_click(move || current.set(page))
+    .style(move |s| {
+        let s = s
+            .fill_width()
+            .padding(0.0)
+            .border(0.0, Color::TRANSPARENT)
+            .background(Color::TRANSPARENT)
+            .pressed(|s| s.background(theme().control_active))
+            // The glow belongs to the indicator, not to the whole entry.
+            .focused(|s| s.shadow(0.0, 0.0, 0.0, Color::TRANSPARENT));
+        tab_style(s, selected())
+    })
 }
 
 const ICON_MENU: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/></svg>"#;
@@ -132,6 +133,7 @@ fn sidebar(current: Signal<Page>, in_drawer: bool) -> impl View {
             },
             row(align: Align::Center) { text(t("nav.language")), spacer(), language_picker() },
             row(align: Align::Center) { text(t("nav.dark")), spacer(), switch_theme() },
+            row(align: Align::Center) { text(t("nav.cybercore")), spacer(), switch_cybercore() },
         }
     }
 }
@@ -171,20 +173,48 @@ fn language_picker() -> impl View {
     dropdown(language, options).style(|s| s.width(100.0))
 }
 
-fn switch_theme() -> impl View {
-    let dark = signal(theme().is_dark);
+/// The theme the gallery's two switches choose: Cybercore wins over dark/light.
+#[derive(Clone, Copy)]
+struct ThemeChoice {
+    dark: Signal<bool>,
+    cybercore: Signal<bool>,
+}
+
+fn theme_choice() -> ThemeChoice {
+    if let Some(choice) = use_context::<ThemeChoice>() {
+        return choice;
+    }
+    let choice = ThemeChoice {
+        dark: signal(theme().is_dark),
+        // `DELTAUI_THEME=cybercore` starts with that theme (screenshots).
+        cybercore: signal(
+            cfg!(not(target_arch = "wasm32"))
+                && std::env::var("DELTAUI_THEME").is_ok_and(|t| t == "cybercore"),
+        ),
+    };
+    provide_context(choice);
     // Ctrl+D (Cmd+D on macOS) toggles dark mode from anywhere in the app.
     on_shortcut(Shortcut::cmd_or_ctrl("d"), move || {
-        dark.update(|d| *d = !*d)
+        choice.dark.update(|d| *d = !*d)
     });
     effect(move || {
-        set_theme(if dark.get() {
+        set_theme(if choice.cybercore.get() {
+            Theme::cybercore()
+        } else if choice.dark.get() {
             Theme::dark()
         } else {
             Theme::light()
         })
     });
-    switch(dark)
+    choice
+}
+
+fn switch_theme() -> impl View {
+    switch(theme_choice().dark)
+}
+
+fn switch_cybercore() -> impl View {
+    switch(theme_choice().cybercore)
 }
 
 /// Returns a closure telling whether `page` is the visible page, so pages can pause

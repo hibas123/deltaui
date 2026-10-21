@@ -171,7 +171,7 @@ impl View for CarouselView {
                         .style(move |s| {
                             let current = index.get() == i;
                             s.size(if current { 18.0 } else { 8.0 }, 8.0)
-                                .radius(theme().radius_small())
+                                .rounded_small()
                                 .background(if current {
                                     Color::WHITE
                                 } else {
@@ -198,7 +198,7 @@ impl View for CarouselView {
         }
         let stage = zstack(layers).style(|s| {
             s.fill_width()
-                .radius(theme().radius_large())
+                .rounded_large()
                 .background(theme().input_background)
         });
         // Arrow keys move through the slides while the carousel has the focus.
@@ -231,7 +231,10 @@ impl View for CarouselView {
         Element::new(widget)
             .style(|s| {
                 s.fill_width()
-                    .border(1.0, masonry::peniko::Color::TRANSPARENT)
+                    .border(
+                        crate::theme::border_width(),
+                        masonry::peniko::Color::TRANSPARENT,
+                    )
                     .focused(|s| s.border_color(theme().focus))
             })
             .build()
@@ -391,7 +394,7 @@ pub fn image_viewer(source: impl Fn() -> ImageSource + 'static) -> Element {
         gestures,
         place(UnitPoint::BOTTOM, toolbar).style(|s| s.padding_each(0.0, 0.0, 10.0, 0.0)),
     ))
-    .style(|s| s.fill_width().height(360.0).radius(theme().radius_large()))
+    .style(|s| s.fill_width().height(360.0).rounded_large())
     .build()
 }
 

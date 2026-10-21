@@ -6,13 +6,7 @@ use deltaui::prelude::*;
 
 fn card(content: Children) -> impl View {
     ui! {
-        container {
-            style {
-                padding: 16.0,
-                radius: theme().radius_large(),
-                background: theme().surface,
-                border: (1.0, theme().border),
-            },
+        container.style(card_style) {
             ..content,
         }
     }

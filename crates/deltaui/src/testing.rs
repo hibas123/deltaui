@@ -662,7 +662,7 @@ impl Harness {
     }
 
     /// Runs a tiny input script, steps separated by `;`:
-    /// `click:<label>`, `input:<n>` (focus the n-th text input), `type:<text>`, and the keys
+    /// `click:<label>`, `hover:<label>`, `input:<n>` (focus the n-th text input), `type:<text>`, and the keys
     /// `enter`, `tab`, `end`, `home`, `backspace`.
     ///
     /// Used by the screenshot mode (`DELTAUI_SCRIPT`), handy in tests too.
@@ -672,6 +672,12 @@ impl Harness {
             let (command, arg) = step.split_once(':').unwrap_or((step, ""));
             match command {
                 "click" => self.click_text(arg),
+                "hover" => {
+                    let id = self
+                        .find_text(arg)
+                        .unwrap_or_else(|| panic!("no widget with text {arg:?}"));
+                    self.hover(id);
+                }
                 "input" => {
                     let n: usize = arg.parse().unwrap_or(0);
                     // Only inputs that are actually shown (not on a hidden tab).

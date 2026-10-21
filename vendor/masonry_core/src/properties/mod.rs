@@ -3,8 +3,10 @@
 
 //! Core properties.
 
+mod accent_bar;
 mod background;
 mod border_color;
+mod corner_marks;
 mod border_width;
 mod box_shadow;
 mod corner_radius;
@@ -15,8 +17,10 @@ pub mod types;
 
 use std::any::TypeId;
 
+pub use accent_bar::*;
 pub use background::*;
 pub use border_color::*;
+pub use corner_marks::*;
 pub use border_width::*;
 pub use box_shadow::*;
 pub use corner_radius::*;
@@ -36,7 +40,11 @@ pub(crate) fn core_property_changed(ctx: &mut UpdateCtx<'_>, property_type: Type
         || Padding::matches(property_type)
     {
         ctx.request_layout();
-    } else if Background::matches(property_type) || BorderColor::matches(property_type) {
+    } else if Background::matches(property_type)
+        || BorderColor::matches(property_type)
+        || AccentBar::matches(property_type)
+        || CornerMarks::matches(property_type)
+    {
         ctx.request_pre_paint();
     }
 }

@@ -14,7 +14,7 @@ use crate::core::{
     WidgetId, WidgetMut,
 };
 use crate::imaging::Painter;
-use crate::kurbo::{Axis, Circle, Join, Point, Rect, Size, Stroke};
+use crate::kurbo::{Axis, Join, Rect, Size, Stroke};
 use crate::layout::{LenReq, Length};
 use crate::properties::{
     Background, BorderColor, BorderWidth, CornerRadius, ThumbColor, ThumbRadius, TrackThickness,
@@ -234,7 +234,7 @@ impl Widget for Switch {
         let track_height = track_height.get();
         let thumb_radius = thumb_radius_val.get();
         let border_width = props.get::<BorderWidth>(cache).width.get();
-        let corner_radius = props.get::<CornerRadius>(cache).radius.get();
+        let corner_radius = props.get::<CornerRadius>(cache).max().get();
         let thumb_color = props.get::<ThumbColor>(cache).0;
 
         // Center the track within the available space
@@ -277,13 +277,21 @@ impl Widget for Switch {
         };
 
         // Paint thumb
-        let thumb_circle = Circle::new(Point::new(thumb_x, thumb_y), thumb_radius);
+        // PATCH (deltaui): the thumb follows the shape of the track (a circle on a pill).
+        let thumb_corner = track_corner_radius.min(thumb_radius);
+        let thumb_shape = Rect::new(
+            thumb_x - thumb_radius,
+            thumb_y - thumb_radius,
+            thumb_x + thumb_radius,
+            thumb_y + thumb_radius,
+        )
+        .to_rounded_rect(thumb_corner);
         let thumb_brush = if is_disabled {
             thumb_color.with_alpha(0.5)
         } else {
             thumb_color
         };
-        painter.fill(thumb_circle, thumb_brush).draw();
+        painter.fill(thumb_shape, thumb_brush).draw();
     }
 
     fn accessibility_role(&self) -> Role {

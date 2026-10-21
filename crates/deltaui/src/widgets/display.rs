@@ -16,11 +16,27 @@ use crate::view::{Element, IntoText, View, ViewExt};
 
 /// A progress bar. `None` shows an indeterminate bar; `Some(0.0..=1.0)` the progress.
 pub fn progress(value: impl Fn() -> Option<f64> + 'static) -> Element {
+    // The percentage text sits in the middle of the bar, and the bar's fill passes through it:
+    // the bar paints it twice, in the color for the track and in the one for the fill, each
+    // where its background is. The colors are the ones that read on those backgrounds.
+    let colors = || crate::theme::theme_with(|t| (t.text_on(t.control), t.text_on(t.accent)));
     let id = LazyId::new();
     let initial = bind_widget::<ProgressBar, _>(&id, value, ProgressBar::set_progress);
     let widget = NewWidget::new(ProgressBar::new(initial));
     id.set(widget.id());
+    let (off_bar, on_bar) = bridge::bind(colors, move |(off_bar, on_bar)| {
+        bridge::queue_edit::<ProgressBar>(widget_id_of(&id), move |mut bar| {
+            ProgressBar::set_label_colors(&mut bar, off_bar, on_bar);
+        });
+    });
+    bridge::queue_edit::<ProgressBar>(widget.id(), move |mut bar| {
+        ProgressBar::set_label_colors(&mut bar, off_bar, on_bar);
+    });
     Element::new(widget)
+}
+
+fn widget_id_of(id: &LazyId) -> masonry::core::WidgetId {
+    id.get().expect("the progress bar was built")
 }
 
 /// A loading spinner.

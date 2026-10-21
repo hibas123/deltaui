@@ -16,21 +16,6 @@ fn page(title: &'static str, intro: &'static str, content: impl IntoChild) -> im
     }
 }
 
-/// A raised surface around one view.
-fn card(content: impl IntoChild) -> impl View {
-    ui! {
-        container {
-            style {
-                padding: 16.0,
-                radius: theme().radius_large(),
-                background: theme().surface,
-                border: (1.0, theme().border),
-            },
-            content.into_child(),
-        }
-    }
-}
-
 fn primary_style(s: Style) -> Style {
     s.background(theme().accent)
         .border_color(theme().accent)
@@ -269,8 +254,8 @@ pub fn layout() -> impl View {
     let swatch = |c: Color, label: &'static str| {
         ui! {
             container {
-                style { padding: 14.0, background: c, radius: theme().radius_large() },
-                text(label, style: { color: rgb(255, 255, 255) }),
+                style { padding: 14.0, background: c, rounded_large },
+                text(label, style: { color: theme().on_accent }),
             }
         }
     };
@@ -297,7 +282,7 @@ pub fn layout() -> impl View {
                                 style {
                                     size: (cap(240.0), 120.0),
                                     background: theme().control,
-                                    radius: theme().radius_large(),
+                                    rounded_large,
                                 },
                                 empty(),
                             },
@@ -605,10 +590,10 @@ pub fn overlays() -> impl View {
                 },
                 text("Last choice: {last}").wrap(),
                 modal(dialog, move || ui! {
-                    card(style: { shadow: (0.0, 12.0, 32.0, rgba(0, 0, 0, 140)) }) {
+                    container.style(|s| dialog_style(s.padding(20.0))) {
                         column {
                             style { gap: 12.0, width: cap(340.0) },
-                            text("Delete everything?").font_size(18.0).bold(),
+                            text("Delete everything?").font_size(18.0).bold().style(dialog_title_style),
                             text("This dialog is a modal layer above the app.",
                                 style: { color: theme().text_muted },
                             ),
@@ -626,7 +611,7 @@ pub fn overlays() -> impl View {
                                     style: {
                                         background: theme().danger,
                                         border_color: theme().danger,
-                                        color: rgb(255, 255, 255),
+                                        color: theme().on_accent,
                                     },
                                 ),
                             },
@@ -1003,7 +988,7 @@ pub fn gestures() -> impl View {
                 let center = Point::new(size.width / 2.0, size.height / 2.0) + o;
                 p.fill(Circle::new(center, 30.0 * z), t.accent).draw();
             },
-            style: { size: (cap(460.0), 220.0), radius: theme().radius_large() },
+            style: { size: (cap(460.0), 220.0), rounded_large },
             on_drag: move |d| offset.update(|o| *o += d.delta),
             on_pinch: move |p| zoom.update(|z| *z = (*z * p.scale).clamp(0.2, 8.0)),
             on_tap: move |t| {
@@ -1029,7 +1014,7 @@ pub fn gestures() -> impl View {
                     container {
                         style {
                             padding_xy: (12.0, 6.0),
-                            radius: theme().radius,
+                            rounded,
                             background: theme().accent,
                             color: theme().on_accent,
                             shadow: (0.0, 6.0, 16.0, rgba(0, 0, 0, 100)),
@@ -1049,7 +1034,7 @@ pub fn gestures() -> impl View {
                 style {
                     padding_xy: (12.0, 8.0),
                     fill_width,
-                    radius: theme().radius,
+                    rounded,
                     background: theme().control,
                     border: (1.0, if over.get() { theme().accent } else { theme().border }),
                 },
@@ -1068,7 +1053,7 @@ pub fn gestures() -> impl View {
             style {
                 padding: 16.0,
                 width: cap(200.0),
-                radius: theme().radius_large(),
+                rounded_large,
                 border: (2.0, if trash_over.get() { theme().danger } else { theme().border }),
                 color: if trash_over.get() { theme().danger } else { theme().text_muted },
             },
@@ -1104,7 +1089,7 @@ pub fn gestures() -> impl View {
             style {
                 padding: 16.0,
                 width: cap(460.0),
-                radius: theme().radius_large(),
+                rounded_large,
                 border: (2.0, if win.is_file_hovering() { theme().accent } else { theme().border }),
             },
             text(drop_text).wrap(),
@@ -1126,7 +1111,7 @@ pub fn gestures() -> impl View {
         ) {
             style {
                 padding: 12.0,
-                radius: theme().radius_large(),
+                rounded_large,
                 background: theme().accent,
                 color: theme().on_accent,
             },
@@ -1469,7 +1454,7 @@ pub fn forms() -> impl View {
                         move || async move { deltaui::ImageSource::from_file(&file).await },
                         fit: Fit::Cover,
                         on_error: |e| text(format!("Couldn't load: {e}")),
-                        style: { size: (cap(240.0), 160.0), radius: theme().radius_large() },
+                        style: { size: (cap(240.0), 160.0), rounded_large },
                     )
                 }
                 .into_any(),
@@ -1599,6 +1584,44 @@ fn tabs_demo() -> impl View {
     }
 }
 
+/// A terminal that answers a few commands.
+fn terminal_demo() -> impl View {
+    let lines = signal(vec![
+        TerminalLine::input("cargo build --release"),
+        TerminalLine::muted("   Compiling deltaui v0.0.1"),
+        TerminalLine::warning("warning: unused variable: `x`"),
+        TerminalLine::success("    Finished `release` profile in 41.2s"),
+        TerminalLine::info("Type `help` below."),
+    ]);
+    let run = move |command: String| {
+        let reply = match command.trim() {
+            "help" => vec![TerminalLine::output("commands: help, date, fail, clear")],
+            "date" => vec![TerminalLine::output(format!("{}", Date::today()))],
+            "fail" => vec![TerminalLine::error("error: could not compile `deltaui`")],
+            "clear" => {
+                lines.set(Vec::new());
+                return;
+            }
+            other => vec![TerminalLine::error(format!("{other}: command not found"))],
+        };
+        lines.update(|l| {
+            l.push(TerminalLine::input(command));
+            l.extend(reply);
+        });
+    };
+    ui! {
+        column {
+            style { gap: 8.0, width: cap(560.0) },
+            text("Terminal").bold(),
+            terminal(move || lines.get())
+                .title("deltaui — bash")
+                .height(180.0)
+                .blink_while(crate::page_visible(crate::Page::More))
+                .on_submit(run),
+        }
+    }
+}
+
 /// Growing lists, alerts, a calendar and a dropdown whose options depend on another field.
 fn loading_and_dialogs() -> impl View {
     let shown = signal(5usize);
@@ -1699,7 +1722,7 @@ fn small_widgets() -> impl View {
                 container(style: {
                     size: (cap(320.0), 80.0),
                     border: (1.0, theme().border),
-                    radius: theme().radius,
+                    rounded,
                 }) {
                     place(UnitPoint::BOTTOM_RIGHT, badge("bottom right")),
                 },
@@ -1840,6 +1863,7 @@ pub fn more_widgets() -> impl View {
                     },
                 },
                 tabs_demo(),
+                terminal_demo(),
                 loading_and_dialogs(),
                 small_widgets(),
                 drawer(drawer_open, Edge::Left, move || ui! {

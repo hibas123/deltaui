@@ -863,11 +863,14 @@ impl RenderRoot {
             run_update_stashed_pass(self);
             run_update_focusable_pass(self);
             run_update_focus_pass(self);
+            // PATCH (deltaui): before layout (it was after the pointer pass). A pass that runs
+            // layout while a property stack change is still waiting for this one measures with
+            // the new values against measurements cached with the old ones.
+            run_update_props_pass(self);
             run_layout_pass(self);
             run_update_scroll_pass(self);
             run_compose_pass(self);
             run_update_pointer_pass(self);
-            run_update_props_pass(self);
 
             if !self.needs_rewrite_passes() {
                 break;

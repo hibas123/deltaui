@@ -390,7 +390,7 @@ mod tests {
         harness.edit_root_widget(|mut button| {
             button.insert_prop(BorderColor { color: red });
             button.insert_prop(BorderWidth { width: 5.px() });
-            button.insert_prop(CornerRadius { radius: 20.px() });
+            button.insert_prop(CornerRadius::all(20.px()));
             button.insert_prop(Padding::from_vh(3.px(), 8.px()));
 
             let mut label = Button::child_mut(&mut button);

@@ -16,10 +16,10 @@ use crate::core::{
     paint_background, paint_box_shadow,
 };
 use crate::imaging::{Composite, GroupRef, Painter};
-use crate::kurbo::{Axis, Circle, Rect, Size, Stroke};
+use crate::kurbo::{Axis, Rect, Size, Stroke};
 use crate::layout::{LenReq, Length};
 use crate::peniko;
-use crate::properties::{ThumbColor, ThumbRadius, TrackColor, TrackThickness};
+use crate::properties::{CornerRadius, ThumbColor, ThumbRadius, TrackColor, TrackThickness};
 use crate::theme;
 
 /// A widget that allows a user to select a value from a continuous range.
@@ -382,6 +382,7 @@ impl Widget for Slider {
         let thumb_color = props.get::<ThumbColor>(cache).0;
         let track_thickness = props.get::<TrackThickness>(cache).0.get();
         let thumb_radius = props.get::<ThumbRadius>(cache).0.get();
+        let corner_radius = props.get::<CornerRadius>(cache).max().get();
         let thumb_border_width = if ctx.is_active() {
             2.5
         } else if ctx.is_hovered() {
@@ -425,7 +426,12 @@ impl Widget for Slider {
         // Paint thumb
         let thumb_x = thumb_radius + progress * (size.width - thumb_radius * 2.).max(0.);
         let thumb_y = size.height / 2.;
-        let thumb_circle = Circle::new((thumb_x, thumb_y), thumb_radius - thumb_border_width / 2.);
+        // PATCH (deltaui): the knob follows the corner radius of the slider (a circle when it is
+        // at least as big as the knob).
+        let half = thumb_radius - thumb_border_width / 2.;
+        let corner = corner_radius.min(half);
+        let thumb_circle = Rect::new(thumb_x - half, thumb_y - half, thumb_x + half, thumb_y + half)
+            .to_rounded_rect(corner);
 
         painter.fill(thumb_circle, thumb_color).draw();
         painter

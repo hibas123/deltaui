@@ -26,12 +26,15 @@ use crate::widgets::{
 fn flat_button(s: crate::Style) -> crate::Style {
     let t = theme();
     s.padding(crate::space(6.0))
-        .radius(theme().radius)
+        .rounded()
         .background(masonry::peniko::Color::TRANSPARENT)
         .border(0.0, masonry::peniko::Color::TRANSPARENT)
         .hovered(|s| s.background(t.control_hover))
         .pressed(|s| s.background(t.control_active))
-        .border(1.0, masonry::peniko::Color::TRANSPARENT)
+        .border(
+            crate::theme::border_width(),
+            masonry::peniko::Color::TRANSPARENT,
+        )
         .focused(|s| s.border_color(t.focus))
 }
 
@@ -146,8 +149,11 @@ impl<T: Clone + PartialEq + 'static> View for SegmentedView<T> {
                     } else {
                         s.hovered(|s| s.background(t.control_hover))
                     };
-                    s.border(1.0, masonry::peniko::Color::TRANSPARENT)
-                        .focused(|s| s.border_color(t.focus))
+                    s.border(
+                        crate::theme::border_width(),
+                        masonry::peniko::Color::TRANSPARENT,
+                    )
+                    .focused(|s| s.border_color(t.focus))
                 })
                 .disabled(move || disabled);
             segments.push(match self.tooltips.get(index) {
@@ -165,9 +171,9 @@ impl<T: Clone + PartialEq + 'static> View for SegmentedView<T> {
         .style(|s| {
             let t = theme();
             s.padding(crate::space(2.0))
-                .radius(theme().radius_large())
+                .rounded_large()
                 .background(t.control)
-                .border(1.0, t.border)
+                .border(crate::theme::border_width(), t.border)
         })
         .build()
     }
@@ -739,14 +745,17 @@ impl<K: Clone + PartialEq + 'static> View for SidebarView<K> {
                         let s = s
                             .fill_width()
                             .padding_xy(crate::space(10.0), crate::space(7.0))
-                            .radius(theme().radius);
+                            .rounded();
                         if is_selected() {
                             s.background(t.accent.with_alpha(0.25)).color(t.text)
                         } else {
                             s.color(t.text_muted)
                                 .hovered(|s| s.background(t.control_hover))
                         }
-                        .border(1.0, masonry::peniko::Color::TRANSPARENT)
+                        .border(
+                            crate::theme::border_width(),
+                            masonry::peniko::Color::TRANSPARENT,
+                        )
                         .focused(|s| s.border_color(t.focus))
                     });
                     children.push(

@@ -651,7 +651,7 @@ fn picker(
         column {
             style {
                 padding: crate::space(16.0),
-                radius: theme().radius_large(),
+                rounded_large,
                 background: theme().surface,
                 border: (1.0, theme().border),
                 shadow: (0.0, 12.0, 32.0, rgba(0, 0, 0, 100)),

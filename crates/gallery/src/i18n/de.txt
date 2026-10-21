@@ -17,6 +17,7 @@ nav.windows = Fenster
 nav.theme = Theme-Editor
 nav.languages = Sprachen
 nav.dark = Dunkel
+nav.cybercore = Cybercore
 nav.language = Sprache
 
 lang.title = Sprachen

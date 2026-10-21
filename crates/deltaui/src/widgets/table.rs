@@ -263,7 +263,7 @@ impl<T: Clone + PartialEq + 'static> View for TableView<T> {
             });
             let width = cell_width(widths, index);
             let cell = Element::new(widget).style(move |s| {
-                width(s.padding_xy(8.0, 6.0).radius(theme().radius_small())).when(sortable, |s| {
+                width(s.padding_xy(8.0, 6.0).rounded_small()).when(sortable, |s| {
                     s.hovered(|s| s.background(theme().control_hover))
                 })
             });
@@ -459,7 +459,7 @@ impl<T: Clone + PartialEq + 'static> View for TableView<T> {
                     let t = theme();
                     let (over, selected) = (hovered.get(), is_selected());
                     s.fill_width()
-                        .radius(theme().radius_small())
+                        .rounded_small()
                         .when(over && !selected, |s| s.background(t.control_hover))
                         .when(selected, |s| {
                             s.background(t.accent.with_alpha(if over { 0.4 } else { 0.28 }))

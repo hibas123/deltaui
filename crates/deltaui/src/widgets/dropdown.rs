@@ -151,28 +151,27 @@ impl TypeAhead {
 
 fn list_style(s: crate::Style) -> crate::Style {
     let t = theme();
-    s.padding(4.0)
+    let s = s
+        .padding(4.0)
         .background(t.surface)
-        .border(1.0, t.border)
-        .radius(theme().radius_large())
-        .shadow(
-            0.0,
-            6.0,
-            20.0,
-            masonry::peniko::Color::BLACK.with_alpha(0.3),
-        )
-        .color(t.text)
+        .border(crate::theme::border_width(), t.border)
+        .rounded_large()
+        .shadow_of(crate::theme::shadow_medium())
+        .color(t.text);
+    crate::theme::popup_style(s)
 }
 
 fn row_style(highlighted: bool) -> impl Fn(crate::Style) -> crate::Style {
     move |s| {
         let t = theme();
-        s.fill_width()
+        let s = s
+            .fill_width()
             .height(ROW)
             .padding_xy(10.0, 0.0)
-            .radius(theme().radius_small())
+            .rounded_small()
             .when(highlighted, |s| s.background(t.accent.with_alpha(0.28)))
-            .disabled(|s| s.color(t.text_disabled))
+            .disabled(|s| s.color(t.text_disabled));
+        crate::theme::popup_item_style(s, highlighted)
     }
 }
 
@@ -225,7 +224,17 @@ impl<T> DropdownView<T> {
 }
 
 impl<T: Clone + PartialEq + 'static> View for DropdownView<T> {
+    fn base_style(&self) -> Option<crate::view::BaseStyle> {
+        Some(Rc::new(|s| {
+            crate::widgets::menu::button_style(s).merged(&theme().components.dropdown)
+        }))
+    }
+
     fn build(self) -> Element {
+        crate::view::ViewExt::style(self, |s| s).build()
+    }
+
+    fn build_unstyled(self) -> Element {
         let value = self.value;
         let placeholder = self.placeholder;
         // The options as last computed; `version` changes with them (the open list follows).
@@ -356,8 +365,6 @@ impl<T: Clone + PartialEq + 'static> View for DropdownView<T> {
             }),
         );
         Element::new(widget)
-            .style(crate::widgets::menu::button_style)
-            .build()
     }
 }
 

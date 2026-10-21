@@ -996,6 +996,7 @@ pub(crate) fn run_update_pointer_pass(root: &mut RenderRoot) {
 
                 if ctx.widget_state.has_hovered != has_hovered {
                     widget.update(ctx, props, &Update::ChildHoveredChanged(has_hovered));
+                    crate::core::notify_hover_within_hook(ctx.widget_id(), has_hovered);
                 }
                 ctx.widget_state.has_hovered = has_hovered;
             });

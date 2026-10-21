@@ -104,6 +104,8 @@ pub struct Portal<W: Widget + ?Sized> {
     fling: Vec2,
     /// PATCH (deltaui): pull down at the top to refresh.
     pull: Option<Pull>,
+    /// PATCH (deltaui): stays at the end of the content while it grows (logs, terminals).
+    follow_end: bool,
 }
 
 // --- MARK: BUILDERS
@@ -126,11 +128,19 @@ impl<W: Widget + ?Sized> Portal<W> {
             touch: None,
             fling: Vec2::ZERO,
             pull: None,
+            follow_end: false,
         }
     }
 
     /// PATCH (deltaui): pulling the content down at the top (with a finger) calls `on_refresh`.
     /// The spinner stays until [`Portal::set_refreshing`] is called with `false`.
+    /// PATCH (deltaui): keeps the end of the content in view while it grows, as long as it
+    /// was in view before.
+    pub fn with_follow_end(mut self, follow: bool) -> Self {
+        self.follow_end = follow;
+        self
+    }
+
     pub fn with_pull_to_refresh(mut self, on_refresh: std::rc::Rc<dyn Fn()>) -> Self {
         self.pull = Some(Pull {
             on_refresh,
@@ -982,11 +992,18 @@ impl<W: Widget + FromDynWidget + ?Sized> Widget for Portal<W> {
             }
         };
         ctx.run_layout(&mut self.child, content_size);
+        let was_at_end = self.follow_end
+            && self.viewport_pos.y >= (self.content_size.height - size.height).max(0.0) - 1.0;
         self.content_size = content_size;
 
         // TODO - document better
         // Recompute the portal offset for the new layout
-        self.set_viewport_pos_raw(size, content_size, self.viewport_pos);
+        let pos = if was_at_end {
+            Point::new(self.viewport_pos.x, f64::MAX)
+        } else {
+            self.viewport_pos
+        };
+        self.set_viewport_pos_raw(size, content_size, pos);
         // TODO - recompute portal progress
 
         ctx.set_clip_path(size.to_rect());
