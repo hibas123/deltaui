@@ -822,8 +822,12 @@ the Visuals page (text edges), WebGL only where animations ran at different mome
 slide, progress percentage). `scripts/web-check.py` drives the build in headless Chromium (clicks, screenshot, console);
 note that headless WebGPU screenshots only show a new frame after the layout changed (`--resize`).
 Box shadows use the stacked approximation while the GPU renders (Vello Hybrid can't blur). Input,
-resizing and page zoom work in Chrome, Firefox, Vivaldi and Safari. Not checked yet: losing the
-GPU context and transparent canvases.
+resizing and page zoom work in Chrome, Firefox, Vivaldi and Safari. If the browser takes the GPU
+away (a lost WebGL context or WebGPU device), the CPU rasterizer draws at once, so the page never
+goes blank, and the GPU is started again on a fresh canvas after 0.25, 1, 3, 10 and 30 seconds
+(after that, or if the first start fails, the CPU keeps drawing); `scripts/web-check.py
+--init-script` can capture the device to destroy it in a test. Not checked yet: transparent
+canvases.
 
 **Page zoom.** The browser's zoom (Ctrl +, Ctrl −, Ctrl 0, Ctrl+wheel, pinch) changes the page's
 device pixel ratio, and the canvas follows it: the app is laid out in the new, smaller or

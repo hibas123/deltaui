@@ -1,4 +1,4 @@
-//! Experimental GPU rendering for the web backend (`web-gpu` feature).
+//! GPU rendering for the web backend (`web-gpu` feature, on by default).
 //!
 //! The scene is drawn by `vello_hybrid` (the CPU flattens and bins the paths, the GPU
 //! rasterizes) through `wgpu`, which runs on WebGPU or on WebGL2. `vello_hybrid` draws into an
@@ -6,6 +6,11 @@
 //!
 //! A canvas has one kind of context for good, and the 2D canvas of the CPU rasterizer already
 //! took its context, so the GPU draws into a second canvas stacked underneath.
+//!
+//! The browser can take the GPU away (a context or device is lost: the GPU resets, the laptop
+//! switches GPUs, the tab was in the background for long). [`Gpu::render`] and the callback
+//! given to [`init`] report that, and the shell then draws on the CPU and starts over on a new
+//! canvas (see `web.rs`).
 
 use imaging_vello_hybrid::VelloHybridRenderer;
 use imaging_wgpu::wgpu::{self, util::TextureBlitter};
@@ -58,11 +63,21 @@ pub(crate) struct Gpu {
     pub(crate) backend: String,
 }
 
+/// Why a frame wasn't drawn.
+pub(crate) enum Failure {
+    /// Nothing is wrong with the GPU: try again with the next frame.
+    Skip,
+    /// The GPU, its device or the surface is gone.
+    Lost(String),
+}
+
+/// `on_lost` runs when the browser takes the device away (WebGPU), with the reason.
 pub(crate) async fn init(
     canvas: HtmlCanvasElement,
     choice: Choice,
     width: u32,
     height: u32,
+    on_lost: impl Fn(String) + Send + 'static,
 ) -> Result<Gpu, String> {
     let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
         backends: choice.backends(),
@@ -94,6 +109,9 @@ pub(crate) async fn init(
         })
         .await
         .map_err(|e| format!("no device: {e}"))?;
+    device.set_device_lost_callback(move |reason, message| {
+        on_lost(format!("device lost ({reason:?}): {message}"));
+    });
 
     let caps = surface.get_capabilities(&adapter);
     let format = if caps.formats.contains(&wgpu::TextureFormat::Rgba8Unorm) {
@@ -147,12 +165,19 @@ impl Gpu {
         &mut self,
         scene: &mut Scene,
         on_done: Option<Box<dyn FnOnce() + Send + 'static>>,
-    ) -> Result<(), String> {
+    ) -> Result<(), Failure> {
         let (width, height) = (self.config.width, self.config.height);
-        let frame = self
-            .surface
-            .get_current_texture()
-            .map_err(|e| format!("no frame: {e:?}"))?;
+        let lost = |what: &str, e: &dyn std::fmt::Debug| Failure::Lost(format!("{what}: {e:?}"));
+        let frame = match self.surface.get_current_texture() {
+            Ok(frame) => frame,
+            // The canvas changed size or the swap chain went stale: configure it again.
+            Err(wgpu::SurfaceError::Outdated) => {
+                self.surface.configure(&self.device, &self.config);
+                return Err(Failure::Skip);
+            }
+            Err(wgpu::SurfaceError::Timeout) => return Err(Failure::Skip),
+            Err(e) => return Err(lost("no frame", &e)),
+        };
         let surface_view = frame
             .texture
             .create_view(&wgpu::TextureViewDescriptor::default());
@@ -163,7 +188,7 @@ impl Gpu {
                         scene,
                         TextureViewTarget::new(&surface_view, width, height),
                     )
-                    .map_err(|e| format!("render failed: {e:?}"))?;
+                    .map_err(|e| lost("render failed", &e))?;
             }
             Some(blitter) => {
                 let device = &self.device;
@@ -188,7 +213,7 @@ impl Gpu {
                 });
                 self.renderer
                     .render_source_into_texture(scene, TextureViewTarget::new(view, width, height))
-                    .map_err(|e| format!("render failed: {e:?}"))?;
+                    .map_err(|e| lost("render failed", &e))?;
                 let mut encoder =
                     self.device
                         .create_command_encoder(&wgpu::CommandEncoderDescriptor {

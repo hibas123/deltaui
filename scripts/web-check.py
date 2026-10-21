@@ -25,6 +25,7 @@ async def main():
     ap.add_argument("--zoom", type=float, default=0,
                     help="emulates the browser's page zoom (2 = 200%%) after the clicks: the viewport "
                          "shrinks in CSS pixels and the device pixel ratio grows by that factor; applied before the clicks")
+    ap.add_argument("--init-script", default="", help="JavaScript that runs before the page's own scripts")
     ap.add_argument("--eval", default="", help="JavaScript to evaluate before the screenshot")
     args = ap.parse_args()
 
@@ -82,6 +83,8 @@ async def main():
             await call("Runtime.enable")
             await call("Log.enable")
             await call("Page.enable")
+            if args.init_script:
+                await call("Page.addScriptToEvaluateOnNewDocument", source=args.init_script)
             await call("Page.navigate", url=f"{args.url}?gpu={args.gpu}{'&' + args.extra if args.extra else ''}#{args.page}")
             await pump(args.wait * 3)
             if args.zoom:
