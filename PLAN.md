@@ -119,7 +119,7 @@ Gefunden mit `perf` und `DELTAUI_FRAME_STATS=1` (Galerie, ca. 1 500 Widgets):
 - **Masonry arbeitet pro Änderung am ganzen Baum.** `edit_widget`, `replace_property_stack` und
   `set_default_properties` laufen jeweils alle Rewrite-Passes (Layout des ganzen Fensters). Wir
   wenden Widget-Änderungen deshalb als Batch an (`bridge::apply_ops`) und fassen Style-Stacks und
-  Theme-Wechsel zusammen. Die Patches stehen in `vendor/masonry/PATCHES.md`.
+  Theme-Wechsel zusammen. Die Patches stehen in `masonry/PATCHES.md` des Forks (Branch `deltaui`).
 - **Hochfrequente Eingaben**: Mäuse senden ~200 Events/s, Frames kommen mit 60/s. Alles, was bei
   jeder Mausbewegung teuer ist (Zeilen einer Liste neu bauen), gehört auf Frame-Takt
   (`on_anim_frame`), wie beim Scrollbalken der Liste.

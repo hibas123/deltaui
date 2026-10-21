@@ -30,6 +30,7 @@ dependencies = [
 [[package]]
 name = "accesskit_android"
 version = "0.7.5"
+source = "git+https://git.hibas.dev/DeltaUI/accesskit.git?rev=929ec700fd53ba656fa4ece9dba4ccdffcc4a26d#929ec700fd53ba656fa4ece9dba4ccdffcc4a26d"
 dependencies = [
  "accesskit",
  "accesskit_consumer 0.38.0",
@@ -1691,13 +1692,12 @@ dependencies = [
 [[package]]
 name = "imaging_vello_hybrid"
 version = "0.0.1"
+source = "git+https://git.hibas.dev/DeltaUI/imaging.git?rev=ebacf85b9ac102c9d0a4c03ab53d0c8ae15158d5#ebacf85b9ac102c9d0a4c03ab53d0c8ae15158d5"
 dependencies = [
  "imaging",
  "imaging_wgpu",
  "kurbo",
  "peniko",
- "pollster",
- "skrifa",
  "vello_common",
  "vello_cpu",
  "vello_hybrid",
@@ -1938,7 +1938,7 @@ dependencies = [
 [[package]]
 name = "linebender_include_doc_path"
 version = "0.1.0"
-source = "git+https://github.com/linebender/xilem?rev=271a27a6d4a930f7878d404f9014e3c50a3a9b88#271a27a6d4a930f7878d404f9014e3c50a3a9b88"
+source = "git+https://git.hibas.dev/deltaui/xilem.git?rev=cb427fb23d2900c4d12e485806fbcbbb970a8e9a#cb427fb23d2900c4d12e485806fbcbbb970a8e9a"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -2007,6 +2007,7 @@ dependencies = [
 [[package]]
 name = "masonry"
 version = "0.4.0"
+source = "git+https://git.hibas.dev/deltaui/xilem.git?rev=cb427fb23d2900c4d12e485806fbcbbb970a8e9a#cb427fb23d2900c4d12e485806fbcbbb970a8e9a"
 dependencies = [
  "accesskit",
  "linebender_include_doc_path",
@@ -2021,6 +2022,7 @@ dependencies = [
 [[package]]
 name = "masonry_core"
 version = "0.4.0"
+source = "git+https://git.hibas.dev/deltaui/xilem.git?rev=cb427fb23d2900c4d12e485806fbcbbb970a8e9a#cb427fb23d2900c4d12e485806fbcbbb970a8e9a"
 dependencies = [
  "accesskit",
  "anymap3",
@@ -2047,7 +2049,7 @@ dependencies = [
 [[package]]
 name = "masonry_imaging"
 version = "0.4.0"
-source = "git+https://github.com/linebender/xilem?rev=271a27a6d4a930f7878d404f9014e3c50a3a9b88#271a27a6d4a930f7878d404f9014e3c50a3a9b88"
+source = "git+https://git.hibas.dev/deltaui/xilem.git?rev=cb427fb23d2900c4d12e485806fbcbbb970a8e9a#cb427fb23d2900c4d12e485806fbcbbb970a8e9a"
 dependencies = [
  "imaging",
  "imaging_vello_cpu",
@@ -2061,7 +2063,7 @@ dependencies = [
 [[package]]
 name = "masonry_testing"
 version = "0.4.0"
-source = "git+https://github.com/linebender/xilem?rev=271a27a6d4a930f7878d404f9014e3c50a3a9b88#271a27a6d4a930f7878d404f9014e3c50a3a9b88"
+source = "git+https://git.hibas.dev/deltaui/xilem.git?rev=cb427fb23d2900c4d12e485806fbcbbb970a8e9a#cb427fb23d2900c4d12e485806fbcbbb970a8e9a"
 dependencies = [
  "accesskit_consumer 0.35.0",
  "image",
@@ -2074,6 +2076,7 @@ dependencies = [
 [[package]]
 name = "masonry_winit"
 version = "0.4.0"
+source = "git+https://git.hibas.dev/deltaui/xilem.git?rev=cb427fb23d2900c4d12e485806fbcbbb970a8e9a#cb427fb23d2900c4d12e485806fbcbbb970a8e9a"
 dependencies = [
  "accesskit_winit",
  "copypasta",
@@ -3955,7 +3958,7 @@ dependencies = [
 [[package]]
 name = "tree_arena"
 version = "0.2.0"
-source = "git+https://github.com/linebender/xilem?rev=271a27a6d4a930f7878d404f9014e3c50a3a9b88#271a27a6d4a930f7878d404f9014e3c50a3a9b88"
+source = "git+https://git.hibas.dev/deltaui/xilem.git?rev=cb427fb23d2900c4d12e485806fbcbbb970a8e9a#cb427fb23d2900c4d12e485806fbcbbb970a8e9a"
 dependencies = [
  "hashbrown 0.17.1",
 ]
@@ -4891,6 +4894,7 @@ checksum = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
 [[package]]
 name = "winit"
 version = "0.30.13"
+source = "git+https://git.hibas.dev/deltaui/winit.git?rev=5deb2148d69e2c221f7da29841bb20e912a0c8a2#5deb2148d69e2c221f7da29841bb20e912a0c8a2"
 dependencies = [
  "ahash",
  "android-activity",

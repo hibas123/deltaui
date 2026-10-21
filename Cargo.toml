@@ -1,7 +1,6 @@
 [workspace]
 resolver = "3"
-# The vendored imaging_vello_hybrid has tests of the glyph cache (they need a GPU and skip without).
-members = ["crates/*", "vendor/imaging_vello_hybrid"]
+members = ["crates/*"]
 
 [workspace.package]
 version = "0.0.1"
@@ -12,23 +11,22 @@ license = "MIT OR Apache-2.0"
 deltaui_reactive = { path = "crates/reactive" }
 deltaui_macros = { path = "crates/macros" }
 slotmap = "1.0"
-# Masonry is 0.x and moves fast: pin to a known commit of linebender/xilem.
-masonry = { git = "https://github.com/linebender/xilem", rev = "271a27a6d4a930f7878d404f9014e3c50a3a9b88", default-features = false }
-masonry_winit = { git = "https://github.com/linebender/xilem", rev = "271a27a6d4a930f7878d404f9014e3c50a3a9b88" }
+# Masonry is 0.x and moves fast, and we patch it: the `deltaui` branch of our fork of
+# linebender/xilem (base: upstream rev 271a27a, our patches are commits on top; see
+# masonry/PATCHES.md in the fork). Pinned by rev. The other xilem crates (masonry_imaging, ...)
+# come from the same repository.
+masonry = { git = "https://git.hibas.dev/deltaui/xilem.git", rev = "cb427fb23d2900c4d12e485806fbcbbb970a8e9a", default-features = false }
+masonry_winit = { git = "https://git.hibas.dev/deltaui/xilem.git", rev = "cb427fb23d2900c4d12e485806fbcbbb970a8e9a" }
 
-# Masonry with a patched text input (scrolling to the caret); everything else is upstream.
-[patch."https://github.com/linebender/xilem"]
-masonry = { path = "vendor/masonry" }
-masonry_core = { path = "vendor/masonry_core" }
-masonry_winit = { path = "vendor/masonry_winit" }
-
-# winit with soft-keyboard text input on Android (see vendor/winit/PATCHES.md).
+# Patched copies of crates.io crates: the `deltaui` branches of our forks, each on top of the
+# release tag (see PATCHES.md in each fork). Pinned by rev.
 [patch.crates-io]
-winit = { path = "vendor/winit" }
-# accesskit_android that survives Java exceptions while raising events (see vendor/accesskit_android/PATCHES.md).
-accesskit_android = { path = "vendor/accesskit_android" }
-# imaging_vello_hybrid that keeps its native scene (and the glyph caches in it) between frames.
-imaging_vello_hybrid = { path = "vendor/imaging_vello_hybrid" }
+# winit 0.30.13 with soft-keyboard text input on Android.
+winit = { git = "https://git.hibas.dev/deltaui/winit.git", rev = "5deb2148d69e2c221f7da29841bb20e912a0c8a2" }
+# accesskit_android 0.7.5 that survives Java exceptions while raising events.
+accesskit_android = { git = "https://git.hibas.dev/DeltaUI/accesskit.git", rev = "929ec700fd53ba656fa4ece9dba4ccdffcc4a26d" }
+# imaging_vello_hybrid 0.0.1 that keeps its native scene (and the glyph caches in it) between frames.
+imaging_vello_hybrid = { git = "https://git.hibas.dev/DeltaUI/imaging.git", rev = "ebacf85b9ac102c9d0a4c03ab53d0c8ae15158d5" }
 
 # Dependencies (Masonry, Vello, Parley, …) are far too slow without optimizations;
 # compile them optimized even in dev builds, keep our own crates debuggable.
