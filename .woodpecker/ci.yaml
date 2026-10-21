@@ -1,0 +1,64 @@
+# Woodpecker CI for deltaui: formatting, lints, the headless tests, and a build check for the
+# other platforms. Everything runs in one workflow so the steps reuse each other's compiled
+# dependencies (a workflow has one workspace, with the `target` directory in it).
+#
+# Cold, the test step took about a minute to compile and run on a development machine (in a
+# fresh rust:1 container); a CI runner may be slower. See docs/ci.md for keeping a cache.
+#
+# The Android check needs the NDK (about 600 MB) and runs separately: .woodpecker/android.yaml.
+
+when:
+  - event: [push, pull_request, manual]
+
+variables:
+  - &rust 'docker.io/library/rust:1'
+  - &env
+    # The system libraries the build looks for (Wayland, xkbcommon, fontconfig).
+    PACKAGES: pkg-config libwayland-dev libxkbcommon-dev libfontconfig1-dev
+    # The crates that are ours (the vendored ones are upstream code with upstream lints).
+    OURS: -p deltaui -p deltaui_reactive -p deltaui_macros -p gallery
+
+steps:
+  - name: format
+    image: *rust
+    environment: *env
+    commands:
+      - rustup component add rustfmt
+      - cargo fmt --all --check
+
+  - name: lint
+    image: *rust
+    environment: *env
+    depends_on: [format]
+    commands:
+      - apt-get update -qq && apt-get install -y -qq $PACKAGES
+      - rustup component add clippy
+      # `--no-deps`: only our crates. The metadata lint is about publishing to crates.io.
+      - cargo clippy --locked --no-deps $OURS --all-targets --features deltaui/testing -- -D warnings -A clippy::cargo_common_metadata
+
+  # Headless: the test harness draws with Vello CPU, no GPU or display needed.
+  - name: test
+    image: *rust
+    environment: *env
+    depends_on: [format]
+    commands:
+      - apt-get update -qq && apt-get install -y -qq $PACKAGES
+      - cargo test --locked --no-fail-fast $OURS --features deltaui/testing
+
+  - name: check-web
+    image: *rust
+    environment: *env
+    depends_on: [lint]
+    commands:
+      - apt-get update -qq && apt-get install -y -qq $PACKAGES
+      - rustup target add wasm32-unknown-unknown
+      - cargo check --locked -p gallery --target wasm32-unknown-unknown
+
+  - name: check-windows
+    image: *rust
+    environment: *env
+    depends_on: [lint]
+    commands:
+      - apt-get update -qq && apt-get install -y -qq $PACKAGES gcc-mingw-w64-x86-64
+      - rustup target add x86_64-pc-windows-gnu
+      - cargo check --locked -p gallery --target x86_64-pc-windows-gnu

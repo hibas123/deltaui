@@ -506,7 +506,7 @@ fn picker(
             cancel_body.clone(),
         );
         let (cancel_name, cancel_path) = (cancel_body.clone(), cancel_body.clone());
-        let go = go.clone();
+        let go = go;
         // Keys (Escape, Enter) go to the picker: the name field has the focus, except when
         // only a folder is chosen. Escape in a text field is the field's to handle.
         let name_field = text_input(name)

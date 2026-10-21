@@ -426,7 +426,7 @@ impl ApplicationHandler<MasonryUserEvent> for Host {
                 Verdict::Fired => {
                     // The widgets under the finger see the touch end (they may have started to
                     // scroll or select).
-                    let mut cancelled = touch.clone();
+                    let mut cancelled = *touch;
                     cancelled.phase = TouchPhase::Cancelled;
                     event = WinitWindowEvent::Touch(cancelled);
                     wake();

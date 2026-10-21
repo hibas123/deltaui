@@ -151,11 +151,9 @@ impl Backdrop {
                     ctx.set_handled();
                 }
             }
-            PointerEvent::Cancel(_) => {
-                if self.drag.take().is_some_and(|d| d.active) {
-                    self.settle = Some(0.0);
-                    ctx.request_anim_frame();
-                }
+            PointerEvent::Cancel(_) if self.drag.take().is_some_and(|d| d.active) => {
+                self.settle = Some(0.0);
+                ctx.request_anim_frame();
             }
             _ => {}
         }

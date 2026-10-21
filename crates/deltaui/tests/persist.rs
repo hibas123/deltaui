@@ -39,7 +39,7 @@ fn values_are_restored_after_a_restart() {
     simulate_restart();
     drop(h);
 
-    let mut h = Harness::with_size(300, 200, move || {
+    let h = Harness::with_size(300, 200, move || {
         app(
             persisted("name", String::from("Ada")),
             persisted("count", 0i32),
@@ -77,7 +77,7 @@ fn changes_are_written_shortly_after_without_any_flush() {
 
 #[test]
 fn a_value_that_no_longer_fits_the_type_is_ignored() {
-    let mut h = Harness::with_size(300, 100, || {
+    let h = Harness::with_size(300, 100, || {
         let _text = persisted("shared", String::from("not a number"));
         deltaui::persist::flush();
         simulate_restart();

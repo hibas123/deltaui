@@ -357,16 +357,13 @@ impl View for CheckboxView {
         });
         let id_for_mixed = id_cell.clone();
         let mixed = self.indeterminate.map(|f| {
-            bridge::bind(
-                move || f(),
-                move |value| {
-                    if let Some(id) = id_for_mixed.get() {
-                        bridge::queue_edit::<Checkbox>(id, move |mut cb| {
-                            Checkbox::set_indeterminate(&mut cb, value)
-                        });
-                    }
-                },
-            )
+            bridge::bind(f, move |value| {
+                if let Some(id) = id_for_mixed.get() {
+                    bridge::queue_edit::<Checkbox>(id, move |mut cb| {
+                        Checkbox::set_indeterminate(&mut cb, value)
+                    });
+                }
+            })
         });
         let widget = NewWidget::new(
             Checkbox::new(checked.get_untracked(), label)

@@ -47,6 +47,7 @@ impl Element {
 /// What a view builds when it is a child of a row or column: one widget, or a fragment
 /// (`show`, `for_each`, …) whose widgets become children of the row or column itself.
 #[doc(hidden)]
+#[allow(clippy::large_enum_variant)]
 pub enum Child {
     #[doc(hidden)]
     Single(Element),

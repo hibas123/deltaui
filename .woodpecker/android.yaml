@@ -1,0 +1,28 @@
+# Builds the Android library for arm64 (cargo check; the APK itself is built by android/build.sh).
+# It needs the NDK, so it runs on request (a manual run in the Woodpecker UI) or on a cron job
+# (add one in the repository settings), not on every push.
+
+when:
+  - event: [manual, cron]
+
+variables:
+  - &rust 'docker.io/library/rust:1'
+
+steps:
+  - name: check-android
+    image: *rust
+    environment:
+      NDK_VERSION: r27c
+      API: '26'
+    commands:
+      - apt-get update -qq && apt-get install -y -qq pkg-config libwayland-dev libxkbcommon-dev libfontconfig1-dev unzip curl
+      - rustup target add aarch64-linux-android
+      - curl -sSfL -o /tmp/ndk.zip https://dl.google.com/android/repository/android-ndk-$NDK_VERSION-linux.zip
+      - unzip -q /tmp/ndk.zip -d /opt
+      - export BIN=/opt/android-ndk-$NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin
+      # The same settings as android/build.sh.
+      - export CC_aarch64_linux_android=$BIN/aarch64-linux-android$API-clang
+      - export CXX_aarch64_linux_android=$BIN/aarch64-linux-android$API-clang++
+      - export AR_aarch64_linux_android=$BIN/llvm-ar
+      - export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$BIN/aarch64-linux-android$API-clang
+      - cargo check --locked -p gallery --target aarch64-linux-android

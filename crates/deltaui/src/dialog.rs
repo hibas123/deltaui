@@ -336,35 +336,6 @@ mod backend {
         }
     }
 
-    #[cfg(test)]
-    mod tests {
-        use super::*;
-
-        #[test]
-        fn a_dialog_that_closes_at_once_is_replaced_by_the_built_in_picker() {
-            let ms = Duration::from_millis;
-            assert_eq!(
-                decide(&Outcome::Native(vec![PathBuf::from("a")], ms(5))),
-                Decision::Paths,
-                "a choice is a choice, however fast"
-            );
-            assert_eq!(
-                decide(&Outcome::Native(Vec::new(), ms(20))),
-                Decision::Builtin
-            );
-            assert_eq!(
-                decide(&Outcome::Native(Vec::new(), ms(399))),
-                Decision::Builtin
-            );
-            assert_eq!(
-                decide(&Outcome::Native(Vec::new(), ms(2500))),
-                Decision::Cancelled,
-                "a person closed it"
-            );
-            assert_eq!(decide(&Outcome::UseBuiltin), Decision::Builtin);
-        }
-    }
-
     /// Whether the system's picker is wanted (Android: the built-in one only if asked for).
     #[cfg(target_os = "android")]
     fn wants_system_picker(options: &FileDialog) -> bool {
@@ -429,6 +400,35 @@ mod backend {
                 deltaui_reactive::unblock(move || std::fs::write(path, bytes).is_ok()).await
             }
             None => false,
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn a_dialog_that_closes_at_once_is_replaced_by_the_built_in_picker() {
+            let ms = Duration::from_millis;
+            assert_eq!(
+                decide(&Outcome::Native(vec![PathBuf::from("a")], ms(5))),
+                Decision::Paths,
+                "a choice is a choice, however fast"
+            );
+            assert_eq!(
+                decide(&Outcome::Native(Vec::new(), ms(20))),
+                Decision::Builtin
+            );
+            assert_eq!(
+                decide(&Outcome::Native(Vec::new(), ms(399))),
+                Decision::Builtin
+            );
+            assert_eq!(
+                decide(&Outcome::Native(Vec::new(), ms(2500))),
+                Decision::Cancelled,
+                "a person closed it"
+            );
+            assert_eq!(decide(&Outcome::UseBuiltin), Decision::Builtin);
         }
     }
 }

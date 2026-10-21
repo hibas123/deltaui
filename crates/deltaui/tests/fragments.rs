@@ -66,7 +66,7 @@ fn a_list_between_siblings_follows_the_columns_gap() {
         items_signal = Some(items);
         column((
             text("head"),
-            for_each(move || items.get(), |i| *i, |i| text(i)),
+            for_each(move || items.get(), |i| *i, text),
             text("foot"),
         ))
         .style(|s| s.gap(10.0))
@@ -109,9 +109,9 @@ fn neighboring_fragments_find_their_positions_independently() {
         signals = Some((left, right, mid));
         column((
             text("top"),
-            for_each(move || left.get(), |i| *i, |i| text(i)),
+            for_each(move || left.get(), |i| *i, text),
             show(move || mid.get(), || text("mid")),
-            for_each(move || right.get(), |i| *i, |i| text(i)),
+            for_each(move || right.get(), |i| *i, text),
             text("end"),
         ))
     });
@@ -146,7 +146,7 @@ fn a_list_in_a_row_lays_out_horizontally() {
     let h = Harness::with_size(400, 100, || {
         row((
             text("L"),
-            for_each(move || vec!["p", "q", "r"], |i| *i, |i| text(i)),
+            for_each(move || vec!["p", "q", "r"], |i| *i, text),
             text("R"),
         ))
         .style(|s| s.gap(10.0))
@@ -168,7 +168,7 @@ fn a_list_with_its_own_container_keeps_it() {
         items_signal = Some(items);
         column((
             text("head"),
-            for_each(move || items.get(), |i| *i, |i| text(i)).horizontal(),
+            for_each(move || items.get(), |i| *i, text).horizontal(),
             text("foot"),
         ))
         .style(|s| s.gap(10.0))
@@ -190,7 +190,7 @@ fn fragments_add_no_widgets_of_their_own() {
         column((
             text("A"),
             show(|| false, || text("B")),
-            for_each(move || vec!["x", "y"], |i| *i, |i| text(i)),
+            for_each(move || vec!["x", "y"], |i| *i, text),
         ))
     });
     assert!(

@@ -185,11 +185,13 @@ pub(crate) fn set_color(
     set_color_from(root, color, disabled, hover, false)
 }
 
+/// The theme's text color for a widget, and its color while hovered.
+type ThemeColors = (Option<Color>, Option<Color>);
+
 thread_local! {
     /// The theme's colors last given for a widget, to apply them again when its style changes
     /// whether they hold.
-    static THEME_COLORS: RefCell<HashMap<WidgetId, (Option<Color>, Option<Color>)>> =
-        RefCell::new(HashMap::new());
+    static THEME_COLORS: RefCell<HashMap<WidgetId, ThemeColors>> = RefCell::new(HashMap::new());
     /// Widgets whose own style sets a hover background: the theme's hover text color was made
     /// for the theme's hover background, so it doesn't apply to these.
     static OWN_HOVER_BACKGROUND: RefCell<std::collections::HashSet<WidgetId>> =

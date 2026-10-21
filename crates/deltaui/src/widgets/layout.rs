@@ -221,8 +221,11 @@ pub struct ScrollView {
     horizontal: bool,
     both: bool,
     follow_end: bool,
-    refresh: Option<(Rc<dyn Fn()>, Box<dyn Fn() -> bool>)>,
+    refresh: Option<PullToRefresh>,
 }
+
+/// What a pull-to-refresh scroll area calls to refresh, and asks whether it is refreshing.
+type PullToRefresh = (Rc<dyn Fn()>, Box<dyn Fn() -> bool>);
 
 impl ScrollView {
     /// Scrolls horizontally instead of vertically.
