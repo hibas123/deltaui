@@ -50,7 +50,7 @@ pub enum Variant {
 }
 
 impl Variant {
-    fn selector(self) -> Selector {
+    pub(crate) fn selector(self) -> Selector {
         match self {
             Variant::Hovered => Selector::new().with_hovered(true),
             Variant::Focused => Selector::new().with_focused(true),
@@ -410,7 +410,7 @@ impl Style {
                 // children: they carry a class instead.
                 if variant == Variant::Hovered {
                     stack.push_layer(
-                        Selector::classes(&[crate::widgets::HOVERED_WITHIN]),
+                        Selector::classes(&[masonry::core::HOVERED_WITHIN]),
                         style.property_set(),
                     );
                 }

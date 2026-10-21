@@ -571,7 +571,7 @@ impl Widget for PasswordWidget {
         painter: &mut Painter<'_>,
     ) {
         let cache = ctx.property_cache();
-        let text_color = props.get::<ContentColor>(cache).color;
+        let text_color = props.get_inherited::<ContentColor>(cache).color;
         let caret_color = props.get::<CaretColor>(cache).color;
         let selection_color = props.get::<SelectionColor>(cache).color;
         let bounds = ctx.content_box();

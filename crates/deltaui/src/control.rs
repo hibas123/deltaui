@@ -8,9 +8,9 @@ use masonry::core::{CollectionWidget, NewWidget, WidgetId};
 use masonry::properties::types::CrossAxisAlignment;
 use masonry::widgets::{Flex, Passthrough};
 
+use crate::bridge;
 use crate::view::{AnyView, Child, Element, View, ViewExt};
 use crate::widgets::{empty, flex_insert};
-use crate::{bridge, inherit};
 
 /// Creates a child owner of `parent` (or a root owner if there is none).
 fn child_owner(parent: Option<Owner>) -> Owner {
@@ -168,7 +168,6 @@ fn replace_single(host: &Host, element: Element) {
             bridge::queue_edit::<Passthrough>(id, move |mut p| {
                 Passthrough::set_child(&mut p, element.widget);
             });
-            inherit::refresh(id);
         }
         Host::Slot(slot) => {
             let offset = slot.offset();
@@ -183,7 +182,6 @@ fn replace_single(host: &Host, element: Element) {
                 }
             });
             slot.set_count(usize::from(has));
-            inherit::refresh(slot.flex);
         }
         // Not placed yet: nothing can have been shown.
         Host::Pending => {}
@@ -391,7 +389,6 @@ impl<T: 'static, K: Eq + Hash + Clone + 'static, V: View> For<T, K, V> {
                     }
                 }
             });
-            inherit::refresh(target);
         });
 
         let host_for_wrap = host.clone();

@@ -204,7 +204,7 @@ fn buttons_in_a_dialog_keep_their_own_label_colors() {
     let t = deltaui::Theme::cybercore();
     let cancel = h.find_text("Cancel").unwrap();
     assert_eq!(
-        h.property::<ContentColor>(cancel),
+        h.inherited_property::<ContentColor>(cancel),
         ContentColor::new(t.accent)
     );
     deltaui::set_theme(deltaui::Theme::dark());
@@ -227,7 +227,7 @@ fn hovering_an_options_item_keeps_its_text_readable() {
     // The item has its own hover background, so the theme's dark hover text (made for the
     // theme's bright hover fill) must not apply.
     assert_eq!(
-        h.property::<ContentColor>(copy),
+        h.inherited_property::<ContentColor>(copy),
         ContentColor::new(t.accent)
     );
     deltaui::set_theme(deltaui::Theme::dark());

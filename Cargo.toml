@@ -15,8 +15,8 @@ slotmap = "1.0"
 # linebender/xilem (base: upstream rev 271a27a, our patches are commits on top; see
 # masonry/PATCHES.md in the fork). Pinned by rev. The other xilem crates (masonry_imaging, ...)
 # come from the same repository.
-masonry = { git = "https://git.hibas.dev/deltaui/xilem.git", rev = "cb427fb23d2900c4d12e485806fbcbbb970a8e9a", default-features = false }
-masonry_winit = { git = "https://git.hibas.dev/deltaui/xilem.git", rev = "cb427fb23d2900c4d12e485806fbcbbb970a8e9a" }
+masonry = { git = "https://git.hibas.dev/deltaui/xilem.git", rev = "69f8227fef49a625f552cae56d1a214e32a1a88d", default-features = false }
+masonry_winit = { git = "https://git.hibas.dev/deltaui/xilem.git", rev = "69f8227fef49a625f552cae56d1a214e32a1a88d" }
 
 # Patched copies of crates.io crates: the `deltaui` branches of our forks, each on top of the
 # release tag (see PATCHES.md in each fork). Pinned by rev.

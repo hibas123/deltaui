@@ -338,8 +338,6 @@ pub fn apply_ops(tree: &mut dyn WidgetTree) {
         if dirty {
             tree.flush();
         }
-        // Content of layers is in the tree by now: give it its inherited colors.
-        crate::inherit::retry_pending(tree);
     }
 }
 

@@ -19,7 +19,7 @@ use masonry::properties::*;
 use masonry::widgets::*;
 
 use crate::bridge;
-use crate::style::Style;
+use crate::style::{Style, Variant};
 
 /// Design tokens. Start from [`Theme::dark`] or [`Theme::light`] and adjust fields.
 #[derive(Clone, Debug, PartialEq)]
@@ -685,6 +685,8 @@ impl Theme {
     /// Builds Masonry default properties plus the per-widget-type stacks.
     pub(crate) fn build(&self) -> BuiltTheme {
         let mut b = Builder::default();
+        // Text takes its color from the closest ancestor that sets one (CSS `color`).
+        b.defaults.register_inherited::<ContentColor>();
         let t = self;
         let radius = t.corner_radius(t.radius);
         let radius_small = t.corner_radius(t.radius_small());
@@ -1051,9 +1053,14 @@ impl Theme {
         }
         step_inputs!(u8, i8, u16, i16, u32, i32, u64, i64, usize, isize, f32, f64);
 
+        let mut text_colors = HashMap::new();
+        if let Some(color) = t.components.button.text_color() {
+            text_colors.insert(TypeId::of::<Button>(), color);
+        }
         BuiltTheme {
             defaults: Arc::new(b.defaults),
             stacks: b.stacks,
+            text_colors,
         }
     }
 }
@@ -1109,6 +1116,9 @@ pub(crate) struct BuiltTheme {
     pub defaults: Arc<DefaultProperties>,
     /// The theme's own stack for each widget type, so custom styles can build on it.
     pub stacks: HashMap<TypeId, PropertyStack>,
+    /// The text color the theme gives the widget types whose [`Components`] slot has one
+    /// (buttons).
+    pub text_colors: HashMap<TypeId, Color>,
 }
 
 // --- MARK: Global state
@@ -1282,6 +1292,18 @@ pub(crate) fn default_properties() -> DefaultProperties {
 fn compose_stack(built: &BuiltTheme, type_id: TypeId, style: &Style) -> PropertyStack {
     let mut stack = built.stacks.get(&type_id).cloned().unwrap_or_default();
     style.push_layers(&mut stack);
+    // The theme's hover text color (a button's) was made for the theme's hover background. A
+    // style with a hover background of its own and no hover text color keeps the text as it is.
+    if style.sets_hover_background()
+        && style.variant_text_color(Variant::Hovered).is_none()
+        && let Some(color) = style
+            .text_color()
+            .or(built.text_colors.get(&type_id).copied())
+    {
+        let hovered = PropertySet::one(ContentColor::new(color));
+        stack.push_layer(Variant::Hovered.selector(), hovered.clone());
+        stack.push_layer(Selector::classes(&[masonry::core::HOVERED_WITHIN]), hovered);
+    }
     stack
 }
 

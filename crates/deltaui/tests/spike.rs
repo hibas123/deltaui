@@ -279,13 +279,16 @@ fn text_color_is_inherited() {
     });
     let (primary, own, add) = ids.unwrap();
     let color_of = |h: &Harness, label: &str| {
-        h.property::<ContentColor>(h.find_text(label).unwrap())
+        h.inherited_property::<ContentColor>(h.find_text(label).unwrap())
             .color
     };
 
     // The button's own color wins over the outer column's.
     assert_eq!(color_of(&h, "Primary"), rgb(255, 0, 0));
-    assert_eq!(h.property::<ContentColor>(own).color, rgb(0, 255, 0));
+    assert_eq!(
+        h.inherited_property::<ContentColor>(own).color,
+        rgb(0, 255, 0)
+    );
     assert_eq!(color_of(&h, "item 1"), rgb(0, 0, 255));
     // Items added later inherit as well.
     h.click(add);

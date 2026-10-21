@@ -196,7 +196,9 @@ impl Widget for IconWidget {
         props: &PropertiesRef<'_>,
         painter: &mut Painter<'_>,
     ) {
-        let color = props.get::<ContentColor>(ctx.property_cache()).color;
+        let color = props
+            .get_inherited::<ContentColor>(ctx.property_cache())
+            .color;
         if let Icon::Svg(source) = &self.icon {
             let scale = ctx.scale_factor();
             let rect = ctx.content_box();

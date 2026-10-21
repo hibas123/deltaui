@@ -919,6 +919,12 @@ impl Harness {
         self.widget(id).get_prop::<P>().clone()
     }
 
+    /// Like [`property`](Self::property), but a value inherited from an ancestor comes after the
+    /// widget's own and before the defaults: the color a text widget draws with.
+    pub fn inherited_property<P: masonry::core::Property + Clone>(&self, id: WidgetId) -> P {
+        self.widget(id).get_inherited_prop::<P>().clone()
+    }
+
     /// Masonry's render root of the active window, for low-level checks.
     pub fn root(&mut self) -> &mut RenderRoot {
         &mut self.root

@@ -175,9 +175,6 @@ impl InteractWidget {
     }
 }
 
-/// The class of an [`InteractWidget`] while the pointer is over it or one of its children.
-pub(crate) const HOVERED_WITHIN: &str = "#hovered-within";
-
 impl Widget for InteractWidget {
     type Action = InteractAction;
 
@@ -385,17 +382,8 @@ impl Widget for InteractWidget {
 
     fn update(&mut self, ctx: &mut UpdateCtx<'_>, _: &mut PropertiesMut<'_>, event: &Update) {
         match event {
-            Update::ChildHoveredChanged(hovered) => {
-                // `hovered` styles only match the widget under the pointer, which is usually
-                // one of the children here: mark the whole widget (see `Variant::Hovered`).
-                if *hovered {
-                    ctx.add_class(HOVERED_WITHIN);
-                } else {
-                    ctx.remove_class(HOVERED_WITHIN);
-                }
-                if self.flags.watch {
-                    ctx.submit_action::<InteractAction>(InteractAction::Hover(*hovered));
-                }
+            Update::ChildHoveredChanged(hovered) if self.flags.watch => {
+                ctx.submit_action::<InteractAction>(InteractAction::Hover(*hovered));
             }
             Update::ChildFocusChanged(focused) if self.flags.watch => {
                 ctx.submit_action::<InteractAction>(InteractAction::FocusWithin(*focused));

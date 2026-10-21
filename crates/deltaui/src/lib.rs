@@ -140,7 +140,6 @@ pub mod i18n;
 #[doc(hidden)]
 pub mod ime;
 mod incoming;
-mod inherit;
 mod notifications;
 pub mod persist;
 mod refresh;

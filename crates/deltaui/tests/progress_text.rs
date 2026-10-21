@@ -26,7 +26,7 @@ fn both_labels_get_the_colors_that_read_on_their_background() {
                 .downcast::<Label>()
                 .is_some_and(|l| l.inner().text().as_ref() == "80%")
         })
-        .map(|id| h.property::<ContentColor>(id))
+        .map(|id| h.inherited_property::<ContentColor>(id))
         .collect();
     assert_eq!(
         colors,

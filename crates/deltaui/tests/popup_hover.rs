@@ -12,9 +12,9 @@ fn hovered_dropdown_option_gets_the_hover_color() {
         Harness::new(move || dropdown(value, [(0usize, "Germany"), (1, "France"), (2, "Japan")]));
     h.click_text("Germany");
     let japan = h.find_text("Japan").unwrap();
-    let idle = h.property::<ContentColor>(japan);
+    let idle = h.inherited_property::<ContentColor>(japan);
     h.hover(japan);
-    let hovered = h.property::<ContentColor>(japan);
+    let hovered = h.inherited_property::<ContentColor>(japan);
     eprintln!("idle {idle:?}\nhovered {hovered:?}");
     assert_eq!(hovered, ContentColor::new(Theme::cybercore().accent));
     set_theme(Theme::dark());
@@ -35,7 +35,7 @@ fn cybercore_button_fills_and_its_label_turns_dark_on_hover() {
     let away = h.find_text("away").unwrap();
     let t = Theme::cybercore();
     assert_eq!(
-        h.property::<ContentColor>(label),
+        h.inherited_property::<ContentColor>(label),
         ContentColor::new(t.accent)
     );
     h.hover(label);
@@ -44,12 +44,12 @@ fn cybercore_button_fills_and_its_label_turns_dark_on_hover() {
         Background::Color(t.accent)
     );
     assert_eq!(
-        h.property::<ContentColor>(label),
+        h.inherited_property::<ContentColor>(label),
         ContentColor::new(t.on_accent)
     );
     h.hover(away);
     assert_eq!(
-        h.property::<ContentColor>(label),
+        h.inherited_property::<ContentColor>(label),
         ContentColor::new(t.accent)
     );
     set_theme(Theme::dark());
@@ -64,9 +64,12 @@ fn a_button_keeps_its_theme_label_color_inside_a_colored_container() {
     let t = Theme::cybercore();
     let plain = h.find_text("plain").unwrap();
     let inside = h.find_text("Inside").unwrap();
-    assert_eq!(h.property::<ContentColor>(plain), ContentColor::new(t.text));
     assert_eq!(
-        h.property::<ContentColor>(inside),
+        h.inherited_property::<ContentColor>(plain),
+        ContentColor::new(t.text)
+    );
+    assert_eq!(
+        h.inherited_property::<ContentColor>(inside),
         ContentColor::new(t.accent)
     );
     set_theme(Theme::dark());
@@ -93,7 +96,7 @@ fn a_button_in_a_modal_keeps_its_theme_label_color() {
     let t = Theme::cybercore();
     let cancel = h.find_text("Cancel").unwrap();
     assert_eq!(
-        h.property::<ContentColor>(cancel),
+        h.inherited_property::<ContentColor>(cancel),
         ContentColor::new(t.accent)
     );
     set_theme(Theme::dark());

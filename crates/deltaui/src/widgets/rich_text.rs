@@ -357,7 +357,9 @@ impl Widget for RichTextWidget {
         props: &PropertiesRef<'_>,
         painter: &mut Painter<'_>,
     ) {
-        let text_color = props.get::<ContentColor>(ctx.property_cache()).color;
+        let text_color = props
+            .get_inherited::<ContentColor>(ctx.property_cache())
+            .color;
         let mut brushes = vec![text_color.into(), theme().accent.into()];
         brushes.extend(self.colors.iter().map(|c| (*c).into()));
         render_text(painter, Affine::IDENTITY, &self.layout, &brushes, true);

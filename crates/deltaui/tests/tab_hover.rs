@@ -46,12 +46,12 @@ fn hovering_a_tab_changes_its_label_color_and_back() {
     });
     let label = h.find_text("Two").unwrap();
     let away = h.find_text("away").unwrap();
-    let idle = h.property::<ContentColor>(label);
+    let idle = h.inherited_property::<ContentColor>(label);
     h.hover(label);
-    let hovered = h.property::<ContentColor>(label);
+    let hovered = h.inherited_property::<ContentColor>(label);
     assert_ne!(idle, hovered, "the label kept its color under the pointer");
     assert_eq!(hovered, ContentColor::new(Theme::cybercore().text));
     h.hover(away);
-    assert_eq!(h.property::<ContentColor>(label), idle);
+    assert_eq!(h.inherited_property::<ContentColor>(label), idle);
     set_theme(Theme::dark());
 }

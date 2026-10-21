@@ -602,7 +602,9 @@ impl Widget for SvgWidget {
         props: &PropertiesRef<'_>,
         painter: &mut Painter<'_>,
     ) {
-        let color = props.get::<ContentColor>(ctx.property_cache()).color;
+        let color = props
+            .get_inherited::<ContentColor>(ctx.property_cache())
+            .color;
         let scale = ctx.scale_factor();
         paint_svg(
             painter,
