@@ -67,7 +67,7 @@ pub(crate) use menu::context_menu;
 pub use menu::{ContextMenu, Menu, MenuBar, MenuItem, menu, menu_bar, menu_button, menu_item};
 pub use overlay::*;
 pub use rich_text::{RichTextWidget, Span, link, markdown, open_url, rich_text, span};
-pub use rows::reorderable_list;
+pub use rows::{move_item, reorderable_list};
 pub use spinner::SpinnerWidget;
 pub use svg::{SvgError, SvgSource, SvgView, SvgWidget, svg, svg_dynamic};
 pub use table::{TableColumn, TableView, table, table_column};

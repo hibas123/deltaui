@@ -210,6 +210,28 @@ impl<T: Clone + PartialEq + 'static> MultiSelect<T> {
 #[derive(Clone, Copy, Debug)]
 struct DraggedRow(usize);
 
+/// Moves the item at `from` so that it ends up at index `to` (and the ones in between shift by
+/// one). This is what dropping an item on another one in a sortable list should do: dragging up
+/// puts the item in front of the target, dragging down puts it behind it, so the last place can
+/// be reached. (Removing the item and inserting it at the target's position *after* the removal,
+/// which looks the same, puts a downward drop one place too early.) Out-of-range or equal indices
+/// do nothing.
+///
+/// ```ignore
+/// drop_target(move |dragged: Id| tasks.update(|list| {
+///     let at = |id| list.iter().position(|t| *t == id);
+///     if let (Some(from), Some(to)) = (at(dragged), at(this)) {
+///         move_item(list, from, to);
+///     }
+/// }))
+/// ```
+pub fn move_item<T>(items: &mut Vec<T>, from: usize, to: usize) {
+    if from < items.len() && to < items.len() && from != to {
+        let item = items.remove(from);
+        items.insert(to, item);
+    }
+}
+
 /// A list the user can reorder by dragging rows (or Alt+↑/↓ on the focused row);
 /// `items` is changed in place.
 ///
@@ -239,14 +261,7 @@ where
     let position_key = key.clone();
     let position =
         move |k: &K| items.with_untracked(|v| v.iter().position(|i| position_key(i) == *k));
-    let move_item = move |from: usize, to: usize| {
-        items.update(|v| {
-            if from < v.len() && to < v.len() && from != to {
-                let item = v.remove(from);
-                v.insert(to, item);
-            }
-        })
-    };
+    let move_item = move |from: usize, to: usize| items.update(|v| move_item(v, from, to));
     let row_key = key.clone();
     let row_view = Rc::new(row_view);
     crate::control::for_each(

@@ -1022,11 +1022,14 @@ pub fn gestures() -> impl View {
                         text(task),
                     }
                 },
+                // The dragged item takes this one's place: in front of it when dragged up,
+                // behind it when dragged down (so the last place can be reached).
                 drop_target: move |dragged: &'static str| {
                     tasks.update(|list| {
-                        list.retain(|t| *t != dragged);
-                        let at = list.iter().position(|t| *t == task).unwrap_or(list.len());
-                        list.insert(at, dragged);
+                        let at = |id: &str| list.iter().position(|t| *t == id);
+                        if let (Some(from), Some(to)) = (at(dragged), at(task)) {
+                            move_item(list, from, to);
+                        }
                     });
                 },
                 drag_over: over,

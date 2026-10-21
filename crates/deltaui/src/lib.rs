@@ -213,7 +213,7 @@ pub use widgets::{
 // Carousel and image viewer
 pub use widgets::{CarouselView, carousel, image_viewer, lightbox};
 // Lists
-pub use widgets::reorderable_list;
+pub use widgets::{move_item, reorderable_list};
 // Dialogs
 pub use widgets::{
     AlertDialog, ConfirmDialog, DialogFuture, PromptDialog, alert, confirm, dialog_style,
@@ -349,8 +349,8 @@ pub mod prelude {
     };
     // Lists and more
     pub use crate::{
-        BannerKind, Edge, accordion, banner, breadcrumbs, chip, drawer, load_more, pagination,
-        range_slider, reorderable_list, stepper, tag_input, wrap,
+        BannerKind, Edge, accordion, banner, breadcrumbs, chip, drawer, load_more, move_item,
+        pagination, range_slider, reorderable_list, stepper, tag_input, wrap,
     };
     // Dates and times
     pub use crate::{Date, Time, calendar, date_picker, time_input};

@@ -40,11 +40,12 @@ fn sortable_list() {
                         .draggable(move || Item(i))
                         .drag_preview(move || text(format!("Moving {i}")))
                         .drop_target(move |Item(dragged)| {
-                            // Move the dragged item in front of this one.
+                            // The dragged item takes this one's place.
                             items.update(|list| {
-                                list.retain(|x| *x != dragged);
-                                let at = list.iter().position(|x| *x == i).unwrap_or(list.len());
-                                list.insert(at, dragged);
+                                let at = |id: u32| list.iter().position(|x| *x == id);
+                                if let (Some(from), Some(to)) = (at(dragged), at(i)) {
+                                    move_item(list, from, to);
+                                }
                             });
                         })
                         .drag_over(over)
@@ -74,6 +75,34 @@ fn sortable_list() {
     assert!(!dragging.get_untracked());
     assert!(h.find_text("Moving 4").is_none(), "preview is removed");
     assert!(h.find_text("idle").is_some());
+
+    // Down onto the last item: the dragged one ends up last, not in front of it.
+    let from = center(&h, "Item 1");
+    let to = center(&h, "Item 3");
+    h.mouse_move(from);
+    h.mouse_down();
+    h.mouse_move(from + Vec2::new(0.0, 10.0));
+    for step in 1..=10 {
+        h.mouse_move(from.lerp(to, f64::from(step) / 10.0));
+    }
+    h.mouse_up();
+    assert_eq!(items.get_untracked(), [4, 2, 3, 1]);
+}
+
+#[test]
+fn move_item_moves_to_the_index_in_both_directions() {
+    let mut v = vec![1, 2, 3, 4];
+    move_item(&mut v, 0, 3);
+    assert_eq!(v, [2, 3, 4, 1]);
+    move_item(&mut v, 3, 0);
+    assert_eq!(v, [1, 2, 3, 4]);
+    move_item(&mut v, 1, 2);
+    assert_eq!(v, [1, 3, 2, 4]);
+    // Nothing for equal or out-of-range indices.
+    move_item(&mut v, 2, 2);
+    move_item(&mut v, 0, 9);
+    move_item(&mut v, 9, 0);
+    assert_eq!(v, [1, 3, 2, 4]);
 }
 
 #[test]
