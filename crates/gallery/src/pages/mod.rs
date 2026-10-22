@@ -1,0 +1,65 @@
+//! The gallery's pages. Each one is an ordinary component, in a file of its own.
+
+use crate::{cap, compact};
+use deltaui::prelude::*;
+use deltaui::{AnyView, ButtonView, IntoChild};
+
+/// The title, an introduction and the page's content.
+fn page(title: &'static str, intro: &'static str, content: impl IntoChild) -> impl View {
+    ui! {
+        column(align: Align::Start) {
+            style { gap: 14.0, fill_width },
+            text(title).font_size(26.0).bold(),
+            text(intro, style: { color: theme().text_muted }).wrap(),
+            content.into_child(),
+        }
+    }
+}
+
+fn primary_style(s: Style) -> Style {
+    s.background(theme().accent)
+        .border_color(theme().accent)
+        .color(theme().on_accent)
+        .hovered(|s| s.background(theme().accent_hover))
+        .pressed(|s| s.background(theme().accent_active))
+        .disabled(|s| {
+            s.background(theme().control_disabled)
+                .color(theme().text_disabled)
+        })
+}
+
+mod async_page;
+mod canvas;
+mod counter;
+mod forms;
+mod gestures;
+mod icons;
+mod inputs;
+mod layout;
+mod lists;
+mod menus;
+mod more;
+mod overlays;
+mod reactivity;
+mod table_tree;
+mod todos;
+mod visuals;
+mod windows;
+
+pub use async_page::async_page;
+pub use canvas::canvas;
+pub use counter::counter;
+pub use forms::forms;
+pub use gestures::gestures;
+use icons::*;
+pub use inputs::inputs;
+pub use layout::layout;
+pub use lists::lists;
+pub use menus::menus;
+pub use more::more_widgets;
+pub use overlays::overlays;
+pub use reactivity::reactivity;
+pub use table_tree::table_tree;
+pub use todos::todos;
+pub use visuals::visuals;
+pub use windows::windows;
