@@ -268,6 +268,12 @@ impl Style {
         self
     }
 
+    /// Sized by the content again, undoing a `fill_height` (or fixed height) from further down.
+    pub fn auto_height(mut self) -> Self {
+        self.height = Some(Dim::Auto);
+        self
+    }
+
     /// Width as a fraction (0.0–1.0) of the available width.
     pub fn width_ratio(mut self, ratio: f64) -> Self {
         self.width = Some(Dim::Ratio(ratio));

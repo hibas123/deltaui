@@ -797,6 +797,7 @@ impl<K: Clone + PartialEq + 'static> View for SidebarView<K> {
                             }
                         }),
                         item_icon.map(icon),
+                        // Long labels wrap instead of running out of the sidebar.
                         crate::control::show(move || !collapsed.get(), {
                             let label = label.clone();
                             move || {
@@ -804,8 +805,10 @@ impl<K: Clone + PartialEq + 'static> View for SidebarView<K> {
                                     let label = label.clone();
                                     move || label()
                                 })
+                                .flex(1.0)
                             }
-                        }),
+                        })
+                        .flex(1.0),
                     ))
                     .style(|s| s.gap(crate::space(8.0)))
                     .build();
@@ -890,6 +893,7 @@ impl<K: Clone + PartialEq + 'static> View for SidebarView<K> {
                                 }
                             })
                         })
+                        .style(|s| s.fill_width())
                         .into_any(),
                     );
                 }

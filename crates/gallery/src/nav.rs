@@ -251,6 +251,8 @@ pub(crate) fn sidebar(current: Signal<Page>, in_drawer: bool) -> impl View {
             scroll(flex: 1.0) {
                 nav.style(move |s| s
                     .width(if in_drawer { 252.0 } else if rail.get() { 48.0 } else { 174.0 })
+                    // Content height: it scrolls when taller than the space left.
+                    .auto_height()
                     .padding_xy(0.0, 8.0)
                     .background(Color::TRANSPARENT)),
             },
