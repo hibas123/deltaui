@@ -173,7 +173,7 @@ pub(crate) struct SidebarCollapsed(Signal<bool>);
 
 /// Width of the sidebar column (logical px).
 pub(crate) fn sidebar_width(collapsed: bool) -> f64 {
-    if collapsed { 64.0 } else { 190.0 }
+    if collapsed { 64.0 } else { 224.0 }
 }
 
 /// `in_drawer`: fill the drawer instead of being a fixed-width column; it is never collapsed.
@@ -250,10 +250,10 @@ pub(crate) fn sidebar(current: Signal<Page>, in_drawer: bool) -> impl View {
             // stay in view.
             scroll(flex: 1.0) {
                 nav.style(move |s| s
-                    .width(if in_drawer { 252.0 } else if rail.get() { 48.0 } else { 174.0 })
+                    .fill_width()
                     // Content height: it scrolls when taller than the space left.
                     .auto_height()
-                    .padding_xy(0.0, 8.0)
+                    .padding_each(8.0, if rail.get() { 0.0 } else { 10.0 }, 8.0, 0.0)
                     .background(Color::TRANSPARENT)),
             },
             show(move || !rail.get(), settings),
