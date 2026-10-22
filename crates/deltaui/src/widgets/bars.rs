@@ -762,6 +762,7 @@ impl<K: Clone + PartialEq + 'static> View for SidebarView<K> {
                             })
                             .font_xsmall()
                             .bold()
+                            .wrap()
                             .style(|s| {
                                 s.color(theme().text_muted).padding_each(
                                     crate::space(12.0),
@@ -805,6 +806,7 @@ impl<K: Clone + PartialEq + 'static> View for SidebarView<K> {
                                     let label = label.clone();
                                     move || label()
                                 })
+                                .wrap()
                                 .flex(1.0)
                             }
                         })
