@@ -1,6 +1,7 @@
 //! The "Gestures & drop" page, end to end.
 
 use deltaui::masonry::kurbo::{Point, Vec2};
+use deltaui::persist::persisted;
 use deltaui::testing::Harness;
 
 fn center(h: &Harness, label: &str) -> Point {
@@ -21,10 +22,17 @@ fn task_order(h: &Harness) -> Vec<String> {
     tasks.into_iter().map(|(_, t)| t).collect()
 }
 
+/// The page is chosen through the saved state: its sidebar entry is below the fold.
+fn open_page() -> Harness {
+    persisted("page", String::new()).set("gestures".to_string());
+    let mut h = Harness::with_size(980, 760, gallery::app);
+    h.pump();
+    h
+}
+
 #[test]
 fn dropping_on_the_last_item_moves_behind_it() {
-    let mut h = Harness::with_size(980, 760, gallery::app);
-    h.click_text("Gestures & drop");
+    let mut h = open_page();
     // Down onto the last item: the dragged one takes its place, so it ends up last.
     h.drag(center(&h, "Design"), center(&h, "Celebrate"), 12);
     assert_eq!(
@@ -47,8 +55,7 @@ fn dropping_on_the_last_item_moves_behind_it() {
 
 #[test]
 fn reorder_delete_and_drop_files() {
-    let mut h = Harness::with_size(980, 760, gallery::app);
-    h.click_text("Gestures & drop");
+    let mut h = open_page();
     assert_eq!(
         task_order(&h),
         ["Design", "Build", "Test", "Ship", "Celebrate"]

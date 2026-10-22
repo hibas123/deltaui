@@ -18,6 +18,7 @@ pub(crate) enum Page {
     Todos,
     Lists,
     Async,
+    Reactivity,
     Overlays,
     Menus,
     TableTree,
@@ -31,17 +32,18 @@ pub(crate) enum Page {
 }
 
 /// Each page with the key of its name in the catalogs (`nav.<key>`).
-const PAGES: [(Page, &str); 17] = [
+const PAGES: [(Page, &str); 18] = [
     (Page::Counter, "counter"),
     (Page::Inputs, "inputs"),
     (Page::Forms, "forms"),
     (Page::Layout, "layout"),
     (Page::Todos, "todos"),
     (Page::Lists, "lists"),
+    (Page::TableTree, "table"),
     (Page::Async, "async"),
+    (Page::Reactivity, "reactivity"),
     (Page::Overlays, "overlays"),
     (Page::Menus, "menus"),
-    (Page::TableTree, "table"),
     (Page::More, "more"),
     (Page::Visuals, "visuals"),
     (Page::Canvas, "canvas"),
@@ -80,33 +82,185 @@ fn top_bar(current: Signal<Page>, menu_open: Signal<bool>) -> impl View {
     }
 }
 
-/// `in_drawer`: fill the drawer instead of being a fixed-width column.
+macro_rules! nav_svg {
+    ($body:expr) => {
+        concat!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">"#,
+            $body,
+            "</svg>"
+        )
+    };
+}
+
+/// The icon beside a page in the sidebar.
+fn page_icon(page: Page) -> &'static str {
+    match page {
+        Page::Counter => nav_svg!(r#"<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>"#),
+        Page::Inputs => {
+            nav_svg!(r#"<rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 11v2"/>"#)
+        }
+        Page::Forms => {
+            nav_svg!(r#"<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>"#)
+        }
+        Page::Layout => {
+            nav_svg!(
+                r#"<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M9 12h12"/>"#
+            )
+        }
+        Page::Todos => nav_svg!(
+            r#"<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/>"#
+        ),
+        Page::Lists => nav_svg!(
+            r#"<rect x="3" y="4" width="18" height="4" rx="1"/><rect x="3" y="10" width="18" height="4" rx="1"/><rect x="3" y="16" width="18" height="4" rx="1"/>"#
+        ),
+        Page::TableTree => nav_svg!(
+            r#"<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/>"#
+        ),
+        Page::Async => {
+            nav_svg!(r#"<path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/>"#)
+        }
+        Page::Reactivity => nav_svg!(r#"<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>"#),
+        Page::Overlays => nav_svg!(r#"<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>"#),
+        Page::Menus => nav_svg!(r#"<path d="M4 6h16M4 12h16M4 18h16"/>"#),
+        Page::More => nav_svg!(
+            r#"<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>"#
+        ),
+        Page::Visuals => nav_svg!(
+            r#"<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/>"#
+        ),
+        Page::Canvas => nav_svg!(
+            r#"<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>"#
+        ),
+        Page::Gestures => nav_svg!(
+            r#"<path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"/>"#
+        ),
+        Page::Windows => {
+            nav_svg!(r#"<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/>"#)
+        }
+        Page::Theme => nav_svg!(
+            r#"<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>"#
+        ),
+        Page::Languages => nav_svg!(
+            r#"<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>"#
+        ),
+    }
+}
+
+/// The group a page belongs to in the sidebar (`nav.section.<key>`); the pages of a group are
+/// next to each other in [`PAGES`].
+fn section_of(page: Page) -> &'static str {
+    match page {
+        Page::Counter | Page::Inputs | Page::Forms | Page::Layout => "basics",
+        Page::Todos | Page::Lists | Page::TableTree | Page::Async | Page::Reactivity => "data",
+        Page::Overlays
+        | Page::Menus
+        | Page::More
+        | Page::Visuals
+        | Page::Canvas
+        | Page::Gestures
+        | Page::Windows => "interface",
+        Page::Theme | Page::Languages => "app",
+    }
+}
+
+/// Whether the sidebar shows only icons. Kept at the app root: the sidebar is rebuilt with the
+/// drawer.
+fn sidebar_collapsed() -> Signal<bool> {
+    if let Some(c) = use_context::<SidebarCollapsed>() {
+        return c.0;
+    }
+    let collapsed = persisted("sidebar_collapsed", false);
+    provide_context(SidebarCollapsed(collapsed));
+    collapsed
+}
+
+#[derive(Clone, Copy)]
+struct SidebarCollapsed(Signal<bool>);
+
+/// Width of the sidebar column (logical px).
+fn sidebar_width(collapsed: bool) -> f64 {
+    if collapsed { 64.0 } else { 190.0 }
+}
+
+/// `in_drawer`: fill the drawer instead of being a fixed-width column; it is never collapsed.
 fn sidebar(current: Signal<Page>, in_drawer: bool) -> impl View {
-    let nav = PAGES
-        .iter()
-        .fold(deltaui::sidebar(current), |nav, &(page, key)| {
-            nav.text_item(page, move || t(format!("nav.{key}")))
+    let rail = if in_drawer {
+        signal(false)
+    } else {
+        sidebar_collapsed()
+    };
+    let mut nav = deltaui::sidebar(current).collapsed(rail);
+    let mut section = "";
+    for &(page, key) in PAGES.iter() {
+        if section_of(page) != section {
+            section = section_of(page);
+            nav = nav.section(move || t(format!("nav.section.{section}")));
+        }
+        nav = nav.item(page, deltaui::Icon::svg(page_icon(page)), move || {
+            t(format!("nav.{key}"))
         });
+    }
+    let toggle = (!in_drawer).then(|| {
+        button(icon_dynamic(move || {
+            if rail.get() {
+                deltaui::Icon::ChevronRight
+            } else {
+                deltaui::Icon::ChevronLeft
+            }
+        }))
+        .on_click(move || rail.update(|c| *c = !*c))
+        .style(|s| s.padding_xy(6.0, 4.0))
+        .tooltip(move || {
+            if rail.get() {
+                t("nav.expand")
+            } else {
+                t("nav.collapse")
+            }
+        })
+    });
+    let title = || {
+        ui! {
+            column(align: Align::Start) {
+                text("deltaui").font_size(20.0).bold(),
+                text("gallery", style: { color: theme().text_muted }),
+            }
+        }
+    };
+    let settings = || {
+        ui! {
+            column {
+                style { gap: 4.0, fill_width },
+                row(align: Align::Center) { text(t("nav.language")), spacer(), language_picker() },
+                row(align: Align::Center) { text(t("nav.dark")), spacer(), switch_theme() },
+                row(align: Align::Center) { text(t("nav.cybercore")), spacer(), switch_cybercore() },
+                fps_counter(),
+            }
+        }
+    };
     ui! {
         column(align: Align::Start) {
             style {
-                width: if in_drawer { 268.0 } else { 190.0 },
+                width: if in_drawer { 268.0 } else { sidebar_width(rail.get()) },
                 fill_height,
-                padding: if in_drawer { 0.0 } else { 16.0 },
+                padding: if in_drawer { 0.0 } else if rail.get() { 8.0 } else { 16.0 },
                 gap: 4.0,
                 background: theme().surface,
             },
-            text("deltaui").font_size(20.0).bold(),
-            text("gallery", style: { color: theme().text_muted }),
+            row(align: Align::Center) {
+                style { fill_width },
+                show(move || !rail.get(), title),
+                spacer(),
+                toggle,
+            },
             // The pages scroll when the screen is too short for all of them; the settings below
             // stay in view.
             scroll(flex: 1.0) {
-                nav.style(move |s| s.width(if in_drawer { 252.0 } else { 174.0 }).padding_xy(0.0, 8.0).background(Color::TRANSPARENT)),
+                nav.style(move |s| s
+                    .width(if in_drawer { 252.0 } else if rail.get() { 48.0 } else { 174.0 })
+                    .padding_xy(0.0, 8.0)
+                    .background(Color::TRANSPARENT)),
             },
-            row(align: Align::Center) { text(t("nav.language")), spacer(), language_picker() },
-            row(align: Align::Center) { text(t("nav.dark")), spacer(), switch_theme() },
-            row(align: Align::Center) { text(t("nav.cybercore")), spacer(), switch_cybercore() },
-            fps_counter(),
+            show(move || !rail.get(), settings),
         }
     }
 }
@@ -366,7 +520,7 @@ pub fn app() -> impl View {
             if width < NARROW {
                 width - 24.0
             } else {
-                width - 190.0 - 48.0
+                width - sidebar_width(sidebar_collapsed().get()) - 48.0
             }
         };
         let signal = Signal::new(room());
@@ -387,10 +541,11 @@ pub fn app() -> impl View {
         pages::layout().into_any(),
         pages::todos().into_any(),
         pages::lists().into_any(),
+        pages::table_tree().into_any(),
         pages::async_page().into_any(),
+        pages::reactivity().into_any(),
         pages::overlays().into_any(),
         pages::menus().into_any(),
-        pages::table_tree().into_any(),
         pages::more_widgets().into_any(),
         pages::visuals().into_any(),
         pages::canvas().into_any(),

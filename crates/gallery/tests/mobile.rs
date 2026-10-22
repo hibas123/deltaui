@@ -3,7 +3,7 @@
 use deltaui::persist::persisted;
 use deltaui::testing::Harness;
 
-const PAGES: [&str; 17] = [
+const PAGES: [&str; 18] = [
     "counter",
     "inputs",
     "forms",
@@ -11,6 +11,7 @@ const PAGES: [&str; 17] = [
     "todos",
     "lists",
     "async",
+    "reactivity",
     "overlays",
     "menus",
     "table",
