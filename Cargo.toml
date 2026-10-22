@@ -6,10 +6,14 @@ members = ["crates/*"]
 version = "0.0.1"
 edition = "2024"
 license = "MIT OR Apache-2.0"
+rust-version = "1.96"
+repository = "https://git.hibas.dev/hibas123/deltaui"
+keywords = ["gui", "reactive", "signals", "masonry", "ui"]
+categories = ["gui"]
 
 [workspace.dependencies]
-deltaui_reactive = { path = "crates/reactive" }
-deltaui_macros = { path = "crates/macros" }
+deltaui_reactive = { path = "crates/reactive", version = "0.0.1" }
+deltaui_macros = { path = "crates/macros", version = "0.0.1" }
 slotmap = "1.0"
 # Masonry is 0.x and moves fast, and we patch it. The patched crates are published under the
 # `deltaui_` prefix (forks on git.hibas.dev, see docs/forks.md); their library names are the

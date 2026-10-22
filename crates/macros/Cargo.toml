@@ -4,6 +4,11 @@ description = "Derive macros for deltaui."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+readme = "README.md"
+categories.workspace = true
+keywords = ["macros", "gui", "reactive", "derive", "ui"]
 
 [lib]
 proc-macro = true
