@@ -98,14 +98,34 @@ pub fn selectable_text(text: impl IntoText) -> Element {
 #[derive(Clone)]
 pub struct ImageSource(ImageBrush);
 
+/// The longest side an image keeps. The GPU renderer keeps images in atlas textures of 4096 px
+/// and panics on a larger one (a 50 megapixel photo from a phone's camera), and the pixels
+/// would be 200 MB. Larger images are scaled down, keeping their proportions.
+pub const MAX_IMAGE_SIDE: u32 = 4000;
+
 impl ImageSource {
-    /// Pixels in RGBA8 (4 bytes per pixel, row by row, unpremultiplied).
+    /// Pixels in RGBA8 (4 bytes per pixel, row by row, unpremultiplied). An image with a side
+    /// longer than [`MAX_IMAGE_SIDE`] is scaled down to it.
     pub fn from_rgba8(width: u32, height: u32, pixels: Vec<u8>) -> Self {
         assert_eq!(
             pixels.len(),
-            (width * height * 4) as usize,
+            (width as usize) * (height as usize) * 4,
             "pixel buffer has wrong size"
         );
+        let (width, height, pixels) = if width.max(height) > MAX_IMAGE_SIDE {
+            let image = image::RgbaImage::from_raw(width, height, pixels)
+                .expect("the size was checked above");
+            let (width, height) = fit_side(width, height);
+            let scaled = image::imageops::resize(
+                &image,
+                width,
+                height,
+                image::imageops::FilterType::Triangle,
+            );
+            (width, height, scaled.into_raw())
+        } else {
+            (width, height, pixels)
+        };
         Self(ImageBrush::new(ImageData {
             data: masonry::peniko::Blob::new(Arc::new(pixels)),
             format: ImageFormat::Rgba8,
@@ -114,6 +134,13 @@ impl ImageSource {
             height,
         }))
     }
+}
+
+/// `width` x `height` scaled to fit [`MAX_IMAGE_SIDE`] with the same proportions.
+fn fit_side(width: u32, height: u32) -> (u32, u32) {
+    let scale = f64::from(MAX_IMAGE_SIDE) / f64::from(width.max(height));
+    let scaled = |side: u32| ((f64::from(side) * scale).round() as u32).clamp(1, MAX_IMAGE_SIDE);
+    (scaled(width), scaled(height))
 }
 
 /// Why an image couldn't be decoded or loaded.
@@ -131,7 +158,15 @@ impl std::error::Error for ImageError {}
 impl ImageSource {
     /// Decodes PNG, JPEG, WebP or GIF (first frame) data.
     pub fn decode(bytes: &[u8]) -> Result<Self, ImageError> {
-        let decoded = image::load_from_memory(bytes).map_err(|e| ImageError(e.to_string()))?;
+        let mut decoded = image::load_from_memory(bytes).map_err(|e| ImageError(e.to_string()))?;
+        // Scaled down before the (four byte per pixel) conversion, which saves memory.
+        if decoded.width().max(decoded.height()) > MAX_IMAGE_SIDE {
+            decoded = decoded.resize(
+                MAX_IMAGE_SIDE,
+                MAX_IMAGE_SIDE,
+                image::imageops::FilterType::Triangle,
+            );
+        }
         let rgba = decoded.into_rgba8();
         let (width, height) = rgba.dimensions();
         Ok(Self::from_rgba8(width, height, rgba.into_raw()))

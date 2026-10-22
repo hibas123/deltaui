@@ -514,27 +514,39 @@ fn paint_raster(
         } else {
             &data.tree
         };
-        let Some(mut pixmap) = tiny_skia::Pixmap::new(width, height) else {
+        // The GPU renderer takes no image with a side over 4096 px: a huge SVG is rasterized
+        // smaller and drawn scaled up.
+        let shrink =
+            (f64::from(crate::widgets::MAX_IMAGE_SIDE) / f64::from(width.max(height))).min(1.0);
+        let (raster_width, raster_height) = (
+            ((f64::from(width) * shrink).round() as u32).max(1),
+            ((f64::from(height) * shrink).round() as u32).max(1),
+        );
+        let Some(mut pixmap) = tiny_skia::Pixmap::new(raster_width, raster_height) else {
             return;
         };
         let size = tree.size();
         let transform = tiny_skia::Transform::from_scale(
-            width as f32 / size.width(),
-            height as f32 / size.height(),
+            raster_width as f32 / size.width(),
+            raster_height as f32 / size.height(),
         );
         resvg::render(tree, transform, &mut pixmap.as_mut());
         let image = ImageBrush::new(ImageData {
             data: Blob::new(Arc::new(pixmap.data().to_vec())),
             format: ImageFormat::Rgba8,
             alpha_type: ImageAlphaType::AlphaPremultiplied,
-            width,
-            height,
+            width: raster_width,
+            height: raster_height,
         });
         *cache = Some((key, image));
     }
     if let Some((_, image)) = cache.as_ref() {
-        let transform =
-            Affine::translate(rect.origin().to_vec2()) * Affine::scale(1.0 / scale_factor);
+        let transform = Affine::translate(rect.origin().to_vec2())
+            * Affine::scale(1.0 / scale_factor)
+            * Affine::scale_non_uniform(
+                f64::from(width) / f64::from(image.image.width),
+                f64::from(height) / f64::from(image.image.height),
+            );
         painter.draw_image(image, transform);
     }
 }

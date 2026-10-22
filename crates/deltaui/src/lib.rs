@@ -244,9 +244,9 @@ pub use widgets::{
 };
 // Display
 pub use widgets::{
-    CollapsibleView, Icon, ImageSource, ImageView, badge, canvas, collapsible, divider, icon,
-    icon_dynamic, icon_sized, image, progress, selectable_text, spinner, vertical_divider,
-    virtual_list,
+    CollapsibleView, Icon, ImageSource, ImageView, MAX_IMAGE_SIDE, badge, canvas, collapsible,
+    divider, icon, icon_dynamic, icon_sized, image, progress, selectable_text, spinner,
+    vertical_divider, virtual_list,
 };
 // Tabs, toasts, tables and trees
 pub use widgets::{
