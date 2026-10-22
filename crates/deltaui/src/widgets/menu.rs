@@ -645,6 +645,14 @@ impl<V: View> View for ContextMenu<V> {
 /// A button that opens a menu below itself.
 ///
 /// ```ignore
+/// ui! {
+///     menu_button("Export", || menu().item("PNG", export_png).item("SVG", export_svg))
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
 /// menu_button("Export", || menu().item("PNG", export_png).item("SVG", export_svg))
 /// ```
 pub fn menu_button(label: impl IntoText, menu: impl Fn() -> Menu + 'static) -> Element {
@@ -710,6 +718,16 @@ pub(crate) fn button_style(s: crate::Style) -> crate::Style {
 
 /// A menu bar: a row of menus that open on click and switch on hover while one is open.
 /// Left and right arrow keys move between the menus.
+///
+/// ```ignore
+/// ui! {
+///     menu_bar()
+///         .menu("File", || menu().item("Open…", open).item("Quit", quit))
+///         .menu("Edit", || menu().item("Undo", undo))
+/// }
+/// ```
+///
+/// Without the macro:
 ///
 /// ```ignore
 /// menu_bar()

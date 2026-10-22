@@ -132,6 +132,18 @@ pub mod validate {
 }
 
 /// A labeled form field around `input`: the label above, help text or the error below.
+///
+/// ```ignore
+/// ui! {
+///     field("Email", text_input(email), help: "We never share it").required()
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// field("Email", text_input(email)).help("We never share it").required()
+/// ```
 pub fn field<V: View>(label: impl IntoText, input: V) -> FieldView<V> {
     FieldView {
         label: label.into_text(),

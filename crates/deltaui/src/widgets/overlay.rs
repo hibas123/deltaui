@@ -807,6 +807,16 @@ pub(crate) fn window_rect(tree: &mut dyn bridge::WidgetTree, id: WidgetId) -> Op
 /// outside or pressing Escape closes it.
 ///
 /// ```ignore
+/// ui! {
+///     drawer(menu_open, Edge::Left, || ui! {
+///         column { link("Home", go_home), link("Settings", settings) }
+///     })
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
 /// drawer(menu_open, Edge::Left, || column((link("Home", go_home), link("Settings", settings))))
 /// ```
 pub fn drawer<V: View>(
@@ -897,7 +907,22 @@ impl View for DrawerView {
 /// pressing Escape closes it (sets `open` to false).
 ///
 /// ```ignore
-/// modal(show_dialog, move || card((text("Delete?"), button("Yes").on_click(...))))
+/// ui! {
+///     modal(show_dialog, move || ui! {
+///         card {
+///             column {
+///                 text("Delete?"),
+///                 button("Yes", on_click: delete),
+///             }
+///         }
+///     })
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// modal(show_dialog, move || card(column((text("Delete?"), button("Yes").on_click(delete)))))
 /// ```
 pub fn modal<V: View>(open: Signal<bool>, content: impl Fn() -> V + 'static) -> Element {
     layer_view(
@@ -944,6 +969,20 @@ pub(crate) fn backdrop_at(element: Element, edge: Option<Edge>) -> NewWidget<dyn
 
 /// A floating panel anchored below `anchor` while `open` is true. Clicking elsewhere or
 /// pressing Escape closes it.
+///
+/// ```ignore
+/// let open = signal(false);
+/// let trigger = ui! { button("Menu", on_click: move || open.update(|o| *o = !*o)) }.build();
+/// let anchor = trigger.id();
+/// ui! {
+///     column {
+///         trigger,
+///         popover(open, anchor, || ui! { column { button("Copy"), button("Paste") } }),
+///     }
+/// }
+/// ```
+///
+/// Without the macro:
 ///
 /// ```ignore
 /// let open = signal(false);

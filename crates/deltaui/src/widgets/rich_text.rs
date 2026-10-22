@@ -388,6 +388,18 @@ impl Widget for RichTextWidget {
 
 /// Text with mixed styles in one wrapping paragraph; see [`span`]. Links are clickable
 /// (for keyboard-reachable links use [`link`]).
+///
+/// ```ignore
+/// ui! {
+///     rich_text([span("Press "), span("Ctrl+S").code(), span(" to "), span("save").bold(), span(".")])
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// rich_text([span("Press "), span("Ctrl+S").code(), span(" to "), span("save").bold(), span(".")])
+/// ```
 pub fn rich_text(spans: impl IntoIterator<Item = impl Into<Span>>) -> Element {
     rich_text_sized(spans, 1.0)
 }
@@ -410,6 +422,18 @@ fn rich_text_sized(spans: impl IntoIterator<Item = impl Into<Span>>, scale: f32)
 
 /// A link: accent colored, underlined text that runs `on_click` (click, Enter, Space).
 /// Use [`open_url`] to open a web page.
+///
+/// ```ignore
+/// ui! {
+///     link("Documentation", move || open_url("https://example.com/docs"))
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// link("Documentation", move || open_url("https://example.com/docs"))
+/// ```
 pub fn link(label: impl Into<String>, on_click: impl Fn() + 'static) -> Element {
     let content = rich_text([span(label).underline()]);
     let widget = NewWidget::new(InteractWidget::new(
@@ -445,6 +469,18 @@ pub fn link(label: impl Into<String>, on_click: impl Fn() + 'static) -> Element 
 
 /// Renders simple Markdown: headings, paragraphs, **bold**, *italic*, `code`, links,
 /// lists, block quotes, code blocks and rules. Links open in the browser.
+///
+/// ```ignore
+/// ui! {
+///     markdown("# Title\n\nSome **bold** text and a [link](https://example.com).")
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// markdown("# Title\n\nSome **bold** text and a [link](https://example.com).")
+/// ```
 pub fn markdown(source: &str) -> Element {
     use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 

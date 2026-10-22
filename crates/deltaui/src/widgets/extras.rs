@@ -278,6 +278,18 @@ impl Widget for RangeSliderWidget {
 
 /// A slider with two thumbs choosing a range (`low` ≤ `high`) within `range`. Drag the
 /// nearer thumb; arrow keys move the active thumb, Space switches thumbs.
+///
+/// ```ignore
+/// ui! {
+///     range_slider(low, high, 0.0..=100.0, step: 5.0)
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// range_slider(low, high, 0.0..=100.0).step(5.0)
+/// ```
 pub fn range_slider(
     low: Signal<f64>,
     high: Signal<f64>,
@@ -339,6 +351,18 @@ impl View for RangeSliderView {
 // --- MARK: Wrap
 
 /// Children laid out in rows that wrap onto new lines when space runs out.
+///
+/// ```ignore
+/// ui! {
+///     wrap(gap: 6.0) { chip("Rust"), chip("Wasm"), chip("GPU") }
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// wrap((chip("Rust"), chip("Wasm"), chip("GPU"))).gap(6.0)
+/// ```
 pub fn wrap<C: ViewSeq>(children: C) -> WrapView<C> {
     WrapView { children, gap: 6.0 }
 }
@@ -520,6 +544,18 @@ impl Widget for WrapWidget {
 // --- MARK: Chips and tags
 
 /// A small pill: a label with an optional remove button, optionally clickable or selected.
+///
+/// ```ignore
+/// ui! {
+///     chip("Rust", on_remove: move || tags.update(|t| t.retain(|x| x != "Rust")))
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// chip("Rust").on_remove(move || tags.update(|t| t.retain(|x| x != "Rust")))
+/// ```
 pub fn chip(label: impl IntoText) -> ChipView {
     ChipView {
         label: label.into_text(),
@@ -627,6 +663,18 @@ impl View for ChipView {
 
 /// A field for a list of tags: chips with remove buttons and an input; Enter or a comma
 /// adds a tag, Backspace in the empty input removes the last one.
+///
+/// ```ignore
+/// ui! {
+///     tag_input(tags)
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// tag_input(tags)
+/// ```
 pub fn tag_input(tags: Signal<Vec<String>>) -> Element {
     let draft = Signal::new(String::new());
     let add = move |text: &str| {
@@ -722,6 +770,18 @@ pub fn tag_input(tags: Signal<Vec<String>>) -> Element {
 
 /// A path of links (`Home › Projects › deltaui`); the last item is the current one. Long
 /// paths collapse their middle into a "…" menu.
+///
+/// ```ignore
+/// ui! {
+///     breadcrumbs(move || path.get(), move |key| go_to(key))
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// breadcrumbs(move || path.get(), move |key| go_to(key))
+/// ```
 pub fn breadcrumbs<K: Clone + 'static>(
     items: impl Fn() -> Vec<(K, String)> + 'static,
     on_select: impl Fn(K) + 'static,
@@ -816,6 +876,18 @@ fn ellipsis_menu<K: Clone + 'static>(
 
 /// Page buttons for `page` (1-based) out of `page_count()`: previous/next and the pages
 /// around the current one, with "…" gaps.
+///
+/// ```ignore
+/// ui! {
+///     pagination(page, move || total_pages.get())
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// pagination(page, move || total_pages.get())
+/// ```
 pub fn pagination(page: Signal<usize>, page_count: impl Fn() -> usize + 'static) -> Element {
     crate::control::dynamic(
         move || (page.get(), page_count()),
@@ -886,6 +958,18 @@ pub fn pagination(page: Signal<usize>, page_count: impl Fn() -> usize + 'static)
 
 /// A "Load more" button that shows a spinner while `loading()` and hides once
 /// `has_more()` is false.
+///
+/// ```ignore
+/// ui! {
+///     load_more(move || loading.get(), move || has_more.get(), load_next_page)
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// load_more(move || loading.get(), move || has_more.get(), load_next_page)
+/// ```
 pub fn load_more(
     loading: impl Fn() -> bool + 'static,
     has_more: impl Fn() -> bool + 'static,
@@ -922,6 +1006,18 @@ pub use crate::widgets::ToastKind as BannerKind;
 
 /// A message inside the page (unlike a toast, it stays): info, success, warning or error,
 /// with an optional action and close button.
+///
+/// ```ignore
+/// ui! {
+///     banner(BannerKind::Warning, "Your trial ends in 3 days.", on_dismiss: dismiss)
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// banner(BannerKind::Warning, "Your trial ends in 3 days.").on_dismiss(dismiss)
+/// ```
 pub fn banner(kind: BannerKind, message: impl IntoText) -> BannerView {
     BannerView {
         kind,
@@ -1023,6 +1119,16 @@ fn banner_accent(kind: BannerKind) -> masonry::peniko::Color {
 // --- MARK: Accordion
 
 /// Sections where at most one is open; `open` holds its index.
+///
+/// ```ignore
+/// ui! {
+///     accordion(open)
+///         .section("Shipping", shipping)
+///         .section("Payment", payment)
+/// }
+/// ```
+///
+/// Without the macro:
 ///
 /// ```ignore
 /// accordion(open).section("Shipping", shipping).section("Payment", payment)
@@ -1130,6 +1236,18 @@ impl View for AccordionView {
 
 /// A step indicator: numbered circles with labels, done steps checked. Clicking a done
 /// step goes back to it.
+///
+/// ```ignore
+/// ui! {
+///     stepper(step, ["Cart", "Address", "Payment", "Done"])
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// stepper(step, ["Cart", "Address", "Payment", "Done"])
+/// ```
 pub fn stepper(
     current: Signal<usize>,
     steps: impl IntoIterator<Item = impl Into<String>>,

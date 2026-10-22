@@ -96,6 +96,18 @@ impl TerminalLine {
 
 /// A terminal showing the lines `lines` returns (it follows the signals it reads); see the
 /// module docs. Colors come from [`Theme::terminal`](crate::Theme::terminal).
+///
+/// ```ignore
+/// ui! {
+///     terminal(move || lines.get(), title: "build", on_submit: run_command)
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// terminal(move || lines.get()).title("build").on_submit(run_command)
+/// ```
 pub fn terminal(lines: impl Fn() -> Vec<TerminalLine> + 'static) -> TerminalView {
     TerminalView {
         lines: Rc::new(lines),

@@ -15,6 +15,14 @@ use crate::view::{Element, View};
 /// index; read your data reactively inside `item` (e.g. `move || rows.get(i)`).
 ///
 /// ```ignore
+/// ui! {
+///     virtual_list(move || rows.len(), move |i| text(move || rows.get(i).name.get()))
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
 /// virtual_list(move || rows.len(), move |i| text(move || rows.get(i).name.get()))
 /// ```
 pub fn virtual_list<V: View>(

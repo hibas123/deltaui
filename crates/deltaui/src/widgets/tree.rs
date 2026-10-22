@@ -39,6 +39,28 @@ const INDENT: f64 = 16.0;
 /// A tree of items: `roots` are the top level, `children` lists an item's children and
 /// `label` builds an item's row content. Items identify themselves by value (`Eq + Hash`),
 /// e.g. a path or an id. Children are only asked for when an item is expanded.
+///
+/// ```ignore
+/// ui! {
+///     tree(
+///         || vec![root.clone()],
+///         |dir: &Path| list_dir(dir),
+///         |path: &Path| text(path.display().to_string()),
+///         selection: selected,
+///     )
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// tree(
+///     || vec![root.clone()],
+///     |dir: &Path| list_dir(dir),
+///     |path: &Path| text(path.display().to_string()),
+/// )
+/// .selection(selected)
+/// ```
 pub fn tree<T, V>(
     roots: impl Fn() -> Vec<T> + 'static,
     children: impl Fn(&T) -> Vec<T> + 'static,

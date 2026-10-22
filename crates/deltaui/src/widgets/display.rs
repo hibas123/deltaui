@@ -15,6 +15,21 @@ use crate::bridge::{self, LazyId, bind_widget};
 use crate::view::{Element, IntoText, View, ViewExt};
 
 /// A progress bar. `None` shows an indeterminate bar; `Some(0.0..=1.0)` the progress.
+///
+/// ```ignore
+/// ui! {
+///     column {
+///         progress(move || Some(done.get() as f64 / total as f64)),
+///         progress(|| None), // indeterminate
+///     }
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// column((progress(move || Some(done.get() as f64 / total as f64)), progress(|| None)))
+/// ```
 pub fn progress(value: impl Fn() -> Option<f64> + 'static) -> Element {
     // The percentage text sits in the middle of the bar, and the bar's fill passes through it:
     // the bar paints it twice, in the color for the track and in the one for the fill, each
@@ -41,21 +56,69 @@ fn widget_id_of(id: &LazyId) -> masonry::core::WidgetId {
 
 /// A loading spinner.
 /// It only animates while visible.
+///
+/// ```ignore
+/// ui! {
+///     row { spinner(), text("Loading…") }
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// row((spinner(), text("Loading…")))
+/// ```
 pub fn spinner() -> Element {
     Element::new(NewWidget::new(crate::widgets::SpinnerWidget::default()))
 }
 
 /// A horizontal separator line.
+///
+/// ```ignore
+/// ui! {
+///     column { text("Above"), divider(), text("Below") }
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// column((text("Above"), divider(), text("Below")))
+/// ```
 pub fn divider() -> Element {
     Element::new(NewWidget::new(Divider::horizontal()))
 }
 
 /// A vertical separator line.
+///
+/// ```ignore
+/// ui! {
+///     row { text("One"), vertical_divider(), text("Two") }
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// row((text("One"), vertical_divider(), text("Two")))
+/// ```
 pub fn vertical_divider() -> Element {
     Element::new(NewWidget::new(Divider::vertical()))
 }
 
 /// A small pill with text, e.g. a counter.
+///
+/// ```ignore
+/// ui! {
+///     badge("3")
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// badge("3")
+/// ```
 pub fn badge(text: impl IntoText) -> Element {
     let id = LazyId::new();
     let initial = text.into_text().bind({
@@ -74,6 +137,18 @@ pub fn badge(text: impl IntoText) -> Element {
 }
 
 /// Text that can be selected and copied (but not edited).
+///
+/// ```ignore
+/// ui! {
+///     selectable_text("Order #12345")
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// selectable_text("Order #12345")
+/// ```
 pub fn selectable_text(text: impl IntoText) -> Element {
     let id = LazyId::new();
     let initial = text.into_text().bind({
@@ -222,6 +297,18 @@ impl PartialEq for ImageSource {
 pub use masonry::properties::ObjectFit as Fit;
 
 /// An image. The source can change reactively.
+///
+/// ```ignore
+/// ui! {
+///     image(move || photo.get(), fit: Fit::Cover, alt: "A mountain", style: { size: (160.0, 120.0) })
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// image(move || photo.get()).fit(Fit::Cover).alt("A mountain").style(|s| s.size(160.0, 120.0))
+/// ```
 pub fn image(source: impl Fn() -> ImageSource + 'static) -> ImageView {
     ImageView {
         source: Box::new(source),
@@ -280,6 +367,15 @@ enum Loading {
 }
 
 /// An image that loads asynchronously, with a placeholder meanwhile.
+///
+/// ```ignore
+/// ui! {
+///     image_async(move || ImageSource::load(path.clone()), fit: Fit::Cover, style: { size: (160.0, 120.0) })
+///         .placeholder(|| container(spinner()))
+/// }
+/// ```
+///
+/// Without the macro:
 ///
 /// ```ignore
 /// image_async(move || ImageSource::load(path.clone()))
@@ -383,6 +479,16 @@ impl View for AsyncImageView {
 // --- MARK: Canvas
 
 /// Custom drawing. `draw` re-runs when a signal it reads changes or the size changes.
+///
+/// ```ignore
+/// ui! {
+///     canvas(move |p, size| {
+///         p.fill_rect(Rect::from_origin_size((0.0, 0.0), size), theme().accent);
+///     })
+/// }
+/// ```
+///
+/// Without the macro:
 ///
 /// ```ignore
 /// canvas(move |p, size| {

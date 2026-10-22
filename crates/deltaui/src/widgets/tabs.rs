@@ -60,6 +60,17 @@ pub(crate) fn strip_style(s: crate::Style) -> crate::Style {
 ///
 /// ```ignore
 /// let tab = signal(0);
+/// ui! {
+///     tabs(tab)
+///         .tab("General", general_settings)
+///         .tab("Network", network_settings)
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// let tab = signal(0);
 /// tabs(tab)
 ///     .tab("General", general_settings)
 ///     .tab("Network", network_settings)
@@ -208,6 +219,22 @@ impl View for TabsView {
 /// tabs, `key` identifies an item, `title` and `content` build its tab and panel, and
 /// `selected` holds the shown tab's key. Panels are built when first shown and kept until
 /// their tab goes away. If the selected tab disappears, its neighbor is selected.
+///
+/// ```ignore
+/// ui! {
+///     dynamic_tabs(
+///         move || docs.get(),
+///         |d: &Doc| d.id,
+///         |d: &Doc| d.title.clone(),
+///         |d: Doc| editor(d),
+///         current,
+///         on_close: move |id| docs.update(|v| v.retain(|d| d.id != id)),
+///         on_add: move || docs.update(|v| v.push(Doc::new())),
+///     )
+/// }
+/// ```
+///
+/// Without the macro:
 ///
 /// ```ignore
 /// dynamic_tabs(

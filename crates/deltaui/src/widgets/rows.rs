@@ -236,6 +236,14 @@ pub fn move_item<T>(items: &mut Vec<T>, from: usize, to: usize) {
 /// `items` is changed in place.
 ///
 /// ```ignore
+/// ui! {
+///     reorderable_list(tasks, |t: &Task| t.id, |t: Task| text(t.title))
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
 /// reorderable_list(tasks, |t: &Task| t.id, |t: Task| text(t.title))
 /// ```
 pub fn reorderable_list<T, K, V>(

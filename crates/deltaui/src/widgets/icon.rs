@@ -246,17 +246,51 @@ impl Widget for IconWidget {
 }
 
 /// A 16 px icon in the current text color.
+///
+/// ```ignore
+/// ui! {
+///     icon(Icon::Search)
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// icon(Icon::Search)
+/// ```
 pub fn icon(icon: Icon) -> Element {
     icon_sized(icon, 16.0)
 }
 
 /// An icon of `size` logical px.
+///
+/// ```ignore
+/// ui! {
+///     icon_sized(Icon::Search, 24.0)
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// icon_sized(Icon::Search, 24.0)
+/// ```
 pub fn icon_sized(icon: Icon, size: f64) -> Element {
     Element::new(NewWidget::new(IconWidget { icon, size }))
 }
 
 /// A 16 px SVG icon in the current text color (`currentColor` and black parts take it;
 /// other colors stay). For SVGs in their own colors and sizes, use [`svg`](crate::svg).
+///
+/// ```ignore
+/// ui! {
+///     button {
+///         row { svg_icon(include_str!("icons/save.svg")), text("Save") }
+///     }
+/// }
+/// ```
+///
+/// Without the macro:
 ///
 /// ```ignore
 /// button(row((svg_icon(include_str!("icons/save.svg")), text("Save"))))
@@ -266,6 +300,18 @@ pub fn svg_icon(source: impl Into<crate::widgets::SvgSource>) -> Element {
 }
 
 /// An icon that follows `f`.
+///
+/// ```ignore
+/// ui! {
+///     icon_dynamic(move || if shown.get() { Icon::Eye } else { Icon::EyeOff })
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// icon_dynamic(move || if shown.get() { Icon::Eye } else { Icon::EyeOff })
+/// ```
 pub fn icon_dynamic(f: impl Fn() -> Icon + 'static) -> Element {
     let id = crate::bridge::LazyId::new();
     let initial = crate::bridge::bind_widget::<IconWidget, _>(&id, f, IconWidget::set_icon);

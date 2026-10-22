@@ -25,6 +25,15 @@ use crate::widgets::{
 /// Slides shown one at a time with previous/next buttons, dots and arrow-key navigation.
 ///
 /// ```ignore
+/// ui! {
+///     carousel(photos.len(), move |i| image(move || photos[i].clone()), height: 240.0)
+///         .autoplay(Duration::from_secs(5))
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
 /// carousel(photos.len(), move |i| image(move || photos[i].clone()))
 ///     .height(240.0)
 ///     .autoplay(Duration::from_secs(5))
@@ -249,6 +258,14 @@ const MAX_ZOOM: f64 = 16.0;
 /// zoom in or back out, and buttons for +, − and fit. The image starts fitted into the view.
 ///
 /// ```ignore
+/// ui! {
+///     image_viewer(move || photo.get(), style: { size: (640.0, 420.0) })
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
 /// image_viewer(move || photo.get()).style(|s| s.size(640.0, 420.0))
 /// ```
 pub fn image_viewer(source: impl Fn() -> ImageSource + 'static) -> Element {
@@ -399,6 +416,18 @@ pub fn image_viewer(source: impl Fn() -> ImageSource + 'static) -> Element {
 }
 
 /// An image viewer in a dialog: click outside or press Escape to close.
+///
+/// ```ignore
+/// ui! {
+///     lightbox(open, move || photo.get())
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// lightbox(open, move || photo.get())
+/// ```
 pub fn lightbox(open: Signal<bool>, source: impl Fn() -> ImageSource + 'static) -> Element {
     let source = Rc::new(source);
     modal(open, move || {

@@ -23,6 +23,18 @@ pub struct SliderView {
 }
 
 /// A slider bound two-way to `value`, e.g. `slider(volume, 0.0..=1.0)`.
+///
+/// ```ignore
+/// ui! {
+///     slider(volume, 0.0..=1.0, step: 0.1)
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// slider(volume, 0.0..=1.0).step(0.1)
+/// ```
 pub fn slider(value: Signal<f64>, range: std::ops::RangeInclusive<f64>) -> SliderView {
     SliderView {
         value,
@@ -61,6 +73,18 @@ impl View for SliderView {
 // --- MARK: Switch
 
 /// An on/off switch bound two-way to `on`.
+///
+/// ```ignore
+/// ui! {
+///     row { text("Wi-Fi"), spacer(), switch(wifi) }
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// row((text("Wi-Fi"), spacer(), switch(wifi)))
+/// ```
 pub fn switch(on: Signal<bool>) -> SwitchView {
     SwitchView { on }
 }
@@ -88,6 +112,18 @@ impl View for SwitchView {
 // --- MARK: Radio group
 
 /// A group of radio buttons; `selected` holds the value of the chosen option.
+///
+/// ```ignore
+/// ui! {
+///     radio_group(size, [(Size::Small, "Small"), (Size::Large, "Large")]).horizontal()
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// radio_group(size, [(Size::Small, "Small"), (Size::Large, "Large")]).horizontal()
+/// ```
 pub fn radio_group<T: PartialEq + Clone + 'static>(
     selected: Signal<T>,
     options: impl IntoIterator<Item = (T, &'static str)>,
@@ -146,6 +182,18 @@ impl<T: PartialEq + Clone + 'static> View for RadioGroupView<T> {
 
 /// A dropdown; `selected` holds the index of the chosen option. For other value types,
 /// icons or disabled options, see [`dropdown`](crate::dropdown).
+///
+/// ```ignore
+/// ui! {
+///     select(choice, ["Red", "Green", "Blue"])
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// select(choice, ["Red", "Green", "Blue"])
+/// ```
 pub fn select(
     selected: Signal<usize>,
     options: impl IntoIterator<Item = impl Into<String>>,
@@ -165,6 +213,18 @@ pub type SelectView = crate::widgets::DropdownView<usize>;
 // --- MARK: Text area
 
 /// A multi-line text field bound two-way to `value`.
+///
+/// ```ignore
+/// ui! {
+///     text_area(notes, placeholder: "Notes…", style: { height: 120.0 })
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// text_area(notes).placeholder("Notes…").style(|s| s.height(120.0))
+/// ```
 pub fn text_area(value: Signal<String>) -> TextAreaView {
     TextAreaView {
         value,
@@ -252,6 +312,18 @@ impl View for TextAreaView {
 ///
 /// `number_input(seats, 1..=50)`. The step defaults to 1 for integers; set
 /// [`step`](NumberInputView::step) for floats.
+///
+/// ```ignore
+/// ui! {
+///     number_input(price, 0.0..=1000.0, step: 0.5)
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// number_input(price, 0.0..=1000.0).step(0.5)
+/// ```
 pub fn number_input<T: Steppable>(
     value: Signal<T>,
     range: std::ops::RangeInclusive<T>,

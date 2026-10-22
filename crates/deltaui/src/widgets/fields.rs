@@ -617,6 +617,18 @@ impl Widget for PasswordWidget {
 // --- MARK: Password view
 
 /// A password field bound to `value`: shows dots, with a button to reveal the text.
+///
+/// ```ignore
+/// ui! {
+///     password_input(password, placeholder: "Password", on_submit: log_in)
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// password_input(password).placeholder("Password").on_submit(log_in)
+/// ```
 pub fn password_input(value: Signal<String>) -> PasswordInputView {
     PasswordInputView {
         value,
@@ -820,6 +832,18 @@ fn hidden_field(value: Signal<String>, placeholder: &str, on_submit: Submit) -> 
 
 /// A search field bound to `query`: a magnifier, a clear button while there's text, and
 /// Escape to clear. [`on_search`](SearchFieldView::on_search) runs after typing pauses.
+///
+/// ```ignore
+/// ui! {
+///     search_field(query, placeholder: "Search…", on_search: move |q| run_search(q))
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// search_field(query).placeholder("Search…").on_search(move |q| run_search(q))
+/// ```
 pub fn search_field(query: Signal<String>) -> SearchFieldView {
     SearchFieldView {
         query,

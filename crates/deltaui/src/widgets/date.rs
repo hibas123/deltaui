@@ -177,6 +177,18 @@ impl std::fmt::Display for Time {
 }
 
 /// Hour and minute fields bound to `value`.
+///
+/// ```ignore
+/// ui! {
+///     time_input(start)
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// time_input(start)
+/// ```
 pub fn time_input(value: Signal<Time>) -> Element {
     let hour = Signal::new(value.get_untracked().hour as i64);
     let minute = Signal::new(value.get_untracked().minute as i64);
@@ -258,6 +270,18 @@ fn spin_field(value: Signal<i64>, max: i64) -> Element {
 
 /// A month calendar choosing a date for `value`. Arrow keys move by day and week, Page
 /// Up/Down by month, Enter or Space chooses.
+///
+/// ```ignore
+/// ui! {
+///     calendar(day, min: Date::today())
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// calendar(day).min(Date::today())
+/// ```
 pub fn calendar(value: Signal<Option<Date>>) -> CalendarView {
     CalendarView {
         value,
@@ -522,6 +546,18 @@ fn day_cell(
 // --- MARK: Date picker
 
 /// A field showing `value` that opens a [`calendar`] below it.
+///
+/// ```ignore
+/// ui! {
+///     date_picker(due, placeholder: "Due date")
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// date_picker(due).placeholder("Due date")
+/// ```
 pub fn date_picker(value: Signal<Option<Date>>) -> DatePickerView {
     DatePickerView {
         value,

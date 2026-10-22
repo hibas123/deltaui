@@ -44,6 +44,18 @@ fn flat_button(s: crate::Style) -> crate::Style {
 /// `(value, label)` pairs or [`DropdownOption`]s (an icon with an empty label makes an
 /// icon-only segment; its label-less tooltip comes from [`SegmentedView::tooltips`]).
 /// Left and right arrow keys change the value.
+///
+/// ```ignore
+/// ui! {
+///     segmented(view, [("list", "List"), ("grid", "Grid")])
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// segmented(view, [("list", "List"), ("grid", "Grid")])
+/// ```
 pub fn segmented<T: Clone + PartialEq + 'static>(
     value: Signal<T>,
     options: impl IntoIterator<Item = impl Into<DropdownOption<T>>>,
@@ -202,6 +214,20 @@ enum ToolItem {
 
 /// A toolbar: icon buttons with tooltips, toggles, separators. Items that don't fit move
 /// into a "⋯" menu at the end.
+///
+/// ```ignore
+/// ui! {
+///     toolbar()
+///         .button(Icon::svg(NEW), "New", new_file)
+///         .button(Icon::svg(SAVE), "Save", save)
+///         .separator()
+///         .toggle(Icon::svg(BOLD), "Bold", bold)
+///         .spacer()
+///         .view(search_field(query))
+/// }
+/// ```
+///
+/// Without the macro:
 ///
 /// ```ignore
 /// toolbar()
@@ -581,6 +607,18 @@ impl Widget for OverflowRow {
 /// A thin bar for status information at the bottom of a window.
 ///
 /// ```ignore
+/// ui! {
+///     status_bar {
+///         text("{count} items"),
+///         spacer(),
+///         text("UTF-8"),
+///     }
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
 /// status_bar((text(move || format!("{} items", count.get())), spacer(), text("UTF-8")))
 /// ```
 pub fn status_bar<C: crate::view::ViewSeq>(children: C) -> Element {
@@ -622,6 +660,19 @@ enum NavEntry<K> {
 
 /// Sidebar navigation: items with icons, section titles, keyboard navigation, and a
 /// collapsed mode showing only icons (with tooltips).
+///
+/// ```ignore
+/// ui! {
+///     sidebar(page)
+///         .item(Page::Inbox, Icon::svg(INBOX), "Inbox")
+///         .item(Page::Sent, Icon::svg(SEND), "Sent")
+///         .section("Labels")
+///         .item(Page::Work, Icon::svg(TAG), "Work")
+///         .collapsed(narrow)
+/// }
+/// ```
+///
+/// Without the macro:
 ///
 /// ```ignore
 /// sidebar(page)

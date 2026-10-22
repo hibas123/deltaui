@@ -31,6 +31,18 @@ pub struct TextView {
 }
 
 /// A text label. Pass a closure for reactive text: `text(move || format!("{}", count.get()))`.
+///
+/// ```ignore
+/// ui! {
+///     text("{count} clicks").bold()
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// text(move || format!("{} clicks", count.get())).bold()
+/// ```
 pub fn text(text: impl IntoText) -> TextView {
     TextView {
         text: text.into_text(),
@@ -212,6 +224,18 @@ pub struct ButtonView {
 }
 
 /// A button. `button("Save")` or `button(text(move || …))`.
+///
+/// ```ignore
+/// ui! {
+///     button("Save", on_click: save, disabled: move || !dirty.get())
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// button("Save").on_click(save).disabled(move || !dirty.get())
+/// ```
 pub fn button(child: impl crate::view::IntoChild) -> ButtonView {
     ButtonView {
         child: child.into_child().build(),
@@ -276,6 +300,18 @@ pub struct CheckboxView {
 }
 
 /// A checkbox bound two-way to `checked`.
+///
+/// ```ignore
+/// ui! {
+///     checkbox(subscribed, "Send me the newsletter")
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// checkbox(subscribed, "Send me the newsletter")
+/// ```
 pub fn checkbox(checked: Signal<bool>, label: impl IntoText) -> CheckboxView {
     CheckboxView {
         checked,
@@ -288,6 +324,20 @@ pub fn checkbox(checked: Signal<bool>, label: impl IntoText) -> CheckboxView {
 /// A checkbox for a group of checkboxes (select all): checked when all of `items` are checked,
 /// unchecked when none is, and showing the box state when some are. Clicking it checks them
 /// all, or unchecks them all if they were all checked.
+///
+/// ```ignore
+/// let toppings = [signal(true), signal(false), signal(false)];
+/// ui! {
+///     column {
+///         checkbox_group(toppings, "All toppings"),
+///         checkbox(toppings[0], "Cheese"),
+///         checkbox(toppings[1], "Ham"),
+///         checkbox(toppings[2], "Olives"),
+///     }
+/// }
+/// ```
+///
+/// Without the macro:
 ///
 /// ```ignore
 /// let toppings = [signal(true), signal(false), signal(false)];
@@ -398,6 +448,18 @@ pub struct TextInputView {
 }
 
 /// A single-line text field bound two-way to `value`.
+///
+/// ```ignore
+/// ui! {
+///     text_input(name, placeholder: "Your name", on_submit: move |n| greet(n))
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// text_input(name).placeholder("Your name").on_submit(move |n| greet(n))
+/// ```
 pub fn text_input(value: Signal<String>) -> TextInputView {
     TextInputView {
         value,
@@ -511,6 +573,24 @@ pub struct StackView<C> {
 /// Children laid out vertically.
 ///
 /// Children are aligned to the start (left) by default; see [`StackView::align`].
+///
+/// ```ignore
+/// ui! {
+///     column(align: Align::Center) {
+///         style { gap: 8.0, padding: 16.0 },
+///         text("Title").bold(),
+///         text("Some details"),
+///     }
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// column((text("Title").bold(), text("Some details")))
+///     .align(Align::Center)
+///     .style(|s| s.gap(8.0).padding(16.0))
+/// ```
 pub fn column<C: ViewSeq>(children: C) -> StackView<C> {
     StackView {
         flex: Flex::column().cross_axis_alignment(CrossAxisAlignment::Start),
@@ -521,6 +601,22 @@ pub fn column<C: ViewSeq>(children: C) -> StackView<C> {
 /// Children laid out horizontally.
 ///
 /// Children are centered vertically by default; see [`StackView::align`].
+///
+/// ```ignore
+/// ui! {
+///     row {
+///         style { gap: 8.0 },
+///         button("Cancel"),
+///         button("OK"),
+///     }
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// row((button("Cancel"), button("OK"))).style(|s| s.gap(8.0))
+/// ```
 pub fn row<C: ViewSeq>(children: C) -> StackView<C> {
     StackView {
         flex: Flex::row().cross_axis_alignment(CrossAxisAlignment::Center),
@@ -597,11 +693,39 @@ impl<C: ViewSeq> View for StackView<C> {
 }
 
 /// An empty, invisible widget.
+///
+/// ```ignore
+/// ui! {
+///     empty(style: { size: (8.0, 8.0) })
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// empty().style(|s| s.size(8.0, 8.0))
+/// ```
 pub fn empty() -> Element {
     Element::new(NewWidget::new(SizedBox::empty()))
 }
 
 /// Flexible empty space inside a row/column.
+///
+/// ```ignore
+/// ui! {
+///     row {
+///         text("Left"),
+///         spacer(),
+///         button("Right"),
+///     }
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// row((text("Left"), spacer(), button("Right")))
+/// ```
 pub fn spacer() -> Element {
     let mut element = empty();
     element.flex = Some(1.0);

@@ -180,6 +180,18 @@ fn row_style(highlighted: bool) -> impl Fn(crate::Style) -> crate::Style {
 /// A dropdown choosing one of `options` for `value`. Options are `(value, label)` pairs or
 /// [`DropdownOption`]s (with icons, disabled). Arrow keys change the value while closed;
 /// typing jumps to a matching option.
+///
+/// ```ignore
+/// ui! {
+///     dropdown(size, [("s", "Small"), ("m", "Medium"), ("l", "Large")], placeholder: "Size")
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// dropdown(size, [("s", "Small"), ("m", "Medium"), ("l", "Large")]).placeholder("Size")
+/// ```
 pub fn dropdown<T: Clone + PartialEq + 'static>(
     value: Signal<T>,
     options: impl IntoIterator<Item = impl Into<DropdownOption<T>>>,
@@ -191,6 +203,16 @@ pub fn dropdown<T: Clone + PartialEq + 'static>(
 /// A dropdown whose options come from a function that is run again whenever the signals it
 /// reads change (e.g. a list loaded from a server, or options depending on another field).
 /// The shown label follows; a value without a matching option shows the placeholder.
+///
+/// ```ignore
+/// ui! {
+///     dropdown_dynamic(city, move || {
+///         cities.get().into_iter().map(|c| DropdownOption::new(c.id, c.name)).collect()
+///     })
+/// }
+/// ```
+///
+/// Without the macro:
 ///
 /// ```ignore
 /// dropdown_dynamic(city, move || {
@@ -463,6 +485,18 @@ fn option_list<T: Clone + PartialEq + 'static>(
 
 /// A text field bound to `value` that suggests completions while typing. Arrow keys move
 /// through the suggestions, Enter or a click takes one, Escape closes them.
+///
+/// ```ignore
+/// ui! {
+///     combobox(city, move |q| names.iter().filter(|n| n.starts_with(q)).cloned().collect(), placeholder: "City")
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// combobox(city, move |q| names.iter().filter(|n| n.starts_with(q)).cloned().collect()).placeholder("City")
+/// ```
 pub fn combobox(
     value: Signal<String>,
     suggestions: impl Fn(&str) -> Vec<String> + 'static,

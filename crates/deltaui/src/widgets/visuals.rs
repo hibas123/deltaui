@@ -101,6 +101,15 @@ const BAR_HEIGHT: f64 = 14.0;
 ///
 /// ```ignore
 /// let color = signal(rgb(59, 130, 246));
+/// ui! {
+///     color_picker(color).alpha().swatches([rgb(239, 68, 68), rgb(34, 197, 94)])
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// let color = signal(rgb(59, 130, 246));
 /// color_picker(color).alpha().swatches([rgb(239, 68, 68), rgb(34, 197, 94)])
 /// ```
 pub fn color_picker(value: Signal<Color>) -> ColorPickerView {
@@ -439,6 +448,18 @@ impl Widget for SkeletonWidget {
 
 /// A placeholder block shown while content loads. Fills the available width and is 16 px high
 /// unless sized with [`SkeletonView::width`] and [`SkeletonView::height`].
+///
+/// ```ignore
+/// ui! {
+///     skeleton(width: 120.0, height: 16.0)
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// skeleton().width(120.0).height(16.0)
+/// ```
 pub fn skeleton() -> SkeletonView {
     SkeletonView {
         width: None,
@@ -449,6 +470,18 @@ pub fn skeleton() -> SkeletonView {
 }
 
 /// A round placeholder, e.g. for an avatar.
+///
+/// ```ignore
+/// ui! {
+///     skeleton_circle(40.0)
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// skeleton_circle(40.0)
+/// ```
 pub fn skeleton_circle(diameter: f64) -> SkeletonView {
     SkeletonView {
         width: Some(diameter),
@@ -459,6 +492,18 @@ pub fn skeleton_circle(diameter: f64) -> SkeletonView {
 }
 
 /// `lines` placeholder text lines; the last one is shorter.
+///
+/// ```ignore
+/// ui! {
+///     skeleton_text(3)
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// skeleton_text(3)
+/// ```
 pub fn skeleton_text(lines: usize) -> Element {
     let items: Vec<AnyView> = (0..lines.max(1))
         .map(|i| {
@@ -551,6 +596,14 @@ fn avatar_color(name: &str) -> Color {
 
 /// A round avatar: the picture if there is one, otherwise the person's initials on a color
 /// derived from the name.
+///
+/// ```ignore
+/// ui! {
+///     avatar("Ada Lovelace", size: 40.0, image: photo)
+/// }
+/// ```
+///
+/// Without the macro:
 ///
 /// ```ignore
 /// avatar("Ada Lovelace").size(40.0).image(photo)
@@ -646,6 +699,18 @@ impl View for AvatarView {
 }
 
 /// Avatars overlapping in a row, with "+N" for the people that don't fit.
+///
+/// ```ignore
+/// ui! {
+///     avatar_group(["Ada Lovelace", "Alan Turing", "Grace Hopper", "Linus T."], 3, size: 32.0)
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// avatar_group(["Ada Lovelace", "Alan Turing", "Grace Hopper", "Linus T."], 3).size(32.0)
+/// ```
 pub fn avatar_group(
     names: impl IntoIterator<Item = impl Into<String>>,
     max: usize,
@@ -716,6 +781,18 @@ impl View for AvatarGroupView {
 
 /// A ring showing progress: `Some(0.0..=1.0)` fills it, `None` spins. Add the percentage in
 /// the middle with [`CircularProgressView::label`].
+///
+/// ```ignore
+/// ui! {
+///     circular_progress(move || Some(done.get()), size: 48.0).label()
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// circular_progress(move || Some(done.get())).size(48.0).label()
+/// ```
 pub fn circular_progress(value: impl Fn() -> Option<f64> + 'static) -> CircularProgressView {
     CircularProgressView {
         value: Rc::new(value),
@@ -810,6 +887,18 @@ impl View for CircularProgressView {
 
 /// A bar of `total` separate segments, the first `done()` of them filled: for known steps
 /// such as uploads of several files.
+///
+/// ```ignore
+/// ui! {
+///     segmented_progress(move || uploaded.get(), 5)
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// segmented_progress(move || uploaded.get(), 5)
+/// ```
 pub fn segmented_progress(done: impl Fn() -> usize + 'static, total: usize) -> Element {
     let done = Rc::new(done);
     let segments: Vec<AnyView> = (0..total.max(1))
@@ -842,6 +931,14 @@ enum BadgeKind {
 /// Puts a small notification badge on the top-right corner of `child` (an icon button, an
 /// avatar, a sidebar entry). Choose what it shows with [`BadgedView::count`] or
 /// [`BadgedView::dot`].
+///
+/// ```ignore
+/// ui! {
+///     badged(button(icon(Icon::Search)), count: move || unread.get())
+/// }
+/// ```
+///
+/// Without the macro:
 ///
 /// ```ignore
 /// badged(button(icon(Icon::Search))).count(move || unread.get())
@@ -1003,6 +1100,17 @@ impl TimelineItem {
 }
 
 /// A vertical list of events joined by a line.
+///
+/// ```ignore
+/// ui! {
+///     timeline([
+///         TimelineItem::new("Order placed").time("09:12").kind(BannerKind::Success),
+///         TimelineItem::new("Shipped").time("Yesterday").detail("DHL 12345"),
+///     ])
+/// }
+/// ```
+///
+/// Without the macro:
 ///
 /// ```ignore
 /// timeline([

@@ -21,6 +21,22 @@ use crate::view::{Element, View, ViewSeq};
 // --- MARK: Container
 
 /// Wraps a single child, e.g. to give it a background, border or padding via `.style()`.
+///
+/// ```ignore
+/// ui! {
+///     container {
+///         style { padding: 12.0, background: theme().accent.with_alpha(0.1) },
+///         text("Highlighted"),
+///     }
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// container(text("Highlighted"))
+///     .style(|s| s.padding(12.0).background(theme().accent.with_alpha(0.1)))
+/// ```
 pub fn container(child: impl crate::view::IntoChild) -> Element {
     let child = child.into_child().build();
     Element::new(NewWidget::new(SizedBox::new(child.widget)))
@@ -29,6 +45,16 @@ pub fn container(child: impl crate::view::IntoChild) -> Element {
 /// A raised surface around one view: padding, the theme's surface color, border and corner
 /// radius. Cybercore also puts bracket marks on its corners; a theme sets such things in
 /// [`Components::card`](crate::Components::card). Adjust one card with `.style(..)`.
+///
+/// ```ignore
+/// ui! {
+///     card {
+///         column { text("Title").bold(), text("Some content") }
+///     }
+/// }
+/// ```
+///
+/// Without the macro:
 ///
 /// ```ignore
 /// card(column((text("Title").bold(), text("Some content"))))
@@ -69,12 +95,36 @@ pub fn card_style(s: crate::Style) -> crate::Style {
 }
 
 /// Centers its child in the available space.
+///
+/// ```ignore
+/// ui! {
+///     center { spinner() }
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// center(spinner())
+/// ```
 pub fn center(child: impl crate::view::IntoChild) -> Element {
     let child = child.into_child().build();
     Element::new(NewWidget::new(AlignWidget::centered(child.widget)))
 }
 
 /// Places its child at `at` within the available space, e.g. `UnitPoint::TOP_RIGHT`.
+///
+/// ```ignore
+/// ui! {
+///     place(UnitPoint::TOP_RIGHT) { badge("New") }
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// place(UnitPoint::TOP_RIGHT, badge("New"))
+/// ```
 pub fn place(at: UnitPoint, child: impl crate::view::IntoChild) -> Element {
     let child = child.into_child().build();
     Element::new(NewWidget::new(Place {
@@ -85,6 +135,18 @@ pub fn place(at: UnitPoint, child: impl crate::view::IntoChild) -> Element {
 
 /// An empty area that shows the mouse cursor `icon` while the pointer is over it, e.g. a drag
 /// handle: `cursor_area(CursorIcon::ColResize).style(|s| s.width(6.0).height(26.0))`.
+///
+/// ```ignore
+/// ui! {
+///     cursor_area(CursorIcon::ColResize, style: { width: 6.0, height: 26.0 })
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// cursor_area(CursorIcon::ColResize).style(|s| s.width(6.0).height(26.0))
+/// ```
 pub fn cursor_area(icon: CursorIcon) -> Element {
     Element::new(NewWidget::new(CursorArea { icon }))
 }
@@ -205,6 +267,20 @@ impl Widget for Place {
 // --- MARK: Scroll
 
 /// A scrollable viewport (vertical by default).
+///
+/// ```ignore
+/// ui! {
+///     scroll {
+///         column { for line in lines.get(), key = line.id { text(line.text.clone()) } }
+///     }
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// scroll(column((text("Line 1"), text("Line 2"), text("Line 3"))))
+/// ```
 pub fn scroll(child: impl crate::view::IntoChild) -> ScrollView {
     ScrollView {
         child: child.into_child().build(),
@@ -320,6 +396,17 @@ impl From<Track> for GridTrackSize {
 /// A grid. Children are placed explicitly with [`GridView::cell`]:
 ///
 /// ```ignore
+/// ui! {
+///     grid([Track::Fr(1.0), Track::Fr(2.0)], [Track::Auto; 2])
+///         .cell(0, 0, text("Name"))
+///         .cell(1, 0, text_input(name))
+///         .span(0, 1, 2, 1, button("Save"))
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
 /// grid([Track::Fr(1.0), Track::Fr(2.0)], [Track::Auto; 2])
 ///     .cell(0, 0, text("Name"))
 ///     .cell(1, 0, text_input(name))
@@ -337,6 +424,26 @@ pub fn grid(
 }
 
 /// A grid with `columns` equal columns and `rows` equal rows.
+///
+/// ```ignore
+/// ui! {
+///     uniform_grid(2, 2)
+///         .cell(0, 0, text("A"))
+///         .cell(1, 0, text("B"))
+///         .cell(0, 1, text("C"))
+///         .cell(1, 1, text("D"))
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// uniform_grid(2, 2)
+///     .cell(0, 0, text("A"))
+///     .cell(1, 0, text("B"))
+///     .cell(0, 1, text("C"))
+///     .cell(1, 1, text("D"))
+/// ```
 pub fn uniform_grid(columns: usize, rows: usize) -> GridView {
     GridView {
         grid: Grid::with_dimensions(columns, rows),
@@ -382,6 +489,21 @@ impl View for GridView {
 
 /// Stacks children on top of each other (later children on top).
 /// Position each child with `.align_self(UnitPoint::…)`; the default is centered.
+///
+/// ```ignore
+/// ui! {
+///     zstack {
+///         image(move || photo.get()),
+///         badge("New").align_self(UnitPoint::TOP_RIGHT),
+///     }
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// zstack((image(move || photo.get()), badge("New").align_self(UnitPoint::TOP_RIGHT)))
+/// ```
 pub fn zstack<C: ViewSeq>(children: C) -> Element {
     let mut built = Vec::new();
     children.build_seq(&mut built);
@@ -395,6 +517,18 @@ pub fn zstack<C: ViewSeq>(children: C) -> Element {
 // --- MARK: Split
 
 /// Two panes with a draggable divider.
+///
+/// ```ignore
+/// ui! {
+///     split(list_view(), detail_view()).fraction(0.3)
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// split(list_view(), detail_view()).fraction(0.3)
+/// ```
 pub fn split(first: impl View, second: impl View) -> SplitView {
     SplitView {
         first: first.build(),
@@ -444,6 +578,18 @@ impl View for SplitView {
 // --- MARK: Switcher
 
 /// Shows one of several children; the others keep their state (e.g. tabs).
+///
+/// ```ignore
+/// ui! {
+///     switcher(move || mode.get() as usize) { overview(), details(), settings() }
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// switcher(move || mode.get() as usize, (overview(), details(), settings()))
+/// ```
 pub fn switcher<C: ViewSeq>(active: impl Fn() -> usize + 'static, children: C) -> Element {
     let mut built = Vec::new();
     children.build_seq(&mut built);

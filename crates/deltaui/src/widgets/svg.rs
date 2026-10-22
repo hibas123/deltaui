@@ -648,6 +648,18 @@ impl Widget for SvgWidget {
 /// the SVG declares; [`SvgView::width`] or [`SvgView::height`] scale it with the aspect
 /// ratio kept. A style size fits the image into that box (centered).
 /// See [`svg_icon`](crate::svg_icon) for icons that follow the text color.
+///
+/// ```ignore
+/// ui! {
+///     svg(include_str!("logo.svg"), height: 32.0, alt: "Logo")
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// svg(include_str!("logo.svg")).height(32.0).alt("Logo")
+/// ```
 pub fn svg(source: impl Into<SvgSource>) -> SvgView {
     SvgView {
         source: SourceKind::Static(source.into()),
@@ -657,6 +669,18 @@ pub fn svg(source: impl Into<SvgSource>) -> SvgView {
 }
 
 /// An SVG that follows `f` (e.g. switching between two images).
+///
+/// ```ignore
+/// ui! {
+///     svg_dynamic(move || if dark.get() { LOGO_DARK.into() } else { LOGO_LIGHT.into() })
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// svg_dynamic(move || if dark.get() { LOGO_DARK.into() } else { LOGO_LIGHT.into() })
+/// ```
 pub fn svg_dynamic(f: impl Fn() -> SvgSource + 'static) -> SvgView {
     SvgView {
         source: SourceKind::Dynamic(Box::new(f)),

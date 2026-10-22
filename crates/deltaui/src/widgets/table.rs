@@ -96,6 +96,23 @@ impl<T: 'static> TableColumn<T> {
 /// A table over `rows`. Rows are compared by value (`PartialEq`) to keep the selection
 /// when the data changes or is sorted; with [`Store`](crate::Store) items that's their
 /// identity.
+///
+/// ```ignore
+/// ui! {
+///     table(move || people.get(), selection: selected)
+///         .column(table_column("Name", |p: &Person| text(p.name.clone())).sort_by_key(|p| p.name.clone()))
+///         .column(table_column("Age", |p: &Person| text(p.age.to_string())).width(80.0))
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// table(move || people.get())
+///     .column(table_column("Name", |p: &Person| text(p.name.clone())).sort_by_key(|p| p.name.clone()))
+///     .column(table_column("Age", |p: &Person| text(p.age.to_string())).width(80.0))
+///     .selection(selected)
+/// ```
 pub fn table<T: Clone + PartialEq + 'static>(rows: impl Fn() -> Vec<T> + 'static) -> TableView<T> {
     TableView {
         rows: Rc::new(rows),

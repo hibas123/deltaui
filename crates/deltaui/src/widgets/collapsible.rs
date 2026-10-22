@@ -290,6 +290,21 @@ impl Widget for CollapsibleWidget {
 
 /// A titled section the user can expand and collapse by clicking its header. It starts
 /// open; use [`CollapsibleView::collapsed`] or bind it with [`CollapsibleView::open`].
+///
+/// ```ignore
+/// ui! {
+///     collapsible("Advanced", open: open) {
+///         column { checkbox(verbose, "Verbose output"), checkbox(dry_run, "Dry run") }
+///     }
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// collapsible("Advanced", column((checkbox(verbose, "Verbose output"), checkbox(dry_run, "Dry run"))))
+///     .open(open)
+/// ```
 pub fn collapsible(title: impl IntoText, child: impl crate::view::IntoChild) -> CollapsibleView {
     CollapsibleView {
         title: title.into_text(),
