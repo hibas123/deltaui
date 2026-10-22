@@ -21,7 +21,7 @@ fn read_clipboard() -> Option<String> {
 #[test]
 fn edit_a_color_and_copy_the_theme() {
     deltaui::set_theme(deltaui::Theme::dark());
-    let mut h = Harness::with_size(980, 1300, gallery::app);
+    let mut h = Harness::with_size(980, 1800, gallery::app);
     h.click_text("Theme editor");
     if let Ok(dir) = std::env::var("SNAPSHOT_DIR") {
         std::fs::create_dir_all(&dir).unwrap();
