@@ -56,29 +56,39 @@ pub(crate) fn strip_style(s: crate::Style) -> crate::Style {
         .merged(&theme().components.tab_list)
 }
 
-/// Tabs with titles and content. `selected` is the index of the shown tab.
+/// Tabs with titles and content. `selected` is the variant of the selected tab.
 ///
 /// ```ignore
-/// let tab = signal(0);
+/// #[derive(Clone, Copy, PartialEq, Debug)]
+/// enum TabEntries {
+///     General,
+///     Network,
+/// }
+/// let tab = signal(TabEntries::General);
 /// ui! {
 ///     tabs(tab)
-///         .tab("General", general_settings)
-///         .tab("Network", network_settings)
+///         .tab(TabEntries::General, "General", general_settings)
+///         .tab(TabEntries::Network, "Network", network_settings)
 /// }
 /// ```
 ///
 /// Without the macro:
 ///
 /// ```ignore
-/// let tab = signal(0);
+/// #[derive(Clone, Copy, PartialEq, Debug)]
+/// enum TabEntries {
+///     General,
+///     Network,
+/// }
+/// let tab = signal(TabEntries::General);
 /// tabs(tab)
-///     .tab("General", general_settings)
-///     .tab("Network", network_settings)
+///     .tab(TabEntries::General, "General", general_settings)
+///     .tab(TabEntries::Network, "Network", network_settings)
 /// ```
 ///
 /// A tab's content is built the first time it's shown and kept afterwards (switching back
 /// keeps scroll positions and input). Arrow keys, Home and End move between the tabs.
-pub fn tabs(selected: Signal<usize>) -> TabsView {
+pub fn tabs<K: Clone + PartialEq + 'static>(selected: Signal<K>) -> TabsView<K> {
     TabsView {
         selected,
         tabs: Vec::new(),
@@ -86,45 +96,60 @@ pub fn tabs(selected: Signal<usize>) -> TabsView {
 }
 
 /// Tabs; see [`tabs`].
-pub struct TabsView {
-    selected: Signal<usize>,
-    tabs: Vec<(TextSource, Box<dyn FnOnce() -> AnyView>)>,
+pub struct TabsView<K> {
+    selected: Signal<K>,
+    tabs: Vec<(K, TextSource, Box<dyn FnOnce() -> AnyView>)>,
 }
 
-impl TabsView {
+impl<K: Clone + PartialEq + 'static> TabsView<K> {
     /// Adds a tab. `content` runs when the tab is shown for the first time.
     pub fn tab<V: View>(
         mut self,
+        key: K,
         title: impl IntoText,
         content: impl FnOnce() -> V + 'static,
     ) -> Self {
-        self.tabs
-            .push((title.into_text(), Box::new(move || content().into_any())));
+        self.tabs.push((
+            key,
+            title.into_text(),
+            Box::new(move || content().into_any()),
+        ));
         self
     }
 }
 
-impl View for TabsView {
+impl<K: Clone + PartialEq + 'static> View for TabsView<K> {
     fn build(self) -> Element {
         let selected = self.selected;
         let count = self.tabs.len();
+        let keys: Rc<Vec<K>> = Rc::new(self.tabs.iter().map(|(k, ..)| k.clone()).collect());
         let ids: Rc<Vec<Cell<Option<WidgetId>>>> =
             Rc::new((0..count).map(|_| Cell::new(None)).collect());
         let mut titles = Vec::new();
         let mut panels = Vec::new();
-        for (index, (title, content)) in self.tabs.into_iter().enumerate() {
-            let is_selected = move || selected.get() == index;
+        for (index, (key, title, content)) in self.tabs.into_iter().enumerate() {
+            let is_selected = {
+                let key = key.clone();
+                move || selected.with(|s| *s == key)
+            };
+
             let label = column((
                 text(title).style(|s| s.padding_xy(crate::space(14.0), crate::space(8.0))),
-                container(empty()).style(move |s| tab_indicator_style(s, is_selected())),
+                container(empty()).style({
+                    let is_selected = is_selected.clone();
+                    move |s| tab_indicator_style(s, is_selected())
+                }),
             ))
             .build();
             let id = LazyId::new();
             let initial = bind_widget::<InteractWidget, _>(
                 &id,
-                move || InteractState {
-                    selected: Some(is_selected()),
-                    ..InteractState::default()
+                {
+                    let is_selected = is_selected.clone();
+                    move || InteractState {
+                        selected: Some(is_selected()),
+                        ..InteractState::default()
+                    }
                 },
                 InteractWidget::set_state,
             );
@@ -143,47 +168,49 @@ impl View for TabsView {
             id.set(tab_id);
             ids[index].set(Some(tab_id));
             let ids_action = ids.clone();
+            let keys_action = keys.clone();
             bridge::on_typed_action::<InteractAction>(tab_id, move |action| {
                 let target = match action {
-                    InteractAction::Activate(_) => {
-                        selected.set(index);
-                        return;
-                    }
+                    InteractAction::Activate(_) => index,
                     InteractAction::Nav(NavKey::Left) => (index + count - 1) % count,
                     InteractAction::Nav(NavKey::Right) => (index + 1) % count,
                     InteractAction::Nav(NavKey::Home) => 0,
                     InteractAction::Nav(NavKey::End) => count - 1,
                     _ => return,
                 };
-                selected.set(target);
-                if let Some(id) = ids_action[target].get() {
-                    bridge::queue_focus(id);
+                selected.set(keys_action[target].clone());
+                if !matches!(action, InteractAction::Activate(_)) {
+                    if let Some(id) = ids_action[target].get() {
+                        bridge::queue_focus(id);
+                    }
                 }
             });
             titles.push(
                 Element::new(widget)
-                    .style(move |s| tab_style(s, is_selected()))
+                    .style({
+                        let is_selected = is_selected.clone();
+                        move |s| tab_style(s, is_selected())
+                    })
                     .into_any(),
             );
 
             // Built on first show, then kept.
             let visited = Signal::new(false);
             Effect::new(move || {
-                if selected.get() == index && !visited.get_untracked() {
+                if selected.with(|s| *s == key) && !visited.get_untracked() {
                     visited.set(true);
                 }
             });
             let content = Cell::new(Some(content));
-            panels.push(
-                dynamic(
-                    move || visited.get(),
-                    move |shown| match shown.then(|| content.take()).flatten() {
-                        Some(content) => content(),
-                        None => empty().into_any(),
-                    },
-                )
-                .into_any(),
-            );
+            let panel = dynamic(
+                move || visited.get(),
+                move |shown| match shown.then(|| content.take()).flatten() {
+                    Some(content) => content(),
+                    None => empty().into_any(),
+                },
+            )
+            .into_any();
+            panels.push(panel);
         }
 
         let list = row(titles).style(strip_style).build();
@@ -193,7 +220,15 @@ impl View for TabsView {
             InteractFlags::default(),
             InteractState::default(),
         )));
-        let panel = switcher(move || selected.get().min(count.saturating_sub(1)), panels).build();
+        let panel = switcher(
+            move || {
+                selected
+                    .with(|s| keys.iter().position(|k| k == s))
+                    .unwrap_or(0)
+            },
+            panels,
+        )
+        .build();
         let panel = Element::new(NewWidget::new(InteractWidget::new(
             panel.widget,
             Role::TabPanel,

@@ -5,6 +5,11 @@ use deltaui::testing::Harness;
 
 #[test]
 fn switching_from_a_square_theme_to_cybercore_relayouts_buttons() {
+    #[derive(Clone, Copy, PartialEq, Debug)]
+    enum Tabs {
+        One,
+        Two,
+    }
     set_theme(Theme {
         radius: 0.0,
         ..Theme::dark()
@@ -14,9 +19,9 @@ fn switching_from_a_square_theme_to_cybercore_relayouts_buttons() {
             button("Button"),
             button(row((text("Save"), text("more")))),
             dropdown(signal(0usize), [(0usize, "Germany"), (1, "France")]),
-            tabs(signal(0usize))
-                .tab("One", || text("1"))
-                .tab("Two", || text("2")),
+            tabs(signal(Tabs::One))
+                .tab(Tabs::One, "One", || text("1"))
+                .tab(Tabs::Two, "Two", || text("2")),
         ))
     });
     for theme in [

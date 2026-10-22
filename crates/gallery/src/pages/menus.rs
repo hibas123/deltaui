@@ -9,11 +9,18 @@ enum Align3 {
     Right,
 }
 
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum TabEntries {
+    General,
+    Appearance,
+    About,
+}
+
 pub fn menus() -> impl View {
     let log = signal(String::from("nothing yet"));
     let word_wrap = signal(true);
     let align = signal(Align3::Left);
-    let tab = signal(0);
+    let tab = signal(TabEntries::General);
     let say = move |what: &'static str| move || log.set(what.into());
     let wrap_text = move || if word_wrap.get() { "on" } else { "off" };
     ui! {
@@ -102,7 +109,7 @@ pub fn menus() -> impl View {
                 },
                 card(style: { width: cap(520.0) }) {
                     tabs(tab)
-                        .tab("General", || {
+                        .tab(TabEntries::General, "General", || {
                             let name = signal(String::from("Ada"));
                             ui! {
                                 column {
@@ -112,12 +119,12 @@ pub fn menus() -> impl View {
                                 }
                             }
                         })
-                        .tab("Appearance", || ui! {
+                        .tab(TabEntries::Appearance, "Appearance", || ui! {
                             text("Panels are built when first shown and keep their state.",
                                 style: { padding_xy: (0.0, 8.0) },
                             )
                         })
-                        .tab("About", || ui! {
+                        .tab(TabEntries::About, "About", || ui! {
                             text("deltaui gallery", style: { padding_xy: (0.0, 8.0) })
                         })
                 },

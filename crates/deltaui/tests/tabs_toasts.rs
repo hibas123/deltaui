@@ -20,22 +20,28 @@ fn focused_text(h: &Harness) -> String {
 
 #[test]
 fn tabs_switch_build_lazily_and_keep_state() {
+    #[derive(Clone, Copy, PartialEq, Debug)]
+    enum Tabs {
+        General,
+        Network,
+        About,
+    }
     let mut state = None;
     let mut h = Harness::with_size(420, 240, || {
-        let tab = signal(0);
+        let tab = signal(Tabs::General);
         let built = signal(Vec::<&str>::new());
         state = Some((tab, built));
         tabs(tab)
-            .tab("General", move || {
+            .tab(Tabs::General, "General", move || {
                 built.update(|b| b.push("general"));
                 let name = signal(String::new());
                 column((text("General settings"), text_input(name)))
             })
-            .tab("Network", move || {
+            .tab(Tabs::Network, "Network", move || {
                 built.update(|b| b.push("network"));
                 text("Network settings")
             })
-            .tab("About", move || {
+            .tab(Tabs::About, "About", move || {
                 built.update(|b| b.push("about"));
                 text("About this app")
             })
@@ -51,7 +57,7 @@ fn tabs_switch_build_lazily_and_keep_state() {
 
     h.run_script("input:0;type:Ada");
     h.click_text("Network");
-    assert_eq!(tab.get_untracked(), 1);
+    assert_eq!(tab.get_untracked(), Tabs::Network);
     assert!(h.find_text("Network settings").is_some());
     assert_eq!(built.get_untracked(), ["general", "network"]);
 
@@ -65,16 +71,16 @@ fn tabs_switch_build_lazily_and_keep_state() {
     let general = h.find_text("General").unwrap();
     h.click(general);
     h.press_key(NamedKey::ArrowLeft);
-    assert_eq!(tab.get_untracked(), 2);
+    assert_eq!(tab.get_untracked(), Tabs::About);
     assert_eq!(focused_text(&h), "About");
     h.press_key(NamedKey::ArrowRight);
-    assert_eq!(tab.get_untracked(), 0);
+    assert_eq!(tab.get_untracked(), Tabs::General);
     h.press_key(NamedKey::End);
-    assert_eq!(tab.get_untracked(), 2);
+    assert_eq!(tab.get_untracked(), Tabs::About);
     assert!(h.find_text("About this app").is_some());
 
     // Setting the signal from outside switches too.
-    tab.set(1);
+    tab.set(Tabs::Network);
     h.pump();
     assert!(h.find_text("Network settings").is_some());
 }

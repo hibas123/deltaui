@@ -65,7 +65,7 @@ cases! {
     terminal_keeps_the_user_style => terminal(Vec::new);
     search_field_keeps_the_user_style => search_field(signal(String::new()));
     password_input_keeps_the_user_style => password_input(signal(String::new()));
-    tabs_keeps_the_user_style => tabs(signal(0)).tab("a", || text("b"));
+    tabs_keeps_the_user_style => tabs(signal(0)).tab(0, "a", || text("b"));
     sidebar_keeps_the_user_style => sidebar(signal(0)).item(0, Icon::Check, "a");
     calendar_keeps_the_user_style => calendar(signal(None));
     date_picker_keeps_the_user_style => date_picker(signal(None));

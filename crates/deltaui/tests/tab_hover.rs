@@ -8,12 +8,17 @@ use masonry::properties::Background;
 
 #[test]
 fn hovered_tab_changes_background() {
+    #[derive(Clone, Copy, PartialEq, Debug)]
+    enum Tabs {
+        One,
+        Two,
+    }
     set_theme(Theme::cybercore());
-    let selected = signal(0usize);
+    let selected = signal(Tabs::One);
     let mut h = Harness::new(move || {
         tabs(selected)
-            .tab("One", || text("1"))
-            .tab("Two", || text("2"))
+            .tab(Tabs::One, "One", || text("1"))
+            .tab(Tabs::Two, "Two", || text("2"))
     });
     let tab_ids: Vec<_> = h.find_all::<InteractWidget>();
     eprintln!("{} interact widgets", tab_ids.len());
@@ -33,14 +38,19 @@ fn hovered_tab_changes_background() {
 
 #[test]
 fn hovering_a_tab_changes_its_label_color_and_back() {
+    #[derive(Clone, Copy, PartialEq, Debug)]
+    enum Tabs {
+        One,
+        Two,
+    }
     use masonry::properties::ContentColor;
     set_theme(Theme::cybercore());
-    let selected = signal(0usize);
+    let selected = signal(Tabs::One);
     let mut h = Harness::new(move || {
         column((
             tabs(selected)
-                .tab("One", || text("1"))
-                .tab("Two", || text("2")),
+                .tab(Tabs::One, "One", || text("1"))
+                .tab(Tabs::Two, "Two", || text("2")),
             button("away"),
         ))
     });
