@@ -16,7 +16,7 @@ use masonry::layout::{LayoutSize, LenReq, Length, SizeDef};
 
 use crate::bridge::{self, LazyId, bind_widget};
 use crate::theme::theme;
-use crate::view::{AnyView, Element, View, ViewExt};
+use crate::view::{AnyView, Element, IntoText, TextSource, View, ViewExt};
 use crate::widgets::menu::{Menu, MenuAnchor, menu, menu_item, menu_layer};
 use crate::widgets::{
     DropdownOption, Icon, InteractAction, InteractFlags, InteractState, InteractWidget, NavKey,
@@ -605,9 +605,19 @@ pub fn status_bar<C: crate::view::ViewSeq>(children: C) -> Element {
 
 // --- MARK: Sidebar navigation
 
+type NavLabel = Rc<dyn Fn() -> String>;
+
+/// A label that may be fixed or reactive, shared by the places that show it.
+fn nav_label(label: impl IntoText) -> NavLabel {
+    match label.into_text() {
+        TextSource::Static(s) => Rc::new(move || s.to_string()),
+        TextSource::Dynamic(f) => Rc::from(f),
+    }
+}
+
 enum NavEntry<K> {
-    Item(K, Option<Icon>, String),
-    Section(String),
+    Item(K, Option<Icon>, NavLabel),
+    Section(NavLabel),
 }
 
 /// Sidebar navigation: items with icons, section titles, keyboard navigation, and a
@@ -638,21 +648,25 @@ pub struct SidebarView<K> {
 
 impl<K: Clone + PartialEq + 'static> SidebarView<K> {
     /// A navigation item.
-    pub fn item(mut self, key: K, item_icon: impl Into<Icon>, label: impl Into<String>) -> Self {
-        self.entries
-            .push(NavEntry::Item(key, Some(item_icon.into()), label.into()));
+    pub fn item(mut self, key: K, item_icon: impl Into<Icon>, label: impl IntoText) -> Self {
+        self.entries.push(NavEntry::Item(
+            key,
+            Some(item_icon.into()),
+            nav_label(label),
+        ));
         self
     }
 
     /// A navigation item without icon.
-    pub fn text_item(mut self, key: K, label: impl Into<String>) -> Self {
-        self.entries.push(NavEntry::Item(key, None, label.into()));
+    pub fn text_item(mut self, key: K, label: impl IntoText) -> Self {
+        self.entries
+            .push(NavEntry::Item(key, None, nav_label(label)));
         self
     }
 
     /// A section title.
-    pub fn section(mut self, title: impl Into<String>) -> Self {
-        self.entries.push(NavEntry::Section(title.into()));
+    pub fn section(mut self, title: impl IntoText) -> Self {
+        self.entries.push(NavEntry::Section(nav_label(title)));
         self
     }
 
@@ -691,7 +705,13 @@ impl<K: Clone + PartialEq + 'static> View for SidebarView<K> {
                     crate::control::show(
                         move || !collapsed.get(),
                         move || {
-                            text(title.clone()).font_xsmall().bold().style(|s| {
+                            text({
+                                let title = title.clone();
+                                move || title()
+                            })
+                            .font_xsmall()
+                            .bold()
+                            .style(|s| {
                                 s.color(theme().text_muted).padding_each(
                                     crate::space(12.0),
                                     crate::space(10.0),
@@ -709,13 +729,34 @@ impl<K: Clone + PartialEq + 'static> View for SidebarView<K> {
                         move || selected.with(|s| *s == key)
                     };
                     let content = row((
+                        // The mark of the active item, at the left edge.
+                        crate::container(crate::empty()).style({
+                            let is_selected = is_selected.clone();
+                            move |s| {
+                                let s = s.width(3.0).height(18.0).radius(1.5);
+                                if is_selected() {
+                                    let s = s.background(theme().accent);
+                                    match theme().glow() {
+                                        Some(glow) => s.shadow_of(glow),
+                                        None => s,
+                                    }
+                                } else {
+                                    s
+                                }
+                            }
+                        }),
                         item_icon.map(icon),
                         crate::control::show(move || !collapsed.get(), {
                             let label = label.clone();
-                            move || text(label.clone())
+                            move || {
+                                text({
+                                    let label = label.clone();
+                                    move || label()
+                                })
+                            }
                         }),
                     ))
-                    .style(|s| s.gap(crate::space(10.0)))
+                    .style(|s| s.gap(crate::space(8.0)))
                     .build();
                     let id = LazyId::new();
                     let initial = {
@@ -724,7 +765,7 @@ impl<K: Clone + PartialEq + 'static> View for SidebarView<K> {
                             &id,
                             move || InteractState {
                                 selected: Some(is_selected()),
-                                label: Some(label.clone()),
+                                label: Some(label()),
                                 ..InteractState::default()
                             },
                             InteractWidget::set_state,
@@ -771,10 +812,10 @@ impl<K: Clone + PartialEq + 'static> View for SidebarView<K> {
                         let t = theme();
                         let s = s
                             .fill_width()
-                            .padding_xy(crate::space(10.0), crate::space(7.0))
+                            .padding_xy(crate::space(6.0), crate::space(7.0))
                             .rounded();
                         if is_selected() {
-                            s.background(t.accent.with_alpha(0.25)).color(t.text)
+                            s.background(t.accent.with_alpha(0.18)).color(t.text)
                         } else {
                             s.color(t.text_muted)
                                 .hovered(|s| s.background(t.control_hover))
@@ -789,7 +830,13 @@ impl<K: Clone + PartialEq + 'static> View for SidebarView<K> {
                         item.tooltip_view(move || {
                             crate::control::show(move || collapsed.get(), {
                                 let label = label.clone();
-                                move || text(label.clone()).font_small()
+                                move || {
+                                    text({
+                                        let label = label.clone();
+                                        move || label()
+                                    })
+                                    .font_small()
+                                }
                             })
                         })
                         .into_any(),

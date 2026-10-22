@@ -51,32 +51,6 @@ const PAGES: [(Page, &str); 17] = [
     (Page::Languages, "languages"),
 ];
 
-fn nav_item(current: Signal<Page>, page: Page, key: &'static str) -> impl View {
-    let selected = move || current.get() == page;
-    // A tab turned on its side: the indicator is the bar at the right edge.
-    button(
-        row((
-            text(t(format!("nav.{key}"))).style(|s| s.padding_xy(12.0, 8.0)),
-            spacer(),
-            container(empty())
-                .style(move |s| tab_indicator_style(s, selected()).width(3.0).fill_height()),
-        ))
-        .style(|s| s.fill_width()),
-    )
-    .on_click(move || current.set(page))
-    .style(move |s| {
-        let s = s
-            .fill_width()
-            .padding(0.0)
-            .border(0.0, Color::TRANSPARENT)
-            .background(Color::TRANSPARENT)
-            .pressed(|s| s.background(theme().control_active))
-            // The glow belongs to the indicator, not to the whole entry.
-            .focused(|s| s.shadow(0.0, 0.0, 0.0, Color::TRANSPARENT));
-        tab_style(s, selected())
-    })
-}
-
 const ICON_MENU: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/></svg>"#;
 
 /// Below this window width (logical px) the sidebar moves into a drawer.
@@ -108,10 +82,11 @@ fn top_bar(current: Signal<Page>, menu_open: Signal<bool>) -> impl View {
 
 /// `in_drawer`: fill the drawer instead of being a fixed-width column.
 fn sidebar(current: Signal<Page>, in_drawer: bool) -> impl View {
-    let items: Vec<_> = PAGES
+    let nav = PAGES
         .iter()
-        .map(|&(page, key)| nav_item(current, page, key))
-        .collect();
+        .fold(deltaui::sidebar(current), |nav, &(page, key)| {
+            nav.text_item(page, move || t(format!("nav.{key}")))
+        });
     ui! {
         column(align: Align::Start) {
             style {
@@ -126,10 +101,7 @@ fn sidebar(current: Signal<Page>, in_drawer: bool) -> impl View {
             // The pages scroll when the screen is too short for all of them; the settings below
             // stay in view.
             scroll(flex: 1.0) {
-                column {
-                    style { gap: 2.0, padding_each: (12.0, 0.0, 12.0, 0.0) },
-                    ..items,
-                },
+                nav.style(move |s| s.width(if in_drawer { 252.0 } else { 174.0 }).padding_xy(0.0, 8.0).background(Color::TRANSPARENT)),
             },
             row(align: Align::Center) { text(t("nav.language")), spacer(), language_picker() },
             row(align: Align::Center) { text(t("nav.dark")), spacer(), switch_theme() },
