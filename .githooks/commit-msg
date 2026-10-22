@@ -1,0 +1,6 @@
+#!/bin/sh
+# Rejects commit messages with a Co-Authored-By trailer.
+if grep -qi '^co-authored-by:' "$1"; then
+    echo "commit rejected: remove the Co-Authored-By line from the message" >&2
+    exit 1
+fi
