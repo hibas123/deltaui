@@ -1,0 +1,14 @@
+# All of these are "unmaintained" notices on transitive dependencies; there are
+# no known vulnerabilities. Re-check when the upstream crates move (review by 2027-01).
+[advisories]
+ignore = [
+    # paste: only via metal -> wgpu-hal (Apple targets); owned by wgpu.
+    "RUSTSEC-2024-0436",
+    # rustybuzz, ttf-parser: via resvg/usvg/fontdb and sctk-adwaita (winit fork).
+    "RUSTSEC-2026-0206",
+    "RUSTSEC-2026-0192",
+    # zbus_names, zvariant, zvariant_derive: via accesskit_unix (Linux a11y).
+    "RUSTSEC-2026-0371",
+    "RUSTSEC-2026-0370",
+    "RUSTSEC-2026-0372",
+]
