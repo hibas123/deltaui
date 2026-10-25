@@ -1,0 +1,48 @@
+# Changelog
+
+All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (released together
+with the same version number). While the version is 0.0.x, every release may contain breaking
+changes.
+
+## 0.0.4 - 2026-10-25
+
+### Added
+- **Charts** (cargo feature `chart`, off by default): `bar_chart` (grouped or `.stacked()`),
+  `line_chart` (`.area()`), `donut_chart` and `sparkline`, driven by signals through
+  `ChartData` / `series(..)`. Legend (click to hide a series), hover tooltip, arrow-key
+  navigation, accessible description, categorical palette for light and dark themes.
+- **Router** (`deltaui::router`): `Location` signal, `push` / `replace` / `back` / `forward`,
+  the `Route` trait with `router::<R>()`, `link_to`, `set_hash_mode`. In the browser it uses the
+  History API (back button, deep links); elsewhere an in-memory history.
+- `navigate(url)`: same-tab navigation (full page load on the web).
+- `table(..).auto_height()` and `.max_rows(n)`: tables sized by their rows.
+- `text(..).ellipsis()`: cut-off text ends in "…"; table headers use it.
+- `multi_select(Signal<BTreeSet<T>>, options)`: checkboxes over a dynamic list of options.
+- `sidebar(..).collapse_below(width)`: collapses to icons on narrow windows.
+- Roboto Bold for the web build (cargo feature `web-bold-font`, on by default), so `.bold()`
+  has a visible effect in the browser.
+- Gallery: a Charts page.
+
+### Fixed
+- A table inside `scroll(column(..).style(|s| s.fill_width()))` was only as wide as its widest
+  cell; it now fills the viewport.
+
+## 0.0.3 - 2026-10-25
+
+### Fixed
+- Native targets (Android, desktop) had no Masonry renderer selected in the published manifest;
+  the vello hybrid renderer is now selected for them.
+- Android: JNI local references are no longer leaked, and the event loop sleeps again.
+
+## 0.0.2 - 2026-10-22
+
+### Changed
+- **Breaking:** `tabs` selects by key instead of index (`tabs(Signal<K>)`, `.tab(key, title,
+  content)`).
+
+### Fixed
+- Tabs: arrow keys, Home and End navigate again, and the visible panel follows the selection.
+
+## 0.0.1
+
+First release on crates.io.
