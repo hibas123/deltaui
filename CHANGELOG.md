@@ -4,6 +4,12 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## 0.0.6 - 2026-10-25
+
+### Added
+- `table(..).scroll_x()`: the table scrolls horizontally (header and rows together) when its
+  columns need more width than it gets, e.g. on a phone.
+
 ## 0.0.5 - 2026-10-25
 
 ### Added

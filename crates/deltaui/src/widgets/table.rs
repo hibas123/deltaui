@@ -18,6 +18,7 @@ use deltaui_reactive::{Memo, Signal};
 use masonry::accesskit::Role;
 use masonry::core::NewWidget;
 use masonry::kurbo::Point;
+use masonry::widgets::Portal;
 
 use crate::bridge::{self, LazyId, bind_widget};
 use crate::control::dynamic;
@@ -126,6 +127,7 @@ pub fn table<T: Clone + PartialEq + 'static>(rows: impl Fn() -> Vec<T> + 'static
         row_padding: 5.0,
         tap_activates: false,
         fit_rows: None,
+        scroll_x: false,
     }
 }
 
@@ -143,6 +145,7 @@ pub struct TableView<T> {
     row_padding: f64,
     tap_activates: bool,
     fit_rows: Option<usize>,
+    scroll_x: bool,
 }
 
 impl<T: Clone + PartialEq + 'static> TableView<T> {
@@ -151,6 +154,15 @@ impl<T: Clone + PartialEq + 'static> TableView<T> {
     /// there is no double click and no Ctrl.
     pub fn tap_activates(mut self, tap: bool) -> Self {
         self.tap_activates = tap;
+        self
+    }
+
+    /// Scrolls horizontally when the columns need more width than the table gets (fixed
+    /// columns plus the content of flexible ones), e.g. on a phone. The header scrolls with the
+    /// rows. Without it the columns share the available width and long cell content is cut
+    /// off.
+    pub fn scroll_x(mut self) -> Self {
+        self.scroll_x = true;
         self
     }
 
@@ -513,17 +525,30 @@ impl<T: Clone + PartialEq + 'static> View for TableView<T> {
         if !fits {
             list.flex = Some(1.0);
         }
+        let scroll_x = self.scroll_x;
         let table = column((header, divider(), list)).style(move |s| {
-            if fits {
-                s.fill_width()
-            } else {
-                s.fill_width().fill_height()
-            }
+            // Inside the horizontal portal the width is the content's; the portal fills it up.
+            let s = if scroll_x { s } else { s.fill_width() };
+            if fits { s } else { s.fill_height() }
         });
         // The wrapper has to stretch itself: the column inside only fills what the wrapper
         // gives it, which would be the width of the widest cell in a scroll area.
+        let table = table.build().widget;
+        // Content wider than the table scrolls instead of being cut off; the portal gives
+        // the table at least its own width.
+        let table = if self.scroll_x {
+            NewWidget::new(
+                Portal::new(table)
+                    .constrain_horizontal(false)
+                    .constrain_vertical(true)
+                    .content_must_fill(true),
+            )
+            .erased()
+        } else {
+            table
+        };
         Element::new(NewWidget::new(InteractWidget::new(
-            table.build().widget,
+            table,
             Role::Table,
             InteractFlags::default(),
             InteractState::default(),
