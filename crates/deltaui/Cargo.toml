@@ -27,7 +27,7 @@ imaging_vello_cpu = { version = "0.0.1", optional = true }
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-masonry_winit.workspace = true
+masonry_winit = { workspace = true, features = ["imaging_vello_hybrid"] }
 open = "5"
 
 # No system file dialog or clipboard backend on Android (the built-in picker and the in-app

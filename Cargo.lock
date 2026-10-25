@@ -966,6 +966,7 @@ version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "dd02154b3c6798566037e81ae62216b1e98bf2c25586ece720c012b837bc2f5a"
 dependencies = [
+ "deltaui_imaging_vello_hybrid",
  "imaging",
  "imaging_vello_cpu",
  "imaging_wgpu",
