@@ -135,6 +135,22 @@ fn sidebar_navigation() {
 }
 
 #[test]
+fn a_sidebar_collapses_below_a_window_width() {
+    let mut h = Harness::with_size(900, 300, || {
+        sidebar(signal(Page::Inbox))
+            .item(Page::Inbox, Icon::Check, "Inbox")
+            .item(Page::Sent, Icon::ChevronRight, "Sent")
+            .collapse_below(600.0)
+    });
+    h.pump();
+    assert!(h.find_text("Inbox").is_some(), "wide: labels shown");
+    h.resize(400, 300);
+    assert!(h.find_text("Inbox").is_none(), "narrow: icons only");
+    h.resize(900, 300);
+    assert!(h.find_text("Inbox").is_some(), "wide again: labels back");
+}
+
+#[test]
 fn dialogs_resolve() {
     let mut state = None;
     let mut h = Harness::with_size(500, 360, || {

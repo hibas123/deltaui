@@ -144,6 +144,7 @@ mod incoming;
 mod notifications;
 pub mod persist;
 mod refresh;
+pub mod router;
 mod shortcuts;
 mod style;
 pub mod system;
@@ -197,6 +198,12 @@ pub use widgets::{
     SegmentedView, SidebarView, ToolbarView, segmented, sidebar, status_bar, toolbar,
 };
 // Rich text and links
+#[cfg(feature = "chart")]
+pub use widgets::{
+    ChartData, ChartView, Series, SparklineView, bar_chart, donut_chart, format_compact, line_chart,
+    series, sparkline,
+};
+pub use router::{Route, Router, link_to, navigate, router};
 pub use widgets::{Span, link, markdown, open_url, rich_text, span};
 // Dates and times
 pub use widgets::{CalendarView, Date, DatePickerView, Time, calendar, date_picker, time_input};
@@ -227,7 +234,7 @@ pub use widgets::{
 };
 // Text and buttons
 pub use widgets::{
-    ButtonView, CheckboxView, TextInputView, TextView, button, checkbox, checkbox_group, text,
+    ButtonView, CheckboxView, TextInputView, TextView, button, checkbox, checkbox_group, multi_select, text,
     text_input,
 };
 pub use widgets::{PasswordInputView, SearchFieldView, password_input, search_field};
@@ -335,7 +342,7 @@ pub mod prelude {
     // Widgets
     pub use crate::{
         Align, Icon, ImageSource, Justify, Track, badge, button, canvas, card, card_style, center,
-        checkbox, checkbox_group, collapsible, column, container, cursor_area, divider, empty,
+        checkbox, checkbox_group, collapsible, column, multi_select, container, cursor_area, divider, empty,
         grid, icon, image, number_input, place, progress, radio_group, row, scroll, select,
         selectable_text, slider, spacer, spinner, split, switch, switcher, text, text_area,
         text_input, uniform_grid, vertical_divider, virtual_list, zstack,
@@ -354,6 +361,10 @@ pub mod prelude {
         BannerKind, Edge, accordion, banner, breadcrumbs, chip, drawer, load_more, move_item,
         pagination, range_slider, reorderable_list, stepper, tag_input, wrap,
     };
+    #[cfg(feature = "chart")]
+    pub use crate::{
+        ChartData, bar_chart, donut_chart, format_compact, line_chart, series, sparkline,
+    };
     // Dates and times
     pub use crate::{Date, Time, calendar, date_picker, time_input};
     // Color picker, avatars, skeletons, progress, badges, timelines
@@ -365,8 +376,8 @@ pub mod prelude {
     pub use crate::{carousel, image_viewer, lightbox};
     // Dialogs, links, rich text
     pub use crate::{
-        alert, confirm, dialog_style, dialog_title_style, link, markdown, open_url, prompt,
-        rich_text, span,
+        Route, alert, confirm, dialog_style, dialog_title_style, link, link_to, markdown, navigate,
+        open_url, prompt, rich_text, router, span,
     };
     // Bars and navigation
     pub use crate::{segmented, sidebar, status_bar, toolbar};

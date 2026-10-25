@@ -249,3 +249,30 @@ fn the_box_state_can_be_driven_by_any_condition() {
     h.pump();
     assert_eq!(h.widget(id).get_debug_text().as_deref(), Some("[ ]"));
 }
+
+#[test]
+fn multi_select_edits_a_set_over_dynamic_options() {
+    use std::collections::BTreeSet;
+    let mut state = None;
+    let mut h = Harness::with_size(300, 300, || {
+        let selected = signal(BTreeSet::from([2]));
+        let options = signal(vec![(1, "one".to_string()), (2, "two".to_string())]);
+        state = Some((selected, options));
+        multi_select(selected, move || options.get())
+    });
+    let (selected, options) = state.unwrap();
+    h.pump();
+    h.click_text("one");
+    h.pump();
+    assert_eq!(selected.get(), BTreeSet::from([1, 2]));
+    h.click_text("two");
+    h.pump();
+    assert_eq!(selected.get(), BTreeSet::from([1]));
+    // Set from outside: the boxes follow; a new option appears unchecked.
+    selected.set(BTreeSet::from([3]));
+    options.set(vec![(1, "one".into()), (3, "three".into())]);
+    h.pump();
+    h.click_text("one");
+    h.pump();
+    assert_eq!(selected.get(), BTreeSet::from([1, 3]));
+}

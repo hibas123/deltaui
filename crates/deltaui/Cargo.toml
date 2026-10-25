@@ -73,20 +73,25 @@ web-sys = { version = "0.3", features = [
     "WheelEvent", "TouchEvent", "InputEvent", "CompositionEvent", "ClipboardEvent",
     "DataTransfer", "FocusEvent", "Navigator", "Clipboard", "ResizeObserver",
     "ResizeObserverEntry", "MediaQueryList", "Performance", "console", "Location", "Storage",
-    "DragEvent", "File", "FileList", "Blob", "HtmlCollection", "BlobPropertyBag", "Url",
+    "DragEvent", "History", "File", "FileList", "Blob", "HtmlCollection", "BlobPropertyBag", "Url",
 ] }
 
 [features]
-default = ["web-gpu"]
+default = ["web-gpu", "web-bold-font"]
 ## Headless test harness (`deltaui::testing`).
 testing = ["masonry/testing", "dep:imaging_vello_cpu"]
+## Charts: `bar_chart`, `line_chart`, `donut_chart` and `sparkline`.
+chart = []
+## Bundles Roboto Bold (160 KB) in the browser build, so `.bold()` has a bold face there; the
+## browser has no system fonts to fall back on. Without it headings look regular on the web.
+web-bold-font = []
 ## Draw on the GPU in the browser (WebGPU, or WebGL2 through `vello_hybrid`), with the CPU
 ## rasterizer as fallback. Choose with `?gpu=webgpu`, `?gpu=webgl` or `?gpu=off` in the URL. Only
 ## has an effect on wasm; `default-features = false` leaves it out (about 1 MB less to download).
 web-gpu = ["dep:imaging_vello_hybrid", "dep:imaging_wgpu", "dep:wgpu"]
 
 [dev-dependencies]
-deltaui = { path = ".", features = ["testing"] }
+deltaui = { path = ".", features = ["testing", "chart"] }
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 resvg = "0.47"
 

@@ -250,6 +250,12 @@ pub struct VirtualScroll {
 
     scrollbar: WidgetPod<OverlayScrollBar>,
     scrollbar_state: Rc<ScrollBarState>,
+
+    /// Sized by its first rows instead of a constant: the most rows it grows to. See
+    /// [`with_fit_rows`](Self::with_fit_rows).
+    fit_rows: Option<usize>,
+    /// The main-axis length the last [`measure`](Widget::measure) answered in fit mode.
+    measured: f64,
 }
 
 impl std::fmt::Debug for VirtualScroll {
@@ -314,7 +320,19 @@ impl VirtualScroll {
             end_at: 1.,
             direction: ScrollDirection::TopToBottom,
             scrolling: false,
+            fit_rows: None,
+            measured: 0.0,
         }
+    }
+
+    /// Sizes the list by its content, up to `max_rows` rows, instead of a constant: a short
+    /// list is as tall as its rows and a long one stops growing and scrolls. `row_hint` is the
+    /// guess for a row's length before any row was built; built rows replace it with their
+    /// real lengths (the layout is requested again when that changes the answer).
+    pub fn with_fit_rows(mut self, max_rows: usize, row_hint: f64) -> Self {
+        self.fit_rows = Some(max_rows);
+        self.virtual_list.model_mut().set_default_extent(row_hint);
+        self
     }
 
     /// Sets the number of child ids which are valid.
@@ -842,10 +860,25 @@ impl Widget for VirtualScroll {
         &mut self,
         _ctx: &mut MeasureCtx<'_>,
         _props: &PropertiesRef<'_>,
-        _axis: Axis,
+        axis: Axis,
         len_req: LenReq,
         _cross_length: Option<Length>,
     ) -> Length {
+        if let Some(max_rows) = self.fit_rows
+            && axis == self.direction.axis()
+        {
+            let len = self.virtual_list.len();
+            let wanted = if len <= max_rows {
+                self.virtual_list.total_extent()
+            } else {
+                self.virtual_list.offset_of(max_rows)
+            };
+            self.measured = wanted;
+            return match len_req {
+                LenReq::FitContent(space) => Length::px(wanted.min(space.get())),
+                _ => Length::px(wanted),
+            };
+        }
         // Our preferred size is a const square in logical pixels.
         //
         // It is not clear that a data-derived result would be better.
@@ -902,6 +935,20 @@ impl Widget for VirtualScroll {
             self.virtual_list
                 .model_mut()
                 .set_default_extent(total_children_length / total_children_count as f64);
+        }
+
+        if let Some(max_rows) = self.fit_rows {
+            let len = self.virtual_list.len();
+            let wanted = if len <= max_rows {
+                self.virtual_list.total_extent()
+            } else {
+                self.virtual_list.offset_of(max_rows)
+            };
+            // The rows turned out taller or shorter than measured.
+            if (wanted - self.measured).abs() > 0.5 {
+                self.measured = wanted;
+                ctx.mutate_later(ctx.widget_id(), |mut w| w.ctx.request_layout());
+            }
         }
 
         let main_axis_length = size.get_coord(self.direction.axis());

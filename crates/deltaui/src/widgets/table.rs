@@ -29,8 +29,9 @@ use crate::widgets::menu::{Menu, MenuAnchor, menu_layer};
 use crate::widgets::rows::{MultiSelect, RowNav, action_modifier, nav_target};
 use crate::widgets::{
     DragPhase, Icon, InteractAction, InteractFlags, InteractState, InteractWidget, column,
-    container, divider, empty, icon_dynamic, row, text, virtual_list,
+    container, divider, empty, icon_dynamic, row, text,
 };
+use crate::widgets::virtual_list::virtual_list_fit;
 
 /// Width of the gap between columns, which is also the resize handle in the header.
 const HANDLE: f64 = 6.0;
@@ -124,6 +125,7 @@ pub fn table<T: Clone + PartialEq + 'static>(rows: impl Fn() -> Vec<T> + 'static
         row_menu: None,
         row_padding: 5.0,
         tap_activates: false,
+        fit_rows: None,
     }
 }
 
@@ -140,6 +142,7 @@ pub struct TableView<T> {
     row_menu: Option<Rc<dyn Fn(T) -> Menu>>,
     row_padding: f64,
     tap_activates: bool,
+    fit_rows: Option<usize>,
 }
 
 impl<T: Clone + PartialEq + 'static> TableView<T> {
@@ -148,6 +151,21 @@ impl<T: Clone + PartialEq + 'static> TableView<T> {
     /// there is no double click and no Ctrl.
     pub fn tap_activates(mut self, tap: bool) -> Self {
         self.tap_activates = tap;
+        self
+    }
+
+    /// Sizes the table by its rows instead of filling the height it is given: for small tables
+    /// that don't scroll themselves, e.g. inside a [`scroll`](crate::scroll) (a virtualized
+    /// table has no natural height otherwise). Use [`max_rows`](Self::max_rows) to cap it.
+    pub fn auto_height(mut self) -> Self {
+        self.fit_rows.get_or_insert(usize::MAX);
+        self
+    }
+
+    /// Like [`auto_height`](Self::auto_height), but stops growing at `rows` rows; more rows
+    /// scroll inside the table.
+    pub fn max_rows(mut self, rows: usize) -> Self {
+        self.fit_rows = Some(rows);
         self
     }
 
@@ -249,7 +267,7 @@ impl<T: Clone + PartialEq + 'static> View for TableView<T> {
         for (index, (column, title)) in columns.iter().zip(titles).enumerate() {
             let sortable = column.sort.is_some();
             let content = row((
-                text(title).bold().clip().flex(1.0),
+                text(title).bold().ellipsis().flex(1.0),
                 icon_dynamic(move || match sort.get() {
                     Some((c, true)) if c == index => Icon::ChevronUp,
                     Some((c, false)) if c == index => Icon::ChevronDown,
@@ -325,7 +343,8 @@ impl<T: Clone + PartialEq + 'static> View for TableView<T> {
         let tap_activates = self.tap_activates;
         let on_activate = self.on_activate;
         let nav_rows = nav.clone();
-        let list = virtual_list(
+        let fit = self.fit_rows.map(|rows| (rows, 2.0 * row_padding + 22.0));
+        let list = virtual_list_fit(
             move || sorted.with(|v| v.len()),
             move |index| {
                 let columns = columns.clone();
@@ -483,17 +502,29 @@ impl<T: Clone + PartialEq + 'static> View for TableView<T> {
                         })
                 })
             },
+            fit,
         );
         nav.set_scroll(list.id());
 
-        let table =
-            column((header, divider(), list.flex(1.0))).style(|s| s.fill_width().fill_height());
+        // A table that fills its height lets the rows take what the header leaves; one sized
+        // by its rows is as tall as they are.
+        let fits = fit.is_some();
+        let mut list = list;
+        if !fits {
+            list.flex = Some(1.0);
+        }
+        let table = column((header, divider(), list))
+            .style(move |s| if fits { s.fill_width() } else { s.fill_width().fill_height() });
+        // The wrapper has to stretch itself: the column inside only fills what the wrapper
+        // gives it, which would be the width of the widest cell in a scroll area.
         Element::new(NewWidget::new(InteractWidget::new(
             table.build().widget,
             Role::Table,
             InteractFlags::default(),
             InteractState::default(),
         )))
+        .style(move |s| if fits { s.fill_width() } else { s.fill_width().fill_height() })
+        .build()
     }
 }
 

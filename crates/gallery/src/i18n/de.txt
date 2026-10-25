@@ -12,6 +12,7 @@ nav.table = Tabelle & Baum
 nav.more = Weitere Widgets
 nav.visuals = Visuelles & Medien
 nav.canvas = Zeichenfläche
+nav.charts = Diagramme
 nav.gestures = Gesten & Ablegen
 nav.windows = Fenster
 nav.theme = Theme-Editor

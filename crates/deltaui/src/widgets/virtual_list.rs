@@ -29,10 +29,24 @@ pub fn virtual_list<V: View>(
     len: impl Fn() -> usize + 'static,
     item: impl Fn(usize) -> V + 'static,
 ) -> Element {
+    virtual_list_fit(len, item, None)
+}
+
+/// [`virtual_list`] that, with `fit` = (most rows, guess for a row's height), is as tall as
+/// its first rows instead of a constant.
+pub(crate) fn virtual_list_fit<V: View>(
+    len: impl Fn() -> usize + 'static,
+    item: impl Fn(usize) -> V + 'static,
+    fit: Option<(usize, f64)>,
+) -> Element {
     let parent = Owner::current();
     let id = LazyId::new();
     let initial_len = bind_widget::<VirtualScroll, _>(&id, len, VirtualScroll::set_len);
-    let widget = NewWidget::new(VirtualScroll::new(0, initial_len));
+    let mut scroll = VirtualScroll::new(0, initial_len);
+    if let Some((max_rows, row_hint)) = fit {
+        scroll = scroll.with_fit_rows(max_rows, row_hint);
+    }
+    let widget = NewWidget::new(scroll);
     let widget_id = widget.id();
     id.set(widget_id);
 

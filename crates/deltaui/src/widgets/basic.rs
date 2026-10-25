@@ -4,7 +4,13 @@ use std::sync::Arc;
 
 use deltaui_reactive::{Signal, untrack};
 use masonry::core::PointerButton;
-use masonry::core::{CollectionWidget, NewWidget, StyleProperty, Widget};
+use masonry::core::{
+    AccessCtx, ChildrenIds, CollectionWidget, LayoutCtx, MeasureCtx, NewWidget, NoAction,
+    PaintCtx, PropertiesRef, RegisterCtx, StyleProperty, Widget, WidgetPod,
+};
+use masonry::imaging::Painter;
+use masonry::kurbo::{Axis, Size};
+use masonry::layout::{LayoutSize, LenReq, Length, SizeDef};
 use masonry::parley::style::FontWeight;
 use masonry::properties::types::{CrossAxisAlignment, MainAxisAlignment};
 use masonry::widgets::{
@@ -14,7 +20,7 @@ use masonry::widgets::{
 
 use crate::bridge::{self, LazyId};
 use crate::control::{Host, Slot};
-use crate::view::{Child, Element, IntoText, TextSource, View, ViewSeq};
+use crate::view::{Child, Element, IntoText, TextSource, View, ViewExt, ViewSeq};
 
 // --- MARK: Text
 
@@ -27,6 +33,7 @@ pub struct TextView {
     weight: Option<FontWeight>,
     wrap: bool,
     clip: bool,
+    ellipsis: bool,
     selectable: bool,
 }
 
@@ -51,6 +58,7 @@ pub fn text(text: impl IntoText) -> TextView {
         weight: None,
         wrap: false,
         clip: false,
+        ellipsis: false,
         selectable: false,
     }
 }
@@ -67,6 +75,14 @@ impl TextView {
     /// is next to it (table cells, narrow columns). Ignored by [`wrap`](Self::wrap).
     pub fn clip(mut self) -> Self {
         self.clip = true;
+        self
+    }
+
+    /// Like [`clip`](Self::clip), but shows an ellipsis (…) where long text is cut off, so
+    /// a narrow table column reads "Backe…" and not "Backenc". Ignored by [`wrap`](Self::wrap).
+    pub fn ellipsis(mut self) -> Self {
+        self.clip = true;
+        self.ellipsis = true;
         self
     }
 
@@ -176,15 +192,19 @@ impl View for TextView {
             }
         });
         let mut label = Label::new(initial);
+        let mut dots = Label::new("…");
         if let Some(size) = self.size {
             label = label.with_style(StyleProperty::FontSize(size));
+            dots = dots.with_style(StyleProperty::FontSize(size));
         }
         if let Some(weight) = self.weight {
             label = label.with_style(StyleProperty::FontWeight(weight));
+            dots = dots.with_style(StyleProperty::FontWeight(weight));
         }
         let themed = self.themed_size;
         if let Some(rule) = themed {
             label = label.with_style(StyleProperty::FontSize(crate::theme_with(rule)));
+            dots = dots.with_style(StyleProperty::FontSize(crate::theme_with(rule)));
         }
         let mut widget = NewWidget::new(label);
         if self.wrap {
@@ -210,7 +230,95 @@ impl View for TextView {
                 });
             });
         }
+        if self.ellipsis && !self.wrap {
+            return Element::new(NewWidget::new(EllipsisLabel {
+                label: widget.erased().to_pod(),
+                dots: NewWidget::new(dots).erased().to_pod(),
+            }));
+        }
         Element::new(widget)
+    }
+}
+
+// --- MARK: Ellipsis
+
+/// A clipped label plus an ellipsis that shows when the label does not fit.
+struct EllipsisLabel {
+    label: WidgetPod<dyn Widget>,
+    dots: WidgetPod<dyn Widget>,
+}
+
+impl Widget for EllipsisLabel {
+    type Action = NoAction;
+
+    fn register_children(&mut self, ctx: &mut RegisterCtx<'_>) {
+        ctx.register_child(&mut self.label);
+        ctx.register_child(&mut self.dots);
+    }
+
+    fn measure(
+        &mut self,
+        ctx: &mut MeasureCtx<'_>,
+        _: &PropertiesRef<'_>,
+        axis: Axis,
+        len_req: LenReq,
+        cross_length: Option<Length>,
+    ) -> Length {
+        let context_size = LayoutSize::maybe(axis.cross(), cross_length);
+        ctx.compute_length(
+            &mut self.label,
+            len_req.into(),
+            context_size,
+            axis,
+            cross_length,
+        )
+    }
+
+    fn layout(&mut self, ctx: &mut LayoutCtx<'_>, _: &PropertiesRef<'_>, size: Size) {
+        let natural = ctx.compute_size(&mut self.label, SizeDef::MAX, size.into());
+        let cut = natural.width > size.width + 0.5;
+        let dots_size = ctx.compute_size(&mut self.dots, SizeDef::MAX, size.into());
+        let label_width = if cut {
+            (size.width - dots_size.width).max(0.0)
+        } else {
+            size.width
+        };
+        let label_size = Size::new(label_width, natural.height.min(size.height));
+        ctx.run_layout(&mut self.label, label_size);
+        ctx.place_child(&mut self.label, masonry::kurbo::Point::ZERO);
+        ctx.set_stashed(&mut self.dots, !cut);
+        if cut {
+            ctx.run_layout(&mut self.dots, dots_size);
+            ctx.place_child(
+                &mut self.dots,
+                masonry::kurbo::Point::new(label_width, 0.0),
+            );
+        }
+        ctx.derive_baselines(&self.label);
+        ctx.set_clip_path(size.to_rect());
+    }
+
+    fn paint(&mut self, _: &mut PaintCtx<'_>, _: &PropertiesRef<'_>, _: &mut Painter<'_>) {}
+
+    fn accepts_pointer_interaction(&self) -> bool {
+        false
+    }
+
+    fn accessibility_role(&self) -> masonry::accesskit::Role {
+        masonry::accesskit::Role::GenericContainer
+    }
+
+    fn accessibility(
+        &mut self,
+        _: &mut AccessCtx<'_>,
+        _: &PropertiesRef<'_>,
+        _: &mut masonry::accesskit::Node,
+    ) {
+        // The label inside carries the text; the ellipsis is decoration.
+    }
+
+    fn children_ids(&self) -> ChildrenIds {
+        ChildrenIds::from_slice(&[self.label.id(), self.dots.id()])
     }
 }
 
@@ -373,6 +481,54 @@ pub fn checkbox_group(
         .on_toggle(move |value| {
             deltaui_reactive::batch(|| items.iter().for_each(|i| i.set(value)));
         })
+}
+
+/// A list of checkboxes over a dynamic list of options, with the chosen ones in a set: "these
+/// models are granted". `options` is re-read when the signals it reads change; options that
+/// disappear stay in `selected` until you remove them.
+///
+/// ```ignore
+/// let granted = signal(BTreeSet::new());
+/// ui! {
+///     multi_select(granted, move || models.get().into_iter().map(|m| (m.id, m.name)).collect())
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// let granted = signal(BTreeSet::new());
+/// multi_select(granted, move || models.get().into_iter().map(|m| (m.id, m.name)).collect())
+/// ```
+pub fn multi_select<T: Ord + Clone + 'static>(
+    selected: Signal<std::collections::BTreeSet<T>>,
+    options: impl Fn() -> Vec<(T, String)> + 'static,
+) -> Element {
+    crate::control::dynamic(options, move |options: Vec<(T, String)>| {
+        let boxes: Vec<_> = options
+            .into_iter()
+            .map(|(value, label)| {
+                let checked = Signal::new(selected.with_untracked(|s| s.contains(&value)));
+                // The box follows the set (changed from outside)...
+                let v = value.clone();
+                deltaui_reactive::effect(move || {
+                    checked.set_if_changed(selected.with(|s| s.contains(&v)))
+                });
+                // ...and clicks edit it.
+                checkbox(checked, label).on_toggle(move |on| {
+                    selected.update(|s| {
+                        if on {
+                            s.insert(value.clone());
+                        } else {
+                            s.remove(&value);
+                        }
+                    })
+                })
+            })
+            .collect();
+        column(boxes).style(|s| s.gap(6.0))
+    })
+    .build()
 }
 
 impl CheckboxView {

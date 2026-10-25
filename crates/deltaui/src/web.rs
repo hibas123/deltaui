@@ -39,6 +39,9 @@ use crate::view::View;
 use crate::web_a11y::A11yMirror;
 
 const DEFAULT_FONT: &[u8] = include_bytes!("../assets/fonts/Roboto-Regular.ttf");
+/// Without a bold face the browser build has nothing to pick for `.bold()` (no system fonts).
+#[cfg(feature = "web-bold-font")]
+const BOLD_FONT: &[u8] = include_bytes!("../assets/fonts/Roboto-Bold.ttf");
 
 struct Shell {
     root: RenderRoot,
@@ -219,6 +222,8 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
             test_font: Some(Blob::new(Arc::new(DEFAULT_FONT))),
         },
     );
+    #[cfg(feature = "web-bold-font")]
+    crate::fonts::register_font(&mut render_root, BOLD_FONT);
     for font in &app.fonts {
         crate::fonts::register_font(&mut render_root, font);
     }

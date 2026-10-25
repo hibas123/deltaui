@@ -2,6 +2,8 @@
 
 mod bars;
 mod basic;
+#[cfg(feature = "chart")]
+mod chart;
 mod collapsible;
 mod date;
 pub(crate) mod dialogs;
@@ -31,7 +33,7 @@ mod touch_selection;
 pub use touch_selection::SelectionHandle;
 mod tooltip;
 mod tree;
-mod virtual_list;
+pub(crate) mod virtual_list;
 pub(crate) mod virtual_scroll;
 mod visuals;
 
@@ -78,6 +80,11 @@ pub use tooltip::Tooltip;
 pub(crate) use tooltip::{tooltip, tooltip_view};
 pub use tree::{TreeView, tree};
 pub use virtual_list::*;
+#[cfg(feature = "chart")]
+pub use chart::{
+    ChartData, ChartView, Series, SparklineView, bar_chart, donut_chart, format_compact,
+    line_chart, series, sparkline,
+};
 pub use visuals::{
     AvatarGroupView, AvatarView, BadgedView, CircularProgressView, ColorPickerView, SkeletonView,
     SkeletonWidget, TimelineItem, avatar, avatar_group, badged, circular_progress, color_picker,

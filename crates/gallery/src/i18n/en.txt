@@ -12,6 +12,7 @@ nav.table = Table & tree
 nav.more = More widgets
 nav.visuals = Visuals & media
 nav.canvas = Canvas
+nav.charts = Charts
 nav.gestures = Gestures & drop
 nav.windows = Windows
 nav.theme = Theme editor

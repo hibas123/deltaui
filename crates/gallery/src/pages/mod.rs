@@ -30,6 +30,7 @@ fn primary_style(s: Style) -> Style {
 
 mod async_page;
 mod canvas;
+mod charts;
 mod counter;
 mod forms;
 mod gestures;
@@ -48,6 +49,7 @@ mod windows;
 
 pub use async_page::async_page;
 pub use canvas::canvas;
+pub use charts::charts;
 pub use counter::counter;
 pub use forms::forms;
 pub use gestures::gestures;

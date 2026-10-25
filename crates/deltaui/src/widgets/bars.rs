@@ -726,6 +726,21 @@ impl<K: Clone + PartialEq + 'static> SidebarView<K> {
         self.collapsed = Some(collapsed);
         self
     }
+
+    /// Collapses to icons while the window is narrower than `width` logical px (a phone, a
+    /// small browser window), on top of [`collapsed`](Self::collapsed) if that is set too.
+    /// Call it while building a window's content.
+    pub fn collapse_below(mut self, width: f64) -> Self {
+        let window = crate::use_window();
+        let own = self.collapsed;
+        let combined = Signal::new(false);
+        deltaui_reactive::effect(move || {
+            let narrow = window.width() < width;
+            combined.set_if_changed(narrow || own.is_some_and(|c| c.get()));
+        });
+        self.collapsed = Some(combined);
+        self
+    }
 }
 
 impl<K: Clone + PartialEq + 'static> View for SidebarView<K> {
