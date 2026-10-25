@@ -263,6 +263,10 @@ components.
 `Percent` and `Auto` tracks and spans, `zstack` with `.align_self(UnitPoint::…)`,
 `scroll`, `split`, `center`, `place(UnitPoint::…, view)` and `container`.
 
+A child of a `row` or `column` is only as large as its content. To take the remaining space
+give it `.flex(1.0)`: the page area next to a `sidebar` (for example a `scroll(..)`) needs it,
+otherwise it gets only the width of its widest child.
+
 ### Widgets
 
 Every widget is a function returning a `View`; the full signatures are in the rustdoc
@@ -460,6 +464,8 @@ toolbar()                                         // items that don't fit go int
     .spacer()
     .view(segmented(layout, [(Layout::List, "List"), (Layout::Grid, "Grid")]));
 sidebar(page).item(Page::Inbox, Icon::svg(INBOX), "Inbox").section("Labels").collapsed(narrow);
+sidebar(page).item(..).collapse_below(700.0);     // icons only while the window is narrower
+sidebar_routed(router::<Page>()).item(..);         // follows and drives the router, no signal
 status_bar((text("Ready"), spacer(), text("UTF-8")));
 breadcrumbs(move || path(), open_folder);         // long paths collapse into "…"
 pagination(page, || page_count);

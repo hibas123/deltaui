@@ -12,8 +12,8 @@ use masonry::core::{
 };
 use masonry::imaging::Painter;
 use masonry::kurbo::{
-    Arc, Axis as Direction, BezPath, Cap, Circle, Join, Point, Rect, RoundedRect,
-    RoundedRectRadii, Size, Stroke, Vec2,
+    Arc, Axis as Direction, BezPath, Cap, Circle, Join, Point, Rect, RoundedRect, RoundedRectRadii,
+    Size, Stroke, Vec2,
 };
 use masonry::layout::{LenReq, Length, SizeDef};
 use masonry::peniko::Color;
@@ -27,12 +27,18 @@ use crate::theme::{Theme, theme};
 /// What a chart draws.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
-    Bars { stacked: bool },
-    Lines { area: bool },
+    Bars {
+        stacked: bool,
+    },
+    Lines {
+        area: bool,
+    },
     /// Slices are the x positions, their sizes the values of the first series.
     Donut,
     /// A line without axes, labels or hover.
-    Spark { area: bool },
+    Spark {
+        area: bool,
+    },
 }
 
 /// Everything a chart widget needs, decided when it is built.
@@ -103,7 +109,11 @@ impl Spec {
             Kind::Donut => {
                 let value = self.data.series.first().map_or(0.0, |s| s.value(index));
                 let total = self.donut_total();
-                let share = if total > 0.0 { value / total * 100.0 } else { 0.0 };
+                let share = if total > 0.0 {
+                    value / total * 100.0
+                } else {
+                    0.0
+                };
                 format!("{name}\n{} ({share:.0}%)", (self.format)(value))
             }
             _ => {
@@ -129,16 +139,23 @@ impl Spec {
     pub(crate) fn donut_total(&self) -> f64 {
         self.visible
             .iter()
-            .map(|&i| self.data.series.first().map_or(0.0, |s| s.value(i).max(0.0)))
+            .map(|&i| {
+                self.data
+                    .series
+                    .first()
+                    .map_or(0.0, |s| s.value(i).max(0.0))
+            })
             .sum()
     }
 
     /// A positions count that is the same for every kind.
     fn positions(&self) -> usize {
         match self.kind {
-            Kind::Donut => self.data.x_labels.len().max(
-                self.data.series.first().map_or(0, |s| s.values.len()),
-            ),
+            Kind::Donut => self
+                .data
+                .x_labels
+                .len()
+                .max(self.data.series.first().map_or(0, |s| s.values.len())),
             _ => self.data.len(),
         }
     }
@@ -209,7 +226,6 @@ impl ChartWidget {
 
     fn set_hover(&mut self, ctx: &mut EventCtx<'_>, hover: Option<usize>) {
         if self.hover != hover {
-
             self.hover = hover;
             ctx.request_layout();
             ctx.request_paint_only();
@@ -384,7 +400,9 @@ impl Widget for ChartWidget {
                 Length::px(space.get().min(self.spec.width))
             }
             // A chart that fills the width can shrink to a small size (a phone) when it must.
-            (Direction::Horizontal, LenReq::MinContent) if self.spec.fill_width => Length::px(120.0),
+            (Direction::Horizontal, LenReq::MinContent) if self.spec.fill_width => {
+                Length::px(120.0)
+            }
             (Direction::Horizontal, _) => Length::px(self.spec.width),
         }
     }
@@ -423,7 +441,11 @@ impl Widget for ChartWidget {
                     categories: self.spec.positions(),
                 };
                 self.plot = Some(plot);
-                for ((pod, s), tick) in self.y_labels.iter_mut().zip(&y_sizes).zip(self.axis.ticks())
+                for ((pod, s), tick) in self
+                    .y_labels
+                    .iter_mut()
+                    .zip(&y_sizes)
+                    .zip(self.axis.ticks())
                 {
                     ctx.run_layout(pod, *s);
                     let y = (plot.y(tick) - s.height / 2.0)
@@ -433,7 +455,8 @@ impl Widget for ChartWidget {
                 // Labels that would touch the previous one are left out.
                 let mut next_free = f64::NEG_INFINITY;
                 for (i, (pod, s)) in self.x_labels.iter_mut().zip(&x_sizes).enumerate() {
-                    let x0 = (plot.point_x(i) - s.width / 2.0).clamp(0.0, (size.width - s.width).max(0.0));
+                    let x0 = (plot.point_x(i) - s.width / 2.0)
+                        .clamp(0.0, (size.width - s.width).max(0.0));
                     let fits = x0 >= next_free;
                     ctx.set_stashed(pod, !fits);
                     if fits {
@@ -446,7 +469,11 @@ impl Widget for ChartWidget {
                     let i = this.hover?;
                     let x = plot.point_x(i);
                     let right = x + 14.0 + info_size.width + PAD <= size.width;
-                    let x0 = if right { x + 14.0 } else { x - 14.0 - info_size.width };
+                    let x0 = if right {
+                        x + 14.0
+                    } else {
+                        x - 14.0 - info_size.width
+                    };
                     Some(Point::new(x0.max(PAD), rect.y0 + 4.0))
                 });
             }
@@ -478,7 +505,12 @@ impl Widget for ChartWidget {
             }
             Kind::Spark { .. } => {
                 self.plot = Some(Plot {
-                    rect: Rect::new(3.0, 3.0, (size.width - 3.0).max(4.0), (size.height - 3.0).max(4.0)),
+                    rect: Rect::new(
+                        3.0,
+                        3.0,
+                        (size.width - 3.0).max(4.0),
+                        (size.height - 3.0).max(4.0),
+                    ),
                     axis: self.axis,
                     categories: self.spec.positions(),
                 });
@@ -486,12 +518,7 @@ impl Widget for ChartWidget {
         }
     }
 
-    fn paint(
-        &mut self,
-        ctx: &mut PaintCtx<'_>,
-        _: &PropertiesRef<'_>,
-        painter: &mut Painter<'_>,
-    ) {
+    fn paint(&mut self, ctx: &mut PaintCtx<'_>, _: &PropertiesRef<'_>, painter: &mut Painter<'_>) {
         let t = theme();
         match self.spec.kind {
             Kind::Bars { stacked } => {
@@ -529,7 +556,11 @@ impl Widget for ChartWidget {
         if ctx.is_focus_target() {
             let outline = ctx.content_box().inset(-1.0);
             painter
-                .stroke(RoundedRect::from_rect(outline, 4.0), &Stroke::new(2.0), t.focus)
+                .stroke(
+                    RoundedRect::from_rect(outline, 4.0),
+                    &Stroke::new(2.0),
+                    t.focus,
+                )
                 .draw();
         }
     }
@@ -584,7 +615,11 @@ impl ChartWidget {
         for tick in self.axis.ticks() {
             let y = plot.y(tick).round() + 0.5;
             let line = masonry::kurbo::Line::new((plot.rect.x0, y), (plot.rect.x1, y));
-            let color = if tick == 0.0 { t.border_hover } else { t.border.with_alpha(0.6) };
+            let color = if tick == 0.0 {
+                t.border_hover
+            } else {
+                t.border.with_alpha(0.6)
+            };
             painter.stroke(line, &Stroke::new(1.0), color).draw();
         }
     }
@@ -612,9 +647,15 @@ impl ChartWidget {
     fn paint_lines(&self, painter: &mut Painter<'_>, plot: &Plot, area: bool, markers: bool) {
         let t = theme();
         let spark = matches!(self.spec.kind, Kind::Spark { .. });
-        let shown: Vec<usize> = if spark { vec![0] } else { self.spec.visible.clone() };
+        let shown: Vec<usize> = if spark {
+            vec![0]
+        } else {
+            self.spec.visible.clone()
+        };
         for &s in &shown {
-            let Some(series) = self.spec.data.series.get(s) else { continue };
+            let Some(series) = self.spec.data.series.get(s) else {
+                continue;
+            };
             let color = self.spec.color_of(s);
             let points = line_points(plot, series);
             if points.is_empty() {
@@ -638,7 +679,13 @@ impl ChartWidget {
             }
             let width = if spark { 1.5 } else { 2.0 };
             painter
-                .stroke(&line, &Stroke::new(width).with_join(Join::Round).with_caps(Cap::Round), color)
+                .stroke(
+                    &line,
+                    &Stroke::new(width)
+                        .with_join(Join::Round)
+                        .with_caps(Cap::Round),
+                    color,
+                )
                 .draw();
             let single = points.len() == 1;
             if spark {
@@ -666,17 +713,27 @@ impl ChartWidget {
                 if let Some(series) = self.spec.data.series.get(s) {
                     let at = Point::new(x, plot.y(series.value(h)));
                     painter.fill(Circle::new(at, 6.0), t.surface).draw();
-                    painter.fill(Circle::new(at, 4.0), self.spec.color_of(s)).draw();
+                    painter
+                        .fill(Circle::new(at, 4.0), self.spec.color_of(s))
+                        .draw();
                 }
             }
         }
     }
 
     fn paint_donut(&self, painter: &mut Painter<'_>) {
-        let Some((center, inner, outer)) = self.ring else { return };
+        let Some((center, inner, outer)) = self.ring else {
+            return;
+        };
         let values = self.donut_values();
         let parts: Vec<Slice> = slices(&values);
-        let gap = 2.0 / ((inner + outer) / 2.0);
+        // The gap between slices only exists between two or more of them.
+        let shown = parts.iter().filter(|s| s.sweep > 0.0).count();
+        let gap = if shown > 1 {
+            2.0 / ((inner + outer) / 2.0)
+        } else {
+            0.0
+        };
         for (i, slice) in parts.iter().enumerate() {
             if slice.sweep <= 0.0 {
                 continue;
@@ -684,7 +741,7 @@ impl ChartWidget {
             let grow = if self.hover == Some(i) { 3.0 } else { 0.0 };
             let radius = (inner + outer) / 2.0 + grow / 2.0;
             let thickness = outer - inner + grow;
-            let (start, sweep) = if slice.sweep > gap * 2.0 {
+            let (start, sweep) = if gap > 0.0 && slice.sweep > gap * 2.0 {
                 (slice.start + gap / 2.0, slice.sweep - gap)
             } else {
                 (slice.start, slice.sweep)
@@ -727,7 +784,10 @@ mod tests {
             fill_width: true,
         };
         assert_eq!(spec.tooltip(0), "Mon\nin: 1.5k\nout: 500\nTotal: 2k");
-        let hidden = Spec { visible: vec![1], ..spec };
+        let hidden = Spec {
+            visible: vec![1],
+            ..spec
+        };
         assert_eq!(hidden.tooltip(0), "Mon\nout: 500");
     }
 

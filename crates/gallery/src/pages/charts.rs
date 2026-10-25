@@ -76,8 +76,7 @@ pub fn charts() -> impl View {
         ),
         wrap((
             card(
-                column((text("Share per model").bold(), donut_chart(share)))
-                    .style(|s| s.gap(8.0)),
+                column((text("Share per model").bold(), donut_chart(share))).style(|s| s.gap(8.0)),
             ),
             card(
                 column((
@@ -89,30 +88,27 @@ pub fn charts() -> impl View {
         ))
         .gap(14.0),
         card(
-            column((
-                text("Sparklines in a table").bold(),
-                {
-                    let mut table = table(models)
-                        .column(table_column("Model", |m: &ModelRow| text(m.name)).width(80.0));
-                    // A phone has no room for a column of numbers next to the trend.
-                    if !compact() {
-                        table = table.column(
-                            table_column("Requests", |m: &ModelRow| text(m.requests.to_string()))
-                                .width(100.0),
-                        );
-                    }
-                    table
-                        .column(table_column("Trend", |m: &ModelRow| {
-                            sparkline({
-                                let trend = m.trend.clone();
-                                move || trend.clone()
-                            })
-                            .size(72.0, 28.0)
-                            .area()
-                        }))
-                        .auto_height()
-                },
-            ))
+            column((text("Sparklines in a table").bold(), {
+                let mut table = table(models)
+                    .column(table_column("Model", |m: &ModelRow| text(m.name)).width(80.0));
+                // A phone has no room for a column of numbers next to the trend.
+                if !compact() {
+                    table = table.column(
+                        table_column("Requests", |m: &ModelRow| text(m.requests.to_string()))
+                            .width(100.0),
+                    );
+                }
+                table
+                    .column(table_column("Trend", |m: &ModelRow| {
+                        sparkline({
+                            let trend = m.trend.clone();
+                            move || trend.clone()
+                        })
+                        .size(72.0, 28.0)
+                        .area()
+                    }))
+                    .auto_height()
+            }))
             .style(|s| s.gap(8.0).fill_width()),
         ),
     ))

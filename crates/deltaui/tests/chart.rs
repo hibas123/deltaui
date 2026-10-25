@@ -32,7 +32,9 @@ fn bars() -> Harness {
 fn a_stacked_bar_chart_shows_axis_labels_and_a_legend() {
     let mut h = bars();
     h.pump();
-    for label in ["Mon", "Tue", "Wed", "Thu", "Fri", "input", "output", "cached", "0"] {
+    for label in [
+        "Mon", "Tue", "Wed", "Thu", "Fri", "input", "output", "cached", "0",
+    ] {
         assert!(shown(&h, label), "{label} missing");
     }
     snapshot(&mut h, "chart_stacked_bars");
@@ -42,18 +44,27 @@ fn a_stacked_bar_chart_shows_axis_labels_and_a_legend() {
 fn hovering_a_position_shows_its_tooltip() {
     let mut h = bars();
     h.pump();
-    assert!(!shown(&h, "Tue\ninput: 3.4k\noutput: 900\ncached: 600\nTotal: 4.9k"));
+    assert!(!shown(
+        &h,
+        "Tue\ninput: 3.4k\noutput: 900\ncached: 600\nTotal: 4.9k"
+    ));
     // Tuesday is the second of five bands.
     h.mouse_move((220.0, 150.0));
     h.pump();
     assert!(
-        shown(&h, "Tue\ninput: 3.4k\noutput: 900\ncached: 600\nTotal: 4.9k"),
+        shown(
+            &h,
+            "Tue\ninput: 3.4k\noutput: 900\ncached: 600\nTotal: 4.9k"
+        ),
         "the tooltip for Tuesday is shown"
     );
     snapshot(&mut h, "chart_stacked_bars_hover");
     h.mouse_move((5.0, 5.0));
     h.pump();
-    assert!(!shown(&h, "Tue\ninput: 3.4k\noutput: 900\ncached: 600\nTotal: 4.9k"));
+    assert!(!shown(
+        &h,
+        "Tue\ninput: 3.4k\noutput: 900\ncached: 600\nTotal: 4.9k"
+    ));
 }
 
 #[test]
@@ -74,7 +85,10 @@ fn clicking_a_legend_entry_hides_the_series() {
     h.mouse_move((5.0, 5.0));
     h.mouse_move((220.0, 150.0));
     h.pump();
-    assert!(shown(&h, "Tue\ninput: 3.4k\noutput: 900\ncached: 600\nTotal: 4.9k"));
+    assert!(shown(
+        &h,
+        "Tue\ninput: 3.4k\noutput: 900\ncached: 600\nTotal: 4.9k"
+    ));
 }
 
 #[test]
@@ -89,22 +103,37 @@ fn arrow_keys_move_the_tooltip() {
     h.pump();
     h.press_key(NamedKey::ArrowRight);
     h.pump();
-    assert!(shown(&h, "Mon\ninput: 1.2k\noutput: 400\ncached: 200\nTotal: 1.8k"));
+    assert!(shown(
+        &h,
+        "Mon\ninput: 1.2k\noutput: 400\ncached: 200\nTotal: 1.8k"
+    ));
     h.press_key(NamedKey::ArrowRight);
     h.pump();
-    assert!(shown(&h, "Tue\ninput: 3.4k\noutput: 900\ncached: 600\nTotal: 4.9k"));
+    assert!(shown(
+        &h,
+        "Tue\ninput: 3.4k\noutput: 900\ncached: 600\nTotal: 4.9k"
+    ));
     h.press_key(NamedKey::End);
     h.pump();
-    assert!(shown(&h, "Fri\ninput: 4.1k\noutput: 1.5k\ncached: 800\nTotal: 6.4k"));
+    assert!(shown(
+        &h,
+        "Fri\ninput: 4.1k\noutput: 1.5k\ncached: 800\nTotal: 6.4k"
+    ));
     h.press_key(NamedKey::Escape);
     h.pump();
-    assert!(!shown(&h, "Fri\ninput: 4.1k\noutput: 1.5k\ncached: 800\nTotal: 6.4k"));
+    assert!(!shown(
+        &h,
+        "Fri\ninput: 4.1k\noutput: 1.5k\ncached: 800\nTotal: 6.4k"
+    ));
 }
 
 #[test]
 fn a_line_chart_hover_marks_the_position() {
     let mut h = Harness::with_size(640, 360, || {
-        line_chart(usage).area().height(260.0).style(|s| s.padding(12.0))
+        line_chart(usage)
+            .area()
+            .height(260.0)
+            .style(|s| s.padding(12.0))
     });
     h.pump();
     h.mouse_move((590.0, 120.0));
@@ -117,7 +146,8 @@ fn a_line_chart_hover_marks_the_position() {
 fn a_donut_shows_the_total_and_the_hovered_slice() {
     let mut h = Harness::with_size(400, 320, || {
         donut_chart(|| {
-            ChartData::new(["gpt", "claude", "llama"]).series(series("tokens", [300.0, 500.0, 200.0]))
+            ChartData::new(["gpt", "claude", "llama"])
+                .series(series("tokens", [300.0, 500.0, 200.0]))
         })
         .style(|s| s.padding(12.0))
     });
@@ -142,9 +172,7 @@ fn a_chart_follows_its_signal() {
     let mut h = Harness::with_size(640, 320, || {
         let values = signal(vec![1.0, 2.0]);
         data = Some(values);
-        bar_chart(move || {
-            ChartData::new(["a", "b"]).series(series("n", values.get()))
-        })
+        bar_chart(move || ChartData::new(["a", "b"]).series(series("n", values.get())))
     });
     h.pump();
     assert!(shown(&h, "2"));
@@ -156,7 +184,9 @@ fn a_chart_follows_its_signal() {
 #[test]
 fn a_sparkline_has_a_description_for_screen_readers() {
     let mut h = Harness::with_size(200, 60, || {
-        sparkline(|| vec![3.0, 5.0, 4.0, 9.0]).area().style(|s| s.padding(12.0))
+        sparkline(|| vec![3.0, 5.0, 4.0, 9.0])
+            .area()
+            .style(|s| s.padding(12.0))
     });
     h.pump();
     snapshot(&mut h, "chart_sparkline");

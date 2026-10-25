@@ -27,11 +27,11 @@ use crate::theme::theme;
 use crate::view::{AnyView, Element, IntoText, TextSource, View, ViewExt};
 use crate::widgets::menu::{Menu, MenuAnchor, menu_layer};
 use crate::widgets::rows::{MultiSelect, RowNav, action_modifier, nav_target};
+use crate::widgets::virtual_list::virtual_list_fit;
 use crate::widgets::{
     DragPhase, Icon, InteractAction, InteractFlags, InteractState, InteractWidget, column,
     container, divider, empty, icon_dynamic, row, text,
 };
-use crate::widgets::virtual_list::virtual_list_fit;
 
 /// Width of the gap between columns, which is also the resize handle in the header.
 const HANDLE: f64 = 6.0;
@@ -513,8 +513,13 @@ impl<T: Clone + PartialEq + 'static> View for TableView<T> {
         if !fits {
             list.flex = Some(1.0);
         }
-        let table = column((header, divider(), list))
-            .style(move |s| if fits { s.fill_width() } else { s.fill_width().fill_height() });
+        let table = column((header, divider(), list)).style(move |s| {
+            if fits {
+                s.fill_width()
+            } else {
+                s.fill_width().fill_height()
+            }
+        });
         // The wrapper has to stretch itself: the column inside only fills what the wrapper
         // gives it, which would be the width of the widest cell in a scroll area.
         Element::new(NewWidget::new(InteractWidget::new(
@@ -523,7 +528,13 @@ impl<T: Clone + PartialEq + 'static> View for TableView<T> {
             InteractFlags::default(),
             InteractState::default(),
         )))
-        .style(move |s| if fits { s.fill_width() } else { s.fill_width().fill_height() })
+        .style(move |s| {
+            if fits {
+                s.fill_width()
+            } else {
+                s.fill_width().fill_height()
+            }
+        })
         .build()
     }
 }

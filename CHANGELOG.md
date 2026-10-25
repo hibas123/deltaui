@@ -4,6 +4,21 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## 0.0.5 - 2026-10-25
+
+### Added
+- `sidebar_routed(router)`: a sidebar that follows and drives the router, without a signal to
+  keep in sync.
+- `zero_fill(labels, points)` (feature `chart`): one value per label, 0 where the data has none,
+  so days without data keep their position on the x axis.
+
+### Fixed
+- A donut with a single slice no longer draws a hairline at 12 o'clock.
+
+### Documentation
+- A child of a `row` that should take the remaining width needs `.flex(1.0)`.
+- `sidebar(..).collapse_below(width)` in the README.
+
 ## 0.0.4 - 2026-10-25
 
 ### Added

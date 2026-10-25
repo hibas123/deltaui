@@ -25,6 +25,29 @@ pub fn series(name: impl Into<String>, values: impl IntoIterator<Item = f64>) ->
     }
 }
 
+/// One value per label in `labels`: the value of the matching `(label, value)` in `points`
+/// (summed if a label repeats), 0 where there is none. Use it to fill the gaps of sparse data,
+/// e.g. days without requests, so that every day has its own position on the x axis:
+///
+/// ```ignore
+/// let days = ["Mon", "Tue", "Wed"];
+/// let counts = zero_fill(days, [("Mon", 3.0), ("Wed", 5.0)]); // [3.0, 0.0, 5.0]
+/// ChartData::new(days).series(series("requests", counts))
+/// ```
+pub fn zero_fill<L: AsRef<str>, P: AsRef<str>>(
+    labels: impl IntoIterator<Item = L>,
+    points: impl IntoIterator<Item = (P, f64)>,
+) -> Vec<f64> {
+    let mut sums = std::collections::HashMap::<String, f64>::new();
+    for (label, value) in points {
+        *sums.entry(label.as_ref().to_owned()).or_default() += value;
+    }
+    labels
+        .into_iter()
+        .map(|l| sums.get(l.as_ref()).copied().unwrap_or(0.0))
+        .collect()
+}
+
 impl Series {
     /// A fixed color instead of the palette's.
     pub fn color(mut self, color: Color) -> Self {
@@ -115,7 +138,9 @@ impl Axis {
     /// The tick values.
     pub fn ticks(&self) -> Vec<f64> {
         let count = ((self.hi - self.lo) / self.step).round() as usize;
-        (0..=count).map(|i| self.lo + self.step * i as f64).collect()
+        (0..=count)
+            .map(|i| self.lo + self.step * i as f64)
+            .collect()
     }
 }
 
@@ -286,8 +311,12 @@ pub(crate) fn bars(
             });
         }
         // The last bar of each direction ends the stack.
-        let last_up = out.iter().rposition(|b| data.series[b.series].value(index) > 0.0);
-        let last_down = out.iter().rposition(|b| data.series[b.series].value(index) < 0.0);
+        let last_up = out
+            .iter()
+            .rposition(|b| data.series[b.series].value(index) > 0.0);
+        let last_down = out
+            .iter()
+            .rposition(|b| data.series[b.series].value(index) < 0.0);
         for i in [last_up, last_down].into_iter().flatten() {
             out[i].top = true;
         }
@@ -370,6 +399,23 @@ mod tests {
     }
 
     #[test]
+    fn zero_fill_gives_every_label_a_value() {
+        assert_eq!(
+            zero_fill(
+                ["a", "b", "c"],
+                [("c", 2.0), ("a", 1.0), ("a", 3.0), ("x", 9.0)]
+            ),
+            vec![4.0, 0.0, 2.0]
+        );
+    }
+
+    #[test]
+    fn a_single_slice_is_the_whole_circle() {
+        let s = slices(&[5.0, 0.0]);
+        assert_eq!(s[0].sweep, TAU);
+    }
+
+    #[test]
     fn axes_use_round_steps_and_include_zero() {
         let a = axis(3.0, 87.0, 5);
         assert_eq!((a.lo, a.hi, a.step), (0.0, 100.0, 20.0));
@@ -440,7 +486,10 @@ mod tests {
         let b = bars(&p, &d, &[0, 1], true, 0);
         assert_eq!(b.len(), 2);
         assert_eq!(b[0].rect.y1, p.y(0.0));
-        assert_eq!(b[0].rect.y0, b[1].rect.y1, "the second starts where the first ends");
+        assert_eq!(
+            b[0].rect.y0, b[1].rect.y1,
+            "the second starts where the first ends"
+        );
         assert_eq!(b[1].rect.y0, p.y(5.0));
         assert!(!b[0].top && b[1].top);
         assert_eq!(b[0].rect.x0, b[1].rect.x0);

@@ -55,7 +55,10 @@ fn patterns_capture_parameters() {
     let l = Location::parse("/users/7/keys/abc");
     let p = l.matches("/users/:id/keys/:key").unwrap();
     assert_eq!((p["id"].as_str(), p["key"].as_str()), ("7", "abc"));
-    assert!(l.matches("/users/:id").is_none(), "extra segments don't match");
+    assert!(
+        l.matches("/users/:id").is_none(),
+        "extra segments don't match"
+    );
     assert!(l.matches("/groups/:id/keys/:key").is_none());
     assert_eq!(l.matches("/users/*").unwrap()["*"], "7/keys/abc");
     assert!(Location::parse("/").matches("/").is_some());
@@ -127,4 +130,31 @@ fn a_link_navigates_inside_the_app() {
     router::back();
     h.pump();
     assert!(h.find_text("page: Users").is_some());
+}
+
+#[test]
+fn a_routed_sidebar_follows_and_drives_the_router() {
+    let mut h = Harness::with_size(500, 300, || {
+        let r = router::<Page>();
+        row((
+            sidebar_routed(r)
+                .text_item(Page::Overview, "Home")
+                .text_item(Page::Users, "People"),
+            text(move || format!("page: {:?}", r.get())),
+        ))
+    });
+    assert!(h.find_text("page: Overview").is_some());
+    h.click_text("People");
+    h.pump();
+    assert!(h.find_text("page: Users").is_some());
+    router::back();
+    h.pump();
+    assert!(h.find_text("page: Overview").is_some());
+    router::push("/users");
+    h.pump();
+    assert!(h.find_text("page: Users").is_some());
+    // Going back must not be undone by the sidebar.
+    router::back();
+    h.pump();
+    assert!(h.find_text("page: Overview").is_some());
 }

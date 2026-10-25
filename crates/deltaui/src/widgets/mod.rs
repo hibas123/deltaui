@@ -37,8 +37,16 @@ pub(crate) mod virtual_list;
 pub(crate) mod virtual_scroll;
 mod visuals;
 
-pub use bars::{SegmentedView, SidebarView, ToolbarView, segmented, sidebar, status_bar, toolbar};
+pub use bars::{
+    SegmentedView, SidebarView, ToolbarView, segmented, sidebar, sidebar_routed, status_bar,
+    toolbar,
+};
 pub use basic::*;
+#[cfg(feature = "chart")]
+pub use chart::{
+    ChartData, ChartView, Series, SparklineView, bar_chart, donut_chart, format_compact,
+    line_chart, series, sparkline, zero_fill,
+};
 pub use collapsible::*;
 pub use date::{CalendarView, Date, DatePickerView, Time, calendar, date_picker, time_input};
 pub use dialogs::{AlertDialog, ConfirmDialog, DialogFuture, PromptDialog, alert, confirm, prompt};
@@ -80,11 +88,6 @@ pub use tooltip::Tooltip;
 pub(crate) use tooltip::{tooltip, tooltip_view};
 pub use tree::{TreeView, tree};
 pub use virtual_list::*;
-#[cfg(feature = "chart")]
-pub use chart::{
-    ChartData, ChartView, Series, SparklineView, bar_chart, donut_chart, format_compact,
-    line_chart, series, sparkline,
-};
 pub use visuals::{
     AvatarGroupView, AvatarView, BadgedView, CircularProgressView, ColorPickerView, SkeletonView,
     SkeletonWidget, TimelineItem, avatar, avatar_group, badged, circular_progress, color_picker,

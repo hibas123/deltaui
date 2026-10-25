@@ -25,7 +25,7 @@ use deltaui_reactive::{Memo, Signal};
 use masonry::accesskit::Role;
 use masonry::core::NewWidget;
 
-pub use model::{ChartData, Series, format_compact, series};
+pub use model::{ChartData, Series, format_compact, series, zero_fill};
 
 use widget::{ChartWidget, Kind, Spec};
 
@@ -204,7 +204,10 @@ impl View for ChartView {
                     .map(|(i, (name, color))| legend_item(i, name.clone(), color, hidden))
                     .collect();
                 if show {
-                    wrap(items).gap(14.0).style(|s| s.padding_xy(4.0, 2.0)).into_any()
+                    wrap(items)
+                        .gap(14.0)
+                        .style(|s| s.padding_xy(4.0, 2.0))
+                        .into_any()
                 } else {
                     empty().into_any()
                 }
@@ -256,7 +259,11 @@ fn legend_item(
     let label = {
         let shown = shown.clone();
         text(name.clone()).font_small().style(move |s| {
-            s.color(if shown() { theme().text } else { theme().text_muted })
+            s.color(if shown() {
+                theme().text
+            } else {
+                theme().text_muted
+            })
         })
     };
     let content = row((swatch, label))

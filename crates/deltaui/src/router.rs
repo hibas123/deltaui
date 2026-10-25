@@ -173,7 +173,10 @@ fn decode(s: &str) -> String {
     let mut i = 0;
     while i < bytes.len() {
         match bytes[i] {
-            b'%' if i + 2 < bytes.len() && hex(bytes[i + 1]).is_some() && hex(bytes[i + 2]).is_some() => {
+            b'%' if i + 2 < bytes.len()
+                && hex(bytes[i + 1]).is_some()
+                && hex(bytes[i + 2]).is_some() =>
+            {
                 out.push(hex(bytes[i + 1]).unwrap() * 16 + hex(bytes[i + 2]).unwrap());
                 i += 3;
             }
@@ -488,8 +491,10 @@ mod platform {
         });
         let window = window();
         let target: &web_sys::EventTarget = window.as_ref();
-        let _ = target.add_event_listener_with_callback("popstate", closure.as_ref().unchecked_ref());
-        let _ = target.add_event_listener_with_callback("hashchange", closure.as_ref().unchecked_ref());
+        let _ =
+            target.add_event_listener_with_callback("popstate", closure.as_ref().unchecked_ref());
+        let _ =
+            target.add_event_listener_with_callback("hashchange", closure.as_ref().unchecked_ref());
         closure.forget();
     }
 }

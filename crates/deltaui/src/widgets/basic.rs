@@ -5,8 +5,8 @@ use std::sync::Arc;
 use deltaui_reactive::{Signal, untrack};
 use masonry::core::PointerButton;
 use masonry::core::{
-    AccessCtx, ChildrenIds, CollectionWidget, LayoutCtx, MeasureCtx, NewWidget, NoAction,
-    PaintCtx, PropertiesRef, RegisterCtx, StyleProperty, Widget, WidgetPod,
+    AccessCtx, ChildrenIds, CollectionWidget, LayoutCtx, MeasureCtx, NewWidget, NoAction, PaintCtx,
+    PropertiesRef, RegisterCtx, StyleProperty, Widget, WidgetPod,
 };
 use masonry::imaging::Painter;
 use masonry::kurbo::{Axis, Size};
@@ -289,10 +289,7 @@ impl Widget for EllipsisLabel {
         ctx.set_stashed(&mut self.dots, !cut);
         if cut {
             ctx.run_layout(&mut self.dots, dots_size);
-            ctx.place_child(
-                &mut self.dots,
-                masonry::kurbo::Point::new(label_width, 0.0),
-            );
+            ctx.place_child(&mut self.dots, masonry::kurbo::Point::new(label_width, 0.0));
         }
         ctx.derive_baselines(&self.label);
         ctx.set_clip_path(size.to_rect());
@@ -773,6 +770,10 @@ pub fn column<C: ViewSeq>(children: C) -> StackView<C> {
 /// ```ignore
 /// row((button("Cancel"), button("OK"))).style(|s| s.gap(8.0))
 /// ```
+///
+/// A child is only as wide as its content. One that should take the remaining width, such as
+/// the page area next to a sidebar, needs `.flex(1.0)`; without it a `scroll` or `column` there
+/// gets the width of its widest child.
 pub fn row<C: ViewSeq>(children: C) -> StackView<C> {
     StackView {
         flex: Flex::row().cross_axis_alignment(CrossAxisAlignment::Center),

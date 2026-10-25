@@ -50,10 +50,7 @@ fn an_auto_height_table_shows_all_its_rows_even_with_buttons() {
         column((
             table(|| keys(4))
                 .column(table_column("Name", |k: &Key| text(k.name.clone())))
-                .column(
-                    table_column("Action", |_: &Key| button("Revoke"))
-                        .width(120.0),
-                )
+                .column(table_column("Action", |_: &Key| button("Revoke")).width(120.0))
                 .auto_height(),
             text("below"),
         ))
@@ -82,7 +79,10 @@ fn an_auto_height_table_stops_growing_at_max_rows() {
     });
     h.pump();
     assert!(h.find_text("key-4").is_some());
-    assert!(h.find_text("key-20").is_none(), "rows past the limit are not shown");
+    assert!(
+        h.find_text("key-20").is_none(),
+        "rows past the limit are not shown"
+    );
     let below = h.find_text("below").unwrap();
     assert!(extent(&h, below).y0 < 400.0);
 }
@@ -102,7 +102,8 @@ fn a_narrow_column_header_is_cut_with_an_ellipsis() {
     h.pump();
     assert!(ellipsis_shown(&h), "the cut header shows an ellipsis");
     let mut wide = Harness::with_size(600, 300, || {
-        table(|| keys(1)).column(table_column("Backend", |k: &Key| text(k.name.clone())).width(300.0))
+        table(|| keys(1))
+            .column(table_column("Backend", |k: &Key| text(k.name.clone())).width(300.0))
     });
     wide.pump();
     assert!(!ellipsis_shown(&wide), "a header that fits has none");
