@@ -231,7 +231,8 @@ impl std::fmt::Display for ImageError {
 impl std::error::Error for ImageError {}
 
 impl ImageSource {
-    /// Decodes PNG, JPEG, WebP or GIF (first frame) data.
+    /// Decodes PNG, JPEG, WebP or GIF (first frame) data. PNG always works; the others need the
+    /// `image-jpeg`, `image-webp` and `image-gif` features (on by default).
     pub fn decode(bytes: &[u8]) -> Result<Self, ImageError> {
         let mut decoded = image::load_from_memory(bytes).map_err(|e| ImageError(e.to_string()))?;
         // Scaled down before the (four byte per pixel) conversion, which saves memory.

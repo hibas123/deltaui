@@ -44,8 +44,12 @@ impl Choice {
     fn backends(self) -> wgpu::Backends {
         match self {
             Self::WebGpu => wgpu::Backends::BROWSER_WEBGPU,
+            #[cfg(feature = "web-webgl")]
             Self::WebGl => wgpu::Backends::GL,
+            #[cfg(feature = "web-webgl")]
             _ => wgpu::Backends::BROWSER_WEBGPU | wgpu::Backends::GL,
+            #[cfg(not(feature = "web-webgl"))]
+            _ => wgpu::Backends::BROWSER_WEBGPU,
         }
     }
 }

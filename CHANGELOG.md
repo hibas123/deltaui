@@ -4,6 +4,16 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## Unreleased
+
+### Added
+- Features `web-webgl` (WebGL2 as GPU backend in the browser) and `image-jpeg`, `image-webp`,
+  `image-gif` (formats of `ImageSource::decode`). All are on by default, so nothing changes unless
+  you set `default-features = false`; leaving out `web-webgl` makes the wasm 1.6 MB smaller.
+- A `web` cargo profile for the browser build (`trunk build --release --cargo-profile web`): 35%
+  smaller wasm than a plain release build. `scripts/wasm-size.py` shows where the size comes from.
+  See "Size of the web build" in the README.
+
 ## 0.0.6 - 2026-10-25
 
 ### Added

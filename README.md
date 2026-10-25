@@ -56,6 +56,7 @@ Parley make debug builds very slow.
 ```sh
 cargo run -p gallery                      # desktop (DELTAUI_FRAME_STATS=1 prints where each second went)
 cd crates/gallery && trunk serve --open   # browser
+cd crates/gallery && trunk build --release --cargo-profile web   # web build for deployment, see "Size of the web build"
 ```
 
 ### Examples
@@ -807,9 +808,9 @@ than arm64. The gallery switches to a drawer layout below 700 px, and its pages 
 
 **GPU rendering on the web.** On by default: `deltaui`'s `web-gpu` feature is a default feature, so
 every web build draws the canvas with `vello_hybrid`
-on WebGPU, or on WebGL2 where WebGPU is missing, with the CPU rasterizer as the fallback when
-neither is available. `default-features = false` leaves it out and saves about 1 MB of download
-(gzipped; the gallery's wasm is about 3 MB without it and 4 MB with it). `?gpu=webgpu`,
+on WebGPU, or on WebGL2 where WebGPU is missing (the `web-webgl` feature), with the CPU rasterizer
+as the fallback when neither is available. `default-features = false` leaves the GPU out, see
+"Size of the web build" for what each part costs. `?gpu=webgpu`,
 `?gpu=webgl` or `?gpu=off` in the URL picks one, and `?deltaui-bench` repaints every frame and
 logs the cost per frame to the console. On a 240 Hz display the gallery ran at about 30 FPS
 with the CPU rasterizer and 140-170 FPS with the GPU, in Chrome and Firefox. The gallery also opens the page named in the URL (`#canvas`).
@@ -834,6 +835,45 @@ goes blank, and the GPU is started again on a fresh canvas after 0.25, 1, 3, 10 
 (after that, or if the first start fails, the CPU keeps drawing); `scripts/web-check.py
 --init-script` can capture the device to destroy it in a test. Not checked yet: transparent
 canvases.
+
+**Size of the web build.** Build for deployment with `trunk build --release --cargo-profile web`
+(in `crates/gallery`). The `web` profile in the workspace `Cargo.toml` optimizes for size
+(`opt-level = "z"`) but keeps the rasterizer crates at `opt-level = 3`, because they run every
+frame; `trunk` then runs `wasm-opt -Oz`. A plain `--release` build is about 50% larger (11.7 MB)
+and the Android and desktop builds are not affected. Serve the `.wasm` compressed (brotli is about
+25% smaller than gzip). The gallery, with its default features:
+
+| Features of `deltaui` | wasm | gzip | brotli |
+|---|---|---|---|
+| default (`web-gpu`, `web-webgl`, `web-bold-font`, image codecs) | 7.6 MB | 3.0 MB | 2.2 MB |
+| without `image-jpeg`, `image-webp`, `image-gif` | 7.4 MB | 3.0 MB | 2.2 MB |
+| without `web-webgl` (WebGPU only) | 6.0 MB | 2.4 MB | 1.8 MB |
+| without `web-webgl` and the image codecs | 5.8 MB | 2.4 MB | 1.8 MB |
+| without `web-gpu` (CPU rasterizer only) | 5.5 MB | 2.3 MB | 1.7 MB |
+
+An app sets them in its own `Cargo.toml`:
+`deltaui = { version = "…", default-features = false, features = ["web-gpu", "web-bold-font"] }`.
+`web-webgl` is the expensive one (1.6 MB: wgpu's GL backend and naga's GLSL writer), and the only
+cost of leaving it out is that browsers without WebGPU (older Firefox and Safari) draw with the
+CPU rasterizer. WebGPU itself costs only about 0.3 MB. PNG always works; JPEG, WebP and GIF are
+the `image-*` features (`ImageSource::decode` returns an error for a format that is left out).
+Where the 7.3 MB of the default build come from (`scripts/wasm-size.py` prints this; needs
+`cargo install twiggy`):
+
+| | Size | |
+|---|---|---|
+| deltaui, the gallery, reactive | 1.1 MB | the widgets alone are 0.4 MB, the gallery's pages 0.2 MB |
+| text (parley, harfrust, skrifa, fonts) | 0.9 MB | shaping and font parsing, needed for any text |
+| SVG (usvg, resvg, tiny-skia) | 0.7 MB | the icons are SVGs, so it is always in |
+| wgpu, vello_hybrid | 0.6 MB | the GPU renderer |
+| naga | 0.5 MB | WGSL parser, GLSL writer for WebGL |
+| core, alloc, std, hashbrown | 0.6 MB | |
+| image codecs | 0.4 MB | `png`, `zune-jpeg`, `image-webp` |
+| vello_cpu, kurbo | 0.3 MB | the CPU rasterizer |
+| masonry | 0.2 MB | |
+| data (fonts 0.33 MB, shaders, tables) | 1.5 MB | not attributed to a crate |
+
+Function sizes are what remains after inlining, so the numbers are for orientation, not exact.
 
 **Page zoom.** The browser's zoom (Ctrl +, Ctrl −, Ctrl 0, Ctrl+wheel, pinch) changes the page's
 device pixel ratio, and the canvas follows it: the app is laid out in the new, smaller or

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Drives the web build in headless Chromium (no window) over the DevTools protocol.
 
-    trunk build --release --dist /tmp/web-dist   (in crates/gallery)
+    trunk build --release --cargo-profile web --dist /tmp/web-dist   (in crates/gallery)
     python3 -m http.server 8123 --directory /tmp/web-dist &
     scripts/web-check.py [--gpu webgpu|webgl|off] [--page overlays] [--click X,Y ...] [--zoom 2] [--shot out.png]
 

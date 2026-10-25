@@ -34,3 +34,20 @@ debug = false
 [profile.release]
 lto = "fat"
 codegen-units = 1
+
+# The browser build (`trunk build --release --cargo-profile web`, see docs/ci.md): download size
+# matters more than the last bit of speed, so optimize for size, but keep the rasterizer crates,
+# which run every frame on the CPU fallback and for the hybrid renderer's path generation, fast.
+[profile.web]
+inherits = "release"
+opt-level = "z"
+[profile.web.package.vello_cpu]
+opt-level = 3
+[profile.web.package.vello_common]
+opt-level = 3
+[profile.web.package.vello_hybrid]
+opt-level = 3
+[profile.web.package.fearless_simd]
+opt-level = 3
+[profile.web.package.tiny-skia]
+opt-level = 3
