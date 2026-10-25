@@ -33,18 +33,13 @@ pub(crate) fn app() -> Option<AndroidApp> {
 /// The system bars' and cutouts' size in physical px as `(left, top, right, bottom)`, from the
 /// activity's `WindowInsets`. `None` while the window isn't attached yet.
 pub(crate) fn system_insets(app: &AndroidApp) -> Option<(i32, i32, i32, i32)> {
-    use jni::JavaVM;
-    use jni::objects::{JObject, JValue};
+    use jni::objects::JValue;
 
-    // SAFETY: both pointers come from the live `AndroidApp`; the activity reference is
-    // borrowed (`JObject` doesn't delete it).
-    let vm = unsafe { JavaVM::from_raw(app.vm_as_ptr().cast()) }.ok()?;
-    let activity = unsafe { JObject::from_raw(app.activity_as_ptr().cast()) };
-    let mut env = vm.attach_current_thread().ok()?;
-
-    let result = (|| -> jni::errors::Result<Option<(i32, i32, i32, i32)>> {
+    // Via `with_activity`: this runs on every event loop iteration, so the locals the
+    // queries create must die with a frame, not pile up on the attached thread.
+    with_activity(app, |env, activity| {
         let window = env
-            .call_method(&activity, "getWindow", "()Landroid/view/Window;", &[])?
+            .call_method(activity, "getWindow", "()Landroid/view/Window;", &[])?
             .l()?;
         let decor = env
             .call_method(&window, "getDecorView", "()Landroid/view/View;", &[])?
@@ -98,11 +93,8 @@ pub(crate) fn system_insets(app: &AndroidApp) -> Option<(i32, i32, i32, i32)> {
                 get("getSystemWindowInsetBottom")?,
             )))
         }
-    })();
-    if result.is_err() {
-        let _ = env.exception_clear();
-    }
-    result.ok().flatten()
+    })
+    .flatten()
 }
 
 /// Reads the system's dark mode and font size setting from the activity's `Configuration`
@@ -324,8 +316,17 @@ fn with_activity<T>(
     let vm = unsafe { JavaVM::from_raw(app.vm_as_ptr().cast()) }.ok()?;
     let activity = unsafe { JObject::from_raw(app.activity_as_ptr().cast()) };
     let mut env = vm.attach_current_thread().ok()?;
+    // The thread stays attached for the whole process, so locals created by `f` (returned
+    // objects, classes, strings) would otherwise leak every call and eventually overflow
+    // the JVM's local reference table. `T` must not carry references into the Java heap.
+    if env.push_local_frame(32).is_err() {
+        return None;
+    }
     let result = f(&mut env, &activity);
-    if result.is_err() {
+    // SAFETY: `f` only returns owned data (never a local reference), so nothing created
+    // inside the frame is used after it is popped.
+    let frame_ok = unsafe { env.pop_local_frame(&JObject::null()) }.is_ok();
+    if result.is_err() || !frame_ok {
         let _ = env.exception_clear();
     }
     result.ok()

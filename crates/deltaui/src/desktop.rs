@@ -638,6 +638,12 @@ impl ApplicationHandler<MasonryUserEvent> for Host {
                     }
                     _ => {}
                 }
+            } else if let ControlFlow::WaitUntil(until) = event_loop.control_flow()
+                && until <= now
+            {
+                // The governor's deadline has passed and it is done waiting: without resetting,
+                // the loop would keep re-polling the expired `WaitUntil` at full speed.
+                event_loop.set_control_flow(ControlFlow::Wait);
             }
         }
     }
