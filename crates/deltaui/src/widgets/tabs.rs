@@ -98,8 +98,10 @@ pub fn tabs<K: Clone + PartialEq + 'static>(selected: Signal<K>) -> TabsView<K> 
 /// Tabs; see [`tabs`].
 pub struct TabsView<K> {
     selected: Signal<K>,
-    tabs: Vec<(K, TextSource, Box<dyn FnOnce() -> AnyView>)>,
+    tabs: Vec<TabEntry<K>>,
 }
+
+type TabEntry<K> = (K, TextSource, Box<dyn FnOnce() -> AnyView>);
 
 impl<K: Clone + PartialEq + 'static> TabsView<K> {
     /// Adds a tab. `content` runs when the tab is shown for the first time.
@@ -179,10 +181,10 @@ impl<K: Clone + PartialEq + 'static> View for TabsView<K> {
                     _ => return,
                 };
                 selected.set(keys_action[target].clone());
-                if !matches!(action, InteractAction::Activate(_)) {
-                    if let Some(id) = ids_action[target].get() {
-                        bridge::queue_focus(id);
-                    }
+                if !matches!(action, InteractAction::Activate(_))
+                    && let Some(id) = ids_action[target].get()
+                {
+                    bridge::queue_focus(id);
                 }
             });
             titles.push(
