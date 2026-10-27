@@ -10,7 +10,7 @@
 use std::collections::VecDeque;
 use std::sync::{Arc, mpsc};
 
-use deltaui_reactive::{Owner, has_pending_work, run_tasks};
+use deltaui_reactive::{Owner, has_blocking_work, has_pending_work, run_tasks};
 use image::RgbaImage;
 use imaging_vello_cpu::VelloCpuRenderer;
 use masonry::accesskit::{Action, ActionRequest};
@@ -192,6 +192,20 @@ impl Harness {
             if !progressed && self.actions.is_empty() && !has_pending_work() {
                 break;
             }
+        }
+    }
+
+    /// Like [`pump`](Self::pump), but also waits for [`unblock`](deltaui_reactive::unblock)ed
+    /// functions that are still running and handles their results.
+    pub fn pump_settled(&mut self) {
+        loop {
+            // Asked first: a job that ends in between has queued its result by then.
+            let blocking = has_blocking_work();
+            self.pump();
+            if !blocking {
+                break;
+            }
+            std::thread::yield_now();
         }
     }
 

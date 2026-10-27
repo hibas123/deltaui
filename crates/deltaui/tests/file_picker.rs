@@ -47,7 +47,7 @@ fn shown(h: &Harness, label: &str) -> bool {
 
 fn open_dialog(h: &mut Harness) {
     h.click_text("Ask");
-    h.pump();
+    h.pump_settled();
 }
 
 #[test]
@@ -74,7 +74,7 @@ fn opens_a_file_by_double_click() {
 
     let a = h.find_text("a.txt").unwrap();
     h.double_click(a);
-    h.pump();
+    h.pump_settled();
     assert_eq!(answer.borrow().clone(), Some(Some(dir.join("a.txt"))));
     assert!(!shown(&h, "Open file"), "the picker closed");
 }
@@ -97,13 +97,13 @@ fn navigates_into_folders_and_picks_with_the_button() {
     open_dialog(&mut h);
     let sub = h.find_text("sub").unwrap();
     h.double_click(sub);
-    h.pump();
+    h.pump_settled();
     assert!(shown(&h, "c.txt"), "the folder's content is shown");
     assert!(!shown(&h, "a.txt"));
 
     h.click_text("c.txt");
     h.click_text("Open");
-    h.pump();
+    h.pump_settled();
     assert_eq!(
         answer.borrow().clone(),
         Some(Some(dir.join("sub").join("c.txt")))
@@ -129,14 +129,14 @@ fn hidden_files_and_filters() {
     open_dialog(&mut h);
     assert!(shown(&h, "a.txt") && shown(&h, "b.md"), "all files first");
     h.click_text("Show hidden files");
-    h.pump();
+    h.pump_settled();
     assert!(shown(&h, ".hidden"));
 
     // Choose the "Markdown" filter in the dropdown.
     h.click_text("All files");
-    h.pump();
+    h.pump_settled();
     h.click_text("Markdown");
-    h.pump();
+    h.pump_settled();
     assert!(shown(&h, "b.md"));
     assert!(!shown(&h, "a.txt"), "only markdown files and folders");
     assert!(shown(&h, "sub"), "folders stay");
@@ -160,7 +160,7 @@ fn saves_and_asks_before_replacing() {
     open_dialog(&mut h);
     assert!(shown(&h, "Save file"));
     h.click_text("Save");
-    h.pump();
+    h.pump_settled();
     assert_eq!(answer.borrow().clone(), Some(Some(dir.join("new.txt"))));
 
     // An existing name asks first.
@@ -177,11 +177,11 @@ fn saves_and_asks_before_replacing() {
     });
     open_dialog(&mut h);
     h.click_text("Save");
-    h.pump();
+    h.pump_settled();
     assert!(answer.borrow().is_none(), "waiting for the answer");
     assert!(shown(&h, "A file with this name already exists."));
     h.click_text("Replace");
-    h.pump();
+    h.pump_settled();
     assert_eq!(answer.borrow().clone(), Some(Some(dir.join("a.txt"))));
 }
 
@@ -205,7 +205,7 @@ fn chooses_a_folder() {
     assert!(!shown(&h, "a.txt"), "only folders are listed");
     // Nothing selected: the folder being shown is the choice.
     h.click_text("Choose");
-    h.pump();
+    h.pump_settled();
     assert_eq!(answer.borrow().clone(), Some(Some(dir.clone())));
 
     // A selected folder is the choice instead.
@@ -213,7 +213,7 @@ fn chooses_a_folder() {
     open_dialog(&mut h);
     h.click_text("sub");
     h.click_text("Choose");
-    h.pump();
+    h.pump_settled();
     assert_eq!(answer.borrow().clone(), Some(Some(dir.join("sub"))));
 }
 
@@ -234,13 +234,13 @@ fn cancel_and_escape_choose_nothing() {
     });
     open_dialog(&mut h);
     h.click_text("Cancel");
-    h.pump();
+    h.pump_settled();
     assert_eq!(answer.borrow().clone(), Some(0));
 
     answer.borrow_mut().take();
     open_dialog(&mut h);
     h.press_key(deltaui::masonry::core::keyboard::NamedKey::Escape);
-    h.pump();
+    h.pump_settled();
     assert_eq!(answer.borrow().clone(), Some(0));
 }
 
@@ -266,7 +266,7 @@ fn several_files_can_be_chosen() {
     let b = h.find_text("b.md").unwrap();
     h.click_with(b, deltaui::Modifiers::CONTROL);
     h.click_text("Open");
-    h.pump();
+    h.pump_settled();
     let mut picked = answer.borrow().clone().expect("answered");
     picked.sort();
     assert_eq!(picked, [dir.join("a.txt"), dir.join("b.md")]);
@@ -291,7 +291,7 @@ fn the_mode_decides_which_dialog_is_used() {
     open_dialog(&mut h);
     assert!(shown(&h, "Open file"));
     h.click_text("Cancel");
-    h.pump();
+    h.pump_settled();
     assert_eq!(answer.borrow().clone(), Some(false));
     set_file_dialog_mode(FileDialogMode::Auto);
 }
@@ -339,10 +339,10 @@ fn names_are_ordered_the_way_people_count() {
 
     // Sorting by the name column does too, in both directions.
     h.click_text("Name");
-    h.pump();
+    h.pump_settled();
     assert_eq!(order(&h), counted);
     h.click_text("Name");
-    h.pump();
+    h.pump_settled();
     let mut backwards = counted.to_vec();
     backwards.reverse();
     assert_eq!(order(&h), backwards);

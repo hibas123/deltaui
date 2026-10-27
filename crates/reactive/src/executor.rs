@@ -248,6 +248,17 @@ impl<T> Clone for RemoteSetter<T> {
 
 // --- MARK: Helpers
 
+#[cfg(not(target_arch = "wasm32"))]
+static BLOCKING_IN_FLIGHT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// Whether an [`unblock`]ed function is still running on its thread. Kept out of
+/// [`has_pending_work`] (an event loop must be able to sleep while one runs); tests use it to
+/// wait for results.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn has_blocking_work() -> bool {
+    BLOCKING_IN_FLIGHT.load(std::sync::atomic::Ordering::SeqCst) > 0
+}
+
 /// Runs a blocking function on a new thread and awaits its result.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn unblock<T: Send + 'static>(
@@ -262,6 +273,7 @@ pub fn unblock<T: Send + 'static>(
         waker: None,
     }));
     let thread_state = state.clone();
+    BLOCKING_IN_FLIGHT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     std::thread::spawn(move || {
         let result = f();
         let mut state = thread_state.lock().unwrap();
@@ -269,6 +281,8 @@ pub fn unblock<T: Send + 'static>(
         if let Some(waker) = state.waker.take() {
             waker.wake();
         }
+        // After the wake: the result is queued by now, so pump sees the task as ready.
+        BLOCKING_IN_FLIGHT.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
     });
     std::future::poll_fn(move |cx| {
         let mut state = state.lock().unwrap();
