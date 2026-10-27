@@ -6,6 +6,12 @@ changes.
 
 ## Unreleased
 
+### Changed
+- Web: the ARIA mirror of the accessibility tree is now off until a screen reader or keyboard user
+  reaches the hidden "Enable accessibility" button (browsers can't tell whether assistive
+  technology is running). Apps with large trees paid for the mirror on every frame before. Updates
+  of the mirror also no longer allocate an `HTMLCollection` per child.
+
 ### Added
 - Features `web-webgl` (WebGL2 as GPU backend in the browser) and `image-jpeg`, `image-webp`,
   `image-gif` (formats of `ImageSource::decode`). All are on by default, so nothing changes unless

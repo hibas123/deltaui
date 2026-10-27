@@ -772,7 +772,7 @@ decodes is ignored). Storage: a file named after the app's title in `$XDG_STATE_
 |---|---|
 | Linux (Wayland) | ✅ via `masonry_winit` (wgpu + Vello) |
 | Windows | ✅ builds and runs (checked with MinGW + Wine); blurred transparent windows use the Windows 11 acrylic backdrop |
-| Web (wasm32) | ✅ canvas drawn on the GPU (WebGPU, else WebGL2, else a CPU rasterizer), DOM events, IME through a hidden textarea, accessibility through an ARIA mirror of the AccessKit tree, page zoom, about 4 MB gzipped (3 MB without GPU rendering) |
+| Web (wasm32) | ✅ canvas drawn on the GPU (WebGPU, else WebGL2, else a CPU rasterizer), DOM events, IME through a hidden textarea, accessibility through an ARIA mirror of the AccessKit tree (switched on by a hidden "Enable accessibility" button, as browsers don't reveal screen readers), page zoom, about 4 MB gzipped (3 MB without GPU rendering) |
 | macOS | should work (`masonry_winit`), untested |
 | Android | 🚧 runs on a real phone (arm64, GameActivity): rendering on the GPU (Vello), touch, soft keyboard, system-bar insets; see below |
 

@@ -15,6 +15,7 @@ use wasm_bindgen::JsCast;
 use web_sys::{Document, HtmlElement};
 
 const ID_PREFIX: &str = "ng-a11y-";
+const ENABLE_ID: &str = "ng-a11y-enable";
 
 pub(crate) struct A11yMirror {
     document: Document,
@@ -110,6 +111,13 @@ impl A11yMirror {
             )
             .ok()?;
         parent.append_child(&container).ok()?;
+        // Browsers don't reveal whether assistive technology is running, so the (costly) mirror
+        // stays off until something asks for it: a screen reader or keyboard user reaching this
+        // button. It sits first in the container, so it is the first thing they meet.
+        let enable: HtmlElement = document.create_element("button").ok()?.unchecked_into();
+        enable.set_id(ENABLE_ID);
+        enable.set_text_content(Some("Enable accessibility"));
+        container.append_child(&enable).ok()?;
         Some(Self {
             document: document.clone(),
             container,
@@ -120,6 +128,18 @@ impl A11yMirror {
 
     pub(crate) fn container(&self) -> &HtmlElement {
         &self.container
+    }
+
+    /// Whether `element_id` is the placeholder button that switches the mirror on.
+    pub(crate) fn is_enable_button(element_id: &str) -> bool {
+        element_id == ENABLE_ID
+    }
+
+    /// Drops the placeholder button once the mirror is live.
+    pub(crate) fn remove_enable_button(&self) {
+        if let Some(button) = self.document.get_element_by_id(ENABLE_ID) {
+            button.remove();
+        }
     }
 
     /// Applies an incremental AccessKit update and returns the DOM id of the focused node.
@@ -139,8 +159,8 @@ impl A11yMirror {
                         mirrored.attrs = attrs;
                     }
                     if mirrored.children != children {
-                        mirrored.children = children;
-                        reorder.push(id);
+                        let old = std::mem::replace(&mut mirrored.children, children);
+                        reorder.push((id, old));
                     }
                 }
                 None => {
@@ -159,37 +179,40 @@ impl A11yMirror {
                             children,
                         },
                     );
-                    reorder.push(id);
+                    reorder.push((id, Vec::new()));
                 }
             }
         }
         // Put children in place, moving only those that aren't already where they belong.
-        for id in reorder {
+        for (id, old) in reorder {
             structure_changed = true;
             let Some(parent) = self.nodes.get(&id) else {
                 continue;
             };
-            let element = parent.element.clone();
-            let children = parent.children.clone();
-            // First detach elements that are no longer children, so the ones that stay
-            // keep their positions (e.g. rows scrolling out of a virtual list).
-            let wanted: HashSet<String> = children.iter().map(|c| element_id(*c)).collect();
-            let mut i = 0;
-            while let Some(existing) = element.children().item(i) {
-                if wanted.contains(&existing.id()) {
-                    i += 1;
-                } else {
-                    let _ = element.remove_child(&existing);
+            let element: &web_sys::Element = parent.element.as_ref();
+            // Detach children that are gone, so the ones that stay keep their positions
+            // (e.g. rows scrolling out of a virtual list). Only if they still sit in this
+            // parent: one that moved elsewhere may already have been re-attached there.
+            let wanted: HashSet<NodeId> = parent.children.iter().copied().collect();
+            for gone in old.iter().filter(|c| !wanted.contains(c)) {
+                if let Some(child) = self.nodes.get(gone)
+                    && child.element.parent_element().as_ref() == Some(element)
+                {
+                    child.element.remove();
                 }
             }
-            for (index, child) in children.iter().enumerate() {
+            // Walk the live children once instead of indexing into `children` (each
+            // `children().item(i)` allocates a fresh HTMLCollection wrapper).
+            let mut cursor = element.first_element_child();
+            for child in &parent.children {
                 let Some(child) = self.nodes.get(child) else {
                     continue;
                 };
-                let current = element.children().item(index as u32);
-                if current.as_ref() != Some(child.element.as_ref()) {
-                    let _ =
-                        element.insert_before(&child.element, current.as_ref().map(|c| c.as_ref()));
+                let child: &web_sys::Element = child.element.as_ref();
+                if cursor.as_ref() == Some(child) {
+                    cursor = child.next_element_sibling();
+                } else {
+                    let _ = element.insert_before(child, cursor.as_ref().map(|c| c.as_ref()));
                 }
             }
         }

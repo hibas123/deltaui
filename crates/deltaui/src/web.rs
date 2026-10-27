@@ -56,6 +56,7 @@ struct Shell {
     /// Masonry asked for a repaint since the last rendered frame.
     needs_paint: bool,
     a11y: Option<A11yMirror>,
+    a11y_enabled: bool,
     /// The GPU renderer, once it is up (`web-gpu` feature); the CPU rasterizer draws until then.
     #[cfg(feature = "web-gpu")]
     gpu: Option<crate::web_gpu::Gpu>,
@@ -227,7 +228,7 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
     for font in &app.fonts {
         crate::fonts::register_font(&mut render_root, font);
     }
-    render_root.handle_window_event(WindowEvent::EnableAccessTree);
+    // The accessibility tree stays off until a screen reader asks for it (see `web_a11y`).
     render_root.set_focus_fallback(Some(root_id));
     canvas.set_width(size.width);
     canvas.set_height(size.height);
@@ -245,6 +246,7 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
             last_frame: None,
             needs_paint: true,
             a11y: A11yMirror::new(&document, &container),
+            a11y_enabled: false,
             #[cfg(feature = "web-gpu")]
             gpu: None,
             #[cfg(feature = "web-gpu")]
@@ -833,6 +835,22 @@ fn drag_image(label: &str) -> Option<web_sys::Element> {
     Some(element)
 }
 
+/// Switches the accessibility tree on and drops the placeholder button.
+fn enable_a11y() {
+    with_shell(|shell| {
+        if shell.a11y_enabled {
+            return;
+        }
+        shell.a11y_enabled = true;
+        shell.root.handle_window_event(WindowEvent::EnableAccessTree);
+        if let Some(a11y) = &shell.a11y {
+            a11y.remove_enable_button();
+        }
+        shell.needs_paint = true;
+        request_frame();
+    });
+}
+
 /// Screen readers activate mirrored elements with a click; forward it to Masonry.
 fn install_a11y_listener() {
     let Some(container) = with_shell(|s| s.a11y.as_ref().map(|a| a.container().clone())).flatten()
@@ -840,6 +858,19 @@ fn install_a11y_listener() {
         return;
     };
     let target: &web_sys::EventTarget = container.as_ref();
+    // Focus (keyboard, screen reader cursor) and click on the placeholder button turn it on.
+    for event in ["focusin", "click"] {
+        listen::<Event>(target, event, false, |e| {
+            let is_button = e
+                .target()
+                .and_then(|t| t.dyn_into::<web_sys::Element>().ok())
+                .is_some_and(|el| A11yMirror::is_enable_button(&el.id()));
+            if is_button {
+                e.prevent_default();
+                enable_a11y();
+            }
+        });
+    }
     listen::<Event>(target, "click", false, |e| {
         let Some(element) = e
             .target()
