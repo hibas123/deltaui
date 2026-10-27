@@ -4,7 +4,7 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
-## Unreleased
+## 0.0.7 - 2026-10-28
 
 ### Changed
 - Web: the ARIA mirror of the accessibility tree is now off until a screen reader or keyboard user
