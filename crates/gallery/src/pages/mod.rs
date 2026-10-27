@@ -29,6 +29,8 @@ fn primary_style(s: Style) -> Style {
 }
 
 mod async_page;
+#[cfg(feature = "bench")]
+mod bench;
 mod canvas;
 mod charts;
 mod counter;
@@ -48,6 +50,8 @@ mod visuals;
 mod windows;
 
 pub use async_page::async_page;
+#[cfg(feature = "bench")]
+pub use bench::bench;
 pub use canvas::canvas;
 pub use charts::charts;
 pub use counter::counter;

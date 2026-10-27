@@ -299,6 +299,22 @@ fn remote_setter_from_thread() {
 }
 
 #[test]
+fn interval_skips_missed_ticks_instead_of_catching_up() {
+    use std::time::Duration;
+    create_root(|| {
+        let ticks = signal(0);
+        interval(Duration::from_millis(5), move || ticks.update(|t| *t += 1));
+        run_tasks();
+        // A slow frame: the event loop is busy for ten periods.
+        std::thread::sleep(Duration::from_millis(50));
+        run_tasks();
+        // Catching up would run the missed ticks back to back in this one pass, and a tick
+        // slower than the period would never let a frame through again.
+        assert_eq!(ticks.get_untracked(), 1, "one tick after the stall");
+    });
+}
+
+#[test]
 fn sleep_and_interval_fire() {
     use std::time::Duration;
     create_root(|| {

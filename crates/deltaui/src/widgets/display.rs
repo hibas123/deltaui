@@ -125,8 +125,13 @@ pub fn badge(text: impl IntoText) -> Element {
         let id = id.clone();
         move |t| {
             if let Some(id) = id.get() {
+                // The label keeps its style, and it is changed in place: replacing the child
+                // twice before the tree took the first new one panicked ("child not found").
                 bridge::queue_edit::<Badge>(id, move |mut w| {
-                    Badge::set_child(&mut w, NewWidget::new(masonry::widgets::Label::new(t)));
+                    let mut child = Badge::child_mut(&mut w);
+                    if let Some(mut label) = child.try_downcast::<masonry::widgets::Label>() {
+                        masonry::widgets::Label::set_text(&mut label, t);
+                    }
                 });
             }
         }

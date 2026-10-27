@@ -730,6 +730,14 @@ DELTAUI_SCREENSHOT=out.png DELTAUI_SCRIPT="click:Inputs;input:0;type:Hi;enter" \
   gallery with the test harness: `cargo test --release -p gallery --features testing --test perf
   -- --nocapture`. Dependencies are compiled with optimizations even in dev builds, but your own
   code is not, so dev numbers are two to four times higher.
+- **A page that is hard to keep fast.** The gallery's "Benchmark" page, behind the `bench`
+  feature (`cargo run --release -p gallery --features bench`, `trunk serve --features bench`,
+  `android/build.sh --bench`), is a dense dashboard: KPI tiles with sparklines, a chart of
+  4800 points, a virtual list of up to 100 000 rich rows with search and sort, a 20 000-row
+  table, a deep tree, a heat map of up to 3000 reactive cells and an event log, all fed by live
+  data at a chosen rate. `DELTAUI_PAGE=bench` starts on it (with `scripts/bench-desktop.py bench`
+  the live data is on), and `tests/bench_page.rs` times it headlessly (`--features
+  testing,bench`).
 - **Expensive work on high-rate input.** Mice send hundreds of moves per second but frames are
   drawn about 60 times per second. Do the expensive part of a drag once per frame (record the
   latest position in the pointer handler and apply it in the widget's `on_anim_frame`), like the

@@ -22,7 +22,7 @@ use crate::widgets::{
 };
 
 /// What a line of a [`terminal`] is, which gives it its color.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum LineKind {
     /// A command the user typed, behind the prompt.
     Input,
@@ -299,9 +299,21 @@ impl View for TerminalView {
         }
 
         let body_prompt = prompt.clone();
+        // A line is keyed by what it says (and which repeat of that it is), not by its index:
+        // a log that drops its oldest lines would otherwise keep every key and show stale text.
         let list = for_each(
-            move || lines().into_iter().enumerate().collect::<Vec<_>>(),
-            |(index, _)| *index,
+            move || {
+                let mut seen = std::collections::HashMap::<(LineKind, String), usize>::new();
+                lines()
+                    .into_iter()
+                    .map(|line| {
+                        let repeat = seen.entry((line.kind, line.text.clone())).or_default();
+                        *repeat += 1;
+                        (*repeat, line)
+                    })
+                    .collect::<Vec<_>>()
+            },
+            |(repeat, line)| (line.kind, line.text.clone(), *repeat),
             move |(_, line)| line_view(line, body_prompt.clone()),
         );
         let tail = (cursor && on_submit.is_none()).then(|| cursor_line(prompt.clone(), blink));

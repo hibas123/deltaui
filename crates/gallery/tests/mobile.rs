@@ -3,7 +3,7 @@
 use deltaui::persist::persisted;
 use deltaui::testing::Harness;
 
-const PAGES: [&str; 19] = [
+const PAGES: &[&str] = &[
     "counter",
     "inputs",
     "forms",
@@ -23,6 +23,8 @@ const PAGES: [&str; 19] = [
     "windows",
     "theme",
     "languages",
+    #[cfg(feature = "bench")]
+    "bench",
 ];
 
 /// Widgets of the app that reach past the window's right edge: (type, left, right, text).

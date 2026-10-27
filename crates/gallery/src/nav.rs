@@ -24,10 +24,12 @@ pub(crate) enum Page {
     Windows,
     Theme,
     Languages,
+    #[cfg(feature = "bench")]
+    Bench,
 }
 
 /// Each page with the key of its name in the catalogs (`nav.<key>`).
-pub(crate) const PAGES: [(Page, &str); 19] = [
+pub(crate) const PAGES: &[(Page, &str)] = &[
     (Page::Counter, "counter"),
     (Page::Inputs, "inputs"),
     (Page::Forms, "forms"),
@@ -47,6 +49,8 @@ pub(crate) const PAGES: [(Page, &str); 19] = [
     (Page::Windows, "windows"),
     (Page::Theme, "theme"),
     (Page::Languages, "languages"),
+    #[cfg(feature = "bench")]
+    (Page::Bench, "bench"),
 ];
 
 const ICON_MENU: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/></svg>"#;
@@ -140,6 +144,8 @@ fn page_icon(page: Page) -> &'static str {
         Page::Languages => nav_svg!(
             r#"<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>"#
         ),
+        #[cfg(feature = "bench")]
+        Page::Bench => nav_svg!(r#"<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 6-7"/>"#),
     }
 }
 
@@ -158,6 +164,8 @@ fn section_of(page: Page) -> &'static str {
         | Page::Gestures
         | Page::Windows => "interface",
         Page::Theme | Page::Languages => "app",
+        #[cfg(feature = "bench")]
+        Page::Bench => "debug",
     }
 }
 

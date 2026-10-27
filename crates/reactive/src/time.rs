@@ -142,7 +142,8 @@ impl Future for Sleep {
     }
 }
 
-/// Calls `f` every `period` until the current owner is disposed.
+/// Calls `f` every `period` until the current owner is disposed. Ticks missed while the thread
+/// was busy are skipped, not caught up: the next one comes a full `period` after the late one.
 pub fn interval(period: Duration, mut f: impl FnMut() + 'static) {
     spawn_local(async move {
         let mut next = Instant::now() + period;
@@ -152,7 +153,13 @@ pub fn interval(period: Duration, mut f: impl FnMut() + 'static) {
                 sleep(next - now).await;
             }
             f();
+            // Catching up would run the missed ticks back to back without yielding: no frame
+            // gets drawn in between, which makes the next ticks late too, and the app spirals.
             next += period;
+            let now = Instant::now();
+            if next <= now {
+                next = now + period;
+            }
         }
     });
 }

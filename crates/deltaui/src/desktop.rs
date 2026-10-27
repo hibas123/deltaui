@@ -243,6 +243,9 @@ struct Bench {
     tick: u32,
 }
 
+/// How long one flush keeps going while work keeps arriving, before the event loop gets a turn.
+const FLUSH_BUDGET: std::time::Duration = std::time::Duration::from_millis(8);
+
 /// Wakes the event loop so the driver flushes the updates caused by our own events.
 fn wake() {
     deltaui_reactive::UiDispatcher::current().dispatch(|| {});
@@ -953,6 +956,7 @@ impl Driver {
 
     fn flush(&mut self, ctx: &mut DriverCtx<'_>) {
         let _timer = crate::frame_stats::time("  of which app flush");
+        let started = std::time::Instant::now();
         loop {
             run_tasks();
             self.apply_window_ops(ctx);
@@ -966,6 +970,14 @@ impl Driver {
                 && !bridge::has_pending_ops()
                 && !deltaui_reactive::has_pending_work()
             {
+                break;
+            }
+            // A timer that fires faster than its work takes is due again every time this loop
+            // looks, so it would never end and no frame would be drawn (a heavy page with a
+            // 16 ms interval). Past the budget the rest waits for the next turn of the event
+            // loop, which draws first.
+            if started.elapsed() > FLUSH_BUDGET {
+                wake();
                 break;
             }
         }

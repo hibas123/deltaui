@@ -276,3 +276,22 @@ fn multi_select_edits_a_set_over_dynamic_options() {
     h.pump();
     assert_eq!(selected.get(), BTreeSet::from([1, 3]));
 }
+
+#[test]
+fn badge_text_changes_more_than_once_between_frames() {
+    let count = std::cell::Cell::new(None);
+    let mut h = Harness::with_size(200, 100, || {
+        let n = signal(1u32);
+        count.set(Some(n));
+        badge(move || n.get().to_string())
+    });
+    let n = count.get().unwrap();
+    // Two changes before the tree catches up used to replace the label twice and panic.
+    n.set(2);
+    n.set(3);
+    h.pump();
+    assert!(h.find_text("3").is_some());
+    n.set(4);
+    h.pump();
+    assert!(h.find_text("4").is_some());
+}

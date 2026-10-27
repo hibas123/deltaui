@@ -134,6 +134,8 @@ pub fn app() -> impl View {
         pages::windows().into_any(),
         theme_editor::theme_editor().into_any(),
         languages::languages().into_any(),
+        #[cfg(feature = "bench")]
+        pages::bench().into_any(),
     ];
     let active = move || {
         PAGES
