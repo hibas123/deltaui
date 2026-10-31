@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.0.7"
+version = "0.0.8"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 rust-version = "1.96"
@@ -12,14 +12,14 @@ keywords = ["gui", "reactive", "signals", "masonry", "ui"]
 categories = ["gui"]
 
 [workspace.dependencies]
-deltaui_reactive = { path = "crates/reactive", version = "0.0.7" }
-deltaui_macros = { path = "crates/macros", version = "0.0.7" }
+deltaui_reactive = { path = "crates/reactive", version = "0.0.8" }
+deltaui_macros = { path = "crates/macros", version = "0.0.8" }
 slotmap = "1.0"
 # Masonry is 0.x and moves fast, and we patch it. The patched crates are published under the
 # `deltaui_` prefix (forks on git.hibas.dev, see docs/forks.md); their library names are the
 # originals, so the code says `masonry::...`, `winit::...`.
-masonry = { package = "deltaui_masonry", version = "0.4.0", default-features = false }
-masonry_winit = { package = "deltaui_masonry_winit", version = "0.4.0", default-features = false }
+masonry = { package = "deltaui_masonry", version = "0.4.1", default-features = false }
+masonry_winit = { package = "deltaui_masonry_winit", version = "0.4.1", default-features = false }
 
 # Dependencies (Masonry, Vello, Parley, …) are far too slow without optimizations;
 # compile them optimized even in dev builds, keep our own crates debuggable.

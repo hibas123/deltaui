@@ -4,7 +4,17 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
-## Unreleased
+## 0.0.8 - 2026-10-31
+
+### Changed
+- Performance, from the new measurement framework: the forks now keep the strips of clip paths
+  between frames, leave widgets outside their ancestors' clips out of the scene, look up tree nodes
+  in constant time, share one font mapping, hash property lookups cheaply, and no longer pay for
+  detailed tracing spans on Android. On a phone the benchmark page went from 86 to 105 frames per
+  second while swiping and from ~51 to the display's 60 in forced redraws; on a desktop from
+  46 to ~140 frames per second.
+- The benchmark page of the gallery starts with a full event log, so it is in its steady state
+  from the first frame.
 
 ### Added
 - `scripts/perf.py`: a performance measurement framework with one result format for the headless
