@@ -1,0 +1,838 @@
+{
+ "schema": 1,
+ "target": "web",
+ "label": "baseline",
+ "time": "2026-10-31T21:53:47+01:00",
+ "git": {
+  "commit": "b2c906b",
+  "branch": "main",
+  "dirty": true
+ },
+ "host": {
+  "os": "Linux-7.2.7-1-cachyos-x86_64-with-glibc2.44",
+  "cpu": "AMD Ryzen 9 7950X 16-Core Processor",
+  "cores": 32,
+  "busy_before_runs": [
+   0.9,
+   0.9,
+   0.6
+  ],
+  "noisy": false
+ },
+ "config": {
+  "gpu": "webgpu",
+  "seconds": 5,
+  "pages": "default",
+  "device": "headless-chromium",
+  "viewport": "1280x800",
+  "repeat": 3
+ },
+ "metrics": [
+  {
+   "name": "web/bundle/wasm",
+   "value": 8234744.0,
+   "unit": "bytes",
+   "better": "lower",
+   "samples": [
+    8234744.0,
+    8234744.0,
+    8234744.0
+   ]
+  },
+  {
+   "name": "web/bundle/wasm-gzip",
+   "value": 3251333.0,
+   "unit": "bytes",
+   "better": "lower",
+   "samples": [
+    3251333.0,
+    3251333.0,
+    3251333.0
+   ]
+  },
+  {
+   "name": "web/webgpu/lists/fps",
+   "value": 617.149639007022,
+   "unit": "fps",
+   "better": "higher",
+   "samples": [
+    609.5499472982917,
+    626.2519146930599,
+    617.149639007022
+   ]
+  },
+  {
+   "name": "web/webgpu/lists/frame-p50",
+   "value": 1.5,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    1.5,
+    1.5,
+    1.5
+   ]
+  },
+  {
+   "name": "web/webgpu/lists/frame-p95",
+   "value": 1.7000000000007276,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    1.7000000000007276,
+    1.699999999999818,
+    1.7999999999997272
+   ]
+  },
+  {
+   "name": "web/webgpu/lists/frame-p99",
+   "value": 3.9000000000005457,
+   "unit": "ms",
+   "better": "lower",
+   "gate": false,
+   "samples": [
+    3.9000000000005457,
+    3.600000000000364,
+    4.399999999999636
+   ]
+  },
+  {
+   "name": "web/webgpu/lists/main-thread-per-frame",
+   "value": 1.6090054469721247,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    1.624353555120678,
+    1.5803915360501568,
+    1.6090054469721247
+   ]
+  },
+  {
+   "name": "web/webgpu/lists/js-heap",
+   "value": 2.1457176208496094,
+   "unit": "MB",
+   "better": "lower",
+   "samples": [
+    2.093059539794922,
+    2.4060592651367188,
+    2.1457176208496094
+   ]
+  },
+  {
+   "name": "web/webgpu/lists/paint",
+   "value": 1.458,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    1.4776,
+    1.449230769230769,
+    1.458
+   ]
+  },
+  {
+   "name": "web/webgpu/lists/scene",
+   "value": 0.462,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.4648,
+    0.4419230769230769,
+    0.462
+   ]
+  },
+  {
+   "name": "web/webgpu/lists/render-call",
+   "value": 0.9996153846153846,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    1.0084,
+    0.9996153846153846,
+    0.9896
+   ]
+  },
+  {
+   "name": "web/webgpu/lists/gpu-frame",
+   "value": 272.4411111111111,
+   "unit": "ms",
+   "better": "lower",
+   "gate": false,
+   "samples": [
+    272.4411111111111,
+    340.24833333333333,
+    227.28
+   ]
+  },
+  {
+   "name": "web/webgpu/table/fps",
+   "value": 550.68586146996,
+   "unit": "fps",
+   "better": "higher",
+   "samples": [
+    550.68586146996,
+    550.482546406378,
+    560.3020067554143
+   ]
+  },
+  {
+   "name": "web/webgpu/table/frame-p50",
+   "value": 1.699999999999818,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    1.699999999999818,
+    1.699999999999818,
+    1.699999999999818
+   ]
+  },
+  {
+   "name": "web/webgpu/table/frame-p95",
+   "value": 2.0,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    2.0999999999994543,
+    2.0,
+    2.0
+   ]
+  },
+  {
+   "name": "web/webgpu/table/frame-p99",
+   "value": 4.5,
+   "unit": "ms",
+   "better": "lower",
+   "gate": false,
+   "samples": [
+    4.599999999999454,
+    4.5,
+    4.099999999999454
+   ]
+  },
+  {
+   "name": "web/webgpu/table/main-thread-per-frame",
+   "value": 1.8042895500725686,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    1.8046270387821672,
+    1.8042895500725686,
+    1.773024104927331
+   ]
+  },
+  {
+   "name": "web/webgpu/table/js-heap",
+   "value": 2.4736099243164062,
+   "unit": "MB",
+   "better": "lower",
+   "samples": [
+    2.479480743408203,
+    2.4736099243164062,
+    2.3456649780273438
+   ]
+  },
+  {
+   "name": "web/webgpu/table/paint",
+   "value": 1.6628571428571428,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    1.6668181818181818,
+    1.6628571428571428,
+    1.6322727272727273
+   ]
+  },
+  {
+   "name": "web/webgpu/table/scene",
+   "value": 0.5433333333333333,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.5540909090909091,
+    0.5433333333333333,
+    0.5145454545454545
+   ]
+  },
+  {
+   "name": "web/webgpu/table/render-call",
+   "value": 1.1109090909090908,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    1.1018181818181818,
+    1.112857142857143,
+    1.1109090909090908
+   ]
+  },
+  {
+   "name": "web/webgpu/table/gpu-frame",
+   "value": 128.125,
+   "unit": "ms",
+   "better": "lower",
+   "gate": false,
+   "samples": [
+    120.26571428571428,
+    128.125,
+    163.89866666666666
+   ]
+  },
+  {
+   "name": "web/webgpu/visuals/fps",
+   "value": 375.144209730676,
+   "unit": "fps",
+   "better": "higher",
+   "samples": [
+    373.4999504115838,
+    376.99968632371395,
+    375.144209730676
+   ]
+  },
+  {
+   "name": "web/webgpu/visuals/frame-p50",
+   "value": 2.5999999999994543,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    2.599999999999909,
+    2.5,
+    2.5999999999994543
+   ]
+  },
+  {
+   "name": "web/webgpu/visuals/frame-p95",
+   "value": 3.0,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    3.0,
+    2.899999999999636,
+    3.0
+   ]
+  },
+  {
+   "name": "web/webgpu/visuals/frame-p99",
+   "value": 5.600000000000364,
+   "unit": "ms",
+   "better": "lower",
+   "gate": false,
+   "samples": [
+    5.600000000000364,
+    5.199999999999818,
+    6.0
+   ]
+  },
+  {
+   "name": "web/webgpu/visuals/main-thread-per-frame",
+   "value": 2.651018018018018,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    2.664934182590233,
+    2.635676195426196,
+    2.651018018018018
+   ]
+  },
+  {
+   "name": "web/webgpu/visuals/js-heap",
+   "value": 2.4752044677734375,
+   "unit": "MB",
+   "better": "lower",
+   "samples": [
+    2.4752044677734375,
+    2.3966064453125,
+    2.5438194274902344
+   ]
+  },
+  {
+   "name": "web/webgpu/visuals/paint",
+   "value": 2.508,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    2.525,
+    2.4726666666666666,
+    2.508
+   ]
+  },
+  {
+   "name": "web/webgpu/visuals/scene",
+   "value": 0.5046666666666667,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.5121428571428571,
+    0.4726666666666667,
+    0.5046666666666667
+   ]
+  },
+  {
+   "name": "web/webgpu/visuals/render-call",
+   "value": 1.9946666666666666,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    2.005,
+    1.9913333333333332,
+    1.9946666666666666
+   ]
+  },
+  {
+   "name": "web/webgpu/visuals/gpu-frame",
+   "value": 229.2369230769231,
+   "unit": "ms",
+   "better": "lower",
+   "gate": false,
+   "samples": [
+    229.2369230769231,
+    394.315,
+    213.10272727272726
+   ]
+  },
+  {
+   "name": "web/webgpu/canvas/fps",
+   "value": 639.2154545991611,
+   "unit": "fps",
+   "better": "higher",
+   "samples": [
+    638.5407032802693,
+    639.2154545991611,
+    644.1984581933189
+   ]
+  },
+  {
+   "name": "web/webgpu/canvas/frame-p50",
+   "value": 1.5,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    1.5,
+    1.5,
+    1.5
+   ]
+  },
+  {
+   "name": "web/webgpu/canvas/frame-p95",
+   "value": 1.6000000000003638,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    1.6000000000003638,
+    1.699999999999818,
+    1.6000000000003638
+   ]
+  },
+  {
+   "name": "web/webgpu/canvas/frame-p99",
+   "value": 3.9000000000005457,
+   "unit": "ms",
+   "better": "lower",
+   "gate": false,
+   "samples": [
+    3.9000000000005457,
+    5.199999999999818,
+    3.899999999999636
+   ]
+  },
+  {
+   "name": "web/webgpu/canvas/main-thread-per-frame",
+   "value": 1.5531555281798586,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    1.5546346272335179,
+    1.5531555281798586,
+    1.5321401840490796
+   ]
+  },
+  {
+   "name": "web/webgpu/canvas/js-heap",
+   "value": 2.5178489685058594,
+   "unit": "MB",
+   "better": "lower",
+   "samples": [
+    2.6265869140625,
+    2.5178489685058594,
+    2.474170684814453
+   ]
+  },
+  {
+   "name": "web/webgpu/canvas/paint",
+   "value": 1.4253846153846153,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    1.4253846153846153,
+    1.426153846153846,
+    1.4088461538461539
+   ]
+  },
+  {
+   "name": "web/webgpu/canvas/scene",
+   "value": 0.41807692307692307,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.41807692307692307,
+    0.42846153846153845,
+    0.4107692307692308
+   ]
+  },
+  {
+   "name": "web/webgpu/canvas/render-call",
+   "value": 0.9926923076923077,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    1.0007692307692309,
+    0.9926923076923077,
+    0.9923076923076923
+   ]
+  },
+  {
+   "name": "web/webgpu/canvas/gpu-frame",
+   "value": 224.41230769230768,
+   "unit": "ms",
+   "better": "lower",
+   "gate": false,
+   "samples": [
+    224.41230769230768,
+    172.39588235294116,
+    275.991
+   ]
+  },
+  {
+   "name": "web/webgpu/charts/fps",
+   "value": 378.41681150260706,
+   "unit": "fps",
+   "better": "higher",
+   "samples": [
+    378.41681150260706,
+    383.3339865950691,
+    377.9648652378793
+   ]
+  },
+  {
+   "name": "web/webgpu/charts/frame-p50",
+   "value": 2.5999999999994543,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    2.5999999999994543,
+    2.5,
+    2.5999999999994543
+   ]
+  },
+  {
+   "name": "web/webgpu/charts/frame-p95",
+   "value": 2.899999999999636,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    2.899999999999636,
+    2.800000000000182,
+    2.900000000000091
+   ]
+  },
+  {
+   "name": "web/webgpu/charts/frame-p99",
+   "value": 5.600000000000364,
+   "unit": "ms",
+   "better": "lower",
+   "gate": false,
+   "samples": [
+    5.600000000000364,
+    5.699999999999818,
+    5.600000000000364
+   ]
+  },
+  {
+   "name": "web/webgpu/charts/main-thread-per-frame",
+   "value": 2.628943140323422,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    2.628943140323422,
+    2.5912667347981597,
+    2.6328117831074036
+   ]
+  },
+  {
+   "name": "web/webgpu/charts/js-heap",
+   "value": 2.409343719482422,
+   "unit": "MB",
+   "better": "lower",
+   "samples": [
+    2.3749618530273438,
+    2.536540985107422,
+    2.409343719482422
+   ]
+  },
+  {
+   "name": "web/webgpu/charts/paint",
+   "value": 2.504,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    2.504,
+    2.47375,
+    2.506666666666667
+   ]
+  },
+  {
+   "name": "web/webgpu/charts/scene",
+   "value": 0.4726666666666667,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.4726666666666667,
+    0.460625,
+    0.4886666666666667
+   ]
+  },
+  {
+   "name": "web/webgpu/charts/render-call",
+   "value": 2.009333333333333,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    2.0246666666666666,
+    2.0075,
+    2.009333333333333
+   ]
+  },
+  {
+   "name": "web/webgpu/charts/gpu-frame",
+   "value": 269.5525,
+   "unit": "ms",
+   "better": "lower",
+   "gate": false,
+   "samples": [
+    269.5525,
+    368.5945454545454,
+    261.737
+   ]
+  },
+  {
+   "name": "web/webgpu/overlays/fps",
+   "value": 687.4358366895681,
+   "unit": "fps",
+   "better": "higher",
+   "samples": [
+    687.4179195170237,
+    687.4358366895681,
+    692.6509497294949
+   ]
+  },
+  {
+   "name": "web/webgpu/overlays/frame-p50",
+   "value": 1.3999999999996362,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    1.3999999999996362,
+    1.3999999999996362,
+    1.300000000000182
+   ]
+  },
+  {
+   "name": "web/webgpu/overlays/frame-p95",
+   "value": 1.5999999999994543,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    1.5999999999994543,
+    1.5999999999994543,
+    1.5
+   ]
+  },
+  {
+   "name": "web/webgpu/overlays/frame-p99",
+   "value": 3.699999999999818,
+   "unit": "ms",
+   "better": "lower",
+   "gate": false,
+   "samples": [
+    3.699999999999818,
+    3.699999999999818,
+    3.199999999999818
+   ]
+  },
+  {
+   "name": "web/webgpu/overlays/main-thread-per-frame",
+   "value": 1.4327762257696695,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    1.4327762257696695,
+    1.443227390180878,
+    1.4198979766315187
+   ]
+  },
+  {
+   "name": "web/webgpu/overlays/js-heap",
+   "value": 2.416492462158203,
+   "unit": "MB",
+   "better": "lower",
+   "samples": [
+    2.416492462158203,
+    2.409374237060547,
+    2.477825164794922
+   ]
+  },
+  {
+   "name": "web/webgpu/overlays/paint",
+   "value": 1.3107142857142857,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    1.3107142857142857,
+    1.3157142857142858,
+    1.29
+   ]
+  },
+  {
+   "name": "web/webgpu/overlays/scene",
+   "value": 0.4307142857142857,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.4307142857142857,
+    0.43285714285714283,
+    0.41464285714285715
+   ]
+  },
+  {
+   "name": "web/webgpu/overlays/render-call",
+   "value": 0.875,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.875,
+    0.8778571428571429,
+    0.8717857142857143
+   ]
+  },
+  {
+   "name": "web/webgpu/overlays/gpu-frame",
+   "value": 218.84166666666667,
+   "unit": "ms",
+   "better": "lower",
+   "gate": false,
+   "samples": [
+    209.13538461538462,
+    218.84166666666667,
+    297.95222222222225
+   ]
+  },
+  {
+   "name": "web/webgpu/bench/fps",
+   "value": 97.55419125389919,
+   "unit": "fps",
+   "better": "higher",
+   "samples": [
+    95.57063048683162,
+    98.3671060397403,
+    97.55419125389919
+   ]
+  },
+  {
+   "name": "web/webgpu/bench/frame-p50",
+   "value": 9.899999999999636,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    10.100000000000364,
+    9.799999999999727,
+    9.899999999999636
+   ]
+  },
+  {
+   "name": "web/webgpu/bench/frame-p95",
+   "value": 12.200000000000273,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    12.5,
+    12.200000000000273,
+    12.100000000000364
+   ]
+  },
+  {
+   "name": "web/webgpu/bench/frame-p99",
+   "value": 17.5,
+   "unit": "ms",
+   "better": "lower",
+   "gate": false,
+   "samples": [
+    17.5,
+    17.5,
+    17.600000000000364
+   ]
+  },
+  {
+   "name": "web/webgpu/bench/main-thread-per-frame",
+   "value": 10.224390243902441,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    10.449364583333335,
+    10.137996007984032,
+    10.224390243902441
+   ]
+  },
+  {
+   "name": "web/webgpu/bench/js-heap",
+   "value": 2.3841514587402344,
+   "unit": "MB",
+   "better": "lower",
+   "samples": [
+    2.3841514587402344,
+    2.3246383666992188,
+    2.3857383728027344
+   ]
+  },
+  {
+   "name": "web/webgpu/bench/paint",
+   "value": 9.83,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    10.09,
+    9.7675,
+    9.83
+   ]
+  },
+  {
+   "name": "web/webgpu/bench/scene",
+   "value": 1.58,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    1.7,
+    1.3875,
+    1.58
+   ]
+  },
+  {
+   "name": "web/webgpu/bench/render-call",
+   "value": 8.365,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    8.370000000000001,
+    8.365,
+    8.24
+   ]
+  },
+  {
+   "name": "web/webgpu/bench/gpu-frame",
+   "value": 815.04,
+   "unit": "ms",
+   "better": "lower",
+   "gate": false,
+   "samples": [
+    815.04,
+    472.2175,
+    1395.18
+   ]
+  }
+ ]
+}

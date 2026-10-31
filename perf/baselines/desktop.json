@@ -1,0 +1,1634 @@
+{
+ "schema": 1,
+ "target": "desktop",
+ "label": "baseline",
+ "time": "2026-10-31T21:44:50+01:00",
+ "git": {
+  "commit": "b2c906b",
+  "branch": "main",
+  "dirty": false
+ },
+ "host": {
+  "os": "Linux-7.2.7-1-cachyos-x86_64-with-glibc2.44",
+  "cpu": "AMD Ryzen 9 7950X 16-Core Processor",
+  "cores": 32,
+  "busy_before_runs": [
+   0.7,
+   0.9,
+   0.8
+  ],
+  "noisy": false
+ },
+ "config": {
+  "binary": "target/release/gallery",
+  "size": "default",
+  "seconds": 5,
+  "pages": "all",
+  "device": "desktop",
+  "repeat": 3
+ },
+ "metrics": [
+  {
+   "name": "desktop/counter/fps",
+   "value": 144.5,
+   "unit": "fps",
+   "better": "higher",
+   "samples": [
+    144.5,
+    144.5,
+    145.0
+   ]
+  },
+  {
+   "name": "desktop/counter/scene",
+   "value": 0.3,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.3,
+    0.3,
+    0.3
+   ]
+  },
+  {
+   "name": "desktop/counter/encode",
+   "value": 0.5,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.5,
+    0.5,
+    0.5
+   ]
+  },
+  {
+   "name": "desktop/counter/present",
+   "value": 0.0,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "desktop/counter/work",
+   "value": 0.8,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.8,
+    0.8,
+    0.8
+   ]
+  },
+  {
+   "name": "desktop/counter/cpu-per-frame",
+   "value": 1.1245850552130616,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    1.1556421540632242,
+    1.1012841517052907,
+    1.1245850552130616
+   ]
+  },
+  {
+   "name": "desktop/counter/worst-gap",
+   "value": 7.5,
+   "unit": "ms",
+   "better": "lower",
+   "gate": false,
+   "samples": [
+    7.7,
+    7.4,
+    7.5
+   ]
+  },
+  {
+   "name": "desktop/counter/rss",
+   "value": 111.546875,
+   "unit": "MB",
+   "better": "lower",
+   "samples": [
+    109.94921875,
+    111.546875,
+    111.65625
+   ]
+  },
+  {
+   "name": "desktop/inputs/fps",
+   "value": 144.5,
+   "unit": "fps",
+   "better": "higher",
+   "samples": [
+    144.5,
+    144.0,
+    145.0
+   ]
+  },
+  {
+   "name": "desktop/inputs/scene",
+   "value": 0.3,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.3,
+    0.3,
+    0.3
+   ]
+  },
+  {
+   "name": "desktop/inputs/encode",
+   "value": 0.9,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.9,
+    0.9,
+    0.9
+   ]
+  },
+  {
+   "name": "desktop/inputs/present",
+   "value": 0.0,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "desktop/inputs/work",
+   "value": 1.2,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    1.2,
+    1.2,
+    1.2
+   ]
+  },
+  {
+   "name": "desktop/inputs/cpu-per-frame",
+   "value": 1.4955710702170617,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    1.4955710702170617,
+    1.5144073346430909,
+    1.4362170584648737
+   ]
+  },
+  {
+   "name": "desktop/inputs/worst-gap",
+   "value": 7.7,
+   "unit": "ms",
+   "better": "lower",
+   "gate": false,
+   "samples": [
+    7.7,
+    7.7,
+    7.5
+   ]
+  },
+  {
+   "name": "desktop/inputs/rss",
+   "value": 112.203125,
+   "unit": "MB",
+   "better": "lower",
+   "samples": [
+    111.78515625,
+    112.53515625,
+    112.203125
+   ]
+  },
+  {
+   "name": "desktop/forms/fps",
+   "value": 144.5,
+   "unit": "fps",
+   "better": "higher",
+   "samples": [
+    145.0,
+    144.5,
+    144.0
+   ]
+  },
+  {
+   "name": "desktop/forms/scene",
+   "value": 0.3,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.3,
+    0.3,
+    0.3
+   ]
+  },
+  {
+   "name": "desktop/forms/encode",
+   "value": 0.6,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.6,
+    0.6499999999999999,
+    0.6
+   ]
+  },
+  {
+   "name": "desktop/forms/present",
+   "value": 0.0,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "desktop/forms/work",
+   "value": 0.8999999999999999,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.8999999999999999,
+    0.95,
+    0.8999999999999999
+   ]
+  },
+  {
+   "name": "desktop/forms/cpu-per-frame",
+   "value": 1.2278978388998034,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    1.2329787954745615,
+    1.2236490574503232,
+    1.2278978388998034
+   ]
+  },
+  {
+   "name": "desktop/forms/worst-gap",
+   "value": 7.5,
+   "unit": "ms",
+   "better": "lower",
+   "gate": false,
+   "samples": [
+    7.5,
+    7.4,
+    7.5
+   ]
+  },
+  {
+   "name": "desktop/forms/rss",
+   "value": 111.6796875,
+   "unit": "MB",
+   "better": "lower",
+   "samples": [
+    111.89453125,
+    110.95703125,
+    111.6796875
+   ]
+  },
+  {
+   "name": "desktop/layout/fps",
+   "value": 144.5,
+   "unit": "fps",
+   "better": "higher",
+   "samples": [
+    144.5,
+    144.0,
+    145.0
+   ]
+  },
+  {
+   "name": "desktop/layout/scene",
+   "value": 0.3,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.3,
+    0.3,
+    0.3
+   ]
+  },
+  {
+   "name": "desktop/layout/encode",
+   "value": 0.6,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.6,
+    0.5,
+    0.6
+   ]
+  },
+  {
+   "name": "desktop/layout/present",
+   "value": 0.0,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "desktop/layout/work",
+   "value": 0.8999999999999999,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.8999999999999999,
+    0.8,
+    0.8999999999999999
+   ]
+  },
+  {
+   "name": "desktop/layout/cpu-per-frame",
+   "value": 1.1556685542586387,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    1.1556685542586387,
+    1.1574074074074074,
+    1.1516834902784365
+   ]
+  },
+  {
+   "name": "desktop/layout/worst-gap",
+   "value": 7.5,
+   "unit": "ms",
+   "better": "lower",
+   "gate": false,
+   "samples": [
+    7.5,
+    7.5,
+    7.5
+   ]
+  },
+  {
+   "name": "desktop/layout/rss",
+   "value": 111.4140625,
+   "unit": "MB",
+   "better": "lower",
+   "samples": [
+    111.4140625,
+    111.04296875,
+    111.48046875
+   ]
+  },
+  {
+   "name": "desktop/todos/fps",
+   "value": 144.5,
+   "unit": "fps",
+   "better": "higher",
+   "samples": [
+    144.0,
+    144.5,
+    144.5
+   ]
+  },
+  {
+   "name": "desktop/todos/scene",
+   "value": 0.3,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.3,
+    0.3,
+    0.3
+   ]
+  },
+  {
+   "name": "desktop/todos/encode",
+   "value": 0.6,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.6,
+    0.6,
+    0.5
+   ]
+  },
+  {
+   "name": "desktop/todos/present",
+   "value": 0.0,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "desktop/todos/work",
+   "value": 0.8999999999999999,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.8999999999999999,
+    0.8999999999999999,
+    0.8
+   ]
+  },
+  {
+   "name": "desktop/todos/cpu-per-frame",
+   "value": 1.1437908496732025,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    1.1437908496732025,
+    1.1556685542586387,
+    1.1420724536203017
+   ]
+  },
+  {
+   "name": "desktop/todos/worst-gap",
+   "value": 7.4,
+   "unit": "ms",
+   "better": "lower",
+   "gate": false,
+   "samples": [
+    7.4,
+    7.5,
+    7.4
+   ]
+  },
+  {
+   "name": "desktop/todos/rss",
+   "value": 111.5234375,
+   "unit": "MB",
+   "better": "lower",
+   "samples": [
+    111.34765625,
+    111.5234375,
+    112.1640625
+   ]
+  },
+  {
+   "name": "desktop/lists/fps",
+   "value": 144.0,
+   "unit": "fps",
+   "better": "higher",
+   "samples": [
+    144.0,
+    144.0,
+    144.5
+   ]
+  },
+  {
+   "name": "desktop/lists/scene",
+   "value": 0.3,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.3,
+    0.3,
+    0.3
+   ]
+  },
+  {
+   "name": "desktop/lists/encode",
+   "value": 0.5,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.5,
+    0.5,
+    0.5
+   ]
+  },
+  {
+   "name": "desktop/lists/present",
+   "value": 0.0,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.0,
+    0.05,
+    0.0
+   ]
+  },
+  {
+   "name": "desktop/lists/work",
+   "value": 0.8,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.8,
+    0.8500000000000001,
+    0.8
+   ]
+  },
+  {
+   "name": "desktop/lists/cpu-per-frame",
+   "value": 1.1420724536203017,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    1.132394673652041,
+    1.1596812922942588,
+    1.1420724536203017
+   ]
+  },
+  {
+   "name": "desktop/lists/worst-gap",
+   "value": 7.4,
+   "unit": "ms",
+   "better": "lower",
+   "gate": false,
+   "samples": [
+    7.4,
+    7.5,
+    7.4
+   ]
+  },
+  {
+   "name": "desktop/lists/rss",
+   "value": 111.6953125,
+   "unit": "MB",
+   "better": "lower",
+   "samples": [
+    111.6953125,
+    112.6328125,
+    111.47265625
+   ]
+  },
+  {
+   "name": "desktop/async/fps",
+   "value": 144.0,
+   "unit": "fps",
+   "better": "higher",
+   "samples": [
+    144.0,
+    144.0,
+    144.0
+   ]
+  },
+  {
+   "name": "desktop/async/scene",
+   "value": 0.3,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.3,
+    0.35,
+    0.3
+   ]
+  },
+  {
+   "name": "desktop/async/encode",
+   "value": 0.55,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.55,
+    0.6,
+    0.5
+   ]
+  },
+  {
+   "name": "desktop/async/present",
+   "value": 0.0,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.0,
+    0.1,
+    0.0
+   ]
+  },
+  {
+   "name": "desktop/async/work",
+   "value": 0.8500000000000001,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.8500000000000001,
+    1.05,
+    0.8
+   ]
+  },
+  {
+   "name": "desktop/async/cpu-per-frame",
+   "value": 1.14603798297315,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    1.14603798297315,
+    1.1733246016153678,
+    1.132394673652041
+   ]
+  },
+  {
+   "name": "desktop/async/worst-gap",
+   "value": 7.5,
+   "unit": "ms",
+   "better": "lower",
+   "gate": false,
+   "samples": [
+    7.4,
+    7.5,
+    7.5
+   ]
+  },
+  {
+   "name": "desktop/async/rss",
+   "value": 111.57421875,
+   "unit": "MB",
+   "better": "lower",
+   "samples": [
+    111.9765625,
+    110.85546875,
+    111.57421875
+   ]
+  },
+  {
+   "name": "desktop/overlays/fps",
+   "value": 145.0,
+   "unit": "fps",
+   "better": "higher",
+   "samples": [
+    144.5,
+    145.0,
+    145.0
+   ]
+  },
+  {
+   "name": "desktop/overlays/scene",
+   "value": 0.3,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.35,
+    0.3,
+    0.3
+   ]
+  },
+  {
+   "name": "desktop/overlays/encode",
+   "value": 0.5,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.5,
+    0.5,
+    0.5
+   ]
+  },
+  {
+   "name": "desktop/overlays/present",
+   "value": 0.0,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.05,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "desktop/overlays/work",
+   "value": 0.8,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.9,
+    0.8,
+    0.8
+   ]
+  },
+  {
+   "name": "desktop/overlays/cpu-per-frame",
+   "value": 1.0703881850823116,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    1.1012841517052907,
+    1.068289384719405,
+    1.0703881850823116
+   ]
+  },
+  {
+   "name": "desktop/overlays/worst-gap",
+   "value": 7.4,
+   "unit": "ms",
+   "better": "lower",
+   "gate": false,
+   "samples": [
+    7.5,
+    7.3,
+    7.4
+   ]
+  },
+  {
+   "name": "desktop/overlays/rss",
+   "value": 111.50390625,
+   "unit": "MB",
+   "better": "lower",
+   "samples": [
+    111.5859375,
+    111.30859375,
+    111.50390625
+   ]
+  },
+  {
+   "name": "desktop/menus/fps",
+   "value": 144.5,
+   "unit": "fps",
+   "better": "higher",
+   "samples": [
+    144.5,
+    144.5,
+    145.0
+   ]
+  },
+  {
+   "name": "desktop/menus/scene",
+   "value": 0.3,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.3,
+    0.3,
+    0.3
+   ]
+  },
+  {
+   "name": "desktop/menus/encode",
+   "value": 0.6,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.6,
+    0.6499999999999999,
+    0.6
+   ]
+  },
+  {
+   "name": "desktop/menus/present",
+   "value": 0.0,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "desktop/menus/work",
+   "value": 0.8999999999999999,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.8999999999999999,
+    0.95,
+    0.8999999999999999
+   ]
+  },
+  {
+   "name": "desktop/menus/cpu-per-frame",
+   "value": 1.23724515808866,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    1.264437359365334,
+    1.23724515808866,
+    1.2305611899932387
+   ]
+  },
+  {
+   "name": "desktop/menus/worst-gap",
+   "value": 7.5,
+   "unit": "ms",
+   "better": "lower",
+   "gate": false,
+   "samples": [
+    7.4,
+    7.6,
+    7.5
+   ]
+  },
+  {
+   "name": "desktop/menus/rss",
+   "value": 111.95703125,
+   "unit": "MB",
+   "better": "lower",
+   "samples": [
+    111.95703125,
+    112.0859375,
+    111.765625
+   ]
+  },
+  {
+   "name": "desktop/table/fps",
+   "value": 144.5,
+   "unit": "fps",
+   "better": "higher",
+   "samples": [
+    144.5,
+    144.5,
+    144.5
+   ]
+  },
+  {
+   "name": "desktop/table/scene",
+   "value": 0.3,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.3,
+    0.35,
+    0.3
+   ]
+  },
+  {
+   "name": "desktop/table/encode",
+   "value": 0.6,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.6,
+    0.6,
+    0.6
+   ]
+  },
+  {
+   "name": "desktop/table/present",
+   "value": 0.0,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "desktop/table/work",
+   "value": 0.8999999999999999,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.8999999999999999,
+    0.95,
+    0.8999999999999999
+   ]
+  },
+  {
+   "name": "desktop/table/cpu-per-frame",
+   "value": 1.23724515808866,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    1.2100529568119864,
+    1.2483886288079247,
+    1.23724515808866
+   ]
+  },
+  {
+   "name": "desktop/table/worst-gap",
+   "value": 7.4,
+   "unit": "ms",
+   "better": "lower",
+   "gate": false,
+   "samples": [
+    7.4,
+    7.5,
+    7.2
+   ]
+  },
+  {
+   "name": "desktop/table/rss",
+   "value": 114.1796875,
+   "unit": "MB",
+   "better": "lower",
+   "samples": [
+    113.72265625,
+    114.5078125,
+    114.1796875
+   ]
+  },
+  {
+   "name": "desktop/more/fps",
+   "value": 144.5,
+   "unit": "fps",
+   "better": "higher",
+   "samples": [
+    144.5,
+    144.5,
+    144.5
+   ]
+  },
+  {
+   "name": "desktop/more/scene",
+   "value": 0.3,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.3,
+    0.3,
+    0.3
+   ]
+  },
+  {
+   "name": "desktop/more/encode",
+   "value": 0.9,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.9,
+    0.9,
+    0.9
+   ]
+  },
+  {
+   "name": "desktop/more/present",
+   "value": 0.0,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "desktop/more/work",
+   "value": 1.2,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    1.2,
+    1.2,
+    1.2
+   ]
+  },
+  {
+   "name": "desktop/more/cpu-per-frame",
+   "value": 1.5363593721320727,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    1.5091671708553984,
+    1.5363593721320727,
+    1.5363593721320727
+   ]
+  },
+  {
+   "name": "desktop/more/worst-gap",
+   "value": 7.5,
+   "unit": "ms",
+   "better": "lower",
+   "gate": false,
+   "samples": [
+    7.5,
+    7.7,
+    7.5
+   ]
+  },
+  {
+   "name": "desktop/more/rss",
+   "value": 115.53125,
+   "unit": "MB",
+   "better": "lower",
+   "samples": [
+    115.53125,
+    114.4453125,
+    115.671875
+   ]
+  },
+  {
+   "name": "desktop/visuals/fps",
+   "value": 144.5,
+   "unit": "fps",
+   "better": "higher",
+   "samples": [
+    144.5,
+    145.0,
+    144.5
+   ]
+  },
+  {
+   "name": "desktop/visuals/scene",
+   "value": 0.3,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.3,
+    0.3,
+    0.3
+   ]
+  },
+  {
+   "name": "desktop/visuals/encode",
+   "value": 1.1,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    1.1,
+    1.1,
+    1.0
+   ]
+  },
+  {
+   "name": "desktop/visuals/present",
+   "value": 0.0,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "desktop/visuals/work",
+   "value": 1.4000000000000001,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    1.4000000000000001,
+    1.4000000000000001,
+    1.3
+   ]
+  },
+  {
+   "name": "desktop/visuals/cpu-per-frame",
+   "value": 1.666553756520561,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    1.6690413189497253,
+    1.666553756520561,
+    1.6315320766004313
+   ]
+  },
+  {
+   "name": "desktop/visuals/worst-gap",
+   "value": 7.6,
+   "unit": "ms",
+   "better": "lower",
+   "gate": false,
+   "samples": [
+    8.0,
+    7.6,
+    7.5
+   ]
+  },
+  {
+   "name": "desktop/visuals/rss",
+   "value": 113.73828125,
+   "unit": "MB",
+   "better": "lower",
+   "samples": [
+    113.73828125,
+    114.1640625,
+    112.765625
+   ]
+  },
+  {
+   "name": "desktop/canvas/fps",
+   "value": 144.5,
+   "unit": "fps",
+   "better": "higher",
+   "samples": [
+    144.0,
+    144.5,
+    144.5
+   ]
+  },
+  {
+   "name": "desktop/canvas/scene",
+   "value": 0.3,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.3,
+    0.3,
+    0.3
+   ]
+  },
+  {
+   "name": "desktop/canvas/encode",
+   "value": 0.5,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.5,
+    0.5,
+    0.5
+   ]
+  },
+  {
+   "name": "desktop/canvas/present",
+   "value": 0.0,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "desktop/canvas/work",
+   "value": 0.8,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.8,
+    0.8,
+    0.8
+   ]
+  },
+  {
+   "name": "desktop/canvas/cpu-per-frame",
+   "value": 1.1284763529819648,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    1.1596812922942588,
+    1.1284763529819648,
+    1.1148802523436279
+   ]
+  },
+  {
+   "name": "desktop/canvas/worst-gap",
+   "value": 7.5,
+   "unit": "ms",
+   "better": "lower",
+   "gate": false,
+   "samples": [
+    7.6,
+    7.4,
+    7.5
+   ]
+  },
+  {
+   "name": "desktop/canvas/rss",
+   "value": 111.3828125,
+   "unit": "MB",
+   "better": "lower",
+   "samples": [
+    111.3828125,
+    111.65234375,
+    111.3359375
+   ]
+  },
+  {
+   "name": "desktop/charts/fps",
+   "value": 144.5,
+   "unit": "fps",
+   "better": "higher",
+   "samples": [
+    144.0,
+    144.5,
+    144.5
+   ]
+  },
+  {
+   "name": "desktop/charts/scene",
+   "value": 0.3,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.3,
+    0.3,
+    0.3
+   ]
+  },
+  {
+   "name": "desktop/charts/encode",
+   "value": 1.1,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    1.1,
+    1.1,
+    1.1
+   ]
+  },
+  {
+   "name": "desktop/charts/present",
+   "value": 0.0,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "desktop/charts/work",
+   "value": 1.4000000000000001,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    1.4000000000000001,
+    1.4000000000000001,
+    1.4000000000000001
+   ]
+  },
+  {
+   "name": "desktop/charts/cpu-per-frame",
+   "value": 1.678127046496398,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    1.678127046496398,
+    1.6315320766004313,
+    1.685916479153779
+   ]
+  },
+  {
+   "name": "desktop/charts/worst-gap",
+   "value": 7.6,
+   "unit": "ms",
+   "better": "lower",
+   "gate": false,
+   "samples": [
+    7.6,
+    7.5,
+    7.6
+   ]
+  },
+  {
+   "name": "desktop/charts/rss",
+   "value": 113.6171875,
+   "unit": "MB",
+   "better": "lower",
+   "samples": [
+    113.63671875,
+    113.6171875,
+    112.41796875
+   ]
+  },
+  {
+   "name": "desktop/gestures/fps",
+   "value": 144.5,
+   "unit": "fps",
+   "better": "higher",
+   "samples": [
+    144.5,
+    145.0,
+    144.0
+   ]
+  },
+  {
+   "name": "desktop/gestures/scene",
+   "value": 0.3,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.3,
+    0.3,
+    0.3
+   ]
+  },
+  {
+   "name": "desktop/gestures/encode",
+   "value": 0.6,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.6,
+    0.6,
+    0.6
+   ]
+  },
+  {
+   "name": "desktop/gestures/present",
+   "value": 0.0,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "desktop/gestures/work",
+   "value": 0.8999999999999999,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.8999999999999999,
+    0.8999999999999999,
+    0.8999999999999999
+   ]
+  },
+  {
+   "name": "desktop/gestures/cpu-per-frame",
+   "value": 1.2142545295786946,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    1.2348191871904473,
+    1.1923311428764989,
+    1.2142545295786946
+   ]
+  },
+  {
+   "name": "desktop/gestures/worst-gap",
+   "value": 7.5,
+   "unit": "ms",
+   "better": "lower",
+   "gate": false,
+   "samples": [
+    7.5,
+    7.5,
+    7.5
+   ]
+  },
+  {
+   "name": "desktop/gestures/rss",
+   "value": 111.89453125,
+   "unit": "MB",
+   "better": "lower",
+   "samples": [
+    111.5546875,
+    111.984375,
+    111.89453125
+   ]
+  },
+  {
+   "name": "desktop/windows/fps",
+   "value": 144.5,
+   "unit": "fps",
+   "better": "higher",
+   "samples": [
+    144.0,
+    145.0,
+    144.5
+   ]
+  },
+  {
+   "name": "desktop/windows/scene",
+   "value": 0.3,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.3,
+    0.3,
+    0.3
+   ]
+  },
+  {
+   "name": "desktop/windows/encode",
+   "value": 0.6,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.6,
+    0.6,
+    0.6
+   ]
+  },
+  {
+   "name": "desktop/windows/present",
+   "value": 0.0,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "desktop/windows/work",
+   "value": 0.8999999999999999,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.8999999999999999,
+    0.8999999999999999,
+    0.8999999999999999
+   ]
+  },
+  {
+   "name": "desktop/windows/cpu-per-frame",
+   "value": 1.1692646548969756,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    1.1733246016153678,
+    1.165232707811124,
+    1.1692646548969756
+   ]
+  },
+  {
+   "name": "desktop/windows/worst-gap",
+   "value": 7.4,
+   "unit": "ms",
+   "better": "lower",
+   "gate": false,
+   "samples": [
+    7.4,
+    7.5,
+    7.4
+   ]
+  },
+  {
+   "name": "desktop/windows/rss",
+   "value": 111.703125,
+   "unit": "MB",
+   "better": "lower",
+   "samples": [
+    111.984375,
+    111.35546875,
+    111.703125
+   ]
+  },
+  {
+   "name": "desktop/theme/fps",
+   "value": 144.5,
+   "unit": "fps",
+   "better": "higher",
+   "samples": [
+    144.5,
+    145.0,
+    144.5
+   ]
+  },
+  {
+   "name": "desktop/theme/scene",
+   "value": 0.3,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.3,
+    0.3,
+    0.3
+   ]
+  },
+  {
+   "name": "desktop/theme/encode",
+   "value": 1.15,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    1.15,
+    1.1,
+    1.2
+   ]
+  },
+  {
+   "name": "desktop/theme/present",
+   "value": 0.0,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "desktop/theme/work",
+   "value": 1.45,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    1.45,
+    1.4000000000000001,
+    1.5
+   ]
+  },
+  {
+   "name": "desktop/theme/cpu-per-frame",
+   "value": 1.720750626651311,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    1.75045796865459,
+    1.720750626651311,
+    1.7131086804304525
+   ]
+  },
+  {
+   "name": "desktop/theme/worst-gap",
+   "value": 7.7,
+   "unit": "ms",
+   "better": "lower",
+   "gate": false,
+   "samples": [
+    7.6,
+    7.9,
+    7.7
+   ]
+  },
+  {
+   "name": "desktop/theme/rss",
+   "value": 113.7578125,
+   "unit": "MB",
+   "better": "lower",
+   "samples": [
+    113.03515625,
+    113.81640625,
+    113.7578125
+   ]
+  },
+  {
+   "name": "desktop/languages/fps",
+   "value": 144.5,
+   "unit": "fps",
+   "better": "higher",
+   "samples": [
+    144.5,
+    145.0,
+    144.0
+   ]
+  },
+  {
+   "name": "desktop/languages/scene",
+   "value": 0.3,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.3,
+    0.3,
+    0.3
+   ]
+  },
+  {
+   "name": "desktop/languages/encode",
+   "value": 0.7,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.7,
+    0.7,
+    0.7
+   ]
+  },
+  {
+   "name": "desktop/languages/present",
+   "value": 0.0,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "desktop/languages/work",
+   "value": 1.0,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "name": "desktop/languages/cpu-per-frame",
+   "value": 1.309757694826457,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    1.3052256612803448,
+    1.3142741006706864,
+    1.309757694826457
+   ]
+  },
+  {
+   "name": "desktop/languages/worst-gap",
+   "value": 7.5,
+   "unit": "ms",
+   "better": "lower",
+   "gate": false,
+   "samples": [
+    7.4,
+    7.5,
+    7.5
+   ]
+  },
+  {
+   "name": "desktop/languages/rss",
+   "value": 111.65234375,
+   "unit": "MB",
+   "better": "lower",
+   "samples": [
+    111.42578125,
+    111.65234375,
+    112.57421875
+   ]
+  }
+ ]
+}

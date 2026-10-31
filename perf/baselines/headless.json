@@ -1,0 +1,504 @@
+{
+ "schema": 1,
+ "target": "headless",
+ "label": "baseline",
+ "time": "2026-10-31T21:39:46+01:00",
+ "git": {
+  "commit": "b2c906b",
+  "branch": "main",
+  "dirty": false
+ },
+ "host": {
+  "os": "Linux-7.2.7-1-cachyos-x86_64-with-glibc2.44",
+  "cpu": "AMD Ryzen 9 7950X 16-Core Processor",
+  "cores": 32,
+  "busy_before_runs": [
+   0.7,
+   0.8,
+   0.8
+  ],
+  "noisy": false
+ },
+ "config": {
+  "profile": "release",
+  "features": "testing,bench",
+  "filter": "",
+  "cargo_config": "",
+  "repeat": 3
+ },
+ "metrics": [
+  {
+   "name": "headless/bench_page_with_live_data/render-the-page",
+   "value": 8.1271412,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    9.163382,
+    7.9392842,
+    8.1271412
+   ]
+  },
+  {
+   "name": "headless/bench_page_with_live_data/live-data-ms-per-tick",
+   "value": 16.170483299999997,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    16.1765118,
+    16.135548250000003,
+    16.170483299999997
+   ]
+  },
+  {
+   "name": "headless/bench_page_with_live_data/live-tick-+-render",
+   "value": 16.54769025,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    16.54769025,
+    16.4669996,
+    16.54828535
+   ]
+  },
+  {
+   "name": "headless/bench_page_with_live_data/wheel-40px-over-the-list-(live)",
+   "value": 0.36471414,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.36471414,
+    0.34694558000000003,
+    0.37960240999999995
+   ]
+  },
+  {
+   "name": "headless/bench_page_with_live_data/wheel-40px-+-render-(live)",
+   "value": 12.549525466666667,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    13.102586833333334,
+    12.164769133333332,
+    12.549525466666667
+   ]
+  },
+  {
+   "name": "headless/big_list_scrollbar_drag/scrollbar-drag-move-(3-per-frame)",
+   "value": 0.29013118666666665,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.29122346,
+    0.28921744,
+    0.29013118666666665
+   ]
+  },
+  {
+   "name": "headless/big_list_scrollbar_drag/scrollbar-drag-move-+-render-(3-per-frame)",
+   "value": 0.9029028833333332,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.9029028833333332,
+    0.92379185,
+    0.8952299499999999
+   ]
+  },
+  {
+   "name": "headless/gallery_startup_and_style_stacks/build-gallery",
+   "value": 12.242569,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    12.242569,
+    12.28163,
+    12.171408
+   ]
+  },
+  {
+   "name": "headless/gallery_startup_and_style_stacks/six-page-switches",
+   "value": 7.1789250000000004,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    7.1789250000000004,
+    7.244886,
+    7.109894000000001
+   ]
+  },
+  {
+   "name": "headless/idle_pump/idle-pump-+-render-(canvas-page-hidden)",
+   "value": 17.51208136,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    17.51208136,
+    17.44646044,
+    17.53679542
+   ]
+  },
+  {
+   "name": "headless/pointer_move_over_big_list/pointer-move-inside-the-list",
+   "value": 0.0036025866666666673,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.0035675199999999994,
+    0.00366617,
+    0.0036025866666666673
+   ]
+  },
+  {
+   "name": "headless/pointer_move_over_big_list/pointer-move-outside-the-list",
+   "value": 0.0026054033333333332,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.0025951216666666665,
+    0.002657988333333333,
+    0.0026054033333333332
+   ]
+  },
+  {
+   "name": "headless/split_drag/split-drag-move-(incl.-layout)",
+   "value": 0.148028715,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.147294805,
+    0.14968329,
+    0.148028715
+   ]
+  },
+  {
+   "name": "headless/split_drag/split-drag-move-+-render",
+   "value": 1.4774364400000002,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    1.47814444,
+    1.4774364400000002,
+    1.44921782
+   ]
+  },
+  {
+   "name": "headless/theme_change/counter-accent-change-(pump)",
+   "value": 5.31488535,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    5.2646446,
+    5.31488535,
+    5.47127215
+   ]
+  },
+  {
+   "name": "headless/theme_change/counter-accent-change-+-render",
+   "value": 6.727286000000001,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    6.727286000000001,
+    6.721769449999999,
+    6.845873750000001
+   ]
+  },
+  {
+   "name": "headless/theme_change/counter-radius-change-(pump)",
+   "value": 11.636690399999999,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    11.54176195,
+    11.636690399999999,
+    11.767903800000001
+   ]
+  },
+  {
+   "name": "headless/theme_change/inputs-accent-change-(pump)",
+   "value": 5.47528315,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    5.47528315,
+    5.4686841,
+    5.4958765
+   ]
+  },
+  {
+   "name": "headless/theme_change/inputs-accent-change-+-render",
+   "value": 7.762194699999999,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    8.10723065,
+    7.762194699999999,
+    7.667410800000001
+   ]
+  },
+  {
+   "name": "headless/theme_change/inputs-radius-change-(pump)",
+   "value": 11.83967035,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    11.83967035,
+    11.938027299999998,
+    11.8235212
+   ]
+  },
+  {
+   "name": "headless/theme_change/theme-editor-accent-change-(pump)",
+   "value": 5.457434449999999,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    5.467482550000001,
+    5.33696265,
+    5.457434449999999
+   ]
+  },
+  {
+   "name": "headless/theme_change/theme-editor-accent-change-+-render",
+   "value": 7.587525600000001,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    7.587525600000001,
+    7.480468,
+    7.6014393
+   ]
+  },
+  {
+   "name": "headless/theme_change/theme-editor-radius-change-(pump)",
+   "value": 11.5317349,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    11.604602400000001,
+    11.438865,
+    11.5317349
+   ]
+  },
+  {
+   "name": "headless/theme_editor_picker_drag/picker-drag-move",
+   "value": 0.14743146000000001,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.14743146000000001,
+    0.14620644,
+    0.15248342999999998
+   ]
+  },
+  {
+   "name": "headless/theme_editor_picker_drag/picker-drag-move-+-render",
+   "value": 3.15778882,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    3.15778882,
+    3.13809656,
+    3.2506928
+   ]
+  },
+  {
+   "name": "headless/theme_editor_picker_move_only/picker-drag-move",
+   "value": 0.14990681466666667,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.14990681466666667,
+    0.15112518,
+    0.148601816
+   ]
+  },
+  {
+   "name": "headless/theme_radius_only/radius-change-(pump)",
+   "value": 11.653815746666668,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    11.857820366666667,
+    11.653815746666668,
+    11.617975190000001
+   ]
+  },
+  {
+   "name": "headless/virtual_list_fast_scroll/fast-scroll-wheel-120px",
+   "value": 0.36141663333333335,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.364507,
+    0.35483353333333334,
+    0.36141663333333335
+   ]
+  },
+  {
+   "name": "headless/virtual_list_fast_scroll/fast-scroll-wheel-120px-+-render",
+   "value": 1.8853509333333334,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    1.8853509333333334,
+    1.8802641999999998,
+    1.8948134333333333
+   ]
+  },
+  {
+   "name": "headless/virtual_list_fast_scroll/fast-scroll-wheel-600px",
+   "value": 0.5343484666666666,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.5380541999999999,
+    0.5343484666666666,
+    0.5341515
+   ]
+  },
+  {
+   "name": "headless/virtual_list_fast_scroll/fast-scroll-wheel-600px-+-render",
+   "value": 2.1122362666666668,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    2.1072712,
+    2.1122362666666668,
+    2.1476281333333334
+   ]
+  },
+  {
+   "name": "headless/virtual_list_fast_scroll/fast-scroll-wheel-2400px",
+   "value": 0.8563935333333333,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.8564808666666667,
+    0.8334282,
+    0.8563935333333333
+   ]
+  },
+  {
+   "name": "headless/virtual_list_fast_scroll/fast-scroll-wheel-2400px-+-render",
+   "value": 2.5831135,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    2.5831135,
+    2.5111131,
+    2.6288241666666665
+   ]
+  },
+  {
+   "name": "headless/virtual_list_long_scroll/long-scroll-round-0-wheel-40px",
+   "value": 0.333846569,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.337975468,
+    0.333056837,
+    0.333846569
+   ]
+  },
+  {
+   "name": "headless/virtual_list_long_scroll/long-scroll-round-1-wheel-40px",
+   "value": 0.333117649,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.337843806,
+    0.333117649,
+    0.332838684
+   ]
+  },
+  {
+   "name": "headless/virtual_list_long_scroll/long-scroll-round-2-wheel-40px",
+   "value": 0.332853035,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.338596217,
+    0.332283566,
+    0.332853035
+   ]
+  },
+  {
+   "name": "headless/virtual_list_long_scroll/long-scroll-round-3-wheel-40px",
+   "value": 0.333756349,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.338611937,
+    0.332168955,
+    0.333756349
+   ]
+  },
+  {
+   "name": "headless/virtual_list_long_scroll/long-scroll-round-4-wheel-40px",
+   "value": 0.333652047,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.339459361,
+    0.331359292,
+    0.333652047
+   ]
+  },
+  {
+   "name": "headless/virtual_list_long_scroll/long-scroll-round-5-wheel-40px",
+   "value": 0.33318404,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.339812845,
+    0.330556221,
+    0.33318404
+   ]
+  },
+  {
+   "name": "headless/virtual_list_long_scroll/long-scroll-round-6-wheel-40px",
+   "value": 0.333246092,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.338550707,
+    0.331468074,
+    0.333246092
+   ]
+  },
+  {
+   "name": "headless/virtual_list_long_scroll/long-scroll-round-7-wheel-40px",
+   "value": 0.334216715,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.338667499,
+    0.332549119,
+    0.334216715
+   ]
+  },
+  {
+   "name": "headless/virtual_list_scroll/virtual-list-wheel-40px",
+   "value": 0.334137945,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    0.341263845,
+    0.33179320999999995,
+    0.334137945
+   ]
+  },
+  {
+   "name": "headless/virtual_list_scroll/virtual-list-wheel-40px-+-render",
+   "value": 1.8926163200000001,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    1.8926163200000001,
+    1.8689603599999998,
+    1.9193414999999998
+   ]
+  }
+ ]
+}

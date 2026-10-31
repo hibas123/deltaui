@@ -41,11 +41,11 @@ codegen-units = 1
 [profile.web]
 inherits = "release"
 opt-level = "z"
-[profile.web.package.vello_cpu]
+[profile.web.package.deltaui_vello_cpu]
 opt-level = 3
-[profile.web.package.vello_common]
+[profile.web.package.deltaui_vello_common]
 opt-level = 3
-[profile.web.package.vello_hybrid]
+[profile.web.package.deltaui_vello_hybrid]
 opt-level = 3
 [profile.web.package.fearless_simd]
 opt-level = 3
