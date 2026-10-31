@@ -851,7 +851,12 @@ canvases.
 (in `crates/gallery`). The `web` profile in the workspace `Cargo.toml` optimizes for size
 (`opt-level = "z"`) but keeps the rasterizer crates at `opt-level = 3`, because they run every
 frame; `trunk` then runs `wasm-opt -Oz`. A plain `--release` build is about 50% larger (11.7 MB)
-and the Android and desktop builds are not affected. Serve the `.wasm` compressed (brotli is about
+and the Android and desktop builds are not affected. **Build your app for the browser with
+WebAssembly SIMD** (`RUSTFLAGS="-C target-feature=+simd128"`, or `rustflags` for
+`wasm32-unknown-unknown` in `.cargo/config.toml`, as `crates/gallery/.cargo/config.toml` does):
+the rasterizer's coverage code is written with SIMD and runs scalar without it, which made the
+benchmark page 40-70% slower and the wasm 5% larger. Every current browser supports it (Chrome
+91, Firefox 89, Safari 16.4); an older one can't load the wasm. Serve the `.wasm` compressed (brotli is about
 25% smaller than gzip). The gallery, with its default features:
 
 | Features of `deltaui` | wasm | gzip | brotli |

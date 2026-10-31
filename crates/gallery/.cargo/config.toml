@@ -1,0 +1,6 @@
+# The browser build (`trunk` runs in this directory) uses WebAssembly SIMD: the rasterizer's
+# coverage code (vello's `strip::render`) is written with SIMD and falls back to scalar code
+# without it, which was 40% of the frame on the benchmark page. Every current browser supports it
+# (Chrome 91, Firefox 89, Safari 16.4); an older one can't start the wasm at all.
+[target.wasm32-unknown-unknown]
+rustflags = ["-C", "target-feature=+simd128"]

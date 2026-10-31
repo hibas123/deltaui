@@ -4,6 +4,14 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## Unreleased
+
+### Changed
+- Web: the gallery is built with WebAssembly SIMD (`crates/gallery/.cargo/config.toml`). Pages
+  render 20-70% faster and the wasm is 5% smaller. Apps should do the same (see "Size of the web
+  build" in the README); browsers older than Chrome 91, Firefox 89 and Safari 16.4 can't load a
+  SIMD build.
+
 ## 0.0.8 - 2026-10-31
 
 ### Changed
