@@ -22,7 +22,8 @@ commit on top (`publish` branches).
 | `deltaui_accesskit_android` | `DeltaUI/accesskit` | release `0.7.5` | A Java exception while raising events no longer aborts the app. |
 | `deltaui_accesskit_winit` | `DeltaUI/accesskit` | release `0.32.2` | Unchanged, but it has to use `deltaui_winit` and `deltaui_accesskit_android`. |
 | `deltaui_ui_events_winit` | fork of endoli/ui-events | tag `v0.3.0` | Unchanged, but it has to use `deltaui_winit`. |
-| `deltaui_imaging_vello_hybrid` | `DeltaUI/imaging` | release `0.0.1` | Keeps the native scene (and the glyph caches in it) between frames. |
+| `deltaui_imaging_vello_hybrid` | `DeltaUI/imaging` | release `0.0.1` | Keeps the native scene (and the glyph caches in it) between frames; lazy clips; depends on the `deltaui_vello_*` forks. |
+| `deltaui_vello_common`, `deltaui_vello_cpu`, `deltaui_vello_hybrid` | `deltaui/vello` | linebender/vello `6a8d981c` (sparse strips `0.0.7`) | `ClipContext` remembers the strips of clip paths (a seventh of the main thread on a phone). Only `vello_common` has a change; the other two follow it. Drop when it is upstream. See `PATCHES.md`. |
 
 Every crate that depends on `winit` must be one of ours, otherwise the build gets two copies of
 winit (and event types that don't match). The forks depend on the crates.io versions of their
@@ -33,12 +34,13 @@ copies of those either.
 
 Each crate can only be published after the ones it depends on:
 
-1. `deltaui_winit`, `deltaui_accesskit_android`, `deltaui_imaging_vello_hybrid`,
+1. `deltaui_vello_common`, then `deltaui_vello_cpu` and `deltaui_vello_hybrid`
+2. `deltaui_winit`, `deltaui_accesskit_android`, `deltaui_imaging_vello_hybrid`,
    `deltaui_tree_arena`, `deltaui_include_doc_path`
-2. `deltaui_accesskit_winit`, `deltaui_ui_events_winit`, `deltaui_masonry_core`
-3. `deltaui_masonry_testing`, `deltaui_masonry`, `deltaui_masonry_imaging`
-4. `deltaui_masonry_winit`
-5. `deltaui_reactive`, `deltaui_macros`, `deltaui`
+3. `deltaui_accesskit_winit`, `deltaui_ui_events_winit`, `deltaui_masonry_core`
+4. `deltaui_masonry_testing`, `deltaui_masonry`, `deltaui_masonry_imaging`
+5. `deltaui_masonry_winit`
+6. `deltaui_reactive`, `deltaui_macros`, `deltaui`
 
 Use `cargo publish --dry-run` first. A published version can't be changed, only yanked.
 

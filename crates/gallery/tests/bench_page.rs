@@ -16,6 +16,7 @@ fn per_step(label: &str, steps: usize, mut f: impl FnMut(usize)) -> f64 {
     }
     let ms = start.elapsed().as_secs_f64() * 1000.0 / steps as f64;
     println!("{label:<45} {ms:>8.3} ms/step");
+    deltaui::testing::record_metric(label, ms, "ms");
     ms
 }
 
@@ -65,6 +66,11 @@ fn bench_page_with_live_data() {
         "20 ticks (16 ms each): {:?}, {:.1} ms per tick",
         started.elapsed(),
         started.elapsed().as_secs_f64() * 1000.0 / 20.0
+    );
+    deltaui::testing::record_metric(
+        "live data: ms per tick",
+        started.elapsed().as_secs_f64() * 1000.0 / 20.0,
+        "ms",
     );
     if let Ok(dir) = std::env::var("SNAPSHOT_DIR") {
         std::fs::create_dir_all(&dir).unwrap();

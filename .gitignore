@@ -9,3 +9,5 @@ dist/
 /android/release.keystore
 *.keystore
 *.jks
+perf/results/
+__pycache__/

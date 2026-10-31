@@ -6,6 +6,7 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.ClipData;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.Intent;
 import android.database.Cursor;
@@ -21,6 +22,8 @@ import android.view.View;
 import android.view.WindowManager;
 import android.view.WindowInsetsController;
 import android.provider.OpenableColumns;
+import android.system.ErrnoException;
+import android.system.Os;
 import android.webkit.MimeTypeMap;
 
 import com.google.androidgamesdk.GameActivity;
@@ -52,6 +55,8 @@ public class DeltauiActivity extends GameActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // Before the native side starts (it reads its settings from the environment).
+        applyEnvExtras(getIntent());
         super.onCreate(savedInstanceState);
         // After a restart of the process the system hands us the original intent again.
         if (savedInstanceState == null) {
@@ -64,6 +69,42 @@ public class DeltauiActivity extends GameActivity {
         super.onNewIntent(intent);
         setIntent(intent);
         collectIncoming(intent);
+    }
+
+    /**
+     * Benchmarks and tests: {@code am start ... --es env_DELTAUI_PAGE lists} sets the environment
+     * variable {@code DELTAUI_PAGE} for the app. Only for debuggable builds and builds whose
+     * manifest has the meta-data {@code dev.hibas.deltaui.allow_env} (the profile build); a
+     * release build ignores the extras, since any app may start this activity.
+     */
+    private void applyEnvExtras(Intent intent) {
+        if (intent == null || intent.getExtras() == null) {
+            return;
+        }
+        boolean allowed = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+        if (!allowed) {
+            try {
+                Bundle meta = getPackageManager()
+                        .getApplicationInfo(getPackageName(), PackageManager.GET_META_DATA)
+                        .metaData;
+                allowed = meta != null && meta.getBoolean("dev.hibas.deltaui.allow_env", false);
+            } catch (PackageManager.NameNotFoundException e) {
+                // Not allowed.
+            }
+        }
+        if (!allowed) {
+            return;
+        }
+        for (String key : intent.getExtras().keySet()) {
+            if (!key.startsWith("env_")) {
+                continue;
+            }
+            try {
+                Os.setenv(key.substring(4), String.valueOf(intent.getExtras().get(key)), true);
+            } catch (ErrnoException e) {
+                // Skipped.
+            }
+        }
     }
 
     /** Implemented by the Rust side (registered at startup): something arrived, come and get it. */

@@ -4,5 +4,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
         <profileable android:shell="true" />
+        <!-- Lets `scripts/perf.py` start the app on a page and set DELTAUI_* variables (intent extras
+             "env_NAME"); see DeltauiActivity.applyEnvExtras. -->
+        <meta-data android:name="dev.hibas.deltaui.allow_env" android:value="true" />
     </application>
 </manifest>

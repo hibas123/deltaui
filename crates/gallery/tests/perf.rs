@@ -15,6 +15,7 @@ fn per_step(label: &str, steps: usize, mut f: impl FnMut(usize)) -> f64 {
     }
     let ms = start.elapsed().as_secs_f64() * 1000.0 / steps as f64;
     println!("{label:<45} {ms:>8.3} ms/step");
+    deltaui::testing::record_metric(label, ms, "ms");
     ms
 }
 
@@ -296,6 +297,7 @@ fn gallery_startup_and_style_stacks() {
         stacks = h.shared_style_stacks();
     }
     println!("build gallery: {best:?} ({stacks} style stacks)");
+    deltaui::testing::record_metric("build gallery", best.as_secs_f64() * 1000.0, "ms");
 
     // Pages built lazily or switched create and release stacks too.
     let mut h = Harness::with_size(980, 680, gallery::app);
@@ -311,4 +313,9 @@ fn gallery_startup_and_style_stacks() {
         h.click_text(page);
     }
     println!("six page switches: {:?}", start.elapsed());
+    deltaui::testing::record_metric(
+        "six page switches",
+        start.elapsed().as_secs_f64() * 1000.0,
+        "ms",
+    );
 }

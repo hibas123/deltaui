@@ -1,0 +1,471 @@
+{
+ "schema": 1,
+ "target": "android",
+ "label": "baseline-steady",
+ "time": "2026-10-31T21:14:00+01:00",
+ "git": {
+  "commit": "8081e29",
+  "branch": "main",
+  "dirty": true
+ },
+ "host": {
+  "os": "Linux-7.2.7-1-cachyos-x86_64-with-glibc2.44",
+  "cpu": "AMD Ryzen 9 7950X 16-Core Processor",
+  "cores": 32
+ },
+ "config": {
+  "mode": "swipe",
+  "seconds": 8,
+  "pages": "default",
+  "package": "dev.hibas.deltaui.gallery",
+  "device": "LE2123 1440x3216",
+  "repeat": 3
+ },
+ "metrics": [
+  {
+   "name": "android/swipe/lists/start",
+   "value": 212.0,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    207.0,
+    212.0,
+    251.0
+   ]
+  },
+  {
+   "name": "android/swipe/lists/fps",
+   "value": 119.87728770075677,
+   "unit": "fps",
+   "better": "higher",
+   "samples": [
+    119.87728770075677,
+    119.8520965681709,
+    119.88905466880948
+   ]
+  },
+  {
+   "name": "android/swipe/lists/frame-p50",
+   "value": 8.339948,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    8.343333,
+    8.339948,
+    8.339531
+   ]
+  },
+  {
+   "name": "android/swipe/lists/frame-p90",
+   "value": 8.39198,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    8.39198,
+    8.396198,
+    8.388594
+   ]
+  },
+  {
+   "name": "android/swipe/lists/frame-p99",
+   "value": 8.529635,
+   "unit": "ms",
+   "better": "lower",
+   "gate": false,
+   "samples": [
+    8.519219,
+    8.529635,
+    8.572239
+   ]
+  },
+  {
+   "name": "android/swipe/lists/janky",
+   "value": 0.0,
+   "unit": "%",
+   "better": "lower",
+   "samples": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "android/swipe/lists/cpu-load",
+   "value": 91.45117502144323,
+   "unit": "%",
+   "better": "lower",
+   "samples": [
+    90.68057628290848,
+    91.91877724898006,
+    91.45117502144323
+   ]
+  },
+  {
+   "name": "android/swipe/lists/pss",
+   "value": 173.9345703125,
+   "unit": "MB",
+   "better": "lower",
+   "samples": [
+    173.69140625,
+    173.939453125,
+    173.9345703125
+   ]
+  },
+  {
+   "name": "android/swipe/table/start",
+   "value": 237.0,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    237.0,
+    237.0,
+    249.0
+   ]
+  },
+  {
+   "name": "android/swipe/table/fps",
+   "value": 119.87768881328422,
+   "unit": "fps",
+   "better": "higher",
+   "samples": [
+    119.86524752708692,
+    119.87768881328422,
+    119.89565483078407
+   ]
+  },
+  {
+   "name": "android/swipe/table/frame-p50",
+   "value": 8.341615,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    8.342864,
+    8.341615,
+    8.341615
+   ]
+  },
+  {
+   "name": "android/swipe/table/frame-p90",
+   "value": 8.38625,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    8.38625,
+    8.41026,
+    8.380885
+   ]
+  },
+  {
+   "name": "android/swipe/table/frame-p99",
+   "value": 8.579167,
+   "unit": "ms",
+   "better": "lower",
+   "gate": false,
+   "samples": [
+    8.486563,
+    8.582605,
+    8.579167
+   ]
+  },
+  {
+   "name": "android/swipe/table/janky",
+   "value": 0.0,
+   "unit": "%",
+   "better": "lower",
+   "samples": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "android/swipe/table/cpu-load",
+   "value": 95.11916328974301,
+   "unit": "%",
+   "better": "lower",
+   "samples": [
+    95.11916328974301,
+    94.59107940776194,
+    95.6767785689127
+   ]
+  },
+  {
+   "name": "android/swipe/table/pss",
+   "value": 177.20703125,
+   "unit": "MB",
+   "better": "lower",
+   "samples": [
+    177.103515625,
+    177.6513671875,
+    177.20703125
+   ]
+  },
+  {
+   "name": "android/swipe/visuals/start",
+   "value": 232.0,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    241.0,
+    228.0,
+    232.0
+   ]
+  },
+  {
+   "name": "android/swipe/visuals/fps",
+   "value": 119.88657536858935,
+   "unit": "fps",
+   "better": "higher",
+   "samples": [
+    116.15037018711917,
+    119.88657536858935,
+    119.89494804652163
+   ]
+  },
+  {
+   "name": "android/swipe/visuals/frame-p50",
+   "value": 8.341302,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    8.342813,
+    8.341302,
+    8.338959
+   ]
+  },
+  {
+   "name": "android/swipe/visuals/frame-p90",
+   "value": 8.390469,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    8.390469,
+    8.384584,
+    8.423385
+   ]
+  },
+  {
+   "name": "android/swipe/visuals/frame-p99",
+   "value": 8.594635,
+   "unit": "ms",
+   "better": "lower",
+   "gate": false,
+   "samples": [
+    16.68698,
+    8.565313,
+    8.594635
+   ]
+  },
+  {
+   "name": "android/swipe/visuals/janky",
+   "value": 0.0,
+   "unit": "%",
+   "better": "lower",
+   "samples": [
+    3.2,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "android/swipe/visuals/cpu-load",
+   "value": 97.04067791733549,
+   "unit": "%",
+   "better": "lower",
+   "samples": [
+    96.63514612200741,
+    97.04067791733549,
+    97.83651672492144
+   ]
+  },
+  {
+   "name": "android/swipe/visuals/pss",
+   "value": 176.5283203125,
+   "unit": "MB",
+   "better": "lower",
+   "samples": [
+    176.7060546875,
+    176.48828125,
+    176.5283203125
+   ]
+  },
+  {
+   "name": "android/swipe/canvas/start",
+   "value": 246.0,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    237.0,
+    246.0,
+    250.0
+   ]
+  },
+  {
+   "name": "android/swipe/canvas/fps",
+   "value": 119.88581476531765,
+   "unit": "fps",
+   "better": "higher",
+   "samples": [
+    119.92227835221236,
+    119.88581476531765,
+    119.87505421181501
+   ]
+  },
+  {
+   "name": "android/swipe/canvas/frame-p50",
+   "value": 8.341562,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    8.340052,
+    8.341562,
+    8.341614
+   ]
+  },
+  {
+   "name": "android/swipe/canvas/frame-p90",
+   "value": 8.407031,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    8.407031,
+    8.400104,
+    8.425886
+   ]
+  },
+  {
+   "name": "android/swipe/canvas/frame-p99",
+   "value": 8.618385,
+   "unit": "ms",
+   "better": "lower",
+   "gate": false,
+   "samples": [
+    8.618385,
+    8.487291,
+    8.707656
+   ]
+  },
+  {
+   "name": "android/swipe/canvas/janky",
+   "value": 0.0,
+   "unit": "%",
+   "better": "lower",
+   "samples": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "android/swipe/canvas/cpu-load",
+   "value": 86.78684757791945,
+   "unit": "%",
+   "better": "lower",
+   "samples": [
+    87.87933698876661,
+    86.72960737475513,
+    86.78684757791945
+   ]
+  },
+  {
+   "name": "android/swipe/canvas/pss",
+   "value": 172.947265625,
+   "unit": "MB",
+   "better": "lower",
+   "samples": [
+    172.947265625,
+    172.849609375,
+    172.9619140625
+   ]
+  },
+  {
+   "name": "android/swipe/bench/start",
+   "value": 235.0,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    240.0,
+    235.0,
+    235.0
+   ]
+  },
+  {
+   "name": "android/swipe/bench/fps",
+   "value": 101.25558403690235,
+   "unit": "fps",
+   "better": "higher",
+   "samples": [
+    101.2544968002943,
+    101.25667127351038
+   ]
+  },
+  {
+   "name": "android/swipe/bench/frame-p50",
+   "value": 8.347734500000001,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    8.349636,
+    8.345833
+   ]
+  },
+  {
+   "name": "android/swipe/bench/frame-p90",
+   "value": 16.6936715,
+   "unit": "ms",
+   "better": "lower",
+   "samples": [
+    16.694427,
+    16.692916
+   ]
+  },
+  {
+   "name": "android/swipe/bench/frame-p99",
+   "value": 16.7627865,
+   "unit": "ms",
+   "better": "lower",
+   "gate": false,
+   "samples": [
+    16.815469,
+    16.710104
+   ]
+  },
+  {
+   "name": "android/swipe/bench/janky",
+   "value": 18.4,
+   "unit": "%",
+   "better": "lower",
+   "samples": [
+    18.4,
+    18.4
+   ]
+  },
+  {
+   "name": "android/swipe/bench/cpu-load",
+   "value": 113.36387567441244,
+   "unit": "%",
+   "better": "lower",
+   "samples": [
+    113.19906830051683,
+    113.52868304830804
+   ]
+  },
+  {
+   "name": "android/swipe/bench/pss",
+   "value": 214.04736328125,
+   "unit": "MB",
+   "better": "lower",
+   "samples": [
+    213.8984375,
+    214.1962890625
+   ]
+  }
+ ],
+ "device_info": {
+  "model": "LE2123",
+  "soc": "SM8350",
+  "android": "14",
+  "screen": "1440x3216",
+  "refresh_hz": 120.00001
+ }
+}

@@ -269,27 +269,35 @@ impl Live {
                 }
             });
             if !people.is_empty() {
-                let who = &people[rng.below(people.len())];
-                let line = match rng.below(6) {
-                    0 => TerminalLine::warning(format!("[{tick}] {} is slow to respond", who.name)),
-                    1 => TerminalLine::error(format!("[{tick}] request by {} failed", who.email)),
-                    2 => TerminalLine::success(format!(
-                        "[{tick}] {} deployed {}",
-                        who.name, who.team
-                    )),
-                    _ => TerminalLine::output(format!(
-                        "[{tick}] {} scored {} in {}",
-                        who.name, who.score, who.team
-                    )),
-                };
                 self.log.update(|log| {
-                    log.push(line);
+                    // The log is full from the first tick on: a page that keeps growing for the
+                    // first LOG_LINES ticks (16 s) gets slower and bigger while it is measured.
+                    let missing = LOG_LINES.saturating_sub(log.len());
+                    let backfill: Vec<_> = (0..missing)
+                        .map(|n| log_line(rng, &format!("-{}", missing - n), people))
+                        .collect();
+                    log.splice(0..0, backfill);
+                    log.push(log_line(rng, &tick.to_string(), people));
                     if log.len() > LOG_LINES {
                         log.drain(..log.len() - LOG_LINES);
                     }
                 });
             }
         });
+    }
+}
+
+/// One random line of the event log.
+fn log_line(rng: &mut Rng, tick: &str, people: &[Person]) -> TerminalLine {
+    let who = &people[rng.below(people.len())];
+    match rng.below(6) {
+        0 => TerminalLine::warning(format!("[{tick}] {} is slow to respond", who.name)),
+        1 => TerminalLine::error(format!("[{tick}] request by {} failed", who.email)),
+        2 => TerminalLine::success(format!("[{tick}] {} deployed {}", who.name, who.team)),
+        _ => TerminalLine::output(format!(
+            "[{tick}] {} scored {} in {}",
+            who.name, who.score, who.team
+        )),
     }
 }
 
@@ -514,11 +522,25 @@ fn heat_map(live: Live, cells: Signal<usize>) -> impl View {
     )
 }
 
+/// Whether the live data starts on: the benchmarks switch it on from outside.
+fn live_by_default() -> bool {
+    #[cfg(target_arch = "wasm32")]
+    {
+        web_sys::window()
+            .and_then(|w| w.location().search().ok())
+            .is_some_and(|q| q.contains("live"))
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        std::env::var_os("DELTAUI_BENCH").is_some() || std::env::var_os("DELTAUI_LIVE").is_some()
+    }
+}
+
 pub fn bench() -> impl View {
     let visible = crate::page_visible(crate::Page::Bench);
-    // `scripts/bench-desktop.py bench` (`DELTAUI_BENCH`) measures it with the live data on.
-    let live_on =
-        signal(cfg!(not(target_arch = "wasm32")) && std::env::var("DELTAUI_BENCH").is_ok());
+    // `scripts/bench-desktop.py bench` (`DELTAUI_BENCH`) measures it with the live data on, and
+    // `scripts/perf.py` does with `DELTAUI_LIVE` (Android) or `?live` in the URL (web).
+    let live_on = signal(live_by_default());
     let rate = signal(16u64);
     let count = signal(10_000usize);
     let cells = signal(800usize);

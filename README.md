@@ -730,6 +730,9 @@ DELTAUI_SCREENSHOT=out.png DELTAUI_SCRIPT="click:Inputs;input:0;type:Hi;enter" \
   gallery with the test harness: `cargo test --release -p gallery --features testing --test perf
   -- --nocapture`. Dependencies are compiled with optimizations even in dev builds, but your own
   code is not, so dev numbers are two to four times higher.
+- **Measure on every platform, compare over time.** `scripts/perf.py run headless|desktop|web|android`
+  stores one result format (`perf/results/`), `perf.py compare` holds a run against the committed
+  baseline in `perf/baselines/` and flags regressions. See `docs/performance.md`.
 - **A page that is hard to keep fast.** The gallery's "Benchmark" page, behind the `bench`
   feature (`cargo run --release -p gallery --features bench`, `trunk serve --features bench`,
   `android/build.sh --bench`), is a dense dashboard: KPI tiles with sparklines, a chart of

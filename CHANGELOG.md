@@ -4,6 +4,18 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## Unreleased
+
+### Added
+- `scripts/perf.py`: a performance measurement framework with one result format for the headless
+  tests, the desktop window, the web build (headless Chromium) and an Android phone, with stored
+  baselines and a regression comparison (`docs/performance.md`).
+- `deltaui::testing::record_metric` writes a measurement to the file named by `DELTAUI_PERF_JSON`.
+- The gallery's benchmark page starts with its live data on when `DELTAUI_LIVE` is set (`?live` in
+  the URL on the web), for `scripts/perf.py`.
+- Android: debug and profile builds accept `env_<NAME>` intent extras that set environment
+  variables (`am start ... --es env_DELTAUI_PAGE lists`); release builds ignore them.
+
 ## 0.0.7 - 2026-10-28
 
 ### Changed
