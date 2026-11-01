@@ -4,7 +4,7 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
-## Unreleased
+## 0.0.11 - 2026-11-01
 
 ### Added
 - Node editor (feature `node-editor`): `node_editor(NodeGraph)`, a canvas of nodes with typed,
