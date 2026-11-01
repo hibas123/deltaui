@@ -69,6 +69,15 @@ samples, the comparison uses the median.
   page (`DeltauiActivity.applyEnvExtras`); a release build ignores them. Keep the phone awake,
   unlocked and cool: thermal throttling moves results more than most code changes.
 
+## A/B runs of an experiment
+
+Settings that only exist for experiments go along to the app: `DELTAUI_LIVE=0|1` and
+`VELLO_NO_OP_CACHE=1` (the desktop and android targets forward them; Hyprland and the intent
+extras start the app with their own environment, so a variable set in your shell is otherwise lost).
+For example the cache of path operations in the Vello fork, off versus on, on the same build:
+`VELLO_NO_OP_CACHE=1 scripts/perf.py run desktop --pages bench --repeat 3`. The web has no
+environment: build two dists (`--dist DIR`) and compare them.
+
 ## Finding where time goes
 
 The measurements say *that* something got slower; for *where*: `DELTAUI_FRAME_STATS=1` (phases per

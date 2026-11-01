@@ -47,7 +47,8 @@ def run_deltaui(live, seconds=14):
     adb("logcat", "-c")
     adb("shell", "am", "start", "-W", "-n", f"{DELTAUI}/.MainActivity", "--es", "env_DELTAUI_PAGE", "bench",
         "--es", "env_DELTAUI_BENCH", str(seconds), "--es", "env_DELTAUI_FRAME_STATS", "1",
-        "--es", "env_DELTAUI_LIVE", "1" if live else "0")
+        "--es", "env_DELTAUI_LIVE", "1" if live else "0",
+        *(["--es", "env_VELLO_NO_OP_CACHE", os.environ["VELLO_NO_OP_CACHE"]] if "VELLO_NO_OP_CACHE" in os.environ else []))
     time.sleep(5)
     pid = adb("shell", f"pidof {DELTAUI}").strip().split()[0:1]
     if not pid:

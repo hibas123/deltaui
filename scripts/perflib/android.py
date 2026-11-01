@@ -49,6 +49,8 @@ def start(dev, package, page, extras):
     dev.sh("am", "force-stop", package)
     dev.sh("input", "keyevent", "KEYCODE_WAKEUP")
     cmd = ["am", "start", "-W", "-n", f"{package}/.MainActivity", "--es", "env_DELTAUI_PAGE", page]
+    # Settings for an experiment (`VELLO_NO_OP_CACHE=1`) go along to the app.
+    extras = {**extras, **{k: os.environ[k] for k in ("VELLO_NO_OP_CACHE",) if k in os.environ}}
     for k, v in extras.items():
         cmd += ["--es", f"env_{k}", str(v)]
     out = dev.sh(*cmd)
