@@ -685,6 +685,44 @@ card. File drops work on Wayland (we implement `wl_data_device` ourselves, since
 doesn't), on Windows, macOS and X11 (through winit), and in the browser, where `path()`
 is `None` and `read()` uses the File API.
 
+### Node editor
+
+A canvas of nodes with typed ports (feature `node-editor`). The graph lives in a `NodeGraph`, a
+`Copy` handle around signals, so the rest of the app reads and changes it like any other state.
+
+```rust
+let graph = NodeGraph::new();
+let number = graph.add_node(
+    NodeSpec::new("Number").at(0.0, 0.0).output(Port::typed("value", 1)),
+);
+let add = graph.add_node(
+    NodeSpec::new("Add")
+        .at(260.0, 0.0)
+        .input(Port::typed("A", 1))
+        .input(Port::typed("B", 1))
+        .output(Port::typed("sum", 1)),
+);
+graph.connect(PortRef::output(number, 0), PortRef::input(add, 0)).unwrap();
+
+node_editor(graph)
+    .height(520.0)
+    .snap(8.0)
+    .on_context(move |e| {
+        graph.add_node(NodeSpec::new("Number").at(e.position.x, e.position.y));
+    })
+```
+
+Ports connect when their types match (type 0 matches everything); the type also picks the color.
+Drag a node to move it, drag from a port to connect (or pull on a connected input to pick the
+connection up), drag on the canvas to select with a box, scroll to zoom (a touchpad pans, Ctrl or a
+pinch zooms; two fingers pan and zoom on a touch screen). Delete, Ctrl+A, Ctrl+D, Ctrl+Z and the
+arrow keys work on the selection. The editor draws the grid, a minimap and zoom buttons itself, and
+nodes grow to fit their texts. `graph.undo()` and `redo()` go through what the user did;
+`graph.arrange()` puts the nodes in columns along their connections. `.on_context(..)` reports right
+clicks and long presses; wrap the editor in `.context_menu(..)` to open a menu there, and use
+`.on_connection_dropped(..)` to offer nodes when a connection is let go on empty canvas. The
+"Node editor" page of the gallery shows all of it.
+
 ### Keyboard shortcuts
 
 ```rust

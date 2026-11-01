@@ -20,6 +20,7 @@ pub(crate) enum Page {
     Visuals,
     Canvas,
     Charts,
+    Nodes,
     Gestures,
     Windows,
     Theme,
@@ -45,6 +46,7 @@ pub(crate) const PAGES: &[(Page, &str)] = &[
     (Page::Visuals, "visuals"),
     (Page::Canvas, "canvas"),
     (Page::Charts, "charts"),
+    (Page::Nodes, "nodes"),
     (Page::Gestures, "gestures"),
     (Page::Windows, "windows"),
     (Page::Theme, "theme"),
@@ -132,6 +134,9 @@ fn page_icon(page: Page) -> &'static str {
             r#"<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>"#
         ),
         Page::Charts => nav_svg!(r#"<path d="M3 3v18h18"/><path d="M8 17v-6M13 17V8M18 17v-9"/>"#),
+        Page::Nodes => nav_svg!(
+            r#"<rect x="3" y="4" width="7" height="6" rx="1.5"/><rect x="14" y="14" width="7" height="6" rx="1.5"/><path d="M10 7h2a2 2 0 0 1 2 2v6"/>"#
+        ),
         Page::Gestures => nav_svg!(
             r#"<path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"/>"#
         ),
@@ -161,6 +166,7 @@ fn section_of(page: Page) -> &'static str {
         | Page::Visuals
         | Page::Canvas
         | Page::Charts
+        | Page::Nodes
         | Page::Gestures
         | Page::Windows => "interface",
         Page::Theme | Page::Languages => "app",

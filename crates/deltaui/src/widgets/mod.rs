@@ -20,6 +20,8 @@ mod interact;
 mod layout;
 mod media;
 pub(crate) mod menu;
+#[cfg(feature = "node-editor")]
+mod node_editor;
 pub(crate) mod overlay;
 mod rich_text;
 pub(crate) mod rows;
@@ -75,6 +77,12 @@ pub use layout::*;
 pub use media::{CarouselView, carousel, image_viewer, lightbox};
 pub(crate) use menu::context_menu;
 pub use menu::{ContextMenu, Menu, MenuBar, MenuItem, menu, menu_bar, menu_button, menu_item};
+#[cfg(feature = "node-editor")]
+pub use node_editor::{
+    ConnectError, Connection, ConnectionDrop, ContextEvent, ContextTarget, GraphData, Node,
+    NodeEditorView, NodeGraph, NodeId, NodeSpec, Port, PortRef, PortSide, Selection, node_editor,
+    type_color,
+};
 pub use overlay::*;
 pub use rich_text::{RichTextWidget, Span, link, markdown, open_url, rich_text, span};
 pub use rows::{move_item, reorderable_list};

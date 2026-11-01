@@ -205,6 +205,12 @@ pub use widgets::{
     ChartData, ChartView, Series, SparklineView, bar_chart, donut_chart, format_compact,
     line_chart, series, sparkline, zero_fill,
 };
+#[cfg(feature = "node-editor")]
+pub use widgets::{
+    ConnectError, Connection, ConnectionDrop, ContextEvent, ContextTarget, GraphData, Node,
+    NodeEditorView, NodeGraph, NodeId, NodeSpec, Port, PortRef, PortSide, Selection, node_editor,
+    type_color,
+};
 pub use widgets::{Span, link, markdown, open_url, rich_text, span};
 // Dates and times
 pub use widgets::{CalendarView, Date, DatePickerView, Time, calendar, date_picker, time_input};
@@ -365,6 +371,11 @@ pub mod prelude {
     #[cfg(feature = "chart")]
     pub use crate::{
         ChartData, bar_chart, donut_chart, format_compact, line_chart, series, sparkline, zero_fill,
+    };
+    #[cfg(feature = "node-editor")]
+    pub use crate::{
+        Connection, ConnectionDrop, ContextEvent, ContextTarget, NodeGraph, NodeId, NodeSpec, Port,
+        PortRef, node_editor,
     };
     // Dates and times
     pub use crate::{Date, Time, calendar, date_picker, time_input};

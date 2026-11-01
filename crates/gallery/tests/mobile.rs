@@ -19,6 +19,7 @@ const PAGES: &[&str] = &[
     "visuals",
     "canvas",
     "charts",
+    "nodes",
     "gestures",
     "windows",
     "theme",

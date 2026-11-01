@@ -478,6 +478,16 @@ impl Harness {
     #[track_caller]
     pub fn right_click(&mut self, id: WidgetId) {
         self.hover(id);
+        self.press_secondary();
+    }
+
+    /// Right-clicks at a window position.
+    pub fn right_click_at(&mut self, pos: impl Into<Point>) {
+        self.mouse_move(pos);
+        self.press_secondary();
+    }
+
+    fn press_secondary(&mut self) {
         for down in [true, false] {
             let event = PointerButtonEvent {
                 pointer: MOUSE,

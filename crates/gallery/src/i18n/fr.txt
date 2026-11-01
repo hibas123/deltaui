@@ -13,6 +13,7 @@ nav.more = Autres widgets
 nav.visuals = Visuels et médias
 nav.canvas = Canevas
 nav.charts = Graphiques
+nav.nodes = Éditeur de nœuds
 nav.gestures = Gestes et dépôt
 nav.windows = Fenêtres
 nav.theme = Éditeur de thème

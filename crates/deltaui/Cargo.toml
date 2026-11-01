@@ -83,6 +83,8 @@ default = ["web-gpu", "web-webgl", "web-bold-font", "image-jpeg", "image-webp", 
 testing = ["masonry/testing", "dep:imaging_vello_cpu"]
 ## Charts: `bar_chart`, `line_chart`, `donut_chart` and `sparkline`.
 chart = []
+## A node editor: `node_editor`, `NodeGraph`, `NodeSpec` and `Port`.
+node-editor = []
 ## Bundles Roboto Bold (160 KB) in the browser build, so `.bold()` has a bold face there; the
 ## browser has no system fonts to fall back on. Without it headings look regular on the web.
 web-bold-font = []
@@ -101,7 +103,7 @@ image-webp = ["image/webp"]
 image-gif = ["image/gif"]
 
 [dev-dependencies]
-deltaui = { path = ".", features = ["testing", "chart"] }
+deltaui = { path = ".", features = ["testing", "chart", "node-editor"] }
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 resvg = "0.47"
 

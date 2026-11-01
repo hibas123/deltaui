@@ -4,6 +4,18 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## Unreleased
+
+### Added
+- Node editor (feature `node-editor`): `node_editor(NodeGraph)`, a canvas of nodes with typed,
+  colored ports, connections drawn as curves, box selection, drag to move and to connect (pull a
+  connected input to pick its connection up), zoom and pan with mouse, touchpad and touch, a
+  minimap, zoom buttons, snapping, undo and redo, duplicate, auto-arrange, keyboard control,
+  context events (right click, long press) and a drop event for connections let go on empty
+  canvas. Nodes grow to fit their texts, and the editor follows the theme. New gallery page
+  "Node editor".
+- `Harness::right_click_at` in the test harness.
+
 ## 0.0.10 - 2026-11-01
 
 ### Changed
