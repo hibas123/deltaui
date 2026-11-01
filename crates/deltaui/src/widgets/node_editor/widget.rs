@@ -1184,19 +1184,24 @@ impl NodeEditorWidget {
             _ => false,
         };
         let fade: f32 = if dim { 0.4 } else { 1.0 };
-        let radius = ((t.radius + 3.0) * z).max(2.0);
-        let round = RoundedRect::from_rect(rect, radius);
+        // The theme's corner shape: Cybercore rounds only two opposite corners.
+        let radius = (t.radius_large() * z).max(2.0);
+        let round = RoundedRect::from_rect(rect, corner_radii(radius, 0.0, t));
 
         if detail {
-            for (grow, alpha) in [(6.0, 0.05), (3.0, 0.07), (1.0, 0.10)] {
-                let a: f32 = if t.is_dark { alpha * 2.0 } else { alpha };
+            // The theme's shadow (a glow in Cybercore) as a few widening layers.
+            let shadow = t.shadow_small();
+            for (share, weight) in [(0.75, 0.2), (0.4, 0.35), (0.15, 0.6)] {
+                let grow = shadow.blur * share * z;
+                let mut color = shadow.color;
+                color = color.with_alpha(color.components[3] * weight * fade);
                 painter
                     .fill(
                         RoundedRect::from_rect(
-                            rect.inflate(grow * z, grow * z) + Vec2::new(0.0, 2.0 * z),
-                            radius + grow * z,
+                            rect.inflate(grow, grow) + Vec2::new(shadow.x * z, shadow.y * z),
+                            corner_radii(radius, grow, t),
                         ),
-                        Color::from_rgba8(0, 0, 0, (a * 255.0 * fade) as u8),
+                        color,
                     )
                     .draw();
             }
@@ -1206,8 +1211,11 @@ impl NodeEditorWidget {
         // The title bar, tinted with the node's color.
         let tint = node.color.unwrap_or(t.accent);
         let head = Rect::new(rect.x0, rect.y0, rect.x1, rect.y0 + HEADER_HEIGHT * z);
-        let head_round =
-            RoundedRect::from_rect(head, RoundedRectRadii::new(radius, radius, 0.0, 0.0));
+        let top = corner_radii(radius, 0.0, t);
+        let head_round = RoundedRect::from_rect(
+            head,
+            RoundedRectRadii::new(top.top_left, top.top_right, 0.0, 0.0),
+        );
         painter
             .fill(
                 head_round,
@@ -1221,17 +1229,21 @@ impl NodeEditorWidget {
                 .draw();
         }
 
+        let bw = t.border_width();
         let (border, border_w) = if selected {
-            (t.accent, 2.0)
+            (t.accent, bw.max(2.0))
         } else if hovered {
-            (t.border_hover, 1.0)
+            (t.border_hover, bw)
         } else {
-            (t.border, 1.0)
+            (t.border, bw)
         };
         if selected {
             painter
                 .stroke(
-                    RoundedRect::from_rect(rect.inflate(3.0 * z, 3.0 * z), radius + 3.0 * z),
+                    RoundedRect::from_rect(
+                        rect.inflate(3.0 * z, 3.0 * z),
+                        corner_radii(radius, 3.0 * z, t),
+                    ),
                     &Stroke::new((3.0 * z).max(2.0)),
                     t.accent.with_alpha(0.25),
                 )
@@ -1382,7 +1394,7 @@ impl NodeEditorWidget {
         let (Some(whole), Some(items)) = (self.controls_rect(), self.control_rects()) else {
             return;
         };
-        let pill = RoundedRect::from_rect(whole, 8.0);
+        let pill = RoundedRect::from_rect(whole, corner_radii(t.radius_large(), 0.0, t));
         painter.fill(pill, t.surface.with_alpha(0.96)).draw();
         for (control, rect) in items {
             if self.hover == Hover::Control(control) {
@@ -1452,7 +1464,7 @@ impl NodeEditorWidget {
 
     fn paint_minimap(&self, painter: &mut Painter<'_>, t: &Theme) {
         let Some(map) = self.minimap() else { return };
-        let frame = RoundedRect::from_rect(map.rect, 8.0);
+        let frame = RoundedRect::from_rect(map.rect, corner_radii(t.radius_large(), 0.0, t));
         painter.fill(frame, t.surface.with_alpha(0.96)).draw();
         let inner = map.rect.inset(-1.0);
         for node in self.graph.nodes() {
@@ -1479,6 +1491,19 @@ impl NodeEditorWidget {
         }
         painter.stroke(frame, &Stroke::new(1.0), t.border).draw();
     }
+}
+
+/// `radius` in the theme's corner shape, `grow` px more for a shape around another; a square
+/// corner stays square.
+fn corner_radii(radius: f64, grow: f64, t: &Theme) -> RoundedRectRadii {
+    let c = t.shape.corners;
+    let one = |f: f64| if f > 0.0 { radius * f + grow } else { 0.0 };
+    RoundedRectRadii::new(
+        one(c.top_left),
+        one(c.top_right),
+        one(c.bottom_right),
+        one(c.bottom_left),
+    )
 }
 
 fn theme_with_sizes() -> (f32, f32) {
@@ -1679,7 +1704,7 @@ impl Widget for NodeEditorWidget {
 
     fn paint(&mut self, ctx: &mut PaintCtx<'_>, _: &PropertiesRef<'_>, painter: &mut Painter<'_>) {
         let t = theme();
-        let frame = RoundedRect::from_rect(self.size.to_rect(), t.radius);
+        let frame = RoundedRect::from_rect(self.size.to_rect(), corner_radii(t.radius, 0.0, &t));
         painter.fill(frame, t.background).draw();
         if self.opts.grid {
             self.paint_grid(painter, &t);
@@ -1722,7 +1747,7 @@ impl Widget for NodeEditorWidget {
             let outline = ctx.content_box().inset(-1.0);
             painter
                 .stroke(
-                    RoundedRect::from_rect(outline, t.radius),
+                    RoundedRect::from_rect(outline, corner_radii(t.radius, 0.0, &t)),
                     &Stroke::new(2.0),
                     t.focus,
                 )

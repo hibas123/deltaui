@@ -324,3 +324,16 @@ fn an_empty_editor_shows_its_placeholder() {
     h.pump();
     snapshot(&mut h, "node_editor_empty");
 }
+
+#[test]
+fn it_follows_the_cybercore_shape() {
+    set_theme(Theme::cybercore());
+    let mut s = scene(false);
+    s.h.pump();
+    s.graph
+        .connect(PortRef::output(s.a, 0), PortRef::input(s.b, 0))
+        .unwrap();
+    click(&mut s.h, (100.0, 50.0));
+    snapshot(&mut s.h, "node_editor_cybercore");
+    set_theme(Theme::dark());
+}

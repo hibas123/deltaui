@@ -12,7 +12,8 @@ changes.
   connected input to pick its connection up), zoom and pan with mouse, touchpad and touch, a
   minimap, zoom buttons, snapping, undo and redo, duplicate, auto-arrange, keyboard control,
   context events (right click, long press) and a drop event for connections let go on empty
-  canvas. Nodes grow to fit their texts, and the editor follows the theme. New gallery page
+  canvas. Nodes grow to fit their texts, and the editor follows the theme, including its corner
+  shape, border width and shadows (Cybercore). New gallery page
   "Node editor".
 - `Harness::right_click_at` in the test harness.
 
