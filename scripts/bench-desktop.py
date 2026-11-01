@@ -22,7 +22,8 @@ def run_on_hyprland(binary, page, size, seconds, workspace):
     import tempfile, time
     log = tempfile.mktemp(prefix="deltaui-bench-", suffix=".log")
     w, h = (size or "1920x1080").split("x")
-    live = f"DELTAUI_LIVE={os.environ['DELTAUI_LIVE']} " if "DELTAUI_LIVE" in os.environ else ""
+    # Settings for an experiment: forwarded to the app (Hyprland starts it, with its own environment).
+    live = "".join(f"{k}={os.environ[k]} " for k in ("DELTAUI_LIVE", "VELLO_NO_OP_CACHE") if k in os.environ)
     command = (f"cd {os.getcwd()} && env {live}DELTAUI_PAGE={page} DELTAUI_FRAME_STATS=1 "
                f"DELTAUI_BENCH={seconds} DELTAUI_WINDOW_SIZE={size or '1920x1080'} "
                f"/usr/bin/time -f 'TIME %U %S %M %e' {binary} 2> {log}")
