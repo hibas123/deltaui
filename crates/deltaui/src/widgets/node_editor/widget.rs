@@ -18,8 +18,8 @@ use masonry::core::{
 };
 use masonry::imaging::Painter;
 use masonry::kurbo::{
-    Affine, BezPath, Circle, CubicBez, Line, ParamCurveExtrema, Point, Rect, RoundedRect,
-    RoundedRectRadii, Size, Stroke, Vec2,
+    Affine, BezPath, Circle, CubicBez, Line, ParamCurve, ParamCurveExtrema, Point, Rect,
+    RoundedRect, RoundedRectRadii, Size, Stroke, Vec2,
 };
 use masonry::layout::{LenReq, Length};
 use masonry::parley::style::{FontWeight, GenericFamily, StyleProperty};
@@ -27,8 +27,9 @@ use masonry::parley::{FontContext, Layout, LayoutContext};
 use masonry::peniko::{Brush, Color};
 
 use super::model::{
-    Connection, GraphData, HEADER_HEIGHT, Minimap, Node as GraphNode, NodeId, PORT_RADIUS, PortRef,
-    PortSide, Selection, Viewport, connection_curve, grid_step, snap,
+    BODY_TOP, BorderStyle, Connection, GraphData, HEADER_HEIGHT, LINE_HEIGHT, MAX_ZOOM, MIN_ZOOM,
+    Minimap, Node as GraphNode, NodeId, PORT_RADIUS, PortRef, PortSide, Selection, Viewport,
+    connection_curve, grid_step, snap,
 };
 use crate::theme::{Theme, theme};
 
@@ -89,6 +90,19 @@ pub(crate) enum EditorAction {
     Duplicate,
     Undo,
     Redo,
+    Click(NodeId),
+    View(Viewport),
+    Measured(Vec<(NodeId, f64)>),
+}
+
+/// Something to do with the viewport, from code; see [`NodeGraph::fit`](super::NodeGraph::fit).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum ViewCommand {
+    Fit,
+    FitSelection,
+    CenterOn(NodeId),
+    ZoomBy(f64),
+    SetZoom(f64),
 }
 
 /// How the editor looks and what it allows; fixed when it is built.
@@ -99,6 +113,7 @@ pub(crate) struct Options {
     pub grid: bool,
     pub snap: f64,
     pub read_only: bool,
+    pub select_connections: bool,
     pub fit_initially: bool,
     pub placeholder: String,
     pub description: Option<String>,
@@ -115,11 +130,13 @@ struct NodeText {
     subtitle: Option<Layout<BrushIndex>>,
     inputs: Vec<Layout<BrushIndex>>,
     outputs: Vec<Layout<BrushIndex>>,
+    lines: Vec<Layout<BrushIndex>>,
 }
 
 #[derive(Default)]
 struct TextCache {
     nodes: HashMap<NodeId, NodeText>,
+    labels: HashMap<Connection, (String, Layout<BrushIndex>)>,
     sizes: (u32, u32),
     zoom_label: Option<(u32, Layout<BrushIndex>)>,
     placeholder: Option<(String, Layout<BrushIndex>)>,
@@ -152,6 +169,7 @@ fn node_signature(node: &GraphNode, sizes: (u32, u32)) -> u64 {
         p.name.hash(&mut h);
     }
     node.inputs.len().hash(&mut h);
+    node.lines.hash(&mut h);
     sizes.hash(&mut h);
     h.finish()
 }
@@ -177,8 +195,16 @@ fn needed_width(text: &NodeText) -> f64 {
         let gap = if a > 0.0 && b > 0.0 { 24.0 } else { 0.0 };
         body = body.max(14.0 + a + gap + b + 14.0);
     }
-    head.max(body)
+    let lines = text
+        .lines
+        .iter()
+        .map(|l| 14.0 + layout_width(l) + 14.0)
+        .fold(0.0, f64::max);
+    head.max(body).max(lines)
 }
+
+/// The longest a connection label is drawn, in graph units.
+const LABEL_MAX_WIDTH: f64 = 180.0;
 
 // --- MARK: Interaction state
 
@@ -251,10 +277,21 @@ pub(crate) struct NodeEditorWidget {
     last_window_pos: Point,
     /// Where the pointer was at the last event (screen), for panning.
     pan_anchor: Point,
+    /// Viewport changes from code, applied once there is a size.
+    commands: Vec<ViewCommand>,
+    /// The viewport the app was told about last.
+    reported: Option<Viewport>,
+    /// Node widths measured but not reported yet.
+    unreported: Vec<(NodeId, f64)>,
 }
 
 impl NodeEditorWidget {
-    pub(crate) fn new(graph: Rc<GraphData>, selection: Selection, opts: Options) -> Self {
+    pub(crate) fn new(
+        graph: Rc<GraphData>,
+        selection: Selection,
+        opts: Options,
+        commands: Vec<ViewCommand>,
+    ) -> Self {
         NodeEditorWidget {
             graph,
             selection,
@@ -272,7 +309,48 @@ impl NodeEditorWidget {
             long_press: None,
             last_window_pos: Point::ORIGIN,
             pan_anchor: Point::ORIGIN,
+            commands,
+            reported: None,
+            unreported: Vec::new(),
         }
+    }
+
+    pub(crate) fn run_commands(this: &mut WidgetMut<'_, Self>, commands: Vec<ViewCommand>) {
+        this.widget.commands.extend(commands);
+        this.ctx.request_layout();
+        this.ctx.request_paint_only();
+    }
+
+    fn apply_commands(&mut self) {
+        for command in std::mem::take(&mut self.commands) {
+            match command {
+                ViewCommand::Fit => self.fit(true),
+                ViewCommand::FitSelection => self.fit(false),
+                ViewCommand::CenterOn(id) => {
+                    if let Some(node) = self.graph.node(id) {
+                        self.center_on(node.rect().center());
+                    }
+                }
+                ViewCommand::ZoomBy(factor) => {
+                    self.view.zoom_at(self.center(), factor);
+                    self.fitted = true;
+                }
+                ViewCommand::SetZoom(zoom) => {
+                    let c = self.center();
+                    let factor = zoom.clamp(MIN_ZOOM, MAX_ZOOM) / self.view.zoom;
+                    self.view.zoom_at(c, factor);
+                    self.fitted = true;
+                }
+            }
+        }
+    }
+
+    /// The viewport if the app hasn't been told about it yet.
+    fn view_to_report(&mut self) -> Option<Viewport> {
+        (self.reported != Some(self.view)).then(|| {
+            self.reported = Some(self.view);
+            self.view
+        })
     }
 
     // --- Updates from the reactive side
@@ -387,9 +465,10 @@ impl NodeEditorWidget {
         if let Some(id) = self.graph.node_at(g) {
             return Hover::Node(id);
         }
-        if let Some(edge) = self
-            .graph
-            .connection_at(g, self.slop(touch).max(6.0 / self.view.zoom))
+        if self.opts.select_connections
+            && let Some(edge) = self
+                .graph
+                .connection_at(g, self.slop(touch).max(6.0 / self.view.zoom))
         {
             return Hover::Connection(edge);
         }
@@ -430,6 +509,108 @@ impl NodeEditorWidget {
         let c = self.center();
         self.view.pan = Vec2::new(c.x - g.x * self.view.zoom, c.y - g.y * self.view.zoom);
         self.fitted = true;
+    }
+
+    fn pointer_event(&mut self, ctx: &mut EventCtx<'_>, event: &PointerEvent) {
+        match event {
+            PointerEvent::Down(e) => {
+                let at = Self::local(ctx, &e.state);
+                if e.pointer.pointer_type == PointerType::Touch {
+                    self.touches.push((e.pointer.pointer_id, at));
+                    if self.touches.len() == 2 {
+                        // A second finger turns whatever the first began into a pinch.
+                        self.cancel(ctx);
+                        self.pinch = self.touch_pair();
+                        ctx.set_handled();
+                        return;
+                    }
+                }
+                self.pan_anchor = at;
+                self.press(ctx, e);
+                // A right click goes on to the parent, so that `.context_menu(..)` around the
+                // editor opens its menu.
+                if e.button != Some(PointerButton::Secondary) {
+                    ctx.set_handled();
+                }
+            }
+            PointerEvent::Move(PointerUpdate {
+                pointer, current, ..
+            }) => {
+                self.moved(ctx, pointer, current);
+            }
+            PointerEvent::Up(PointerButtonEvent { pointer, state, .. }) => {
+                self.touches.retain(|(id, _)| *id != pointer.pointer_id);
+                if self.touches.len() < 2 {
+                    self.pinch = None;
+                }
+                self.release(ctx, state);
+            }
+            PointerEvent::Cancel(_) => {
+                self.touches.clear();
+                self.pinch = None;
+                self.cancel(ctx);
+            }
+            PointerEvent::Leave(_) if matches!(self.mode, Mode::Idle) => {
+                self.set_hover(ctx, Hover::Nothing);
+            }
+            PointerEvent::Gesture(PointerGestureEvent {
+                gesture: PointerGesture::Pinch(delta),
+                state,
+                ..
+            }) => {
+                let at = Self::local(ctx, state);
+                self.zoom_by(ctx, at, 1.0 + f64::from(*delta));
+                ctx.set_handled();
+            }
+            PointerEvent::Scroll(PointerScrollEvent { delta, state, .. }) => {
+                let at = Self::local(ctx, state);
+                let scale = ctx.scale_factor();
+                let line = masonry::dpi::PhysicalPosition {
+                    x: 40.0 * scale,
+                    y: 40.0 * scale,
+                };
+                let page = masonry::dpi::PhysicalPosition {
+                    x: self.size.width * scale,
+                    y: self.size.height * scale,
+                };
+                let px = delta.to_pixel_delta(line, page).to_logical::<f64>(scale);
+                let m = state.modifiers;
+                // A mouse wheel zooms; a touchpad's two-finger scroll pans, and zooms with Ctrl.
+                let wheel = !matches!(delta, ScrollDelta::PixelDelta(_));
+                if wheel || m.ctrl() || m.meta() {
+                    self.zoom_by(ctx, at, (px.y * 0.0025).exp());
+                } else {
+                    self.view.pan += Vec2::new(px.x, px.y);
+                    self.fitted = true;
+                    ctx.request_paint_only();
+                }
+                ctx.set_handled();
+            }
+            _ => {}
+        }
+    }
+
+    fn text_event(&mut self, ctx: &mut EventCtx<'_>, event: &TextEvent) {
+        let TextEvent::Keyboard(key) = event else {
+            return;
+        };
+        if key.key == Key::Character(" ".into()) {
+            let down = key.state == KeyState::Down;
+            if self.space != down {
+                self.space = down;
+                ctx.request_paint_only();
+            }
+            if down {
+                ctx.set_handled();
+            }
+            return;
+        }
+        if key.state != KeyState::Down || !ctx.is_focus_target() {
+            return;
+        }
+        if self.key(ctx, &key.key, key.modifiers) {
+            ctx.set_handled();
+        }
     }
 
     fn local(ctx: &EventCtx<'_>, state: &PointerState) -> Point {
@@ -499,7 +680,8 @@ impl NodeEditorWidget {
             }
             Hover::Port(port) if !self.opts.read_only => {
                 // Pulling on a connected input picks its connection up.
-                let held = (port.side == PortSide::Input)
+                let multi = self.graph.port(port).is_some_and(|p| p.multi);
+                let held = (port.side == PortSide::Input && !multi)
                     .then(|| self.graph.connections_at(port).next().copied())
                     .flatten();
                 self.mode = Mode::Connect {
@@ -523,6 +705,7 @@ impl NodeEditorWidget {
                 }
                 let selected = next.has_node(id);
                 self.select(ctx, next);
+                ctx.submit_action::<EditorAction>(EditorAction::Click(id));
                 if event.state.count == 2 {
                     ctx.submit_action::<EditorAction>(EditorAction::Activate(id));
                     return;
@@ -932,6 +1115,7 @@ impl NodeEditorWidget {
         let sizes = (title_size.to_bits(), small_size.to_bits());
         if self.text.sizes != sizes {
             self.text.nodes.clear();
+            self.text.labels.clear();
             self.text.zoom_label = None;
             self.text.placeholder = None;
             self.text.sizes = sizes;
@@ -962,6 +1146,11 @@ impl NodeEditorWidget {
                             .iter()
                             .map(|p| make(&p.name, small_size, false))
                             .collect(),
+                        lines: node
+                            .lines
+                            .iter()
+                            .map(|l| make(l, small_size, false))
+                            .collect(),
                     };
                     self.text.nodes.insert(node.id, text);
                 }
@@ -970,6 +1159,50 @@ impl NodeEditorWidget {
                     measured.push((node.id, need));
                 }
             }
+            // Connection labels, cut to a sane length.
+            let connections: Vec<Connection> = self.graph.connections().to_vec();
+            self.text.labels.retain(|e, _| connections.contains(e));
+            for edge in connections {
+                let Some(label) = self.graph.label_of(&edge) else {
+                    self.text.labels.remove(&edge);
+                    continue;
+                };
+                let fresh = self
+                    .text
+                    .labels
+                    .get(&edge)
+                    .is_none_or(|(text, _)| text != label);
+                if fresh {
+                    let mut layout = make_layout(
+                        (&mut *contexts.0, &mut *contexts.1),
+                        label,
+                        small_size,
+                        false,
+                    );
+                    let width = layout_width(&layout);
+                    let mut shown = label.to_string();
+                    if width > LABEL_MAX_WIDTH {
+                        let keep = ((shown.chars().count() as f64 * LABEL_MAX_WIDTH / width)
+                            as usize)
+                            .saturating_sub(1)
+                            .max(1);
+                        shown = shown.chars().take(keep).collect::<String>() + "…";
+                        layout = make_layout(
+                            (&mut *contexts.0, &mut *contexts.1),
+                            &shown,
+                            small_size,
+                            false,
+                        );
+                    }
+                    self.text.labels.insert(edge, (label.to_string(), layout));
+                }
+            }
+            self.unreported = self
+                .text
+                .nodes
+                .iter()
+                .map(|(id, t)| (*id, needed_width(t)))
+                .collect();
             if !measured.is_empty() {
                 let graph = Rc::make_mut(&mut self.graph);
                 for (id, need) in measured {
@@ -1121,6 +1354,55 @@ impl NodeEditorWidget {
                 }
             }
         }
+        if z >= 0.5 {
+            self.paint_labels(painter, t);
+        }
+    }
+
+    /// The text of labeled connections, on a small plate, about 78% of the way to the target
+    /// (the middle is where several connections from one output cross).
+    fn paint_labels(&self, painter: &mut Painter<'_>, t: &Theme) {
+        let screen = Rect::from_origin_size(Point::ORIGIN, self.size);
+        let z = self.view.zoom;
+        let hint = (z - 1.0).abs() < 0.001;
+        for edge in self.graph.connections() {
+            let (Some((_, layout)), Some(curve)) =
+                (self.text.labels.get(edge), self.graph.curve_of(edge))
+            else {
+                continue;
+            };
+            let at = self.view.to_screen(curve.eval(0.78));
+            let (w, h) = (layout_width(layout) * z, f64::from(layout.height()) * z);
+            let plate = Rect::from_center_size(at, Size::new(w + 10.0 * z, h + 4.0 * z));
+            if plate.x1 < screen.x0
+                || plate.x0 > screen.x1
+                || plate.y1 < screen.y0
+                || plate.y0 > screen.y1
+            {
+                continue;
+            }
+            let selected = self.selection.has_connection(edge);
+            painter
+                .fill(
+                    RoundedRect::from_rect(plate, (h / 2.0).min(8.0)),
+                    t.surface.with_alpha(0.92),
+                )
+                .draw();
+            painter
+                .stroke(
+                    RoundedRect::from_rect(plate, (h / 2.0).min(8.0)),
+                    &Stroke::new(1.0),
+                    if selected { t.accent } else { t.border },
+                )
+                .draw();
+            render_text(
+                painter,
+                Affine::translate((plate.x0 + 5.0 * z, plate.y0 + 2.0 * z)) * Affine::scale(z),
+                layout,
+                &[Brush::from(if selected { t.text } else { t.text_muted })],
+                hint,
+            );
+        }
     }
 
     fn paint_preview(&self, painter: &mut Painter<'_>, t: &Theme) {
@@ -1183,7 +1465,9 @@ impl NodeEditorWidget {
             }
             _ => false,
         };
-        let fade: f32 = if dim { 0.4 } else { 1.0 };
+        let fade: f32 = (if dim { 0.4 } else { 1.0 }) * (if node.style.dim { 0.55 } else { 1.0 });
+        let ink = node.style.text.unwrap_or(t.text);
+        let ink_muted = node.style.text.map_or(t.text_muted, |c| c.with_alpha(0.7));
         // The theme's corner shape: Cybercore rounds only two opposite corners.
         let radius = (t.radius_large() * z).max(2.0);
         let round = RoundedRect::from_rect(rect, corner_radii(radius, 0.0, t));
@@ -1206,7 +1490,12 @@ impl NodeEditorWidget {
                     .draw();
             }
         }
-        painter.fill(round, t.surface.with_alpha(fade)).draw();
+        painter
+            .fill(
+                round,
+                node.style.background.unwrap_or(t.surface).with_alpha(fade),
+            )
+            .draw();
 
         // The title bar, tinted with the node's color.
         let tint = node.color.unwrap_or(t.accent);
@@ -1229,14 +1518,27 @@ impl NodeEditorWidget {
                 .draw();
         }
 
-        let bw = t.border_width();
+        let bw = node.style.border_width.unwrap_or_else(|| t.border_width());
+        let own = node.style.border.unwrap_or(t.border);
         let (border, border_w) = if selected {
             (t.accent, bw.max(2.0))
         } else if hovered {
-            (t.border_hover, bw)
+            (node.style.border.unwrap_or(t.border_hover), bw)
         } else {
-            (t.border, bw)
+            (own, bw)
         };
+        if let Some(ring) = node.style.ring {
+            painter
+                .stroke(
+                    RoundedRect::from_rect(
+                        rect.inflate(4.5 * z, 4.5 * z),
+                        corner_radii(radius, 4.5 * z, t),
+                    ),
+                    &Stroke::new((2.5 * z).max(1.5)),
+                    ring.with_alpha(0.9 * fade),
+                )
+                .draw();
+        }
         if selected {
             painter
                 .stroke(
@@ -1249,9 +1551,36 @@ impl NodeEditorWidget {
                 )
                 .draw();
         }
-        painter
-            .stroke(round, &Stroke::new(border_w), border.with_alpha(fade))
-            .draw();
+        let width = border_w * z.max(0.5);
+        match node.style.border_style {
+            BorderStyle::Solid => {
+                painter
+                    .stroke(round, &Stroke::new(border_w), border.with_alpha(fade))
+                    .draw();
+            }
+            BorderStyle::Dashed => {
+                let dashed = Stroke::new(border_w.max(1.5))
+                    .with_dashes(0.0, [6.0 * z.max(0.5), 4.0 * z.max(0.5)]);
+                painter
+                    .stroke(round, &dashed, border.with_alpha(fade))
+                    .draw();
+            }
+            BorderStyle::Double => {
+                let thin = Stroke::new((border_w * 0.75).max(1.0));
+                let gap = width.max(1.0) + 2.5 * z.max(0.5);
+                painter.stroke(round, &thin, border.with_alpha(fade)).draw();
+                painter
+                    .stroke(
+                        RoundedRect::from_rect(
+                            rect.inset(-gap),
+                            corner_radii((radius - gap).max(0.0), 0.0, t),
+                        ),
+                        &thin,
+                        border.with_alpha(fade),
+                    )
+                    .draw();
+            }
+        }
 
         // Texts.
         if let Some(text) = self.text.nodes.get(&node.id).filter(|_| detail) {
@@ -1267,7 +1596,7 @@ impl NodeEditorWidget {
                     node.pos.y + (HEADER_HEIGHT - title_h) / 2.0,
                 ),
                 &text.title,
-                &[Brush::from(t.text.with_alpha(fade))],
+                &[Brush::from(ink.with_alpha(fade))],
                 hint,
             );
             if let Some(sub) = &text.subtitle {
@@ -1279,7 +1608,24 @@ impl NodeEditorWidget {
                         node.pos.y + (HEADER_HEIGHT - h) / 2.0,
                     ),
                     sub,
-                    &[Brush::from(t.text_muted.with_alpha(fade))],
+                    &[Brush::from(ink_muted.with_alpha(fade))],
+                    hint,
+                );
+            }
+            for (i, line) in text.lines.iter().enumerate() {
+                let h = f64::from(line.height());
+                render_text(
+                    painter,
+                    affine_at(
+                        node.pos.x + 14.0,
+                        node.pos.y
+                            + HEADER_HEIGHT
+                            + BODY_TOP
+                            + i as f64 * LINE_HEIGHT
+                            + (LINE_HEIGHT - h) / 2.0,
+                    ),
+                    line,
+                    &[Brush::from(ink_muted.with_alpha(fade))],
                     hint,
                 );
             }
@@ -1301,7 +1647,7 @@ impl NodeEditorWidget {
                             PortSide::Output => at.x - 14.0 - layout_width(layout),
                         };
                         let lit = self.hover == Hover::Port(port) || self.graph.is_connected(port);
-                        let color = if lit { t.text } else { t.text_muted };
+                        let color = if lit { ink } else { ink_muted };
                         render_text(
                             painter,
                             affine_at(x, at.y - h / 2.0),
@@ -1519,81 +1865,10 @@ impl Widget for NodeEditorWidget {
         _: &mut PropertiesMut<'_>,
         event: &PointerEvent,
     ) {
-        match event {
-            PointerEvent::Down(e) => {
-                let at = Self::local(ctx, &e.state);
-                if e.pointer.pointer_type == PointerType::Touch {
-                    self.touches.push((e.pointer.pointer_id, at));
-                    if self.touches.len() == 2 {
-                        // A second finger turns whatever the first began into a pinch.
-                        self.cancel(ctx);
-                        self.pinch = self.touch_pair();
-                        ctx.set_handled();
-                        return;
-                    }
-                }
-                self.pan_anchor = at;
-                self.press(ctx, e);
-                // A right click goes on to the parent, so that `.context_menu(..)` around the
-                // editor opens its menu.
-                if e.button != Some(PointerButton::Secondary) {
-                    ctx.set_handled();
-                }
-            }
-            PointerEvent::Move(PointerUpdate {
-                pointer, current, ..
-            }) => {
-                self.moved(ctx, pointer, current);
-            }
-            PointerEvent::Up(PointerButtonEvent { pointer, state, .. }) => {
-                self.touches.retain(|(id, _)| *id != pointer.pointer_id);
-                if self.touches.len() < 2 {
-                    self.pinch = None;
-                }
-                self.release(ctx, state);
-            }
-            PointerEvent::Cancel(_) => {
-                self.touches.clear();
-                self.pinch = None;
-                self.cancel(ctx);
-            }
-            PointerEvent::Leave(_) if matches!(self.mode, Mode::Idle) => {
-                self.set_hover(ctx, Hover::Nothing);
-            }
-            PointerEvent::Gesture(PointerGestureEvent {
-                gesture: PointerGesture::Pinch(delta),
-                state,
-                ..
-            }) => {
-                let at = Self::local(ctx, state);
-                self.zoom_by(ctx, at, 1.0 + f64::from(*delta));
-                ctx.set_handled();
-            }
-            PointerEvent::Scroll(PointerScrollEvent { delta, state, .. }) => {
-                let at = Self::local(ctx, state);
-                let scale = ctx.scale_factor();
-                let line = masonry::dpi::PhysicalPosition {
-                    x: 40.0 * scale,
-                    y: 40.0 * scale,
-                };
-                let page = masonry::dpi::PhysicalPosition {
-                    x: self.size.width * scale,
-                    y: self.size.height * scale,
-                };
-                let px = delta.to_pixel_delta(line, page).to_logical::<f64>(scale);
-                let m = state.modifiers;
-                // A mouse wheel zooms; a touchpad's two-finger scroll pans, and zooms with Ctrl.
-                let wheel = !matches!(delta, ScrollDelta::PixelDelta(_));
-                if wheel || m.ctrl() || m.meta() {
-                    self.zoom_by(ctx, at, (px.y * 0.0025).exp());
-                } else {
-                    self.view.pan += Vec2::new(px.x, px.y);
-                    self.fitted = true;
-                    ctx.request_paint_only();
-                }
-                ctx.set_handled();
-            }
-            _ => {}
+        self.pointer_event(ctx, event);
+        // Pan and zoom end up in the layout, which tells the app.
+        if self.reported != Some(self.view) {
+            ctx.request_layout();
         }
     }
 
@@ -1603,25 +1878,10 @@ impl Widget for NodeEditorWidget {
         _: &mut PropertiesMut<'_>,
         event: &TextEvent,
     ) {
-        let TextEvent::Keyboard(key) = event else {
-            return;
-        };
-        if key.key == Key::Character(" ".into()) {
-            let down = key.state == KeyState::Down;
-            if self.space != down {
-                self.space = down;
-                ctx.request_paint_only();
-            }
-            if down {
-                ctx.set_handled();
-            }
-            return;
-        }
-        if key.state != KeyState::Down || !ctx.is_focus_target() {
-            return;
-        }
-        if self.key(ctx, &key.key, key.modifiers) {
-            ctx.set_handled();
+        self.text_event(ctx, event);
+        // Pan and zoom end up in the layout, which tells the app.
+        if self.reported != Some(self.view) {
+            ctx.request_layout();
         }
     }
 
@@ -1687,7 +1947,13 @@ impl Widget for NodeEditorWidget {
 
     fn layout(&mut self, ctx: &mut LayoutCtx<'_>, _: &PropertiesRef<'_>, size: Size) {
         ctx.set_clip_path(size.to_rect());
-        let resized = self.size != size;
+        // Keep the graph point at the center where it was when the editor grows or shrinks.
+        if self.size.width > 1.0 && size.width > 1.0 && self.size != size {
+            self.view.pan += Vec2::new(
+                (size.width - self.size.width) / 2.0,
+                (size.height - self.size.height) / 2.0,
+            );
+        }
         self.size = size;
         self.rebuild_text(ctx.text_contexts());
         if !self.fitted
@@ -1699,7 +1965,17 @@ impl Widget for NodeEditorWidget {
             // The zoom changed: the percentage needs its text.
             self.rebuild_text(ctx.text_contexts());
         }
-        let _ = resized;
+        if size.width > 1.0 && !self.commands.is_empty() {
+            self.apply_commands();
+            self.rebuild_text(ctx.text_contexts());
+        }
+        if !self.unreported.is_empty() {
+            let measured = std::mem::take(&mut self.unreported);
+            ctx.submit_action::<EditorAction>(EditorAction::Measured(measured));
+        }
+        if let Some(view) = self.view_to_report() {
+            ctx.submit_action::<EditorAction>(EditorAction::View(view));
+        }
     }
 
     fn paint(&mut self, ctx: &mut PaintCtx<'_>, _: &PropertiesRef<'_>, painter: &mut Painter<'_>) {

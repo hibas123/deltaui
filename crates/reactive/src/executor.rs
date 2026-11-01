@@ -106,9 +106,31 @@ impl TaskHandle {
 /// re-runs. While polled, the task runs inside its owner (so [`use_context`] works) and
 /// signal writes are batched.
 ///
+/// **Work that must outlive a dialog, a `Show` branch or a list item** (saving something, then
+/// refreshing the page) must not be spawned from inside it: closing it cancels the task. Use
+/// [`spawn_detached`], or [`spawn_in`] with the owner that should keep it.
+///
 /// [`use_context`]: crate::use_context
 pub fn spawn_local(future: impl Future<Output = ()> + 'static) -> TaskHandle {
-    let owner = Owner::current();
+    spawn_owned(Owner::current(), future)
+}
+
+/// Spawns a future that belongs to no owner: it runs until it finishes or is
+/// [aborted](TaskHandle::abort), whatever view started it. It has no context
+/// ([`use_context`](crate::use_context) finds nothing) and its signals must outlive it.
+pub fn spawn_detached(future: impl Future<Output = ()> + 'static) -> TaskHandle {
+    spawn_owned(None, future)
+}
+
+/// Spawns a future owned by `owner`: it is aborted when `owner` is disposed, and runs inside it
+/// (so its contexts are available), no matter where `spawn_in` is called from. Capture
+/// `Owner::current()` where the long-lived owner is current (the app's root, say) to use it
+/// later from a dialog.
+pub fn spawn_in(owner: Owner, future: impl Future<Output = ()> + 'static) -> TaskHandle {
+    owner.with(|| spawn_local(future))
+}
+
+fn spawn_owned(owner: Option<Owner>, future: impl Future<Output = ()> + 'static) -> TaskHandle {
     let id = EXECUTOR.with(|ex| {
         let shared = ex.shared.clone();
         let id = ex.tasks.borrow_mut().insert_with_key(|id| Task {

@@ -33,6 +33,14 @@
 //! Ctrl+Shift+Z undo and redo, F or Home frame the selection or everything, + and − zoom, 0
 //! resets the zoom, Escape cancels a drag or clears the selection.
 //!
+//! **From code.** [`NodeGraph::fit`], [`center_on`](NodeGraph::center_on) and
+//! [`zoom_by`](NodeGraph::zoom_by) move the view (applied at the next layout, also before the
+//! first one), [`viewport`](NodeGraph::viewport) reads it. [`update_node`](NodeGraph::update_node)
+//! changes a node without losing its id, selection or connections; connections can carry a label
+//! ([`connect_labeled`](NodeGraph::connect_labeled)); [`Port::multi`] makes an input take several
+//! connections; [`NodeSpec::line`] and [`NodeSpec::style`] add body text and a border, background
+//! and text look.
+//!
 //! The editor draws grid, minimap and zoom buttons itself; ports are colored by type, and nodes
 //! grow to fit their texts. A screen reader hears the number of nodes and what is selected.
 
@@ -41,17 +49,20 @@ mod widget;
 
 use std::rc::Rc;
 
-use deltaui_reactive::{Effect, Signal};
+use std::collections::HashMap;
+
+use deltaui_reactive::{Effect, Signal, StoredValue};
 use masonry::core::NewWidget;
-use masonry::kurbo::{Point, Vec2};
+use masonry::kurbo::{Point, Size, Vec2};
 
 pub use model::{
-    ConnectError, Connection, GraphData, Node, NodeId, NodeSpec, Port, PortRef, PortSide,
-    Selection, type_color,
+    BODY_BOTTOM, BODY_TOP, BorderStyle, ConnectError, Connection, GraphData, HEADER_HEIGHT,
+    LINE_HEIGHT, MIN_NODE_WIDTH, Node, NodeId, NodeSpec, NodeStyle, PORT_RADIUS, Port, PortRef,
+    PortSide, ROW_HEIGHT, Selection, Viewport, type_color,
 };
 pub use widget::{ConnectionDrop, ContextEvent, ContextTarget};
 
-use widget::{EditorAction, NodeEditorWidget, Options};
+use widget::{EditorAction, NodeEditorWidget, Options, ViewCommand};
 
 use crate::bridge;
 use crate::theme::theme;
@@ -77,6 +88,13 @@ pub struct NodeGraph {
     data: Signal<Rc<GraphData>>,
     selection: Signal<Selection>,
     history: Signal<History>,
+    /// Where the editor looks, as the widget last reported it.
+    view: Signal<Viewport>,
+    /// Viewport changes asked for from code, and a counter that wakes the editor.
+    commands: StoredValue<Vec<ViewCommand>>,
+    tick: Signal<u64>,
+    /// The widths the editor measured for the nodes' texts.
+    widths: Signal<HashMap<NodeId, f64>>,
 }
 
 impl Default for NodeGraph {
@@ -97,7 +115,61 @@ impl NodeGraph {
             data: Signal::new(Rc::new(data)),
             selection: Signal::new(Selection::default()),
             history: Signal::new(History::default()),
+            view: Signal::new(Viewport::default()),
+            commands: StoredValue::new(Vec::new()),
+            tick: Signal::new(0),
+            widths: Signal::new(HashMap::new()),
         }
+    }
+
+    // --- The viewport
+
+    fn command(&self, command: ViewCommand) {
+        self.commands.update_value(|c| c.push(command));
+        self.tick.update(|t| *t += 1);
+    }
+
+    /// Where the editor looks (tracked): the pan and zoom as the editor last drew them. Before
+    /// the editor has its first layout this is the default (zoom 1).
+    pub fn viewport(&self) -> Viewport {
+        self.view.get()
+    }
+
+    /// Shows every node. Takes effect at the editor's next layout, also when called before the
+    /// editor has a size.
+    pub fn fit(&self) {
+        self.command(ViewCommand::Fit);
+    }
+
+    /// Shows the selected nodes, or every node if none is selected.
+    pub fn fit_selection(&self) {
+        self.command(ViewCommand::FitSelection);
+    }
+
+    /// Moves the view so that node `id` is in the middle, keeping the zoom.
+    pub fn center_on(&self, id: NodeId) {
+        self.command(ViewCommand::CenterOn(id));
+    }
+
+    /// Zooms by `factor` around the middle of the editor (2.0 doubles, within the limits).
+    pub fn zoom_by(&self, factor: f64) {
+        self.command(ViewCommand::ZoomBy(factor));
+    }
+
+    /// Sets the zoom (1.0 is 100 %) around the middle of the editor.
+    pub fn set_zoom(&self, zoom: f64) {
+        self.command(ViewCommand::SetZoom(zoom));
+    }
+
+    /// The size of a node as drawn (tracked): the width includes what its texts need, which the
+    /// editor only knows after its first layout; until then the width is the node's own.
+    pub fn node_size(&self, id: NodeId) -> Option<Size> {
+        let node = self.node(id)?;
+        let measured = self.widths.with(|w| w.get(&id).copied().unwrap_or(0.0));
+        Some(Size::new(
+            node.width.max(measured).max(MIN_NODE_WIDTH),
+            node.h(),
+        ))
     }
 
     // --- Reading
@@ -158,6 +230,37 @@ impl NodeGraph {
         self.edit(|g| g.connect(a, b))
     }
 
+    /// Like [`connect`](Self::connect), with a text drawn on the connection.
+    pub fn connect_labeled(
+        &self,
+        a: PortRef,
+        b: PortRef,
+        label: impl Into<String>,
+    ) -> Result<Connection, ConnectError> {
+        self.with(|g| g.can_connect(a, b))?;
+        let label = label.into();
+        self.edit(|g| {
+            let edge = g.connect(a, b)?;
+            g.set_label(&edge, Some(label));
+            Ok(edge)
+        })
+    }
+
+    /// Sets or removes (`None`) the text on a connection (tracked by [`connection_label`](Self::connection_label)).
+    pub fn set_connection_label(&self, edge: &Connection, label: Option<String>) -> bool {
+        if self.with(|g| g.label_of(edge).map(str::to_owned))
+            == label.clone().filter(|l| !l.is_empty())
+        {
+            return self.with(|g| g.connections().contains(edge));
+        }
+        self.edit(|g| g.set_label(edge, label))
+    }
+
+    /// The text on a connection (tracked).
+    pub fn connection_label(&self, edge: &Connection) -> Option<String> {
+        self.with(|g| g.label_of(edge).map(str::to_owned))
+    }
+
     /// Removes a connection.
     pub fn disconnect(&self, edge: &Connection) -> bool {
         let removed = self.edit(|g| g.disconnect(edge));
@@ -172,6 +275,28 @@ impl NodeGraph {
                 n.pos = position;
             }
         });
+    }
+
+    /// Replaces a node's title, subtitle, color, ports, lines and style by `spec` (including its
+    /// position), keeping its id, its place in the stack, the selection, and every connection
+    /// whose ports still exist and fit. Returns whether the node exists.
+    pub fn replace_node(&self, id: NodeId, spec: NodeSpec) -> bool {
+        if !self.with(|g| g.node(id).is_some()) {
+            return false;
+        }
+        let replaced = self.edit(|g| g.replace(id, spec));
+        self.prune_selection();
+        replaced
+    }
+
+    /// Changes a node in place: `f` gets the node as a [`NodeSpec`] (with its current position)
+    /// and edits it; see [`replace_node`](Self::replace_node).
+    pub fn update_node(&self, id: NodeId, f: impl FnOnce(&mut NodeSpec)) -> bool {
+        let Some(mut spec) = self.with(|g| g.node(id).map(Node::spec)) else {
+            return false;
+        };
+        f(&mut spec);
+        self.replace_node(id, spec)
     }
 
     /// Renames a node.
@@ -328,6 +453,7 @@ pub struct NodeEditorView {
     opts: Options,
     on_context: Handler<ContextEvent>,
     on_activate: Handler<NodeId>,
+    on_click: Handler<NodeId>,
     on_connect: Handler<Connection>,
     on_dropped: Handler<ConnectionDrop>,
 }
@@ -342,6 +468,7 @@ pub fn node_editor(graph: NodeGraph) -> NodeEditorView {
             grid: true,
             snap: 0.0,
             read_only: false,
+            select_connections: true,
             fit_initially: true,
             placeholder: String::new(),
             description: None,
@@ -350,6 +477,7 @@ pub fn node_editor(graph: NodeGraph) -> NodeEditorView {
         },
         on_context: None,
         on_activate: None,
+        on_click: None,
         on_connect: None,
         on_dropped: None,
     }
@@ -389,6 +517,19 @@ impl NodeEditorView {
     /// Snaps moved nodes to a grid of this many graph units (default: no snapping).
     pub fn snap(mut self, step: f64) -> Self {
         self.opts.snap = step;
+        self
+    }
+
+    /// Lets only nodes be selected: a click on a connection does nothing.
+    pub fn select_nodes_only(mut self) -> Self {
+        self.opts.select_connections = false;
+        self
+    }
+
+    /// Called on every click on a node, including one on a node that is selected already (the
+    /// selection signal doesn't change then), before [`on_activate`](Self::on_activate).
+    pub fn on_click(mut self, f: impl FnMut(NodeId) + 'static) -> Self {
+        self.on_click = Some(Box::new(f));
         self
     }
 
@@ -452,13 +593,17 @@ impl View for NodeEditorView {
             opts,
             mut on_context,
             mut on_activate,
+            mut on_click,
             mut on_connect,
             mut on_dropped,
         } = self;
+        // Viewport changes asked for before the editor exists wait for its first layout.
+        let initial = graph.commands.update_value(std::mem::take);
         let widget = NewWidget::new(NodeEditorWidget::new(
             graph.data.get_untracked(),
             graph.selection.get_untracked(),
             opts,
+            initial,
         ));
         let id = widget.id();
 
@@ -482,6 +627,17 @@ impl View for NodeEditorView {
             }
             bridge::queue_edit::<NodeEditorWidget>(id, move |mut w| {
                 NodeEditorWidget::set_selection(&mut w, selection)
+            });
+        });
+        let mut first = true;
+        Effect::new(move || {
+            let _ = graph.tick.get();
+            if std::mem::take(&mut first) {
+                return;
+            }
+            let commands = graph.commands.update_value(std::mem::take);
+            bridge::queue_edit::<NodeEditorWidget>(id, move |mut w| {
+                NodeEditorWidget::run_commands(&mut w, commands)
             });
         });
         // Colors and text sizes come from the theme.
@@ -577,6 +733,18 @@ impl View for NodeEditorView {
                 EditorAction::Duplicate => {
                     graph.checkpoint();
                     graph.duplicate_selection();
+                }
+                EditorAction::Click(node) => {
+                    if let Some(f) = &mut on_click {
+                        f(node);
+                    }
+                }
+                EditorAction::View(view) => graph.view.set_if_changed(view),
+                EditorAction::Measured(widths) => {
+                    graph.widths.update(|w| {
+                        w.retain(|id, _| widths.iter().any(|(n, _)| n == id));
+                        w.extend(widths);
+                    });
                 }
                 EditorAction::Undo => graph.undo(),
                 EditorAction::Redo => graph.redo(),

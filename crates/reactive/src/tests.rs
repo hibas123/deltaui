@@ -240,6 +240,45 @@ fn task_is_aborted_when_owner_is_disposed() {
 }
 
 #[test]
+fn detached_and_spawned_in_tasks_outlive_the_owner_that_started_them() {
+    let (outer, root) = create_root(Owner::current);
+    let outer = outer.unwrap();
+    let done = Rc::new(Cell::new(0));
+    let (a, b, c) = (done.clone(), done.clone(), done.clone());
+    let (wa, wb, wc) = (
+        Oneshot::<()>::default(),
+        Oneshot::<()>::default(),
+        Oneshot::<()>::default(),
+    );
+    let (qa, qb, qc) = (wa.wait(), wb.wait(), wc.wait());
+    // A dialog: its own owner, started from inside the app's.
+    let dialog = outer.with(Owner::new);
+    dialog.with(|| {
+        spawn_local(async move {
+            qa.await;
+            a.set(a.get() + 1);
+        });
+        spawn_detached(async move {
+            qb.await;
+            b.set(b.get() + 10);
+        });
+        spawn_in(outer, async move {
+            qc.await;
+            c.set(c.get() + 100);
+        });
+    });
+    run_tasks();
+    dialog.dispose();
+    for shot in [&wa, &wb, &wc] {
+        shot.complete(());
+    }
+    run_tasks();
+    // Only the task owned by the dialog was cancelled with it.
+    assert_eq!(done.get(), 110);
+    root.dispose();
+}
+
+#[test]
 fn resource_refetches_and_cancels_stale_requests() {
     create_root(|| {
         let id = signal(1);

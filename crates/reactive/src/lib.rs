@@ -20,12 +20,12 @@ mod store;
 mod time;
 
 pub use computed::{Effect, Memo, effect, memo};
-#[cfg(not(target_arch = "wasm32"))]
-pub use executor::{has_blocking_work, unblock};
 pub use executor::{
     RemoteSetter, TaskHandle, UiDispatcher, has_pending_work, run_tasks, set_wake_handler,
-    spawn_local, yield_now,
+    spawn_detached, spawn_in, spawn_local, yield_now,
 };
+#[cfg(not(target_arch = "wasm32"))]
+pub use executor::{has_blocking_work, unblock};
 pub use owner::{
     Owner, batch, create_root, expect_context, on_cleanup, provide_context, untrack, use_context,
 };

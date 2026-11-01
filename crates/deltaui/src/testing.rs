@@ -647,6 +647,23 @@ impl Harness {
         self.mouse.count = 1;
     }
 
+    /// Moves the mouse to the window position `pos` and clicks. For widgets that draw their own
+    /// content (the node editor, charts), where there is no child widget to click.
+    pub fn click_at(&mut self, pos: impl Into<Point>) {
+        self.mouse_move(pos);
+        self.mouse_down();
+        self.mouse_up();
+    }
+
+    /// Double-clicks at the window position `pos` (the second click has a click count of 2).
+    pub fn double_click_at(&mut self, pos: impl Into<Point>) {
+        self.click_at(pos);
+        self.mouse.count = 2;
+        self.mouse_down();
+        self.mouse_up();
+        self.mouse.count = 1;
+    }
+
     /// Finds the first widget showing exactly `label` (a label, or a button containing it).
     pub fn find_text(&self, label: &str) -> Option<WidgetId> {
         fn find(widget: WidgetRef<'_, dyn Widget>, label: &str) -> Option<WidgetId> {

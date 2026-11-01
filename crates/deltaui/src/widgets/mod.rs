@@ -79,9 +79,10 @@ pub(crate) use menu::context_menu;
 pub use menu::{ContextMenu, Menu, MenuBar, MenuItem, menu, menu_bar, menu_button, menu_item};
 #[cfg(feature = "node-editor")]
 pub use node_editor::{
-    ConnectError, Connection, ConnectionDrop, ContextEvent, ContextTarget, GraphData, Node,
-    NodeEditorView, NodeGraph, NodeId, NodeSpec, Port, PortRef, PortSide, Selection, node_editor,
-    type_color,
+    BODY_BOTTOM, BODY_TOP, BorderStyle, ConnectError, Connection, ConnectionDrop, ContextEvent,
+    ContextTarget, GraphData, HEADER_HEIGHT, LINE_HEIGHT, MIN_NODE_WIDTH, Node, NodeEditorView,
+    NodeGraph, NodeId, NodeSpec, NodeStyle, PORT_RADIUS, Port, PortRef, PortSide, ROW_HEIGHT,
+    Selection, Viewport, node_editor, type_color,
 };
 pub use overlay::*;
 pub use rich_text::{RichTextWidget, Span, link, markdown, open_url, rich_text, span};

@@ -723,6 +723,30 @@ clicks and long presses; wrap the editor in `.context_menu(..)` to open a menu t
 `.on_connection_dropped(..)` to offer nodes when a connection is let go on empty canvas. The
 "Node editor" page of the gallery shows all of it.
 
+For a viewer driven from code (a read-only graph that changes while the user looks at it):
+
+- **Viewport:** `graph.fit()`, `fit_selection()`, `center_on(id)`, `zoom_by(f)`, `set_zoom(z)` and
+  the tracked `graph.viewport()`. Commands given before the editor has a size apply after its
+  first layout. When the editor is resized, the graph point in its middle stays there.
+- **Change in place:** `graph.update_node(id, |spec| ..)` / `replace_node(id, spec)` keep the id,
+  the selection and every connection whose ports still exist; `NodeGraph::connect_labeled(..)`
+  and `set_connection_label(..)` put a text on a connection (drawn near its target, cut at 180
+  units). `Port::multi()` makes an input take any number of connections.
+- **Look:** `NodeSpec::line(text)` adds body lines between title bar and ports, and
+  `NodeSpec::style(NodeStyle::new().border_style(BorderStyle::Dashed).dim(true).ring(color)..)`
+  sets border, background, text color, dimming and a highlight ring.
+- **Sizes:** `HEADER_HEIGHT`, `ROW_HEIGHT`, `BODY_TOP`, `BODY_BOTTOM`, `LINE_HEIGHT`,
+  `MIN_NODE_WIDTH` are exported, `Node::h()` is known as soon as a node is added, and
+  `graph.node_size(id)` includes the width the texts need once the editor has laid out.
+- **Events:** `.on_click(..)` fires on every click on a node, also on one that is selected
+  already; `.select_nodes_only()` keeps connections from being selected.
+- **Tests:** `Harness::click_at(pos)` and `double_click_at(pos)` click inside self-drawn widgets
+  like this one.
+
+Work that must outlive the view that started it (a dialog that saves and then refreshes the
+graph) must not use `spawn_local` from inside the dialog: closing it cancels the task. Use
+`spawn_detached(future)`, or `spawn_in(owner, future)` with an owner you captured earlier.
+
 ### Keyboard shortcuts
 
 ```rust

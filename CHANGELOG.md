@@ -4,6 +4,25 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## Unreleased
+
+### Added
+- Node editor, viewport from code: `NodeGraph::fit`, `fit_selection`, `center_on`, `zoom_by`,
+  `set_zoom` and the tracked `viewport()`; the graph point in the middle stays put when the
+  editor is resized.
+- Node editor, changing in place: `NodeGraph::update_node` and `replace_node` (id, selection and
+  surviving connections stay), connection labels (`connect_labeled`, `set_connection_label`,
+  `connection_label`), `Port::multi()` for inputs that take several connections.
+- Node editor, look: `NodeSpec::line` (body text lines) and `NodeSpec::style(NodeStyle)` with
+  border color, width and style (solid, dashed, double), background, text color, dimming and a
+  highlight ring.
+- Node editor: `NodeGraph::node_size`, the exported geometry constants (`HEADER_HEIGHT`,
+  `ROW_HEIGHT`, `BODY_TOP`, `BODY_BOTTOM`, `LINE_HEIGHT`, `MIN_NODE_WIDTH`, `PORT_RADIUS`),
+  `NodeEditorView::on_click` and `select_nodes_only`.
+- `spawn_detached` and `spawn_in(owner, future)` for tasks that must outlive the view that
+  started them; `spawn_local` documents that it doesn't.
+- `Harness::click_at` and `double_click_at`.
+
 ## 0.0.11 - 2026-11-01
 
 ### Added

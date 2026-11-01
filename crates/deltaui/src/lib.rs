@@ -200,16 +200,17 @@ pub use widgets::{
 };
 // Rich text and links
 pub use router::{Route, Router, link_to, navigate, router};
+#[cfg(feature = "node-editor")]
+pub use widgets::{
+    BODY_BOTTOM, BODY_TOP, BorderStyle, ConnectError, Connection, ConnectionDrop, ContextEvent,
+    ContextTarget, GraphData, HEADER_HEIGHT, LINE_HEIGHT, MIN_NODE_WIDTH, Node, NodeEditorView,
+    NodeGraph, NodeId, NodeSpec, NodeStyle, PORT_RADIUS, Port, PortRef, PortSide, ROW_HEIGHT,
+    Selection, Viewport, node_editor, type_color,
+};
 #[cfg(feature = "chart")]
 pub use widgets::{
     ChartData, ChartView, Series, SparklineView, bar_chart, donut_chart, format_compact,
     line_chart, series, sparkline, zero_fill,
-};
-#[cfg(feature = "node-editor")]
-pub use widgets::{
-    ConnectError, Connection, ConnectionDrop, ContextEvent, ContextTarget, GraphData, Node,
-    NodeEditorView, NodeGraph, NodeId, NodeSpec, Port, PortRef, PortSide, Selection, node_editor,
-    type_color,
 };
 pub use widgets::{Span, link, markdown, open_url, rich_text, span};
 // Dates and times
@@ -412,8 +413,8 @@ pub mod prelude {
     pub use deltaui_reactive::{
         Action, Easing, Effect, Memo, Owner, Resource, Signal, StoredValue, action, batch,
         debounced, effect, expect_context, interval, interval_while, memo, on_cleanup,
-        provide_context, resource, signal, sleep, spawn_local, timeout, tween, untrack,
-        use_context,
+        provide_context, resource, signal, sleep, spawn_detached, spawn_in, spawn_local, timeout,
+        tween, untrack, use_context,
     };
     pub use std::time::Duration;
 }

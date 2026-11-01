@@ -16,7 +16,7 @@ pub struct NodeId(pub u64);
 /// The side of a node a port is on: inputs on the left, outputs on the right.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PortSide {
-    /// Left side; takes one connection.
+    /// Left side; takes one connection, or many for a [`Port::multi`] port.
     Input,
     /// Right side; any number of connections.
     Output,
@@ -74,6 +74,8 @@ pub struct Port {
     pub ty: u32,
     /// Overrides the color the type would give.
     pub color: Option<Color>,
+    /// An input that takes any number of connections instead of replacing the old one.
+    pub multi: bool,
 }
 
 impl Port {
@@ -83,6 +85,7 @@ impl Port {
             name: name.into(),
             ty: 0,
             color: None,
+            multi: false,
         }
     }
 
@@ -100,6 +103,13 @@ impl Port {
     /// Sets the color.
     pub fn color(mut self, color: Color) -> Self {
         self.color = Some(color);
+        self
+    }
+
+    /// Lets an input take several connections (fan-in); a new one no longer replaces the old.
+    /// Has no effect on outputs, which always take any number.
+    pub fn multi(mut self) -> Self {
+        self.multi = true;
         self
     }
 
@@ -153,6 +163,8 @@ pub const ROW_HEIGHT: f64 = 24.0;
 pub const BODY_TOP: f64 = 6.0;
 /// Space below the last row.
 pub const BODY_BOTTOM: f64 = 8.0;
+/// Height of one text line of a node's body (see [`NodeSpec::line`]) in graph units.
+pub const LINE_HEIGHT: f64 = 18.0;
 /// Radius of a port's dot.
 pub const PORT_RADIUS: f64 = 5.5;
 /// The narrowest a node gets.
@@ -177,8 +189,93 @@ pub struct Node {
     pub inputs: Vec<Port>,
     /// Ports on the right.
     pub outputs: Vec<Port>,
+    /// Text lines between the title bar and the ports.
+    pub lines: Vec<String>,
+    /// Border, background and text look.
+    pub style: NodeStyle,
     /// The width the texts need, measured by the widget; 0 until then.
     pub(crate) measured: f64,
+}
+
+/// How a node's border is drawn.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum BorderStyle {
+    /// A solid line (default).
+    #[default]
+    Solid,
+    /// A dashed line, e.g. for something replaced or excluded.
+    Dashed,
+    /// Two thin lines, e.g. for a group.
+    Double,
+}
+
+/// The look of a node beyond its title bar color. Every field is optional; the theme fills in
+/// what is not set.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct NodeStyle {
+    /// Border color (default: the theme's border; the accent while selected).
+    pub border: Option<Color>,
+    /// Border width in graph units (default: the theme's border width).
+    pub border_width: Option<f64>,
+    /// Solid, dashed or double.
+    pub border_style: BorderStyle,
+    /// Color of the body (default: the theme's surface).
+    pub background: Option<Color>,
+    /// Color of the texts in the body (default: the theme's text).
+    pub text: Option<Color>,
+    /// Draws the whole node faded, for something inactive.
+    pub dim: bool,
+    /// A ring around the node, outside the border, to highlight it (e.g. "expanded").
+    pub ring: Option<Color>,
+}
+
+impl NodeStyle {
+    /// The default look.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Border color.
+    pub fn border(mut self, color: Color) -> Self {
+        self.border = Some(color);
+        self
+    }
+
+    /// Border width in graph units.
+    pub fn border_width(mut self, width: f64) -> Self {
+        self.border_width = Some(width);
+        self
+    }
+
+    /// Border line style.
+    pub fn border_style(mut self, style: BorderStyle) -> Self {
+        self.border_style = style;
+        self
+    }
+
+    /// Body color.
+    pub fn background(mut self, color: Color) -> Self {
+        self.background = Some(color);
+        self
+    }
+
+    /// Text color of the body.
+    pub fn text(mut self, color: Color) -> Self {
+        self.text = Some(color);
+        self
+    }
+
+    /// Draws the node faded.
+    pub fn dim(mut self, dim: bool) -> Self {
+        self.dim = dim;
+        self
+    }
+
+    /// A highlight ring around the node.
+    pub fn ring(mut self, color: Color) -> Self {
+        self.ring = Some(color);
+        self
+    }
 }
 
 impl Node {
@@ -190,7 +287,12 @@ impl Node {
     /// Height in graph units: the title bar and one row per port of the longer side.
     pub fn h(&self) -> f64 {
         let rows = self.inputs.len().max(self.outputs.len());
-        HEADER_HEIGHT + BODY_TOP + rows as f64 * ROW_HEIGHT + BODY_BOTTOM
+        self.ports_top() + rows as f64 * ROW_HEIGHT + BODY_BOTTOM
+    }
+
+    /// Where the port rows start, relative to the node's top.
+    pub fn ports_top(&self) -> f64 {
+        HEADER_HEIGHT + BODY_TOP + self.lines.len() as f64 * LINE_HEIGHT
     }
 
     /// The node's rectangle in graph coordinates.
@@ -209,8 +311,23 @@ impl Node {
             PortSide::Input => self.pos.x,
             PortSide::Output => self.pos.x + self.w(),
         };
-        let y = self.pos.y + HEADER_HEIGHT + BODY_TOP + (index as f64 + 0.5) * ROW_HEIGHT;
+        let y = self.pos.y + self.ports_top() + (index as f64 + 0.5) * ROW_HEIGHT;
         Point::new(x, y)
+    }
+
+    /// The spec that would build this node again (with its current position).
+    pub fn spec(&self) -> NodeSpec {
+        NodeSpec {
+            title: self.title.clone(),
+            subtitle: self.subtitle.clone(),
+            pos: self.pos,
+            width: self.width,
+            color: self.color,
+            inputs: self.inputs.clone(),
+            outputs: self.outputs.clone(),
+            lines: self.lines.clone(),
+            style: self.style,
+        }
     }
 
     /// The port on `side` at `index`.
@@ -241,6 +358,8 @@ pub struct NodeSpec {
     pub(crate) color: Option<Color>,
     pub(crate) inputs: Vec<Port>,
     pub(crate) outputs: Vec<Port>,
+    pub(crate) lines: Vec<String>,
+    pub(crate) style: NodeStyle,
 }
 
 impl NodeSpec {
@@ -254,6 +373,8 @@ impl NodeSpec {
             color: None,
             inputs: Vec::new(),
             outputs: Vec::new(),
+            lines: Vec::new(),
+            style: NodeStyle::default(),
         }
     }
 
@@ -278,6 +399,19 @@ impl NodeSpec {
     /// The color of the title bar.
     pub fn color(mut self, color: Color) -> Self {
         self.color = Some(color);
+        self
+    }
+
+    /// Adds a line of text between the title bar and the ports (type, name, id, …). Lines that
+    /// are too long for the node widen it.
+    pub fn line(mut self, text: impl Into<String>) -> Self {
+        self.lines.push(text.into());
+        self
+    }
+
+    /// Border, background and text look; see [`NodeStyle`].
+    pub fn style(mut self, style: NodeStyle) -> Self {
+        self.style = style;
         self
     }
 
@@ -397,6 +531,7 @@ impl std::error::Error for ConnectError {}
 pub struct GraphData {
     nodes: Vec<Node>,
     connections: Vec<Connection>,
+    labels: HashMap<Connection, String>,
     next_id: u64,
     /// Whether connections may form loops (default: no).
     pub allow_cycles: bool,
@@ -407,6 +542,7 @@ impl Default for GraphData {
         GraphData {
             nodes: Vec::new(),
             connections: Vec::new(),
+            labels: HashMap::new(),
             next_id: 1,
             allow_cycles: false,
         }
@@ -461,6 +597,8 @@ impl GraphData {
             color: spec.color,
             inputs: spec.inputs,
             outputs: spec.outputs,
+            lines: spec.lines,
+            style: spec.style,
             measured: 0.0,
         });
         id
@@ -472,7 +610,59 @@ impl GraphData {
         self.nodes.retain(|n| n.id != id);
         self.connections
             .retain(|e| e.from.node != id && e.to.node != id);
+        self.prune_labels();
         self.nodes.len() != before
+    }
+
+    fn prune_labels(&mut self) {
+        let connections = &self.connections;
+        self.labels.retain(|e, _| connections.contains(e));
+    }
+
+    /// Replaces node `id` by `spec`, keeping its id, its place in the stacking order and every
+    /// connection whose ports still exist (and still fit). Returns whether the node existed.
+    pub fn replace(&mut self, id: NodeId, spec: NodeSpec) -> bool {
+        let Some(node) = self.node_mut(id) else {
+            return false;
+        };
+        node.title = spec.title;
+        node.subtitle = spec.subtitle;
+        node.pos = spec.pos;
+        node.width = spec.width;
+        node.color = spec.color;
+        node.inputs = spec.inputs;
+        node.outputs = spec.outputs;
+        node.lines = spec.lines;
+        node.style = spec.style;
+        let kept: Vec<Connection> = self
+            .connections
+            .iter()
+            .copied()
+            .filter(|e| match (self.port(e.from), self.port(e.to)) {
+                (Some(a), Some(b)) => a.accepts(b),
+                _ => false,
+            })
+            .collect();
+        self.connections = kept;
+        self.prune_labels();
+        true
+    }
+
+    /// The label of a connection.
+    pub fn label_of(&self, edge: &Connection) -> Option<&str> {
+        self.labels.get(edge).map(String::as_str)
+    }
+
+    /// Sets or removes the label of a connection. Returns whether the connection exists.
+    pub fn set_label(&mut self, edge: &Connection, label: Option<String>) -> bool {
+        if !self.connections.contains(edge) {
+            return false;
+        }
+        match label.filter(|l| !l.is_empty()) {
+            Some(l) => self.labels.insert(*edge, l),
+            None => self.labels.remove(edge),
+        };
+        true
     }
 
     /// Moves a node to the front (drawn last, on top).
@@ -542,11 +732,14 @@ impl GraphData {
         false
     }
 
-    /// Connects two ports (in either order). An input takes one connection: an existing one
-    /// is replaced.
+    /// Connects two ports (in either order). An input takes one connection, so an existing one
+    /// is replaced, unless the input is a [`Port::multi`] port.
     pub fn connect(&mut self, a: PortRef, b: PortRef) -> Result<Connection, ConnectError> {
         let edge = self.can_connect(a, b)?;
-        self.connections.retain(|e| e.to != edge.to);
+        if !self.port(edge.to).is_some_and(|p| p.multi) {
+            self.connections.retain(|e| e.to != edge.to);
+            self.prune_labels();
+        }
         self.connections.push(edge);
         Ok(edge)
     }
@@ -555,6 +748,7 @@ impl GraphData {
     pub fn disconnect(&mut self, edge: &Connection) -> bool {
         let before = self.connections.len();
         self.connections.retain(|e| e != edge);
+        self.labels.remove(edge);
         self.connections.len() != before
     }
 
@@ -705,18 +899,26 @@ impl GraphData {
             map.insert(old, node.id);
             self.nodes.push(node);
         }
-        let new_edges: Vec<Connection> = self
+        let new_edges: Vec<(Connection, Option<String>)> = self
             .connections
             .iter()
             .filter_map(|e| {
                 let (a, b) = (map.get(&e.from.node)?, map.get(&e.to.node)?);
-                Some(Connection {
-                    from: PortRef { node: *a, ..e.from },
-                    to: PortRef { node: *b, ..e.to },
-                })
+                Some((
+                    Connection {
+                        from: PortRef { node: *a, ..e.from },
+                        to: PortRef { node: *b, ..e.to },
+                    },
+                    self.labels.get(e).cloned(),
+                ))
             })
             .collect();
-        self.connections.extend(new_edges);
+        for (edge, label) in new_edges {
+            self.connections.push(edge);
+            if let Some(label) = label {
+                self.labels.insert(edge, label);
+            }
+        }
         ids.iter().filter_map(|id| map.get(id).copied()).collect()
     }
 }
