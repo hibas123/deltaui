@@ -13,11 +13,13 @@
 //! ```
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::future::Future;
 use std::hash::Hash;
+use std::pin::Pin;
 use std::rc::Rc;
 
-use deltaui_reactive::{Memo, Signal};
+use deltaui_reactive::{Effect, Memo, Owner, Signal, spawn_in};
 use masonry::accesskit::Role;
 use masonry::core::NewWidget;
 use masonry::kurbo::Point;
@@ -30,7 +32,7 @@ use crate::widgets::menu::{Menu, MenuAnchor, menu_layer};
 use crate::widgets::rows::{MultiSelect, RowNav, action_modifier, nav_target};
 use crate::widgets::{
     Icon, InteractAction, InteractFlags, InteractState, InteractWidget, NavKey, empty,
-    icon_dynamic, row, virtual_list,
+    icon_dynamic, row, text, virtual_list,
 };
 
 /// Indentation per level.
@@ -80,9 +82,42 @@ where
         multi: None,
         on_activate: None,
         row_menu: None,
+        loader: None,
     }
 }
 
+/// A tree whose children are fetched asynchronously, the first time an item is expanded: `load`
+/// returns a future with the item's children. Until it finishes the item shows a "Loading…" row
+/// with a spinner; the result is kept, so collapsing and expanding again doesn't fetch again.
+/// Items are expandable until their (loaded) children turn out to be empty; give
+/// [`has_children`](TreeView::has_children) when you know better beforehand.
+///
+/// ```ignore
+/// tree_async(
+///     || vec![root.clone()],
+///     |dir: &Entry| { let dir = dir.clone(); async move { api::list(&dir).await } },
+///     |entry: &Entry| text(entry.name.clone()),
+/// )
+/// ```
+///
+/// Items expanded from outside (the `expanded` signal) load as well. The fetch is owned by
+/// the tree: it is cancelled when the tree goes away.
+pub fn tree_async<T, V, F>(
+    roots: impl Fn() -> Vec<T> + 'static,
+    load: impl Fn(&T) -> F + 'static,
+    label: impl Fn(&T) -> V + 'static,
+) -> TreeView<T>
+where
+    T: Clone + Eq + Hash + 'static,
+    V: View,
+    F: Future<Output = Vec<T>> + 'static,
+{
+    let mut view = tree(roots, |_: &T| Vec::new(), label);
+    view.loader = Some(Rc::new(move |item| Box::pin(load(item))));
+    view
+}
+
+type Loader<T> = Rc<dyn Fn(&T) -> Pin<Box<dyn Future<Output = Vec<T>>>>>;
 type Activate<T> = Rc<RefCell<dyn FnMut(T)>>;
 type Children<T> = Rc<dyn Fn(&T) -> Vec<T>>;
 type HasChildren<T> = Rc<dyn Fn(&T) -> bool>;
@@ -98,6 +133,7 @@ pub struct TreeView<T> {
     multi: Option<Signal<Vec<T>>>,
     on_activate: Option<Activate<T>>,
     row_menu: Option<Rc<dyn Fn(T) -> Menu>>,
+    loader: Option<Loader<T>>,
 }
 
 impl<T: Clone + Eq + Hash + 'static> TreeView<T> {
@@ -150,16 +186,66 @@ struct Node<T> {
     depth: usize,
     has_children: bool,
     expanded: bool,
+    /// A "Loading…" row under `item`, whose children are being fetched.
+    loading: bool,
+}
+
+/// What an asynchronous tree knows about an item's children.
+#[derive(Clone)]
+enum Fetched<T> {
+    Loading,
+    Ready(Vec<T>),
 }
 
 impl<T: Clone + Eq + Hash + 'static> View for TreeView<T> {
     fn build(self) -> Element {
-        let (roots, children, label) = (self.roots, self.children, self.label);
-        let has_children: HasChildren<T> = self.has_children.unwrap_or_else(|| {
-            let children = children.clone();
-            Rc::new(move |item| !children(item).is_empty())
-        });
+        let (roots, mut children, label) = (self.roots, self.children, self.label);
         let expanded = self.expanded.unwrap_or_else(|| Signal::new(HashSet::new()));
+        // Asynchronous children: what was fetched so far, and a fetch for every item that is
+        // expanded and unknown.
+        let fetched: Signal<HashMap<T, Fetched<T>>> = Signal::new(HashMap::new());
+        let is_async = self.loader.is_some();
+        if let Some(loader) = self.loader {
+            children = Rc::new(move |item| {
+                fetched.with(|f| match f.get(item) {
+                    Some(Fetched::Ready(kids)) => kids.clone(),
+                    _ => Vec::new(),
+                })
+            });
+            let owner = Owner::current();
+            Effect::new(move || {
+                let open = expanded.get();
+                for item in open {
+                    if fetched.with_untracked(|f| f.contains_key(&item)) {
+                        continue;
+                    }
+                    fetched.update(|f| f.insert(item.clone(), Fetched::Loading));
+                    let fut = loader(&item);
+                    let task = async move {
+                        let kids = fut.await;
+                        fetched.update(|f| f.insert(item, Fetched::Ready(kids)));
+                    };
+                    match owner {
+                        Some(owner) => spawn_in(owner, task),
+                        None => deltaui_reactive::spawn_detached(task),
+                    };
+                }
+            });
+        }
+        let has_children: HasChildren<T> = match (self.has_children, is_async) {
+            (Some(f), _) => f,
+            // Unknown until fetched; then it is whether there is anything.
+            (None, true) => Rc::new(move |item| {
+                fetched.with(|f| match f.get(item) {
+                    Some(Fetched::Ready(kids)) => !kids.is_empty(),
+                    _ => true,
+                })
+            }),
+            (None, false) => {
+                let children = children.clone();
+                Rc::new(move |item| !children(item).is_empty())
+            }
+        };
         let selection = self.selection.unwrap_or_else(|| Signal::new(None));
         let multi = self.multi.map(MultiSelect::new);
 
@@ -172,6 +258,7 @@ impl<T: Clone + Eq + Hash + 'static> View for TreeView<T> {
                     depth: usize,
                     children: &dyn Fn(&T) -> Vec<T>,
                     has_children: &dyn Fn(&T) -> bool,
+                    loading: &dyn Fn(&T) -> bool,
                     expanded: &HashSet<T>,
                     out: &mut Vec<Node<T>>,
                 ) {
@@ -183,13 +270,23 @@ impl<T: Clone + Eq + Hash + 'static> View for TreeView<T> {
                             depth,
                             has_children: can_expand,
                             expanded: is_expanded,
+                            loading: false,
                         });
-                        if is_expanded {
+                        if is_expanded && loading(&item) {
+                            out.push(Node {
+                                item: item.clone(),
+                                depth: depth + 1,
+                                has_children: false,
+                                expanded: false,
+                                loading: true,
+                            });
+                        } else if is_expanded {
                             walk(
                                 children(&item),
                                 depth + 1,
                                 children,
                                 has_children,
+                                loading,
                                 expanded,
                                 out,
                             );
@@ -197,8 +294,19 @@ impl<T: Clone + Eq + Hash + 'static> View for TreeView<T> {
                     }
                 }
                 let mut out = Vec::new();
+                let loading = |item: &T| {
+                    is_async && fetched.with(|f| matches!(f.get(item), Some(Fetched::Loading)))
+                };
                 expanded.with(|expanded| {
-                    walk(roots(), 0, &*children, &*has_children, expanded, &mut out)
+                    walk(
+                        roots(),
+                        0,
+                        &*children,
+                        &*has_children,
+                        &loading,
+                        expanded,
+                        &mut out,
+                    )
                 });
                 out
             })
@@ -246,6 +354,17 @@ impl<T: Clone + Eq + Hash + 'static> View for TreeView<T> {
                     let Some(node) = node else {
                         return empty().into_any();
                     };
+                    if node.loading {
+                        return row((
+                            empty().style(move |s| s.width(node.depth as f64 * INDENT + 20.0)),
+                            crate::widgets::spinner().style(|s| s.width(14.0).height(14.0)),
+                            text("Loading…")
+                                .font_small()
+                                .style(|s| s.color(theme().text_muted)),
+                        ))
+                        .style(|s| s.gap(8.0).fill_width())
+                        .into_any();
+                    }
                     let (can_expand, is_expanded) = (node.has_children, node.expanded);
                     let toggle_item = node.item.clone();
                     let chevron = icon_dynamic(move || match (can_expand, is_expanded) {
@@ -270,7 +389,8 @@ impl<T: Clone + Eq + Hash + 'static> View for TreeView<T> {
                 .build();
 
                 let is_selected = move || {
-                    let item = flat.with(|v| v.get(index).map(|n| n.item.clone()));
+                    let item =
+                        flat.with(|v| v.get(index).filter(|n| !n.loading).map(|n| n.item.clone()));
                     match (&item, multi) {
                         (Some(item), Some(multi)) => multi.contains(item),
                         _ => item.is_some() && selection.with(|s| *s == item),
@@ -338,7 +458,9 @@ impl<T: Clone + Eq + Hash + 'static> View for TreeView<T> {
                         hovered.set(*over);
                         return;
                     }
-                    let Some(node) = node_at() else { return };
+                    let Some(node) = node_at().filter(|n| !n.loading) else {
+                        return;
+                    };
                     // Multi-selection: the modifier variants, mapped onto the plain ones.
                     let (action, modifiers) = match action {
                         InteractAction::ActivateWith(count, m) => {

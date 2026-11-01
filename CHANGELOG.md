@@ -4,6 +4,36 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## Unreleased
+
+### Added
+- Node editor: `NodeGraph::arrange_with(Arrange::tree(ArrangeDirection::TopToBottom))`, a tidy
+  tree layout (no overlaps, parents centered, measured node sizes, left-to-right or top-to-bottom,
+  own gaps with `Arrange::Tree { .. }`).
+- Node editor: `NodeEditorView::auto_fit(true)` keeps the view fitted while the graph changes,
+  until the user pans or zooms; `NodeGraph::fit()` and the fit button start it again.
+- `tree_async(roots, load, label)`: a tree whose children are fetched asynchronously on first
+  expansion, with a "Loading…" row and a cache; items expanded from outside load as well.
+- `scroll(..).max_height(px)`: as tall as the content, scrolls beyond the cap.
+- `tag_input_with(tags, suggestions)`: a tag field with suggestions while typing (free text still
+  works); `ComboboxView::on_submit` and `bare`.
+- Feature `schema-form`: `schema_form(schema, value)` builds a form from a JSON Schema (objects,
+  arrays with add/remove, strings, numbers, booleans, enums, `oneOf`/`anyOf` variants, local
+  `$ref`, `required`, length/range keywords), `validate_schema` and `default_for_schema`.
+- `Styled` is exported and keeps the methods of `TextView`, `ButtonView`, `CheckboxView` and
+  `TextInputView` after `.style(..)`, so helpers can return `Styled<TextView>` and chain
+  `.ellipsis()` or `.font_small()`.
+- `App::monospace_font` and `Harness::register_monospace_font`: a registered monospace font becomes
+  the generic monospace family that `Span::code()` uses.
+
+### Changed
+- Node editor: a connection label stays in the gap between its nodes (cut with an ellipsis when it
+  does not fit) instead of running under the target node.
+
+### Fixed
+- `rich_text` and `markdown` are shaped again when a font is registered (the glyph fallback and
+  monospace fonts didn't apply to text that was already laid out).
+
 ## 0.0.12 - 2026-11-01
 
 ### Added

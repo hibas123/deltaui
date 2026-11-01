@@ -15,6 +15,7 @@ deltaui_reactive.workspace = true
 deltaui_macros.workspace = true
 masonry.workspace = true
 understory_virtual_list = "0.1.2"
+serde_json = { version = "1", features = ["preserve_order"], optional = true }
 resvg = "0.47"
 # Today's date in the local time zone (desktop and web).
 chrono = { version = "0.4", default-features = false, features = ["clock", "wasmbind"] }
@@ -85,6 +86,8 @@ testing = ["masonry/testing", "dep:imaging_vello_cpu"]
 chart = []
 ## A node editor: `node_editor`, `NodeGraph`, `NodeSpec` and `Port`.
 node-editor = []
+## A form from a JSON Schema: `schema_form`, `validate_schema` (pulls in `serde_json`).
+schema-form = ["dep:serde_json"]
 ## Bundles Roboto Bold (160 KB) in the browser build, so `.bold()` has a bold face there; the
 ## browser has no system fonts to fall back on. Without it headings look regular on the web.
 web-bold-font = []
@@ -103,7 +106,8 @@ image-webp = ["image/webp"]
 image-gif = ["image/gif"]
 
 [dev-dependencies]
-deltaui = { path = ".", features = ["testing", "chart", "node-editor"] }
+deltaui = { path = ".", features = ["testing", "chart", "node-editor", "schema-form"] }
+serde_json = { version = "1", features = ["preserve_order"] }
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 resvg = "0.47"
 

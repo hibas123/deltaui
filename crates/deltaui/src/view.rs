@@ -249,18 +249,73 @@ pub trait ViewExt: View + Sized {
 
 impl<V: View> ViewExt for V {}
 
+/// What `.style(..)` returns. It keeps the methods of the view it wraps, so a helper can return
+/// `Styled<TextView>` and its caller can still chain `.ellipsis()` or `.font_small()`.
 pub struct Styled<V> {
     inner: V,
     style: Rc<dyn Fn(Style) -> Style>,
 }
 
-impl Styled<crate::widgets::ButtonView> {
-    /// [`ButtonView::label`](crate::widgets::ButtonView::label), after a `.style(..)`.
-    pub fn label(mut self, label: impl IntoText) -> Self {
-        self.inner = self.inner.label(label);
-        self
-    }
+// Gives `Styled<$ty>` the builder methods of `$ty`.
+macro_rules! forward {
+    ($ty:ty { $( $(#[$doc:meta])* fn $name:ident($($arg:ident: $argty:ty),*); )* }) => {
+        impl Styled<$ty> {
+            $(
+                $(#[$doc])*
+                pub fn $name(mut self, $($arg: $argty),*) -> Self {
+                    self.inner = self.inner.$name($($arg),*);
+                    self
+                }
+            )*
+        }
+    };
 }
+
+forward!(crate::widgets::TextView {
+    /// [`TextView::wrap`](crate::widgets::TextView::wrap).
+    fn wrap();
+    /// [`TextView::clip`](crate::widgets::TextView::clip).
+    fn clip();
+    /// [`TextView::ellipsis`](crate::widgets::TextView::ellipsis).
+    fn ellipsis();
+    /// [`TextView::font_size`](crate::widgets::TextView::font_size).
+    fn font_size(size: f32);
+    /// [`TextView::font_small`](crate::widgets::TextView::font_small).
+    fn font_small();
+    /// [`TextView::font_xsmall`](crate::widgets::TextView::font_xsmall).
+    fn font_xsmall();
+    /// [`TextView::font_large`](crate::widgets::TextView::font_large).
+    fn font_large();
+    /// [`TextView::selectable`](crate::widgets::TextView::selectable).
+    fn selectable();
+    /// [`TextView::bold`](crate::widgets::TextView::bold).
+    fn bold();
+    /// [`TextView::weight`](crate::widgets::TextView::weight).
+    fn weight(weight: f32);
+});
+
+forward!(crate::widgets::ButtonView {
+    /// [`ButtonView::label`](crate::widgets::ButtonView::label), after a `.style(..)`.
+    fn label(label: impl IntoText);
+    /// [`ButtonView::on_click`](crate::widgets::ButtonView::on_click).
+    fn on_click(f: impl FnMut() + 'static);
+});
+
+forward!(crate::widgets::CheckboxView {
+    /// [`CheckboxView::indeterminate`](crate::widgets::CheckboxView::indeterminate).
+    fn indeterminate(f: impl Fn() -> bool + 'static);
+    /// [`CheckboxView::on_toggle`](crate::widgets::CheckboxView::on_toggle).
+    fn on_toggle(f: impl Fn(bool) + 'static);
+});
+
+forward!(crate::widgets::TextInputView {
+    /// [`TextInputView::placeholder`](crate::widgets::TextInputView::placeholder).
+    fn placeholder(text: impl IntoText);
+    /// [`TextInputView::on_submit`](crate::widgets::TextInputView::on_submit).
+    fn on_submit(f: impl FnMut(String) + 'static);
+    /// [`TextInputView::on_cancel`](crate::widgets::TextInputView::on_cancel).
+    fn on_cancel(f: impl FnMut() + 'static);
+});
 
 impl<V: View> View for Styled<V> {
     /// The base of the view below, with this style merged over it, so that a chain of

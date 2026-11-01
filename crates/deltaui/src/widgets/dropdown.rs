@@ -506,6 +506,8 @@ pub fn combobox(
         suggestions: Rc::new(suggestions),
         placeholder: None,
         on_select: None,
+        on_submit: None,
+        bare: false,
     }
 }
 
@@ -517,12 +519,27 @@ pub struct ComboboxView {
     suggestions: Suggestions,
     placeholder: Option<crate::view::TextSource>,
     on_select: Option<Rc<dyn Fn(String)>>,
+    on_submit: Option<Rc<dyn Fn(String)>>,
+    bare: bool,
 }
 
 impl ComboboxView {
     /// Hint text shown while the field is empty.
     pub fn placeholder(mut self, text: impl crate::view::IntoText) -> Self {
         self.placeholder = Some(text.into_text());
+        self
+    }
+
+    /// Called when Enter is pressed with no suggestion highlighted, with the typed text.
+    pub fn on_submit(mut self, f: impl Fn(String) + 'static) -> Self {
+        self.on_submit = Some(Rc::new(f));
+        self
+    }
+
+    /// Without the field's own border and background, for a combobox inside another field
+    /// (the tag input).
+    pub fn bare(mut self) -> Self {
+        self.bare = true;
         self
     }
 
@@ -548,6 +565,8 @@ impl View for ComboboxView {
         // Taking a suggestion changes the text: don't reopen for that change.
         let accepting = StoredValue::new(false);
         let on_select = self.on_select;
+        let on_submit = self.on_submit;
+        let bare = self.bare;
 
         deltaui_reactive::Effect::new(move || {
             let has_items = items.with(|i| !i.is_empty());
@@ -584,7 +603,20 @@ impl View for ComboboxView {
         if let Some(placeholder) = self.placeholder {
             input = input.placeholder(placeholder);
         }
-        let field = input.build();
+        if let Some(f) = on_submit {
+            input = input.on_submit(move |text| f(text));
+        }
+        let field = if bare {
+            input
+                .style(|s| {
+                    s.fill_width()
+                        .border(0.0, masonry::peniko::Color::TRANSPARENT)
+                        .background(masonry::peniko::Color::TRANSPARENT)
+                })
+                .build()
+        } else {
+            input.build()
+        };
         let wrapper = NewWidget::new(InteractWidget::new(
             field.widget,
             Role::GenericContainer,

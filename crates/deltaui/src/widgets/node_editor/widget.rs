@@ -115,6 +115,7 @@ pub(crate) struct Options {
     pub read_only: bool,
     pub select_connections: bool,
     pub fit_initially: bool,
+    pub auto_fit: bool,
     pub placeholder: String,
     pub description: Option<String>,
     pub height: f64,
@@ -137,6 +138,7 @@ struct NodeText {
 struct TextCache {
     nodes: HashMap<NodeId, NodeText>,
     labels: HashMap<Connection, (String, Layout<BrushIndex>)>,
+    ellipsis: Option<Layout<BrushIndex>>,
     sizes: (u32, u32),
     zoom_label: Option<(u32, Layout<BrushIndex>)>,
     placeholder: Option<(String, Layout<BrushIndex>)>,
@@ -174,6 +176,18 @@ fn node_signature(node: &GraphNode, sizes: (u32, u32)) -> u64 {
     h.finish()
 }
 
+/// Changes when nodes come, go, move or change height: what a fitted view has to follow.
+fn layout_signature(graph: &GraphData) -> u64 {
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    for n in graph.nodes() {
+        n.id.hash(&mut h);
+        n.pos.x.to_bits().hash(&mut h);
+        n.pos.y.to_bits().hash(&mut h);
+        n.h().to_bits().hash(&mut h);
+    }
+    h.finish()
+}
+
 fn layout_width(layout: &Layout<BrushIndex>) -> f64 {
     f64::from(layout.full_width())
 }
@@ -204,7 +218,7 @@ fn needed_width(text: &NodeText) -> f64 {
 }
 
 /// The longest a connection label is drawn, in graph units.
-const LABEL_MAX_WIDTH: f64 = 180.0;
+const LABEL_MAX_WIDTH: f64 = 360.0;
 
 // --- MARK: Interaction state
 
@@ -283,6 +297,10 @@ pub(crate) struct NodeEditorWidget {
     reported: Option<Viewport>,
     /// Node widths measured but not reported yet.
     unreported: Vec<(NodeId, f64)>,
+    /// Fit again when the graph's layout changes, until the user moves the view.
+    following: bool,
+    refit: bool,
+    fits: u64,
 }
 
 impl NodeEditorWidget {
@@ -292,6 +310,7 @@ impl NodeEditorWidget {
         opts: Options,
         commands: Vec<ViewCommand>,
     ) -> Self {
+        let opts_auto_fit = opts.auto_fit;
         NodeEditorWidget {
             graph,
             selection,
@@ -312,6 +331,9 @@ impl NodeEditorWidget {
             commands,
             reported: None,
             unreported: Vec::new(),
+            following: opts_auto_fit,
+            refit: opts_auto_fit,
+            fits: 0,
         }
     }
 
@@ -330,18 +352,28 @@ impl NodeEditorWidget {
                     if let Some(node) = self.graph.node(id) {
                         self.center_on(node.rect().center());
                     }
+                    self.following = false;
                 }
                 ViewCommand::ZoomBy(factor) => {
                     self.view.zoom_at(self.center(), factor);
                     self.fitted = true;
+                    self.following = false;
                 }
                 ViewCommand::SetZoom(zoom) => {
                     let c = self.center();
                     let factor = zoom.clamp(MIN_ZOOM, MAX_ZOOM) / self.view.zoom;
                     self.view.zoom_at(c, factor);
                     self.fitted = true;
+                    self.following = false;
                 }
             }
+        }
+    }
+
+    /// The user moved the view by hand (and didn't ask to fit): stop following the graph.
+    fn user_moved(&mut self, before: Viewport, fits: u64) {
+        if self.view != before && self.fits == fits {
+            self.following = false;
         }
     }
 
@@ -358,7 +390,10 @@ impl NodeEditorWidget {
     pub(crate) fn set_graph(this: &mut WidgetMut<'_, Self>, graph: Rc<GraphData>) {
         let w = &mut *this.widget;
         // A drag in progress keeps showing its own positions.
+        // What the editor shows already (a node the user just dragged) is not a change.
+        let changed = layout_signature(&w.graph) != layout_signature(&graph);
         w.graph = graph;
+        w.refit |= changed && w.following;
         w.text_dirty = true;
         w.prune_selection();
         this.ctx.request_layout();
@@ -476,6 +511,9 @@ impl NodeEditorWidget {
     }
 
     fn fit(&mut self, all: bool) {
+        self.fits += 1;
+        self.following = self.opts.auto_fit;
+        self.refit = false;
         let selected: Vec<Rect> = self
             .selection
             .nodes
@@ -1116,6 +1154,7 @@ impl NodeEditorWidget {
         if self.text.sizes != sizes {
             self.text.nodes.clear();
             self.text.labels.clear();
+            self.text.ellipsis = None;
             self.text.zoom_label = None;
             self.text.placeholder = None;
             self.text.sizes = sizes;
@@ -1211,6 +1250,14 @@ impl NodeEditorWidget {
                     }
                 }
             }
+        }
+        if self.text.ellipsis.is_none() {
+            self.text.ellipsis = Some(make_layout(
+                (&mut *contexts.0, &mut *contexts.1),
+                "…",
+                small_size,
+                false,
+            ));
         }
         let pct = (self.view.zoom * 100.0).round() as u32;
         if self.text.zoom_label.as_ref().is_none_or(|(p, _)| *p != pct) {
@@ -1359,9 +1406,12 @@ impl NodeEditorWidget {
         }
     }
 
-    /// The text of labeled connections, on a small plate, about 78% of the way to the target
-    /// (the middle is where several connections from one output cross).
+    /// The text of labeled connections, on a small plate in the gap between the two nodes, next
+    /// to the target (so several connections leaving one output don't pile up in the middle).
+    /// A label longer than the gap is cut with an ellipsis; the plate never runs under a node.
     fn paint_labels(&self, painter: &mut Painter<'_>, t: &Theme) {
+        const PAD: f64 = 12.0;
+        const MIN_PLATE: f64 = 44.0;
         let screen = Rect::from_origin_size(Point::ORIGIN, self.size);
         let z = self.view.zoom;
         let hint = (z - 1.0).abs() < 0.001;
@@ -1371,9 +1421,30 @@ impl NodeEditorWidget {
             else {
                 continue;
             };
-            let at = self.view.to_screen(curve.eval(0.78));
-            let (w, h) = (layout_width(layout) * z, f64::from(layout.height()) * z);
-            let plate = Rect::from_center_size(at, Size::new(w + 10.0 * z, h + 4.0 * z));
+            let (x0, x1) = (curve.p0.x, curve.p3.x);
+            let free = x1 - x0 - 2.0 * PAD;
+            let wanted = layout_width(layout) + 10.0;
+            let (plate_w, at) = if free >= MIN_PLATE {
+                let plate_w = wanted.min(free);
+                // Where the curve passes the middle of the plate: x grows with t.
+                let target_x = x1 - PAD - plate_w / 2.0;
+                let (mut lo, mut hi) = (0.0, 1.0);
+                for _ in 0..24 {
+                    let mid = (lo + hi) / 2.0;
+                    if curve.eval(mid).x < target_x {
+                        lo = mid;
+                    } else {
+                        hi = mid;
+                    }
+                }
+                (plate_w, curve.eval((lo + hi) / 2.0))
+            } else {
+                // Nodes too close (or the connection runs backwards): the middle of the curve.
+                (wanted.min(MIN_PLATE.max(free)), curve.eval(0.5))
+            };
+            let at = self.view.to_screen(at);
+            let h = f64::from(layout.height()) * z;
+            let plate = Rect::from_center_size(at, Size::new(plate_w * z, h + 4.0 * z));
             if plate.x1 < screen.x0
                 || plate.x0 > screen.x1
                 || plate.y1 < screen.y0
@@ -1382,26 +1453,51 @@ impl NodeEditorWidget {
                 continue;
             }
             let selected = self.selection.has_connection(edge);
-            painter
-                .fill(
-                    RoundedRect::from_rect(plate, (h / 2.0).min(8.0)),
-                    t.surface.with_alpha(0.92),
-                )
-                .draw();
+            let round = RoundedRect::from_rect(plate, (h / 2.0).min(8.0));
+            painter.fill(round, t.surface.with_alpha(0.92)).draw();
             painter
                 .stroke(
-                    RoundedRect::from_rect(plate, (h / 2.0).min(8.0)),
+                    round,
                     &Stroke::new(1.0),
                     if selected { t.accent } else { t.border },
                 )
                 .draw();
-            render_text(
-                painter,
-                Affine::translate((plate.x0 + 5.0 * z, plate.y0 + 2.0 * z)) * Affine::scale(z),
-                layout,
-                &[Brush::from(if selected { t.text } else { t.text_muted })],
-                hint,
-            );
+            let ink = Brush::from(if selected { t.text } else { t.text_muted });
+            let cut = wanted > plate_w + 0.5;
+            let room = (plate_w - 10.0) * z;
+            let origin = (plate.x0 + 5.0 * z, plate.y0 + 2.0 * z);
+            if cut && let Some(dots) = &self.text.ellipsis {
+                let dots_w = layout_width(dots) * z;
+                painter.push_fill_clip(Rect::new(
+                    origin.0,
+                    plate.y0,
+                    origin.0 + (room - dots_w).max(0.0),
+                    plate.y1,
+                ));
+                render_text(
+                    painter,
+                    Affine::translate(origin) * Affine::scale(z),
+                    layout,
+                    std::slice::from_ref(&ink),
+                    hint,
+                );
+                painter.pop_clip();
+                render_text(
+                    painter,
+                    Affine::translate((origin.0 + room - dots_w, origin.1)) * Affine::scale(z),
+                    dots,
+                    std::slice::from_ref(&ink),
+                    hint,
+                );
+            } else {
+                render_text(
+                    painter,
+                    Affine::translate(origin) * Affine::scale(z),
+                    layout,
+                    std::slice::from_ref(&ink),
+                    hint,
+                );
+            }
         }
     }
 
@@ -1865,7 +1961,9 @@ impl Widget for NodeEditorWidget {
         _: &mut PropertiesMut<'_>,
         event: &PointerEvent,
     ) {
+        let (view, fits) = (self.view, self.fits);
         self.pointer_event(ctx, event);
+        self.user_moved(view, fits);
         // Pan and zoom end up in the layout, which tells the app.
         if self.reported != Some(self.view) {
             ctx.request_layout();
@@ -1878,7 +1976,9 @@ impl Widget for NodeEditorWidget {
         _: &mut PropertiesMut<'_>,
         event: &TextEvent,
     ) {
+        let (view, fits) = (self.view, self.fits);
         self.text_event(ctx, event);
+        self.user_moved(view, fits);
         // Pan and zoom end up in the layout, which tells the app.
         if self.reported != Some(self.view) {
             ctx.request_layout();
@@ -1963,6 +2063,10 @@ impl Widget for NodeEditorWidget {
         {
             self.fit(true);
             // The zoom changed: the percentage needs its text.
+            self.rebuild_text(ctx.text_contexts());
+        }
+        if self.refit && size.width > 1.0 && !self.graph.nodes().is_empty() {
+            self.fit(true);
             self.rebuild_text(ctx.text_contexts());
         }
         if size.width > 1.0 && !self.commands.is_empty() {

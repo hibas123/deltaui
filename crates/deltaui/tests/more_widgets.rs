@@ -318,3 +318,31 @@ fn a_drawer_follows_a_finger_and_closes_when_dragged_away() {
     h.animate(500);
     assert!(!open.get_untracked(), "a long drag closes it");
 }
+
+#[test]
+fn tag_input_with_suggestions_takes_them_and_still_accepts_free_text() {
+    let mut state = None;
+    let mut h = Harness::with_size(360, 300, || {
+        let tags = signal(vec!["gui".to_string()]);
+        state = Some(tags);
+        column((tag_input_with(tags, |q| {
+            ["gui", "graph", "grpc", "rust"]
+                .iter()
+                .filter(|k| !q.is_empty() && k.starts_with(q))
+                .map(|k| k.to_string())
+                .collect()
+        }),))
+        .style(|s| s.padding(16.0).gap(12.0).width(300.0))
+    });
+    let tags = state.unwrap();
+    let input = h.find_all::<masonry::widgets::TextInput>()[0];
+    h.focus(input);
+    h.type_text("g");
+    assert!(h.find_text("graph").is_some() && h.find_text("grpc").is_some());
+    h.click_text("grpc");
+    assert_eq!(tags.get_untracked(), ["gui", "grpc"]);
+    // Free text still becomes a tag.
+    h.type_text("zig");
+    h.press_key(NamedKey::Enter);
+    assert_eq!(tags.get_untracked(), ["gui", "grpc", "zig"]);
+}

@@ -526,6 +526,44 @@ impl fmt::Display for ConnectError {
 
 impl std::error::Error for ConnectError {}
 
+/// Which way a tree layout grows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ArrangeDirection {
+    /// Levels are columns, from left to right (default).
+    #[default]
+    LeftToRight,
+    /// Levels are rows, from top to bottom.
+    TopToBottom,
+}
+
+/// How [`NodeGraph::arrange_with`](super::NodeGraph::arrange_with) places the nodes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Arrange {
+    /// Columns along the connections, nodes stacked in each (what `arrange()` does).
+    Columns,
+    /// A tidy tree: the sources are the roots, a node sits one level below the first node that
+    /// connects to it, and a parent is centered over its children. Subtrees never overlap.
+    Tree {
+        /// Which way the levels run.
+        direction: ArrangeDirection,
+        /// Space between neighbours on one level, in graph units.
+        node_gap: f64,
+        /// Space between two levels, in graph units.
+        level_gap: f64,
+    },
+}
+
+impl Arrange {
+    /// A tree growing in `direction` with the default gaps (36 between nodes, 90 between levels).
+    pub fn tree(direction: ArrangeDirection) -> Self {
+        Arrange::Tree {
+            direction,
+            node_gap: 36.0,
+            level_gap: 90.0,
+        }
+    }
+}
+
 /// Nodes and connections. Nodes later in the list are drawn on top.
 #[derive(Clone, Debug, PartialEq)]
 pub struct GraphData {
@@ -881,6 +919,143 @@ impl GraphData {
         for (i, node) in self.nodes.iter_mut().enumerate() {
             node.pos = Point::new(x[layer[i]], y[layer[i]]);
             y[layer[i]] += node.h() + 36.0;
+        }
+    }
+
+    /// Tells the nodes how wide their texts need them (what the editor measured).
+    pub(crate) fn set_measured(&mut self, widths: &HashMap<NodeId, f64>) {
+        for node in &mut self.nodes {
+            if let Some(w) = widths.get(&node.id) {
+                node.measured = *w;
+            }
+        }
+    }
+
+    /// Arranges the nodes with `how`; see [`Arrange`].
+    pub fn arrange_with(&mut self, how: Arrange) {
+        match how {
+            Arrange::Columns => self.arrange(),
+            Arrange::Tree {
+                direction,
+                node_gap,
+                level_gap,
+            } => self.arrange_tree(direction, node_gap, level_gap),
+        }
+    }
+
+    fn arrange_tree(&mut self, direction: ArrangeDirection, node_gap: f64, level_gap: f64) {
+        use std::collections::VecDeque;
+        let n = self.nodes.len();
+        if n == 0 {
+            return;
+        }
+        let index: HashMap<NodeId, usize> = self
+            .nodes
+            .iter()
+            .enumerate()
+            .map(|(i, n)| (n.id, i))
+            .collect();
+        let mut has_parent = vec![false; n];
+        let mut targets: Vec<Vec<usize>> = vec![Vec::new(); n];
+        for e in &self.connections {
+            if let (Some(&a), Some(&b)) = (index.get(&e.from.node), index.get(&e.to.node)) {
+                has_parent[b] = true;
+                if !targets[a].contains(&b) {
+                    targets[a].push(b);
+                }
+            }
+        }
+        // The spanning forest: sources first, then whatever a loop left out. Breadth first, so
+        // a node sits at its shortest distance from a root.
+        let mut seen = vec![false; n];
+        let mut depth = vec![0usize; n];
+        let mut children: Vec<Vec<usize>> = vec![Vec::new(); n];
+        let mut roots = Vec::new();
+        let mut order = Vec::new();
+        let starts: Vec<usize> = (0..n).filter(|i| !has_parent[*i]).chain(0..n).collect();
+        for start in starts {
+            if seen[start] {
+                continue;
+            }
+            seen[start] = true;
+            roots.push(start);
+            let mut queue = VecDeque::from([start]);
+            while let Some(i) = queue.pop_front() {
+                order.push(i);
+                for &j in &targets[i] {
+                    if !seen[j] {
+                        seen[j] = true;
+                        depth[j] = depth[i] + 1;
+                        children[i].push(j);
+                        queue.push_back(j);
+                    }
+                }
+            }
+        }
+        // Along the levels (depth) and across them (breadth), in the node's own sizes.
+        let along = |i: usize| match direction {
+            ArrangeDirection::LeftToRight => self.nodes[i].w(),
+            ArrangeDirection::TopToBottom => self.nodes[i].h(),
+        };
+        let across = |i: usize| match direction {
+            ArrangeDirection::LeftToRight => self.nodes[i].h(),
+            ArrangeDirection::TopToBottom => self.nodes[i].w(),
+        };
+        // A subtree is as wide as its children side by side, or its own node if that is wider.
+        let mut extent = vec![0.0f64; n];
+        for &i in order.iter().rev() {
+            let kids: f64 = children[i].iter().map(|&c| extent[c]).sum::<f64>()
+                + node_gap * children[i].len().saturating_sub(1) as f64;
+            extent[i] = across(i).max(kids);
+        }
+        let levels = depth.iter().copied().max().unwrap_or(0) + 1;
+        let mut thickness = vec![0.0f64; levels];
+        for i in 0..n {
+            thickness[depth[i]] = thickness[depth[i]].max(along(i));
+        }
+        let mut level_at = vec![0.0f64; levels];
+        for l in 1..levels {
+            level_at[l] = level_at[l - 1] + thickness[l - 1] + level_gap;
+        }
+        // The first slot of every subtree; a node centers over the slots of its children.
+        let mut slot = vec![0.0f64; n];
+        let mut cursor = 0.0;
+        for &r in &roots {
+            slot[r] = cursor;
+            cursor += extent[r] + node_gap;
+        }
+        let mut place = vec![(0.0f64, 0.0f64); n];
+        // Slots first (top down), then the nodes: a parent sits over the middle of its first and
+        // last child, which needs the children's places.
+        for &i in &order {
+            let kids: f64 = children[i].iter().map(|&c| extent[c]).sum::<f64>()
+                + node_gap * children[i].len().saturating_sub(1) as f64;
+            let mut at = slot[i] + (extent[i] - kids) / 2.0;
+            for &c in &children[i] {
+                slot[c] = at;
+                at += extent[c] + node_gap;
+            }
+        }
+        let mut center = vec![0.0f64; n];
+        for &i in order.iter().rev() {
+            center[i] = match (children[i].first(), children[i].last()) {
+                (Some(&a), Some(&z)) => {
+                    let half = across(i) / 2.0;
+                    ((center[a] + center[z]) / 2.0).clamp(
+                        slot[i] + half,
+                        (slot[i] + extent[i] - half).max(slot[i] + half),
+                    )
+                }
+                _ => slot[i] + extent[i] / 2.0,
+            };
+            place[i] = (level_at[depth[i]], center[i] - across(i) / 2.0);
+        }
+        for (i, node) in self.nodes.iter_mut().enumerate() {
+            let (d, b) = place[i];
+            node.pos = match direction {
+                ArrangeDirection::LeftToRight => Point::new(d, b),
+                ArrangeDirection::TopToBottom => Point::new(b, d),
+            };
         }
     }
 
@@ -1287,6 +1462,64 @@ mod tests {
         g.arrange();
         let x = |id| g.node(id).unwrap().pos.x;
         assert!(x(a) < x(b) && x(b) < x(c));
+    }
+
+    #[test]
+    fn a_tree_arranges_without_overlaps_and_centers_parents() {
+        for direction in [ArrangeDirection::LeftToRight, ArrangeDirection::TopToBottom] {
+            let mut g = GraphData::new();
+            // A root with 3 children, each with 0..3 children, mixed sizes.
+            let root = g.add(NodeSpec::new("root").output("o"));
+            let mut all = vec![root];
+            let mut kids = Vec::new();
+            for k in 0..3 {
+                let mut spec = NodeSpec::new(format!("k{k}"))
+                    .input("i")
+                    .width(120.0 + 40.0 * k as f64);
+                for p in 0..=k {
+                    spec = spec.output(format!("o{p}"));
+                }
+                let id = g.add(spec);
+                g.connect(PortRef::output(root, 0), PortRef::input(id, 0))
+                    .unwrap();
+                kids.push(id);
+                all.push(id);
+            }
+            for (k, parent) in kids.iter().enumerate() {
+                for c in 0..(3 - k) {
+                    let id = g.add(NodeSpec::new(format!("c{k}{c}")).input("i"));
+                    g.connect(PortRef::output(*parent, 0), PortRef::input(id, 0))
+                        .unwrap();
+                    all.push(id);
+                }
+            }
+            g.arrange_with(Arrange::tree(direction));
+            for (i, a) in all.iter().enumerate() {
+                for b in &all[i + 1..] {
+                    let (ra, rb) = (g.node(*a).unwrap().rect(), g.node(*b).unwrap().rect());
+                    assert!(
+                        ra.intersect(rb).area() <= 0.0,
+                        "{a:?} overlaps {b:?} ({direction:?})"
+                    );
+                }
+            }
+            // The root is centered over the middle of its children.
+            let mid = |ids: &[NodeId]| {
+                let first = g.node(ids[0]).unwrap().rect().center();
+                let last = g.node(ids[ids.len() - 1]).unwrap().rect().center();
+                first.midpoint(last)
+            };
+            let (r, k) = (g.node(root).unwrap().rect().center(), mid(&kids));
+            match direction {
+                ArrangeDirection::LeftToRight => assert!((r.y - k.y).abs() < 1e-6),
+                ArrangeDirection::TopToBottom => assert!((r.x - k.x).abs() < 1e-6),
+            }
+            let level = |id: NodeId| match direction {
+                ArrangeDirection::LeftToRight => g.node(id).unwrap().pos.x,
+                ArrangeDirection::TopToBottom => g.node(id).unwrap().pos.y,
+            };
+            assert!(level(root) < level(kids[0]));
+        }
     }
 
     #[test]

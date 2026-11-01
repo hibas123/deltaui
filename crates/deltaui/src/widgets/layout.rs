@@ -288,6 +288,7 @@ pub fn scroll(child: impl crate::view::IntoChild) -> ScrollView {
         both: false,
         follow_end: false,
         refresh: None,
+        max_height: None,
     }
 }
 
@@ -298,6 +299,7 @@ pub struct ScrollView {
     both: bool,
     follow_end: bool,
     refresh: Option<PullToRefresh>,
+    max_height: Option<f64>,
 }
 
 /// What a pull-to-refresh scroll area calls to refresh, and asks whether it is refreshing.
@@ -314,6 +316,13 @@ impl ScrollView {
     /// log or a terminal; scrolling up stops following until the end is reached again).
     pub fn follow_end(mut self) -> Self {
         self.follow_end = true;
+        self
+    }
+
+    /// Grows with its content up to `px` and scrolls beyond that, instead of taking all the
+    /// space it is offered (a dialog form: short forms stay short, long ones scroll).
+    pub fn max_height(mut self, px: f64) -> Self {
+        self.max_height = Some(px);
         self
     }
 
@@ -361,9 +370,83 @@ impl View for ScrollView {
                 Portal::set_refreshing(portal, refreshing)
             });
         }
-        let mut element = Element::new(widget);
-        element.flex = self.child.flex;
+        let flex = self.child.flex;
+        let mut element = match self.max_height {
+            Some(max) => Element::new(NewWidget::new(CapHeight {
+                max,
+                child: widget.erased().to_pod(),
+            })),
+            None => Element::new(widget),
+        };
+        element.flex = flex;
         element
+    }
+}
+
+/// Lets its child (a scroll area, which would take all the space it is offered) be as tall
+/// as its content, but not taller than `max`.
+struct CapHeight {
+    max: f64,
+    child: WidgetPod<dyn Widget>,
+}
+
+impl Widget for CapHeight {
+    type Action = NoAction;
+
+    fn register_children(&mut self, ctx: &mut RegisterCtx<'_>) {
+        ctx.register_child(&mut self.child);
+    }
+
+    fn measure(
+        &mut self,
+        ctx: &mut MeasureCtx<'_>,
+        _: &PropertiesRef<'_>,
+        axis: Axis,
+        len_req: LenReq,
+        cross_length: Option<Length>,
+    ) -> Length {
+        let context_size = LayoutSize::maybe(axis.cross(), cross_length);
+        if axis == Axis::Horizontal {
+            return ctx.compute_length(
+                &mut self.child,
+                len_req.into(),
+                context_size,
+                axis,
+                cross_length,
+            );
+        }
+        // What the content would take, then the cap, then what there is.
+        let content = ctx.compute_length(
+            &mut self.child,
+            LenReq::MaxContent.into(),
+            context_size,
+            axis,
+            cross_length,
+        );
+        let capped = content.get().min(self.max);
+        Length::px(match len_req {
+            LenReq::FitContent(space) => capped.min(space.get()),
+            LenReq::MaxContent => capped,
+            LenReq::MinContent => 0.0,
+        })
+    }
+
+    fn layout(&mut self, ctx: &mut LayoutCtx<'_>, _: &PropertiesRef<'_>, size: Size) {
+        ctx.run_layout(&mut self.child, size);
+        ctx.place_child(&mut self.child, masonry::kurbo::Point::ORIGIN);
+        ctx.derive_baselines(&self.child);
+    }
+
+    fn paint(&mut self, _: &mut PaintCtx<'_>, _: &PropertiesRef<'_>, _: &mut Painter<'_>) {}
+
+    fn accessibility_role(&self) -> Role {
+        Role::GenericContainer
+    }
+
+    fn accessibility(&mut self, _: &mut AccessCtx<'_>, _: &PropertiesRef<'_>, _: &mut Node) {}
+
+    fn children_ids(&self) -> ChildrenIds {
+        ChildrenIds::from_slice(&[self.child.id()])
     }
 }
 

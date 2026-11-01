@@ -56,9 +56,9 @@ use masonry::core::NewWidget;
 use masonry::kurbo::{Point, Size, Vec2};
 
 pub use model::{
-    BODY_BOTTOM, BODY_TOP, BorderStyle, ConnectError, Connection, GraphData, HEADER_HEIGHT,
-    LINE_HEIGHT, MIN_NODE_WIDTH, Node, NodeId, NodeSpec, NodeStyle, PORT_RADIUS, Port, PortRef,
-    PortSide, ROW_HEIGHT, Selection, Viewport, type_color,
+    Arrange, ArrangeDirection, BODY_BOTTOM, BODY_TOP, BorderStyle, ConnectError, Connection,
+    GraphData, HEADER_HEIGHT, LINE_HEIGHT, MIN_NODE_WIDTH, Node, NodeId, NodeSpec, NodeStyle,
+    PORT_RADIUS, Port, PortRef, PortSide, ROW_HEIGHT, Selection, Viewport, type_color,
 };
 pub use widget::{ConnectionDrop, ContextEvent, ContextTarget};
 
@@ -329,6 +329,17 @@ impl NodeGraph {
         self.edit(GraphData::arrange);
     }
 
+    /// Places the nodes with `how`, e.g. [`Arrange::tree`] for a tree growing top to bottom. The
+    /// editor's measured node widths are used when it has laid out, so nodes of any size keep
+    /// clear of each other.
+    pub fn arrange_with(&self, how: Arrange) {
+        let widths = self.widths.get_untracked();
+        self.edit(|g| {
+            g.set_measured(&widths);
+            g.arrange_with(how);
+        });
+    }
+
     /// Removes everything.
     pub fn clear(&self) {
         let allow = self.with(|g| g.allow_cycles);
@@ -470,6 +481,7 @@ pub fn node_editor(graph: NodeGraph) -> NodeEditorView {
             read_only: false,
             select_connections: true,
             fit_initially: true,
+            auto_fit: false,
             placeholder: String::new(),
             description: None,
             height: 480.0,
@@ -536,6 +548,14 @@ impl NodeEditorView {
     /// A viewer: nodes can be selected, the view moved, but nothing is changed.
     pub fn read_only(mut self) -> Self {
         self.opts.read_only = true;
+        self
+    }
+
+    /// Keeps the view fitted to the graph while it changes (nodes added, removed or moved by
+    /// code), until the user pans or zooms. [`NodeGraph::fit`] and the fit button start following
+    /// again. Implies the initial fit.
+    pub fn auto_fit(mut self, follow: bool) -> Self {
+        self.opts.auto_fit = follow;
         self
     }
 

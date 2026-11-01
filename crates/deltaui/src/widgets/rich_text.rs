@@ -23,7 +23,7 @@ use masonry::accesskit::{Node, Role};
 use masonry::core::{
     AccessCtx, BrushIndex, ChildrenIds, CursorIcon, EventCtx, LayoutCtx, MeasureCtx, NewWidget,
     PaintCtx, PointerButtonEvent, PointerEvent, PropertiesMut, PropertiesRef, QueryCtx,
-    RegisterCtx, UpdateCtx, Widget, render_text,
+    RegisterCtx, Update, UpdateCtx, Widget, render_text,
 };
 use masonry::imaging::Painter;
 use masonry::kurbo::{Affine, Axis, Point, Size};
@@ -108,7 +108,9 @@ impl Span {
         self
     }
 
-    /// Inline code: a monospace font.
+    /// Inline code: the generic monospace family, i.e. the system's monospace font. Where there
+    /// is none (the web, a headless test) the text stays proportional: register a monospace font
+    /// with `App::monospace_font` (or `Harness::register_monospace_font`) to get one everywhere.
     pub fn code(mut self) -> Self {
         self.code = true;
         self
@@ -303,6 +305,14 @@ impl Widget for RichTextWidget {
     }
 
     fn register_children(&mut self, _: &mut RegisterCtx<'_>) {}
+
+    fn update(&mut self, ctx: &mut UpdateCtx<'_>, _: &mut PropertiesMut<'_>, event: &Update) {
+        // A font was registered: the text is shaped again with it.
+        if matches!(event, Update::FontsChanged) {
+            self.built_for = None;
+            ctx.request_layout();
+        }
+    }
 
     fn property_changed(&mut self, ctx: &mut UpdateCtx<'_>, property_type: TypeId) {
         if property_type == TypeId::of::<ContentColor>() {

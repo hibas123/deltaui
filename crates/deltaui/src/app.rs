@@ -76,6 +76,15 @@ impl App {
         self
     }
 
+    /// Adds a monospace font (TTF/OTF/TTC bytes) and makes it the one `Span::code()`, code in
+    /// `markdown` and the terminal widget use, instead of whatever the system (or, on the web,
+    /// nothing) offers. It is also a glyph fallback, like [`font`](Self::font).
+    pub fn monospace_font(mut self, data: &'static [u8]) -> Self {
+        crate::fonts::mark_monospace(data);
+        self.fonts.push(data);
+        self
+    }
+
     /// Web only: id of the DOM element to render into (default: the whole page).
     pub fn mount(mut self, element_id: impl Into<String>) -> Self {
         self.mount = Some(element_id.into());

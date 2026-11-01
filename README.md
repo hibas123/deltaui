@@ -743,9 +743,33 @@ For a viewer driven from code (a read-only graph that changes while the user loo
 - **Tests:** `Harness::click_at(pos)` and `double_click_at(pos)` click inside self-drawn widgets
   like this one.
 
+`NodeEditorView::auto_fit(true)` keeps the view fitted while nodes come and go, until the user pans
+or zooms (`graph.fit()` or the fit button hands it back). `graph.arrange_with(Arrange::tree(
+ArrangeDirection::TopToBottom))` lays out a tree without overlaps, with parents centered over their
+children, using the measured node sizes. A connection's label sits in the gap next to its target
+and is cut with an ellipsis if the gap is too small.
+
 Work that must outlive the view that started it (a dialog that saves and then refreshes the
 graph) must not use `spawn_local` from inside the dialog: closing it cancels the task. Use
 `spawn_detached(future)`, or `spawn_in(owner, future)` with an owner you captured earlier.
+
+### Trees, forms and scroll areas
+
+- `tree_async(roots, |item| async { load_children(item).await }, label)` is a `tree` that fetches
+  the children of an item the first time it is expanded (a "Loading…" row meanwhile; the result is
+  kept). `.expanded(signal)` from outside loads as well.
+- `scroll(content).max_height(400.0)` is as tall as its content up to 400 px and scrolls beyond
+  that, e.g. in a dialog.
+- `tag_input_with(tags, |typed| suggestions)` is `tag_input` with suggestions under the field.
+- Feature `schema-form`: `schema_form(schema, value)` renders a JSON Schema as a form that edits
+  `value` (a `serde_json::Value` signal): objects, arrays with add and remove, strings, numbers,
+  booleans, enums, `oneOf`/`anyOf` variants, local `$ref`, `required`, `minimum`, `maxLength` and
+  friends. `.errors(signal)` collects what is wrong (also for untouched fields) and
+  `validate_schema(&schema, &value)` runs the same checks without a widget. Tuple arrays and
+  objects without `properties` are edited as JSON text; `pattern` and `format` are not checked.
+- `.style(..)` returns `Styled<V>` (exported), which keeps `V`'s methods:
+  `fn muted(s: &str) -> Styled<TextView> { text(s).style(..) }` can be chained with
+  `.ellipsis()` afterwards.
 
 ### Keyboard shortcuts
 
@@ -963,6 +987,24 @@ app when a widget uses it (a zoomable image or canvas); anywhere else it zooms t
 On the web only bundled fonts exist (Roboto is built in). Add more with
 `App::font(include_bytes!("…"))`. Registered fonts also act as fallback for missing
 glyphs (symbols, CJK, emoji).
+
+**Which fonts you get.** Text uses the system's fonts on the desktop and Android; only Roboto
+(Regular, and Bold on the web) is bundled, for the web and as the default. Roboto has no
+arrows or triangles (`◀ ▶ ▸ ▾ ← →` show as boxes unless a system font or a registered font
+covers them; `› …` and the usual punctuation work), and no monospace face. `Span::code()` asks
+for the generic monospace family: the system's monospace font on the desktop, and proportional
+Roboto where there is none (the web, and the headless `Harness`, which has no system fonts).
+So for text that must line up (a hex dump) or that must look the same everywhere, bundle fonts:
+
+```rust
+App::new(..)
+    .monospace_font(include_bytes!("DejaVuSansMono.ttf"))   // used by .code(), ahead of the system's
+    .font(include_bytes!("DejaVuSans.ttf"))                 // arrows and triangles, as glyph fallback
+```
+
+In a test, `harness.register_monospace_font(..)` and `harness.register_font(..)` do the same.
+Any registered font fills in glyphs other fonts lack, so one font with arrows and triangles
+fixes the boxes everywhere.
 
 ### Custom widgets
 

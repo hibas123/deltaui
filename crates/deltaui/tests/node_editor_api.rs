@@ -289,3 +289,53 @@ fn select_nodes_only_ignores_connections() {
     r.h.click_at(((pa.x + pb.x) / 2.0, (pa.y + pb.y) / 2.0));
     assert!(r.graph.selection().is_empty());
 }
+
+fn all_visible(r: &Rig) -> bool {
+    let vp = r.graph.viewport();
+    r.graph.nodes().iter().all(|n| {
+        let rect = n.rect();
+        rect.x0 * vp.zoom + vp.pan.x >= 0.0
+            && rect.y0 * vp.zoom + vp.pan.y >= 0.0
+            && rect.x1 * vp.zoom + vp.pan.x <= 800.0
+            && rect.y1 * vp.zoom + vp.pan.y <= 520.0
+    })
+}
+
+#[test]
+fn auto_fit_follows_the_graph_until_the_user_moves_the_view() {
+    let (mut r, _, _) = rig(|g| plain(g).auto_fit(true));
+    r.h.pump();
+    assert!(all_visible(&r));
+    r.graph.add_node(NodeSpec::new("far").at(2500.0, 1800.0));
+    r.h.pump();
+    assert!(all_visible(&r), "new nodes are brought into view");
+    // The user pans: the view stays where they put it.
+    r.h.mouse_move((400.0, 200.0));
+    r.h.scroll_wheel(30.0, 0.0);
+    let moved = r.graph.viewport();
+    r.graph
+        .add_node(NodeSpec::new("farther").at(-300.0, -200.0));
+    r.h.pump();
+    assert_eq!(r.graph.viewport(), moved);
+    // `fit()` hands the view back to the editor.
+    r.graph.fit();
+    r.h.pump();
+    assert!(all_visible(&r));
+    r.graph.add_node(NodeSpec::new("again").at(3000.0, 2000.0));
+    r.h.pump();
+    assert!(all_visible(&r));
+}
+
+#[test]
+fn a_long_label_stays_in_the_gap_and_is_cut() {
+    let (mut r, a, b) = rig(plain);
+    r.graph
+        .connect_labeled(
+            PortRef::output(a, 0),
+            PortRef::input(b, 0),
+            "fgraph.module.partition-mbr@1.0.0 and then some more text",
+        )
+        .unwrap();
+    r.h.pump();
+    snapshot(&mut r.h, "node_editor_long_label");
+}

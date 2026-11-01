@@ -676,6 +676,32 @@ impl View for ChipView {
 /// tag_input(tags)
 /// ```
 pub fn tag_input(tags: Signal<Vec<String>>) -> Element {
+    build_tag_input(tags, None)
+}
+
+/// Like [`tag_input`], with suggestions under the field while typing: `suggestions` gets the
+/// text typed so far and returns what to offer (tags that are added already are left out).
+/// Arrow keys and Enter or a click take one; Enter on typed text adds it as a new tag, so the
+/// user isn't limited to the suggestions.
+///
+/// ```ignore
+/// tag_input_with(tags, move |q| {
+///     known.iter().filter(|k| k.contains(q)).cloned().collect()
+/// })
+/// ```
+pub fn tag_input_with(
+    tags: Signal<Vec<String>>,
+    suggestions: impl Fn(&str) -> Vec<String> + 'static,
+) -> Element {
+    build_tag_input(tags, Some(Rc::new(suggestions)))
+}
+
+type TagSuggestions = Rc<dyn Fn(&str) -> Vec<String>>;
+
+fn build_tag_input(
+    tags: Signal<Vec<String>>,
+    suggestions: Option<TagSuggestions>,
+) -> Element {
     let draft = Signal::new(String::new());
     let add = move |text: &str| {
         let tag = text.trim().trim_end_matches(',').trim().to_string();
@@ -711,14 +737,29 @@ pub fn tag_input(tags: Signal<Vec<String>>) -> Element {
             .into_any()
         },
     );
-    let input = text_input(draft)
+    let input: crate::view::AnyView = match suggestions {
+        Some(suggest) => crate::widgets::combobox(draft, move |query| {
+            let taken = tags.get_untracked();
+            suggest(query)
+                .into_iter()
+                .filter(|s| !taken.contains(s))
+                .collect()
+        })
         .placeholder(crate::i18n::ui("add_tag"))
+        .on_select(move |text| add(&text))
         .on_submit(move |text| add(&text))
-        .style(|s| {
-            s.fill_width()
-                .border(0.0, masonry::peniko::Color::TRANSPARENT)
-                .background(masonry::peniko::Color::TRANSPARENT)
-        });
+        .bare()
+        .into_any(),
+        None => text_input(draft)
+            .placeholder(crate::i18n::ui("add_tag"))
+            .on_submit(move |text| add(&text))
+            .style(|s| {
+                s.fill_width()
+                    .border(0.0, masonry::peniko::Color::TRANSPARENT)
+                    .background(masonry::peniko::Color::TRANSPARENT)
+            })
+            .into_any(),
+    };
     // Backspace in the empty input removes the last tag (the text field would swallow it).
     let focused = StoredValue::new(false);
     crate::shortcuts::capture_keys(move |key, modifiers| {

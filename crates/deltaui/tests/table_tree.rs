@@ -496,3 +496,63 @@ fn scrollbar_thumb_follows_the_wheel() {
         "the thumb moved down with the wheel ({before} -> {after})"
     );
 }
+
+#[test]
+fn an_async_tree_loads_children_on_first_expansion_and_shows_a_loading_row() {
+    use std::cell::Cell;
+    use std::rc::Rc;
+    use std::time::Duration;
+    let loads = Rc::new(Cell::new(0));
+    let l = loads.clone();
+    let state: Rc<Cell<Option<Signal<HashSet<String>>>>> = Rc::default();
+    let s = state.clone();
+    let mut h = Harness::with_size(360, 320, move || {
+        let expanded = signal(HashSet::new());
+        s.set(Some(expanded));
+        let l = l.clone();
+        tree_async(
+            || vec!["/".to_string()],
+            move |p: &String| {
+                l.set(l.get() + 1);
+                let p = p.clone();
+                async move {
+                    sleep(Duration::from_millis(40)).await;
+                    if p == "/" {
+                        vec!["/a".to_string(), "/b".to_string()]
+                    } else {
+                        Vec::new()
+                    }
+                }
+            },
+            |p: &String| text(name_of(p)),
+        )
+        .expanded(expanded)
+        .style(|s| s.fill_width().fill_height())
+    });
+    let expanded = state.take().unwrap();
+    assert_eq!(loads.get(), 0, "nothing is fetched while collapsed");
+    expanded.update(|e| {
+        e.insert("/".to_string());
+    });
+    h.pump();
+    assert_eq!(loads.get(), 1);
+    assert!(
+        h.find_text("Loading…").is_some(),
+        "a row says it is loading"
+    );
+    assert!(h.find_text("a").is_none());
+    h.pump_until(Duration::from_secs(2), |h| h.find_text("a").is_some());
+    assert!(h.find_text("a").is_some() && h.find_text("b").is_some());
+    assert!(h.find_text("Loading…").is_none());
+    // Collapsing and expanding again uses what was fetched.
+    expanded.update(|e| {
+        e.clear();
+    });
+    h.pump();
+    expanded.update(|e| {
+        e.insert("/".to_string());
+    });
+    h.pump();
+    assert!(h.find_text("a").is_some());
+    assert_eq!(loads.get(), 1);
+}

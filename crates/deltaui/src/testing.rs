@@ -414,6 +414,12 @@ impl Harness {
         self.exited
     }
 
+    /// Adds a monospace font, like [`App::monospace_font`](crate::App::monospace_font).
+    pub fn register_monospace_font(&mut self, data: &'static [u8]) {
+        crate::fonts::mark_monospace(data);
+        self.register_font(data);
+    }
+
     /// Adds a font, like [`App::font`](crate::App::font).
     pub fn register_font(&mut self, data: &'static [u8]) {
         crate::fonts::register_font(&mut self.root, data);

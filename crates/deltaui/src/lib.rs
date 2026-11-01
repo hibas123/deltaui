@@ -189,7 +189,7 @@ pub use theme::{
     theme_with, update_theme,
 };
 pub use view::{
-    AnyView, Children, Element, IntoChild, IntoText, TextSource, View, ViewExt, ViewSeq,
+    AnyView, Children, Element, IntoChild, IntoText, Styled, TextSource, View, ViewExt, ViewSeq,
 };
 // Forms
 pub use widgets::{FieldView, Form, Validation, field, labelled, validate};
@@ -202,16 +202,18 @@ pub use widgets::{
 pub use router::{Route, Router, link_to, navigate, router};
 #[cfg(feature = "node-editor")]
 pub use widgets::{
-    BODY_BOTTOM, BODY_TOP, BorderStyle, ConnectError, Connection, ConnectionDrop, ContextEvent,
-    ContextTarget, GraphData, HEADER_HEIGHT, LINE_HEIGHT, MIN_NODE_WIDTH, Node, NodeEditorView,
-    NodeGraph, NodeId, NodeSpec, NodeStyle, PORT_RADIUS, Port, PortRef, PortSide, ROW_HEIGHT,
-    Selection, Viewport, node_editor, type_color,
+    Arrange, ArrangeDirection, BODY_BOTTOM, BODY_TOP, BorderStyle, ConnectError, Connection,
+    ConnectionDrop, ContextEvent, ContextTarget, GraphData, HEADER_HEIGHT, LINE_HEIGHT,
+    MIN_NODE_WIDTH, Node, NodeEditorView, NodeGraph, NodeId, NodeSpec, NodeStyle, PORT_RADIUS,
+    Port, PortRef, PortSide, ROW_HEIGHT, Selection, Viewport, node_editor, type_color,
 };
 #[cfg(feature = "chart")]
 pub use widgets::{
     ChartData, ChartView, Series, SparklineView, bar_chart, donut_chart, format_compact,
     line_chart, series, sparkline, zero_fill,
 };
+#[cfg(feature = "schema-form")]
+pub use widgets::{SchemaError, SchemaFormView, default_for_schema, schema_form, validate_schema};
 pub use widgets::{Span, link, markdown, open_url, rich_text, span};
 // Dates and times
 pub use widgets::{CalendarView, Date, DatePickerView, Time, calendar, date_picker, time_input};
@@ -219,7 +221,7 @@ pub use widgets::{CalendarView, Date, DatePickerView, Time, calendar, date_picke
 pub use widgets::{
     AccordionView, BannerKind, BannerView, ChipView, Edge, RangeSliderView, WrapView, accordion,
     banner, breadcrumbs, chip, drawer, load_more, pagination, range_slider, stepper, tag_input,
-    wrap,
+    tag_input_with, wrap,
 };
 // Color picker, avatars, skeletons, progress, badges, timelines
 pub use widgets::{
@@ -267,7 +269,7 @@ pub use widgets::{
 pub use widgets::{
     DynamicTabsView, LineKind, TableColumn, TableView, TabsView, TerminalLine, TerminalView, Toast,
     ToastHandle, ToastKind, TreeView, dynamic_tabs, show_toast, tab_indicator_style, tab_style,
-    table, table_column, tabs, terminal, toast, tree,
+    table, table_column, tabs, terminal, toast, tree, tree_async,
 };
 // Images
 pub use widgets::{AsyncImageView, Fit, ImageError, image_async};
@@ -367,7 +369,7 @@ pub mod prelude {
     // Lists and more
     pub use crate::{
         BannerKind, Edge, accordion, banner, breadcrumbs, chip, drawer, load_more, move_item,
-        pagination, range_slider, reorderable_list, stepper, tag_input, wrap,
+        pagination, range_slider, reorderable_list, stepper, tag_input, tag_input_with, wrap,
     };
     #[cfg(feature = "chart")]
     pub use crate::{
@@ -397,7 +399,7 @@ pub mod prelude {
     // Tabs, toasts, tables and trees
     pub use crate::{
         LineKind, TerminalLine, Toast, dynamic_tabs, tab_indicator_style, tab_style, table,
-        table_column, tabs, terminal, toast, tree,
+        table_column, tabs, terminal, toast, tree, tree_async,
     };
     // Input, gestures, drag & drop, files
     pub use crate::{
