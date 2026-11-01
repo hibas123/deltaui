@@ -4,6 +4,16 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## 0.0.10 - 2026-11-01
+
+### Changed
+- Cache for path operations in the Vello fork (`deltaui_vello_common`/`cpu`/`hybrid` 0.0.8,
+  `deltaui_imaging_vello_hybrid` 0.0.3, `deltaui_masonry*` 0.4.3): fills and strokes seen in two
+  frames in a row keep their strips, so unchanged parts of a page are not tessellated again.
+  Benchmark page without data changes: desktop 5.2 -> 2.9 ms CPU per frame, web 5.7 -> 1.9 ms on the
+  main thread (3x the frames per second), phone 13.2 -> 12.4 ms. Content that moves (scrolling)
+  doesn't hit the cache yet. `VELLO_NO_OP_CACHE=1` switches it off.
+
 ## 0.0.9 - 2026-11-01
 
 ### Changed

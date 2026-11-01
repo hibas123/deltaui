@@ -817,7 +817,7 @@ checksum = "be1e0bca6c3637f992fc1cc7cbc52a78c1ef6db076dbf1059c4323d6a2048376"
 
 [[package]]
 name = "deltaui"
-version = "0.0.9"
+version = "0.0.10"
 dependencies = [
  "anymore",
  "chrono",
@@ -825,7 +825,7 @@ dependencies = [
  "copypasta",
  "deltaui",
  "deltaui_accesskit_winit",
- "deltaui_imaging_vello_hybrid",
+ "deltaui_imaging_vello_hybrid 0.0.2",
  "deltaui_macros",
  "deltaui_masonry",
  "deltaui_masonry_winit",
@@ -887,9 +887,25 @@ version = "0.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ffd406be25c01d931ae3f6fcc62beb309d9bc715798f3f9edf1845a25be10780"
 dependencies = [
- "deltaui_vello_common",
- "deltaui_vello_cpu",
- "deltaui_vello_hybrid",
+ "deltaui_vello_common 0.0.7",
+ "deltaui_vello_cpu 0.0.7",
+ "deltaui_vello_hybrid 0.0.7",
+ "imaging",
+ "imaging_wgpu",
+ "kurbo",
+ "peniko",
+ "wgpu",
+]
+
+[[package]]
+name = "deltaui_imaging_vello_hybrid"
+version = "0.0.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8e6cf67e3a50045496042b6d39aa9a027aacaa5d3245775e81513c1e434a45b1"
+dependencies = [
+ "deltaui_vello_common 0.0.8",
+ "deltaui_vello_cpu 0.0.8",
+ "deltaui_vello_hybrid 0.0.8",
  "imaging",
  "imaging_wgpu",
  "kurbo",
@@ -909,7 +925,7 @@ dependencies = [
 
 [[package]]
 name = "deltaui_macros"
-version = "0.0.9"
+version = "0.0.10"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -918,9 +934,9 @@ dependencies = [
 
 [[package]]
 name = "deltaui_masonry"
-version = "0.4.2"
+version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ce207092b9ec651619f71c547805222edc2375fb3fd82ba94efe6db3249368a2"
+checksum = "f639919624d04dc6aaeb153d934892864f4a8e47cf6c3dda97918c940e153bbf"
 dependencies = [
  "accesskit",
  "deltaui_include_doc_path",
@@ -934,9 +950,9 @@ dependencies = [
 
 [[package]]
 name = "deltaui_masonry_core"
-version = "0.4.2"
+version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "53ded8ae1f5e14b849dedd19f30d172a8ff6a27dfbd9398baef6d9a02f6b01e6"
+checksum = "dd46b9b1b6da3dc7e4be91b0dbae987c87ed47fee6a342f08b9dadc1b5b588c9"
 dependencies = [
  "accesskit",
  "anymap3",
@@ -962,11 +978,11 @@ dependencies = [
 
 [[package]]
 name = "deltaui_masonry_imaging"
-version = "0.4.2"
+version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fa22938780924b3f82b3f32e741f0e1b27af2625c90c31052a3bb12268c7e578"
+checksum = "4412bb6114b222366ee575862adc828bf5543d167b1a9bc594dc99142ba28625"
 dependencies = [
- "deltaui_imaging_vello_hybrid",
+ "deltaui_imaging_vello_hybrid 0.0.3",
  "imaging",
  "imaging_vello_cpu",
  "imaging_wgpu",
@@ -977,9 +993,9 @@ dependencies = [
 
 [[package]]
 name = "deltaui_masonry_testing"
-version = "0.4.2"
+version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8dbafb94c915750d9898c8b332394191eb5cc85092f9ffab12cfe56b9ea0b7b7"
+checksum = "0c321ee9607c0ac99f14b2fc04f618195fec65fa59abd9591bcec2b642f04d6a"
 dependencies = [
  "accesskit_consumer 0.35.0",
  "deltaui_masonry_core",
@@ -991,9 +1007,9 @@ dependencies = [
 
 [[package]]
 name = "deltaui_masonry_winit"
-version = "0.4.2"
+version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ceeac373bf8069e0d1653e8c465e3d17825c798a3e651ec99cd1784efab23576"
+checksum = "2744c75c564fe7850fcf5a3aaef6b1eb2af3e438383540dddae021249a49c18a"
 dependencies = [
  "copypasta",
  "deltaui_accesskit_winit",
@@ -1010,7 +1026,7 @@ dependencies = [
 
 [[package]]
 name = "deltaui_reactive"
-version = "0.0.9"
+version = "0.0.10"
 dependencies = [
  "indexmap",
  "js-sys",
@@ -1059,13 +1075,43 @@ dependencies = [
 ]
 
 [[package]]
+name = "deltaui_vello_common"
+version = "0.0.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4c51b39ba7d4e96fa4b9b0549f8982b5bba105baf4dce11abff64f352f6936da"
+dependencies = [
+ "bytemuck",
+ "fearless_simd",
+ "guillotiere",
+ "hashbrown 0.16.1",
+ "log",
+ "peniko",
+ "png",
+ "skrifa",
+ "smallvec",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "deltaui_vello_cpu"
 version = "0.0.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0d798355b6043f56fcb2557c1bb55b4fc535d45d213e251d7df8bba5e7d95ba5"
 dependencies = [
  "bytemuck",
- "deltaui_vello_common",
+ "deltaui_vello_common 0.0.7",
+ "hashbrown 0.16.1",
+ "vello_api",
+]
+
+[[package]]
+name = "deltaui_vello_cpu"
+version = "0.0.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bfb67ee7f262a6f1edbbb1d33dc9861fd665aaa706aa2b2d0dd84814e97de198"
+dependencies = [
+ "bytemuck",
+ "deltaui_vello_common 0.0.8",
  "hashbrown 0.16.1",
  "vello_api",
 ]
@@ -1077,7 +1123,23 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e6dbadf2c47907c06aedd29d079bc97b1bd18d124d0b5651eb830bb7d983b5ef"
 dependencies = [
  "bytemuck",
- "deltaui_vello_common",
+ "deltaui_vello_common 0.0.7",
+ "hashbrown 0.16.1",
+ "log",
+ "thiserror 2.0.21",
+ "vello_api",
+ "vello_sparse_shaders",
+ "wgpu",
+]
+
+[[package]]
+name = "deltaui_vello_hybrid"
+version = "0.0.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9bebcf02a1f11aefce620b9d4aeff72e92be12e9d0358321dd12c13dee765b29"
+dependencies = [
+ "bytemuck",
+ "deltaui_vello_common 0.0.8",
  "hashbrown 0.16.1",
  "log",
  "thiserror 2.0.21",
@@ -1521,7 +1583,7 @@ dependencies = [
 
 [[package]]
 name = "gallery"
-version = "0.0.9"
+version = "0.0.10"
 dependencies = [
  "deltaui",
  "web-sys",
