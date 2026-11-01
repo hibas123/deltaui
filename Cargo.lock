@@ -817,7 +817,7 @@ checksum = "be1e0bca6c3637f992fc1cc7cbc52a78c1ef6db076dbf1059c4323d6a2048376"
 
 [[package]]
 name = "deltaui"
-version = "0.0.8"
+version = "0.0.9"
 dependencies = [
  "anymore",
  "chrono",
@@ -909,7 +909,7 @@ dependencies = [
 
 [[package]]
 name = "deltaui_macros"
-version = "0.0.8"
+version = "0.0.9"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -918,9 +918,9 @@ dependencies = [
 
 [[package]]
 name = "deltaui_masonry"
-version = "0.4.1"
+version = "0.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "020eab81ad64b1868fc55ff165275bf2d74882deb8b50c3c2781817e5a6f81ca"
+checksum = "ce207092b9ec651619f71c547805222edc2375fb3fd82ba94efe6db3249368a2"
 dependencies = [
  "accesskit",
  "deltaui_include_doc_path",
@@ -934,9 +934,9 @@ dependencies = [
 
 [[package]]
 name = "deltaui_masonry_core"
-version = "0.4.1"
+version = "0.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e4a63317b54937c18315afb1920473184c22e6d82bddf19be600f6cec1765f83"
+checksum = "53ded8ae1f5e14b849dedd19f30d172a8ff6a27dfbd9398baef6d9a02f6b01e6"
 dependencies = [
  "accesskit",
  "anymap3",
@@ -962,9 +962,9 @@ dependencies = [
 
 [[package]]
 name = "deltaui_masonry_imaging"
-version = "0.4.1"
+version = "0.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "61e3b63d75fc91dcda328445bbd37f10e0ebd830b64ff0e62d6f8f3cb0d01fe0"
+checksum = "fa22938780924b3f82b3f32e741f0e1b27af2625c90c31052a3bb12268c7e578"
 dependencies = [
  "deltaui_imaging_vello_hybrid",
  "imaging",
@@ -977,9 +977,9 @@ dependencies = [
 
 [[package]]
 name = "deltaui_masonry_testing"
-version = "0.4.1"
+version = "0.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6cbf12c0a3af610aa9a477680df616813e99a595a771d088ad6d755d8be21ea8"
+checksum = "8dbafb94c915750d9898c8b332394191eb5cc85092f9ffab12cfe56b9ea0b7b7"
 dependencies = [
  "accesskit_consumer 0.35.0",
  "deltaui_masonry_core",
@@ -991,9 +991,9 @@ dependencies = [
 
 [[package]]
 name = "deltaui_masonry_winit"
-version = "0.4.1"
+version = "0.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a8ede604e6bc9acad952b7df6e73694a6029b08d18d213fce29e1014dff7871a"
+checksum = "ceeac373bf8069e0d1653e8c465e3d17825c798a3e651ec99cd1784efab23576"
 dependencies = [
  "copypasta",
  "deltaui_accesskit_winit",
@@ -1010,7 +1010,7 @@ dependencies = [
 
 [[package]]
 name = "deltaui_reactive"
-version = "0.0.8"
+version = "0.0.9"
 dependencies = [
  "indexmap",
  "js-sys",
@@ -1022,9 +1022,9 @@ dependencies = [
 
 [[package]]
 name = "deltaui_tree_arena"
-version = "0.2.0"
+version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5c748470d9bb2851c40fe0be66bdc549ac8108f85bcccc079aa05cc4e8ed2359"
+checksum = "4b8f5a68d7377f4e34a0d98b3850c1ff8d410cbd8984e421be69bb41a437d292"
 dependencies = [
  "hashbrown 0.17.1",
 ]
@@ -1521,7 +1521,7 @@ dependencies = [
 
 [[package]]
 name = "gallery"
-version = "0.0.8"
+version = "0.0.9"
 dependencies = [
  "deltaui",
  "web-sys",

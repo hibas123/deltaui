@@ -4,9 +4,12 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
-## Unreleased
+## 0.0.9 - 2026-11-01
 
 ### Changed
+- Tree nodes keep their parent, so every node access is one hash lookup instead of up to four
+  (forks `deltaui_tree_arena` 0.2.1, `deltaui_masonry*` 0.4.2). On a phone this took the benchmark
+  page's frame jank away and gained about 7 frames per second.
 - Web: the gallery is built with WebAssembly SIMD (`crates/gallery/.cargo/config.toml`). Pages
   render 20-70% faster and the wasm is 5% smaller. Apps should do the same (see "Size of the web
   build" in the README); browsers older than Chrome 91, Firefox 89 and Safari 16.4 can't load a
