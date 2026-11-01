@@ -168,6 +168,23 @@ fn effect_writing_other_signal() {
     });
 }
 
+#[test]
+fn effect_writing_its_own_dependency_reruns_after_it_returns() {
+    create_root(|| {
+        let n = signal(0);
+        let runs = Rc::new(Cell::new(0));
+        let r = runs.clone();
+        effect(move || {
+            r.set(r.get() + 1);
+            if n.get() < 3 {
+                n.set(n.get() + 1);
+            }
+        });
+        assert_eq!(n.get_untracked(), 3);
+        assert_eq!(runs.get(), 4);
+    });
+}
+
 // --- MARK: Async
 
 /// A future that completes when `complete` is called.

@@ -4,6 +4,15 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## 0.0.14 - 2026-11-01
+
+### Fixed
+- A `dynamic` (or `show`) view whose source changed several times before the next frame panicked
+  with `remove_child: child not found`: the second swap removed a child that the first swap had
+  added but the tree had not registered yet. Queued edits of one widget now get a pass in between.
+- An effect that writes a signal it reads itself panicked with `RefCell already borrowed`. The
+  re-run is now queued until the effect has returned (and runs again, as before).
+
 ## 0.0.13 - 2026-11-01
 
 ### Added

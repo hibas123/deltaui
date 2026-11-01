@@ -698,10 +698,7 @@ pub fn tag_input_with(
 
 type TagSuggestions = Rc<dyn Fn(&str) -> Vec<String>>;
 
-fn build_tag_input(
-    tags: Signal<Vec<String>>,
-    suggestions: Option<TagSuggestions>,
-) -> Element {
+fn build_tag_input(tags: Signal<Vec<String>>, suggestions: Option<TagSuggestions>) -> Element {
     let draft = Signal::new(String::new());
     let add = move |text: &str| {
         let tag = text.trim().trim_end_matches(',').trim().to_string();

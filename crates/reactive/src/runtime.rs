@@ -87,6 +87,8 @@ pub(crate) struct Runtime {
     owner: Cell<Option<NodeId>>,
     batch_depth: Cell<u32>,
     flushing: Cell<bool>,
+    /// Computations currently executing; writes made meanwhile are flushed after the last returns.
+    running: Cell<u32>,
     pending_effects: RefCell<Vec<NodeId>>,
 }
 
@@ -97,6 +99,7 @@ thread_local! {
         owner: Cell::new(None),
         batch_depth: Cell::new(0),
         flushing: Cell::new(false),
+        running: Cell::new(0),
         pending_effects: RefCell::new(Vec::new()),
     };
 }
@@ -265,9 +268,13 @@ impl Runtime {
         if let Some(node) = self.nodes.borrow_mut().get_mut(id) {
             node.state = State::Clean;
         }
-        let changed = self.with_owner(Some(id), || {
-            self.with_observer(Some(id), || computation.borrow_mut().run())
-        });
+        self.running.set(self.running.get() + 1);
+        let changed = {
+            let _guard = RunningGuard(&self.running);
+            self.with_owner(Some(id), || {
+                self.with_observer(Some(id), || computation.borrow_mut().run())
+            })
+        };
         let subscribers = {
             let nodes = self.nodes.borrow();
             let Some(node) = nodes.get(id) else {
@@ -285,6 +292,9 @@ impl Runtime {
                 sub.state = State::Dirty;
             }
         }
+        drop(nodes);
+        // An effect that wrote a signal it reads is queued again: run it now that it has returned.
+        self.flush_if_idle();
     }
 
     // --- MARK: Batching
@@ -300,7 +310,7 @@ impl Runtime {
     }
 
     fn flush_if_idle(&self) {
-        if self.batch_depth.get() > 0 || self.flushing.get() {
+        if self.batch_depth.get() > 0 || self.flushing.get() || self.running.get() > 0 {
             return;
         }
         self.flushing.set(true);
@@ -411,6 +421,14 @@ impl Runtime {
     #[cfg(test)]
     pub(crate) fn node_count(&self) -> usize {
         self.nodes.borrow().len()
+    }
+}
+
+struct RunningGuard<'a>(&'a Cell<u32>);
+
+impl Drop for RunningGuard<'_> {
+    fn drop(&mut self) {
+        self.0.set(self.0.get() - 1);
     }
 }
 

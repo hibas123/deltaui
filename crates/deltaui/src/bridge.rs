@@ -313,16 +313,21 @@ pub fn apply_ops(tree: &mut dyn WidgetTree) {
         // Edits are applied one after the other and the tree is brought up to date once at the
         // end: updating after each edit meant a layout pass per edit. A widget created by an
         // earlier edit is only known after the passes ran, so flush when one is missing.
+        // A widget edited twice without a pass in between would see children the first edit added
+        // as unregistered (and fail to remove them), so it flushes before the second edit.
         let mut dirty = false;
+        let mut edited: Vec<WidgetId> = Vec::new();
         for op in ops {
             match op {
                 Op::Widget(id, f) => {
-                    if dirty && !tree.has_widget(id) {
+                    if dirty && (!tree.has_widget(id) || edited.contains(&id)) {
                         tree.flush();
                         dirty = false;
+                        edited.clear();
                     }
                     if tree.has_widget(id) {
                         tree.edit_widget_deferred(id, f);
+                        edited.push(id);
                         dirty = true;
                     }
                 }
@@ -330,6 +335,7 @@ pub fn apply_ops(tree: &mut dyn WidgetTree) {
                     if dirty {
                         tree.flush();
                         dirty = false;
+                        edited.clear();
                     }
                     f(tree);
                 }
