@@ -12,7 +12,7 @@ only those accept the `env_<NAME>` intent extras that choose the page and switch
 A phone's clocks and thermal state move the numbers; keep the screen on, the phone cool and compare
 runs of the same device only (the device name is stored with the result).
 """
-import re, statistics, subprocess, threading, time
+import os, re, statistics, subprocess, threading, time
 
 from .result import Metrics, ROOT
 
@@ -69,7 +69,7 @@ def pss_mb(dev, package):
 def swipe_page(dev, package, page, seconds, metrics, screen):
     w, h = (int(v) for v in screen.split("x"))
     # The bench page is a dashboard fed by live data: it only is the page it is with the data on.
-    startup = start(dev, package, page, {"DELTAUI_LIVE": 1} if page == "bench" else {})
+    startup = start(dev, package, page, {"DELTAUI_LIVE": os.environ.get("DELTAUI_LIVE", "1")} if page == "bench" else {})
     prefix = f"android/swipe/{page}"
     if startup:
         metrics.add(f"{prefix}/start", startup, "ms")

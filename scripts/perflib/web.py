@@ -8,7 +8,7 @@ Also records the size of the wasm bundle (raw and gzip).
 
 Needs `pip install websockets`, `chromium` and, for `--build`, `trunk`.
 """
-import asyncio, functools, gzip, http.server, json, re, shutil, socket, statistics, subprocess
+import os, asyncio, functools, gzip, http.server, json, re, shutil, socket, statistics, subprocess
 import tempfile, threading, time, urllib.request
 
 from .result import Metrics, ROOT
@@ -82,7 +82,7 @@ async def measure_page(ws_url, base, gpu, page, seconds):
         await call("Page.addScriptToEvaluateOnNewDocument", source=RAF)
         await call("Page.navigate", url="about:blank")
         await pump(0.3)
-        await call("Page.navigate", url=f"{base}/?gpu={gpu}&deltaui-bench{'&live' if page == 'bench' else ''}#{page}")
+        await call("Page.navigate", url=f"{base}/?gpu={gpu}&deltaui-bench{'&live' if page == 'bench' and os.environ.get('DELTAUI_LIVE') != '0' else ''}#{page}")
         await pump(3.0)  # load, compile, first frames
         lines.clear()
         task0, _ = await task_seconds()

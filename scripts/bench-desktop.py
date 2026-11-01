@@ -22,7 +22,8 @@ def run_on_hyprland(binary, page, size, seconds, workspace):
     import tempfile, time
     log = tempfile.mktemp(prefix="deltaui-bench-", suffix=".log")
     w, h = (size or "1920x1080").split("x")
-    command = (f"cd {os.getcwd()} && env DELTAUI_PAGE={page} DELTAUI_FRAME_STATS=1 "
+    live = f"DELTAUI_LIVE={os.environ['DELTAUI_LIVE']} " if "DELTAUI_LIVE" in os.environ else ""
+    command = (f"cd {os.getcwd()} && env {live}DELTAUI_PAGE={page} DELTAUI_FRAME_STATS=1 "
                f"DELTAUI_BENCH={seconds} DELTAUI_WINDOW_SIZE={size or '1920x1080'} "
                f"/usr/bin/time -f 'TIME %U %S %M %e' {binary} 2> {log}")
     # Hyprland 0.56+ (Lua): window rules go with the command.

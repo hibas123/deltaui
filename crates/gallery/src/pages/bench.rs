@@ -528,11 +528,15 @@ fn live_by_default() -> bool {
     {
         web_sys::window()
             .and_then(|w| w.location().search().ok())
-            .is_some_and(|q| q.contains("live"))
+            .is_some_and(|q| q.contains("live") && !q.contains("live=0"))
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
-        std::env::var_os("DELTAUI_BENCH").is_some() || std::env::var_os("DELTAUI_LIVE").is_some()
+        // `DELTAUI_LIVE=0` keeps the data off (to tell the cost of a frame from that of a tick).
+        match std::env::var("DELTAUI_LIVE") {
+            Ok(v) => v != "0",
+            Err(_) => std::env::var_os("DELTAUI_BENCH").is_some(),
+        }
     }
 }
 
