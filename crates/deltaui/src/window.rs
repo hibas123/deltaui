@@ -519,9 +519,14 @@ pub(crate) fn build_root<V: View>(
 /// Closes the window the current component lives in (like pressing its close button).
 /// In the main window this quits the app.
 pub fn close_window() {
-    let Some(ctx) = use_context::<WindowContext>() else { return };
-    if !request_close(ctx.key) {
-        queue(WindowOp::Close(ctx.key));
+    // Event handlers run outside the component: the window the event came from is the one.
+    let key = use_context::<WindowContext>().map(|c| c.key).or_else(|| {
+        let win = crate::input::dispatching_window()?;
+        WINS.with(|w| w.borrow().iter().find(|(_, v)| **v == win).map(|(k, _)| *k))
+    });
+    let Some(key) = key else { return };
+    if !request_close(key) {
+        queue(WindowOp::Close(key));
     }
 }
 

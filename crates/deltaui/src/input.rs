@@ -704,7 +704,9 @@ pub struct PointerEvent {
 /// Routes a pointer event; returns whether anything may need a redraw.
 pub fn pointer(win: WinId, ev: PointerEvent) {
     let calls = with_tree(|t| if t.window_alive(win) { t.route_pointer(win, ev) } else { Vec::new() });
+    let previous = DISPATCHING.with(|d| d.replace(Some(win)));
     run(calls);
+    DISPATCHING.with(|d| d.set(previous));
 }
 
 /// Scrolls or calls a wheel handler; returns whether something handled it.
@@ -790,6 +792,16 @@ fn activate(win: WinId) -> bool {
         }
         None => false,
     }
+}
+
+thread_local! {
+    /// The window whose event handlers are running.
+    static DISPATCHING: std::cell::Cell<Option<WinId>> = const { std::cell::Cell::new(None) };
+}
+
+/// The window an event is being dispatched for (handlers run outside any component).
+pub(crate) fn dispatching_window() -> Option<WinId> {
+    DISPATCHING.with(|d| d.get())
 }
 
 thread_local! {

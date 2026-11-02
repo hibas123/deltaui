@@ -239,12 +239,53 @@ impl View for PasswordInputView {
     }
 
     fn build_unstyled(self) -> Element {
-        let mut cfg = EditorConfig::new(self.value);
-        cfg.password = true;
-        cfg.placeholder = self.placeholder;
-        cfg.on_submit = self.on_submit;
-        let _ = (self.toggle, Cell::new(0), RefCell::new(0));
-        build_editor(cfg)
+        let value = self.value;
+        let placeholder: Option<Rc<dyn Fn() -> String>> = self.placeholder.map(|p| match p {
+            TextSource::Static(s) => Rc::new(move || s.to_string()) as Rc<dyn Fn() -> String>,
+            TextSource::Dynamic(f) => Rc::from(f),
+        });
+        let on_submit = self.on_submit.map(|f| Rc::new(RefCell::new(f)));
+        // The field is rebuilt when it is revealed or hidden; the focus moves with it.
+        let shown = Signal::new(false);
+        let refocus = Rc::new(Cell::new(false));
+        let refocus_field = refocus.clone();
+        let field = crate::control::dynamic(
+            move || shown.get(),
+            move |reveal: bool| {
+                let mut cfg = EditorConfig::new(value);
+                cfg.password = !reveal;
+                cfg.placeholder = placeholder.clone().map(|p| TextSource::Dynamic(Box::new(move || p())));
+                if let Some(f) = &on_submit {
+                    let f = f.clone();
+                    cfg.on_submit = Some(Box::new(move |text| (f.borrow_mut())(text)));
+                }
+                let editor = build_editor(cfg);
+                if refocus_field.replace(false) {
+                    crate::widgets::menu::focus_when_mounted(editor.id, 8);
+                }
+                editor.into_any()
+            },
+        )
+        .style(|s| s.fill_width());
+        if !self.toggle {
+            return field.build();
+        }
+        let toggle = button(crate::control::dynamic(
+            move || shown.get(),
+            |reveal| crate::widgets::icon(if reveal { Icon::EyeOff } else { Icon::Eye }),
+        ))
+        .on_click(move || {
+            refocus.set(true);
+            shown.update(|s| *s = !*s);
+        })
+        .style(|s| {
+            s.padding(3.0)
+                .background(masonry::peniko::Color::TRANSPARENT)
+                .border_color(masonry::peniko::Color::TRANSPARENT)
+                .color(theme().text_muted)
+                .hovered(|s| s.background(theme().control_hover))
+        });
+        crate::row((field, toggle)).style(|s| s.gap(4.0)).build()
     }
 }
 
