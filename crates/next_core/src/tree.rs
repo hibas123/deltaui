@@ -609,8 +609,14 @@ impl Tree {
                     AlignItems::CENTER
                 }
             };
-            s.justify_self = Some(al(ax));
-            s.align_self = Some(al(ay));
+            if sp.fill {
+                // Fills the cell; what is inside places itself.
+                s.justify_self = Some(AlignItems::STRETCH);
+                s.align_self = Some(AlignItems::STRETCH);
+            } else {
+                s.justify_self = Some(al(ax));
+                s.align_self = Some(al(ay));
+            }
         }
         if let Some((c, r, cs, rs)) = sp.cell {
             s.grid_column = Line { start: line(c as i16 + 1), end: taffy::style_helpers::span(cs) };

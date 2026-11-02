@@ -73,7 +73,7 @@ pub(crate) fn animate(id: NodeId) {
     });
 }
 
-fn secs() -> f64 {
+pub(crate) fn secs() -> f64 {
     thread_local! {
         static START: std::time::Instant = std::time::Instant::now();
     }

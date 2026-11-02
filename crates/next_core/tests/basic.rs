@@ -281,3 +281,21 @@ fn extras() {
     assert!(h.find_text("one body").is_none());
     snapshot(&mut h, "extras");
 }
+
+#[test]
+fn visuals() {
+    use reactive::Signal;
+    let color = Signal::new(rgb(59, 130, 246));
+    let mut h = Harness::with_size(480, 760, move || {
+        column((
+            color_picker(color).alpha().swatches([rgb(239, 68, 68), rgb(34, 197, 94)]),
+            row((avatar("Ada Lovelace"), avatar_group(["Ada L", "Alan T", "Grace H", "Linus T"], 3), badged(button("Inbox")).count(|| 5), circular_progress(|| Some(0.6)).label())),
+            skeleton_text(2),
+            segmented_progress(|| 2, 5),
+            timeline([TimelineItem::new("Order placed").time("09:12").kind(BannerKind::Success), TimelineItem::new("Shipped").detail("DHL")]),
+        ))
+        .style(|s| s.gap(10.0))
+    });
+    h.click_at((60.0, 60.0));
+    snapshot(&mut h, "visuals");
+}
