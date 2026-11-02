@@ -4,12 +4,14 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
-## Unreleased
+## 0.0.15 - 2026-11-02
 
 ### Changed
 - Masonry is gone: views build nodes of an own tree, laid out by Taffy, with Parley text and
-  per-node cached scenes; signals write straight into the nodes. The crate still re-exports
-  kurbo, peniko, parley and friends through `masonry`. `deltaui::custom` and `deltaui::raw` are
+  per-node cached scenes; signals write straight into the nodes. The crate no longer depends on
+  Masonry at all. kurbo, peniko, parley, accesskit, imaging and ui-events are re-exported at the
+  crate root (`deltaui::kurbo`, formerly `deltaui::masonry::kurbo`; keyboard types are in
+  `deltaui::ui_events::keyboard`). `deltaui::custom` and `deltaui::raw` are
   replaced by the public node tree (`with_tree`, `Custom`, `Element::new`); see the
   `custom_widget` example.
 - Web: the host is rewritten (CPU canvas, WebGPU/WebGL2 as before).
@@ -18,6 +20,10 @@ changes.
 - Screen reader support from the node tree: AccessKit on the desktop and Android (TalkBack), the ARIA mirror on the web.
 - A draggable scroll bar in text areas.
 - Touch text selection on the new editor (long press, handles, toolbar); `text(..).selectable()`.
+
+### Fixed
+- Android: scrolling a pull-to-refresh page no longer jumps back to the top when a finger lifts.
+- Android: the on-screen keyboard opens for every text field, not only password fields.
 
 ## 0.0.14 - 2026-11-01
 
