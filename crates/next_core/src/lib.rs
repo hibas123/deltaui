@@ -13,6 +13,7 @@ mod shortcuts;
 mod edge_swipe;
 pub mod date;
 mod dialog;
+mod drag_out;
 mod file_picker;
 mod files;
 mod window;
@@ -47,6 +48,7 @@ pub use incoming::{on_incoming, Incoming};
 pub use notifications::{cancel_notification, notifications_allowed, notify, request_notification_permission, Notification};
 pub use system::{follow_system_font_scale, follow_system_theme, font_scale, prefers_dark};
 pub use date::{Date, Time};
+pub use drag_out::{DragData, DragOut};
 pub use dialog::{set_file_dialog_mode, FileDialog, FileDialogMode};
 pub use router::{link_to, navigate, Route};
 pub use files::{on_file_drop, DroppedFile};
@@ -97,7 +99,7 @@ pub mod prelude {
         text_input, uniform_grid, vertical_divider, virtual_list, zstack,
     };
     // Images and SVG
-    pub use crate::{Fit, icon_dynamic, icon_sized, image_async, svg, svg_dynamic, svg_icon};
+    pub use crate::{Cursor, Fit, icon_dynamic, icon_sized, image_async, svg, svg_dynamic, svg_icon};
     // Overlays and menus
     pub use crate::{Menu, menu, menu_bar, menu_button, menu_item, modal, popover};
     // Fields, dropdowns, dialogs, clipboard
@@ -142,7 +144,7 @@ pub mod prelude {
     };
     // Input, gestures, drag & drop, files
     pub use crate::{
-        DragPhase, DroppedFile, Modifiers, NamedKey, Shortcut, is_dragging, on_file_drop,
+        DragData, DragPhase, DroppedFile, Modifiers, NamedKey, Shortcut, is_dragging, on_file_drop,
         on_key, on_shortcut,
     };
     // Translations

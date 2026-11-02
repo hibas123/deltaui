@@ -13,12 +13,13 @@ publish = false
 crate-type = ["lib"]
 
 [dependencies]
-deltaui = { path = "../deltaui", features = ["chart", "node-editor"] }
+deltaui = { package = "next_core", path = "../next_core", features = ["chart"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 web-sys = { version = "0.3", features = ["Window", "Location"] }
 
 [features]
+node-editor = ["deltaui/node-editor"]
 testing = ["deltaui/testing"]
 # The "Benchmark" page: a dense dashboard with a lot of live data, for finding performance
 # problems (`cargo run -p gallery --features bench`, or `DELTAUI_PAGE=bench` to start on it).

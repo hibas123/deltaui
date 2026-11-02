@@ -96,6 +96,18 @@ impl App {
     /// On desktop this blocks until the window is closed. On the web it returns right away
     /// and the app keeps running in the browser's event loop.
     pub fn run<V: View>(self, root: impl FnOnce() -> V) -> Result<(), Error> {
+        // Headless screenshot mode, e.g. for docs and CI:
+        // `DELTAUI_SCREENSHOT=out.png cargo run --example todo --features testing`
+        #[cfg(all(feature = "testing", not(target_arch = "wasm32")))]
+        if let Ok(path) = std::env::var("DELTAUI_SCREENSHOT") {
+            let mut harness = crate::testing::Harness::with_size(self.size.0 as u32, self.size.1 as u32, root);
+            if let Ok(script) = std::env::var("DELTAUI_SCRIPT") {
+                harness.run_script(&script);
+            }
+            harness.render().save(&path).map_err(Error::new)?;
+            return Ok(());
+        }
+
         #[cfg(not(target_arch = "wasm32"))]
         return crate::desktop::run(self, root);
         #[cfg(target_arch = "wasm32")]

@@ -1199,6 +1199,11 @@ impl Tree {
     }
 
     /// Whether the node and all its ancestors are displayed.
+    /// Whether typed text goes to this node (a text field).
+    pub fn node_accepts_text(&self, id: NodeId) -> bool {
+        self.node(id).h.text.is_some()
+    }
+
     pub fn visible(&self, mut id: NodeId) -> bool {
         loop {
             let n = self.node(id);

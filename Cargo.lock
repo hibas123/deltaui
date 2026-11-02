@@ -1586,7 +1586,7 @@ dependencies = [
 name = "gallery"
 version = "0.0.14"
 dependencies = [
- "deltaui",
+ "next_core",
  "web-sys",
 ]
 

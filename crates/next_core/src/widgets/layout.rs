@@ -258,6 +258,8 @@ impl View for ScrollView {
                 flex_direction: if horizontal && !both { FlexDirection::Row } else { FlexDirection::Column },
                 align_items: if both { AlignItems::START } else { AlignItems::STRETCH },
                 flex_grow: if self.max_height.is_some() { 0.0 } else { 1.0 },
+                // A scroll area fills the parent across, too (the page next to a sidebar).
+                align_self: if self.max_height.is_some() { None } else { Some(AlignItems::STRETCH) },
                 min_size: taffy::Size { width: if horizontal { auto() } else { length(0.0) }, height: length(0.0) },
                 max_size: taffy::Size {
                     width: auto(),

@@ -42,6 +42,7 @@ mod layout;
 mod lists;
 mod menus;
 mod more;
+#[cfg(feature = "node-editor")]
 mod nodes;
 mod overlays;
 mod reactivity;
@@ -64,7 +65,12 @@ pub use layout::layout;
 pub use lists::lists;
 pub use menus::menus;
 pub use more::more_widgets;
+#[cfg(feature = "node-editor")]
 pub use nodes::nodes;
+#[cfg(not(feature = "node-editor"))]
+pub fn nodes() -> impl deltaui::prelude::View {
+    deltaui::prelude::text("Build the gallery with --features node-editor")
+}
 pub use overlays::overlays;
 pub use reactivity::reactivity;
 pub use table_tree::table_tree;

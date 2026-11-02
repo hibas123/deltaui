@@ -261,6 +261,44 @@ impl Harness {
         }
     }
 
+    /// Runs a tiny input script, steps separated by `;`:
+    /// `click:<label>`, `hover:<label>`, `input:<n>` (focus the n-th text input), `type:<text>`,
+    /// and the keys `enter`, `tab`, `end`, `home`, `backspace`.
+    ///
+    /// Used by the screenshot mode (`DELTAUI_SCRIPT`), handy in tests too.
+    #[track_caller]
+    pub fn run_script(&mut self, script: &str) {
+        for step in script.split(';').map(str::trim).filter(|s| !s.is_empty()) {
+            let (command, arg) = step.split_once(':').unwrap_or((step, ""));
+            match command {
+                "click" => self.click_text(arg),
+                "hover" => {
+                    let id = self.find_text(arg).unwrap_or_else(|| panic!("no node shows {arg:?}"));
+                    self.hover(id);
+                }
+                "input" => {
+                    let n: usize = arg.parse().unwrap_or(0);
+                    // Only inputs that are actually shown (not on a hidden tab).
+                    let id = with_tree(|t| {
+                        t.window_nodes(self.win)
+                            .into_iter()
+                            .filter(|id| t.node_accepts_text(*id) && t.visible(*id))
+                            .nth(n)
+                    })
+                    .expect("no such text input");
+                    self.focus(id);
+                }
+                "type" => self.type_text(arg),
+                "enter" => self.press_key(NamedKey::Enter),
+                "tab" => self.press_key(NamedKey::Tab),
+                "end" => self.press_key(NamedKey::End),
+                "home" => self.press_key(NamedKey::Home),
+                "backspace" => self.press_key(NamedKey::Backspace),
+                other => panic!("unknown script command {other:?}"),
+            }
+        }
+    }
+
     // --- MARK: Finding
 
     pub fn find_text(&self, label: &str) -> Option<NodeId> {

@@ -79,7 +79,7 @@ pub fn reactivity() -> impl View {
                         text("cursor_area").bold(),
                         row(align: Align::Center) {
                             style { gap: 10.0 },
-                            cursor_area(deltaui::masonry::core::CursorIcon::ColResize)
+                            cursor_area(deltaui::Cursor::ResizeH)
                                 .style(|s| s.width(10.0).height(28.0).radius(3.0).background(theme().border)),
                             text("The pointer turns into a resize cursor over the bar.",
                                 style: { color: theme().text_muted },

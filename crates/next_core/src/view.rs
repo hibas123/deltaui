@@ -226,6 +226,11 @@ pub trait ViewExt: View + Sized {
         crate::Gestures::new(self).on_pinch(f)
     }
 
+    /// Makes this view draggable out of the app into other apps; see [`DragData`](crate::DragData).
+    fn drag_out(self, data: impl Fn() -> crate::DragData + 'static) -> crate::DragOut<Self> {
+        crate::drag_out::drag_out(self, data)
+    }
+
     /// Shows `label` in a tooltip while the pointer rests on this view or it has keyboard
     /// focus. The text also describes the view to screen readers.
     fn tooltip(self, label: impl IntoText) -> crate::Tooltip<Self> {
