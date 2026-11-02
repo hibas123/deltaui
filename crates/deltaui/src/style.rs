@@ -1,6 +1,6 @@
-use masonry::layout::{Dim, Length};
-use masonry::peniko::Color;
-use masonry::properties::{
+use crate::layout::{Dim, Length};
+use peniko::Color;
+use crate::properties::{
     AccentBar, Background, BorderColor, BorderWidth, BoxShadow, ContentColor, CornerMarks,
     CornerRadius, Dimensions, Gap, Padding,
 };

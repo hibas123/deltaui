@@ -3,7 +3,7 @@
 use super::*;
 
 pub fn canvas() -> impl View {
-    use deltaui::masonry::kurbo::{Circle, Point, Rect};
+    use deltaui::kurbo::{Circle, Point, Rect};
     let speed = signal(1.0);
     let t = signal(0.0f64);
     // Animate only while the page is visible: a hidden page shouldn't keep the app busy.
@@ -12,8 +12,8 @@ pub fn canvas() -> impl View {
         Duration::from_millis(16),
         move || t.update(|t| *t += 0.016 * speed.get_untracked()),
     );
-    let drawing = move |p: &mut deltaui::masonry::imaging::Painter<'_>,
-                        size: deltaui::masonry::kurbo::Size| {
+    let drawing = move |p: &mut deltaui::imaging::Painter<'_>,
+                        size: deltaui::kurbo::Size| {
         let theme = theme();
         p.fill_rect(Rect::from_origin_size(Point::ZERO, size), theme.control);
         let t = t.get();

@@ -1,7 +1,7 @@
 //! `show`, `dynamic` and `for_each` inside rows and columns: their widgets are children of the
 //! row or column itself, so its gap applies and nothing is left behind when they show nothing.
 
-use deltaui::masonry::kurbo::Point;
+use deltaui::kurbo::Point;
 use deltaui::prelude::*;
 use deltaui::testing::Harness;
 

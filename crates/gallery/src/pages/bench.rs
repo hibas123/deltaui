@@ -6,7 +6,7 @@
 //! charts, the KPI tiles, the heat map, the list's load bars and the event log at once.
 
 use super::*;
-use deltaui::masonry::kurbo::{BezPath, Line, Point, Rect, Stroke};
+use deltaui::kurbo::{BezPath, Line, Point, Rect, Stroke};
 use std::collections::HashSet;
 use std::rc::Rc;
 
@@ -330,8 +330,8 @@ fn kpi_tile(live: Live, i: usize) -> impl View {
             s[s.len() - 1] - s[s.len() - 2]
         })
     };
-    let spark = move |p: &mut deltaui::masonry::imaging::Painter<'_>,
-                      size: deltaui::masonry::kurbo::Size| {
+    let spark = move |p: &mut deltaui::imaging::Painter<'_>,
+                      size: deltaui::kurbo::Size| {
         let rect = Rect::from_origin_size(Point::ZERO, size).inset(-2.0);
         live.kpis.with(|k| {
             p.stroke(polyline(&k[i], rect), &Stroke::new(1.5), palette(i))
@@ -357,8 +357,8 @@ fn kpi_tile(live: Live, i: usize) -> impl View {
 }
 
 fn chart(live: Live) -> impl View {
-    let draw = move |p: &mut deltaui::masonry::imaging::Painter<'_>,
-                     size: deltaui::masonry::kurbo::Size| {
+    let draw = move |p: &mut deltaui::imaging::Painter<'_>,
+                     size: deltaui::kurbo::Size| {
         let t = theme();
         p.fill_rect(
             Rect::from_origin_size(Point::ZERO, size),

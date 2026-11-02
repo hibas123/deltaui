@@ -7,8 +7,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use deltaui_reactive::{batch, on_cleanup};
-use masonry::core::keyboard::{Key, NamedKey};
-use masonry::core::{KeyboardEvent, Modifiers};
+use ui_events::keyboard::{Key, NamedKey};
+use ui_events::keyboard::{KeyboardEvent, Modifiers};
 
 // --- MARK: Shortcuts
 

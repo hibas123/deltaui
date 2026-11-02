@@ -2,7 +2,7 @@
 
 use deltaui::prelude::*;
 use deltaui::testing::Harness;
-use masonry::accesskit::{Action, ActionRequest, Role, TreeId};
+use accesskit::{Action, ActionRequest, Role, TreeId};
 
 #[test]
 fn buttons_are_named_and_can_be_clicked() {

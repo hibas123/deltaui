@@ -1,13 +1,13 @@
 //! Painting: each node draws itself into a cached scene; the window scene is those scenes
 //! appended with the right translation. Off-screen nodes are skipped.
 
-use masonry::core::{
+use crate::paint_util::{
     paint_accent_bar, paint_background, paint_border, paint_box_shadow, paint_corner_marks, render_text,
 };
-use masonry::imaging::record::Scene;
-use masonry::imaging::Painter;
-use masonry::kurbo::{Affine, Rect, Size as KSize, Vec2};
-use masonry::peniko::{Brush, Color};
+use imaging::record::Scene;
+use imaging::Painter;
+use kurbo::{Affine, Rect, Size as KSize, Vec2};
+use peniko::{Brush, Color};
 use taffy::prelude::*;
 
 use crate::style::{Style, Variant};
@@ -133,14 +133,14 @@ impl Tree {
             let total = view + my;
             let len = (view * view / total).max(24.0).min(view);
             let y = abs.y0 + (view - len) * (sy / my);
-            p.fill(masonry::kurbo::RoundedRect::new(abs.x1 - 7.0, y, abs.x1 - 3.0, y + len, 2.0), thumb).draw();
+            p.fill(kurbo::RoundedRect::new(abs.x1 - 7.0, y, abs.x1 - 3.0, y + len, 2.0), thumb).draw();
         }
         if mx > 0.5 {
             let view = abs.width();
             let total = view + mx;
             let len = (view * view / total).max(24.0).min(view);
             let x = abs.x0 + (view - len) * (sx / mx);
-            p.fill(masonry::kurbo::RoundedRect::new(x, abs.y1 - 7.0, x + len, abs.y1 - 3.0, 2.0), thumb).draw();
+            p.fill(kurbo::RoundedRect::new(x, abs.y1 - 7.0, x + len, abs.y1 - 3.0, 2.0), thumb).draw();
         }
     }
 

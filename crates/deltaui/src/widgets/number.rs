@@ -4,7 +4,7 @@ use std::fmt::Display;
 use std::str::FromStr;
 
 use deltaui_reactive::{untrack, Effect, Signal};
-use masonry::accesskit::Role;
+use accesskit::Role;
 
 use crate::theme::theme;
 use crate::view::{Element, View, ViewExt};

@@ -3,8 +3,8 @@
 
 use std::f64::consts::{FRAC_PI_2, TAU};
 
-use masonry::kurbo::{Point, Rect};
-use masonry::peniko::Color;
+use kurbo::{Point, Rect};
+use peniko::Color;
 
 /// One data series: a name (the legend, the tooltip), a value per x position and optionally a
 /// fixed color. Without a color the series takes the palette color of its position, so a series

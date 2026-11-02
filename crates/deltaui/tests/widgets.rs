@@ -2,7 +2,6 @@
 
 use deltaui::prelude::*;
 use deltaui::testing::Harness;
-use masonry::widgets::{ProgressBar, Slider, Switch};
 
 fn snapshot(h: &mut Harness, name: &str) {
     let dir = std::env::var("SNAPSHOT_DIR")
@@ -54,7 +53,7 @@ fn inputs_are_bound_two_way() {
     // Widget → signal.
     h.click_text("Large");
     assert_eq!(size.get_untracked(), "L");
-    let switch_id = h.find_role(masonry::accesskit::Role::Switch)[0];
+    let switch_id = h.find_role(accesskit::Role::Switch)[0];
     h.click(switch_id);
     assert!(wifi.get_untracked());
     h.run_script("input:1;end;type: and 2");
@@ -65,8 +64,8 @@ fn inputs_are_bound_two_way() {
     fruit.set(2);
     count.set(7);
     h.pump();
-    assert_eq!(h.find_role(masonry::accesskit::Role::Slider).len(), 1);
-    assert_eq!(h.find_role(masonry::accesskit::Role::ProgressIndicator).len(), 1);
+    assert_eq!(h.find_role(accesskit::Role::Slider).len(), 1);
+    assert_eq!(h.find_role(accesskit::Role::ProgressIndicator).len(), 1);
     assert!(h.find_text("0.75 true L 2 7").is_some());
     snapshot(&mut h, "inputs_changed");
 }
@@ -135,7 +134,7 @@ fn virtual_list_builds_only_visible_items() {
 
 #[test]
 fn canvas_redraws_on_signal_change() {
-    use masonry::kurbo::{Circle, Rect};
+    use kurbo::{Circle, Rect};
     let radius = std::cell::Cell::new(None);
     let mut h = Harness::with_size(200, 200, || {
         let r = signal(20.0);
@@ -171,7 +170,6 @@ fn canvas_redraws_on_signal_change() {
 
 #[test]
 fn a_group_checkbox_shows_the_box_state_and_sets_everything() {
-    use deltaui::masonry::widgets::Checkbox;
 
     let mut items = None;
     let mut h = Harness::with_size(400, 300, || {
@@ -186,7 +184,7 @@ fn a_group_checkbox_shows_the_box_state_and_sets_everything() {
     });
     let [one, two, three] = items.unwrap();
     // [all, one, two, three], in the order they are shown.
-    let boxes = h.find_role(masonry::accesskit::Role::CheckBox);
+    let boxes = h.find_role(accesskit::Role::CheckBox);
     let state = |h: &Harness, i: usize| h.widget(boxes[i]).get_debug_text().unwrap();
     let states = |h: &Harness| (0..4).map(|i| state(h, i)).collect::<Vec<_>>();
 
@@ -230,7 +228,6 @@ fn a_group_checkbox_shows_the_box_state_and_sets_everything() {
 
 #[test]
 fn the_box_state_can_be_driven_by_any_condition() {
-    use deltaui::masonry::widgets::Checkbox;
 
     let mut mixed = None;
     let mut h = Harness::with_size(300, 200, || {
@@ -238,7 +235,7 @@ fn the_box_state_can_be_driven_by_any_condition() {
         mixed = Some(on);
         checkbox(signal(false), "Some").indeterminate(move || on.get())
     });
-    let id = h.find_role(masonry::accesskit::Role::CheckBox)[0];
+    let id = h.find_role(accesskit::Role::CheckBox)[0];
     assert_eq!(
         h.widget(id).get_debug_text().as_deref(),
         Some("[-]"),

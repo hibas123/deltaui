@@ -22,8 +22,8 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use deltaui_reactive::{batch, timeout, Signal, StoredValue};
-use masonry::accesskit::Role;
-use masonry::kurbo::Point;
+use accesskit::Role;
+use kurbo::Point;
 use taffy::NodeId;
 
 use crate::shortcuts::Shortcut;

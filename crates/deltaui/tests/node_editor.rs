@@ -3,9 +3,9 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use deltaui::masonry::core::Modifiers;
-use deltaui::masonry::core::keyboard::NamedKey;
-use deltaui::masonry::kurbo::Point;
+use deltaui::ui_events::keyboard::Modifiers;
+use deltaui::ui_events::keyboard::NamedKey;
+use deltaui::kurbo::Point;
 use deltaui::prelude::*;
 use deltaui::testing::Harness;
 
@@ -238,7 +238,7 @@ fn clicking_a_connection_selects_it_and_delete_removes_it() {
     // Half way along the curve (it runs from (220, 90) to (360, 110)).
     let edge = s.graph.connections()[0];
     let mid = s.graph.with(|g| g.curve_of(&edge).unwrap());
-    let p = deltaui::masonry::kurbo::ParamCurve::eval(&mid, 0.5);
+    let p = deltaui::kurbo::ParamCurve::eval(&mid, 0.5);
     click(&mut s.h, (p.x, p.y));
     assert_eq!(s.graph.selection().connections, vec![edge]);
     snapshot(&mut s.h, "node_editor_connection_selected");

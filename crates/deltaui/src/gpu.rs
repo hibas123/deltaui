@@ -3,8 +3,8 @@
 use std::sync::Arc;
 
 use imaging_wgpu::{TextureRenderer as _, TextureViewTarget};
-use masonry::imaging::record::Scene;
-use masonry::imaging::ImageRenderer as _;
+use imaging::record::Scene;
+use imaging::ImageRenderer as _;
 use winit::window::Window;
 
 pub(crate) struct Gpu {
@@ -162,12 +162,12 @@ impl Backend {
                 // Vello Hybrid can't draw a blurred rounded rectangle (box shadows) and rejects
                 // the whole frame ("Unsupported(BlurredRoundedRect)"): shadows draw an
                 // approximation of stacked rounded rectangles while the GPU renders.
-                masonry::properties::set_blurred_shapes_supported(false);
+                crate::properties::set_blurred_shapes_supported(false);
                 return Some(Backend::Gpu(g));
             }
         }
         // The CPU rasterizer blurs for real.
-        masonry::properties::set_blurred_shapes_supported(true);
+        crate::properties::set_blurred_shapes_supported(true);
         Cpu::new(window).map(Backend::Cpu)
     }
 

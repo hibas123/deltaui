@@ -72,7 +72,7 @@ fn a_drawer_leaves_room_to_tap_outside() {
     assert!(right <= 250.0 - 56.0, "the drawer reaches {right} of 250");
 }
 
-fn rect_of(h: &Harness, label: &str) -> deltaui::masonry::kurbo::Rect {
+fn rect_of(h: &Harness, label: &str) -> deltaui::kurbo::Rect {
     let id = h.find_text(label).unwrap_or_else(|| panic!("no {label:?}"));
     let w = h.widget(id);
     w.ctx()

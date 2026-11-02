@@ -2,7 +2,7 @@
 //!
 //! `cargo run -p deltaui --example gestures`
 
-use deltaui::masonry::kurbo::{Rect, Vec2};
+use deltaui::kurbo::{Rect, Vec2};
 use deltaui::prelude::*;
 
 fn app() -> impl View {

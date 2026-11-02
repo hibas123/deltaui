@@ -59,7 +59,7 @@ fn wheel_scrolls_while_a_tooltip_is_open() {
             virtual_list(|| 10_000, |i| text(format!("Row {i}"))).style(|s| s.height(300.0)),
         ))
     });
-    h.press_key(masonry::core::keyboard::NamedKey::Tab);
+    h.press_key(ui_events::keyboard::NamedKey::Tab);
     h.animate(1500);
     assert!(h.find_text("A hint").is_some(), "tooltip open");
     let before = first_row(&h);
@@ -73,7 +73,7 @@ fn wheel_scrolls_while_a_tooltip_is_open() {
 
 #[test]
 fn a_tap_leaves_no_focus_ring_but_the_keyboard_brings_it_back() {
-    use masonry::core::keyboard::NamedKey;
+    use ui_events::keyboard::NamedKey;
     let mut h = Harness::new(|| column((button("One"), button("Two"))));
     let one = h.find_text("One").unwrap();
     let r = h.rect_of(one);

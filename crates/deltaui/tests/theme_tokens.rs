@@ -2,7 +2,7 @@
 
 use deltaui::testing::Harness;
 use deltaui::*;
-use masonry::properties::{BorderWidth, BoxShadow, CornerRadius};
+use deltaui::properties::{BorderWidth, BoxShadow, CornerRadius};
 
 #[test]
 fn unset_tokens_derive_from_the_rest() {
@@ -38,10 +38,10 @@ fn cybercore_restyles_widgets_and_light_resets_them() {
     h.pump();
     assert_eq!(
         h.property::<BorderWidth>(id),
-        BorderWidth::all(masonry::layout::Length::px(2.0))
+        BorderWidth::all(deltaui::layout::Length::px(2.0))
     );
     // Only the top right and bottom left corners are rounded.
-    let px = masonry::layout::Length::px;
+    let px = deltaui::layout::Length::px;
     assert_eq!(
         h.property::<CornerRadius>(id),
         CornerRadius::new(px(0.0), px(8.0), px(0.0), px(8.0))
@@ -50,7 +50,7 @@ fn cybercore_restyles_widgets_and_light_resets_them() {
     h.pump();
     assert_eq!(
         h.property::<BorderWidth>(id),
-        BorderWidth::all(masonry::layout::Length::px(1.0))
+        BorderWidth::all(deltaui::layout::Length::px(1.0))
     );
     assert_eq!(h.property::<BoxShadow>(id), BoxShadow::default());
     set_theme(Theme::dark());

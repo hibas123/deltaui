@@ -5,9 +5,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use deltaui_reactive::{Effect, Signal};
-use masonry::imaging::Painter;
-use masonry::kurbo::{Rect, Size};
-use masonry::peniko::{ImageAlphaType, ImageBrush, ImageData, ImageFormat};
+use imaging::Painter;
+use kurbo::{Rect, Size};
+use peniko::{ImageAlphaType, ImageBrush, ImageData, ImageFormat};
 
 
 use crate::tree::*;
@@ -77,7 +77,7 @@ impl ImageSource {
             (width, height, pixels)
         };
         Self(ImageBrush::new(ImageData {
-            data: masonry::peniko::Blob::new(Arc::new(pixels)),
+            data: peniko::Blob::new(Arc::new(pixels)),
             format: ImageFormat::Rgba8,
             alpha_type: ImageAlphaType::Alpha,
             width,
@@ -170,7 +170,7 @@ impl PartialEq for ImageSource {
 
 /// How an image fills its box: `Contain` (default), `Cover`, `Stretch`, `FitWidth`,
 /// `FitHeight`, `ScaleDown`, `None`.
-pub use masonry::properties::ObjectFit as Fit;
+pub use crate::properties::ObjectFit as Fit;
 
 /// An image. The source can change reactively.
 ///
@@ -242,7 +242,7 @@ impl View for ImageView {
             });
         });
         with_tree(|t| {
-            t.set_role(id, masonry::accesskit::Role::Image);
+            t.set_role(id, accesskit::Role::Image);
             if let Some(alt) = &self.alt {
                 t.set_label(id, Some(Rc::from(alt.as_str())));
             }
@@ -391,7 +391,7 @@ pub fn canvas(draw: impl Fn(&mut Painter<'_>, Size) + 'static) -> Element {
     });
     // Tracks the signals `draw` reads (with the last size) and repaints when they change.
     redraw_on(id, move || {
-        let mut scratch = masonry::imaging::record::Scene::new();
+        let mut scratch = imaging::record::Scene::new();
         let mut painter = Painter::new(&mut scratch);
         draw(&mut painter.as_dyn(), last_size.get());
     });

@@ -4,7 +4,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use deltaui_reactive::{Effect, Memo, Signal, StoredValue};
-use masonry::accesskit::Role;
+use accesskit::Role;
 use taffy::NodeId;
 
 use crate::control::dynamic;
@@ -368,8 +368,8 @@ where
                     .on_click(move || close(k.clone()))
                     .style(|s| {
                         s.padding(crate::space(2.0))
-                            .background(masonry::peniko::Color::TRANSPARENT)
-                            .border_color(masonry::peniko::Color::TRANSPARENT)
+                            .background(peniko::Color::TRANSPARENT)
+                            .border_color(peniko::Color::TRANSPARENT)
                             .color(theme().text_muted)
                             .hovered(|s| s.background(theme().control_hover))
                     })
@@ -442,8 +442,8 @@ where
                 .on_click(move || add())
                 .style(|s| {
                     s.padding_xy(crate::space(8.0), crate::space(2.0))
-                        .background(masonry::peniko::Color::TRANSPARENT)
-                        .border_color(masonry::peniko::Color::TRANSPARENT)
+                        .background(peniko::Color::TRANSPARENT)
+                        .border_color(peniko::Color::TRANSPARENT)
                         .hovered(|s| s.background(theme().control_hover))
                 })
                 .label(crate::i18n::ui("new_tab"))

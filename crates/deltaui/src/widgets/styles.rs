@@ -1,8 +1,8 @@
 //! The look of each widget, from the theme's tokens. A widget applies its style reactively, so
 //! a theme change restyles it.
 
-use masonry::layout::Length;
-use masonry::peniko::Color;
+use crate::layout::Length;
+use peniko::Color;
 
 use crate::style::Style;
 use crate::theme::{theme_with, Theme};

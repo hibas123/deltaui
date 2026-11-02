@@ -3,7 +3,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use deltaui_reactive::Effect;
-use masonry::layout::{Dim, UnitPoint};
+use crate::layout::{Dim, UnitPoint};
 use taffy::NodeId;
 
 use crate::style::Style;
@@ -215,7 +215,7 @@ pub trait ViewExt: View + Sized {
     }
 
     /// Calls `f` when this view is pressed and held.
-    fn on_long_press(self, f: impl FnMut(masonry::kurbo::Point) + 'static) -> crate::Gestures<Self> {
+    fn on_long_press(self, f: impl FnMut(kurbo::Point) + 'static) -> crate::Gestures<Self> {
         crate::Gestures::new(self).on_long_press(f)
     }
 
@@ -327,7 +327,7 @@ pub struct Aligned<V> {
 impl<V: View> View for Aligned<V> {
     fn build(self) -> Element {
         let element = self.inner.build();
-        let p = self.align.resolve(masonry::kurbo::Rect::new(0.0, 0.0, 1.0, 1.0));
+        let p = self.align.resolve(kurbo::Rect::new(0.0, 0.0, 1.0, 1.0));
         let a = (p.x as f32, p.y as f32);
         with_tree(|t| t.set_spec(element.id, |s| s.align = Some(a)));
         element

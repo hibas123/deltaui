@@ -5,9 +5,9 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use deltaui_reactive::{Signal, StoredValue};
-use masonry::accesskit::Role;
-use masonry::core::keyboard::{Key, KeyState, NamedKey};
-use masonry::kurbo::{Circle, Point, RoundedRect, Size as KSize, Stroke};
+use accesskit::Role;
+use ui_events::keyboard::{Key, KeyState, NamedKey};
+use kurbo::{Circle, Point, RoundedRect, Size as KSize, Stroke};
 
 use crate::theme::{theme, theme_peek};
 use crate::tree::*;
@@ -133,7 +133,7 @@ impl View for RangeSliderView {
             }
             let step_by = if step > 0.0 { step } else { span / 100.0 };
             let active_key = active.clone();
-            h.key = Some(Rc::new(move |k: &masonry::core::KeyboardEvent| {
+            h.key = Some(Rc::new(move |k: &ui_events::keyboard::KeyboardEvent| {
                 if k.state != KeyState::Down {
                     return false;
                 }
@@ -270,8 +270,8 @@ impl View for ChipView {
                 .style(|s| {
                     s.padding(1.0)
                         .radius(999.0)
-                        .background(masonry::peniko::Color::TRANSPARENT)
-                        .border_color(masonry::peniko::Color::TRANSPARENT)
+                        .background(peniko::Color::TRANSPARENT)
+                        .border_color(peniko::Color::TRANSPARENT)
                         .hovered(|s| s.background(theme().control_active))
                 })
                 .label(crate::i18n::ui("remove"))
@@ -404,8 +404,8 @@ fn build_tag_input(tags: Signal<Vec<String>>, suggestions: Option<TagSuggestions
             .on_submit(move |text| add(&text))
             .style(|s| {
                 s.fill_width()
-                    .border(0.0, masonry::peniko::Color::TRANSPARENT)
-                    .background(masonry::peniko::Color::TRANSPARENT)
+                    .border(0.0, peniko::Color::TRANSPARENT)
+                    .background(peniko::Color::TRANSPARENT)
             })
             .into_any(),
     };
@@ -536,8 +536,8 @@ fn ellipsis_menu<K: Clone + 'static>(
         .on_click(move || open.update(|o| *o = !*o))
         .style(|s| {
             s.padding_xy(6.0, 0.0)
-                .background(masonry::peniko::Color::TRANSPARENT)
-                .border_color(masonry::peniko::Color::TRANSPARENT)
+                .background(peniko::Color::TRANSPARENT)
+                .border_color(peniko::Color::TRANSPARENT)
         })
         .build();
     let anchor = more.id;
@@ -767,8 +767,8 @@ impl View for BannerView {
                     .on_click(move || f())
                     .style(|s| {
                         s.padding(3.0)
-                            .background(masonry::peniko::Color::TRANSPARENT)
-                            .border_color(masonry::peniko::Color::TRANSPARENT)
+                            .background(peniko::Color::TRANSPARENT)
+                            .border_color(peniko::Color::TRANSPARENT)
                     })
                     .label(crate::i18n::ui("dismiss"))
                     .tooltip(crate::i18n::ui("dismiss"))
@@ -786,7 +786,7 @@ impl View for BannerView {
 }
 
 /// The color of a banner of `kind` in the current theme.
-fn banner_accent(kind: BannerKind) -> masonry::peniko::Color {
+fn banner_accent(kind: BannerKind) -> peniko::Color {
     let t = theme();
     match kind {
         BannerKind::Info => t.accent,
@@ -881,7 +881,7 @@ impl View for AccordionView {
                             .hovered(|s| s.background(t.control_hover))
                             .border(
                                 crate::theme::border_width(),
-                                masonry::peniko::Color::TRANSPARENT,
+                                peniko::Color::TRANSPARENT,
                             )
                             .focused(|s| s.border_color(t.focus))
                     })

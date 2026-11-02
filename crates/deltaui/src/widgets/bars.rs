@@ -4,7 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use deltaui_reactive::Signal;
-use masonry::accesskit::Role;
+use accesskit::Role;
 use taffy::NodeId;
 
 use crate::theme::theme;
@@ -17,13 +17,13 @@ fn flat_button(s: crate::Style) -> crate::Style {
     let t = theme();
     s.padding(crate::space(6.0))
         .rounded()
-        .background(masonry::peniko::Color::TRANSPARENT)
-        .border(0.0, masonry::peniko::Color::TRANSPARENT)
+        .background(peniko::Color::TRANSPARENT)
+        .border(0.0, peniko::Color::TRANSPARENT)
         .hovered(|s| s.background(t.control_hover))
         .pressed(|s| s.background(t.control_active))
         .border(
             crate::theme::border_width(),
-            masonry::peniko::Color::TRANSPARENT,
+            peniko::Color::TRANSPARENT,
         )
         .focused(|s| s.border_color(t.focus))
 }
@@ -143,7 +143,7 @@ impl<T: Clone + PartialEq + 'static> View for SegmentedView<T> {
                     };
                     s.border(
                         crate::theme::border_width(),
-                        masonry::peniko::Color::TRANSPARENT,
+                        peniko::Color::TRANSPARENT,
                     )
                     .focused(|s| s.border_color(t.focus))
                 })
@@ -763,7 +763,7 @@ impl<K: Clone + PartialEq + 'static> View for SidebarView<K> {
                         }
                         .border(
                             crate::theme::border_width(),
-                            masonry::peniko::Color::TRANSPARENT,
+                            peniko::Color::TRANSPARENT,
                         )
                         .focused(|s| s.border_color(t.focus))
                     });

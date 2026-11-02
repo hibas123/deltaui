@@ -2,9 +2,9 @@
 //! traversal. Handlers never run while the tree is borrowed: routing collects them first.
 
 
-use masonry::core::keyboard::{Key, KeyState, NamedKey};
-use masonry::core::KeyboardEvent;
-use masonry::kurbo::{Point, Vec2};
+use ui_events::keyboard::{Key, KeyState, NamedKey};
+use ui_events::keyboard::KeyboardEvent;
+use kurbo::{Point, Vec2};
 use taffy::prelude::*;
 
 use crate::tree::*;

@@ -16,8 +16,8 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use deltaui_reactive::{timeout, untrack, Memo, Signal, StoredValue};
-use masonry::accesskit::Role;
-use masonry::core::keyboard::NamedKey;
+use accesskit::Role;
+use ui_events::keyboard::NamedKey;
 use taffy::NodeId;
 
 use crate::theme::theme;
@@ -569,8 +569,8 @@ impl View for ComboboxView {
             input
                 .style(|s| {
                     s.fill_width()
-                        .border(0.0, masonry::peniko::Color::TRANSPARENT)
-                        .background(masonry::peniko::Color::TRANSPARENT)
+                        .border(0.0, peniko::Color::TRANSPARENT)
+                        .background(peniko::Color::TRANSPARENT)
                 })
                 .build()
         } else {

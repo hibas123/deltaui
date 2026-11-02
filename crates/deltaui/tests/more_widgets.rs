@@ -23,7 +23,7 @@ fn range_slider_drags_and_keys() {
         .style(|s| s.padding(16.0))
     });
     let (low, high) = state.unwrap();
-    let slider = h.find_role(masonry::accesskit::Role::Slider)[0];
+    let slider = h.find_role(accesskit::Role::Slider)[0];
     let rect = {
         let w = h.widget(slider);
         w.ctx()
@@ -104,7 +104,7 @@ fn tags_chips_and_wrap() {
     // The wrap layout put the long chips on a new line.
     let y = |h: &Harness, label: &str| {
         let id = h.find_text(label).unwrap();
-        (h.widget(id).ctx().window_transform() * masonry::kurbo::Point::ORIGIN).y
+        (h.widget(id).ctx().window_transform() * kurbo::Point::ORIGIN).y
     };
     assert!(y(&h, "Another one") > y(&h, "Open"));
 }
@@ -218,7 +218,7 @@ fn drawer_slides_in_and_closes() {
     h.animate(300);
     let x = {
         let id = h.find_text("Inbox").unwrap();
-        (h.widget(id).ctx().window_transform() * masonry::kurbo::Point::ORIGIN).x
+        (h.widget(id).ctx().window_transform() * kurbo::Point::ORIGIN).x
     };
     assert!(
         (0.0..40.0).contains(&x),
@@ -236,7 +236,7 @@ fn pagination_wraps_instead_of_overflowing() {
     });
     snapshot(&mut h, "pagination_narrow");
     let right = h
-        .find_role(masonry::accesskit::Role::Button)
+        .find_role(accesskit::Role::Button)
         .into_iter()
         .map(|id| {
             let w = h.widget(id);
@@ -268,7 +268,7 @@ fn stepper_fills_the_width() {
 
 fn drawer_x(h: &Harness) -> f64 {
     let id = h.find_text("Inbox").unwrap();
-    (h.widget(id).ctx().window_transform() * masonry::kurbo::Point::ORIGIN).x
+    (h.widget(id).ctx().window_transform() * kurbo::Point::ORIGIN).x
 }
 
 fn open_drawer(open_slot: &mut Option<Signal<bool>>) -> Harness {

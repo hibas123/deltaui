@@ -13,7 +13,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use deltaui_reactive::{Signal, StoredValue};
-use masonry::accesskit::Role;
+use accesskit::Role;
 use taffy::NodeId;
 
 use crate::date::{Date, Time};
@@ -87,8 +87,8 @@ fn spin_field(value: Signal<i64>, max: i64) -> Element {
             .on_click(move || step(by))
             .style(|s| {
                 s.padding(3.0)
-                    .background(masonry::peniko::Color::TRANSPARENT)
-                    .border_color(masonry::peniko::Color::TRANSPARENT)
+                    .background(peniko::Color::TRANSPARENT)
+                    .border_color(peniko::Color::TRANSPARENT)
                     .color(theme().text_muted)
                     .hovered(|s| s.background(theme().control_hover))
             })
@@ -98,12 +98,12 @@ fn spin_field(value: Signal<i64>, max: i64) -> Element {
         crate::widgets::text_input(digits)
             .style(|s| s.fill_width().padding_each(6.0, 26.0, 6.0, 26.0)),
         crate::widgets::place(
-            masonry::layout::UnitPoint::LEFT,
+            crate::layout::UnitPoint::LEFT,
             edge(Icon::ChevronDown, -1, crate::i18n::ui("decrease")),
         )
         .style(|s| s.padding_each(0.0, 0.0, 0.0, 3.0)),
         crate::widgets::place(
-            masonry::layout::UnitPoint::RIGHT,
+            crate::layout::UnitPoint::RIGHT,
             edge(Icon::ChevronUp, 1, crate::i18n::ui("increase")),
         )
         .style(|s| s.padding_each(0.0, 3.0, 0.0, 0.0)),
@@ -361,7 +361,7 @@ fn day_cell(
             } else {
                 s
             };
-            s.border(2.0, masonry::peniko::Color::TRANSPARENT)
+            s.border(2.0, peniko::Color::TRANSPARENT)
                 .focused(|s| s.border_color(t.focus))
         })
         .into_any()

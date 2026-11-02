@@ -35,7 +35,7 @@ fn dump() {
     .iter()
     .enumerate()
     {
-        let bar = h.find_role(deltaui::masonry::accesskit::Role::Button);
+        let bar = h.find_role(deltaui::accesskit::Role::Button);
         h.click(bar[0]);
         for _ in 0..8 {
             h.pump();

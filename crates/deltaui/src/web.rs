@@ -8,10 +8,10 @@ use std::cell::{Cell, RefCell};
 
 use deltaui_reactive::{run_tasks, set_wake_handler, Owner};
 use imaging_vello_cpu::VelloCpuRenderer;
-use masonry::core::keyboard::{Key, NamedKey};
-use masonry::imaging::record::Scene;
-use masonry::imaging::ImageRenderer as _;
-use masonry::kurbo::Affine;
+use ui_events::keyboard::{Key, NamedKey};
+use imaging::record::Scene;
+use imaging::ImageRenderer as _;
+use kurbo::Affine;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::{Clamped, JsCast};
 use web_sys::{
@@ -177,7 +177,7 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
     let bg = crate::theme::theme_peek(|t| t.background);
     let win = with_tree(|t| t.new_window(element.id(), (logical.0 as f32, logical.1 as f32), scale, bg));
     window::register(window::MAIN_WINDOW, win);
-    handle.report_resized(masonry::kurbo::Size::new(logical.0, logical.1), scale);
+    handle.report_resized(kurbo::Size::new(logical.0, logical.1), scale);
     canvas.set_width(size.0);
     canvas.set_height(size.1);
 
@@ -275,7 +275,7 @@ fn start_gpu() {
                 web_sys::console::log_1(&format!("deltaui: GPU rendering on {}", gpu.backend).into());
                 // Vello Hybrid can't draw a blurred rounded rectangle (box shadows) and rejects the
                 // whole frame: shadows draw an approximation while the GPU renders.
-                masonry::properties::set_blurred_shapes_supported(false);
+                crate::properties::set_blurred_shapes_supported(false);
                 GPU_SINCE.with(|s| s.set(window_().performance().map_or(0.0, |p| p.now())));
                 with_shell(|shell| {
                     // After a loss the 2D canvas holds the CPU's last frame, on top of the GPU's.
@@ -381,7 +381,7 @@ impl Shell {
             canvas.remove();
         }
         // The CPU rasterizer blurs for real.
-        masonry::properties::set_blurred_shapes_supported(true);
+        crate::properties::set_blurred_shapes_supported(true);
         self.needs_paint = true;
     }
 
@@ -425,7 +425,7 @@ impl Shell {
             self.needs_paint = true;
             let logical = (f64::from(size.0) / scale, f64::from(size.1) / scale);
             with_tree(|t| t.resize(self.win, (logical.0 as f32, logical.1 as f32), scale));
-            self.handle.report_resized(masonry::kurbo::Size::new(logical.0, logical.1), scale);
+            self.handle.report_resized(kurbo::Size::new(logical.0, logical.1), scale);
         }
     }
 
@@ -565,7 +565,7 @@ fn install_a11y_listener() {
         with_shell(|shell| {
             crate::a11y::do_action(
                 shell.win,
-                &masonry::accesskit::ActionRequest { action: masonry::accesskit::Action::Click, target_tree: masonry::accesskit::TreeId::ROOT, target_node: node, data: None },
+                &accesskit::ActionRequest { action: accesskit::Action::Click, target_tree: accesskit::TreeId::ROOT, target_node: node, data: None },
             );
             shell.pump();
             request_frame();
@@ -580,7 +580,7 @@ fn mods_of(e: &web_sys::MouseEvent) -> Mods {
 }
 
 /// Keys that belong to the browser: page zoom, reload and the developer tools.
-fn is_browser_key(event: &masonry::core::keyboard::KeyboardEvent) -> bool {
+fn is_browser_key(event: &ui_events::keyboard::KeyboardEvent) -> bool {
     let action = event.modifiers.ctrl() || event.modifiers.meta();
     match &event.key {
         Key::Named(NamedKey::F5 | NamedKey::F12) => true,

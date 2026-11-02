@@ -2,7 +2,7 @@
 
 use deltaui::prelude::*;
 use deltaui::testing::Harness;
-use masonry::properties::Background;
+use deltaui::properties::Background;
 
 #[test]
 fn open_share_state_and_close() {
@@ -109,7 +109,7 @@ fn theme_applies_to_all_windows() {
         window(open, WindowOptions::new("Second"), || button("Themed"))
     });
     h.switch_to_window("Second");
-    let id = h.find_role(masonry::accesskit::Role::Button)[0];
+    let id = h.find_role(accesskit::Role::Button)[0];
     assert_eq!(
         h.property::<Background>(id),
         Background::Color(Theme::dark().control)
@@ -153,7 +153,7 @@ fn window_handle_reports_size_focus_and_applies_changes() {
 
     // Resized by the app.
     h.click_text("Compact");
-    assert_eq!(win.size(), deltaui::masonry::kurbo::Size::new(320.0, 240.0));
+    assert_eq!(win.size(), deltaui::kurbo::Size::new(320.0, 240.0));
     assert!(h.find_text("320x240").is_some());
 
     // Focus.
@@ -171,7 +171,7 @@ fn window_handle_reports_size_focus_and_applies_changes() {
     h.pump();
     assert_eq!(
         win.position(),
-        Some(deltaui::masonry::kurbo::Point::new(10.0, 20.0))
+        Some(deltaui::kurbo::Point::new(10.0, 20.0))
     );
 }
 

@@ -239,7 +239,7 @@ fn cancel_and_escape_choose_nothing() {
 
     answer.borrow_mut().take();
     open_dialog(&mut h);
-    h.press_key(deltaui::masonry::core::keyboard::NamedKey::Escape);
+    h.press_key(deltaui::ui_events::keyboard::NamedKey::Escape);
     h.pump_settled();
     assert_eq!(answer.borrow().clone(), Some(0));
 }
@@ -321,7 +321,7 @@ fn names_are_ordered_the_way_people_count() {
         let id = h
             .find_text(label)
             .unwrap_or_else(|| panic!("{label} is not shown"));
-        (h.widget(id).ctx().window_transform() * deltaui::masonry::kurbo::Point::ORIGIN).y
+        (h.widget(id).ctx().window_transform() * deltaui::kurbo::Point::ORIGIN).y
     };
     let counted = [
         "file1", "file2", "file3", "file9", "file10", "file11", "file100",

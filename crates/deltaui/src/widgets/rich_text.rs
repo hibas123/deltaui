@@ -19,12 +19,12 @@ use std::cell::RefCell;
 use std::ops::Range;
 use std::rc::Rc;
 
-use masonry::accesskit::Role;
-use masonry::core::{render_text, BrushIndex};
-use masonry::kurbo::{Affine, Point};
-use masonry::parley::style::{FontStyle, FontWeight, GenericFamily, StyleProperty};
-use masonry::parley::{Cluster, Layout};
-use masonry::peniko::{Brush, Color};
+use accesskit::Role;
+use crate::paint_util::{render_text, BrushIndex};
+use kurbo::{Affine, Point};
+use parley::style::{FontStyle, FontWeight, GenericFamily, StyleProperty};
+use parley::{Cluster, Layout};
+use peniko::{Brush, Color};
 
 use crate::text::{with_fonts, Fonts};
 use crate::theme::{theme, theme_peek};
@@ -184,7 +184,7 @@ impl RichState {
             let Fonts { fcx, lcx, .. } = f;
             let mut builder = lcx.ranged_builder(fcx, text, 1.0, true);
             builder.push_default(StyleProperty::FontSize(size));
-            builder.push_default(StyleProperty::LineHeight(masonry::parley::style::LineHeight::FontSizeRelative(1.35)));
+            builder.push_default(StyleProperty::LineHeight(parley::style::LineHeight::FontSizeRelative(1.35)));
             builder.push_default(StyleProperty::from(GenericFamily::SystemUi));
             builder.push_default(StyleProperty::Brush(BrushIndex(0)));
             for (range, span) in spans.iter() {

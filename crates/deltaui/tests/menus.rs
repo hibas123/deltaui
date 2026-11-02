@@ -91,7 +91,7 @@ fn context_menu_opens_at_pointer_and_runs_entries() {
         w.ctx().window_transform() * w.ctx().border_box().center()
     };
     let open = h.find_text("Open").unwrap();
-    let menu_pos = h.widget(open).ctx().window_transform() * masonry::kurbo::Point::ORIGIN;
+    let menu_pos = h.widget(open).ctx().window_transform() * kurbo::Point::ORIGIN;
     // The label is inset by the menu padding, the item padding and the check-mark column.
     assert!((0.0..50.0).contains(&(menu_pos.x - pointer.x)) && menu_pos.y >= pointer.y - 1.0);
 
@@ -360,7 +360,7 @@ fn menu_items_with_icons_line_up() {
     snapshot(&mut h, "menu_icons");
     let x = |h: &Harness, label: &str| {
         let id = h.find_text(label).unwrap();
-        (h.widget(id).ctx().window_transform() * masonry::kurbo::Point::ORIGIN).x
+        (h.widget(id).ctx().window_transform() * kurbo::Point::ORIGIN).x
     };
     let save = x(&h, "Save");
     assert_eq!(
@@ -400,7 +400,7 @@ fn icons_and_check_marks_share_one_column() {
     snapshot(&mut h, "menu_icons_and_marks");
     let x = |h: &Harness, label: &str| {
         let id = h.find_text(label).unwrap();
-        (h.widget(id).ctx().window_transform() * masonry::kurbo::Point::ORIGIN).x
+        (h.widget(id).ctx().window_transform() * kurbo::Point::ORIGIN).x
     };
     let save = x(&h, "Save");
     for label in ["Copy", "Word wrap", "Monospace"] {
@@ -429,7 +429,7 @@ fn menus_without_icons_or_marks_have_no_leading_column() {
         h.right_click(target);
         let copy = h.find_text("Copy").unwrap();
         let menu_x =
-            (h.widget(copy).ctx().window_transform() * masonry::kurbo::Point::ORIGIN).x - pointer_x;
+            (h.widget(copy).ctx().window_transform() * kurbo::Point::ORIGIN).x - pointer_x;
         let icons = h.icons().len();
         h.press_key(NamedKey::Escape);
         (menu_x, icons)

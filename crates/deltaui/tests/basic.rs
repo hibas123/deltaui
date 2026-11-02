@@ -74,16 +74,16 @@ fn text_fields() {
     h.click_at((100.0, 36.0));
     h.type_text("Ada Lovelace");
     assert_eq!(name.get(), "Ada Lovelace");
-    h.press_key(masonry::core::keyboard::NamedKey::Backspace);
+    h.press_key(ui_events::keyboard::NamedKey::Backspace);
     assert_eq!(name.get(), "Ada Lovelac");
     name.set("Set from outside".into());
     h.pump();
     h.type_text("!");
     assert_eq!(name.get(), "Set from outside!");
-    h.press_key(masonry::core::keyboard::NamedKey::Tab);
-    h.press_key(masonry::core::keyboard::NamedKey::Tab);
+    h.press_key(ui_events::keyboard::NamedKey::Tab);
+    h.press_key(ui_events::keyboard::NamedKey::Tab);
     h.type_text("secret");
-    h.press_key(masonry::core::keyboard::NamedKey::Backspace);
+    h.press_key(ui_events::keyboard::NamedKey::Backspace);
     assert_eq!(pw.get(), "secre");
     snapshot(&mut h, "fields_typed");
 }
@@ -109,7 +109,7 @@ fn modal_and_popover() {
     h.click_text("Open");
     assert_eq!(h.layer_roots().len(), 2, "modal opened");
     snapshot(&mut h, "modal");
-    h.press_key(masonry::core::keyboard::NamedKey::Escape);
+    h.press_key(ui_events::keyboard::NamedKey::Escape);
     assert!(!open.get());
     assert_eq!(h.layer_roots().len(), 1);
     h.click_text("Menu");

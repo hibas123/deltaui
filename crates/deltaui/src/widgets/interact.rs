@@ -9,10 +9,10 @@ use std::rc::Rc;
 use deltaui_reactive::Instant;
 use std::time::Duration;
 
-use masonry::accesskit::Role;
-use masonry::core::keyboard::{Key, KeyState, NamedKey};
-use masonry::core::Modifiers;
-use masonry::kurbo::Point;
+use accesskit::Role;
+use ui_events::keyboard::{Key, KeyState, NamedKey};
+use ui_events::keyboard::Modifiers;
+use kurbo::Point;
 
 use crate::tree::*;
 use crate::view::Element;
@@ -343,7 +343,7 @@ pub(crate) fn interact(
         if flags.nav_keys || flags.escape || flags.type_ahead || flags.context_menu || flags.modifiers {
             let send = send.clone();
             let prev = h.key.take();
-            h.key = Some(Rc::new(move |k: &masonry::core::KeyboardEvent| {
+            h.key = Some(Rc::new(move |k: &ui_events::keyboard::KeyboardEvent| {
                 if let Some(p) = &prev {
                     if p(k) {
                         return true;

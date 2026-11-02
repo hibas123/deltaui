@@ -3,7 +3,7 @@
 
 use deltaui::prelude::*;
 use deltaui::testing::Harness;
-use masonry::kurbo::Point;
+use kurbo::Point;
 
 fn center(h: &Harness, id: deltaui::NodeId) -> Point {
     let widget = h.widget(id);
@@ -48,7 +48,7 @@ fn dragging_a_slider_neither_scrolls_the_page_nor_drops_the_drag() {
     let before = top_y(&h);
     // The slider sits below "Top"; drag along it, drifting 150px down while doing so.
     let slider_at = {
-        let id = h.find_role(masonry::accesskit::Role::Slider)[0];
+        let id = h.find_role(accesskit::Role::Slider)[0];
         center(&h, id)
     };
     drag(

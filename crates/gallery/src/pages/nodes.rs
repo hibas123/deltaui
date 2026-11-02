@@ -1,7 +1,7 @@
 //! The node editor: a small shader graph to pull around.
 
 use super::*;
-use deltaui::masonry::kurbo::Point;
+use deltaui::kurbo::Point;
 
 /// The port types of the demo; each has its own color.
 const FLOAT: u32 = 1;

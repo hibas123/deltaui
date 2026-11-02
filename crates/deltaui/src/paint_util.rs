@@ -1,0 +1,239 @@
+//! Painting helpers for boxes (shadow, background, border, accent bar, corner marks) and laid
+//! out text.
+
+use imaging::{PaintSink, Painter, record::Glyph};
+use kurbo::{Affine, Join, Line, Rect, Shape, Stroke};
+use parley::{Layout, PositionedLayoutItem};
+use peniko::{Brush, Fill};
+use smallvec::SmallVec;
+
+use crate::layout::Length;
+use crate::properties::{AccentBar, Background, BorderColor, BorderWidth, BoxShadow, CornerMarks, CornerRadius};
+
+/// The Parley [`Brush`] used within Masonry.
+///
+/// This enables updating of brush details without performing relayouts;
+/// the inner values are indexes into the `brushes` argument to [`render_text()`].
+///
+/// [`Brush`]: parley::Brush
+#[derive(Clone, PartialEq, Default, Debug)]
+pub struct BrushIndex(pub usize);
+
+
+/// A function that renders laid out glyphs through imaging's [`Painter`].
+///
+/// The `BrushIndex` values of the runs are indices into `brushes`.
+pub fn render_text(
+    painter: &mut Painter<'_, impl PaintSink + ?Sized>,
+    transform: Affine,
+    layout: &Layout<BrushIndex>,
+    brushes: &[Brush],
+    // TODO: Should this be part of `BrushIndex` (i.e. `brushes`)?
+    hint: bool,
+) {
+    for line in layout.lines() {
+        for item in line.items() {
+            let PositionedLayoutItem::GlyphRun(glyph_run) = item else {
+                continue;
+            };
+            let style = glyph_run.style();
+            // We draw underlines under the text, then the strikethrough on top, following:
+            // https://drafts.csswg.org/css-text-decor/#painting-order
+            if let Some(underline) = &style.underline {
+                let underline_brush = &brushes[underline.brush.0];
+                let run_metrics = glyph_run.run().metrics();
+                let offset = match underline.offset {
+                    Some(offset) => offset,
+                    None => run_metrics.underline_offset,
+                };
+                let width = match underline.size {
+                    Some(size) => size,
+                    None => run_metrics.underline_size,
+                };
+                // The `offset` is the distance from the baseline to the top of the underline
+                // so we move the line down by half the width
+                // Remember that we are using a y-down coordinate system
+                // If there's a custom width, because this is an underline, we want the custom
+                // width to go down from the default expectation
+                let y = glyph_run.baseline() - offset + width / 2.;
+
+                let line = Line::new(
+                    (glyph_run.offset() as f64, y as f64),
+                    ((glyph_run.offset() + glyph_run.advance()) as f64, y as f64),
+                );
+                painter
+                    .stroke(line, &Stroke::new(width.into()), underline_brush)
+                    .transform(transform)
+                    .draw();
+            }
+            let mut x = glyph_run.offset();
+            let y = glyph_run.baseline();
+            let run = glyph_run.run();
+            let font = run.font();
+            let font_size = run.font_size();
+            let synthesis = run.synthesis();
+            let glyph_xform = synthesis
+                .skew()
+                .map(|angle| Affine::skew(angle.to_radians().tan() as f64, 0.0));
+            let coords = run.normalized_coords();
+            let brush = &brushes[style.brush.0];
+            let glyphs: SmallVec<[Glyph; 16]> = glyph_run
+                .glyphs()
+                .map(|glyph| {
+                    let gx = x + glyph.x;
+                    let gy = y + glyph.y;
+                    x += glyph.advance;
+                    Glyph {
+                        id: glyph.id,
+                        x: gx,
+                        y: gy,
+                    }
+                })
+                .collect();
+            painter
+                .glyphs(font, brush)
+                .hint(hint)
+                .transform(transform)
+                .glyph_transform(glyph_xform)
+                .font_size(font_size)
+                .normalized_coords(coords)
+                .draw(&peniko::Style::Fill(Fill::NonZero), &glyphs);
+
+            if let Some(strikethrough) = &style.strikethrough {
+                let strikethrough_brush = &brushes[strikethrough.brush.0];
+                let run_metrics = glyph_run.run().metrics();
+                let offset = match strikethrough.offset {
+                    Some(offset) => offset,
+                    None => run_metrics.strikethrough_offset,
+                };
+                let width = match strikethrough.size {
+                    Some(size) => size,
+                    None => run_metrics.strikethrough_size,
+                };
+                // The `offset` is the distance from the baseline to the *top* of the strikethrough
+                // so we calculate the middle y-position of the strikethrough based on the font's
+                // standard strikethrough width.
+                // Remember that we are using a y-down coordinate system
+                let y = glyph_run.baseline() - offset + run_metrics.strikethrough_size / 2.;
+
+                let line = Line::new(
+                    (glyph_run.offset() as f64, y as f64),
+                    ((glyph_run.offset() + glyph_run.advance()) as f64, y as f64),
+                );
+                painter
+                    .stroke(line, &Stroke::new(width.into()), strikethrough_brush)
+                    .transform(transform)
+                    .draw();
+            }
+        }
+    }
+}
+
+/// Paints the widget's box shadow.
+pub fn paint_box_shadow(
+    painter: &mut Painter<'_>,
+    border_box: Rect,
+    box_shadow: &BoxShadow,
+    corner_radius: &CornerRadius,
+) {
+    if !box_shadow.is_visible() {
+        return;
+    }
+    let box_shadow_rect = border_box.to_rounded_rect(corner_radius.radii_inset(Length::ZERO));
+    box_shadow.paint(painter, Affine::IDENTITY, box_shadow_rect);
+}
+
+/// Paints the widget's background.
+pub fn paint_background(
+    painter: &mut Painter<'_>,
+    border_box: Rect,
+    background: &Background,
+    border_width: &BorderWidth,
+    corner_radius: &CornerRadius,
+) {
+    if !background.is_visible() {
+        return;
+    }
+    // TODO: Fix remaining issues, see https://github.com/linebender/xilem/issues/1592
+    //    1. Don't subtract the border from the background rect. Will need solution for border
+    //       painting, as background should go exactly to the outer border and not beyond.
+    let bg_rect = border_width.bg_rect(border_box, corner_radius);
+    let bg_brush = background.get_peniko_brush_for_rect(bg_rect.rect());
+    painter.fill(bg_rect, &bg_brush).draw();
+}
+
+/// Paints the widget's border.
+pub fn paint_border(
+    painter: &mut Painter<'_>,
+    border_box: Rect,
+    border_color: &BorderColor,
+    border_width: &BorderWidth,
+    corner_radius: &CornerRadius,
+) {
+    let border_width_value = border_width.width.get();
+    if border_width_value == 0. || !border_color.is_visible() {
+        return;
+    }
+    let border_rect = border_width.border_rect(border_box, corner_radius);
+    // Using Join::Miter avoids rounding corners when a widget has a wide border.
+    let border_style = Stroke {
+        width: border_width_value,
+        join: Join::Miter,
+        ..Default::default()
+    };
+    painter
+        .stroke(border_rect, &border_style, border_color.color)
+        .draw();
+}
+
+/// PATCH (deltaui): paints the accent bar along the left edge, over the border.
+pub fn paint_accent_bar(
+    painter: &mut Painter<'_>,
+    border_box: Rect,
+    accent_bar: &AccentBar,
+    corner_radius: &CornerRadius,
+) {
+    if !accent_bar.is_visible() {
+        return;
+    }
+    let width = accent_bar.width.get();
+    let bar = Rect::new(
+        border_box.x0,
+        border_box.y0,
+        (border_box.x0 + width).min(border_box.x1),
+        border_box.y1,
+    );
+    // Clipped to the rounded box, so the bar follows the curve of the left corners.
+    let outline = border_box.to_rounded_rect(corner_radius.radii_inset(Length::ZERO));
+    painter.with_fill_clip_transformed(
+        Shape::to_path(&outline, 0.1),
+        Affine::IDENTITY,
+        |painter| {
+            painter.fill(bar, accent_bar.color).draw();
+        },
+    );
+}
+
+/// PATCH (deltaui): paints the bracket marks at the top left and bottom right corners.
+pub fn paint_corner_marks(painter: &mut Painter<'_>, border_box: Rect, marks: &CornerMarks) {
+    if !marks.is_visible() {
+        return;
+    }
+    let t = marks.thickness.get();
+    // Arms never run past the middle of a side, so small boxes keep two separate marks.
+    let len = marks
+        .length
+        .get()
+        .min(border_box.width() / 2.0)
+        .min(border_box.height() / 2.0);
+    let (x0, y0, x1, y1) = (border_box.x0, border_box.y0, border_box.x1, border_box.y1);
+    let color = marks.color;
+    for rect in [
+        Rect::new(x0, y0, x0 + len, y0 + t),
+        Rect::new(x0, y0, x0 + t, y0 + len),
+        Rect::new(x1 - len, y1 - t, x1, y1),
+        Rect::new(x1 - t, y1 - len, x1, y1),
+    ] {
+        painter.fill(rect, color).draw();
+    }
+}

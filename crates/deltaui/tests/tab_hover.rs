@@ -4,7 +4,7 @@ use deltaui::prelude::*;
 
 use deltaui::testing::Harness;
 
-use masonry::properties::Background;
+use deltaui::properties::Background;
 
 #[test]
 fn hovered_tab_changes_background() {
@@ -42,7 +42,7 @@ fn hovering_a_tab_changes_its_label_color_and_back() {
         One,
         Two,
     }
-    use masonry::properties::ContentColor;
+    use deltaui::properties::ContentColor;
     set_theme(Theme::cybercore());
     let selected = signal(Tabs::One);
     let mut h = Harness::new(move || {

@@ -4,9 +4,9 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use masonry::accesskit::Role;
-use masonry::imaging::Painter;
-use masonry::kurbo::{Affine, BezPath, Cap, Join, Rect, Stroke};
+use accesskit::Role;
+use imaging::Painter;
+use kurbo::{Affine, BezPath, Cap, Join, Rect, Stroke};
 
 use crate::tree::*;
 use taffy::NodeId;
@@ -95,8 +95,8 @@ impl Icon {
                 p.quad_to((8.0, 1.0), (14.5, 8.0));
                 p.quad_to((8.0, 15.0), (1.5, 8.0));
                 p.close_path();
-                p.extend(masonry::kurbo::Shape::path_elements(
-                    &masonry::kurbo::Circle::new((8.0, 8.0), 2.3),
+                p.extend(kurbo::Shape::path_elements(
+                    &kurbo::Circle::new((8.0, 8.0), 2.3),
                     0.1,
                 ));
                 if self == &Icon::EyeOff {
@@ -106,8 +106,8 @@ impl Icon {
                 false
             }
             Icon::Search => {
-                p.extend(masonry::kurbo::Shape::path_elements(
-                    &masonry::kurbo::Circle::new((7.0, 7.0), 4.5),
+                p.extend(kurbo::Shape::path_elements(
+                    &kurbo::Circle::new((7.0, 7.0), 4.5),
                     0.1,
                 ));
                 p.move_to((10.5, 10.5));
@@ -123,16 +123,16 @@ impl Icon {
                     (6.0, 12.0),
                     (10.0, 12.0),
                 ] {
-                    p.extend(masonry::kurbo::Shape::path_elements(
-                        &masonry::kurbo::Circle::new((x, y), 1.1),
+                    p.extend(kurbo::Shape::path_elements(
+                        &kurbo::Circle::new((x, y), 1.1),
                         0.1,
                     ));
                 }
                 true
             }
             Icon::Dot => {
-                let circle = masonry::kurbo::Circle::new((8.0, 8.0), 3.0);
-                p = masonry::kurbo::Shape::to_path(&circle, 0.1);
+                let circle = kurbo::Circle::new((8.0, 8.0), 3.0);
+                p = kurbo::Shape::to_path(&circle, 0.1);
                 true
             }
             Icon::None | Icon::Svg(_) => false,
@@ -147,7 +147,7 @@ impl From<crate::widgets::SvgSource> for Icon {
     }
 }
 
-fn draw_icon(painter: &mut Painter<'_>, icon: &Icon, size: masonry::kurbo::Size, state: PaintState) {
+fn draw_icon(painter: &mut Painter<'_>, icon: &Icon, size: kurbo::Size, state: PaintState) {
     let color = state.color;
     let content = Rect::from_origin_size((0.0, 0.0), size);
     if let Icon::Svg(source) = icon {
@@ -159,7 +159,7 @@ fn draw_icon(painter: &mut Painter<'_>, icon: &Icon, size: masonry::kurbo::Size,
         return;
     }
     let scale = content.width().min(content.height()) / 16.0;
-    let offset = content.center().to_vec2() - masonry::kurbo::Vec2::new(8.0, 8.0) * scale;
+    let offset = content.center().to_vec2() - kurbo::Vec2::new(8.0, 8.0) * scale;
     let transform = Affine::translate(offset) * Affine::scale(scale);
     let path = transform * path;
     if filled {

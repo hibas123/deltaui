@@ -20,7 +20,7 @@
 use std::rc::Rc;
 
 use deltaui_reactive::{Effect, Memo, Signal, StoredValue};
-use masonry::accesskit::Role;
+use accesskit::Role;
 use taffy::NodeId;
 
 use crate::theme::theme;

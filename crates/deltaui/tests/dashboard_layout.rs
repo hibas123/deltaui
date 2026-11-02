@@ -4,7 +4,7 @@
 use deltaui::prelude::*;
 use deltaui::testing::Harness;
 
-fn extent(h: &Harness, id: deltaui::NodeId) -> masonry::kurbo::Rect {
+fn extent(h: &Harness, id: deltaui::NodeId) -> kurbo::Rect {
     let w = h.widget(id);
     w.ctx()
         .window_transform()

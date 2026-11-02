@@ -3,7 +3,7 @@
 use super::*;
 
 pub fn gestures() -> impl View {
-    use deltaui::masonry::kurbo::{Circle, Line, Point, Rect, Stroke, Vec2};
+    use deltaui::kurbo::{Circle, Line, Point, Rect, Stroke, Vec2};
 
     // Pan & zoom canvas.
     let offset = signal(Vec2::ZERO);

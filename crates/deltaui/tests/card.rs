@@ -2,7 +2,7 @@
 
 use deltaui::prelude::*;
 use deltaui::testing::Harness;
-use masonry::properties::{Background, CornerMarks, Padding};
+use deltaui::properties::{Background, CornerMarks, Padding};
 
 #[test]
 fn card_follows_the_theme_and_its_own_style() {
@@ -34,7 +34,7 @@ fn card_follows_the_theme_and_its_own_style() {
 
 #[test]
 fn a_cards_own_style_merges_with_the_themes_states() {
-    use masonry::properties::BoxShadow;
+    use deltaui::properties::BoxShadow;
     let red = rgb(255, 0, 0);
     let blue = rgb(0, 0, 255);
     set_theme(Theme::dark().component(|c| {

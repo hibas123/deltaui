@@ -24,5 +24,5 @@ fn idle_gallery_requests_no_frames() {
     h.animate(16);
     h.animate(16);
     assert!(!h.needs_anim());
-    assert!(!h.find_role(deltaui::masonry::accesskit::Role::Button).is_empty());
+    assert!(!h.find_role(deltaui::accesskit::Role::Button).is_empty());
 }

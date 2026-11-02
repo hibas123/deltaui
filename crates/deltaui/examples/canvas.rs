@@ -3,7 +3,7 @@
 //!
 //! `cargo run -p deltaui --example canvas`
 
-use deltaui::masonry::kurbo::{Circle, Rect};
+use deltaui::kurbo::{Circle, Rect};
 use deltaui::prelude::*;
 
 fn app() -> impl View {

@@ -5,8 +5,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use deltaui_reactive::{run_tasks, set_wake_handler, Owner};
-use masonry::imaging::record::Scene;
-use masonry::kurbo::Affine;
+use imaging::record::Scene;
+use kurbo::Affine;
 use ui_events_winit::{WindowEventReducer, WindowEventTranslation};
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalSize};
@@ -205,7 +205,7 @@ fn winit_cursor(c: Cursor) -> CursorIcon {
     }
 }
 
-fn mods_from(m: &masonry::core::Modifiers) -> Mods {
+fn mods_from(m: &ui_events::keyboard::Modifiers) -> Mods {
     Mods { shift: m.shift(), ctrl: m.ctrl(), alt: m.alt(), meta: m.meta() }
 }
 
@@ -290,7 +290,7 @@ impl Host {
                         _ => continue,
                     };
                     let Some(w) = self.windows.iter().find(|w| w.key == key).and_then(|w| w.window.clone()) else { continue };
-                    let logical = |s: masonry::kurbo::Size| LogicalSize::new(s.width, s.height);
+                    let logical = |s: kurbo::Size| LogicalSize::new(s.width, s.height);
                     match other {
                         WindowOp::SetTitle(_, t) => w.set_title(&t),
                         WindowOp::SetSize(_, s) => {
@@ -645,7 +645,7 @@ impl ApplicationHandler<Wake> for Host {
             }
             WindowEvent::Moved(p) => {
                 if let Some(h) = self.windows[index].handle {
-                    h.report_position(Some(masonry::kurbo::Point::new(p.x as f64 / scale, p.y as f64 / scale)));
+                    h.report_position(Some(kurbo::Point::new(p.x as f64 / scale, p.y as f64 / scale)));
                 }
             }
             WindowEvent::RedrawRequested => {
@@ -662,7 +662,7 @@ impl ApplicationHandler<Wake> for Host {
                 let logical = (size.width as f64 / scale, size.height as f64 / scale);
                 with_tree(|t| t.resize(win, (logical.0 as f32, logical.1 as f32), scale));
                 if let Some(h) = self.windows[index].handle {
-                    h.report_resized(masonry::kurbo::Size::new(logical.0, logical.1), scale);
+                    h.report_resized(kurbo::Size::new(logical.0, logical.1), scale);
                 }
                 if let Some(w) = &self.windows[index].window {
                     w.request_redraw();
@@ -688,22 +688,22 @@ impl ApplicationHandler<Wake> for Host {
                 input::key(win, &k);
             }
             Some(WindowEventTranslation::Pointer(p)) => {
-                use masonry::core::PointerEvent as P;
+                use ui_events::pointer::PointerEvent as P;
                 let mods = self.mods;
-                let to_ev = |phase: Phase, button: u8, state: &masonry::core::PointerState, info: &masonry::core::PointerInfo| {
+                let to_ev = |phase: Phase, button: u8, state: &ui_events::pointer::PointerState, info: &ui_events::pointer::PointerInfo| {
                     PointerEvent {
                     phase,
                     x: state.position.x / scale,
                     y: state.position.y / scale,
                     button,
-                    touch: matches!(info.pointer_type, masonry::core::PointerType::Touch),
+                    touch: matches!(info.pointer_type, ui_events::pointer::PointerType::Touch),
                     id: info.pointer_id.map(|i| i.get_inner().get()).unwrap_or(1),
                     mods,
                 }};
-                let btn = |b: Option<masonry::core::PointerButton>| match b {
-                    None | Some(masonry::core::PointerButton::Primary) => 0u8,
-                    Some(masonry::core::PointerButton::Auxiliary) => 1,
-                    Some(masonry::core::PointerButton::Secondary) => 2,
+                let btn = |b: Option<ui_events::pointer::PointerButton>| match b {
+                    None | Some(ui_events::pointer::PointerButton::Primary) => 0u8,
+                    Some(ui_events::pointer::PointerButton::Auxiliary) => 1,
+                    Some(ui_events::pointer::PointerButton::Secondary) => 2,
                     Some(_) => 3,
                 };
                 match p {
@@ -711,19 +711,19 @@ impl ApplicationHandler<Wake> for Host {
                     P::Up(b) => input::pointer(win, to_ev(Phase::Up, btn(b.button), &b.state, &b.pointer)),
                     P::Move(u) => input::pointer(win, to_ev(Phase::Move, 0, &u.current, &u.pointer)),
                     P::Cancel(info) => {
-                        let ev = PointerEvent { phase: Phase::Cancel, x: 0.0, y: 0.0, button: 0, touch: matches!(info.pointer_type, masonry::core::PointerType::Touch), id: info.pointer_id.map(|i| i.get_inner().get()).unwrap_or(1), mods };
+                        let ev = PointerEvent { phase: Phase::Cancel, x: 0.0, y: 0.0, button: 0, touch: matches!(info.pointer_type, ui_events::pointer::PointerType::Touch), id: info.pointer_id.map(|i| i.get_inner().get()).unwrap_or(1), mods };
                         input::pointer(win, ev)
                     }
                     P::Leave(_) => input::pointer(win, PointerEvent { phase: Phase::Move, x: -1.0, y: -1.0, button: 0, touch: false, id: 1, mods }),
                     P::Gesture(g) => {
                         // A touchpad pinch zooms what is under the pointer.
-                        if let masonry::core::PointerGesture::Pinch(delta) = g.gesture {
+                        if let ui_events::pointer::PointerGesture::Pinch(delta) = g.gesture {
                             let (x, y) = (g.state.position.x / scale, g.state.position.y / scale);
                             input::pinch(win, x, y, 1.0 + f64::from(delta));
                         }
                     }
                     P::Scroll(s) => {
-                        use masonry::core::ScrollDelta;
+                        use ui_events::ScrollDelta;
                         let (x, y) = (s.state.position.x / scale, s.state.position.y / scale);
                         let (dx, dy) = match s.delta {
                             ScrollDelta::LineDelta(x, y) => (-(x as f64) * 48.0, -(y as f64) * 48.0),
@@ -783,7 +783,7 @@ impl HostWindow {
         let logical = (phys.width as f64 / scale, phys.height as f64 / scale);
         with_tree(|t| t.resize(self.win, (logical.0 as f32, logical.1 as f32), scale));
         if let Some(h) = self.handle {
-            h.report_resized(masonry::kurbo::Size::new(logical.0, logical.1), scale);
+            h.report_resized(kurbo::Size::new(logical.0, logical.1), scale);
         }
         window.request_redraw();
         self.window = Some(window);

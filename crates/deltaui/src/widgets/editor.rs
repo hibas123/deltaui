@@ -7,14 +7,15 @@ use deltaui_reactive::Instant;
 use std::time::Duration;
 
 use deltaui_reactive::{Effect, Signal};
-use masonry::accesskit::Role;
-use masonry::core::keyboard::{Key, KeyState, NamedKey};
-use masonry::core::{render_text, BrushIndex, KeyboardEvent};
-use masonry::kurbo::{Affine, Point, Rect};
-use masonry::parley::editing::PlainEditorDriver;
-use masonry::parley::style::StyleProperty;
-use masonry::parley::PlainEditor;
-use masonry::peniko::Brush;
+use accesskit::Role;
+use ui_events::keyboard::{Key, KeyState, NamedKey};
+use crate::paint_util::{render_text, BrushIndex};
+use ui_events::keyboard::KeyboardEvent;
+use kurbo::{Affine, Point, Rect};
+use parley::editing::PlainEditorDriver;
+use parley::style::StyleProperty;
+use parley::PlainEditor;
+use peniko::Brush;
 use taffy::prelude::*;
 use taffy::Style as TStyle;
 
@@ -130,7 +131,7 @@ impl Ed {
         let styles = self.editor.edit_styles();
         styles.insert(StyleProperty::Brush(BrushIndex(0)));
         if self.mono {
-            styles.insert(StyleProperty::FontFamily(masonry::parley::fontique::GenericFamily::Monospace.into()));
+            styles.insert(StyleProperty::FontFamily(parley::fontique::GenericFamily::Monospace.into()));
         }
     }
 
@@ -310,7 +311,7 @@ impl Ed {
         }
     }
 
-    fn draw(&mut self, p: &mut masonry::imaging::Painter<'_>, size: masonry::kurbo::Size, disabled: bool) {
+    fn draw(&mut self, p: &mut imaging::Painter<'_>, size: kurbo::Size, disabled: bool) {
         self.size = (size.width, size.height);
         self.prepare_layout(Some(size.width as f32));
         let t = theme_peek(|t| t.clone());
@@ -336,7 +337,7 @@ impl Ed {
         }
         if let Some((y, len, _)) = self.bar() {
             let x = size.width;
-            p.fill(masonry::kurbo::RoundedRect::new(x - 7.0, y, x - 3.0, y + len, 2.0), t.text_disabled.with_alpha(0.55)).draw();
+            p.fill(kurbo::RoundedRect::new(x - 7.0, y, x - 3.0, y + len, 2.0), t.text_disabled.with_alpha(0.55)).draw();
         }
         let color = if disabled { t.text_disabled } else { t.text };
         let layout = with_fonts(|fo| {

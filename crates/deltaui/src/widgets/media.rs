@@ -4,11 +4,11 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use deltaui_reactive::{interval_while, Signal, StoredValue};
-use masonry::accesskit::Role;
-use masonry::imaging::ClipRef;
-use masonry::kurbo::{Affine, Point, Rect, Shape, Size, Vec2};
-use masonry::layout::UnitPoint;
-use masonry::peniko::Color;
+use accesskit::Role;
+use imaging::ClipRef;
+use kurbo::{Affine, Point, Rect, Shape, Size, Vec2};
+use crate::layout::UnitPoint;
+use peniko::Color;
 
 use crate::theme::theme;
 use crate::view::{AnyView, Element, View, ViewExt};

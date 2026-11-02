@@ -10,7 +10,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use masonry::accesskit::{Node, NodeId, Role, Toggled, TreeUpdate};
+use accesskit::{Node, NodeId, Role, Toggled, TreeUpdate};
 use wasm_bindgen::JsCast;
 use web_sys::{Document, HtmlElement};
 
@@ -308,9 +308,9 @@ fn attrs_of(node: &Node) -> Attrs {
     attributes.push((
         "aria-live",
         node.live().map(|live| match live {
-            masonry::accesskit::Live::Off => "off".into(),
-            masonry::accesskit::Live::Polite => "polite".into(),
-            masonry::accesskit::Live::Assertive => "assertive".into(),
+            accesskit::Live::Off => "off".into(),
+            accesskit::Live::Polite => "polite".into(),
+            accesskit::Live::Assertive => "assertive".into(),
         }),
     ));
     attributes.push(("aria-haspopup", node.has_popup().map(|_| "menu".into())));

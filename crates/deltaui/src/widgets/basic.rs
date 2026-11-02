@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use deltaui_reactive::Signal;
-use masonry::accesskit::Role;
+use accesskit::Role;
 use taffy::prelude::*;
 use taffy::Style as TStyle;
 

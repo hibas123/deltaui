@@ -108,7 +108,7 @@ fn center_of(h: &Harness, id: deltaui::NodeId) -> (f64, f64) {
 /// Back is Escape: after a tap that opens a dialog it must close the dialog.
 #[test]
 fn back_closes_a_dialog_opened_by_touch() {
-    use deltaui::masonry::core::keyboard::NamedKey;
+    use deltaui::ui_events::keyboard::NamedKey;
     let mut h = open("overlays", 360);
     let button = h.find_text("Open dialog").expect("button");
     let at = center_of(&h, button);
@@ -138,7 +138,7 @@ fn the_drawer_keeps_its_settings_in_view_on_a_short_screen() {
     let mut h = Harness::with_size(360, 640, gallery::app);
     h.pump();
     h.animate(100);
-    let menu = h.find_role(deltaui::masonry::accesskit::Role::Button)[0];
+    let menu = h.find_role(deltaui::accesskit::Role::Button)[0];
     h.click(menu);
     h.animate(400);
     let dark = h.find_text("Dark").expect("the dark mode row");

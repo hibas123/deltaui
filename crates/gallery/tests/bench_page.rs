@@ -18,7 +18,7 @@ fn per_step(label: &str, steps: usize, mut f: impl FnMut(usize)) -> f64 {
     ms
 }
 
-fn rect_of(h: &Harness, id: deltaui::NodeId) -> deltaui::masonry::kurbo::Rect {
+fn rect_of(h: &Harness, id: deltaui::NodeId) -> deltaui::kurbo::Rect {
     h.rect_of(id)
 }
 
@@ -46,7 +46,7 @@ fn bench_page_with_live_data() {
     // The live switch is the one beside "Live updates" (the sidebar's are elsewhere).
     let label = rect_of(&h, h.find_text("Live updates").unwrap());
     let live = h
-        .find_role(deltaui::masonry::accesskit::Role::Switch)
+        .find_role(deltaui::accesskit::Role::Switch)
         .into_iter()
         .min_by_key(|id| {
             let r = rect_of(&h, *id);

@@ -1,9 +1,8 @@
 //! The percentage text of a progress bar changes color where the fill ends.
 
-use deltaui::masonry::widgets::Label;
 use deltaui::prelude::*;
 use deltaui::testing::Harness;
-use masonry::properties::ContentColor;
+use deltaui::properties::ContentColor;
 
 fn near(pixel: &image::Rgba<u8>, color: Color) -> bool {
     let c = color.to_rgba8();
@@ -11,7 +10,7 @@ fn near(pixel: &image::Rgba<u8>, color: Color) -> bool {
     d(pixel[0], c.r) < 40 && d(pixel[1], c.g) < 40 && d(pixel[2], c.b) < 40
 }
 
-use deltaui::masonry::peniko::Color;
+use deltaui::peniko::Color;
 
 #[test]
 fn both_labels_get_the_colors_that_read_on_their_background() {

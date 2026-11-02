@@ -5,7 +5,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use deltaui_reactive::{untrack, Effect, Owner, Signal};
-use masonry::kurbo::{Point, Rect, Size as KSize};
+use kurbo::{Point, Rect, Size as KSize};
 use taffy::prelude::*;
 use taffy::Style as TStyle;
 

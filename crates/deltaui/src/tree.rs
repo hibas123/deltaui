@@ -4,11 +4,11 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use masonry::imaging::record::Scene;
-use masonry::imaging::Painter;
-use masonry::kurbo::{Point, Size as KSize};
-use masonry::layout::Dim;
-use masonry::peniko::Color;
+use imaging::record::Scene;
+use imaging::Painter;
+use kurbo::{Point, Size as KSize};
+use crate::layout::Dim;
+use peniko::Color;
 use taffy::prelude::*;
 use taffy::Style as TStyle;
 
@@ -92,7 +92,7 @@ pub struct Ptr {
 
 pub type PointerFn = Rc<dyn Fn(&Ptr) -> bool>;
 pub type WheelFn = Rc<dyn Fn(f64, f64) -> bool>;
-pub type KeyFn = Rc<dyn Fn(&masonry::core::KeyboardEvent) -> bool>;
+pub type KeyFn = Rc<dyn Fn(&ui_events::keyboard::KeyboardEvent) -> bool>;
 
 #[derive(Clone, Default)]
 pub struct Handlers {
@@ -184,7 +184,7 @@ pub(crate) struct Node {
     pub(crate) focus_hidden: bool,
     pub(crate) own_focus: bool,
     pub(crate) label: Option<Rc<str>>,
-    pub(crate) role: Option<masonry::accesskit::Role>,
+    pub(crate) role: Option<accesskit::Role>,
     /// Anything the view layer wants to find again.
     pub(crate) tag: Option<&'static str>,
     /// The text a text input holds, for tests.
@@ -817,7 +817,7 @@ impl Tree {
         self.node_mut(id).label = label;
     }
 
-    pub fn set_role(&mut self, id: NodeId, role: masonry::accesskit::Role) {
+    pub fn set_role(&mut self, id: NodeId, role: accesskit::Role) {
         self.node_mut(id).role = Some(role);
     }
 
@@ -841,7 +841,7 @@ impl Tree {
         self.node(id).clip && self.taffy.style(id).map(|s| s.overflow.x == taffy::Overflow::Scroll || s.overflow.y == taffy::Overflow::Scroll).unwrap_or(false)
     }
 
-    pub fn role_of(&self, id: NodeId) -> Option<masonry::accesskit::Role> {
+    pub fn role_of(&self, id: NodeId) -> Option<accesskit::Role> {
         self.node(id).role
     }
 
@@ -1250,7 +1250,7 @@ impl Tree {
     }
 
     /// The rectangle of a node in its window (scroll offsets applied), in logical pixels.
-    pub fn rect_of(&self, id: NodeId) -> masonry::kurbo::Rect {
+    pub fn rect_of(&self, id: NodeId) -> kurbo::Rect {
         let mut chain = vec![id];
         while let Some(p) = self.node(*chain.last().unwrap()).parent {
             chain.push(p);
@@ -1276,7 +1276,7 @@ impl Tree {
             }
         }
         let l = self.taffy.layout(id).unwrap();
-        masonry::kurbo::Rect::from_origin_size((x, y), (l.size.width as f64, l.size.height as f64))
+        kurbo::Rect::from_origin_size((x, y), (l.size.width as f64, l.size.height as f64))
     }
 
     /// Size of a node as laid out.

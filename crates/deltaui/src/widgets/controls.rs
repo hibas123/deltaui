@@ -4,9 +4,9 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use deltaui_reactive::{untrack, Effect, Signal};
-use masonry::accesskit::Role;
-use masonry::kurbo::{Arc as KArc, BezPath, Circle, Point, Rect, RoundedRect, Size as KSize, Stroke};
-use masonry::peniko::Color;
+use accesskit::Role;
+use kurbo::{Arc as KArc, BezPath, Circle, Point, Rect, RoundedRect, Size as KSize, Stroke};
+use peniko::Color;
 use taffy::prelude::*;
 use taffy::Style as TStyle;
 
@@ -39,7 +39,7 @@ impl View for Skin {
 pub(crate) fn custom_leaf(
     measure: Option<MeasureFn>,
     inherit: bool,
-    draw: impl Fn(&mut masonry::imaging::Painter<'_>, KSize, PaintState) + 'static,
+    draw: impl Fn(&mut imaging::Painter<'_>, KSize, PaintState) + 'static,
 ) -> NodeId {
     with_tree(|t| {
         let id = t.new_custom(Custom { measure, draw: Some(Rc::new(draw)), inherit });
@@ -117,7 +117,7 @@ pub(crate) fn dim(c: Color, disabled: bool) -> Color {
     }
 }
 
-pub(crate) fn focus_ring(p: &mut masonry::imaging::Painter<'_>, shape: RoundedRect, state: PaintState) {
+pub(crate) fn focus_ring(p: &mut imaging::Painter<'_>, shape: RoundedRect, state: PaintState) {
     if state.focused {
         p.stroke(&shape, &Stroke::new(2.0), theme_peek(|t| t.focus)).draw();
     }
@@ -266,7 +266,7 @@ impl View for CheckboxView {
                         path.line_to((7.8, 12.8));
                         path.line_to((13.5, 5.8));
                     }
-                    p.stroke(&path, &Stroke::new(2.0).with_caps(masonry::kurbo::Cap::Round).with_join(masonry::kurbo::Join::Round), mark).draw();
+                    p.stroke(&path, &Stroke::new(2.0).with_caps(kurbo::Cap::Round).with_join(kurbo::Join::Round), mark).draw();
                 } else {
                     let bg = if state.hovered { t.control_hover } else { t.control };
                     p.fill(r, dim(bg, state.disabled)).draw();
@@ -557,8 +557,8 @@ impl View for SliderView {
             }
             let step_by = step.unwrap_or(span / 20.0);
             let set2 = set.clone();
-            h.key = Some(Rc::new(move |k: &masonry::core::KeyboardEvent| {
-                use masonry::core::keyboard::{Key, KeyState, NamedKey};
+            h.key = Some(Rc::new(move |k: &ui_events::keyboard::KeyboardEvent| {
+                use ui_events::keyboard::{Key, KeyState, NamedKey};
                 if k.state != KeyState::Down {
                     return false;
                 }
@@ -734,7 +734,7 @@ pub fn spinner() -> Element {
         p.stroke(&Circle::new(c, r), &Stroke::new(3.0), t.control_active).draw();
         let start = secs() * 5.0;
         let arc = KArc::new(c, (r, r), start, std::f64::consts::PI * 1.1, 0.0);
-        p.stroke(&arc, &Stroke::new(3.0).with_caps(masonry::kurbo::Cap::Round), t.accent).draw();
+        p.stroke(&arc, &Stroke::new(3.0).with_caps(kurbo::Cap::Round), t.accent).draw();
     });
     animate(id);
     with_tree(|t| t.set_role(id, Role::ProgressIndicator));

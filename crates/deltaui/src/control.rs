@@ -50,8 +50,8 @@ pub(crate) fn mirror(wrapper: NodeId, child: NodeId) {
         let st = t.style_of(child);
         let (w, h) = (st.width, st.height);
         let mut ws = t.style_of(wrapper).clone();
-        ws.width = matches!(w, Some(masonry::layout::Dim::Stretch)).then_some(masonry::layout::Dim::Stretch);
-        ws.height = matches!(h, Some(masonry::layout::Dim::Stretch)).then_some(masonry::layout::Dim::Stretch);
+        ws.width = matches!(w, Some(crate::layout::Dim::Stretch)).then_some(crate::layout::Dim::Stretch);
+        ws.height = matches!(h, Some(crate::layout::Dim::Stretch)).then_some(crate::layout::Dim::Stretch);
         t.set_style(wrapper, ws);
     });
 }

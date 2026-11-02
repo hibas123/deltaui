@@ -1,6 +1,6 @@
 //! Dragging data out of the app.
 
-use deltaui::masonry::kurbo::{Point, Vec2};
+use deltaui::kurbo::{Point, Vec2};
 use deltaui::prelude::*;
 use deltaui::testing::Harness;
 

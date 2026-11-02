@@ -10,8 +10,13 @@ rust-version.workspace = true
 deltaui_reactive.workspace = true
 deltaui_macros.workspace = true
 taffy = "0.15"
-# Re-exports of kurbo, peniko, parley, imaging, accesskit and the property value types.
-masonry.workspace = true
+kurbo = "0.13.1"
+peniko = "0.6.1"
+parley = { version = "0.8.0", features = ["accesskit"] }
+accesskit = "0.24.0"
+imaging = "0.0.1"
+ui-events = { version = "0.3.0", default-features = false, features = ["kurbo"] }
+smallvec = "1.15.1"
 imaging_vello_cpu = "0.0.1"
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 tracing = "0.1"

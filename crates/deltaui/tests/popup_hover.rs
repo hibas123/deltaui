@@ -2,7 +2,7 @@
 
 use deltaui::prelude::*;
 use deltaui::testing::Harness;
-use masonry::properties::ContentColor;
+use deltaui::properties::ContentColor;
 
 #[test]
 fn hovered_dropdown_option_gets_the_hover_color() {
@@ -21,7 +21,7 @@ fn hovered_dropdown_option_gets_the_hover_color() {
 
 #[test]
 fn cybercore_button_fills_and_its_label_turns_dark_on_hover() {
-    use masonry::properties::Background;
+    use deltaui::properties::Background;
     set_theme(Theme::cybercore());
     let mut ids = None;
     let mut h = Harness::new(|| {
@@ -56,7 +56,7 @@ fn cybercore_button_fills_and_its_label_turns_dark_on_hover() {
 
 #[test]
 fn a_button_keeps_its_theme_label_color_inside_a_colored_container() {
-    use masonry::properties::ContentColor;
+    use deltaui::properties::ContentColor;
     set_theme(Theme::cybercore());
     let h =
         Harness::new(|| column((text("plain"), button("Inside"))).style(|s| s.color(theme().text)));
@@ -76,7 +76,7 @@ fn a_button_keeps_its_theme_label_color_inside_a_colored_container() {
 
 #[test]
 fn a_button_in_a_modal_keeps_its_theme_label_color() {
-    use masonry::properties::ContentColor;
+    use deltaui::properties::ContentColor;
     set_theme(Theme::cybercore());
     let open = signal(true);
     let mut h = Harness::new(move || {

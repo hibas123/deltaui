@@ -12,7 +12,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use deltaui_reactive::Signal;
-use masonry::peniko::Color;
+use peniko::Color;
 
 use crate::control::{dynamic, for_each};
 use crate::theme::{TerminalPalette, theme_with};

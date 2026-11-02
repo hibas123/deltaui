@@ -15,8 +15,8 @@ use std::cmp::Ordering;
 use std::rc::Rc;
 
 use deltaui_reactive::{Memo, Signal};
-use masonry::accesskit::Role;
-use masonry::kurbo::Point;
+use accesskit::Role;
+use kurbo::Point;
 
 use crate::control::dynamic;
 use crate::style::Style;

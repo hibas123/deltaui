@@ -7,13 +7,14 @@ use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 
-use masonry::core::keyboard::{Key, NamedKey};
-use masonry::core::{render_text, BrushIndex, Modifiers};
-use masonry::imaging::Painter;
-use masonry::kurbo::{Affine, BezPath, Circle, CubicBez, Line, ParamCurve, ParamCurveExtrema, Point, Rect, RoundedRect, RoundedRectRadii, Size, Stroke, Vec2};
-use masonry::parley::style::{FontWeight, GenericFamily, StyleProperty};
-use masonry::parley::{FontContext, Layout, LayoutContext};
-use masonry::peniko::{Brush, Color};
+use ui_events::keyboard::{Key, NamedKey};
+use crate::paint_util::{render_text, BrushIndex};
+use ui_events::keyboard::Modifiers;
+use imaging::Painter;
+use kurbo::{Affine, BezPath, Circle, CubicBez, Line, ParamCurve, ParamCurveExtrema, Point, Rect, RoundedRect, RoundedRectRadii, Size, Stroke, Vec2};
+use parley::style::{FontWeight, GenericFamily, StyleProperty};
+use parley::{FontContext, Layout, LayoutContext};
+use peniko::{Brush, Color};
 
 use super::model::{
     connection_curve, grid_step, snap, BorderStyle, Connection, GraphData, Minimap, Node as GraphNode, NodeId, PortRef, PortSide, Selection, Viewport, BODY_TOP, HEADER_HEIGHT, LINE_HEIGHT, MAX_ZOOM, MIN_ZOOM, PORT_RADIUS,
@@ -619,8 +620,8 @@ impl Editor {
     }
 
     /// A key press or release; whether it was used.
-    pub(crate) fn key_event(&mut self, ctx: &mut Ctx, key: &masonry::core::KeyboardEvent) -> bool {
-        use masonry::core::keyboard::KeyState;
+    pub(crate) fn key_event(&mut self, ctx: &mut Ctx, key: &ui_events::keyboard::KeyboardEvent) -> bool {
+        use ui_events::keyboard::KeyState;
         if key.key == Key::Character(" ".into()) {
             let down = key.state == KeyState::Down;
             if self.space != down {
@@ -1817,7 +1818,7 @@ impl Editor {
                     .draw();
             }
             let c = rect.center();
-            let stroke = Stroke::new(1.6).with_caps(masonry::kurbo::Cap::Round);
+            let stroke = Stroke::new(1.6).with_caps(kurbo::Cap::Round);
             let ink = t.text;
             match control {
                 Control::ZoomOut => {

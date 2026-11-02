@@ -3,7 +3,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use deltaui::masonry::kurbo::Point;
+use deltaui::kurbo::Point;
 use deltaui::prelude::*;
 use deltaui::testing::Harness;
 use deltaui::{

@@ -20,8 +20,8 @@ use std::pin::Pin;
 use std::rc::Rc;
 
 use deltaui_reactive::{Effect, Memo, Owner, Signal, spawn_in};
-use masonry::accesskit::Role;
-use masonry::kurbo::Point;
+use accesskit::Role;
+use kurbo::Point;
 
 use crate::control::dynamic;
 use crate::theme::theme;

@@ -3,9 +3,9 @@
 use deltaui::prelude::*;
 use deltaui::testing::Harness;
 use deltaui::NodeId;
-use masonry::kurbo::{Point, Vec2};
+use kurbo::{Point, Vec2};
 
-fn rect_of(h: &Harness, id: NodeId) -> masonry::kurbo::Rect {
+fn rect_of(h: &Harness, id: NodeId) -> kurbo::Rect {
     h.rect_of(id)
 }
 

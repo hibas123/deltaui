@@ -5,11 +5,11 @@ use std::f64::consts::{PI, TAU};
 use std::rc::Rc;
 
 use deltaui_reactive::{untrack, Effect, Signal};
-use masonry::imaging::ClipRef;
-use masonry::imaging::Painter;
-use masonry::kurbo::{Arc, Cap, Circle, Point, Rect, RoundedRect, Shape, Size, Stroke, Vec2};
-use masonry::layout::UnitPoint;
-use masonry::peniko::{Color, Gradient};
+use imaging::ClipRef;
+use imaging::Painter;
+use kurbo::{Arc, Cap, Circle, Point, Rect, RoundedRect, Shape, Size, Stroke, Vec2};
+use crate::layout::UnitPoint;
+use peniko::{Color, Gradient};
 
 use crate::theme::theme;
 use crate::view::{AnyView, Element, View, ViewExt};
@@ -603,8 +603,8 @@ impl View for AvatarView {
                     p.push_clip(ClipRef::fill(circle.to_path(0.1)));
                     p.draw_image(
                         image.brush(),
-                        masonry::kurbo::Affine::translate(offset)
-                            * masonry::kurbo::Affine::scale(scale),
+                        kurbo::Affine::translate(offset)
+                            * kurbo::Affine::scale(scale),
                     );
                     p.pop_clip();
                 })

@@ -46,6 +46,10 @@ mod gpu;
 pub mod persist;
 mod input;
 mod paint;
+mod paint_util;
+mod util;
+pub mod layout;
+pub mod properties;
 mod style;
 #[cfg(feature = "testing")]
 pub mod testing;
@@ -80,13 +84,18 @@ pub use tree::*;
 pub use view::{bind, AnyView, Children, Element, IntoChild, IntoText, Styled, TextSource, View, ViewExt, ViewSeq};
 pub use widgets::*;
 pub use deltaui_reactive as reactive;
-pub use masonry;
-pub use masonry::layout::UnitPoint;
-pub use masonry::peniko::Color;
+pub use accesskit;
+pub use imaging;
+pub use kurbo;
+pub use parley;
+pub use peniko;
+pub use peniko::Color;
+pub use ui_events;
+pub use crate::layout::UnitPoint;
 
 pub use deltaui_macros::{ui, Store};
 pub use deltaui_reactive::{store, Store as StoreTrait, StoreVec};
-pub use masonry::core::{keyboard::NamedKey, KeyboardEvent, Modifiers};
+pub use ui_events::keyboard::{KeyboardEvent, Modifiers, NamedKey};
 
 /// Support for the code `ui!` generates; not part of the public API.
 #[doc(hidden)]

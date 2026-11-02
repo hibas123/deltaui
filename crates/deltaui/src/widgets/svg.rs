@@ -17,10 +17,10 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use masonry::accesskit::Role;
-use masonry::imaging::Painter;
-use masonry::kurbo::{Affine, BezPath, Cap, Join, Rect, Size, Stroke};
-use masonry::peniko::{
+use accesskit::Role;
+use imaging::Painter;
+use kurbo::{Affine, BezPath, Cap, Join, Rect, Size, Stroke};
+use peniko::{
     Blob, Brush, Color, Extend, Fill, Gradient, ImageAlphaType, ImageBrush, ImageData, ImageFormat,
 };
 use resvg::{tiny_skia, usvg};
@@ -398,8 +398,8 @@ fn draw_group(painter: &mut Painter<'_>, group: &usvg::Group, base: Affine, colo
     }
     let opacity = group.opacity().get();
     if opacity < 1.0 {
-        painter.push_group(masonry::imaging::GroupRef::new().with_composite(
-            masonry::imaging::Composite::new(Default::default(), opacity),
+        painter.push_group(imaging::GroupRef::new().with_composite(
+            imaging::Composite::new(Default::default(), opacity),
         ));
     }
     for node in group.children() {

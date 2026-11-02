@@ -2,7 +2,7 @@
 //! sends back. The hosts (winit's adapter on the desktop and Android, an ARIA mirror on the
 //! web) call [`tree_update`] when a screen reader is active and [`do_action`] for its requests.
 
-use masonry::accesskit::{Action, ActionData, ActionRequest, Node, NodeId as AkId, Rect as AkRect, Role, Toggled, Tree as AkTree, TreeId, TreeUpdate};
+use accesskit::{Action, ActionData, ActionRequest, Node, NodeId as AkId, Rect as AkRect, Role, Toggled, Tree as AkTree, TreeId, TreeUpdate};
 use taffy::NodeId;
 
 use crate::tree::*;
@@ -104,7 +104,7 @@ fn build(t: &Tree, id: NodeId, scale: f64, out: &mut Vec<(AkId, Node)>, parent_n
         node.set_level(l);
     }
     if a.has_popup {
-        node.set_has_popup(masonry::accesskit::HasPopup::Menu);
+        node.set_has_popup(accesskit::HasPopup::Menu);
     }
     if let Some(d) = &a.description {
         node.set_description(d.clone());

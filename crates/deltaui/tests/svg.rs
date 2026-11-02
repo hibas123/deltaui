@@ -25,7 +25,7 @@ fn ours(svg: &'static str) -> image::RgbaImage {
     let id = h.svgs()[0];
     let origin = {
         let w = h.widget(id);
-        w.ctx().window_transform() * masonry::kurbo::Point::ORIGIN
+        w.ctx().window_transform() * kurbo::Point::ORIGIN
     };
     let full = h.render();
     image::imageops::crop_imm(&full, origin.x as u32, origin.y as u32, SIZE, SIZE).to_image()

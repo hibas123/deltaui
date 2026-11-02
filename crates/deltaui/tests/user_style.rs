@@ -1,8 +1,8 @@
 //! A `.style(..)` on a widget that brings a look of its own: the user's values win, and still
 //! win after the theme changes.
 
-use deltaui::masonry::peniko::Color;
-use deltaui::masonry::properties::Background;
+use deltaui::peniko::Color;
+use deltaui::properties::Background;
 use deltaui::prelude::*;
 use deltaui::testing::Harness;
 use deltaui::{Theme, set_theme};

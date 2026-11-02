@@ -12,7 +12,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use deltaui_reactive::{batch, timeout, Owner, Signal};
-use masonry::accesskit::Role;
+use accesskit::Role;
 
 use crate::control::for_each;
 use crate::theme::theme;
@@ -259,8 +259,8 @@ fn toast_view(host: Host, id: u64, entry: Rc<ToastEntry>) -> Element {
             .on_click(move || close(toasts, id))
             .style(|s| {
                 s.padding(crate::space(2.0))
-                    .background(masonry::peniko::Color::TRANSPARENT)
-                    .border_color(masonry::peniko::Color::TRANSPARENT)
+                    .background(peniko::Color::TRANSPARENT)
+                    .border_color(peniko::Color::TRANSPARENT)
                     .hovered(|s| s.background(theme().control_hover))
             })
             .label(crate::i18n::ui("close"))

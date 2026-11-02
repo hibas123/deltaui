@@ -10,13 +10,13 @@
 
 use deltaui_reactive::{has_blocking_work, has_pending_work, run_tasks, Owner};
 use image::RgbaImage;
-use masonry::core::keyboard::{Code, Key, KeyState, Location, NamedKey};
-use masonry::core::{KeyboardEvent, Modifiers};
-use masonry::imaging::record::Scene;
-use masonry::imaging::Painter;
-use masonry::kurbo::{Point, Rect};
+use ui_events::keyboard::{Code, Key, KeyState, Location, NamedKey};
+use ui_events::keyboard::{KeyboardEvent, Modifiers};
+use imaging::record::Scene;
+use imaging::Painter;
+use kurbo::{Point, Rect};
 use imaging_vello_cpu::VelloCpuRenderer;
-use masonry::imaging::ImageRenderer as _;
+use imaging::ImageRenderer as _;
 use taffy::NodeId;
 
 use crate::input::{self, Mods, PointerEvent};
@@ -274,12 +274,12 @@ impl Harness {
     }
 
     /// The accessibility tree a screen reader would get.
-    pub fn accessibility_tree(&self) -> masonry::accesskit::TreeUpdate {
+    pub fn accessibility_tree(&self) -> accesskit::TreeUpdate {
         with_tree(|t| crate::a11y::tree_update(t, self.win, ""))
     }
 
     /// Sends an action request as a screen reader would.
-    pub fn accessibility_action(&mut self, request: masonry::accesskit::ActionRequest) {
+    pub fn accessibility_action(&mut self, request: accesskit::ActionRequest) {
         crate::a11y::do_action(self.win, &request);
         self.pump();
     }
@@ -594,7 +594,7 @@ impl Harness {
     }
 
     /// Visible nodes with this accessibility role, in tree order.
-    pub fn find_role(&self, role: masonry::accesskit::Role) -> Vec<NodeId> {
+    pub fn find_role(&self, role: accesskit::Role) -> Vec<NodeId> {
         with_tree(|t| t.window_nodes(self.win).into_iter().filter(|n| t.visible(*n) && t.role_of(*n) == Some(role)).collect())
     }
 
@@ -640,7 +640,7 @@ impl Harness {
 
     /// Visible text inputs (single or multi-line, and password fields), in tree order.
     pub fn inputs(&self) -> Vec<NodeId> {
-        use masonry::accesskit::Role;
+        use accesskit::Role;
         with_tree(|t| {
             t.window_nodes(self.win)
                 .into_iter()
@@ -724,7 +724,7 @@ impl Harness {
         self.size = (width, height);
         with_tree(|t| t.resize(self.win, (width as f32, height as f32), 1.0));
         if let Some(h) = crate::window::handle_of(self.key) {
-            h.report_resized(masonry::kurbo::Size::new(width as f64, height as f64), 1.0);
+            h.report_resized(kurbo::Size::new(width as f64, height as f64), 1.0);
         }
         self.pump();
     }
@@ -788,8 +788,8 @@ impl WidgetInfo {
     }
 
     /// The node's position in the window as a transform (so `* Point::ORIGIN` is its corner).
-    pub fn window_transform(&self) -> masonry::kurbo::Affine {
-        masonry::kurbo::Affine::translate((self.rect.x0, self.rect.y0))
+    pub fn window_transform(&self) -> kurbo::Affine {
+        kurbo::Affine::translate((self.rect.x0, self.rect.y0))
     }
 
     pub fn border_box(&self) -> Rect {
@@ -820,7 +820,7 @@ pub trait StyleProp: Sized {
 
 macro_rules! style_prop {
     ($ty:ident, $field:ident) => {
-        impl StyleProp for masonry::properties::$ty {
+        impl StyleProp for crate::properties::$ty {
             fn read(style: &crate::Style) -> Self {
                 style.$field.clone().unwrap_or_default()
             }
@@ -836,11 +836,11 @@ style_prop!(Padding, padding);
 
 /// Inherited properties [`Harness::inherited_property`] can read.
 pub trait InheritedProp: Sized {
-    fn read(color: masonry::peniko::Color) -> Self;
+    fn read(color: peniko::Color) -> Self;
 }
 
-impl InheritedProp for masonry::properties::ContentColor {
-    fn read(color: masonry::peniko::Color) -> Self {
-        masonry::properties::ContentColor { color }
+impl InheritedProp for crate::properties::ContentColor {
+    fn read(color: peniko::Color) -> Self {
+        crate::properties::ContentColor { color }
     }
 }

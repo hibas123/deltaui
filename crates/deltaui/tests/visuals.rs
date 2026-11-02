@@ -11,7 +11,7 @@ fn snapshot(h: &mut Harness, name: &str) {
     h.render().save(format!("{dir}/{name}.png")).unwrap();
 }
 
-fn window_rect(h: &Harness, id: deltaui::NodeId) -> masonry::kurbo::Rect {
+fn window_rect(h: &Harness, id: deltaui::NodeId) -> kurbo::Rect {
     let w = h.widget(id);
     w.ctx()
         .window_transform()
@@ -224,7 +224,6 @@ fn color_preview_shows_the_color() {
 
 #[test]
 fn font_size_follows_the_theme() {
-    use deltaui::masonry::widgets::{Label, TextArea};
     let mut h = Harness::with_size(400, 300, || {
         column((
             text("Themed"),
@@ -269,7 +268,7 @@ fn spacing_scales_control_padding() {
         column((button("Go"), text_input(signal(String::new()))))
     });
     let size = |h: &Harness| {
-        let id = h.find_role(masonry::accesskit::Role::Button)[0];
+        let id = h.find_role(accesskit::Role::Button)[0];
         h.widget(id).ctx().border_box().size()
     };
     let before = size(&h);

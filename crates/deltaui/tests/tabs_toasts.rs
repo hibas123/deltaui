@@ -114,7 +114,7 @@ fn toasts_show_stack_and_expire() {
     let saved = h.find_text("Saved").unwrap();
     let error = h.find_text("Couldn't reach the server").unwrap();
     let y =
-        |h: &Harness, id| (h.widget(id).ctx().window_transform() * masonry::kurbo::Point::ORIGIN).y;
+        |h: &Harness, id| (h.widget(id).ctx().window_transform() * kurbo::Point::ORIGIN).y;
     assert!(y(&h, saved) < y(&h, error));
     assert!(y(&h, error) > 200.0);
 
@@ -140,7 +140,7 @@ fn toasts_show_stack_and_expire() {
     });
 
     // The close button.
-    let close_buttons = h.find_role(masonry::accesskit::Role::Button).len();
+    let close_buttons = h.find_role(accesskit::Role::Button).len();
     assert!(close_buttons > 3);
 }
 

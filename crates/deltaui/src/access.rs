@@ -3,7 +3,7 @@
 //! The platform asks for things from another thread; they arrive as [`Msg`] through the event
 //! loop, where `desktop.rs` answers them with a tree built by `a11y.rs`.
 
-use masonry::accesskit::{ActionRequest, TreeUpdate};
+use accesskit::{ActionRequest, TreeUpdate};
 use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, EventLoopProxy};
 use winit::window::{Window, WindowId};
@@ -51,7 +51,7 @@ mod platform {
 mod platform {
     use super::*;
     use accesskit_unix::Adapter;
-    use masonry::accesskit::{ActionHandler, ActivationHandler, DeactivationHandler, Rect};
+    use accesskit::{ActionHandler, ActivationHandler, DeactivationHandler, Rect};
 
     struct Handlers<T: From<(WindowId, Msg)> + Send + 'static> {
         window: WindowId,

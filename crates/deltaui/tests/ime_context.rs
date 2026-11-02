@@ -3,7 +3,7 @@
 use deltaui::ime::last_context;
 use deltaui::prelude::*;
 use deltaui::testing::Harness;
-use masonry::core::keyboard::NamedKey;
+use ui_events::keyboard::NamedKey;
 
 #[test]
 fn the_keyboard_gets_the_text_before_the_caret() {

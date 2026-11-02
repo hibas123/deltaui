@@ -1,14 +1,13 @@
 # Forks and patches
 
-deltaui builds on a few crates (it only re-exports Masonry's kurbo/peniko/parley/imaging; layout, tree and widgets are its own) that that need changes we can't wait for upstream
+deltaui builds on a few crates (deltaui no longer depends on Masonry: its layout and property value types, and the box and text painting helpers, are copied into `layout/`, `properties/` and `paint_util.rs`) that that need changes we can't wait for upstream
 to make. Each is a fork (on `git.hibas.dev`) whose patched crates are **published on crates.io
 under the `deltaui_` prefix**, so `deltaui` itself can be published: a crate on crates.io can't
 depend on git repositories, and `[patch.crates-io]` isn't passed on to the people who depend
 on it.
 
 The published crates keep the original *library* name (`[lib] name = "masonry"`), and the
-workspace renames the dependency (`package = "deltaui_masonry"`), so the code still says
-`masonry::…`, `winit::…`.
+workspace renames the dependency (`package = "deltaui_winit"`), so the code says `winit::…`.
 
 Every fork has a branch with our commits on top of the upstream release or commit, and a
 `PATCHES.md` that lists each change and why it exists. The renames for crates.io are one more

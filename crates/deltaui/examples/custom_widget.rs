@@ -7,7 +7,7 @@
 
 use std::rc::Rc;
 
-use deltaui::masonry::kurbo::{RoundedRect, Size};
+use deltaui::kurbo::{RoundedRect, Size};
 use deltaui::prelude::*;
 use deltaui::{with_tree, Custom, Element};
 

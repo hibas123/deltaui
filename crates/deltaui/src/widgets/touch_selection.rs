@@ -9,8 +9,8 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use deltaui_reactive::{effect, spawn_local, untrack, Effect, Owner, Signal};
-use masonry::accesskit::Role;
-use masonry::kurbo::{BezPath, Circle, Point, Rect};
+use accesskit::Role;
+use kurbo::{BezPath, Circle, Point, Rect};
 use taffy::prelude::*;
 
 use crate::theme::theme;

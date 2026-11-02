@@ -17,7 +17,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use deltaui_reactive::{batch, on_cleanup, Owner, Signal};
-use masonry::kurbo::{Point, Vec2};
+use kurbo::{Point, Vec2};
 use taffy::NodeId;
 
 use crate::tree::{with_tree, WinId};

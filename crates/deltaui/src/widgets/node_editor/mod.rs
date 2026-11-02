@@ -54,7 +54,7 @@ use std::collections::HashMap;
 use std::cell::RefCell;
 
 use deltaui_reactive::{Effect, Signal, StoredValue};
-use masonry::kurbo::{Point, Size, Vec2};
+use kurbo::{Point, Size, Vec2};
 
 pub use model::{
     Arrange, ArrangeDirection, BODY_BOTTOM, BODY_TOP, BorderStyle, ConnectError, Connection,
@@ -865,7 +865,7 @@ impl View for NodeEditorView {
         let last_at = Rc::new(std::cell::Cell::new(Point::ZERO));
         with_tree(|t| {
             t.set_focusable(id, true);
-            t.set_role(id, masonry::accesskit::Role::Group);
+            t.set_role(id, accesskit::Role::Group);
             let (label, _) = editor.borrow().description();
             t.set_label(id, Some(Rc::from(label.as_str())));
             let (pe, pe_handle, la, after_p) = (editor.clone(), handle.clone(), last_at.clone(), after.clone());
@@ -916,7 +916,7 @@ impl View for NodeEditorView {
                 fh(Ctx { redraw: true, ..Ctx::default() });
             }));
             let (ke, kh, ka) = (editor.clone(), handle.clone(), after.clone());
-            h.key = Some(Rc::new(move |k: &masonry::core::KeyboardEvent| {
+            h.key = Some(Rc::new(move |k: &ui_events::keyboard::KeyboardEvent| {
                 let mut ctx = Ctx::default();
                 let mut ed = ke.borrow_mut();
                 let (view, fits) = ed.view_marker();
@@ -959,8 +959,8 @@ impl View for NodeEditorView {
     }
 }
 
-fn mods_of(e: &Ptr) -> masonry::core::Modifiers {
-    use masonry::core::Modifiers;
+fn mods_of(e: &Ptr) -> ui_events::keyboard::Modifiers {
+    use ui_events::keyboard::Modifiers;
     let mut m = Modifiers::empty();
     if e.shift {
         m |= Modifiers::SHIFT;

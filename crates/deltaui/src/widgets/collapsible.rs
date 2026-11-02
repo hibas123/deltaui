@@ -4,7 +4,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use deltaui_reactive::Signal;
-use masonry::accesskit::Role;
+use accesskit::Role;
 
 use crate::theme::theme;
 use crate::tree::with_tree;

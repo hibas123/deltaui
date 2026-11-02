@@ -22,7 +22,7 @@ mod widget;
 use std::rc::Rc;
 
 use deltaui_reactive::{Memo, Signal};
-use masonry::accesskit::Role;
+use accesskit::Role;
 
 pub use model::{ChartData, Series, format_compact, series, zero_fill};
 
@@ -223,7 +223,7 @@ fn chart_element(spec: Spec) -> Element {
 fn legend_item(
     index: usize,
     name: String,
-    color: Option<masonry::peniko::Color>,
+    color: Option<peniko::Color>,
     hidden: Signal<Vec<String>>,
 ) -> Element {
     let shown = {

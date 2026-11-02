@@ -71,7 +71,7 @@ pub(crate) fn nav_target(key: NavKey, from: usize, len: usize) -> Option<usize> 
 }
 
 /// Ctrl on Windows/Linux/web, Cmd on macOS.
-pub(crate) fn action_modifier(modifiers: masonry::core::Modifiers) -> bool {
+pub(crate) fn action_modifier(modifiers: ui_events::keyboard::Modifiers) -> bool {
     if cfg!(target_os = "macos") {
         modifiers.meta()
     } else {
@@ -124,7 +124,7 @@ impl<T: Clone + PartialEq + 'static> MultiSelect<T> {
     }
 
     /// A click on row `index` with `modifiers`.
-    pub(crate) fn click(&self, items: &[T], index: usize, modifiers: masonry::core::Modifiers) {
+    pub(crate) fn click(&self, items: &[T], index: usize, modifiers: ui_events::keyboard::Modifiers) {
         let Some(item) = items.get(index) else { return };
         let add = action_modifier(modifiers);
         match self.anchor.get_value() {
@@ -149,7 +149,7 @@ impl<T: Clone + PartialEq + 'static> MultiSelect<T> {
         items: &[T],
         from: usize,
         to: usize,
-        modifiers: masonry::core::Modifiers,
+        modifiers: ui_events::keyboard::Modifiers,
     ) {
         if modifiers.shift() {
             let anchor = self.anchor.get_value().unwrap_or(from);
@@ -231,7 +231,7 @@ where
     K: Clone + Eq + std::hash::Hash + 'static,
     V: crate::view::View,
 {
-    use masonry::accesskit::Role;
+    use accesskit::Role;
 
     use crate::theme::theme;
     use crate::view::{View, ViewExt};
@@ -297,7 +297,7 @@ where
                         .when(hovered.get(), |s| s.background(t.control_hover))
                         .border(
                             crate::theme::border_width(),
-                            masonry::peniko::Color::TRANSPARENT,
+                            peniko::Color::TRANSPARENT,
                         )
                         .focused(|s| s.border_color(t.focus));
                     // Where the dragged row will land.

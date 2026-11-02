@@ -1,6 +1,6 @@
 //! The "Gestures & drop" page, end to end.
 
-use deltaui::masonry::kurbo::{Point, Vec2};
+use deltaui::kurbo::{Point, Vec2};
 use deltaui::persist::persisted;
 use deltaui::testing::Harness;
 
@@ -89,6 +89,6 @@ fn reorder_delete_and_drop_files() {
     let board = center(&h, "Gestures & drop") + Vec2::new(200.0, 150.0);
     h.drag(board, board + Vec2::new(60.0, 30.0), 6);
     h.mouse_move(board);
-    h.scroll_wheel_with(0.0, 120.0, deltaui::masonry::core::Modifiers::CONTROL);
+    h.scroll_wheel_with(0.0, 120.0, deltaui::ui_events::keyboard::Modifiers::CONTROL);
     h.render();
 }

@@ -2,7 +2,7 @@
 
 use deltaui::prelude::*;
 use deltaui::testing::Harness;
-use masonry::kurbo::{Point, Vec2};
+use kurbo::{Point, Vec2};
 
 fn center(h: &Harness, id: deltaui::NodeId) -> Point {
     let widget = h.widget(id);

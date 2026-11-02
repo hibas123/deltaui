@@ -20,7 +20,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use deltaui_reactive::{on_cleanup, provide_context, untrack, use_context, Effect, Owner, Signal};
-use masonry::kurbo::{Point, Size};
+use kurbo::{Point, Size};
 
 use crate::tree::{with_tree, WinId};
 use crate::view::{Element, IntoText, TextSource, View};

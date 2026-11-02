@@ -9,9 +9,9 @@ use std::cell::RefCell;
 use std::sync::Arc;
 
 use deltaui_reactive::{Owner, Signal};
-use masonry::layout::Length;
-use masonry::peniko::Color;
-use masonry::properties::*;
+use crate::layout::Length;
+use peniko::Color;
+use crate::properties::*;
 
 use crate::style::Style;
 

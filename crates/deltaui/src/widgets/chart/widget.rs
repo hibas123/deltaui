@@ -4,13 +4,13 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use masonry::accesskit::Role;
-use masonry::core::keyboard::{Key, KeyState, NamedKey};
-use masonry::core::{render_text, BrushIndex};
-use masonry::imaging::Painter;
-use masonry::kurbo::{Affine, Arc, BezPath, Cap, Circle, Join, Point, Rect, RoundedRect, RoundedRectRadii, Size, Stroke, Vec2};
-use masonry::parley::Layout;
-use masonry::peniko::{Brush, Color};
+use accesskit::Role;
+use ui_events::keyboard::{Key, KeyState, NamedKey};
+use crate::paint_util::{render_text, BrushIndex};
+use imaging::Painter;
+use kurbo::{Affine, Arc, BezPath, Cap, Circle, Join, Point, Rect, RoundedRect, RoundedRectRadii, Size, Stroke, Vec2};
+use parley::Layout;
+use peniko::{Brush, Color};
 
 use super::model::{self, bars, extent, line_points, slice_at, slices, Axis, Bar, ChartData, Plot, Slice};
 use crate::text::{shape, TextStyle};
@@ -413,7 +413,7 @@ impl ChartState {
         let t = theme_peek(|t| t.clone());
         for tick in self.axis.ticks() {
             let y = plot.y(tick).round() + 0.5;
-            let line = masonry::kurbo::Line::new((plot.rect.x0, y), (plot.rect.x1, y));
+            let line = kurbo::Line::new((plot.rect.x0, y), (plot.rect.x1, y));
             let color = if tick == 0.0 { t.border_hover } else { t.border.with_alpha(0.6) };
             painter.stroke(line, &Stroke::new(1.0), color).draw();
         }
@@ -481,7 +481,7 @@ impl ChartState {
         }
         if let (Some(h), false) = (self.hover, spark) {
             let x = plot.point_x(h);
-            let line = masonry::kurbo::Line::new((x, plot.rect.y0), (x, plot.rect.y1));
+            let line = kurbo::Line::new((x, plot.rect.y0), (x, plot.rect.y1));
             painter.stroke(line, &Stroke::new(1.0), t.text_muted.with_alpha(0.5)).draw();
             // Redraw the markers of all series at the crosshair, on top of it.
             for &s in &shown {
@@ -586,7 +586,7 @@ pub(crate) fn chart_node(spec: Spec) -> Element {
                 }
                 with_tree(|t| t.invalidate(id));
             }));
-            h.key = Some(Rc::new(move |k: &masonry::core::KeyboardEvent| {
+            h.key = Some(Rc::new(move |k: &ui_events::keyboard::KeyboardEvent| {
                 if k.state != KeyState::Down {
                     return false;
                 }

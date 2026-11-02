@@ -96,7 +96,7 @@ fn the_form_edits_the_value_and_reports_errors() {
     h.type_text("x");
     assert_eq!(value.get_untracked()["age"], 0);
     // Digits after the "0" that was there make a number again ("0x" is not one yet).
-    h.press_key(deltaui::masonry::core::keyboard::NamedKey::Backspace);
+    h.press_key(deltaui::ui_events::keyboard::NamedKey::Backspace);
     h.type_text("7");
     assert_ne!(value.get_untracked()["age"], 0, "digits make a number");
     // A change from outside shows in the field, and an error appears for it.

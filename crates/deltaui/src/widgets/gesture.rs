@@ -16,7 +16,7 @@ use std::rc::Rc;
 use deltaui_reactive::Instant;
 use std::time::Duration;
 
-use masonry::kurbo::{Point, Vec2};
+use kurbo::{Point, Vec2};
 
 use crate::tree::*;
 use crate::view::{Element, View};

@@ -4,8 +4,8 @@
 use std::collections::HashMap;
 use std::fmt;
 
-use masonry::kurbo::{CubicBez, ParamCurveNearest, Point, Rect, Size, Vec2};
-use masonry::peniko::Color;
+use kurbo::{CubicBez, ParamCurveNearest, Point, Rect, Size, Vec2};
+use peniko::Color;
 
 // --- MARK: Ids
 
@@ -1263,7 +1263,7 @@ impl Minimap {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use masonry::kurbo::ParamCurve;
+    use kurbo::ParamCurve;
 
     fn two() -> (GraphData, NodeId, NodeId) {
         let mut g = GraphData::new();

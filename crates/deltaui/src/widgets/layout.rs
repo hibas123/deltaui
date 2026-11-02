@@ -3,7 +3,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use masonry::layout::UnitPoint;
+use crate::layout::UnitPoint;
 use taffy::prelude::*;
 use taffy::Style as TStyle;
 
@@ -144,7 +144,7 @@ pub fn place(at: UnitPoint, child: impl IntoChild) -> Element {
             JustifyContent::CENTER
         }
     };
-    let at_p = at.resolve(masonry::kurbo::Rect::new(0.0, 0.0, 1.0, 1.0));
+    let at_p = at.resolve(kurbo::Rect::new(0.0, 0.0, 1.0, 1.0));
     let id = with_tree(|t| {
         let id = t.new_box(TStyle {
             display: Display::Flex,

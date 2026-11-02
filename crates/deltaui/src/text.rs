@@ -3,11 +3,11 @@
 use std::cell::RefCell;
 use std::sync::Arc;
 
-use masonry::core::BrushIndex;
-use masonry::parley::fontique::{Blob, FallbackKey, GenericFamily, Script};
-use masonry::parley::style::{FontWeight, StyleProperty};
-use masonry::parley::{FontContext, FontFamily, Layout, LayoutContext};
-use masonry::peniko::Color;
+use crate::paint_util::BrushIndex;
+use parley::fontique::{Blob, FallbackKey, GenericFamily, Script};
+use parley::style::{FontWeight, StyleProperty};
+use parley::{FontContext, FontFamily, Layout, LayoutContext};
+use peniko::Color;
 
 /// Scripts for which registered fonts are added to the fallback chain. `Zyyy` (common)
 /// covers symbols, arrows, punctuation and emoji.
@@ -126,7 +126,7 @@ impl TextStyle {
             b.set(StyleProperty::FontWeight(FontWeight::new(self.weight)));
         }
         if self.italic {
-            b.set(StyleProperty::FontStyle(masonry::parley::style::FontStyle::Italic));
+            b.set(StyleProperty::FontStyle(parley::style::FontStyle::Italic));
         }
         if self.mono {
             b.set(StyleProperty::FontFamily(GenericFamily::Monospace.into()));
@@ -141,7 +141,7 @@ pub trait DefaultStyle<'a> {
     fn set(&mut self, p: StyleProperty<'static, BrushIndex>);
 }
 
-impl<'a, 'b> DefaultStyle<'b> for masonry::parley::RangedBuilder<'a, BrushIndex> {
+impl<'a, 'b> DefaultStyle<'b> for parley::RangedBuilder<'a, BrushIndex> {
     fn set(&mut self, p: StyleProperty<'static, BrushIndex>) {
         self.push_default(p);
     }

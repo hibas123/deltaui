@@ -185,7 +185,7 @@ fn every_page_survives_theme_switches() {
 
 #[test]
 fn buttons_in_a_dialog_keep_their_own_label_colors() {
-    use deltaui::masonry::properties::ContentColor;
+    use deltaui::properties::ContentColor;
     let mut h = Harness::with_size(980, 700, gallery::app);
     deltaui::set_theme(deltaui::Theme::cybercore());
     settle(&mut h);
@@ -203,7 +203,7 @@ fn buttons_in_a_dialog_keep_their_own_label_colors() {
 
 #[test]
 fn hovering_an_options_item_keeps_its_text_readable() {
-    use deltaui::masonry::properties::ContentColor;
+    use deltaui::properties::ContentColor;
     let mut h = Harness::with_size(980, 700, gallery::app);
     // The app picks its theme while it is built.
     deltaui::set_theme(deltaui::Theme::cybercore());
@@ -231,7 +231,7 @@ fn the_theme_choice_survives_the_sidebar_being_rebuilt() {
     deltaui::set_theme(deltaui::Theme::dark());
     settle(&mut h);
     let open_drawer = |h: &mut Harness| {
-        let bar = h.find_role(deltaui::masonry::accesskit::Role::Button);
+        let bar = h.find_role(deltaui::accesskit::Role::Button);
         // The menu button is the first button in the top bar.
         h.click(bar[0]);
         settle(h);
@@ -239,7 +239,7 @@ fn the_theme_choice_survives_the_sidebar_being_rebuilt() {
     open_drawer(&mut h);
     h.click_text("Cybercore");
     // The switch is next to its label: the label alone doesn't toggle it, so use the switch.
-    let switches = h.find_role(deltaui::masonry::accesskit::Role::Switch);
+    let switches = h.find_role(deltaui::accesskit::Role::Switch);
     // Dark, Cybercore and the FPS switch come last, in that order.
     h.click(switches[switches.len() - 2]);
     settle(&mut h);

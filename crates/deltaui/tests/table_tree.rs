@@ -22,7 +22,7 @@ fn y_of(h: &Harness, label: &str) -> f64 {
     let id = h
         .find_text(label)
         .unwrap_or_else(|| panic!("{label} not shown"));
-    (h.widget(id).ctx().window_transform() * masonry::kurbo::Point::ORIGIN).y
+    (h.widget(id).ctx().window_transform() * kurbo::Point::ORIGIN).y
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -153,19 +153,19 @@ fn table_keyboard_scrolls_long_lists() {
 fn table_columns_resize() {
     let (mut h, _) = files_table(4);
     let size_header = h.find_text("Size").unwrap();
-    let before = h.widget(size_header).ctx().window_transform() * masonry::kurbo::Point::ORIGIN;
+    let before = h.widget(size_header).ctx().window_transform() * kurbo::Point::ORIGIN;
     // The resize handle is the gap left of the "Size" header (the only draggable part).
     let handle = h.find_cursor(deltaui::Cursor::ResizeH)[0];
     let handle = h.center_of(handle);
-    h.drag(handle, handle - masonry::kurbo::Vec2::new(60.0, 0.0), 6);
-    let after = h.widget(size_header).ctx().window_transform() * masonry::kurbo::Point::ORIGIN;
+    h.drag(handle, handle - kurbo::Vec2::new(60.0, 0.0), 6);
+    let after = h.widget(size_header).ctx().window_transform() * kurbo::Point::ORIGIN;
     assert!(
         after.x < before.x - 30.0,
         "Size column grew to the left: {before:?} → {after:?}"
     );
     // Cells follow the header.
     let cell = h.find_text("120 B").unwrap();
-    let cell_x = (h.widget(cell).ctx().window_transform() * masonry::kurbo::Point::ORIGIN).x;
+    let cell_x = (h.widget(cell).ctx().window_transform() * kurbo::Point::ORIGIN).x;
     assert!((cell_x - after.x).abs() < 2.0);
 }
 
@@ -213,7 +213,7 @@ fn tree_expands_navigates_and_activates() {
             .window_transform()
             .transform_rect_bbox(w.ctx().border_box())
     };
-    h.mouse_move(masonry::kurbo::Point::new(
+    h.mouse_move(kurbo::Point::new(
         docs_row.x0 - 12.0,
         docs_row.center().y,
     ));
@@ -366,7 +366,7 @@ fn tree_multi_selection() {
 
 #[test]
 fn table_rows_highlight_on_hover_also_when_selected() {
-    use deltaui::masonry::properties::Background;
+    use deltaui::properties::Background;
     let (mut h, _state) = files_table(4);
     let row_of = |h: &Harness, label: &str| {
         h.interactives()

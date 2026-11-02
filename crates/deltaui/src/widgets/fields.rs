@@ -4,7 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use deltaui_reactive::Signal;
-use masonry::layout::UnitPoint;
+use crate::layout::UnitPoint;
 
 use crate::theme::theme;
 use crate::view::ViewExt;
@@ -280,8 +280,8 @@ impl View for PasswordInputView {
         })
         .style(|s| {
             s.padding(3.0)
-                .background(masonry::peniko::Color::TRANSPARENT)
-                .border_color(masonry::peniko::Color::TRANSPARENT)
+                .background(peniko::Color::TRANSPARENT)
+                .border_color(peniko::Color::TRANSPARENT)
                 .color(theme().text_muted)
                 .hovered(|s| s.background(theme().control_hover))
         });
@@ -393,8 +393,8 @@ impl View for SearchFieldView {
                     .on_click(move || query.set(String::new()))
                     .style(|s| {
                         s.padding(3.0)
-                            .background(masonry::peniko::Color::TRANSPARENT)
-                            .border_color(masonry::peniko::Color::TRANSPARENT)
+                            .background(peniko::Color::TRANSPARENT)
+                            .border_color(peniko::Color::TRANSPARENT)
                             .color(theme().text_muted)
                             .hovered(|s| s.background(theme().control_hover))
                     })

@@ -32,7 +32,7 @@ fn password_field_edits_masks_and_reveals() {
     snapshot(&mut h, "password_empty");
     let field = h.inputs()[0];
     assert!(
-        h.find_role(masonry::accesskit::Role::TextInput).is_empty(),
+        h.find_role(accesskit::Role::TextInput).is_empty(),
         "no plain text field"
     );
     h.focus(field);
@@ -78,7 +78,7 @@ fn password_field_edits_masks_and_reveals() {
     );
     snapshot(&mut h, "password_revealed");
     toggle(&mut h);
-    assert!(h.find_role(masonry::accesskit::Role::TextInput).is_empty());
+    assert!(h.find_role(accesskit::Role::TextInput).is_empty());
     h.type_text("y");
     assert_eq!(
         password.get_untracked(),
@@ -118,7 +118,7 @@ fn clicking_inputs_focuses_them() {
         ))
         .style(|s| s.padding(16.0).gap(12.0))
     });
-    let pw = h.find_role(masonry::accesskit::Role::PasswordInput)[0];
+    let pw = h.find_role(accesskit::Role::PasswordInput)[0];
     let inputs = h.inputs();
     for id in inputs {
         h.click(id);
