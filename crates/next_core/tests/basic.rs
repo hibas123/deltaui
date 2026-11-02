@@ -186,3 +186,29 @@ fn tabs_dialogs_toast() {
     assert!(h.find_text("hidden stuff").is_none());
     snapshot(&mut h, "tabs_toast");
 }
+
+#[test]
+fn table_and_tree() {
+    use reactive::Signal;
+    let selected = Signal::new(None::<u32>);
+    let open = Signal::new(false);
+    let mut h = Harness::new(move || {
+        column((
+            table(|| (0..200u32).collect::<Vec<_>>())
+                .column(table_column("Id", |i: &u32| text(format!("id {i}"))).sort_by_key(|i| *i))
+                .column(table_column("Double", |i: &u32| text(format!("x{}", i * 2))))
+                .selection(selected)
+                .max_rows(5),
+            tree(|| vec![1u32], |n: &u32| if *n < 3 { vec![n * 10, n * 10 + 1] } else { vec![] }, |n: &u32| text(format!("node {n}"))),
+            checkbox(open, "x"),
+        ))
+    });
+    assert!(h.find_text("id 0").is_some()); snapshot(&mut h, "table_tree0");
+    let n3 = h.find_text("id 3").unwrap(); eprintln!("rect {:?} {:?}", h.rect_of(n3), h.all_texts()); h.click_text("id 3");
+    assert_eq!(selected.get(), Some(3));
+    h.click_text("Id");
+    h.click_text("Id");
+    assert!(h.find_text("id 199").is_some());
+    assert!(h.find_text("node 1").is_some());
+    snapshot(&mut h, "table_tree");
+}

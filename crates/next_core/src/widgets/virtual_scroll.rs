@@ -150,6 +150,7 @@ pub(crate) fn virtual_list_ctl<V: View>(
             display: Display::Flex,
             flex_direction: FlexDirection::Column,
             align_items: AlignItems::STRETCH,
+            align_self: Some(AlignItems::STRETCH),
             flex_grow: if fit.is_some() { 0.0 } else { 1.0 },
             min_size: taffy::Size { width: length(0.0), height: length(0.0) },
             ..Default::default()
