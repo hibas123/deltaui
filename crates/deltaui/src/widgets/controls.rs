@@ -561,22 +561,21 @@ impl View for SliderView {
 /// progress(move || Some(done.get() as f64 / total.get() as f64))
 /// ```
 pub fn progress(value: impl Fn() -> Option<f64> + 'static) -> Element {
+    const HEIGHT: f32 = 20.0;
     let value = Rc::new(value);
-    let known = Rc::new(Cell::new(false));
     let v = value.clone();
-    let k = known.clone();
-    let id = custom_leaf(Some(Rc::new(|w| (w.unwrap_or(160.0).max(40.0), 6.0))), false, move |p, size, state| {
+    let canvas = custom_leaf(Some(Rc::new(|w| (w.unwrap_or(160.0).max(40.0), HEIGHT))), false, move |p, size, state| {
         let t = theme_peek(|t| t.clone());
         let r = size.height / 2.0;
         p.fill(RoundedRect::from_origin_size(Point::ZERO, size, r), dim(t.control_active, state.disabled)).draw();
         match untrack(|| v()) {
             Some(f) => {
-                k.set(true);
-                let w = (size.width * f.clamp(0.0, 1.0)).max(if f > 0.0 { size.height } else { 0.0 });
-                p.fill(RoundedRect::new(0.0, 0.0, w, size.height, r), t.accent).draw();
+                let w = size.width * f.clamp(0.0, 1.0);
+                if w > 0.0 {
+                    p.fill(RoundedRect::new(0.0, 0.0, w, size.height, r.min(w / 2.0)), t.accent).draw();
+                }
             }
             None => {
-                k.set(false);
                 let phase = (secs() * 0.9).fract();
                 let seg = size.width * 0.35;
                 let x = -seg + (size.width + seg) * phase;
@@ -587,28 +586,110 @@ pub fn progress(value: impl Fn() -> Option<f64> + 'static) -> Element {
             }
         }
     });
-    redraw_on(id, {
+    redraw_on(canvas, {
         let value = value.clone();
         move || {
             value();
         }
     });
+    // The percentage sits in the middle of the bar, and the fill passes through it: it is laid
+    // twice, in the color that reads on the track and in the one that reads on the fill, the
+    // second inside a box as wide as the fill.
+    let percent_text = {
+        let value = value.clone();
+        move || value().map(|f| format!("{}%", (f.clamp(0.0, 1.0) * 100.0).round() as i32)).unwrap_or_default()
+    };
+    let centered = |t: &mut Tree, label: NodeId| {
+        let b = t.new_box(TStyle {
+            position: Position::Absolute,
+            inset: taffy::Rect { left: length(0.0), top: length(0.0), right: auto(), bottom: auto() },
+            size: Size { width: percent(1.0), height: percent(1.0) },
+            display: Display::Flex,
+            align_items: AlignItems::CENTER,
+            justify_content: JustifyContent::CENTER,
+            ..Default::default()
+        });
+        t.add_child(b, label);
+        b
+    };
+    let on_track = text(percent_text.clone()).build();
+    let on_fill = text(percent_text).build();
+    let root = with_tree(|t| {
+        let root = t.new_box(TStyle {
+            display: Display::Flex,
+            align_items: AlignItems::STRETCH,
+            flex_shrink: 0.0,
+            size: Size { width: auto(), height: length(HEIGHT) },
+            ..Default::default()
+        });
+        t.set_base(canvas, |b| b.flex_grow = 1.0);
+        t.add_child(root, canvas);
+        let track_label = centered(t, on_track.id);
+        t.add_child(root, track_label);
+        // The fill's box clips the second label to the fill.
+        let clip = t.new_box(TStyle {
+            position: Position::Absolute,
+            inset: taffy::Rect { left: length(0.0), top: length(0.0), right: auto(), bottom: auto() },
+            size: Size { width: percent(0.0), height: percent(1.0) },
+            ..Default::default()
+        });
+        t.set_clip(clip, true);
+        let fill_label = centered(t, on_fill.id);
+        t.set_base(fill_label, |b| b.size.width = length(0.0));
+        t.add_child(clip, fill_label);
+        t.add_child(root, clip);
+        // The label inside the clip is as wide as the whole bar.
+        let hook = add_layout_hook(Rc::new(move || {
+            with_tree(|t| {
+                if !t.exists(root) || t.window_of(root).is_none() {
+                    return false;
+                }
+                let w = t.size_of(root).0;
+                if t.base_of(fill_label).size.width != length(w) {
+                    t.set_base(fill_label, move |b| b.size.width = length(w));
+                    return true;
+                }
+                false
+            })
+        }));
+        deltaui_reactive::on_cleanup(move || remove_layout_hook(hook));
+        (root, clip, track_label, fill_label)
+    });
+    let (root, clip, _track_label, _fill_label) = root;
+    // Colors for the two labels, and the fill's width.
+    let (on_track_id, on_fill_id) = (on_track.id, on_fill.id);
+    Effect::new({
+        let value = value.clone();
+        move || {
+            let th = theme();
+            let (off_bar, on_bar) = (th.text_on(th.control), th.text_on(th.accent));
+            let f = value();
+            with_tree(|t| {
+                t.set_style(on_track_id, Style::default().color(off_bar));
+                t.set_style(on_fill_id, Style::default().color(on_bar));
+                if t.exists(clip) {
+                    let share = f.unwrap_or(0.0).clamp(0.0, 1.0) as f32;
+                    t.set_base(clip, move |b| b.size.width = percent(share));
+                    t.set_displayed(clip, f.is_some());
+                }
+            });
+        }
+    });
     if untrack(|| value()).is_none() {
-        animate(id);
+        animate(canvas);
     } else {
         // A bar that becomes indeterminate later starts sweeping then.
         let value = value.clone();
         let running = Rc::new(Cell::new(false));
         Effect::new(move || {
             if value().is_none() && !running.replace(true) {
-                animate(id);
+                animate(canvas);
             }
         });
     }
-    with_tree(|t| t.set_role(id, Role::ProgressIndicator));
-    let el = Element::new(id);
-    apply_style(el, Some(Rc::new(|s| theme_peek(|t| t.components.progress.clone()).merged(&s))));
-    el
+    with_tree(|t| t.set_role(root, Role::ProgressIndicator));
+    let el = Element::new(root);
+    apply_style(el, Some(Rc::new(|s| theme_peek(|t| t.components.progress.clone()).merged(&s))))
 }
 
 /// A spinning arc for work of unknown length.
