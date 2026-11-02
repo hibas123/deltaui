@@ -8,12 +8,15 @@ mod app;
 mod control;
 #[cfg(not(target_arch = "wasm32"))]
 mod desktop;
+#[cfg(target_arch = "wasm32")]
+mod web;
 mod frames;
 mod shortcuts;
 mod edge_swipe;
 pub mod date;
 mod dialog;
 mod drag_out;
+#[cfg(not(target_arch = "wasm32"))]
 mod file_picker;
 mod files;
 mod window;
