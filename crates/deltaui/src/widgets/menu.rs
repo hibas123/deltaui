@@ -317,9 +317,7 @@ fn build_menu(menu: Menu, cx: MenuCtx) -> BuiltMenu {
                     if focus_first.take() {
                         if let Some(f) = built.first_item {
                             // Focus once the layer exists.
-                            deltaui_reactive::spawn_local(async move {
-                                crate::input::focus(f);
-                            });
+                            focus_when_mounted(f, 8);
                         }
                     }
                     let _ = &first;
@@ -721,4 +719,13 @@ impl View for MenuBar {
         let bar = row(items).style(|s| s.gap(crate::space(2.0)).padding(crate::space(2.0))).build();
         interact(bar, Role::MenuBar, InteractFlags::default(), InteractState::default(), |_| {})
     }
+}
+
+/// Focuses `id` as soon as it is part of a window (a layer is mounted a moment after it is built).
+fn focus_when_mounted(id: NodeId, tries: u32) {
+    deltaui_reactive::spawn_local(async move {
+        if !crate::input::focus(id) && tries > 0 {
+            focus_when_mounted(id, tries - 1);
+        }
+    });
 }

@@ -510,7 +510,7 @@ impl Tree {
                 let click_target = chain.iter().copied().find(|i| self.node(*i).h.click.is_some() && !self.is_disabled(*i));
                 self.set_active(win, click_target.or(hit));
                 self.win_mut(win).captured = None;
-                self.press_target = click_target;
+                self.press_target = if ev.button == 0 { click_target } else { None };
                 for id in chain {
                     if self.is_disabled(id) {
                         break;
