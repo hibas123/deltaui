@@ -16,6 +16,15 @@ pub(crate) fn set_password(password: bool) {
     set_kind(if password { Kind::Password } else { Kind::Text });
 }
 
+/// A text field gained (`true`) or lost focus: the on-screen keyboard comes up or goes away.
+/// Only Android has one to manage; elsewhere this does nothing.
+pub(crate) fn set_active(active: bool) {
+    #[cfg(target_os = "android")]
+    crate::android::set_ime_visible(active);
+    #[cfg(not(target_os = "android"))]
+    let _ = active;
+}
+
 /// The kind of text the on-screen keyboard is asked for.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Kind {

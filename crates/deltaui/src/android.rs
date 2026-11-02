@@ -485,6 +485,18 @@ pub(crate) fn set_ime_kind(kind: crate::ime::Kind) {
     }
 }
 
+/// Shows or hides the on-screen keyboard (a text field gained or lost focus).
+pub(crate) fn set_ime_visible(visible: bool) {
+    let Some(app) = app() else {
+        return;
+    };
+    if visible {
+        app.show_soft_input(true);
+    } else {
+        app.hide_soft_input(true);
+    }
+}
+
 // --- MARK: System document pickers (Storage Access Framework)
 
 /// What to ask the system's document picker.

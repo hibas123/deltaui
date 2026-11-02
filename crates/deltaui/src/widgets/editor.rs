@@ -899,9 +899,11 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
                     if e.password { String::new() } else { raw[from..at].to_owned() }
                 };
                 crate::ime::set_context(&before);
+                crate::ime::set_active(true);
             } else {
                 crate::ime::set_password(false);
                 crate::ime::set_multiline(false);
+                crate::ime::set_active(false);
             }
             touch(leaf, false);
         })

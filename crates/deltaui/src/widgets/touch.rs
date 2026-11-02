@@ -53,6 +53,11 @@ fn set_offset(area: NodeId, pull: f64) {
     with_tree(|t| {
         if t.exists(area) {
             let s = t.node(area).scroll;
+            // Scrolled down into the content, the pull has nothing to show (and settling it
+            // must not throw the page back to the top).
+            if s.1 > 0.0 {
+                return;
+            }
             t.set_scroll_raw(area, (s.0, -pull));
         }
     });
