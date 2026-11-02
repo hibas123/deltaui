@@ -513,7 +513,40 @@ pub(crate) fn build_root<V: View>(
     on_cleanup(move || {
         HANDLES.with(|h| h.borrow_mut().remove(&key));
     });
-    (content().build(), handle)
+    let content = content().build();
+    // On Android the system bars and the keyboard cover part of the window: keep the content out.
+    #[cfg(target_os = "android")]
+    let content = {
+        use taffy::prelude::*;
+        let root = with_tree(|t| {
+            let root = t.new_box(taffy::Style {
+                display: Display::Flex,
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::STRETCH,
+                size: taffy::Size { width: percent(1.0), height: percent(1.0) },
+                ..Default::default()
+            });
+            t.add_child(root, content.id());
+            t.set_base(content.id(), |s| {
+                s.flex_grow = 1.0;
+                s.flex_shrink = 1.0;
+                s.min_size = taffy::Size { width: length(0.0), height: length(0.0) };
+            });
+            root
+        });
+        deltaui_reactive::Effect::new(move || {
+            let b = handle.safe_area();
+            with_tree(|t| {
+                if t.exists(root) {
+                    t.set_base(root, move |s| {
+                        s.padding = taffy::Rect { left: length(b.left as f32), right: length(b.right as f32), top: length(b.top as f32), bottom: length(b.bottom as f32) };
+                    });
+                }
+            });
+        });
+        Element::new(root)
+    };
+    (content, handle)
 }
 
 /// Closes the window the current component lives in (like pressing its close button).
