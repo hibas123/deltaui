@@ -188,6 +188,9 @@ pub(crate) struct Node {
     pub(crate) value_fn: Option<Rc<dyn Fn() -> String>>,
     /// Made interactive by `interact` (tests look for these).
     pub(crate) interactive: bool,
+    /// Styles applied by views that wrap each other (a widget's own look, then the user's),
+    /// merged in order into `style`.
+    pub(crate) style_layers: Vec<Style>,
 }
 
 /// Counters, for tests and benchmarks.
@@ -340,6 +343,7 @@ impl Tree {
             tag: None,
             value_fn: None,
             interactive: false,
+            style_layers: Vec::new(),
         });
         id
     }
@@ -469,6 +473,26 @@ impl Tree {
     }
 
     // ---- Styles
+
+    /// Adds a layer to the style of a node and returns its slot; see [`set_style_layer`](Self::set_style_layer).
+    pub(crate) fn add_style_layer(&mut self, id: NodeId) -> usize {
+        let n = self.node_mut(id);
+        n.style_layers.push(Style::default());
+        n.style_layers.len() - 1
+    }
+
+    /// Sets one layer of a node's style; the node shows the layers merged, later over earlier.
+    pub(crate) fn set_style_layer(&mut self, id: NodeId, slot: usize, style: Style) {
+        let merged = {
+            let n = self.node_mut(id);
+            if slot >= n.style_layers.len() {
+                n.style_layers.resize(slot + 1, Style::default());
+            }
+            n.style_layers[slot] = style;
+            n.style_layers.iter().fold(Style::default(), |acc, l| acc.merged(l))
+        };
+        self.set_style(id, merged);
+    }
 
     /// Sets the style of a node: visual look, padding, border, gap and size.
     pub fn set_style(&mut self, id: NodeId, style: Style) {

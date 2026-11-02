@@ -122,14 +122,17 @@ pub trait View: 'static {
 pub(crate) fn apply_style(element: Element, base: Option<BaseStyle>) -> Element {
     let Some(base) = base else { return element };
     let id = element.id;
+    // A widget that styles its own node and is styled again from outside (the widget's look,
+    // then the user's) keeps each in a layer of its own, so neither undoes the other.
+    let slot = with_tree(|t| t.add_style_layer(id));
     let initial = bind(move || base(Style::default()), move |style: Style| {
         with_tree(|t| {
             if t.exists(id) {
-                t.set_style(id, style)
+                t.set_style_layer(id, slot, style)
             }
         })
     });
-    with_tree(|t| t.set_style(id, initial));
+    with_tree(|t| t.set_style_layer(id, slot, initial));
     element
 }
 

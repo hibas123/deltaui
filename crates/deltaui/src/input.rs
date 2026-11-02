@@ -28,7 +28,7 @@ fn run(calls: Vec<Call>) {
 
 impl Tree {
     fn interactive(n: &Node) -> bool {
-        n.h.any() || n.block || n.focusable || n.cursor != Cursor::Default
+        n.h.any() || n.block || n.focusable || n.cursor != Cursor::Default || n.style.variants.iter().any(|(v, _)| *v == crate::style::Variant::Hovered)
     }
 
     fn hit_in(&self, id: NodeId, origin: Vec2, x: f64, y: f64, any: bool) -> Option<NodeId> {
