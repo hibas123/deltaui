@@ -928,7 +928,6 @@ pub fn stepper(
                     .style(move |s| {
                         let t = theme();
                         s.height(2.0)
-                            .width(12.0)
                             .background(if current.get() >= index {
                                 t.accent
                             } else {

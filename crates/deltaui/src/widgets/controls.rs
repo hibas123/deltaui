@@ -624,15 +624,19 @@ pub fn progress(value: impl Fn() -> Option<f64> + 'static) -> Element {
         let value = value.clone();
         move || value().map(|f| format!("{}%", (f.clamp(0.0, 1.0) * 100.0).round() as i32)).unwrap_or_default()
     };
+    // All layers share the one cell of a grid, so they lie on top of each other.
+    let cell = |mut style: TStyle| {
+        style.grid_row = taffy::Line { start: taffy::style_helpers::line(1), end: taffy::style_helpers::span(1) };
+        style.grid_column = taffy::Line { start: taffy::style_helpers::line(1), end: taffy::style_helpers::span(1) };
+        style
+    };
     let centered = |t: &mut Tree, label: NodeId| {
-        let b = t.new_box(TStyle {
-            position: Position::Absolute,
-            inset: taffy::Rect { left: length(0.0), top: length(0.0), right: length(0.0), bottom: length(0.0) },
+        let b = t.new_box(cell(TStyle {
             display: Display::Flex,
             align_items: AlignItems::CENTER,
             justify_content: JustifyContent::CENTER,
             ..Default::default()
-        });
+        }));
         t.add_child(b, label);
         b
     };
@@ -640,26 +644,31 @@ pub fn progress(value: impl Fn() -> Option<f64> + 'static) -> Element {
     let on_fill = text(percent_text).build();
     let root = with_tree(|t| {
         let root = t.new_box(TStyle {
-            display: Display::Flex,
-            align_items: AlignItems::STRETCH,
+            display: Display::Grid,
+            grid_template_columns: vec![taffy::style_helpers::fr(1.0)],
+            grid_template_rows: vec![length(HEIGHT)],
             flex_shrink: 0.0,
-            size: Size { width: auto(), height: length(HEIGHT) },
             ..Default::default()
         });
-        t.set_base(canvas, |b| b.flex_grow = 1.0);
+        t.set_base(canvas, move |b| {
+            b.grid_row = taffy::Line { start: taffy::style_helpers::line(1), end: taffy::style_helpers::span(1) };
+            b.grid_column = taffy::Line { start: taffy::style_helpers::line(1), end: taffy::style_helpers::span(1) };
+        });
         t.add_child(root, canvas);
         let track_label = centered(t, on_track.id);
         t.add_child(root, track_label);
         // The fill's box clips the second label to the fill.
-        let clip = t.new_box(TStyle {
-            position: Position::Absolute,
-            inset: taffy::Rect { left: length(0.0), top: length(0.0), right: auto(), bottom: auto() },
-            size: Size { width: percent(0.0), height: percent(1.0) },
+        let clip = t.new_box(cell(TStyle {
+            justify_self: Some(AlignItems::START),
+            size: Size { width: percent(0.0), height: auto() },
             ..Default::default()
-        });
+        }));
         t.set_clip(clip, true);
         let fill_label = centered(t, on_fill.id);
-        t.set_base(fill_label, |b| b.size.width = length(0.0));
+        t.set_base(fill_label, |b| {
+            b.size.width = length(0.0);
+            b.flex_shrink = 0.0;
+        });
         t.add_child(clip, fill_label);
         t.add_child(root, clip);
         // The label inside the clip is as wide as the whole bar.
