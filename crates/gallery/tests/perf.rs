@@ -3,9 +3,6 @@
 
 use std::time::Instant;
 
-use deltaui::masonry::core::Widget;
-use deltaui::masonry::widgets::Split;
-use deltaui::raw::VirtualScroll;
 use deltaui::testing::Harness;
 
 fn per_step(label: &str, steps: usize, mut f: impl FnMut(usize)) -> f64 {
@@ -19,13 +16,14 @@ fn per_step(label: &str, steps: usize, mut f: impl FnMut(usize)) -> f64 {
     ms
 }
 
-fn center_of(h: &Harness, id: deltaui::masonry::core::WidgetId) -> (f64, f64, f64) {
-    let w = h.widget(id);
-    let rect = w
-        .ctx()
-        .window_transform()
-        .transform_rect_bbox(w.ctx().border_box());
+fn center_of(h: &Harness, id: deltaui::NodeId) -> (f64, f64, f64) {
+    let rect = h.rect_of(id);
     (rect.x0, rect.center().y, rect.width())
+}
+
+/// The long list of the "Big lists" page.
+fn big_list(h: &Harness) -> deltaui::NodeId {
+    h.scrollers().into_iter().find(|id| h.scroll_max(*id).1 > 100_000.0).expect("the long list")
 }
 
 #[test]
@@ -33,9 +31,10 @@ fn split_drag() {
     let mut h = Harness::with_size(980, 680, gallery::app);
     h.click_text("Layout");
     h.click_text("Split");
-    let id = h.find_all::<Split<dyn Widget, dyn Widget>>()[0];
-    let (x0, y, width) = center_of(&h, id);
-    let bar = x0 + width * 0.4;
+    // The split's bar is what shows the resize cursor.
+    let bar_node = h.find_cursor(deltaui::Cursor::ResizeH)[0];
+    let (bx, y, _) = center_of(&h, bar_node);
+    let bar = bx;
     h.mouse_move((bar, y));
     h.mouse_down();
     per_step("split drag: move (incl. layout)", 200, |i| {
@@ -46,26 +45,20 @@ fn split_drag() {
         h.render();
     });
     h.mouse_up();
-    let first_pane = h.widget(id).children()[0].id();
-    let (_, _, w_after) = center_of(&h, first_pane);
-    println!(
-        "first pane width after drag: {w_after:.1} (initial ~{:.1})",
-        width * 0.4
-    );
 }
 
 #[test]
 fn virtual_list_scroll() {
     let mut h = Harness::with_size(980, 680, gallery::app);
     h.click_text("Big lists");
-    let id = h.find_all::<VirtualScroll>()[0];
+    let id = big_list(&h);
     let (x0, y, width) = center_of(&h, id);
     h.mouse_move((x0 + width / 2.0, y));
     per_step("virtual list: wheel 40px", 200, |_| {
-        h.scroll_wheel(0.0, -40.0)
+        h.scroll_wheel(0.0, 40.0)
     });
     per_step("virtual list: wheel 40px + render", 50, |_| {
-        h.scroll_wheel(0.0, -40.0);
+        h.scroll_wheel(0.0, 40.0);
         h.render();
     });
     let visible: Vec<String> = h
@@ -91,15 +84,15 @@ fn idle_pump() {
 fn virtual_list_fast_scroll() {
     let mut h = Harness::with_size(980, 680, gallery::app);
     h.click_text("Big lists");
-    let id = h.find_all::<VirtualScroll>()[0];
+    let id = big_list(&h);
     let (x0, y, width) = center_of(&h, id);
     h.mouse_move((x0 + width / 2.0, y));
     for px in [120.0, 600.0, 2400.0] {
         per_step(&format!("fast scroll: wheel {px}px"), 30, |_| {
-            h.scroll_wheel(0.0, -px)
+            h.scroll_wheel(0.0, px)
         });
         per_step(&format!("fast scroll: wheel {px}px + render"), 30, |_| {
-            h.scroll_wheel(0.0, -px);
+            h.scroll_wheel(0.0, px);
             h.render();
         });
     }
@@ -112,18 +105,7 @@ fn theme_change() {
         let mut h = Harness::with_size(980, 680, gallery::app);
         h.click_text(page);
         h.pump();
-        fn count(w: deltaui::masonry::core::WidgetRef<'_, dyn Widget>) -> usize {
-            1 + w.children().into_iter().map(count).sum::<usize>()
-        }
-        let total: usize = h
-            .layer_roots()
-            .into_iter()
-            .map(|id| count(h.widget(id)))
-            .sum();
-        println!(
-            "{page}: {total} widgets, {} style stacks",
-            h.shared_style_stacks()
-        );
+        println!("{page}: {} nodes", h.all_nodes().len());
         per_step(&format!("{page}: accent change (pump)"), 20, |i| {
             update_theme(|t| t.accent = rgb(40 + i as u8 * 7, 100, 200));
             h.pump();
@@ -157,11 +139,7 @@ fn theme_editor_picker_drag() {
     h.click_text("Theme editor");
     h.click_text("border");
     h.pump();
-    let area = h
-        .find_all::<deltaui::masonry::widgets::Canvas>()
-        .into_iter()
-        .find(|id| !h.widget(*id).ctx().is_stashed())
-        .unwrap();
+    let area = h.canvases()[0];
     let (x0, y, width) = center_of(&h, area);
     h.mouse_move((x0 + 10.0, y));
     h.mouse_down();
@@ -188,11 +166,7 @@ fn theme_editor_picker_move_only() {
     h.click_text("Theme editor");
     h.click_text("border");
     h.pump();
-    let area = h
-        .find_all::<deltaui::masonry::widgets::Canvas>()
-        .into_iter()
-        .find(|id| !h.widget(*id).ctx().is_stashed())
-        .unwrap();
+    let area = h.canvases()[0];
     let (x0, y, width) = center_of(&h, area);
     h.mouse_move((x0 + 10.0, y));
     h.mouse_down();
@@ -205,7 +179,7 @@ fn theme_editor_picker_move_only() {
 fn virtual_list_long_scroll() {
     let mut h = Harness::with_size(980, 680, gallery::app);
     h.click_text("Big lists");
-    let id = h.find_all::<VirtualScroll>()[0];
+    let id = big_list(&h);
     let (x0, y, width) = center_of(&h, id);
     h.mouse_move((x0 + width / 2.0, y));
     for round in 0..8 {
@@ -213,19 +187,18 @@ fn virtual_list_long_scroll() {
             &format!("long scroll, round {round}: wheel 40px"),
             1000,
             |_| {
-                h.scroll_wheel(0.0, -40.0);
+                h.scroll_wheel(0.0, 40.0);
             },
         );
     }
-    let stacks = h.shared_style_stacks();
-    println!("style stacks: {stacks}");
+
 }
 
 #[test]
 fn pointer_move_over_big_list() {
     let mut h = Harness::with_size(980, 680, gallery::app);
     h.click_text("Big lists");
-    let id = h.find_all::<VirtualScroll>()[0];
+    let id = big_list(&h);
     let (x0, y, width) = center_of(&h, id);
     h.mouse_move((x0 + 10.0, y));
     per_step("pointer move inside the list", 600, |i| {
@@ -251,12 +224,8 @@ fn pointer_move_over_big_list() {
 fn big_list_scrollbar_drag() {
     let mut h = Harness::with_size(980, 680, gallery::app);
     h.click_text("Big lists");
-    let id = h.find_all::<VirtualScroll>()[0];
-    let w = h.widget(id);
-    let rect = w
-        .ctx()
-        .window_transform()
-        .transform_rect_bbox(w.ctx().border_box());
+    let id = big_list(&h);
+    let rect = h.rect_of(id);
     // The thumb sits at the right edge of the list, at the top while the list is at offset 0.
     let x = rect.x1 - 3.0;
     h.mouse_move((x, rect.y0 + 8.0));
@@ -287,16 +256,14 @@ fn big_list_scrollbar_drag() {
 }
 
 #[test]
-fn gallery_startup_and_style_stacks() {
+fn gallery_startup() {
     let mut best = std::time::Duration::MAX;
-    let mut stacks = 0;
     for _ in 0..5 {
         let start = Instant::now();
-        let h = Harness::with_size(980, 680, gallery::app);
+        let _h = Harness::with_size(980, 680, gallery::app);
         best = best.min(start.elapsed());
-        stacks = h.shared_style_stacks();
     }
-    println!("build gallery: {best:?} ({stacks} style stacks)");
+    println!("build gallery: {best:?}");
     deltaui::testing::record_metric("build gallery", best.as_secs_f64() * 1000.0, "ms");
 
     // Pages built lazily or switched create and release stacks too.
