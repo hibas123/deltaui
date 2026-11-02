@@ -44,7 +44,7 @@ fn texts_follow_the_locale_and_fill_in_arguments_and_plurals() {
     );
     assert!(h.find_text("OK").is_some());
     let placeholders: Vec<String> = h
-        .find_all::<masonry::widgets::TextInput>()
+        .inputs()
         .into_iter()
         .filter_map(|id| {
             h.widget(id)

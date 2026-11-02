@@ -1,37 +1,77 @@
-//! The widget that draws and edits a node graph. It keeps a copy of the graph and the selection;
-//! what the user does is reported as [`EditorAction`]s, which the view applies to the
-//! [`NodeGraph`](super::NodeGraph) (the widget never changes the graph itself, apart from
+//! The editor that draws and edits a node graph. It keeps a copy of the graph and the
+//! selection; what the user does is reported as [`EditorAction`]s, which the view applies to
+//! the [`NodeGraph`](super::NodeGraph) (the editor never changes the graph itself, apart from
 //! showing nodes where they are dragged to).
 
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 
-use masonry::accesskit::{Node, Role};
-use masonry::core::keyboard::{Key, KeyState, NamedKey};
-use masonry::core::{
-    AccessCtx, BrushIndex, ChildrenIds, CursorIcon, EventCtx, LayoutCtx, MeasureCtx, Modifiers,
-    PaintCtx, PointerButton, PointerButtonEvent, PointerEvent, PointerGesture, PointerGestureEvent,
-    PointerId, PointerScrollEvent, PointerState, PointerType, PointerUpdate, PropertiesMut,
-    PropertiesRef, QueryCtx, RegisterCtx, ScrollDelta, TextEvent, Update, UpdateCtx, Widget,
-    WidgetMut, render_text,
-};
+use masonry::core::keyboard::{Key, NamedKey};
+use masonry::core::{render_text, BrushIndex, Modifiers};
 use masonry::imaging::Painter;
-use masonry::kurbo::{
-    Affine, BezPath, Circle, CubicBez, Line, ParamCurve, ParamCurveExtrema, Point, Rect,
-    RoundedRect, RoundedRectRadii, Size, Stroke, Vec2,
-};
-use masonry::layout::{LenReq, Length};
+use masonry::kurbo::{Affine, BezPath, Circle, CubicBez, Line, ParamCurve, ParamCurveExtrema, Point, Rect, RoundedRect, RoundedRectRadii, Size, Stroke, Vec2};
 use masonry::parley::style::{FontWeight, GenericFamily, StyleProperty};
 use masonry::parley::{FontContext, Layout, LayoutContext};
 use masonry::peniko::{Brush, Color};
 
 use super::model::{
-    BODY_TOP, BorderStyle, Connection, GraphData, HEADER_HEIGHT, LINE_HEIGHT, MAX_ZOOM, MIN_ZOOM,
-    Minimap, Node as GraphNode, NodeId, PORT_RADIUS, PortRef, PortSide, Selection, Viewport,
-    connection_curve, grid_step, snap,
+    connection_curve, grid_step, snap, BorderStyle, Connection, GraphData, Minimap, Node as GraphNode, NodeId, PortRef, PortSide, Selection, Viewport, BODY_TOP, HEADER_HEIGHT, LINE_HEIGHT, MAX_ZOOM, MIN_ZOOM, PORT_RADIUS,
 };
-use crate::theme::{Theme, theme};
+use crate::theme::{theme, Theme};
+use crate::tree::Cursor;
+
+/// What the interaction code asks of its host (the stand-in for Masonry's event context): the
+/// host redraws, and delivers the actions after the event.
+#[derive(Default)]
+pub(crate) struct Ctx {
+    pub redraw: bool,
+    pub relayout: bool,
+    pub focus: bool,
+    pub anim: bool,
+    pub actions: Vec<EditorAction>,
+}
+
+impl Ctx {
+    fn request_layout(&mut self) {
+        self.relayout = true;
+        self.redraw = true;
+    }
+    fn request_paint_only(&mut self) {
+        self.redraw = true;
+    }
+    fn request_focus(&mut self) {
+        self.focus = true;
+    }
+    fn capture_pointer(&mut self) {}
+    fn request_anim_frame(&mut self) {
+        self.anim = true;
+    }
+    fn submit_action<A>(&mut self, a: EditorAction) {
+        self.actions.push(a);
+    }
+    fn scale_factor(&self) -> f64 {
+        1.0
+    }
+}
+
+/// A pointer press, with what the editor needs of it.
+pub(crate) struct Press {
+    pub at: Point,
+    pub window: Point,
+    pub button: Btn,
+    pub touch: bool,
+    pub count: u8,
+    pub mods: Modifiers,
+    pub id: u64,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Btn {
+    Primary,
+    Auxiliary,
+    Secondary,
+}
 
 // --- MARK: Events
 
@@ -272,7 +312,7 @@ const CONTROL_H: f64 = 32.0;
 const MINIMAP_SIZE: Size = Size::new(176.0, 116.0);
 
 /// See the module docs.
-pub(crate) struct NodeEditorWidget {
+pub(crate) struct Editor {
     graph: Rc<GraphData>,
     selection: Selection,
     opts: Options,
@@ -284,7 +324,7 @@ pub(crate) struct NodeEditorWidget {
     mode: Mode,
     hover: Hover,
     space: bool,
-    touches: Vec<(Option<PointerId>, Point)>,
+    touches: Vec<(u64, Point)>,
     pinch: Option<(f64, Point)>,
     /// A touch that may become a long press: where it started, how long it has been held.
     long_press: Option<(Point, u64, ContextTarget)>,
@@ -303,7 +343,7 @@ pub(crate) struct NodeEditorWidget {
     fits: u64,
 }
 
-impl NodeEditorWidget {
+impl Editor {
     pub(crate) fn new(
         graph: Rc<GraphData>,
         selection: Selection,
@@ -311,7 +351,7 @@ impl NodeEditorWidget {
         commands: Vec<ViewCommand>,
     ) -> Self {
         let opts_auto_fit = opts.auto_fit;
-        NodeEditorWidget {
+        Editor {
             graph,
             selection,
             opts,
@@ -337,10 +377,8 @@ impl NodeEditorWidget {
         }
     }
 
-    pub(crate) fn run_commands(this: &mut WidgetMut<'_, Self>, commands: Vec<ViewCommand>) {
-        this.widget.commands.extend(commands);
-        this.ctx.request_layout();
-        this.ctx.request_paint_only();
+    pub(crate) fn run_commands(&mut self, commands: Vec<ViewCommand>) {
+        self.commands.extend(commands);
     }
 
     fn apply_commands(&mut self) {
@@ -370,13 +408,6 @@ impl NodeEditorWidget {
         }
     }
 
-    /// The user moved the view by hand (and didn't ask to fit): stop following the graph.
-    fn user_moved(&mut self, before: Viewport, fits: u64) {
-        if self.view != before && self.fits == fits {
-            self.following = false;
-        }
-    }
-
     /// The viewport if the app hasn't been told about it yet.
     fn view_to_report(&mut self) -> Option<Viewport> {
         (self.reported != Some(self.view)).then(|| {
@@ -387,31 +418,22 @@ impl NodeEditorWidget {
 
     // --- Updates from the reactive side
 
-    pub(crate) fn set_graph(this: &mut WidgetMut<'_, Self>, graph: Rc<GraphData>) {
-        let w = &mut *this.widget;
-        // A drag in progress keeps showing its own positions.
+    pub(crate) fn set_graph(&mut self, graph: Rc<GraphData>) {
         // What the editor shows already (a node the user just dragged) is not a change.
-        let changed = layout_signature(&w.graph) != layout_signature(&graph);
-        w.graph = graph;
-        w.refit |= changed && w.following;
-        w.text_dirty = true;
-        w.prune_selection();
-        this.ctx.request_layout();
-        this.ctx.request_paint_only();
+        let changed = layout_signature(&self.graph) != layout_signature(&graph);
+        self.graph = graph;
+        self.refit |= changed && self.following;
+        self.text_dirty = true;
+        self.prune_selection();
     }
 
-    pub(crate) fn set_selection(this: &mut WidgetMut<'_, Self>, selection: Selection) {
-        if this.widget.selection != selection {
-            this.widget.selection = selection;
-            this.ctx.request_paint_only();
-        }
+    pub(crate) fn set_selection(&mut self, selection: Selection) {
+        self.selection = selection;
     }
 
-    pub(crate) fn theme_changed(this: &mut WidgetMut<'_, Self>) {
-        this.widget.text_dirty = true;
-        this.widget.text.sizes = (0, 0);
-        this.ctx.request_layout();
-        this.ctx.request_paint_only();
+    pub(crate) fn theme_changed(&mut self) {
+        self.text_dirty = true;
+        self.text.sizes = (0, 0);
     }
 
     fn prune_selection(&mut self) {
@@ -532,7 +554,7 @@ impl NodeEditorWidget {
         self.fitted = true;
     }
 
-    fn zoom_by(&mut self, ctx: &mut EventCtx<'_>, at: Point, factor: f64) {
+    fn zoom_by(&mut self, ctx: &mut Ctx, at: Point, factor: f64) {
         self.view.zoom_at(at, factor);
         self.fitted = true;
         ctx.request_layout();
@@ -549,119 +571,79 @@ impl NodeEditorWidget {
         self.fitted = true;
     }
 
-    fn pointer_event(&mut self, ctx: &mut EventCtx<'_>, event: &PointerEvent) {
-        match event {
-            PointerEvent::Down(e) => {
-                let at = Self::local(ctx, &e.state);
-                if e.pointer.pointer_type == PointerType::Touch {
-                    self.touches.push((e.pointer.pointer_id, at));
-                    if self.touches.len() == 2 {
-                        // A second finger turns whatever the first began into a pinch.
-                        self.cancel(ctx);
-                        self.pinch = self.touch_pair();
-                        ctx.set_handled();
-                        return;
-                    }
-                }
-                self.pan_anchor = at;
-                self.press(ctx, e);
-                // A right click goes on to the parent, so that `.context_menu(..)` around the
-                // editor opens its menu.
-                if e.button != Some(PointerButton::Secondary) {
-                    ctx.set_handled();
-                }
-            }
-            PointerEvent::Move(PointerUpdate {
-                pointer, current, ..
-            }) => {
-                self.moved(ctx, pointer, current);
-            }
-            PointerEvent::Up(PointerButtonEvent { pointer, state, .. }) => {
-                self.touches.retain(|(id, _)| *id != pointer.pointer_id);
-                if self.touches.len() < 2 {
-                    self.pinch = None;
-                }
-                self.release(ctx, state);
-            }
-            PointerEvent::Cancel(_) => {
-                self.touches.clear();
-                self.pinch = None;
+    /// A press (any button, any pointer).
+    pub(crate) fn down(&mut self, ctx: &mut Ctx, e: &Press) {
+        if e.touch {
+            self.touches.push((e.id, e.at));
+            if self.touches.len() == 2 {
+                // A second finger turns whatever the first began into a pinch.
                 self.cancel(ctx);
+                self.pinch = self.touch_pair();
+                return;
             }
-            PointerEvent::Leave(_) if matches!(self.mode, Mode::Idle) => {
-                self.set_hover(ctx, Hover::Nothing);
-            }
-            PointerEvent::Gesture(PointerGestureEvent {
-                gesture: PointerGesture::Pinch(delta),
-                state,
-                ..
-            }) => {
-                let at = Self::local(ctx, state);
-                self.zoom_by(ctx, at, 1.0 + f64::from(*delta));
-                ctx.set_handled();
-            }
-            PointerEvent::Scroll(PointerScrollEvent { delta, state, .. }) => {
-                let at = Self::local(ctx, state);
-                let scale = ctx.scale_factor();
-                let line = masonry::dpi::PhysicalPosition {
-                    x: 40.0 * scale,
-                    y: 40.0 * scale,
-                };
-                let page = masonry::dpi::PhysicalPosition {
-                    x: self.size.width * scale,
-                    y: self.size.height * scale,
-                };
-                let px = delta.to_pixel_delta(line, page).to_logical::<f64>(scale);
-                let m = state.modifiers;
-                // A mouse wheel zooms; a touchpad's two-finger scroll pans, and zooms with Ctrl.
-                let wheel = !matches!(delta, ScrollDelta::PixelDelta(_));
-                if wheel || m.ctrl() || m.meta() {
-                    self.zoom_by(ctx, at, (px.y * 0.0025).exp());
-                } else {
-                    self.view.pan += Vec2::new(px.x, px.y);
-                    self.fitted = true;
-                    ctx.request_paint_only();
-                }
-                ctx.set_handled();
-            }
-            _ => {}
+        }
+        self.pan_anchor = e.at;
+        self.press(ctx, e);
+    }
+
+    pub(crate) fn up(&mut self, ctx: &mut Ctx, at: Point, window: Point, id: u64) {
+        self.touches.retain(|(i, _)| *i != id);
+        if self.touches.len() < 2 {
+            self.pinch = None;
+        }
+        self.release(ctx, at, window);
+    }
+
+    pub(crate) fn cancelled(&mut self, ctx: &mut Ctx) {
+        self.touches.clear();
+        self.pinch = None;
+        self.cancel(ctx);
+    }
+
+    pub(crate) fn left(&mut self, ctx: &mut Ctx) {
+        if matches!(self.mode, Mode::Idle) {
+            self.set_hover(ctx, Hover::Nothing);
         }
     }
 
-    fn text_event(&mut self, ctx: &mut EventCtx<'_>, event: &TextEvent) {
-        let TextEvent::Keyboard(key) = event else {
-            return;
-        };
+    /// A pinch gesture of a touchpad or the Ctrl+wheel: zoom around `at`.
+    pub(crate) fn pinch_by(&mut self, ctx: &mut Ctx, at: Point, factor: f64) {
+        self.zoom_by(ctx, at, factor);
+    }
+
+    /// A scroll of the wheel or touchpad pans the view (Ctrl+scroll zooms: see `pinch_by`).
+    pub(crate) fn wheel(&mut self, ctx: &mut Ctx, _at: Point, dx: f64, dy: f64) {
+        self.view.pan += Vec2::new(dx, dy);
+        self.fitted = true;
+        ctx.request_paint_only();
+    }
+
+    /// A key press or release; whether it was used.
+    pub(crate) fn key_event(&mut self, ctx: &mut Ctx, key: &masonry::core::KeyboardEvent) -> bool {
+        use masonry::core::keyboard::KeyState;
         if key.key == Key::Character(" ".into()) {
             let down = key.state == KeyState::Down;
             if self.space != down {
                 self.space = down;
                 ctx.request_paint_only();
             }
-            if down {
-                ctx.set_handled();
-            }
-            return;
+            return down;
         }
-        if key.state != KeyState::Down || !ctx.is_focus_target() {
-            return;
+        if key.state != KeyState::Down {
+            return false;
         }
-        if self.key(ctx, &key.key, key.modifiers) {
-            ctx.set_handled();
-        }
+        self.key(ctx, &key.key, key.modifiers)
     }
 
-    fn local(ctx: &EventCtx<'_>, state: &PointerState) -> Point {
-        ctx.local_position(state.position)
-    }
-
-    fn window_point(state: &PointerState) -> Point {
-        state.logical_point()
+    pub(crate) fn focus_changed(&mut self, focused: bool) {
+        if !focused {
+            self.space = false;
+        }
     }
 
     // --- Selection
 
-    fn select(&mut self, ctx: &mut EventCtx<'_>, selection: Selection) {
+    fn select(&mut self, ctx: &mut Ctx, selection: Selection) {
         if self.selection != selection {
             self.selection = selection.clone();
             ctx.submit_action::<EditorAction>(EditorAction::Select(selection));
@@ -671,16 +653,16 @@ impl NodeEditorWidget {
 
     // --- Pointer
 
-    fn press(&mut self, ctx: &mut EventCtx<'_>, event: &PointerButtonEvent) {
-        let at = Self::local(ctx, &event.state);
-        let m = event.state.modifiers;
-        let touch = event.pointer.pointer_type == PointerType::Touch;
+    fn press(&mut self, ctx: &mut Ctx, event: &Press) {
+        let at = event.at;
+        let m = event.mods;
+        let touch = event.touch;
         let hit = self.hit(at, touch);
         let g = self.to_graph(at);
         ctx.request_focus();
-        self.last_window_pos = Self::window_point(&event.state);
+        self.last_window_pos = event.window;
         match event.button {
-            Some(PointerButton::Secondary) => {
+            Btn::Secondary => {
                 let target = self.select_for_context(ctx, hit);
                 ctx.submit_action::<EditorAction>(EditorAction::Context(ContextEvent {
                     position: g,
@@ -689,13 +671,12 @@ impl NodeEditorWidget {
                 }));
                 return;
             }
-            Some(PointerButton::Auxiliary) => {
+            Btn::Auxiliary => {
                 self.mode = Mode::Pan;
                 ctx.capture_pointer();
                 return;
             }
-            Some(PointerButton::Primary) | None => {}
-            Some(_) => return,
+            Btn::Primary => {}
         }
         ctx.capture_pointer();
         let shift = m.shift() || m.ctrl() || m.meta();
@@ -744,7 +725,7 @@ impl NodeEditorWidget {
                 let selected = next.has_node(id);
                 self.select(ctx, next);
                 ctx.submit_action::<EditorAction>(EditorAction::Click(id));
-                if event.state.count == 2 {
+                if event.count == 2 {
                     ctx.submit_action::<EditorAction>(EditorAction::Activate(id));
                     return;
                 }
@@ -807,7 +788,7 @@ impl NodeEditorWidget {
     }
 
     /// A right click selects what it hits (unless it is selected already), then asks for a menu.
-    fn select_for_context(&mut self, ctx: &mut EventCtx<'_>, hit: Hover) -> ContextTarget {
+    fn select_for_context(&mut self, ctx: &mut Ctx, hit: Hover) -> ContextTarget {
         match hit {
             Hover::Node(id) | Hover::Port(PortRef { node: id, .. }) => {
                 if !self.selection.has_node(id) {
@@ -825,7 +806,7 @@ impl NodeEditorWidget {
         }
     }
 
-    fn control(&mut self, ctx: &mut EventCtx<'_>, control: Control) {
+    fn control(&mut self, ctx: &mut Ctx, control: Control) {
         let c = self.center();
         match control {
             Control::ZoomOut => self.zoom_by(ctx, c, 1.0 / 1.25),
@@ -839,22 +820,12 @@ impl NodeEditorWidget {
         }
     }
 
-    fn moved(
-        &mut self,
-        ctx: &mut EventCtx<'_>,
-        pointer: &masonry::core::PointerInfo,
-        state: &PointerState,
-    ) {
-        let at = Self::local(ctx, state);
-        let touch = pointer.pointer_type == PointerType::Touch;
-        self.last_window_pos = Self::window_point(state);
+    /// The pointer moved (`pressed`: a button is down).
+    pub(crate) fn moved(&mut self, ctx: &mut Ctx, at: Point, window: Point, touch: bool, id: u64, pressed: bool) {
+        self.last_window_pos = window;
 
         // Two fingers: pinch and pan.
-        if let Some(t) = self
-            .touches
-            .iter_mut()
-            .find(|(id, _)| *id == pointer.pointer_id)
-        {
+        if let Some(t) = self.touches.iter_mut().find(|(i, _)| *i == id) {
             t.1 = at;
         }
         if let (Some((last, last_center)), Some((distance, center))) =
@@ -868,7 +839,7 @@ impl NodeEditorWidget {
                 ctx.request_paint_only();
             }
             self.pinch = Some((distance, center));
-            ctx.set_handled();
+            
             return;
         }
 
@@ -881,7 +852,7 @@ impl NodeEditorWidget {
         let g = self.to_graph(at);
         match &mut self.mode {
             Mode::Idle => {
-                let hover = if state.buttons.is_empty() {
+                let hover = if !pressed {
                     self.hit(at, touch)
                 } else {
                     self.hover
@@ -965,10 +936,8 @@ impl NodeEditorWidget {
         self.pan_anchor = at;
     }
 
-    fn release(&mut self, ctx: &mut EventCtx<'_>, state: &PointerState) {
+    fn release(&mut self, ctx: &mut Ctx, at: Point, window: Point) {
         self.long_press = None;
-        let at = Self::local(ctx, state);
-        let window = Self::window_point(state);
         match std::mem::replace(&mut self.mode, Mode::Idle) {
             Mode::MoveNodes { origin, moved, .. } => {
                 if moved {
@@ -1019,7 +988,7 @@ impl NodeEditorWidget {
     }
 
     /// Abandons the interaction under way (a second finger, Escape): nodes go back.
-    fn cancel(&mut self, ctx: &mut EventCtx<'_>) {
+    fn cancel(&mut self, ctx: &mut Ctx) {
         self.long_press = None;
         if let Mode::MoveNodes { origin, .. } = std::mem::replace(&mut self.mode, Mode::Idle) {
             let graph = Rc::make_mut(&mut self.graph);
@@ -1033,7 +1002,7 @@ impl NodeEditorWidget {
         ctx.request_paint_only();
     }
 
-    fn set_hover(&mut self, ctx: &mut EventCtx<'_>, hover: Hover) {
+    fn set_hover(&mut self, ctx: &mut Ctx, hover: Hover) {
         if self.hover != hover {
             self.hover = hover;
             ctx.request_paint_only();
@@ -1049,7 +1018,7 @@ impl NodeEditorWidget {
 
     // --- Keyboard
 
-    fn key(&mut self, ctx: &mut EventCtx<'_>, key: &Key, m: Modifiers) -> bool {
+    fn key(&mut self, ctx: &mut Ctx, key: &Key, m: Modifiers) -> bool {
         let action = m.ctrl() || m.meta();
         let selected = self.selection.clone();
         match key {
@@ -1949,43 +1918,48 @@ fn corner_radii(radius: f64, grow: f64, t: &Theme) -> RoundedRectRadii {
 }
 
 fn theme_with_sizes() -> (f32, f32) {
-    crate::theme_with(|t| (t.font_size, t.font_small()))
+    crate::theme::theme_peek(|t| (t.font_size, t.font_small()))
 }
 
-impl Widget for NodeEditorWidget {
-    type Action = EditorAction;
+impl Editor {
+    pub(crate) fn size(&self) -> Size {
+        self.size
+    }
 
-    fn on_pointer_event(
-        &mut self,
-        ctx: &mut EventCtx<'_>,
-        _: &mut PropertiesMut<'_>,
-        event: &PointerEvent,
-    ) {
-        let (view, fits) = (self.view, self.fits);
-        self.pointer_event(ctx, event);
-        self.user_moved(view, fits);
-        // Pan and zoom end up in the layout, which tells the app.
-        if self.reported != Some(self.view) {
-            ctx.request_layout();
+    pub(crate) fn set_size_for_paint(&mut self, size: Size) {
+        self.size = size;
+        self.rebuild();
+    }
+
+    /// Whether the app has not been told about the view yet (then a layout is needed).
+    pub(crate) fn needs_relayout(&self) -> bool {
+        self.reported != Some(self.view)
+    }
+
+    pub(crate) fn is_pressed(&self) -> bool {
+        !matches!(self.mode, Mode::Idle)
+    }
+
+    /// The view and fit count before an interaction, for [`user_moved`](Self::user_moved).
+    pub(crate) fn view_marker(&self) -> (Viewport, u64) {
+        (self.view, self.fits)
+    }
+
+    pub(crate) fn user_moved(&mut self, before: Viewport, fits: u64) {
+        if self.view != before && self.fits == fits {
+            self.following = false;
         }
     }
 
-    fn on_text_event(
-        &mut self,
-        ctx: &mut EventCtx<'_>,
-        _: &mut PropertiesMut<'_>,
-        event: &TextEvent,
-    ) {
-        let (view, fits) = (self.view, self.fits);
-        self.text_event(ctx, event);
-        self.user_moved(view, fits);
-        // Pan and zoom end up in the layout, which tells the app.
-        if self.reported != Some(self.view) {
-            ctx.request_layout();
-        }
+    fn rebuild(&mut self) {
+        crate::text::with_fonts(|f| {
+            let crate::text::Fonts { fcx, lcx, .. } = f;
+            self.rebuild_text((fcx, lcx));
+        });
     }
 
-    fn on_anim_frame(&mut self, ctx: &mut UpdateCtx<'_>, _: &mut PropertiesMut<'_>, interval: u64) {
+    /// A frame passed while a touch may become a long press.
+    pub(crate) fn tick(&mut self, ctx: &mut Ctx, interval: u64) {
         let Some((start, held, target)) = &mut self.long_press else {
             return;
         };
@@ -2000,53 +1974,15 @@ impl Widget for NodeEditorWidget {
             self.mode = Mode::Idle;
             crate::haptics::haptic(crate::haptics::Haptic::LongPress);
             ctx.submit_action::<EditorAction>(EditorAction::Context(event));
+            ctx.request_paint_only();
         } else {
             ctx.request_anim_frame();
         }
     }
 
-    fn update(&mut self, ctx: &mut UpdateCtx<'_>, _: &mut PropertiesMut<'_>, event: &Update) {
-        match event {
-            Update::HoveredChanged(false) if matches!(self.mode, Mode::Idle) => {
-                self.hover = Hover::Nothing;
-                ctx.request_paint_only();
-            }
-            Update::FocusChanged(focused) => {
-                if !focused {
-                    self.space = false;
-                }
-                ctx.request_paint_only();
-            }
-            _ => {}
-        }
-    }
-
-    fn accepts_focus(&self) -> bool {
-        true
-    }
-
-    fn register_children(&mut self, _: &mut RegisterCtx<'_>) {}
-
-    fn measure(
-        &mut self,
-        _: &mut MeasureCtx<'_>,
-        _: &PropertiesRef<'_>,
-        axis: masonry::kurbo::Axis,
-        len_req: LenReq,
-        _: Option<Length>,
-    ) -> Length {
-        use masonry::kurbo::Axis;
-        match (axis, len_req) {
-            (Axis::Vertical, LenReq::FitContent(space)) if self.opts.fill_height => space,
-            (Axis::Vertical, _) => Length::px(self.opts.height),
-            (Axis::Horizontal, LenReq::FitContent(space)) => space,
-            (Axis::Horizontal, LenReq::MinContent) => Length::px(160.0),
-            (Axis::Horizontal, LenReq::MaxContent) => Length::px(720.0),
-        }
-    }
-
-    fn layout(&mut self, ctx: &mut LayoutCtx<'_>, _: &PropertiesRef<'_>, size: Size) {
-        ctx.set_clip_path(size.to_rect());
+    /// Lays out for `size`; returns what to tell the app.
+    pub(crate) fn lay_out(&mut self, size: Size) -> Vec<EditorAction> {
+        let mut actions = Vec::new();
         // Keep the graph point at the center where it was when the editor grows or shrinks.
         if self.size.width > 1.0 && size.width > 1.0 && self.size != size {
             self.view.pan += Vec2::new(
@@ -2055,7 +1991,7 @@ impl Widget for NodeEditorWidget {
             );
         }
         self.size = size;
-        self.rebuild_text(ctx.text_contexts());
+        self.rebuild();
         if !self.fitted
             && self.opts.fit_initially
             && !self.graph.nodes().is_empty()
@@ -2063,26 +1999,27 @@ impl Widget for NodeEditorWidget {
         {
             self.fit(true);
             // The zoom changed: the percentage needs its text.
-            self.rebuild_text(ctx.text_contexts());
+            self.rebuild();
         }
         if self.refit && size.width > 1.0 && !self.graph.nodes().is_empty() {
             self.fit(true);
-            self.rebuild_text(ctx.text_contexts());
+            self.rebuild();
         }
         if size.width > 1.0 && !self.commands.is_empty() {
             self.apply_commands();
-            self.rebuild_text(ctx.text_contexts());
+            self.rebuild();
         }
         if !self.unreported.is_empty() {
             let measured = std::mem::take(&mut self.unreported);
-            ctx.submit_action::<EditorAction>(EditorAction::Measured(measured));
+            actions.push(EditorAction::Measured(measured));
         }
         if let Some(view) = self.view_to_report() {
-            ctx.submit_action::<EditorAction>(EditorAction::View(view));
+            actions.push(EditorAction::View(view));
         }
+        actions
     }
 
-    fn paint(&mut self, ctx: &mut PaintCtx<'_>, _: &PropertiesRef<'_>, painter: &mut Painter<'_>) {
+    pub(crate) fn paint(&mut self, painter: &mut Painter<'_>, focused: bool) {
         let t = theme();
         let frame = RoundedRect::from_rect(self.size.to_rect(), corner_radii(t.radius, 0.0, &t));
         painter.fill(frame, t.background).draw();
@@ -2123,8 +2060,8 @@ impl Widget for NodeEditorWidget {
         self.paint_minimap(painter, &t);
         self.paint_controls(painter, &t);
         painter.stroke(frame, &Stroke::new(1.0), t.border).draw();
-        if ctx.is_focus_target() {
-            let outline = ctx.content_box().inset(-1.0);
+        if focused {
+            let outline = self.size.to_rect().inset(-1.0);
             painter
                 .stroke(
                     RoundedRect::from_rect(outline, corner_radii(t.radius, 0.0, &t)),
@@ -2135,36 +2072,33 @@ impl Widget for NodeEditorWidget {
         }
     }
 
-    fn get_cursor(&self, _: &QueryCtx<'_>, _: Point) -> CursorIcon {
+    pub(crate) fn cursor(&self) -> Cursor {
         match (&self.mode, self.hover) {
-            (Mode::Pan, _) => CursorIcon::Grabbing,
-            (Mode::MoveNodes { .. }, _) => CursorIcon::Move,
+            (Mode::Pan, _) => Cursor::Grabbing,
+            (Mode::MoveNodes { .. }, _) => Cursor::Move,
             (
                 Mode::Connect {
                     target: Some(_), ..
                 },
                 _,
-            ) => CursorIcon::Pointer,
-            (Mode::Connect { .. }, _) => CursorIcon::Crosshair,
-            (Mode::Idle, _) if self.space => CursorIcon::Grab,
-            (_, Hover::Port(_)) => CursorIcon::Crosshair,
-            (_, Hover::Node(_)) => CursorIcon::Move,
-            (_, Hover::Connection(_) | Hover::Control(_) | Hover::Minimap) => CursorIcon::Pointer,
-            _ => CursorIcon::Default,
+            ) => Cursor::Pointer,
+            (Mode::Connect { .. }, _) => Cursor::Crosshair,
+            (Mode::Idle, _) if self.space => Cursor::Grab,
+            (_, Hover::Port(_)) => Cursor::Crosshair,
+            (_, Hover::Node(_)) => Cursor::Move,
+            (_, Hover::Connection(_) | Hover::Control(_) | Hover::Minimap) => Cursor::Pointer,
+            _ => Cursor::Default,
         }
     }
 
-    fn accessibility_role(&self) -> Role {
-        Role::Group
-    }
-
-    fn accessibility(&mut self, _: &mut AccessCtx<'_>, _: &PropertiesRef<'_>, node: &mut Node) {
+    /// What a screen reader says: (label, value).
+    pub(crate) fn description(&self) -> (String, Option<String>) {
         let default = format!(
             "Node editor: {} nodes, {} connections",
             self.graph.nodes().len(),
             self.graph.connections().len()
         );
-        node.set_label(self.opts.description.clone().unwrap_or(default));
+        let label = self.opts.description.clone().unwrap_or(default);
         let names: Vec<_> = self
             .selection
             .nodes
@@ -2172,12 +2106,7 @@ impl Widget for NodeEditorWidget {
             .filter_map(|id| self.graph.node(*id))
             .map(|n| n.title.as_str())
             .collect();
-        if !names.is_empty() {
-            node.set_value(format!("Selected: {}", names.join(", ")));
-        }
+        (label, (!names.is_empty()).then(|| format!("Selected: {}", names.join(", "))))
     }
 
-    fn children_ids(&self) -> ChildrenIds {
-        ChildrenIds::from_slice(&[])
-    }
 }

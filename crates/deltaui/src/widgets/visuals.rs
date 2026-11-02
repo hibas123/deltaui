@@ -4,22 +4,18 @@
 use std::f64::consts::{PI, TAU};
 use std::rc::Rc;
 
-use deltaui_reactive::{Effect, Signal, untrack};
-use masonry::accesskit::{Node, Role};
-use masonry::core::{
-    AccessCtx, ChildrenIds, LayoutCtx, MeasureCtx, NewWidget, NoAction, PaintCtx, PropertiesMut,
-    PropertiesRef, RegisterCtx, Update, UpdateCtx, Widget,
-};
-use masonry::imaging::{ClipRef, Painter};
-use masonry::kurbo::{Arc, Axis, Cap, Circle, Point, Rect, RoundedRect, Shape, Size, Stroke, Vec2};
-use masonry::layout::{LenReq, Length, UnitPoint};
+use deltaui_reactive::{untrack, Effect, Signal};
+use masonry::imaging::ClipRef;
+use masonry::imaging::Painter;
+use masonry::kurbo::{Arc, Cap, Circle, Point, Rect, RoundedRect, Shape, Size, Stroke, Vec2};
+use masonry::layout::UnitPoint;
 use masonry::peniko::{Color, Gradient};
 
 use crate::theme::theme;
 use crate::view::{AnyView, Element, View, ViewExt};
+use crate::widgets::controls::{animate, custom_leaf, secs};
 use crate::widgets::{
-    Align, BannerKind, Icon, ImageSource, canvas, center, column, container, empty, icon_sized,
-    place, row, spinner, text, text_input, wrap, zstack,
+    canvas, center, column, container, empty, icon_sized, place, row, spinner, text, text_input, wrap, zstack, Align, BannerKind, Icon, ImageSource,
 };
 
 // --- MARK: Color helpers
@@ -365,87 +361,6 @@ impl View for ColorPickerView {
 
 // --- MARK: Skeleton
 
-/// The widget behind [`skeleton`]: a rounded block that pulses while it is visible.
-pub struct SkeletonWidget {
-    phase: f64,
-    width: Option<f64>,
-    height: f64,
-    radius: f64,
-    circle: bool,
-}
-
-impl Widget for SkeletonWidget {
-    type Action = NoAction;
-
-    fn on_anim_frame(&mut self, ctx: &mut UpdateCtx<'_>, _: &mut PropertiesMut<'_>, interval: u64) {
-        if ctx.is_stashed() {
-            // Resumed by `StashedChanged(false)`.
-            return;
-        }
-        self.phase = (self.phase + interval as f64 * 1e-9 / 1.6).fract();
-        ctx.request_anim_frame();
-        ctx.request_paint_only();
-    }
-
-    fn update(&mut self, ctx: &mut UpdateCtx<'_>, _: &mut PropertiesMut<'_>, event: &Update) {
-        if let Update::WidgetAdded | Update::StashedChanged(false) = event {
-            ctx.request_anim_frame();
-        }
-    }
-
-    fn register_children(&mut self, _: &mut RegisterCtx<'_>) {}
-
-    fn measure(
-        &mut self,
-        _: &mut MeasureCtx<'_>,
-        _: &PropertiesRef<'_>,
-        axis: Axis,
-        len_req: LenReq,
-        _: Option<Length>,
-    ) -> Length {
-        match (axis, len_req) {
-            (Axis::Vertical, _) => Length::px(self.height),
-            (Axis::Horizontal, LenReq::FitContent(space)) => match self.width {
-                Some(w) => Length::px(w).min(space),
-                None => space,
-            },
-            (Axis::Horizontal, _) => Length::px(self.width.unwrap_or(120.0)),
-        }
-    }
-
-    fn layout(&mut self, _: &mut LayoutCtx<'_>, _: &PropertiesRef<'_>, _: Size) {}
-
-    fn paint(&mut self, ctx: &mut PaintCtx<'_>, _: &PropertiesRef<'_>, painter: &mut Painter<'_>) {
-        let rect = ctx.content_box();
-        let t = theme();
-        // A slow breathing between two strengths of the border color.
-        let pulse = 0.5 - 0.5 * (self.phase * TAU).cos();
-        let color = t.border.with_alpha(0.45 + 0.4 * pulse as f32);
-        if self.circle {
-            painter
-                .fill(
-                    Circle::new(rect.center(), rect.size().min_side() / 2.0),
-                    color,
-                )
-                .draw();
-        } else {
-            painter
-                .fill(RoundedRect::from_rect(rect, self.radius), color)
-                .draw();
-        }
-    }
-
-    fn accessibility_role(&self) -> Role {
-        Role::GenericContainer
-    }
-
-    fn accessibility(&mut self, _: &mut AccessCtx<'_>, _: &PropertiesRef<'_>, _: &mut Node) {}
-
-    fn children_ids(&self) -> ChildrenIds {
-        ChildrenIds::from_slice(&[])
-    }
-}
-
 /// A placeholder block shown while content loads. Fills the available width and is 16 px high
 /// unless sized with [`SkeletonView::width`] and [`SkeletonView::height`].
 ///
@@ -516,7 +431,7 @@ pub fn skeleton_text(lines: usize) -> Element {
         })
         .collect();
     column(items)
-        .align(Align::Stretch)
+        .align(Align::Fill)
         .style(|s| s.gap(8.0).fill_width())
         .build()
 }
@@ -551,13 +466,24 @@ impl SkeletonView {
 
 impl View for SkeletonView {
     fn build(self) -> Element {
-        Element::new(NewWidget::new(SkeletonWidget {
-            phase: 0.0,
-            width: self.width,
-            height: self.height,
-            radius: self.radius,
-            circle: self.circle,
-        }))
+        let (width, height, radius, circle) = (self.width, self.height, self.radius, self.circle);
+        let id = custom_leaf(
+            Some(Rc::new(move |max_w| (width.map(|w| w as f32).unwrap_or_else(|| max_w.unwrap_or(120.0)), height as f32))),
+            false,
+            move |p, size, _| {
+                let t = crate::theme::theme_peek(|t| t.clone());
+                // A slow breathing between two strengths of the border color.
+                let pulse = 0.5 - 0.5 * (secs() / 1.6 * TAU).cos();
+                let color = t.border.with_alpha(0.45 + 0.4 * pulse as f32);
+                if circle {
+                    p.fill(Circle::new((size.width / 2.0, size.height / 2.0), size.width.min(size.height) / 2.0), color).draw();
+                } else {
+                    p.fill(RoundedRect::from_origin_size(Point::ZERO, size, radius), color).draw();
+                }
+            },
+        );
+        animate(id);
+        Element::new(id)
     }
 }
 
@@ -1187,7 +1113,7 @@ pub fn timeline(items: impl IntoIterator<Item = TimelineItem>) -> Element {
                         .padding_each(0.0, 0.0, if index < last { 22.0 } else { 0.0 }, 0.0)
                 }),
             ))
-            .align(Align::Stretch)
+            .align(Align::Fill)
             .style(|s| s.gap(12.0))
             .into_any()
         })

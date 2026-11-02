@@ -1,152 +1,14 @@
 //! Keyboard shortcuts and app-wide key handling.
 //!
-//! The app's root widget ([`AppRoot`]) sees every key press that no widget handled (and
-//! all key presses while nothing is focused). Shortcuts registered with [`on_shortcut`]
+//! Key presses that no node handled reach the shortcuts registered with [`on_shortcut`]. They
 //! belong to the current component and are removed with it.
 
-use std::any::TypeId;
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use deltaui_reactive::{batch, on_cleanup};
-use masonry::accesskit::{Node, Role};
-use masonry::core::keyboard::{Key, KeyState, NamedKey};
-use masonry::core::{
-    AccessCtx, ChildrenIds, ComposeCtx, EventCtx, KeyboardEvent, LayoutCtx, MeasureCtx, Modifiers,
-    NewWidget, PaintCtx, PropertiesMut, PropertiesRef, RegisterCtx, TextEvent, UpdateCtx, Widget,
-    WidgetMut, WidgetPod,
-};
-use masonry::imaging::Painter;
-use masonry::kurbo::{Axis, Point, Size};
-use masonry::layout::{LenReq, Length};
-
-// --- MARK: Root widget
-
-/// Window-level events reported by [`AppRoot`].
-#[derive(Debug)]
-pub(crate) enum RootEvent {
-    /// A key press nobody handled.
-    Key(KeyboardEvent),
-    /// The window's content size (logical px) or scale factor changed.
-    Resized { size: Size, scale: f64 },
-    /// The window gained or lost focus.
-    Focus(bool),
-}
-
-/// The root of every deltaui window: lays out its child and reports window events
-/// (unhandled keys, size, focus).
-pub(crate) struct AppRoot {
-    child: WidgetPod<dyn Widget>,
-    size: Size,
-    reported: Option<(Size, f64)>,
-    /// Space the system's bars and cutouts take (logical px); the child lies inside.
-    insets: crate::window::Insets,
-}
-
-impl AppRoot {
-    pub(crate) fn new(child: NewWidget<dyn Widget>) -> Self {
-        Self {
-            child: child.to_pod(),
-            size: Size::ZERO,
-            reported: None,
-            insets: Default::default(),
-        }
-    }
-
-    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
-    pub(crate) fn set_insets(this: &mut WidgetMut<'_, Self>, insets: crate::window::Insets) {
-        if this.widget.insets != insets {
-            this.widget.insets = insets;
-            this.ctx.request_layout();
-        }
-    }
-}
-
-impl Widget for AppRoot {
-    type Action = RootEvent;
-
-    fn on_text_event(
-        &mut self,
-        ctx: &mut EventCtx<'_>,
-        _: &mut PropertiesMut<'_>,
-        event: &TextEvent,
-    ) {
-        match event {
-            TextEvent::Keyboard(key) if key.state == KeyState::Down && !ctx.is_handled() => {
-                ctx.submit_action::<RootEvent>(RootEvent::Key(key.clone()));
-            }
-            TextEvent::WindowFocusChange(focused) => {
-                ctx.submit_action::<RootEvent>(RootEvent::Focus(*focused));
-            }
-            _ => {}
-        }
-    }
-
-    fn register_children(&mut self, ctx: &mut RegisterCtx<'_>) {
-        ctx.register_child(&mut self.child);
-    }
-
-    fn property_changed(&mut self, _: &mut UpdateCtx<'_>, _: TypeId) {}
-
-    fn measure(
-        &mut self,
-        ctx: &mut MeasureCtx<'_>,
-        _: &PropertiesRef<'_>,
-        axis: Axis,
-        _: LenReq,
-        cross_length: Option<Length>,
-    ) -> Length {
-        ctx.redirect_measurement(&mut self.child, axis, cross_length)
-    }
-
-    fn layout(&mut self, ctx: &mut LayoutCtx<'_>, _: &PropertiesRef<'_>, size: Size) {
-        self.size = size;
-        let i = self.insets;
-        let inner = Size::new(
-            (size.width - i.left - i.right).max(0.0),
-            (size.height - i.top - i.bottom).max(0.0),
-        );
-        ctx.run_layout(&mut self.child, inner);
-        ctx.place_child(&mut self.child, Point::new(i.left, i.top));
-        ctx.derive_baselines(&self.child);
-    }
-
-    fn compose(&mut self, ctx: &mut ComposeCtx<'_>) {
-        // Report size changes here: unlike layout, compose knows the scale factor.
-        let current = (self.size, ctx.scale_factor());
-        if self.reported != Some(current) {
-            self.reported = Some(current);
-            ctx.submit_action::<RootEvent>(RootEvent::Resized {
-                size: current.0,
-                scale: current.1,
-            });
-        }
-    }
-
-    fn paint(&mut self, _: &mut PaintCtx<'_>, _: &PropertiesRef<'_>, _: &mut Painter<'_>) {}
-
-    fn accessibility_role(&self) -> Role {
-        Role::GenericContainer
-    }
-
-    fn accessibility(&mut self, _: &mut AccessCtx<'_>, _: &PropertiesRef<'_>, _: &mut Node) {}
-
-    fn children_ids(&self) -> ChildrenIds {
-        ChildrenIds::from_slice(&[self.child.id()])
-    }
-}
-
-/// Wraps the app's root element and registers the key dispatcher on it.
-/// Returns the new root widget; hosts should make it the focus fallback.
-pub(crate) fn wrap_root(child: NewWidget<dyn Widget>) -> NewWidget<AppRoot> {
-    let root = NewWidget::new(AppRoot::new(child));
-    crate::bridge::on_typed_action::<RootEvent>(root.id(), |event| {
-        if let RootEvent::Key(key) = event {
-            dispatch(key);
-        }
-    });
-    root
-}
+use masonry::core::keyboard::{Key, NamedKey};
+use masonry::core::{KeyboardEvent, Modifiers};
 
 // --- MARK: Shortcuts
 
@@ -357,7 +219,8 @@ pub fn on_key(mut f: impl FnMut(&KeyboardEvent) -> bool + 'static) {
     });
 }
 
-fn dispatch(event: &KeyboardEvent) {
+/// Offers an unhandled key press to the registered handlers; returns whether one took it.
+pub(crate) fn dispatch(event: &KeyboardEvent) -> bool {
     let handlers: Vec<_> = HANDLERS.with(|h| h.borrow().clone());
     let mut consumed = false;
     batch(|| {
@@ -373,6 +236,7 @@ fn dispatch(event: &KeyboardEvent) {
         // app's root (the host then moves the app to the background).
         ESCAPE_UNHANDLED.with(|e| e.set(true));
     }
+    consumed
 }
 
 thread_local! {

@@ -21,21 +21,18 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
-use deltaui_reactive::{Signal, StoredValue, batch, timeout};
+use deltaui_reactive::{batch, timeout, Signal, StoredValue};
 use masonry::accesskit::Role;
-use masonry::core::{NewWidget, WidgetId};
-use masonry::kurbo::{Point, Rect};
+use masonry::kurbo::Point;
+use taffy::NodeId;
 
-use crate::bridge::{self, LazyId, bind_widget};
 use crate::shortcuts::Shortcut;
 use crate::theme::theme;
+use crate::tree::{with_tree, LayerGroup};
 use crate::view::{AnyView, Element, IntoText, TextSource, View, ViewExt};
-use crate::widgets::overlay::{
-    FloatingLayer, LayerGroup, LayerRoot, Placement, Side, layer_view, window_rect,
-};
+use crate::widgets::overlay::{layer_view, OverlaySpec, Side};
 use crate::widgets::{
-    Icon, InteractAction, InteractFlags, InteractState, InteractWidget, NavKey, column, divider,
-    icon, icon_dynamic, row, text,
+    column, divider, icon, icon_dynamic, interact, row, text, Icon, InteractAction, InteractFlags, InteractState, NavKey,
 };
 
 /// How long the pointer rests on a submenu item before the submenu opens, and how long
@@ -185,20 +182,18 @@ struct MenuCtx {
 
 struct BuiltMenu {
     element: Element,
-    container: WidgetId,
-    first_item: Option<WidgetId>,
+    container: NodeId,
+    first_item: Option<NodeId>,
 }
 
-type NavList = Rc<RefCell<Vec<(WidgetId, Option<Rc<dyn Fn() -> bool>>)>>>;
+type NavList = Rc<RefCell<Vec<(NodeId, Option<Rc<dyn Fn() -> bool>>)>>>;
 /// The submenu entries of a menu: (index, open).
 type Submenus = Rc<RefCell<Vec<(usize, Signal<bool>)>>>;
 
 /// Moves focus within a menu. `from` is the index in `items` (None: the menu itself).
 fn navigate(items: &NavList, from: Option<usize>, key: NavKey) {
     let items = items.borrow();
-    let enabled: Vec<usize> = (0..items.len())
-        .filter(|&i| !items[i].1.as_ref().is_some_and(|disabled| disabled()))
-        .collect();
+    let enabled: Vec<usize> = (0..items.len()).filter(|&i| !items[i].1.as_ref().is_some_and(|disabled| disabled())).collect();
     let (Some(&first), Some(&last)) = (enabled.first(), enabled.last()) else {
         return;
     };
@@ -206,15 +201,10 @@ fn navigate(items: &NavList, from: Option<usize>, key: NavKey) {
         (NavKey::Home | NavKey::PageUp, _) | (NavKey::Down, None) => first,
         (NavKey::End | NavKey::PageDown, _) | (NavKey::Up, None) => last,
         (NavKey::Down, Some(i)) => enabled.iter().copied().find(|&j| j > i).unwrap_or(first),
-        (NavKey::Up, Some(i)) => enabled
-            .iter()
-            .rev()
-            .copied()
-            .find(|&j| j < i)
-            .unwrap_or(last),
+        (NavKey::Up, Some(i)) => enabled.iter().rev().copied().find(|&j| j < i).unwrap_or(last),
         _ => return,
     };
-    bridge::queue_focus(items[target].0);
+    crate::input::focus(items[target].0);
 }
 
 fn item_style(s: crate::Style) -> crate::Style {
@@ -235,24 +225,14 @@ fn build_menu(menu: Menu, cx: MenuCtx) -> BuiltMenu {
     let focused: StoredValue<Option<usize>> = StoredValue::new(None);
     let hovered: StoredValue<Option<usize>> = StoredValue::new(None);
     let submenus: Submenus = Rc::default();
-    let has_marks = menu
-        .entries
-        .iter()
-        .any(|e| matches!(e, Entry::Item(_, Kind::Check(_) | Kind::Radio(..))));
-    let has_icons = menu
-        .entries
-        .iter()
-        .any(|e| matches!(e, Entry::Item(item, _) if item.icon.is_some()));
+    let has_marks = menu.entries.iter().any(|e| matches!(e, Entry::Item(_, Kind::Check(_) | Kind::Radio(..))));
+    let has_icons = menu.entries.iter().any(|e| matches!(e, Entry::Item(item, _) if item.icon.is_some()));
 
     let mut children: Vec<AnyView> = Vec::new();
     for entry in menu.entries {
         let (item, mut kind) = match entry {
             Entry::Separator => {
-                children.push(
-                    divider()
-                        .style(|s| s.padding_xy(crate::space(0.0), crate::space(4.0)))
-                        .into_any(),
-                );
+                children.push(divider().style(|s| s.padding_xy(crate::space(0.0), crate::space(4.0))).into_any());
                 continue;
             }
             Entry::Item(item, kind) => (item, kind),
@@ -296,12 +276,7 @@ fn build_menu(menu: Menu, cx: MenuCtx) -> BuiltMenu {
             text(item.label).flex(1.0),
             item.shortcut.map(|shortcut| {
                 text(shortcut).style(|s| {
-                    s.color(theme().text_muted).padding_each(
-                        crate::space(0.0),
-                        crate::space(0.0),
-                        crate::space(0.0),
-                        crate::space(24.0),
-                    )
+                    s.color(theme().text_muted).padding_each(crate::space(0.0), crate::space(0.0), crate::space(0.0), crate::space(24.0))
                 })
             }),
             is_submenu.then(|| icon(Icon::ChevronRight)),
@@ -310,75 +285,44 @@ fn build_menu(menu: Menu, cx: MenuCtx) -> BuiltMenu {
         .build();
 
         let open_sub = Signal::new(false);
-        let id = LazyId::new();
-        let state = {
-            let checked = checked.clone();
-            move || InteractState {
-                checked: checked.as_ref().map(|c| c()),
-                expanded: is_submenu.then(|| open_sub.get()),
-                has_popup: is_submenu,
-                ..InteractState::default()
-            }
-        };
-        let initial = bind_widget::<InteractWidget, _>(&id, state, InteractWidget::set_state);
+        let item_node: Rc<Cell<Option<NodeId>>> = Rc::default();
         let role = match &kind {
             Kind::Check(_) => Role::MenuItemCheckBox,
             Kind::Radio(..) => Role::MenuItemRadio,
             _ => Role::MenuItem,
         };
-        let widget = NewWidget::new(InteractWidget::new(
-            content.widget,
-            role,
-            InteractFlags {
-                focusable: true,
-                activate: true,
-                focus_on_hover: true,
-                nav_keys: true,
-                watch: true,
-                ..InteractFlags::default()
-            },
-            initial,
-        ));
-        let item_id = widget.id();
-        id.set(item_id);
-        nav.borrow_mut().push((item_id, disabled.clone()));
 
         // Submenu: its own layer next to this entry.
-        let first_sub_item: Rc<Cell<Option<WidgetId>>> = Rc::default();
+        let first_sub_item: Rc<Cell<Option<NodeId>>> = Rc::default();
         let focus_first = Rc::new(Cell::new(false));
         if let Kind::Submenu(sub) = &kind {
             submenus.borrow_mut().push((index, open_sub));
             let sub = sub.clone();
-            let sub_cx = MenuCtx {
-                close_self: Some(Rc::new(move || open_sub.set(false))),
-                ..cx.clone()
-            };
-            let (group, first, focus_first) = (
-                cx.group.clone(),
-                first_sub_item.clone(),
-                focus_first.clone(),
-            );
+            let sub_cx = MenuCtx { close_self: Some(Rc::new(move || open_sub.set(false))), ..cx.clone() };
+            let group = cx.group.clone();
             let first_for_build = first_sub_item.clone();
+            let (item_node, focus_first, first) = (item_node.clone(), focus_first.clone(), first_sub_item.clone());
             let _ = layer_view(
                 open_sub,
-                move |element, tree| {
-                    let item = window_rect(tree, item_id)?;
-                    // Line the first entry up with this one (menu padding + border).
-                    let anchor = Rect::new(item.x0, item.y0 - 5.0, item.x1, item.y1);
-                    let mut placement = Placement::new(anchor, Side::Right);
-                    placement.gap = 6.0;
-                    let layer = FloatingLayer::new(element.widget, placement).group(group.clone());
-                    let mut root = LayerRoot::new(layer.into_root());
-                    if focus_first.take()
-                        && let Some(first) = first.get()
-                    {
-                        root = root.focus(first);
-                    }
-                    Some(root)
+                move || OverlaySpec {
+                    anchor: item_node.get(),
+                    placement: Some((Side::Right, 6.0, false)),
+                    group: Some(group.clone()),
+                    focus: false,
+                    ..Default::default()
                 },
                 Rc::new(move || {
                     let built = build_menu(sub(), sub_cx.clone());
                     first_for_build.set(built.first_item);
+                    if focus_first.take() {
+                        if let Some(f) = built.first_item {
+                            // Focus once the layer exists.
+                            deltaui_reactive::spawn_local(async move {
+                                crate::input::focus(f);
+                            });
+                        }
+                    }
+                    let _ = &first;
                     built.element
                 }),
             );
@@ -387,8 +331,10 @@ fn build_menu(menu: Menu, cx: MenuCtx) -> BuiltMenu {
             let (first, focus_first) = (first_sub_item.clone(), focus_first.clone());
             move |by_keyboard: bool| {
                 if open_sub.get_untracked() {
-                    if by_keyboard && let Some(first) = first.get() {
-                        bridge::queue_focus(first);
+                    if by_keyboard {
+                        if let Some(first) = first.get() {
+                            crate::input::focus(first);
+                        }
                     }
                 } else {
                     focus_first.set(by_keyboard);
@@ -399,122 +345,120 @@ fn build_menu(menu: Menu, cx: MenuCtx) -> BuiltMenu {
 
         let is_disabled_view = is_disabled.clone();
         let (cx_item, nav_item, submenus_item) = (cx.clone(), nav.clone(), submenus.clone());
-        bridge::on_typed_action::<InteractAction>(item_id, move |action| match action {
-            InteractAction::Activate(_) => {
-                if is_disabled() {
-                    return;
-                }
-                match &mut kind {
-                    Kind::Submenu(_) => open_submenu(true),
-                    Kind::Action(f) => batch(|| {
-                        (cx_item.close_all)();
-                        f();
-                    }),
-                    Kind::Check(value) => batch(|| {
-                        (cx_item.close_all)();
-                        value.update(|v| *v = !*v);
-                    }),
-                    Kind::Radio(_, f) => batch(|| {
-                        (cx_item.close_all)();
-                        f();
-                    }),
-                }
-            }
-            InteractAction::Focus(true) => {
-                focused.update_value(|f| *f = Some(index));
-                // Close other submenus, unless the pointer is on its way into one.
-                let submenus = submenus_item.clone();
-                timeout(SUBMENU_DELAY, move || {
-                    if focused.get_value() != Some(index) {
+        let element = interact(
+            content,
+            role,
+            InteractFlags { focusable: true, activate: true, focus_on_hover: true, nav_keys: true, watch: true, ..Default::default() },
+            InteractState { checked: checked.as_ref().map(|c| c()), expanded: is_submenu.then_some(false), has_popup: is_submenu, ..Default::default() },
+            move |action| match action {
+                InteractAction::Activate(_) => {
+                    if is_disabled() {
                         return;
                     }
-                    for (j, open) in submenus.borrow().iter() {
-                        if *j != index && open.get_untracked() {
-                            open.set(false);
-                        }
+                    match &mut kind {
+                        Kind::Submenu(_) => open_submenu(true),
+                        Kind::Action(f) => batch(|| {
+                            (cx_item.close_all)();
+                            f();
+                        }),
+                        Kind::Check(value) => batch(|| {
+                            (cx_item.close_all)();
+                            value.update(|v| *v = !*v);
+                        }),
+                        Kind::Radio(_, f) => batch(|| {
+                            (cx_item.close_all)();
+                            f();
+                        }),
                     }
-                });
-            }
-            InteractAction::Focus(false) => {
-                focused.update_value(|f| {
-                    if *f == Some(index) {
-                        *f = None;
-                    }
-                });
-            }
-            InteractAction::Hover(true) => {
-                hovered.update_value(|h| *h = Some(index));
-                if is_submenu && !is_disabled() {
-                    let open = open_submenu.clone();
+                }
+                InteractAction::Focus(true) => {
+                    focused.update_value(|f| *f = Some(index));
+                    // Close other submenus, unless the pointer is on its way into one.
+                    let submenus = submenus_item.clone();
                     timeout(SUBMENU_DELAY, move || {
-                        if hovered.get_value() == Some(index) {
-                            open(false);
+                        if focused.get_value() != Some(index) {
+                            return;
+                        }
+                        for (j, open) in submenus.borrow().iter() {
+                            if *j != index && open.get_untracked() {
+                                open.set(false);
+                            }
                         }
                     });
                 }
-            }
-            InteractAction::Hover(false) => hovered.update_value(|h| {
-                if *h == Some(index) {
-                    *h = None;
+                InteractAction::Focus(false) => {
+                    focused.update_value(|f| {
+                        if *f == Some(index) {
+                            *f = None;
+                        }
+                    });
                 }
-            }),
-            InteractAction::Nav(NavKey::Right) => {
-                if is_submenu && !is_disabled() {
-                    open_submenu(true);
-                } else if let Some(horizontal) = &cx_item.horizontal {
-                    horizontal(1);
+                InteractAction::Hover(true) => {
+                    hovered.update_value(|h| *h = Some(index));
+                    if is_submenu && !is_disabled() {
+                        let open = open_submenu.clone();
+                        timeout(SUBMENU_DELAY, move || {
+                            if hovered.get_value() == Some(index) {
+                                open(false);
+                            }
+                        });
+                    }
                 }
-            }
-            InteractAction::Nav(NavKey::Left) => {
-                if let Some(close) = &cx_item.close_self {
-                    close();
-                } else if let Some(horizontal) = &cx_item.horizontal {
-                    horizontal(-1);
+                InteractAction::Hover(false) => hovered.update_value(|h| {
+                    if *h == Some(index) {
+                        *h = None;
+                    }
+                }),
+                InteractAction::Nav(NavKey::Right) => {
+                    if is_submenu && !is_disabled() {
+                        open_submenu(true);
+                    } else if let Some(horizontal) = &cx_item.horizontal {
+                        horizontal(1);
+                    }
                 }
-            }
-            InteractAction::Nav(key) => navigate(&nav_item, Some(index), *key),
-            _ => {}
-        });
-
-        children.push(
-            Element::new(widget)
-                .style(item_style)
-                .disabled(is_disabled_view)
-                .into_any(),
+                InteractAction::Nav(NavKey::Left) => {
+                    if let Some(close) = &cx_item.close_self {
+                        close();
+                    } else if let Some(horizontal) = &cx_item.horizontal {
+                        horizontal(-1);
+                    }
+                }
+                InteractAction::Nav(key) => navigate(&nav_item, Some(index), *key),
+                _ => {}
+            },
         );
+        item_node.set(Some(element.id));
+        nav.borrow_mut().push((element.id, disabled.clone()));
+        children.push(element.style(item_style).disabled(is_disabled_view).into_any());
     }
 
     let list = column(children).build();
-    let widget = NewWidget::new(InteractWidget::new(
-        list.widget,
-        Role::Menu,
-        InteractFlags {
-            focusable: true,
-            nav_keys: true,
-            ..InteractFlags::default()
-        },
-        InteractState::default(),
-    ));
-    let container = widget.id();
     let nav_menu = nav.clone();
-    bridge::on_typed_action::<InteractAction>(container, move |action| match action {
-        InteractAction::Nav(NavKey::Left) => {
-            if let Some(close) = &cx.close_self {
-                close();
-            } else if let Some(horizontal) = &cx.horizontal {
-                horizontal(-1);
+    let list = interact(
+        list,
+        Role::Menu,
+        InteractFlags { focusable: true, nav_keys: true, ..Default::default() },
+        InteractState::default(),
+        move |action| match action {
+            InteractAction::Nav(NavKey::Left) => {
+                if let Some(close) = &cx.close_self {
+                    close();
+                } else if let Some(horizontal) = &cx.horizontal {
+                    horizontal(-1);
+                }
             }
-        }
-        InteractAction::Nav(NavKey::Right) => {
-            if let Some(horizontal) = &cx.horizontal {
-                horizontal(1);
+            InteractAction::Nav(NavKey::Right) => {
+                if let Some(horizontal) = &cx.horizontal {
+                    horizontal(1);
+                }
             }
-        }
-        InteractAction::Nav(key) => navigate(&nav_menu, None, *key),
-        _ => {}
-    });
+            InteractAction::Nav(key) => navigate(&nav_menu, None, *key),
+            _ => {}
+        },
+    );
+    let container = list.id;
     let first_item = nav.borrow().first().map(|(id, _)| *id);
-    let element = Element::new(widget)
+    let element = list
         .style(|s| {
             let t = theme();
             let s = s
@@ -527,11 +471,7 @@ fn build_menu(menu: Menu, cx: MenuCtx) -> BuiltMenu {
             crate::theme::popup_style(s)
         })
         .build();
-    BuiltMenu {
-        element,
-        container,
-        first_item,
-    }
+    BuiltMenu { element, container, first_item }
 }
 
 /// Where a menu opens.
@@ -539,8 +479,8 @@ fn build_menu(menu: Menu, cx: MenuCtx) -> BuiltMenu {
 pub(crate) enum MenuAnchor {
     /// At a point (context menus).
     Point(Point),
-    /// Below a widget (menu buttons, menu bars).
-    Below(WidgetId),
+    /// Below a node (menu buttons, menu bars).
+    Below(NodeId),
 }
 
 /// Shows `menu` in a layer while `open` is true.
@@ -552,40 +492,29 @@ pub(crate) fn menu_layer(
     focus_first: Rc<Cell<bool>>,
 ) {
     let group: LayerGroup = Rc::default();
-    let first_item: Rc<Cell<Option<WidgetId>>> = Rc::default();
-    let container: Rc<Cell<Option<WidgetId>>> = Rc::default();
-    let (layer_group, layer_first, layer_container) =
-        (group.clone(), first_item.clone(), container.clone());
+    let first_item: Rc<Cell<Option<NodeId>>> = Rc::default();
+    let container: Rc<Cell<Option<NodeId>>> = Rc::default();
+    let (layer_group, layer_first, layer_container) = (group.clone(), first_item.clone(), container.clone());
     let _ = layer_view(
         open,
-        move |element, tree| {
-            let placement = match anchor.get() {
+        move || {
+            let mut spec = OverlaySpec { dismiss_outside: true, escape: true, group: Some(layer_group.clone()), ..Default::default() };
+            match anchor.get() {
                 MenuAnchor::Point(at) => {
-                    let mut placement = Placement::new(Rect::from_points(at, at), Side::Below);
-                    placement.gap = 0.0;
-                    placement
+                    // A zero-size anchor at the point: the menu opens at the pointer.
+                    spec.anchor = None;
+                    spec.at_point = Some((at.x, at.y));
                 }
-                MenuAnchor::Below(id) => Placement::new(window_rect(tree, id)?, Side::Below),
-            };
-            let layer = FloatingLayer::new(element.widget, placement).group(layer_group.clone());
-            let focus = if focus_first.take() {
-                layer_first.get()
-            } else {
-                layer_container.get()
-            };
-            let root = LayerRoot::new(layer.into_root());
-            Some(match focus {
-                Some(id) => root.focus(id),
-                None => root,
-            })
+                MenuAnchor::Below(id) => {
+                    spec.anchor = Some(id);
+                    spec.keep = vec![id];
+                }
+            }
+            spec.focus_node = if focus_first.take() { layer_first.get() } else { layer_container.get() }.map(Some);
+            spec
         },
         Rc::new(move || {
-            let cx = MenuCtx {
-                close_all: Rc::new(move || open.set(false)),
-                group: group.clone(),
-                horizontal: horizontal.clone(),
-                close_self: None,
-            };
+            let cx = MenuCtx { close_all: Rc::new(move || open.set(false)), group: group.clone(), horizontal: horizontal.clone(), close_self: None };
             let built = build_menu(menu(), cx);
             first_item.set(built.first_item);
             container.set(Some(built.container));
@@ -603,40 +532,34 @@ pub struct ContextMenu<V> {
 }
 
 pub(crate) fn context_menu<V>(inner: V, menu: impl Fn() -> Menu + 'static) -> ContextMenu<V> {
-    ContextMenu {
-        inner,
-        menu: Rc::new(menu),
-    }
+    ContextMenu { inner, menu: Rc::new(menu) }
 }
 
 impl<V: View> View for ContextMenu<V> {
     fn build(self) -> Element {
         let child = self.inner.build();
-        let widget = NewWidget::new(InteractWidget::new(
-            child.widget,
-            Role::GenericContainer,
-            InteractFlags {
-                context_menu: true,
-                ..InteractFlags::default()
-            },
-            InteractState::default(),
-        ));
         let open = Signal::new(false);
-        let anchor = Rc::new(Cell::new(MenuAnchor::Point(Point::ORIGIN)));
+        let anchor = Rc::new(Cell::new(MenuAnchor::Point(Point::ZERO)));
         let focus_first = Rc::new(Cell::new(false));
         let (anchor_action, focus_action) = (anchor.clone(), focus_first.clone());
-        bridge::on_typed_action::<InteractAction>(widget.id(), move |action| {
-            if let InteractAction::ContextMenu { at, keyboard } = action {
-                anchor_action.set(MenuAnchor::Point(*at));
-                // Opened from the keyboard (Menu key): start on the first entry.
-                focus_action.set(*keyboard);
-                // Reopens at the new position if it was open already.
-                open.set(false);
-                open.set(true);
-            }
-        });
+        let child = interact(
+            child,
+            Role::GenericContainer,
+            InteractFlags { context_menu: true, ..Default::default() },
+            InteractState::default(),
+            move |action| {
+                if let InteractAction::ContextMenu { at, keyboard } = action {
+                    anchor_action.set(MenuAnchor::Point(*at));
+                    // Opened from the keyboard (Menu key): start on the first entry.
+                    focus_action.set(*keyboard);
+                    // Reopens at the new position if it was open already.
+                    open.set(false);
+                    open.set(true);
+                }
+            },
+        );
         menu_layer(open, anchor, self.menu, None, focus_first);
-        Element::new(widget)
+        child
     }
 }
 
@@ -649,58 +572,29 @@ impl<V: View> View for ContextMenu<V> {
 ///     menu_button("Export", || menu().item("PNG", export_png).item("SVG", export_svg))
 /// }
 /// ```
-///
-/// Without the macro:
-///
-/// ```ignore
-/// menu_button("Export", || menu().item("PNG", export_png).item("SVG", export_svg))
-/// ```
 pub fn menu_button(label: impl IntoText, menu: impl Fn() -> Menu + 'static) -> Element {
     let open = Signal::new(false);
-    let content = row((text(label), icon(Icon::ChevronDown)))
-        .style(|s| s.gap(crate::space(6.0)))
-        .build();
-    let id = LazyId::new();
-    let initial = bind_widget::<InteractWidget, _>(
-        &id,
-        move || InteractState {
-            expanded: Some(open.get()),
-            has_popup: true,
-            ..InteractState::default()
-        },
-        InteractWidget::set_state,
-    );
-    let widget = NewWidget::new(InteractWidget::new(
-        content.widget,
-        Role::Button,
-        InteractFlags {
-            focusable: true,
-            activate: true,
-            nav_keys: true,
-            ..InteractFlags::default()
-        },
-        initial,
-    ));
-    let button_id = widget.id();
-    id.set(button_id);
+    let content = row((text(label), icon(Icon::ChevronDown))).style(|s| s.gap(crate::space(6.0))).build();
     let focus_first = Rc::new(Cell::new(false));
     let focus_action = focus_first.clone();
-    bridge::on_typed_action::<InteractAction>(button_id, move |action| match action {
-        InteractAction::Activate(_) => open.update(|o| *o = !*o),
-        InteractAction::Nav(NavKey::Down) => {
-            focus_action.set(true);
-            open.set(true);
-        }
-        _ => {}
-    });
-    menu_layer(
-        open,
-        Rc::new(Cell::new(MenuAnchor::Below(button_id))),
-        Rc::new(menu),
-        None,
-        focus_first,
+    let button = interact(
+        content,
+        Role::Button,
+        InteractFlags { focusable: true, activate: true, nav_keys: true, ..Default::default() },
+        InteractState { expanded: Some(false), has_popup: true, ..Default::default() },
+        move |action| match action {
+            InteractAction::Activate(_) => open.update(|o| *o = !*o),
+            InteractAction::Nav(NavKey::Down) => {
+                focus_action.set(true);
+                open.set(true);
+            }
+            _ => {}
+        },
     );
-    Element::new(widget).style(button_style).build()
+    let button_id = button.id;
+    with_tree(|t| t.set_cursor(button_id, crate::tree::Cursor::Pointer));
+    menu_layer(open, Rc::new(Cell::new(MenuAnchor::Below(button_id))), Rc::new(menu), None, focus_first);
+    button.style(button_style).build()
 }
 
 pub(crate) fn button_style(s: crate::Style) -> crate::Style {
@@ -726,14 +620,6 @@ pub(crate) fn button_style(s: crate::Style) -> crate::Style {
 ///         .menu("Edit", || menu().item("Undo", undo))
 /// }
 /// ```
-///
-/// Without the macro:
-///
-/// ```ignore
-/// menu_bar()
-///     .menu("File", || menu().item("Open…", open).item("Quit", quit))
-///     .menu("Edit", || menu().item("Undo", undo))
-/// ```
 pub fn menu_bar() -> MenuBar {
     MenuBar { menus: Vec::new() }
 }
@@ -756,9 +642,8 @@ impl View for MenuBar {
         let count = self.menus.len();
         let opens: Vec<Signal<bool>> = (0..count).map(|_| Signal::new(false)).collect();
         let opens = Rc::new(opens);
-        let ids: Rc<RefCell<Vec<WidgetId>>> = Rc::default();
-        let focus_firsts: Vec<Rc<Cell<bool>>> =
-            (0..count).map(|_| Rc::new(Cell::new(false))).collect();
+        let ids: Rc<RefCell<Vec<NodeId>>> = Rc::default();
+        let focus_firsts: Vec<Rc<Cell<bool>>> = (0..count).map(|_| Rc::new(Cell::new(false))).collect();
         let any_open = {
             let opens = opens.clone();
             move || opens.iter().position(|o| o.get_untracked())
@@ -783,70 +668,45 @@ impl View for MenuBar {
         for (index, (title, menu)) in self.menus.into_iter().enumerate() {
             let open = opens[index];
             let content = text(title).build();
-            let id = LazyId::new();
-            let initial = bind_widget::<InteractWidget, _>(
-                &id,
-                move || InteractState {
-                    expanded: Some(open.get()),
-                    has_popup: true,
-                    ..InteractState::default()
-                },
-                InteractWidget::set_state,
-            );
-            let widget = NewWidget::new(InteractWidget::new(
-                content.widget,
+            let (switch, any_open_item, ids_item) = (switch_to.clone(), any_open.clone(), ids.clone());
+            let element = interact(
+                content,
                 Role::MenuItem,
-                InteractFlags {
-                    focusable: true,
-                    activate: true,
-                    nav_keys: true,
-                    watch: true,
-                    ..InteractFlags::default()
+                InteractFlags { focusable: true, activate: true, nav_keys: true, watch: true, ..Default::default() },
+                InteractState { expanded: Some(false), has_popup: true, ..Default::default() },
+                move |action| match action {
+                    InteractAction::Activate(_) => {
+                        if open.get_untracked() {
+                            open.set(false);
+                        } else {
+                            switch(index, false);
+                        }
+                    }
+                    InteractAction::Hover(true) => {
+                        if any_open_item().is_some_and(|i| i != index) {
+                            switch(index, false);
+                        }
+                    }
+                    InteractAction::Nav(NavKey::Down) => switch(index, true),
+                    InteractAction::Nav(key @ (NavKey::Left | NavKey::Right)) => {
+                        let step = if *key == NavKey::Left { count - 1 } else { 1 };
+                        let ids = ids_item.borrow();
+                        crate::input::focus(ids[(index + step) % count]);
+                    }
+                    _ => {}
                 },
-                initial,
-            ));
-            let item_id = widget.id();
-            id.set(item_id);
+            );
+            let item_id = element.id;
             ids.borrow_mut().push(item_id);
-
-            let (switch, any_open_item, ids_item) =
-                (switch_to.clone(), any_open.clone(), ids.clone());
-            bridge::on_typed_action::<InteractAction>(item_id, move |action| match action {
-                InteractAction::Activate(_) => {
-                    if open.get_untracked() {
-                        open.set(false);
-                    } else {
-                        switch(index, false);
-                    }
-                }
-                InteractAction::Hover(true) => {
-                    if any_open_item().is_some_and(|i| i != index) {
-                        switch(index, false);
-                    }
-                }
-                InteractAction::Nav(NavKey::Down) => switch(index, true),
-                InteractAction::Nav(key @ (NavKey::Left | NavKey::Right)) => {
-                    let step = if *key == NavKey::Left { count - 1 } else { 1 };
-                    let ids = ids_item.borrow();
-                    bridge::queue_focus(ids[(index + step) % count]);
-                }
-                _ => {}
-            });
 
             let switch = switch_to.clone();
             let horizontal: Rc<dyn Fn(i32)> = Rc::new(move |direction: i32| {
                 let next = (index as i32 + direction).rem_euclid(count as i32) as usize;
                 switch(next, true);
             });
-            menu_layer(
-                open,
-                Rc::new(Cell::new(MenuAnchor::Below(item_id))),
-                menu,
-                Some(horizontal),
-                focus_firsts[index].clone(),
-            );
+            menu_layer(open, Rc::new(Cell::new(MenuAnchor::Below(item_id))), menu, Some(horizontal), focus_firsts[index].clone());
             items.push(
-                Element::new(widget)
+                element
                     .style(move |s| {
                         let t = theme();
                         s.padding_xy(crate::space(10.0), crate::space(4.0))
@@ -858,14 +718,7 @@ impl View for MenuBar {
                     .into_any(),
             );
         }
-        let bar = row(items)
-            .style(|s| s.gap(crate::space(2.0)).padding(crate::space(2.0)))
-            .build();
-        Element::new(NewWidget::new(InteractWidget::new(
-            bar.widget,
-            Role::MenuBar,
-            InteractFlags::default(),
-            InteractState::default(),
-        )))
+        let bar = row(items).style(|s| s.gap(crate::space(2.0)).padding(crate::space(2.0))).build();
+        interact(bar, Role::MenuBar, InteractFlags::default(), InteractState::default(), |_| {})
     }
 }

@@ -327,13 +327,13 @@ fn identical_styles_share_one_stack() {
     );
 
     // Hover variant still applies per widget.
-    let b7 = h.find_all::<masonry::widgets::Button>()[7];
+    let b7 = h.find_role(masonry::accesskit::Role::Button)[7];
     h.hover(b7);
     assert_eq!(
         h.property::<Background>(b7),
         Background::Color(rgb(20, 20, 20))
     );
-    let b8 = h.find_all::<masonry::widgets::Button>()[8];
+    let b8 = h.find_role(masonry::accesskit::Role::Button)[8];
     assert_eq!(
         h.property::<Background>(b8),
         Background::Color(rgb(10, 10, 10))

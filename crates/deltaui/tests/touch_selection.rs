@@ -33,7 +33,7 @@ fn setup() -> (Harness, Signal<String>, Point) {
     let mut h = Harness::with_size(400, 200, move || {
         column((text_input(value),)).style(|s| s.padding(16.0))
     });
-    let input = h.find_all::<TextInput>()[0];
+    let input = h.inputs()[0];
     let r = rect_of(&h, input);
     // Somewhere over "brave" (the text starts a few px inside the input).
     let at = Point::new(r.x0 + 62.0, r.center().y);
@@ -136,7 +136,7 @@ fn a_tap_shows_the_caret_handle_and_tapping_that_shows_the_menu() {
 fn dragging_the_caret_handle_moves_the_caret() {
     let (mut h, value, at) = setup();
     // Tap at the start of the text: the caret is there.
-    let input = h.find_all::<TextInput>()[0];
+    let input = h.inputs()[0];
     let start = Point::new(rect_of(&h, input).x0 + 12.0, at.y);
     h.touch_down(0, start);
     h.touch_up(0, start);
@@ -204,7 +204,7 @@ fn the_toolbar_stays_small_in_a_narrow_window() {
     let mut h = Harness::with_size(220, 400, move || {
         column((text_input(value),)).style(|s| s.padding(16.0))
     });
-    let input = h.find_all::<TextInput>()[0];
+    let input = h.inputs()[0];
     let r = rect_of(&h, input);
     h.render();
     long_press(&mut h, Point::new(r.x0 + 62.0, r.center().y), 700);
@@ -221,7 +221,7 @@ fn the_toolbar_stays_small_in_a_narrow_window() {
 #[test]
 fn a_long_press_on_empty_space_only_places_the_caret() {
     let (mut h, value, at) = setup();
-    let input = h.find_all::<TextInput>()[0];
+    let input = h.inputs()[0];
     let r = rect_of(&h, input);
     // Far right of "hello brave world", where there is no text.
     long_press(&mut h, Point::new(r.x1 - 20.0, r.center().y), 700);

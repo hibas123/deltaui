@@ -180,7 +180,7 @@ fn combobox_suggests_and_takes_suggestions() {
         .style(|s| s.padding(16.0).gap(8.0).width(300.0))
     });
     let (city, chosen) = state.unwrap();
-    let input = h.find_all::<masonry::widgets::TextInput>()[0];
+    let input = h.inputs()[0];
     h.focus(input);
     h.type_text("Ber");
     assert!(h.find_text("Bergen").is_some(), "suggestions shown");
@@ -217,7 +217,7 @@ fn search_field_clears_and_debounces() {
         .style(|s| s.padding(16.0))
     });
     let (query, searches) = state.unwrap();
-    let input = h.find_all::<masonry::widgets::TextInput>()[0];
+    let input = h.inputs()[0];
     h.focus(input);
     h.type_text("rust");
     assert!(searches.get_untracked().is_empty(), "not while typing");
@@ -279,7 +279,7 @@ fn form_fields_validate_after_leaving_or_submitting() {
     assert!(!form.is_valid());
 
     // Leaving the name field empty shows its error.
-    let inputs = h.find_all::<masonry::widgets::TextInput>();
+    let inputs = h.inputs();
     h.focus(inputs[0]);
     h.focus(inputs[1]);
     assert!(h.find_text("Required").is_some());

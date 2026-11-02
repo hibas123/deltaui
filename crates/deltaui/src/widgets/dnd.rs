@@ -16,11 +16,11 @@ use std::any::{Any, TypeId};
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use deltaui_reactive::{Owner, Signal, batch, on_cleanup};
-use masonry::core::{NewWidget, WidgetId};
+use deltaui_reactive::{batch, on_cleanup, Owner, Signal};
 use masonry::kurbo::{Point, Vec2};
+use taffy::NodeId;
 
-use crate::bridge::{self, LazyId, WidgetTree};
+use crate::tree::{with_tree, WinId};
 use crate::view::{AnyView, Element, View, ViewExt};
 use crate::widgets::{DragEvent, DragPhase};
 
@@ -33,12 +33,12 @@ type DropHandler = Rc<dyn Fn(&dyn Any)>;
 struct ActiveDrag {
     payload: Payload,
     type_id: TypeId,
-    preview: Option<(Owner, Rc<std::cell::Cell<Option<WidgetId>>>)>,
-    window_root: Option<LazyId>,
+    win: Option<WinId>,
+    preview: Option<(Owner, NodeId)>,
 }
 
 struct Target {
-    id: LazyId,
+    node: NodeId,
     type_id: TypeId,
     on_drop: DropHandler,
     over: Signal<bool>,
@@ -51,10 +51,7 @@ thread_local! {
 }
 
 fn dragging_signal() -> Signal<bool> {
-    DRAGGING.with(|d| {
-        *d.borrow_mut()
-            .get_or_insert_with(|| Owner::new_root().with(|| Signal::new(false)))
-    })
+    DRAGGING.with(|d| *d.borrow_mut().get_or_insert_with(|| Owner::new_root().with(|| Signal::new(false))))
 }
 
 /// `true` while an in-app drag is in progress (e.g. to reveal drop zones).
@@ -63,24 +60,22 @@ pub fn is_dragging() -> bool {
 }
 
 /// The drop target under `pos` that accepts `type_id` (the innermost, if they nest).
-fn target_at(tree: &mut dyn WidgetTree, pos: Point, type_id: TypeId) -> Option<Rc<Target>> {
+fn target_at(pos: Point, type_id: TypeId) -> Option<Rc<Target>> {
     let targets: Vec<Rc<Target>> = TARGETS.with(|t| t.borrow().clone());
-    targets
-        .into_iter()
-        .filter(|t| t.type_id == type_id)
-        .filter_map(|t| {
-            let widget = tree.widget(t.id.get()?)?;
-            if widget.ctx().is_stashed() || widget.ctx().is_disabled() {
-                return None;
-            }
-            let rect = widget
-                .ctx()
-                .window_transform()
-                .transform_rect_bbox(widget.ctx().border_box());
-            rect.contains(pos).then(|| (rect.area(), t))
-        })
-        .min_by(|a, b| a.0.total_cmp(&b.0))
-        .map(|(_, t)| t)
+    with_tree(|t| {
+        targets
+            .into_iter()
+            .filter(|x| x.type_id == type_id)
+            .filter_map(|x| {
+                if !t.exists(x.node) || !t.visible(x.node) || t.is_disabled(x.node) {
+                    return None;
+                }
+                let rect = t.rect_of(x.node);
+                rect.contains(pos).then(|| (rect.area(), x))
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, x)| x)
+    })
 }
 
 fn set_hovered(hovered: Option<&Rc<Target>>) {
@@ -95,36 +90,16 @@ fn set_hovered(hovered: Option<&Rc<Target>>) {
     });
 }
 
-fn start(payload: Payload, type_id: TypeId, preview: Option<Rc<dyn Fn() -> AnyView>>, at: Point) {
-    let window_root = crate::window::current_window_root();
-    let preview = preview.map(|make| {
+fn start(win: Option<WinId>, payload: Payload, type_id: TypeId, preview: Option<Rc<dyn Fn() -> AnyView>>, at: Point) {
+    let preview = preview.and_then(|make| {
+        let win = win?;
         let owner = Owner::new_root();
         let element = owner.with(|| make().build());
-        let slot = Rc::new(std::cell::Cell::new(None));
-        let (slot_op, near) = (slot.clone(), window_root.clone());
-        let element = std::cell::Cell::new(Some(element));
-        bridge::queue_tree_op(move |tree| {
-            let Some(element) = element.take() else {
-                return;
-            };
-            let widget: NewWidget<_> = element.widget;
-            slot_op.set(Some(widget.id()));
-            tree.add_layer(
-                near.as_ref().and_then(|l| l.get()),
-                widget,
-                at + PREVIEW_OFFSET,
-            );
-        });
-        (owner, slot)
+        let p = at + PREVIEW_OFFSET;
+        with_tree(|t| t.add_layer(win, element.id, (p.x as f32, p.y as f32)));
+        Some((owner, element.id))
     });
-    DRAG.with(|d| {
-        *d.borrow_mut() = Some(ActiveDrag {
-            payload,
-            type_id,
-            preview,
-            window_root,
-        })
-    });
+    DRAG.with(|d| *d.borrow_mut() = Some(ActiveDrag { payload, type_id, win, preview }));
     dragging_signal().set(true);
 }
 
@@ -132,17 +107,20 @@ fn moved(at: Point) {
     let Some((type_id, preview)) = DRAG.with(|d| {
         let d = d.borrow();
         let d = d.as_ref()?;
-        Some((d.type_id, d.preview.as_ref().map(|(_, slot)| slot.clone())))
+        Some((d.type_id, d.preview.as_ref().map(|(_, n)| *n)))
     }) else {
         return;
     };
-    bridge::queue_tree_op(move |tree| {
-        if let Some(id) = preview.and_then(|slot| slot.get()) {
-            tree.reposition_layer(id, at + PREVIEW_OFFSET);
-        }
-        let hovered = target_at(tree, at, type_id);
-        set_hovered(hovered.as_ref());
-    });
+    if let Some(node) = preview {
+        let p = at + PREVIEW_OFFSET;
+        with_tree(|t| {
+            if t.exists(node) {
+                t.move_layer(node, (p.x as f32, p.y as f32));
+            }
+        });
+    }
+    let hovered = target_at(at, type_id);
+    set_hovered(hovered.as_ref());
 }
 
 fn finish(at: Option<Point>) {
@@ -150,20 +128,20 @@ fn finish(at: Option<Point>) {
         return;
     };
     dragging_signal().set(false);
-    let _ = &drag.window_root;
-    bridge::queue_tree_op(move |tree| {
-        if let Some((owner, slot)) = &drag.preview {
-            if let Some(id) = slot.get() {
-                tree.remove_layer(id);
+    if let Some((owner, node)) = &drag.preview {
+        with_tree(|t| {
+            if t.exists(*node) {
+                t.remove_layer(*node);
             }
-            owner.dispose();
-        }
-        let target = at.and_then(|at| target_at(tree, at, drag.type_id));
-        set_hovered(None);
-        if let Some(target) = target {
-            batch(|| (target.on_drop)(&*drag.payload));
-        }
-    });
+        });
+        owner.dispose();
+    }
+    let _ = drag.win;
+    let target = at.and_then(|at| target_at(at, drag.type_id));
+    set_hovered(None);
+    if let Some(target) = target {
+        batch(|| (target.on_drop)(&*drag.payload));
+    }
 }
 
 // --- MARK: Views
@@ -186,15 +164,11 @@ impl<V, T> Draggable<V, T> {
 impl<V: View, T: 'static> View for Draggable<V, T> {
     fn build(self) -> Element {
         let (payload, preview) = (self.payload, self.preview);
+        let win = crate::window::current_win_lazy();
         crate::widgets::Gestures::new(self.inner)
             .drag_through()
             .on_drag(move |d: DragEvent| match d.phase {
-                DragPhase::Start => start(
-                    Rc::new(payload()),
-                    TypeId::of::<T>(),
-                    preview.clone(),
-                    d.window_position,
-                ),
+                DragPhase::Start => start(win(), Rc::new(payload()), TypeId::of::<T>(), preview.clone(), d.window_position),
                 DragPhase::Move => moved(d.window_position),
                 DragPhase::End => finish(Some(d.window_position)),
                 DragPhase::Cancel => finish(None),
@@ -221,11 +195,9 @@ impl<V, T> DropTarget<V, T> {
 impl<V: View, T: Clone + 'static> View for DropTarget<V, T> {
     fn build(self) -> Element {
         let element = self.inner.build();
-        let id = LazyId::new();
-        id.set(element.id());
         let on_drop = self.on_drop;
         let target = Rc::new(Target {
-            id,
+            node: element.id,
             type_id: TypeId::of::<T>(),
             on_drop: Rc::new(move |payload: &dyn Any| {
                 if let Some(value) = payload.downcast_ref::<T>() {

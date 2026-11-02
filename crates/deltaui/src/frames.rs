@@ -1,10 +1,16 @@
-//! How many frames the window has painted, for an FPS display.
+//! Frame bookkeeping: how many frames were painted, and whether a widget asked for another
+//! frame right away (animations).
 
+use std::cell::Cell;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 static PAINTED: AtomicU64 = AtomicU64::new(0);
 
-/// Called by the platform shells whenever they draw a frame.
+thread_local! {
+    static REQUESTED: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Called by the host whenever it draws a frame.
 pub(crate) fn painted() {
     PAINTED.fetch_add(1, Ordering::Relaxed);
 }
@@ -14,4 +20,13 @@ pub(crate) fn painted() {
 /// animating) and no change while it is idle.
 pub fn frames_painted() -> u64 {
     PAINTED.load(Ordering::Relaxed)
+}
+
+/// Asks for another frame after this one (a spinner, a kinetic scroll).
+pub fn request_frame() {
+    REQUESTED.with(|r| r.set(true));
+}
+
+pub(crate) fn take_requested() -> bool {
+    REQUESTED.with(|r| r.replace(false))
 }

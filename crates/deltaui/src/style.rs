@@ -1,4 +1,3 @@
-use masonry::core::{PropertySet, PropertyStack, Selector, Widget, WidgetMut};
 use masonry::layout::{Dim, Length};
 use masonry::peniko::Color;
 use masonry::properties::{
@@ -21,19 +20,19 @@ use masonry::properties::{
 /// Fields that are not set fall back to the theme.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Style {
-    padding: Option<Padding>,
-    background: Option<Background>,
-    border_color: Option<BorderColor>,
-    border_width: Option<BorderWidth>,
-    corner_radius: Option<CornerRadius>,
-    shadow: Option<BoxShadow>,
-    accent_bar: Option<AccentBar>,
-    corner_marks: Option<CornerMarks>,
-    width: Option<Dim>,
-    height: Option<Dim>,
-    gap: Option<Gap>,
-    color: Option<ContentColor>,
-    variants: Vec<(Variant, Style)>,
+    pub(crate) padding: Option<Padding>,
+    pub(crate) background: Option<Background>,
+    pub(crate) border_color: Option<BorderColor>,
+    pub(crate) border_width: Option<BorderWidth>,
+    pub(crate) corner_radius: Option<CornerRadius>,
+    pub(crate) shadow: Option<BoxShadow>,
+    pub(crate) accent_bar: Option<AccentBar>,
+    pub(crate) corner_marks: Option<CornerMarks>,
+    pub(crate) width: Option<Dim>,
+    pub(crate) height: Option<Dim>,
+    pub(crate) gap: Option<Gap>,
+    pub(crate) color: Option<ContentColor>,
+    pub(crate) variants: Vec<(Variant, Style)>,
 }
 
 /// Interaction states a style can react to.
@@ -49,16 +48,6 @@ pub enum Variant {
     Disabled,
 }
 
-impl Variant {
-    pub(crate) fn selector(self) -> Selector {
-        match self {
-            Variant::Hovered => Selector::new().with_hovered(true),
-            Variant::Focused => Selector::new().with_focused(true),
-            Variant::Pressed => Selector::new().with_active(true),
-            Variant::Disabled => Selector::new().with_disabled(true),
-        }
-    }
-}
 
 /// A color from red, green and blue (0–255).
 pub fn rgb(r: u8, g: u8, b: u8) -> Color {
@@ -358,97 +347,5 @@ impl Style {
             self.width.unwrap_or(Dim::Auto),
             self.height.unwrap_or(Dim::Auto),
         ))
-    }
-
-    /// The base properties (without variants).
-    pub(crate) fn property_set(&self) -> PropertySet {
-        let mut props = PropertySet::new();
-        self.write_to(&mut props);
-        props
-    }
-
-    pub(crate) fn write_to(&self, props: &mut PropertySet) {
-        macro_rules! write {
-            ($($value:expr),*) => {$(
-                if let Some(value) = $value {
-                    props.insert(value);
-                }
-            )*};
-        }
-        write!(
-            self.padding,
-            self.background.clone(),
-            self.border_color,
-            self.border_width,
-            self.corner_radius,
-            self.shadow,
-            self.accent_bar,
-            self.corner_marks,
-            self.dimensions(),
-            self.gap,
-            self.color
-        );
-    }
-
-    /// Appends this style's layers (base, then variants in a fixed order) to `stack`.
-    pub(crate) fn push_layers(&self, stack: &mut PropertyStack) {
-        self.push_base_layer(stack);
-        self.push_variant_layers(stack);
-    }
-
-    /// Appends the layer of the properties that apply in every state.
-    pub(crate) fn push_base_layer(&self, stack: &mut PropertyStack) {
-        stack.push_layer(Selector::new(), self.property_set());
-    }
-
-    /// Appends the layers of the interaction states.
-    pub(crate) fn push_variant_layers(&self, stack: &mut PropertyStack) {
-        // Later layers win: pressed beats hover, disabled beats everything.
-        for variant in [
-            Variant::Hovered,
-            Variant::Focused,
-            Variant::Pressed,
-            Variant::Disabled,
-        ] {
-            if let Some((_, style)) = self.variants.iter().find(|(v, _)| *v == variant) {
-                stack.push_layer(variant.selector(), style.property_set());
-                // Interactive widgets that wrap other widgets are hovered through their
-                // children: they carry a class instead.
-                if variant == Variant::Hovered {
-                    stack.push_layer(
-                        Selector::classes(&[masonry::core::HOVERED_WITHIN]),
-                        style.property_set(),
-                    );
-                }
-            }
-        }
-    }
-
-    /// Updates only the local properties that differ from `old`.
-    pub(crate) fn apply_diff(&self, old: &Style, widget: &mut WidgetMut<'_, dyn Widget>) {
-        macro_rules! diff {
-            ($($ty:ty => $new:expr, $old:expr;)*) => {$(
-                let new: Option<$ty> = $new;
-                if new != $old {
-                    match new {
-                        Some(value) => { widget.insert_prop(value); }
-                        None => { widget.remove_prop::<$ty>(); }
-                    }
-                }
-            )*};
-        }
-        diff! {
-            Padding => self.padding, old.padding;
-            Background => self.background.clone(), old.background.clone();
-            BorderColor => self.border_color, old.border_color;
-            BorderWidth => self.border_width, old.border_width;
-            CornerRadius => self.corner_radius, old.corner_radius;
-            BoxShadow => self.shadow, old.shadow;
-            AccentBar => self.accent_bar, old.accent_bar;
-            CornerMarks => self.corner_marks, old.corner_marks;
-            Dimensions => self.dimensions(), old.dimensions();
-            Gap => self.gap, old.gap;
-            ContentColor => self.color, old.color;
-        }
     }
 }

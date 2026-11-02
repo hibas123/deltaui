@@ -109,7 +109,7 @@ fn theme_applies_to_all_windows() {
         window(open, WindowOptions::new("Second"), || button("Themed"))
     });
     h.switch_to_window("Second");
-    let id = h.find_all::<masonry::widgets::Button>()[0];
+    let id = h.find_role(masonry::accesskit::Role::Button)[0];
     assert_eq!(
         h.property::<Background>(id),
         Background::Color(Theme::dark().control)

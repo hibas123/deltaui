@@ -46,7 +46,7 @@ fn values_are_restored_after_a_restart() {
         )
     });
     assert!(h.find_text("count 2").is_some(), "count is back");
-    let input = h.find_all::<masonry::widgets::TextInput>()[0];
+    let input = h.inputs()[0];
     assert_eq!(h.input_text(input), "Grace");
 }
 

@@ -31,9 +31,9 @@ fn password_field_edits_masks_and_reveals() {
     });
     let (password, submitted) = state.unwrap();
     snapshot(&mut h, "password_empty");
-    let field = h.find_all::<PasswordWidget>()[0];
+    let field = h.inputs()[0];
     assert!(
-        h.find_all::<masonry::widgets::TextInput>().is_empty(),
+        h.inputs().is_empty(),
         "no plain text field"
     );
     h.focus(field);
@@ -67,7 +67,7 @@ fn password_field_edits_masks_and_reveals() {
 
     // Reveal shows a normal text field with the password; hiding brings the dots back.
     toggle(&mut h);
-    let inputs = h.find_all::<masonry::widgets::TextInput>();
+    let inputs = h.inputs();
     assert_eq!(inputs.len(), 1);
     assert_eq!(h.input_text(inputs[0]), "hunte!");
     assert!(h.focused().is_some(), "the revealed field has the focus");
@@ -79,7 +79,7 @@ fn password_field_edits_masks_and_reveals() {
     );
     snapshot(&mut h, "password_revealed");
     toggle(&mut h);
-    assert!(h.find_all::<masonry::widgets::TextInput>().is_empty());
+    assert!(h.inputs().is_empty());
     h.type_text("y");
     assert_eq!(
         password.get_untracked(),
@@ -90,7 +90,7 @@ fn password_field_edits_masks_and_reveals() {
     // From outside; Enter submits.
     password.set("pw".into());
     h.pump();
-    let field = h.find_all::<PasswordWidget>()[0];
+    let field = h.inputs()[0];
     h.focus(field);
     h.press_key(NamedKey::Enter);
     assert_eq!(submitted.get_untracked(), "pw");
@@ -120,7 +120,7 @@ fn clicking_inputs_focuses_them() {
         .style(|s| s.padding(16.0).gap(12.0))
     });
     let pw = h.find_all::<deltaui::raw::PasswordWidget>()[0];
-    let inputs = h.find_all::<masonry::widgets::TextInput>();
+    let inputs = h.inputs();
     for id in inputs {
         h.click(id);
         assert!(
@@ -152,14 +152,14 @@ fn long_text_scrolls_inside_the_fields() {
         .save(format!("{dir}/text_overflow_before.png"))
         .unwrap();
     // Typing into the single-line field far past its width keeps the caret visible.
-    let input = h.find_all::<masonry::widgets::TextInput>()[1];
+    let input = h.inputs()[1];
     h.focus(input);
     h.type_text("a long line of text that is much wider than the field itself");
     h.render()
         .save(format!("{dir}/text_overflow_after.png"))
         .unwrap();
     // Typing at the end of the long text area scrolls it to the caret.
-    let area = h.find_all::<masonry::widgets::TextInput>()[0];
+    let area = h.inputs()[0];
     h.focus(area);
     h.press_key_with(NamedKey::End, Modifiers::CONTROL);
     h.type_text(" THE END");
@@ -181,7 +181,7 @@ fn text_area_scroll_bar_can_be_dragged() {
     let top = |h: &Harness| h.widget(area).ctx().window_transform().translation().y;
     let start = top(&h);
     // Scroll to the end by typing there: the bar's thumb moves to the bottom.
-    let input = h.find_all::<masonry::widgets::TextInput>()[0];
+    let input = h.inputs()[0];
     h.focus(input);
     h.press_key_with(NamedKey::End, Modifiers::CONTROL);
     assert!(top(&h) < start - 20.0, "scrolled down");

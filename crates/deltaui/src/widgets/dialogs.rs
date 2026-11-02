@@ -22,11 +22,11 @@ use std::rc::Rc;
 use std::task::{Context, Poll, Waker};
 
 use deltaui_reactive::{Effect, Owner, Signal};
-use masonry::core::WidgetId;
+use taffy::NodeId;
 
 use crate::theme::theme;
 use crate::view::{Element, View, ViewExt};
-use crate::widgets::overlay::{LayerRoot, backdrop, layer_view};
+use crate::widgets::overlay::{layer_view, OverlaySpec};
 use crate::widgets::{button, column, row, spacer, text, text_input};
 
 struct Pending<R> {
@@ -56,7 +56,7 @@ impl<R> Future for DialogFuture<R> {
 /// the widget to focus); dismissing it yields `dismissed`.
 pub(crate) fn show<R: Clone + 'static>(
     dismissed: R,
-    content: impl FnOnce(Rc<dyn Fn(R)>, &Cell<Option<WidgetId>>) -> Element + 'static,
+    content: impl FnOnce(Rc<dyn Fn(R)>, &Cell<Option<NodeId>>) -> Element + 'static,
 ) -> DialogFuture<R> {
     let pending = Rc::new(RefCell::new(Pending {
         result: None,
@@ -98,13 +98,7 @@ pub(crate) fn show<R: Clone + 'static>(
         let focus_root = focus.clone();
         let _ = layer_view(
             open,
-            move |element, _tree| {
-                let root = LayerRoot::new(backdrop(element));
-                Some(match focus_root.get() {
-                    Some(id) => root.focus(id),
-                    None => root,
-                })
-            },
+            move || OverlaySpec { modal: true, escape: true, focus: true, focus_node: focus_root.get().map(Some), ..Default::default() },
             Rc::new(move || match content.borrow_mut().take() {
                 Some(content) => content(finish.clone(), &focus),
                 None => crate::widgets::empty(),
@@ -239,11 +233,7 @@ impl IntoFuture for ConfirmDialog {
             let (yes, no) = (finish.clone(), finish);
             let cancel = button(self.cancel).on_click(move || no(false)).build();
             let confirm = main_button(self.confirm, self.danger, move || yes(true));
-            focus.set(Some(if self.danger {
-                cancel.id()
-            } else {
-                confirm.id()
-            }));
+            focus.set(Some(if self.danger { cancel.id } else { confirm.id }));
             panel(
                 self.title,
                 self.detail,
@@ -295,7 +285,7 @@ impl IntoFuture for AlertDialog {
     fn into_future(self) -> DialogFuture<()> {
         show((), move |finish, focus| {
             let ok = main_button(self.button, false, move || finish(()));
-            focus.set(Some(ok.id()));
+            focus.set(Some(ok.id));
             panel(self.title, self.detail, None, ok)
         })
     }
@@ -362,7 +352,7 @@ impl IntoFuture for PromptDialog {
                 input = input.placeholder(placeholder);
             }
             let input = input.style(|s| s.fill_width()).build();
-            focus.set(Some(input.id()));
+            focus.set(Some(input.id));
             let buttons = row((
                 button(crate::i18n::ui("cancel")).on_click(move || no(None)),
                 main_button(self.confirm, false, move || ok(Some(value.get_untracked()))),

@@ -3,21 +3,18 @@
 use std::rc::Rc;
 use std::time::Duration;
 
-use deltaui_reactive::{Signal, StoredValue, interval_while};
+use deltaui_reactive::{interval_while, Signal, StoredValue};
 use masonry::accesskit::Role;
-use masonry::core::NewWidget;
 use masonry::imaging::ClipRef;
 use masonry::kurbo::{Affine, Point, Rect, Shape, Size, Vec2};
 use masonry::layout::UnitPoint;
 use masonry::peniko::Color;
 
-use crate::bridge;
 use crate::theme::theme;
 use crate::view::{AnyView, Element, View, ViewExt};
 use crate::widgets::ImageSource;
 use crate::widgets::{
-    Icon, InteractAction, InteractFlags, InteractState, InteractWidget, NavKey, button, canvas,
-    column, container, empty, icon, modal, place, row, zstack,
+    button, canvas, column, container, empty, icon, interact, modal, place, row, zstack, Icon, InteractAction, InteractFlags, InteractState, NavKey,
 };
 
 // --- MARK: Carousel
@@ -211,42 +208,26 @@ impl View for CarouselView {
                 .background(theme().input_background)
         });
         // Arrow keys move through the slides while the carousel has the focus.
-        let element = stage.build();
-        let widget = NewWidget::new(InteractWidget::new(
-            element.widget,
+        interact(
+            stage.build(),
             Role::Group,
-            InteractFlags {
-                focusable: true,
-                nav_keys: true,
-                ..InteractFlags::default()
-            },
-            InteractState {
-                label: Some(crate::i18n::ui("carousel").get()),
-                ..InteractState::default()
-            },
-        ));
-        bridge::on_typed_action::<InteractAction>(widget.id(), move |action| {
-            if let InteractAction::Nav(nav) = action {
-                let at = index.get_untracked() as isize;
-                match nav {
-                    NavKey::Left => go(at - 1),
-                    NavKey::Right => go(at + 1),
-                    NavKey::Home => go(0),
-                    NavKey::End => go(count as isize - 1),
-                    _ => {}
+            InteractFlags { focusable: true, nav_keys: true, ..InteractFlags::default() },
+            InteractState { label: Some(crate::i18n::ui("carousel").get()), ..InteractState::default() },
+            move |action| {
+                if let InteractAction::Nav(nav) = action {
+                    let at = index.get_untracked() as isize;
+                    match nav {
+                        NavKey::Left => go(at - 1),
+                        NavKey::Right => go(at + 1),
+                        NavKey::Home => go(0),
+                        NavKey::End => go(count as isize - 1),
+                        _ => {}
+                    }
                 }
-            }
-        });
-        Element::new(widget)
-            .style(|s| {
-                s.fill_width()
-                    .border(
-                        crate::theme::border_width(),
-                        masonry::peniko::Color::TRANSPARENT,
-                    )
-                    .focused(|s| s.border_color(theme().focus))
-            })
-            .build()
+            },
+        )
+        .style(|s| s.fill_width().border(crate::theme::border_width(), Color::TRANSPARENT).focused(|s| s.border_color(theme().focus)))
+        .build()
     }
 }
 

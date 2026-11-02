@@ -5,17 +5,13 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
 
-use deltaui_reactive::{Signal, StoredValue, timeout};
-use masonry::accesskit::Role;
-use masonry::core::NewWidget;
+use deltaui_reactive::{timeout, Signal, StoredValue};
 
-use crate::bridge::{self, LazyId, bind_widget};
 use crate::theme::theme;
-use crate::view::{AnyView, Element, IntoText, TextSource, View, ViewExt};
-use crate::widgets::overlay::{FloatingLayer, LayerRoot, Placement, Side, layer_view, window_rect};
-use crate::widgets::{
-    InteractAction, InteractFlags, InteractState, InteractWidget, container, text,
-};
+use crate::tree::*;
+use crate::view::{bind, AnyView, Element, IntoText, TextSource, View, ViewExt};
+use crate::widgets::overlay::{layer_view, OverlaySpec, Side};
+use crate::widgets::{container, text};
 
 /// How long the pointer has to rest before a tooltip shows.
 const DELAY: Duration = Duration::from_millis(600);
@@ -59,10 +55,7 @@ pub(crate) fn tooltip<V>(inner: V, label: impl IntoText) -> Tooltip<V> {
     let (content, description): (Rc<dyn Fn() -> AnyView>, _) = match label {
         TextSource::Static(s) => {
             let shown = s.clone();
-            (
-                Rc::new(move || text(shown.to_string()).font_small().into_any()),
-                Some(TextSource::Static(s)),
-            )
+            (Rc::new(move || text(shown.to_string()).font_small().into_any()), Some(TextSource::Static(s)))
         }
         TextSource::Dynamic(f) => {
             let f: Rc<dyn Fn() -> String> = Rc::from(f);
@@ -76,56 +69,25 @@ pub(crate) fn tooltip<V>(inner: V, label: impl IntoText) -> Tooltip<V> {
             )
         }
     };
-    Tooltip {
-        inner,
-        content,
-        description,
-    }
+    Tooltip { inner, content, description }
 }
 
 pub(crate) fn tooltip_view<V, T: View>(inner: V, content: impl Fn() -> T + 'static) -> Tooltip<V> {
-    Tooltip {
-        inner,
-        content: Rc::new(move || content().into_any()),
-        description: None,
-    }
+    Tooltip { inner, content: Rc::new(move || content().into_any()), description: None }
 }
 
 impl<V: View> View for Tooltip<V> {
     fn build(self) -> Element {
         let child = self.inner.build();
-        let id = LazyId::new();
-        let description = match self.description {
-            Some(TextSource::Static(s)) => Some(s.to_string()),
-            Some(TextSource::Dynamic(f)) => Some(bind_widget::<InteractWidget, _>(
-                &id,
-                f,
-                |w, description| {
-                    InteractWidget::set_state(
-                        w,
-                        InteractState {
-                            description: Some(description),
-                            ..InteractState::default()
-                        },
-                    )
-                },
-            )),
-            None => None,
-        };
-        let widget = NewWidget::new(InteractWidget::new(
-            child.widget,
-            Role::GenericContainer,
-            InteractFlags {
-                watch: true,
-                ..InteractFlags::default()
-            },
-            InteractState {
-                description,
-                ..InteractState::default()
-            },
-        ));
-        let widget_id = widget.id();
-        id.set(widget_id);
+        let node = child.id;
+        match self.description {
+            Some(TextSource::Static(s)) => with_tree(|t| t.set_label(node, Some(Rc::from(&*s)))),
+            Some(TextSource::Dynamic(f)) => {
+                let initial = bind(f, move |d: String| with_tree(|t| t.exists(node).then(|| t.set_label(node, Some(Rc::from(d.as_str())))).unwrap_or(())));
+                with_tree(|t| t.set_label(node, Some(Rc::from(initial.as_str()))));
+            }
+            None => {}
+        }
 
         let open = Signal::new(false);
         // Pointer over it, pressed since it entered, focus reached it by keyboard.
@@ -133,7 +95,7 @@ impl<V: View> View for Tooltip<V> {
         let pressed = StoredValue::new(false);
         let keyboard_focus = StoredValue::new(false);
         let generation = StoredValue::new(0u64);
-        let update = move || {
+        let update = Rc::new(move || {
             let want = (hovered.get_value() && !pressed.get_value()) || keyboard_focus.get_value();
             let g = generation.update_value(|g| {
                 *g += 1;
@@ -153,39 +115,46 @@ impl<V: View> View for Tooltip<V> {
                 open.set(false);
                 set_warm(true);
             }
-        };
-        bridge::on_typed_action::<InteractAction>(widget_id, move |action| {
-            match action {
-                InteractAction::Hover(h) => {
-                    hovered.update_value(|v| *v = *h);
-                    if !h {
-                        pressed.update_value(|p| *p = false);
-                    }
+        });
+        with_tree(|t| {
+            let h = t.handlers_mut(node);
+            let u = update.clone();
+            let prev_hover = h.hover.take();
+            h.hover = Some(Rc::new(move |hov| {
+                if let Some(p) = &prev_hover {
+                    p(hov);
                 }
-                InteractAction::Press => pressed.update_value(|p| *p = true),
-                InteractAction::FocusWithin(f) => {
-                    let by_keyboard = *f && !pressed.get_value();
-                    keyboard_focus.update_value(|k| *k = by_keyboard);
+                hovered.update_value(|v| *v = hov);
+                if !hov {
+                    pressed.update_value(|p| *p = false);
                 }
-                _ => return,
-            }
-            update();
+                u();
+            }));
+            let u = update.clone();
+            h.focus_within = Some(Rc::new(move |f| {
+                let by_keyboard = f && !pressed.get_value();
+                keyboard_focus.update_value(|k| *k = by_keyboard);
+                u();
+            }));
+            let u = update.clone();
+            let prev = h.observe.take();
+            h.observe = Some(Rc::new(move |e: &Ptr| {
+                if let Some(p) = &prev {
+                    p(e);
+                }
+                if e.phase == Phase::Down {
+                    pressed.update_value(|p| *p = true);
+                    u();
+                }
+                false
+            }));
         });
 
         let content = self.content;
         // The layer lives as long as this view; its placeholder element isn't needed.
         let _ = layer_view(
             open,
-            move |element, tree| {
-                let anchor = window_rect(tree, widget_id)?;
-                let mut placement = Placement::new(anchor, Side::Below);
-                placement.center = true;
-                placement.gap = 6.0;
-                let layer = FloatingLayer::new(element.widget, placement)
-                    .passive()
-                    .role(Role::Tooltip);
-                Some(LayerRoot::new(layer.into_root()))
-            },
+            move || OverlaySpec { anchor: Some(node), placement: Some((Side::Below, 6.0, true)), passive: true, ..Default::default() },
             Rc::new(move || {
                 container(content())
                     .style(|s| {
@@ -200,6 +169,6 @@ impl<V: View> View for Tooltip<V> {
                     .build()
             }),
         );
-        Element::new(widget)
+        child
     }
 }

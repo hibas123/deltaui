@@ -1,280 +1,24 @@
 //! Range sliders, wrapping layouts, chips and tag inputs, breadcrumbs, pagination,
 //! banners, accordions and step indicators.
 
-use std::any::TypeId;
+use std::cell::Cell;
 use std::rc::Rc;
 
 use deltaui_reactive::{Signal, StoredValue};
-use masonry::accesskit::{Action, Node, Role};
+use masonry::accesskit::Role;
 use masonry::core::keyboard::{Key, KeyState, NamedKey};
-use masonry::core::{
-    AccessCtx, AccessEvent, ChildrenIds, EventCtx, LayoutCtx, MeasureCtx, NewWidget, PaintCtx,
-    PointerButtonEvent, PointerEvent, PointerUpdate, PropertiesMut, PropertiesRef, RegisterCtx,
-    TextEvent, Update, UpdateCtx, Widget, WidgetMut, WidgetPod,
-};
-use masonry::imaging::Painter;
-use masonry::kurbo::{Axis, Point, Rect, Size};
-use masonry::layout::{LenReq, Length, SizeDef};
+use masonry::kurbo::{Circle, Point, RoundedRect, Size as KSize, Stroke};
 
-use crate::bridge::{self, LazyId, bind_widget};
-use crate::theme::theme;
+use crate::theme::{theme, theme_peek};
+use crate::tree::*;
 use crate::view::{AnyView, Element, IntoText, View, ViewExt, ViewSeq};
-use crate::widgets::menu::{MenuAnchor, menu, menu_layer};
-use crate::widgets::{
-    Icon, InteractAction, InteractFlags, InteractState, InteractWidget, button, column, container,
-    icon, icon_sized, row, text, text_input,
-};
+use crate::widgets::controls::{custom_leaf, dim, focus_ring, redraw_on};
+use crate::widgets::menu::{menu, menu_layer, MenuAnchor};
+use crate::widgets::{link, button, column, container, icon, icon_sized, interact, row, text, text_input, Icon, InteractAction, InteractFlags, InteractState};
 
 // --- MARK: Range slider
 
-/// Emitted by [`RangeSliderWidget`]: the new (low, high).
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct RangeChanged(pub f64, pub f64);
-
-/// The widget behind [`range_slider`].
-pub struct RangeSliderWidget {
-    low: f64,
-    high: f64,
-    min: f64,
-    max: f64,
-    step: f64,
-    /// The thumb arrow keys move (0: low, 1: high).
-    active: usize,
-    dragging: bool,
-}
-
 const THUMB: f64 = 8.0;
-
-impl RangeSliderWidget {
-    /// Moves the thumbs (from outside).
-    pub fn set_values(this: &mut WidgetMut<'_, Self>, (low, high): (f64, f64)) {
-        if (this.widget.low, this.widget.high) != (low, high) {
-            this.widget.low = low;
-            this.widget.high = high;
-            this.ctx.request_render();
-        }
-    }
-
-    fn snap(&self, v: f64) -> f64 {
-        let v = v.clamp(self.min, self.max);
-        if self.step > 0.0 {
-            (((v - self.min) / self.step).round() * self.step + self.min).clamp(self.min, self.max)
-        } else {
-            v
-        }
-    }
-
-    fn x_of(&self, v: f64, width: f64) -> f64 {
-        let span = (self.max - self.min).max(f64::EPSILON);
-        THUMB + (v - self.min) / span * (width - 2.0 * THUMB)
-    }
-
-    fn value_at(&self, x: f64, width: f64) -> f64 {
-        let t = ((x - THUMB) / (width - 2.0 * THUMB).max(1.0)).clamp(0.0, 1.0);
-        self.snap(self.min + t * (self.max - self.min))
-    }
-
-    fn set_active(&mut self, ctx: &mut EventCtx<'_>, v: f64) {
-        let v = self.snap(v);
-        if self.active == 0 {
-            self.low = v.min(self.high);
-        } else {
-            self.high = v.max(self.low);
-        }
-        ctx.submit_action::<RangeChanged>(RangeChanged(self.low, self.high));
-        ctx.request_render();
-    }
-}
-
-impl Widget for RangeSliderWidget {
-    type Action = RangeChanged;
-
-    fn on_pointer_event(
-        &mut self,
-        ctx: &mut EventCtx<'_>,
-        _: &mut PropertiesMut<'_>,
-        event: &PointerEvent,
-    ) {
-        let width = ctx.content_box().width();
-        match event {
-            PointerEvent::Down(PointerButtonEvent { state, .. }) => {
-                let x = ctx.local_position(state.position).x;
-                // The nearer thumb (the high one if they overlap and we're right of it).
-                let (dl, dh) = (
-                    (x - self.x_of(self.low, width)).abs(),
-                    (x - self.x_of(self.high, width)).abs(),
-                );
-                self.active = if dh < dl || (dh == dl && x > self.x_of(self.high, width)) {
-                    1
-                } else {
-                    0
-                };
-                self.dragging = true;
-                ctx.capture_pointer();
-                ctx.request_focus();
-                let v = self.value_at(x, width);
-                self.set_active(ctx, v);
-                // The drag belongs to the slider, not to a scrolling container around it.
-                ctx.set_handled();
-            }
-            PointerEvent::Move(PointerUpdate { current, .. }) if self.dragging => {
-                let x = ctx.local_position(current.position).x;
-                let v = self.value_at(x, width);
-                self.set_active(ctx, v);
-                ctx.set_handled();
-            }
-            PointerEvent::Up(_) | PointerEvent::Cancel(_) => self.dragging = false,
-            _ => {}
-        }
-    }
-
-    fn on_text_event(
-        &mut self,
-        ctx: &mut EventCtx<'_>,
-        _: &mut PropertiesMut<'_>,
-        event: &TextEvent,
-    ) {
-        let TextEvent::Keyboard(key) = event else {
-            return;
-        };
-        if key.state != KeyState::Down {
-            return;
-        }
-        let step = if self.step > 0.0 {
-            self.step
-        } else {
-            (self.max - self.min) / 100.0
-        };
-        let current = if self.active == 0 {
-            self.low
-        } else {
-            self.high
-        };
-        let v = match &key.key {
-            Key::Named(NamedKey::ArrowLeft | NamedKey::ArrowDown) => current - step,
-            Key::Named(NamedKey::ArrowRight | NamedKey::ArrowUp) => current + step,
-            Key::Named(NamedKey::PageDown) => current - step * 10.0,
-            Key::Named(NamedKey::PageUp) => current + step * 10.0,
-            Key::Named(NamedKey::Home) => self.min,
-            Key::Named(NamedKey::End) => self.max,
-            // Space switches between the thumbs.
-            Key::Character(c) if c == " " => {
-                self.active = 1 - self.active;
-                ctx.request_render();
-                ctx.set_handled();
-                return;
-            }
-            _ => return,
-        };
-        self.set_active(ctx, v);
-        ctx.set_handled();
-    }
-
-    fn on_access_event(
-        &mut self,
-        ctx: &mut EventCtx<'_>,
-        _: &mut PropertiesMut<'_>,
-        event: &AccessEvent,
-    ) {
-        let step = if self.step > 0.0 {
-            self.step
-        } else {
-            (self.max - self.min) / 100.0
-        };
-        let current = if self.active == 0 {
-            self.low
-        } else {
-            self.high
-        };
-        match event.action {
-            Action::Increment => self.set_active(ctx, current + step),
-            Action::Decrement => self.set_active(ctx, current - step),
-            _ => {}
-        }
-    }
-
-    fn update(&mut self, ctx: &mut UpdateCtx<'_>, _: &mut PropertiesMut<'_>, event: &Update) {
-        if matches!(event, Update::FocusChanged(_) | Update::HoveredChanged(_)) {
-            ctx.request_render();
-        }
-    }
-
-    fn accepts_focus(&self) -> bool {
-        true
-    }
-
-    fn register_children(&mut self, _: &mut RegisterCtx<'_>) {}
-
-    fn property_changed(&mut self, _: &mut UpdateCtx<'_>, _: TypeId) {}
-
-    fn measure(
-        &mut self,
-        _: &mut MeasureCtx<'_>,
-        _: &PropertiesRef<'_>,
-        axis: Axis,
-        len_req: LenReq,
-        _: Option<Length>,
-    ) -> Length {
-        match axis {
-            Axis::Horizontal => match len_req {
-                LenReq::FitContent(space) => space.min(Length::px(240.0)),
-                _ => Length::px(240.0),
-            },
-            Axis::Vertical => Length::px(THUMB * 2.0 + 8.0),
-        }
-    }
-
-    fn layout(&mut self, _: &mut LayoutCtx<'_>, _: &PropertiesRef<'_>, _: Size) {}
-
-    fn paint(&mut self, ctx: &mut PaintCtx<'_>, _: &PropertiesRef<'_>, painter: &mut Painter<'_>) {
-        let t = theme();
-        let bounds = ctx.content_box();
-        let (w, y) = (bounds.width(), bounds.center().y);
-        let (xl, xh) = (self.x_of(self.low, w), self.x_of(self.high, w));
-        let track = |x0: f64, x1: f64| Rect::new(x0, y - 2.0, x1, y + 2.0).to_rounded_rect(2.0);
-        painter
-            .fill(track(THUMB, w - THUMB), t.control_active)
-            .draw();
-        painter.fill(track(xl, xh), t.accent).draw();
-        let focused = ctx.is_focus_target();
-        // The knobs take the pill radius of the theme (a circle unless it squares its pills),
-        // and are filled like the knob of the plain slider.
-        let corner = t.radius_pill().min(THUMB);
-        let knob = |x: f64, grow: f64| {
-            let r = THUMB + grow;
-            Rect::new(x - r, y - r, x + r, y + r).to_rounded_rect((corner + grow).max(0.0))
-        };
-        for (i, x) in [xl, xh].into_iter().enumerate() {
-            painter.fill(knob(x, 0.0), t.accent).draw();
-            painter.fill(knob(x, -3.0), t.on_accent).draw();
-            if focused && i == self.active {
-                let ring = masonry::kurbo::Stroke::new(2.0);
-                painter.stroke(knob(x, 2.5), &ring, t.focus).draw();
-            }
-        }
-    }
-
-    fn accessibility_role(&self) -> Role {
-        Role::Slider
-    }
-
-    fn accessibility(&mut self, _: &mut AccessCtx<'_>, _: &PropertiesRef<'_>, node: &mut Node) {
-        node.set_min_numeric_value(self.min);
-        node.set_max_numeric_value(self.max);
-        node.set_numeric_value(if self.active == 0 {
-            self.low
-        } else {
-            self.high
-        });
-        node.set_value(format!("{} – {}", self.low, self.high));
-        node.add_action(Action::Increment);
-        node.add_action(Action::Decrement);
-    }
-
-    fn children_ids(&self) -> ChildrenIds {
-        ChildrenIds::from_slice(&[])
-    }
-}
 
 /// A slider with two thumbs choosing a range (`low` ≤ `high`) within `range`. Drag the
 /// nearer thumb; arrow keys move the active thumb, Space switches thumbs.
@@ -284,23 +28,8 @@ impl Widget for RangeSliderWidget {
 ///     range_slider(low, high, 0.0..=100.0, step: 5.0)
 /// }
 /// ```
-///
-/// Without the macro:
-///
-/// ```ignore
-/// range_slider(low, high, 0.0..=100.0).step(5.0)
-/// ```
-pub fn range_slider(
-    low: Signal<f64>,
-    high: Signal<f64>,
-    range: std::ops::RangeInclusive<f64>,
-) -> RangeSliderView {
-    RangeSliderView {
-        low,
-        high,
-        range,
-        step: 0.0,
-    }
+pub fn range_slider(low: Signal<f64>, high: Signal<f64>, range: std::ops::RangeInclusive<f64>) -> RangeSliderView {
+    RangeSliderView { low, high, range, step: 0.0 }
 }
 
 /// A range slider; see [`range_slider`].
@@ -322,29 +51,107 @@ impl RangeSliderView {
 impl View for RangeSliderView {
     fn build(self) -> Element {
         let (low, high) = (self.low, self.high);
-        let id = LazyId::new();
-        let (initial_low, initial_high) = bind_widget::<RangeSliderWidget, _>(
-            &id,
-            move || (low.get(), high.get()),
-            RangeSliderWidget::set_values,
-        );
-        let widget = NewWidget::new(RangeSliderWidget {
-            low: initial_low,
-            high: initial_high,
-            min: *self.range.start(),
-            max: *self.range.end(),
-            step: self.step,
-            active: 0,
-            dragging: false,
+        let (min, max, step) = (*self.range.start(), *self.range.end(), self.step);
+        let span = (max - min).max(f64::EPSILON);
+        // The thumb arrow keys move (0: low, 1: high).
+        let active = Rc::new(Cell::new(0usize));
+        let draw_active = active.clone();
+        let id = custom_leaf(Some(Rc::new(|w| (w.unwrap_or(240.0).clamp(80.0, 240.0), (THUMB * 2.0 + 8.0) as f32))), false, move |p, size, state| {
+            let t = theme_peek(|t| t.clone());
+            let x_of = |v: f64| THUMB + ((v - min) / span).clamp(0.0, 1.0) * (size.width - 2.0 * THUMB);
+            let (xl, xh) = (x_of(low.get_untracked()), x_of(high.get_untracked()));
+            let y = size.height / 2.0;
+            let track = |x0: f64, x1: f64| RoundedRect::new(x0, y - 2.0, x1, y + 2.0, 2.0);
+            p.fill(track(THUMB, size.width - THUMB), dim(t.control_active, state.disabled)).draw();
+            p.fill(track(xl, xh), dim(t.accent, state.disabled)).draw();
+            let corner = t.radius_pill().min(THUMB);
+            let knob = |x: f64, grow: f64| {
+                let r = THUMB + grow;
+                RoundedRect::new(x - r, y - r, x + r, y + r, (corner + grow).max(0.0))
+            };
+            for (i, x) in [xl, xh].into_iter().enumerate() {
+                p.fill(knob(x, 0.0), dim(t.accent, state.disabled)).draw();
+                p.fill(knob(x, -3.0), dim(t.on_accent, state.disabled)).draw();
+                if state.focused && i == draw_active.get() {
+                    p.stroke(&knob(x, 2.5), &Stroke::new(2.0), t.focus).draw();
+                }
+            }
         });
-        id.set(widget.id());
-        bridge::on_typed_action::<RangeChanged>(widget.id(), move |RangeChanged(l, h)| {
-            deltaui_reactive::batch(|| {
-                low.set_if_changed(*l);
-                high.set_if_changed(*h);
+        redraw_on(id, move || {
+            low.get();
+            high.get();
+        });
+        let snap = move |v: f64| {
+            let v = v.clamp(min, max);
+            if step > 0.0 {
+                (((v - min) / step).round() * step + min).clamp(min, max)
+            } else {
+                v
+            }
+        };
+        let set_active = {
+            let active = active.clone();
+            Rc::new(move |v: f64| {
+                let v = snap(v);
+                deltaui_reactive::batch(|| {
+                    if active.get() == 0 {
+                        low.set_if_changed(v.min(high.get_untracked()));
+                    } else {
+                        high.set_if_changed(v.max(low.get_untracked()));
+                    }
+                });
             })
+        };
+        with_tree(|t| {
+            t.set_focusable(id, true);
+            t.set_role(id, Role::Slider);
+            t.set_cursor(id, Cursor::Pointer);
+            t.set_base(id, |s| s.flex_grow = 0.0);
+            let h = t.handlers_mut(id);
+            {
+                let (set_active, active) = (set_active.clone(), active.clone());
+                h.pointer = Some(Rc::new(move |e: &Ptr| {
+                    if e.phase == Phase::Down || (e.phase == Phase::Move && e.button == 0) {
+                        let w = with_tree(|t| t.size_of(id).0 as f64);
+                        let x_of = |v: f64| THUMB + ((v - min) / span).clamp(0.0, 1.0) * (w - 2.0 * THUMB);
+                        if e.phase == Phase::Down {
+                            // The nearer thumb (the high one if they overlap and we're right of it).
+                            let (dl, dh) = ((e.x - x_of(low.get_untracked())).abs(), (e.x - x_of(high.get_untracked())).abs());
+                            active.set(if dh < dl || (dh == dl && e.x > x_of(high.get_untracked())) { 1 } else { 0 });
+                        }
+                        let frac = ((e.x - THUMB) / (w - 2.0 * THUMB).max(1.0)).clamp(0.0, 1.0);
+                        set_active(min + span * frac);
+                    }
+                    true
+                }));
+            }
+            let step_by = if step > 0.0 { step } else { span / 100.0 };
+            let active_key = active.clone();
+            h.key = Some(Rc::new(move |k: &masonry::core::KeyboardEvent| {
+                if k.state != KeyState::Down {
+                    return false;
+                }
+                let current = if active_key.get() == 0 { low.get_untracked() } else { high.get_untracked() };
+                let v = match &k.key {
+                    Key::Named(NamedKey::ArrowLeft | NamedKey::ArrowDown) => current - step_by,
+                    Key::Named(NamedKey::ArrowRight | NamedKey::ArrowUp) => current + step_by,
+                    Key::Named(NamedKey::PageDown) => current - step_by * 10.0,
+                    Key::Named(NamedKey::PageUp) => current + step_by * 10.0,
+                    Key::Named(NamedKey::Home) => min,
+                    Key::Named(NamedKey::End) => max,
+                    // Space switches between the thumbs.
+                    Key::Character(c) if c == " " => {
+                        active_key.set(1 - active_key.get());
+                        with_tree(|t| t.invalidate(id));
+                        return true;
+                    }
+                    _ => return false,
+                };
+                set_active(v);
+                true
+            }));
         });
-        Element::new(widget)
+        Element::new(id)
     }
 }
 
@@ -356,12 +163,6 @@ impl View for RangeSliderView {
 /// ui! {
 ///     wrap(gap: 6.0) { chip("Rust"), chip("Wasm"), chip("GPU") }
 /// }
-/// ```
-///
-/// Without the macro:
-///
-/// ```ignore
-/// wrap((chip("Rust"), chip("Wasm"), chip("GPU"))).gap(6.0)
 /// ```
 pub fn wrap<C: ViewSeq>(children: C) -> WrapView<C> {
     WrapView { children, gap: 6.0 }
@@ -383,161 +184,18 @@ impl<C> WrapView<C> {
 
 impl<C: ViewSeq> View for WrapView<C> {
     fn build(self) -> Element {
-        let mut built = Vec::new();
-        self.children.build_seq(&mut built);
-        Element::new(NewWidget::new(WrapWidget {
-            children: built
-                .into_iter()
-                .filter(|e| !e.absent)
-                .map(|e| e.widget.to_pod())
-                .collect(),
-            gap: self.gap,
-        }))
-    }
-}
-
-struct WrapWidget {
-    children: Vec<WidgetPod<dyn Widget>>,
-    gap: f64,
-}
-
-impl WrapWidget {
-    /// Child sizes and positions for `width`, and the total height.
-    fn arrange(&mut self, sizes: &[Size], width: f64) -> (Vec<Point>, f64, f64) {
-        let mut points = Vec::with_capacity(sizes.len());
-        let (mut x, mut y, mut line_height, mut widest) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
-        for size in sizes {
-            if x > 0.0 && x + size.width > width {
-                y += line_height + self.gap;
-                x = 0.0;
-                line_height = 0.0;
-            }
-            points.push(Point::new(x, y));
-            x += size.width + self.gap;
-            widest = widest.max(x - self.gap);
-            line_height = line_height.max(size.height);
-        }
-        (points, y + line_height, widest)
-    }
-}
-
-impl Widget for WrapWidget {
-    type Action = ();
-
-    fn register_children(&mut self, ctx: &mut RegisterCtx<'_>) {
-        for child in &mut self.children {
-            ctx.register_child(child);
-        }
-    }
-
-    fn property_changed(&mut self, _: &mut UpdateCtx<'_>, _: TypeId) {}
-
-    fn measure(
-        &mut self,
-        ctx: &mut MeasureCtx<'_>,
-        _: &PropertiesRef<'_>,
-        axis: Axis,
-        len_req: LenReq,
-        cross_length: Option<Length>,
-    ) -> Length {
-        let none = masonry::layout::LayoutSize::NONE;
-        // A child wider than the line is shrunk to it (its text wraps).
-        let available = match axis {
-            Axis::Horizontal => match len_req {
-                LenReq::FitContent(space) => space.get(),
-                _ => f64::INFINITY,
-            },
-            Axis::Vertical => cross_length.map_or(f64::INFINITY, |l| l.get()),
-        };
-        let sizes: Vec<Size> = self
-            .children
-            .iter_mut()
-            .map(|c| {
-                let w = ctx
-                    .compute_length(c, LenReq::MaxContent.into(), none, Axis::Horizontal, None)
-                    .get()
-                    .min(available);
-                let h = ctx
-                    .compute_length(
-                        c,
-                        LenReq::MaxContent.into(),
-                        none,
-                        Axis::Vertical,
-                        Some(Length::px(w)),
-                    )
-                    .get();
-                Size::new(w, h)
-            })
-            .collect();
-        match axis {
-            Axis::Horizontal => match len_req {
-                LenReq::FitContent(space) => {
-                    Length::px(self.arrange(&sizes, space.get()).2.min(space.get()))
-                }
-                // The widest child, as narrow as it can go.
-                LenReq::MinContent => Length::px(
-                    self.children
-                        .iter_mut()
-                        .map(|c| {
-                            ctx.compute_length(
-                                c,
-                                LenReq::MinContent.into(),
-                                none,
-                                Axis::Horizontal,
-                                None,
-                            )
-                            .get()
-                        })
-                        .fold(0.0, f64::max),
-                ),
-                LenReq::MaxContent => Length::px(self.arrange(&sizes, f64::INFINITY).2),
-            },
-            Axis::Vertical => Length::px(self.arrange(&sizes, available).1),
-        }
-    }
-
-    fn layout(&mut self, ctx: &mut LayoutCtx<'_>, _: &PropertiesRef<'_>, size: Size) {
-        let sizes: Vec<Size> = self
-            .children
-            .iter_mut()
-            .map(|c| {
-                let preferred = ctx.compute_size(c, SizeDef::MAX, size.into());
-                if preferred.width > size.width {
-                    // Wider than the line: as wide as the line, as tall as its content then is
-                    // (the same as `measure` worked out).
-                    let none = masonry::layout::LayoutSize::NONE;
-                    let height = ctx
-                        .compute_length(
-                            c,
-                            LenReq::MaxContent.into(),
-                            none,
-                            Axis::Vertical,
-                            Some(Length::px(size.width)),
-                        )
-                        .get();
-                    Size::new(size.width, height)
-                } else {
-                    preferred
-                }
-            })
-            .collect();
-        let (points, _, _) = self.arrange(&sizes, size.width);
-        for ((child, child_size), point) in self.children.iter_mut().zip(sizes).zip(points) {
-            ctx.run_layout(child, child_size);
-            ctx.place_child(child, point);
-        }
-    }
-
-    fn paint(&mut self, _: &mut PaintCtx<'_>, _: &PropertiesRef<'_>, _: &mut Painter<'_>) {}
-
-    fn accessibility_role(&self) -> Role {
-        Role::GenericContainer
-    }
-
-    fn accessibility(&mut self, _: &mut AccessCtx<'_>, _: &PropertiesRef<'_>, _: &mut Node) {}
-
-    fn children_ids(&self) -> ChildrenIds {
-        self.children.iter().map(|c| c.id()).collect()
+        let gap = self.gap;
+        let element = row(self.children).build();
+        with_tree(|t| {
+            t.set_base(element.id, move |b| {
+                b.flex_wrap = taffy::FlexWrap::Wrap;
+                b.align_items = taffy::AlignItems::CENTER;
+                b.align_content = taffy::AlignContent::START;
+                b.gap = taffy::Size { width: taffy::prelude::length(gap as f32), height: taffy::prelude::length(gap as f32) };
+                b.min_size.width = taffy::prelude::length(0.0);
+            });
+        });
+        element
     }
 }
 
@@ -620,42 +278,25 @@ impl View for ChipView {
         .style(|s| s.gap(4.0))
         .build();
         let clickable = self.on_click.is_some();
-        let widget = NewWidget::new(InteractWidget::new(
-            content.widget,
-            if clickable {
-                Role::Button
-            } else {
-                Role::GenericContainer
-            },
-            InteractFlags {
-                focusable: clickable,
-                activate: clickable,
-                ..InteractFlags::default()
-            },
+        let on_click = self.on_click;
+        let element = interact(
+            content,
+            if clickable { Role::Button } else { Role::GenericContainer },
+            InteractFlags { focusable: clickable, activate: clickable, ..Default::default() },
             InteractState::default(),
-        ));
-        if let Some(f) = self.on_click {
-            bridge::on_typed_action::<InteractAction>(widget.id(), move |action| {
-                if let InteractAction::Activate(_) = action {
+            move |action| {
+                if let (InteractAction::Activate(_), Some(f)) = (action, &on_click) {
                     f();
                 }
-            });
-        }
-        Element::new(widget)
+            },
+        );
+        element
             .style(move |s| {
                 let t = theme();
                 let on = selected.as_ref().is_some_and(|f| f());
-                let s = s
-                    .padding_xy(10.0, 3.0)
-                    .radius(crate::theme::radius_pill())
-                    .border(crate::theme::border_width(), t.border);
-                let s = if on {
-                    s.background(t.accent.with_alpha(0.25))
-                } else {
-                    s.background(t.control)
-                };
-                s.when(clickable, |s| s.hovered(|s| s.background(t.control_hover)))
-                    .focused(|s| s.border_color(t.focus))
+                let s = s.padding_xy(10.0, 3.0).radius(crate::theme::radius_pill()).border(crate::theme::border_width(), t.border);
+                let s = if on { s.background(t.accent.with_alpha(0.25)) } else { s.background(t.control) };
+                s.when(clickable, |s| s.hovered(|s| s.background(t.control_hover))).focused(|s| s.border_color(t.focus))
             })
             .build()
     }
@@ -775,21 +416,18 @@ fn build_tag_input(tags: Signal<Vec<String>>, suggestions: Option<TagSuggestions
     });
     let input = {
         let element = input.build();
-        let wrapper = NewWidget::new(InteractWidget::new(
-            element.widget,
+        interact(
+            element,
             Role::GenericContainer,
-            InteractFlags {
-                watch: true,
-                ..InteractFlags::default()
-            },
+            InteractFlags { watch: true, ..Default::default() },
             InteractState::default(),
-        ));
-        bridge::on_typed_action::<InteractAction>(wrapper.id(), move |action| {
-            if let InteractAction::FocusWithin(f) = action {
-                focused.update_value(|v| *v = *f);
-            }
-        });
-        Element::new(wrapper).style(|s| s.fill_width())
+            move |action| {
+                if let InteractAction::FocusWithin(f) = action {
+                    focused.update_value(|v| *v = *f);
+                }
+            },
+        )
+        .style(|s| s.fill_width())
     };
     column((chips, input))
         .style(|s| {
@@ -859,20 +497,18 @@ pub fn breadcrumbs<K: Clone + 'static>(
                     } else {
                         let on_select = on_select.clone();
                         parts.push(
-                            crate::widgets::link(label, move || on_select(key.clone())).into_any(),
+                            link(label, move || on_select(key.clone())).into_any(),
                         );
                     }
                 }
                 let crumbs = row(parts).style(|s| s.gap(4.0)).build();
-                Element::new(NewWidget::new(InteractWidget::new(
-                    crumbs.widget,
+                interact(
+                    crumbs,
                     Role::Navigation,
                     InteractFlags::default(),
-                    InteractState {
-                        label: Some(crate::i18n::ui("breadcrumbs").get()),
-                        ..InteractState::default()
-                    },
-                )))
+                    InteractState { label: Some(crate::i18n::ui("breadcrumbs").get()), ..Default::default() },
+                    |_| {},
+                )
                 .into_any()
             }
         },
@@ -893,7 +529,7 @@ fn ellipsis_menu<K: Clone + 'static>(
                 .border_color(masonry::peniko::Color::TRANSPARENT)
         })
         .build();
-    let anchor = more.id();
+    let anchor = more.id;
     let hidden = Rc::new(hidden);
     menu_layer(
         open,
@@ -1134,12 +770,7 @@ impl View for BannerView {
         } else {
             Role::Status
         };
-        Element::new(NewWidget::new(InteractWidget::new(
-            content.widget,
-            role,
-            InteractFlags::default(),
-            InteractState::default(),
-        )))
+        interact(content, role, InteractFlags::default(), InteractState::default(), |_| {})
     }
 }
 
@@ -1215,36 +846,22 @@ impl View for AccordionView {
             ))
             .style(|s| s.gap(8.0))
             .build();
-            let id = LazyId::new();
-            let initial = bind_widget::<InteractWidget, _>(
-                &id,
-                move || InteractState {
-                    expanded: Some(is_open()),
-                    ..InteractState::default()
-                },
-                InteractWidget::set_state,
-            );
-            let widget = NewWidget::new(InteractWidget::new(
-                header.widget,
+            let widget = interact(
+                header,
                 Role::Button,
-                InteractFlags {
-                    focusable: true,
-                    activate: true,
-                    ..InteractFlags::default()
+                InteractFlags { focusable: true, activate: true, ..Default::default() },
+                InteractState { expanded: Some(false), ..Default::default() },
+                move |action| {
+                    if let InteractAction::Activate(_) = action {
+                        open.update(|o| *o = if *o == Some(index) { None } else { Some(index) });
+                    }
                 },
-                initial,
-            ));
-            bridge::on_typed_action::<InteractAction>(widget.id(), move |action| {
-                if let InteractAction::Activate(_) = action {
-                    open.update(|o| *o = if *o == Some(index) { None } else { Some(index) });
-                }
-            });
-            id.set(widget.id());
+            );
             if index > 0 {
                 parts.push(crate::widgets::divider().into_any());
             }
             parts.push(
-                Element::new(widget)
+                widget
                     .style(|s| {
                         let t = theme();
                         s.fill_width()
@@ -1342,42 +959,24 @@ pub fn stepper(
         ))
         .style(|s| s.gap(8.0))
         .build();
-        let id = LazyId::new();
-        let initial = bind_widget::<InteractWidget, _>(
-            &id,
-            move || InteractState {
-                selected: Some(current.get() == index),
-                ..InteractState::default()
-            },
-            InteractWidget::set_state,
-        );
-        let widget = NewWidget::new(InteractWidget::new(
-            step.widget,
+        let element = interact(
+            step,
             Role::ListItem,
-            InteractFlags {
-                activate: true,
-                ..InteractFlags::default()
+            InteractFlags { activate: true, ..Default::default() },
+            InteractState::default(),
+            move |action| {
+                if let InteractAction::Activate(_) = action {
+                    if index < current.get_untracked() {
+                        current.set(index);
+                    }
+                }
             },
-            initial,
-        ));
-        bridge::on_typed_action::<InteractAction>(widget.id(), move |action| {
-            if let InteractAction::Activate(_) = action
-                && index < current.get_untracked()
-            {
-                current.set(index);
-            }
-        });
-        id.set(widget.id());
-        parts.push(Element::new(widget).into_any());
+        );
+        parts.push(element.into_any());
     }
     let _ = count;
     let list = row(parts).style(|s| s.gap(8.0).fill_width()).build();
-    Element::new(NewWidget::new(InteractWidget::new(
-        list.widget,
-        Role::List,
-        InteractFlags::default(),
-        InteractState::default(),
-    )))
-    .style(|s| s.fill_width())
-    .build()
+    interact(list, Role::List, InteractFlags::default(), InteractState::default(), |_| {})
+        .style(|s| s.fill_width())
+        .build()
 }

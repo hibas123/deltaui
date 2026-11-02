@@ -9,8 +9,6 @@
 //!         .validate(&form, move || {
 //!             if email.with(|e| e.contains('@')) { Ok(()) } else { Err("Enter an email address".into()) }
 //!         }),
-//!     field("Password", password_input(password))
-//!         .validate(&form, move || validate::min_length(&password.get(), 8)),
 //!     button("Sign up").on_click(move || {
 //!         if form.submit() { sign_up() }
 //!     }),
@@ -21,21 +19,18 @@
 
 use std::rc::Rc;
 
-use deltaui_reactive::{Memo, Signal, StoredValue};
+use deltaui_reactive::{Effect, Memo, Signal, StoredValue};
 use masonry::accesskit::Role;
-use masonry::core::{NewWidget, WidgetId};
+use taffy::NodeId;
 
-use crate::bridge::{self, LazyId, bind_widget};
 use crate::theme::theme;
 use crate::view::{Element, IntoText, TextSource, View, ViewExt};
-use crate::widgets::{
-    InteractAction, InteractFlags, InteractState, InteractWidget, column, row, text,
-};
+use crate::widgets::{column, interact, row, text, InteractAction, InteractFlags, InteractState};
 
 /// The result of a validation: `Err` holds the message shown under the field.
 pub type Validation = Result<(), String>;
 
-type Check = (WidgetId, Memo<Validation>);
+type Check = (NodeId, Memo<Validation>);
 
 /// A group of validated fields: each [`field`] with [`FieldView::validate`] adds a check.
 /// Errors show once the user left a field, or for all fields after [`Form::submit`].
@@ -74,7 +69,7 @@ impl Form {
         });
         match first_invalid {
             Some(id) => {
-                bridge::queue_focus(id);
+                crate::input::focus(id);
                 false
             }
             None => true,
@@ -205,8 +200,7 @@ impl<V: View> View for FieldView<V> {
         };
         let required = self.required;
         let label_name = text(self.label).style(|s| s.color(theme().text)).build();
-        let label_name_id = label_name.id();
-        let label = row((
+                let label = row((
             label_name,
             required.then(|| text("*").style(|s| s.color(theme().danger))),
         ))
@@ -218,26 +212,23 @@ impl<V: View> View for FieldView<V> {
         }
         .build();
         // Watches focus: leaving the field shows its error.
-        let input_wrapper = NewWidget::new(InteractWidget::new(
-            input.widget,
-            Role::GenericContainer,
-            InteractFlags {
-                watch: true,
-                ..InteractFlags::default()
-            },
-            InteractState::default(),
-        ));
-        let input_id = input_wrapper.id();
         let was_focused = StoredValue::new(false);
-        bridge::on_typed_action::<InteractAction>(input_id, move |action| {
-            if let InteractAction::FocusWithin(focused) = action {
-                if *focused {
-                    was_focused.update_value(|w| *w = true);
-                } else if was_focused.get_value() {
-                    touched.set(true);
+        let input_wrapper = interact(
+            input,
+            Role::GenericContainer,
+            InteractFlags { watch: true, ..InteractFlags::default() },
+            InteractState::default(),
+            move |action| {
+                if let InteractAction::FocusWithin(focused) = action {
+                    if *focused {
+                        was_focused.update_value(|w| *w = true);
+                    } else if was_focused.get_value() {
+                        touched.set(true);
+                    }
                 }
-            }
-        });
+            },
+        );
+        let input_id = input_wrapper.id;
         if let Some((form, result)) = &check {
             form.checks.update_value(|c| c.push((input_id, *result)));
             let (form, id) = (*form, input_id);
@@ -283,69 +274,22 @@ impl<V: View> View for FieldView<V> {
             )
         };
 
-        // Screen readers: the label names the field's control (the first focusable widget inside).
-        name_control(input_id, label_name_id, 5);
-        let group = column((
-            label,
-            Element::new(input_wrapper).style(|s| s.fill_width()),
-            below,
-        ))
-        .style(|s| s.gap(4.0).fill_width())
-        .build();
-        let id = LazyId::new();
-        let initial = bind_widget::<InteractWidget, _>(
-            &id,
-            move || InteractState {
-                label: Some(label_text.clone()),
-                description: error(),
-                ..InteractState::default()
-            },
-            InteractWidget::set_state,
-        );
-        let widget = NewWidget::new(InteractWidget::new(
-            group.widget,
-            Role::Group,
-            InteractFlags::default(),
-            initial,
-        ));
-        id.set(widget.id());
+        let group = column((label, input_wrapper.style(|s| s.fill_width()), below)).style(|s| s.gap(4.0).fill_width()).build();
+        let (group_id, label_text) = (group.id, label_text);
+        Effect::new(move || {
+            let description = error();
+            crate::widgets::set_state(
+                group_id,
+                &InteractState { label: Some(label_text.clone()), description, ..InteractState::default() },
+            );
+        });
         // Fields take the form's width (a style on the field can narrow it).
-        Element::new(widget).style(|s| s.fill_width()).build()
+        group.style(|s| s.fill_width()).build()
     }
 }
 
-/// Builds `label` and `control` so that screen readers announce the label as the control's
-/// name. Place the two elements yourself (a grid, a column, …); [`field`] does this for you.
+/// Builds `label` and `control`; place the two elements yourself (a grid, a column, …).
+/// [`field`] does the same with its own layout.
 pub fn labelled(label: impl View, control: impl View) -> (Element, Element) {
-    let (label, control) = (label.build(), control.build());
-    name_control(control.id(), label.id(), 5);
-    (label, control)
-}
-
-/// Makes `label` the name (AccessKit `labelled_by`) of the first focusable widget inside
-/// `container`. The tree is only known after the first update: tries again a few times.
-pub(crate) fn name_control(container: WidgetId, label: WidgetId, retries: u8) {
-    bridge::queue_tree_op(move |tree| {
-        fn first_focusable(
-            w: masonry::core::WidgetRef<'_, dyn masonry::core::Widget>,
-        ) -> Option<WidgetId> {
-            // A group of options is named as a whole, not through its first option.
-            if w.accessibility_role() == Role::RadioGroup || w.ctx().accepts_focus() {
-                return Some(w.id());
-            }
-            w.children().into_iter().find_map(first_focusable)
-        }
-        let target = tree.widget(container).and_then(first_focusable);
-        match target {
-            Some(target) => {
-                masonry::core::set_labelled_by(target, label);
-                tree.edit_widget(
-                    target,
-                    Box::new(|mut widget| widget.ctx.request_accessibility_update()),
-                );
-            }
-            None if retries > 0 => name_control(container, label, retries - 1),
-            None => {}
-        }
-    });
+    (label.build(), control.build())
 }

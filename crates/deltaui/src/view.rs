@@ -1,53 +1,68 @@
-use std::cell::RefCell;
+use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use deltaui_reactive::on_cleanup;
-use masonry::core::{NewWidget, PropertyStackId, Widget, WidgetId};
-use masonry::widgets::Label;
+use deltaui_reactive::Effect;
+use masonry::layout::{Dim, UnitPoint};
+use taffy::NodeId;
 
-use crate::bridge;
 use crate::style::Style;
-use crate::theme;
+use crate::tree::*;
 
-/// A built widget plus layout hints for its parent.
+/// Runs `compute` in an effect. The first value is returned (to initialize the node), every
+/// later value is passed to `update` (which usually writes into the tree).
+pub fn bind<T: 'static>(compute: impl Fn() -> T + 'static, update: impl Fn(T) + 'static) -> T {
+    let initial = Rc::new(Cell::new(None));
+    let slot = initial.clone();
+    let mut first = true;
+    Effect::new(move || {
+        let value = compute();
+        if first {
+            first = false;
+            slot.set(Some(value));
+        } else {
+            update(value);
+        }
+    });
+    initial.take().expect("effect runs synchronously on creation")
+}
+
+/// A built node plus its place in a parent. Layout hints (`flex`, alignment) live on the
+/// node's spec.
+#[derive(Clone, Copy, Debug)]
 pub struct Element {
-    pub(crate) widget: NewWidget<dyn Widget>,
-    /// Flex factor inside a row/column. `None` means "fixed" (sized by content).
-    pub(crate) flex: Option<f64>,
-    /// Alignment inside an overlay (`zstack`).
-    pub(crate) align: Option<masonry::layout::UnitPoint>,
-    /// Nothing to show (`None` as a view): rows and columns leave it out entirely, so it
-    /// takes no gap.
-    pub(crate) absent: bool,
+    pub(crate) id: NodeId,
 }
 
 impl Element {
-    /// Wraps a Masonry widget (for custom views; see [`custom`](crate::custom)).
-    pub fn new(widget: NewWidget<impl Widget + ?Sized>) -> Self {
-        Self {
-            widget: widget.erased(),
-            absent: false,
-            flex: None,
-            align: None,
-        }
+    /// Wraps a node of the tree (for custom views).
+    pub fn new(id: NodeId) -> Self {
+        Self { id }
     }
 
-    /// The id of the widget, e.g. to find it in tests or to anchor a popover.
-    pub fn id(&self) -> WidgetId {
-        self.widget.id()
+    /// The node.
+    pub fn id(&self) -> NodeId {
+        self.id
     }
 
-    /// The Masonry widget, for embedding into custom Masonry widgets.
-    pub fn into_widget(self) -> NewWidget<dyn Widget> {
-        self.widget
+    /// Nothing to show: a hidden node, which rows and columns lay out as if it were absent.
+    pub fn nothing() -> Self {
+        let id = with_tree(|t| {
+            let id = t.new_box(taffy::Style::default());
+            t.set_displayed(id, false);
+            id
+        });
+        Self { id }
+    }
+
+    pub(crate) fn flex(&self) -> Option<f64> {
+        with_tree(|t| t.spec_of(self.id).flex)
     }
 }
 
-/// What a view builds when it is a child of a row or column: one widget, or a fragment
-/// (`show`, `for_each`, …) whose widgets become children of the row or column itself.
+/// What a view builds when it is a child of a row or column: one node, or a fragment
+/// (`show`, `for_each`, …) whose nodes become children of the row or column itself.
 #[doc(hidden)]
-#[allow(clippy::large_enum_variant)]
 pub enum Child {
     #[doc(hidden)]
     Single(Element),
@@ -56,7 +71,7 @@ pub enum Child {
 }
 
 impl Child {
-    /// One widget for the child: fragments get a wrapper widget.
+    /// One node for the child: fragments get a wrapper.
     pub(crate) fn into_element(self) -> Element {
         match self {
             Child::Single(element) => element,
@@ -68,15 +83,14 @@ impl Child {
 /// A style a view starts from; see [`View::base_style`].
 pub type BaseStyle = Rc<dyn Fn(Style) -> Style>;
 
-/// Something that can be turned into a widget. Components are plain functions
-/// returning `impl View`; they run exactly once.
+/// Something that can be turned into a node. Components are plain functions returning
+/// `impl View`; they run exactly once.
 pub trait View: 'static {
-    /// Creates the widget(s) for this view. Called once.
+    /// Creates the node(s) for this view. Called once.
     fn build(self) -> Element;
 
     /// The look this view brings itself (a card's surface, say). A `.style(..)` on the view is
-    /// merged over it, so that one style manages the widget, instead of two fighting over its
-    /// properties. Views without one return `None`.
+    /// merged over it, so that one style manages the node. Views without one return `None`.
     #[doc(hidden)]
     fn base_style(&self) -> Option<BaseStyle> {
         None
@@ -93,8 +107,8 @@ pub trait View: 'static {
     }
 
     /// Like [`build`](Self::build), for a view that is the child of a row or column. Views
-    /// without a widget of their own (`show`, `for_each`) return a fragment there, so that
-    /// their widgets are laid out as direct children, with the gaps of the row or column.
+    /// without a node of their own (`show`, `for_each`) return a fragment there, so that
+    /// their nodes are laid out as direct children, with the gaps of the row or column.
     #[doc(hidden)]
     fn build_child(self) -> Child
     where
@@ -102,6 +116,27 @@ pub trait View: 'static {
     {
         Child::Single(self.build())
     }
+}
+
+/// Binds `base` (the widget's own look, reading the theme) to the node, reactively.
+pub(crate) fn apply_style(element: Element, base: Option<BaseStyle>) -> Element {
+    let Some(base) = base else { return element };
+    let id = element.id;
+    let initial = bind(move || base(Style::default()), move |style: Style| {
+        with_tree(|t| {
+            if t.exists(id) {
+                t.set_style(id, style)
+            }
+        })
+    });
+    with_tree(|t| t.set_style(id, initial));
+    element
+}
+
+/// Builds `view` with its base style applied.
+pub(crate) fn build_styled<V: View>(view: V) -> Element {
+    let base = view.base_style();
+    apply_style(view.build_unstyled(), base)
 }
 
 impl View for Element {
@@ -112,13 +147,13 @@ impl View for Element {
 
 impl View for &'static str {
     fn build(self) -> Element {
-        Element::new(NewWidget::new(Label::new(self)))
+        crate::widgets::text(self).build()
     }
 }
 
 impl View for String {
     fn build(self) -> Element {
-        Element::new(NewWidget::new(Label::new(self)))
+        crate::widgets::text(self).build()
     }
 }
 
@@ -130,12 +165,12 @@ impl<V: View> View for Option<V> {
     fn build(self) -> Element {
         match self {
             Some(view) => view.build(),
-            None => {
-                let mut element = crate::widgets::empty();
-                element.absent = true;
-                element
-            }
+            None => Element::nothing(),
         }
+    }
+
+    fn build_child(self) -> Child {
+        Child::Single(self.build())
     }
 }
 
@@ -153,30 +188,21 @@ impl View for AnyView {
 pub trait ViewExt: View + Sized {
     /// Sets the style. If the closure reads signals, the style updates when they change.
     fn style(self, f: impl Fn(Style) -> Style + 'static) -> Styled<Self> {
-        Styled {
-            inner: self,
-            style: Rc::new(f),
-        }
+        Styled { inner: self, style: Rc::new(f) }
     }
 
     /// Lets the view grow inside a row/column with the given flex factor.
     fn flex(self, factor: f64) -> Flexed<Self> {
-        Flexed {
-            inner: self,
-            factor,
-        }
+        Flexed { inner: self, factor }
     }
 
     /// Disables the view (and all its children) while `f` returns `true`.
     fn disabled(self, f: impl Fn() -> bool + 'static) -> Disabled<Self> {
-        Disabled {
-            inner: self,
-            disabled: Box::new(f),
-        }
+        Disabled { inner: self, disabled: Box::new(f) }
     }
 
     /// Where this view sits inside an overlay ([`zstack`](crate::zstack)).
-    fn align_self(self, align: masonry::layout::UnitPoint) -> Aligned<Self> {
+    fn align_self(self, align: UnitPoint) -> Aligned<Self> {
         Aligned { inner: self, align }
     }
 
@@ -186,10 +212,7 @@ pub trait ViewExt: View + Sized {
     }
 
     /// Calls `f` when this view is pressed and held.
-    fn on_long_press(
-        self,
-        f: impl FnMut(masonry::kurbo::Point) + 'static,
-    ) -> crate::Gestures<Self> {
+    fn on_long_press(self, f: impl FnMut(masonry::kurbo::Point) + 'static) -> crate::Gestures<Self> {
         crate::Gestures::new(self).on_long_press(f)
     }
 
@@ -203,23 +226,7 @@ pub trait ViewExt: View + Sized {
         crate::Gestures::new(self).on_pinch(f)
     }
 
-    /// Makes this view draggable; `payload` produces the value that is dropped.
-    /// Add a preview with [`Draggable::drag_preview`](crate::Draggable::drag_preview).
-    fn draggable<T: 'static>(self, payload: impl Fn() -> T + 'static) -> crate::Draggable<Self, T> {
-        crate::widgets::draggable(self, payload)
-    }
-
-    /// Accepts payloads of type `T` dropped onto this view.
-    /// Track hovering with [`DropTarget::drag_over`](crate::DropTarget::drag_over).
-    fn drop_target<T: Clone + 'static>(
-        self,
-        on_drop: impl Fn(T) + 'static,
-    ) -> crate::DropTarget<Self, T> {
-        crate::widgets::drop_target(self, on_drop)
-    }
-
-    /// Lets this view be dragged out of the app into other apps (files, text).
-    /// See [`DragData`](crate::DragData).
+    /// Makes this view draggable out of the app into other apps; see [`DragData`](crate::DragData).
     fn drag_out(self, data: impl Fn() -> crate::DragData + 'static) -> crate::DragOut<Self> {
         crate::drag_out::drag_out(self, data)
     }
@@ -233,6 +240,17 @@ pub trait ViewExt: View + Sized {
     /// Like [`tooltip`](Self::tooltip), with any view as content.
     fn tooltip_view<T: View>(self, content: impl Fn() -> T + 'static) -> crate::Tooltip<Self> {
         crate::widgets::tooltip_view(self, content)
+    }
+
+    /// Makes this view draggable inside the app; `payload` is what a matching
+    /// [`drop_target`](Self::drop_target) receives. See [`Draggable`](crate::Draggable).
+    fn draggable<T: 'static>(self, payload: impl Fn() -> T + 'static) -> crate::Draggable<Self, T> {
+        crate::widgets::draggable(self, payload)
+    }
+
+    /// Accepts payloads of type `T` dropped on this view.
+    fn drop_target<T: Clone + 'static>(self, on_drop: impl Fn(T) + 'static) -> crate::DropTarget<Self, T> {
+        crate::widgets::drop_target(self, on_drop)
     }
 
     /// Opens `menu` on right click, long press (touch), the Menu key or Shift+F10.
@@ -252,14 +270,14 @@ impl<V: View> ViewExt for V {}
 /// What `.style(..)` returns. It keeps the methods of the view it wraps, so a helper can return
 /// `Styled<TextView>` and its caller can still chain `.ellipsis()` or `.font_small()`.
 pub struct Styled<V> {
-    inner: V,
-    style: Rc<dyn Fn(Style) -> Style>,
+    pub(crate) inner: V,
+    pub(crate) style: Rc<dyn Fn(Style) -> Style>,
 }
 
 // Gives `Styled<$ty>` the builder methods of `$ty`.
 macro_rules! forward {
     ($ty:ty { $( $(#[$doc:meta])* fn $name:ident($($arg:ident: $argty:ty),*); )* }) => {
-        impl Styled<$ty> {
+        impl $crate::view::Styled<$ty> {
             $(
                 $(#[$doc])*
                 pub fn $name(mut self, $($arg: $argty),*) -> Self {
@@ -270,52 +288,7 @@ macro_rules! forward {
         }
     };
 }
-
-forward!(crate::widgets::TextView {
-    /// [`TextView::wrap`](crate::widgets::TextView::wrap).
-    fn wrap();
-    /// [`TextView::clip`](crate::widgets::TextView::clip).
-    fn clip();
-    /// [`TextView::ellipsis`](crate::widgets::TextView::ellipsis).
-    fn ellipsis();
-    /// [`TextView::font_size`](crate::widgets::TextView::font_size).
-    fn font_size(size: f32);
-    /// [`TextView::font_small`](crate::widgets::TextView::font_small).
-    fn font_small();
-    /// [`TextView::font_xsmall`](crate::widgets::TextView::font_xsmall).
-    fn font_xsmall();
-    /// [`TextView::font_large`](crate::widgets::TextView::font_large).
-    fn font_large();
-    /// [`TextView::selectable`](crate::widgets::TextView::selectable).
-    fn selectable();
-    /// [`TextView::bold`](crate::widgets::TextView::bold).
-    fn bold();
-    /// [`TextView::weight`](crate::widgets::TextView::weight).
-    fn weight(weight: f32);
-});
-
-forward!(crate::widgets::ButtonView {
-    /// [`ButtonView::label`](crate::widgets::ButtonView::label), after a `.style(..)`.
-    fn label(label: impl IntoText);
-    /// [`ButtonView::on_click`](crate::widgets::ButtonView::on_click).
-    fn on_click(f: impl FnMut() + 'static);
-});
-
-forward!(crate::widgets::CheckboxView {
-    /// [`CheckboxView::indeterminate`](crate::widgets::CheckboxView::indeterminate).
-    fn indeterminate(f: impl Fn() -> bool + 'static);
-    /// [`CheckboxView::on_toggle`](crate::widgets::CheckboxView::on_toggle).
-    fn on_toggle(f: impl Fn(bool) + 'static);
-});
-
-forward!(crate::widgets::TextInputView {
-    /// [`TextInputView::placeholder`](crate::widgets::TextInputView::placeholder).
-    fn placeholder(text: impl IntoText);
-    /// [`TextInputView::on_submit`](crate::widgets::TextInputView::on_submit).
-    fn on_submit(f: impl FnMut(String) + 'static);
-    /// [`TextInputView::on_cancel`](crate::widgets::TextInputView::on_cancel).
-    fn on_cancel(f: impl FnMut() + 'static);
-});
+pub(crate) use forward;
 
 impl<V: View> View for Styled<V> {
     /// The base of the view below, with this style merged over it, so that a chain of
@@ -333,90 +306,22 @@ impl<V: View> View for Styled<V> {
     }
 
     fn build(self) -> Element {
-        let composed = self.base_style().unwrap_or_else(|| Rc::new(|s| s));
-        let mut element = self.inner.build_unstyled();
-        let id = element.id();
-        let type_id = {
-            let widget: &dyn std::any::Any = &*element.widget.widget;
-            widget.type_id()
-        };
-        let state = Rc::new(RefCell::new(StyleState::default()));
-        let update_state = state.clone();
-        let initial = bridge::bind(
-            move || composed(Style::default()),
-            move |style: Style| update_state.borrow_mut().update(id, type_id, style),
-        );
-
-        // Initial style: local props are written directly into the new widget.
-        if initial.has_variants() {
-            let stack_id = theme::acquire_stack(type_id, &initial);
-            element.widget.property_stack_id = Some(stack_id);
-            state.borrow_mut().stack = Some(stack_id);
-        } else {
-            initial.write_to(&mut element.widget.properties);
-        }
-        state.borrow_mut().current = initial;
-
-        let cleanup_state = state;
-        on_cleanup(move || {
-            if let Some(stack_id) = cleanup_state.borrow_mut().stack.take() {
-                theme::release_stack(stack_id);
-            }
-        });
-        element
-    }
-}
-
-/// Where a styled widget's properties currently live.
-#[derive(Default)]
-struct StyleState {
-    current: Style,
-    /// The shared property stack in use while the style has variants.
-    stack: Option<PropertyStackId>,
-}
-
-impl StyleState {
-    fn update(&mut self, id: WidgetId, type_id: std::any::TypeId, new: Style) {
-        let old = std::mem::replace(&mut self.current, new.clone());
-        // Styles without variants live in local properties (cheap). Styles with variants
-        // live in a (shared) property stack, because local properties would override them.
-        let empty = Style::default();
-        let old_local = if old.has_variants() { &empty } else { &old }.clone();
-        let old_stack = self.stack.take();
-        if new.has_variants() {
-            let stack = theme::acquire_stack(type_id, &new);
-            self.stack = Some(stack);
-            let changed = old_stack != Some(stack);
-            bridge::queue_edit::<dyn Widget>(id, move |mut w| {
-                Style::default().apply_diff(&old_local, &mut w);
-                if changed {
-                    w.ctx.set_property_stack(stack);
-                }
-            });
-        } else {
-            bridge::queue_edit::<dyn Widget>(id, move |mut w| {
-                new.apply_diff(&old_local, &mut w);
-                if old_stack.is_some() {
-                    // An unknown id falls back to the theme's stack for the widget type.
-                    w.ctx.set_property_stack(PropertyStackId::next());
-                }
-            });
-        }
-        if let Some(old_stack) = old_stack {
-            theme::release_stack(old_stack);
-        }
+        let base = self.base_style();
+        apply_style(self.inner.build_unstyled(), base)
     }
 }
 
 pub struct Aligned<V> {
     inner: V,
-    align: masonry::layout::UnitPoint,
+    align: UnitPoint,
 }
 
 impl<V: View> View for Aligned<V> {
     fn build(self) -> Element {
-        let mut element = self.inner.build();
-        element.align = Some(self.align);
+        let element = self.inner.build();
+        let p = self.align.resolve(masonry::kurbo::Rect::new(0.0, 0.0, 1.0, 1.0));
+        let a = (p.x as f32, p.y as f32);
+        with_tree(|t| t.set_spec(element.id, |s| s.align = Some(a)));
         element
     }
 }
@@ -428,8 +333,9 @@ pub struct Flexed<V> {
 
 impl<V: View> View for Flexed<V> {
     fn build(self) -> Element {
-        let mut element = self.inner.build();
-        element.flex = Some(self.factor);
+        let element = self.inner.build();
+        let f = self.factor;
+        with_tree(|t| t.set_spec(element.id, |s| s.flex = Some(f)));
         element
     }
 }
@@ -441,12 +347,10 @@ pub struct Disabled<V> {
 
 impl<V: View> View for Disabled<V> {
     fn build(self) -> Element {
-        let mut element = self.inner.build();
-        let id = element.id();
-        let initial = bridge::bind(self.disabled, move |disabled| {
-            bridge::queue_edit::<dyn Widget>(id, move |mut w| w.ctx.set_disabled(disabled));
-        });
-        element.widget.options.disabled = initial;
+        let element = self.inner.build();
+        let id = element.id;
+        let initial = bind(self.disabled, move |disabled| with_tree(|t| t.exists(id).then(|| t.set_disabled(id, disabled)).unwrap_or(())));
+        with_tree(|t| t.set_disabled(id, initial));
         element
     }
 }
@@ -534,8 +438,7 @@ impl Children {
 
     /// Adds one view.
     pub fn view(mut self, view: impl View) -> Self {
-        self.0
-            .push(Box::new(move |out| out.push(view.build_child())));
+        self.0.push(Box::new(move |out| out.push(view.build_child())));
         self
     }
 
@@ -592,9 +495,7 @@ impl View for OneChild {
         match built.len() {
             0 => View::build(None::<Element>),
             1 => built.remove(0),
-            n => panic!(
-                "this widget takes exactly one child, but {n} were given; wrap them in a row or column"
-            ),
+            n => panic!("this widget takes exactly one child, but {n} were given; wrap them in a row or column"),
         }
     }
 }
@@ -683,7 +584,13 @@ impl TextSource {
     pub(crate) fn bind(self, update: impl Fn(Arc<str>) + 'static) -> Arc<str> {
         match self {
             TextSource::Static(text) => text,
-            TextSource::Dynamic(f) => bridge::bind(move || Arc::<str>::from(f()), update),
+            TextSource::Dynamic(f) => bind(move || Arc::<str>::from(f()), update),
         }
     }
+}
+
+/// Convenience: whether a dimension is the "fill" kind.
+#[allow(dead_code)]
+pub(crate) fn is_stretch(d: Option<Dim>) -> bool {
+    matches!(d, Some(Dim::Stretch))
 }

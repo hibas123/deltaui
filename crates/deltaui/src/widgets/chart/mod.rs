@@ -23,20 +23,15 @@ use std::rc::Rc;
 
 use deltaui_reactive::{Memo, Signal};
 use masonry::accesskit::Role;
-use masonry::core::NewWidget;
 
 pub use model::{ChartData, Series, format_compact, series, zero_fill};
 
-use widget::{ChartWidget, Kind, Spec};
+use widget::{chart_node, Kind, Spec};
 
-use crate::bridge::{self, LazyId, bind_widget};
 use crate::control::dynamic;
 use crate::theme::theme;
 use crate::view::{Element, View, ViewExt};
-use crate::widgets::{
-    InteractAction, InteractFlags, InteractState, InteractWidget, column, container, empty, row,
-    text, wrap,
-};
+use crate::widgets::{column, container, empty, interact, row, text, wrap, InteractAction, InteractFlags, InteractState};
 
 type Format = Rc<dyn Fn(f64) -> String>;
 
@@ -220,20 +215,8 @@ impl View for ChartView {
 }
 
 fn chart_element(spec: Spec) -> Element {
-    let widget = NewWidget::new(ChartWidget::new(Rc::new(spec)));
-    let id = widget.id();
-    // The marks are drawn in theme colors: draw again when the theme changes.
-    let mut first = true;
-    deltaui_reactive::Effect::new(move || {
-        let _ = theme();
-        if std::mem::take(&mut first) {
-            return;
-        }
-        bridge::queue_edit::<ChartWidget>(id, |mut w| w.ctx.request_render());
-    });
-    Element::new(widget)
-        .style(|s| s.color(theme().text_muted).fill_width())
-        .build()
+    // The marks are drawn in theme colors: the node redraws when the theme changes.
+    chart_node(spec).style(|s| s.color(theme().text_muted).fill_width()).build()
 }
 
 /// A legend entry: a swatch and the name; a click hides or shows the series.
@@ -269,46 +252,25 @@ fn legend_item(
     let content = row((swatch, label))
         .style(|s| s.gap(6.0).padding_xy(4.0, 2.0))
         .build();
-    let id = LazyId::new();
     let state = shown.clone();
     let accessible_name = name.clone();
-    let initial = bind_widget::<InteractWidget, _>(
-        &id,
-        move || InteractState {
-            checked: Some(state()),
-            label: Some(accessible_name.clone()),
-            ..InteractState::default()
-        },
-        InteractWidget::set_state,
-    );
-    let widget = NewWidget::new(InteractWidget::new(
-        content.widget,
+    let element = interact(
+        content,
         Role::CheckBox,
-        InteractFlags {
-            focusable: true,
-            activate: true,
-            ..InteractFlags::default()
+        InteractFlags { focusable: true, activate: true, ..InteractFlags::default() },
+        InteractState { checked: Some(state()), label: Some(accessible_name), ..InteractState::default() },
+        move |action| {
+            let InteractAction::Activate(_) = action else { return };
+            hidden.update(|hidden| match hidden.iter().position(|n| *n == name) {
+                Some(i) => {
+                    hidden.remove(i);
+                }
+                None => hidden.push(name.clone()),
+            });
         },
-        initial,
-    ));
-    id.set(widget.id());
-    bridge::on_typed_action::<InteractAction>(widget.id(), move |action| {
-        let InteractAction::Activate(_) = action else {
-            return;
-        };
-        hidden.update(|hidden| match hidden.iter().position(|n| *n == name) {
-            Some(i) => {
-                hidden.remove(i);
-            }
-            None => hidden.push(name.clone()),
-        });
-    });
-    Element::new(widget)
-        .style(|s| {
-            s.radius(4.0)
-                .hovered(|s| s.background(theme().control_hover))
-                .focused(|s| s.border_color(theme().focus))
-        })
+    );
+    element
+        .style(|s| s.radius(4.0).hovered(|s| s.background(theme().control_hover)).focused(|s| s.border_color(theme().focus)))
         .build()
 }
 
@@ -382,10 +344,7 @@ impl View for SparklineView {
                     height,
                     fill_width: false,
                 };
-                let widget = NewWidget::new(ChartWidget::new(Rc::new(spec)));
-                Element::new(widget)
-                    .style(move |s| s.size(width, height))
-                    .build()
+                chart_node(spec).style(move |s| s.size(width, height)).build()
             },
         )
         .build()

@@ -1,19 +1,16 @@
 //! Small vector icons drawn in the current text color, so they work with every font
 //! (bundled web fonts often lack symbols like ✓ or ▾).
 
-use std::any::TypeId;
+use std::cell::RefCell;
+use std::rc::Rc;
 
-use masonry::accesskit::{Node, Role};
-use masonry::core::{
-    AccessCtx, ChildrenIds, LayoutCtx, MeasureCtx, NewWidget, PaintCtx, PropertiesRef, RegisterCtx,
-    UpdateCtx, Widget, WidgetMut,
-};
+use masonry::accesskit::Role;
 use masonry::imaging::Painter;
-use masonry::kurbo::{Affine, Axis, BezPath, Cap, Join, Size, Stroke};
-use masonry::layout::{LenReq, Length};
-use masonry::properties::ContentColor;
+use masonry::kurbo::{Affine, BezPath, Cap, Join, Rect, Stroke};
 
-use crate::view::Element;
+use crate::tree::*;
+use taffy::NodeId;
+use crate::view::{bind, Element};
 
 /// An icon: one of the built-in shapes or an SVG ([`Icon::svg`]).
 #[derive(Clone, Debug, PartialEq)]
@@ -150,99 +147,42 @@ impl From<crate::widgets::SvgSource> for Icon {
     }
 }
 
-/// The widget behind [`icon`].
-pub struct IconWidget {
-    icon: Icon,
-    size: f64,
-}
-
-impl IconWidget {
-    /// Changes the icon.
-    pub fn set_icon(this: &mut WidgetMut<'_, Self>, icon: Icon) {
-        if this.widget.icon != icon {
-            this.widget.icon = icon;
-            this.ctx.request_paint_only();
-        }
+fn draw_icon(painter: &mut Painter<'_>, icon: &Icon, size: masonry::kurbo::Size, state: PaintState) {
+    let color = state.color;
+    let content = Rect::from_origin_size((0.0, 0.0), size);
+    if let Icon::Svg(source) = icon {
+        crate::widgets::svg::paint_svg(painter, source, content, color, crate::widgets::svg::ColorMode::Icon, state.scale);
+        return;
+    }
+    let (path, filled) = icon.path();
+    if path.elements().is_empty() {
+        return;
+    }
+    let scale = content.width().min(content.height()) / 16.0;
+    let offset = content.center().to_vec2() - masonry::kurbo::Vec2::new(8.0, 8.0) * scale;
+    let transform = Affine::translate(offset) * Affine::scale(scale);
+    let path = transform * path;
+    if filled {
+        painter.fill(&path, color).draw();
+    } else {
+        let stroke = Stroke::new(1.6 * scale).with_caps(Cap::Round).with_join(Join::Round);
+        painter.stroke(&path, &stroke, color).draw();
     }
 }
 
-impl Widget for IconWidget {
-    type Action = ();
-
-    fn register_children(&mut self, _: &mut RegisterCtx<'_>) {}
-
-    fn property_changed(&mut self, ctx: &mut UpdateCtx<'_>, property_type: TypeId) {
-        if property_type == TypeId::of::<ContentColor>() {
-            ctx.request_paint_only();
-        }
-    }
-
-    fn measure(
-        &mut self,
-        _: &mut MeasureCtx<'_>,
-        _: &PropertiesRef<'_>,
-        _: Axis,
-        _: LenReq,
-        _: Option<Length>,
-    ) -> Length {
-        Length::px(self.size)
-    }
-
-    fn layout(&mut self, _: &mut LayoutCtx<'_>, _: &PropertiesRef<'_>, _: Size) {}
-
-    fn paint(
-        &mut self,
-        ctx: &mut PaintCtx<'_>,
-        props: &PropertiesRef<'_>,
-        painter: &mut Painter<'_>,
-    ) {
-        let color = props
-            .get_inherited::<ContentColor>(ctx.property_cache())
-            .color;
-        if let Icon::Svg(source) = &self.icon {
-            let scale = ctx.scale_factor();
-            let rect = ctx.content_box();
-            crate::widgets::svg::paint_svg(
-                painter,
-                source,
-                rect,
-                color,
-                crate::widgets::svg::ColorMode::Icon,
-                scale,
-            );
-            return;
-        }
-        let (path, filled) = self.icon.path();
-        if path.elements().is_empty() {
-            return;
-        }
-        let content = ctx.content_box();
-        let scale = content.width().min(content.height()) / 16.0;
-        let offset = content.center().to_vec2() - masonry::kurbo::Vec2::new(8.0, 8.0) * scale;
-        let transform = Affine::translate(offset) * Affine::scale(scale);
-        let path = transform * path;
-        if filled {
-            painter.fill(&path, color).draw();
-        } else {
-            let stroke = Stroke::new(1.6 * scale)
-                .with_caps(Cap::Round)
-                .with_join(Join::Round);
-            painter.stroke(&path, &stroke, color).draw();
-        }
-    }
-
-    fn accessibility_role(&self) -> Role {
-        Role::Image
-    }
-
-    fn accessibility(&mut self, _: &mut AccessCtx<'_>, _: &PropertiesRef<'_>, node: &mut Node) {
-        // Decorative: the surrounding widget says what it means.
-        node.set_hidden();
-    }
-
-    fn children_ids(&self) -> ChildrenIds {
-        ChildrenIds::from_slice(&[])
-    }
+fn icon_node(icon: Icon, size: f64) -> (NodeId, Rc<RefCell<Icon>>) {
+    let shared = Rc::new(RefCell::new(icon));
+    let s = shared.clone();
+    let id = with_tree(|t| {
+        let id = t.new_custom(Custom {
+            measure: Some(Rc::new(move |_| (size as f32, size as f32))),
+            draw: Some(Rc::new(move |p, sz, state| draw_icon(p, &s.borrow(), sz, state))),
+            inherit: false,
+        });
+        t.set_role(id, Role::Image);
+        id
+    });
+    (id, shared)
 }
 
 /// A 16 px icon in the current text color.
@@ -265,18 +205,10 @@ pub fn icon(icon: Icon) -> Element {
 /// An icon of `size` logical px.
 ///
 /// ```ignore
-/// ui! {
-///     icon_sized(Icon::Search, 24.0)
-/// }
-/// ```
-///
-/// Without the macro:
-///
-/// ```ignore
 /// icon_sized(Icon::Search, 24.0)
 /// ```
 pub fn icon_sized(icon: Icon, size: f64) -> Element {
-    Element::new(NewWidget::new(IconWidget { icon, size }))
+    Element::new(icon_node(icon, size).0)
 }
 
 /// A 16 px SVG icon in the current text color (`currentColor` and black parts take it;
@@ -289,12 +221,6 @@ pub fn icon_sized(icon: Icon, size: f64) -> Element {
 ///     }
 /// }
 /// ```
-///
-/// Without the macro:
-///
-/// ```ignore
-/// button(row((svg_icon(include_str!("icons/save.svg")), text("Save"))))
-/// ```
 pub fn svg_icon(source: impl Into<crate::widgets::SvgSource>) -> Element {
     icon(Icon::svg(source))
 }
@@ -302,23 +228,22 @@ pub fn svg_icon(source: impl Into<crate::widgets::SvgSource>) -> Element {
 /// An icon that follows `f`.
 ///
 /// ```ignore
-/// ui! {
-///     icon_dynamic(move || if shown.get() { Icon::Eye } else { Icon::EyeOff })
-/// }
-/// ```
-///
-/// Without the macro:
-///
-/// ```ignore
 /// icon_dynamic(move || if shown.get() { Icon::Eye } else { Icon::EyeOff })
 /// ```
 pub fn icon_dynamic(f: impl Fn() -> Icon + 'static) -> Element {
-    let id = crate::bridge::LazyId::new();
-    let initial = crate::bridge::bind_widget::<IconWidget, _>(&id, f, IconWidget::set_icon);
-    let widget = NewWidget::new(IconWidget {
-        icon: initial,
-        size: 16.0,
+    let cell: Rc<RefCell<Option<Rc<RefCell<Icon>>>>> = Rc::default();
+    let node: Rc<std::cell::Cell<Option<NodeId>>> = Rc::default();
+    let (c2, n2) = (cell.clone(), node.clone());
+    let initial = bind(f, move |icon| {
+        if let (Some(shared), Some(id)) = (c2.borrow().as_ref(), n2.get()) {
+            if *shared.borrow() != icon {
+                *shared.borrow_mut() = icon;
+                with_tree(|t| t.exists(id).then(|| t.invalidate(id)).unwrap_or(()));
+            }
+        }
     });
-    id.set(widget.id());
-    Element::new(widget)
+    let (id, shared) = icon_node(initial, 16.0);
+    *cell.borrow_mut() = Some(shared);
+    node.set(Some(id));
+    Element::new(id)
 }

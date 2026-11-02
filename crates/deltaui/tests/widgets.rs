@@ -54,10 +54,10 @@ fn inputs_are_bound_two_way() {
     // Widget → signal.
     h.click_text("Large");
     assert_eq!(size.get_untracked(), "L");
-    let switch_id = h.find_all::<Switch>()[0];
+    let switch_id = h.find_role(masonry::accesskit::Role::Switch)[0];
     h.click(switch_id);
     assert!(wifi.get_untracked());
-    h.run_script("input:0;end;type: and 2");
+    h.run_script("input:1;end;type: and 2");
     assert_eq!(notes.get_untracked(), "line 1 and 2");
 
     // Signal → widget.
@@ -65,8 +65,8 @@ fn inputs_are_bound_two_way() {
     fruit.set(2);
     count.set(7);
     h.pump();
-    assert_eq!(h.find_all::<Slider>().len(), 1);
-    assert_eq!(h.find_all::<ProgressBar>().len(), 1);
+    assert_eq!(h.find_role(masonry::accesskit::Role::Slider).len(), 1);
+    assert_eq!(h.find_role(masonry::accesskit::Role::ProgressIndicator).len(), 1);
     assert!(h.find_text("0.75 true L 2 7").is_some());
     snapshot(&mut h, "inputs_changed");
 }
@@ -106,11 +106,10 @@ fn layout_containers() {
         .style(|s| s.padding(16.0).gap(8.0))
     });
     snapshot(&mut h, "layout");
-    // The inactive tab keeps existing but is stashed.
-    let b = h.find_text("Content B").unwrap();
-    assert!(h.widget(b).ctx().is_stashed());
+    // The inactive tab isn't shown.
+    assert!(h.find_text("Content B").is_none());
     h.click_text("Tab B");
-    assert!(!h.widget(b).ctx().is_stashed());
+    assert!(h.find_text("Content B").is_some());
 }
 
 #[test]
@@ -187,7 +186,7 @@ fn a_group_checkbox_shows_the_box_state_and_sets_everything() {
     });
     let [one, two, three] = items.unwrap();
     // [all, one, two, three], in the order they are shown.
-    let boxes = h.find_all::<Checkbox>();
+    let boxes = h.find_role(masonry::accesskit::Role::CheckBox);
     let state = |h: &Harness, i: usize| h.widget(boxes[i]).get_debug_text().unwrap();
     let states = |h: &Harness| (0..4).map(|i| state(h, i)).collect::<Vec<_>>();
 
@@ -239,7 +238,7 @@ fn the_box_state_can_be_driven_by_any_condition() {
         mixed = Some(on);
         checkbox(signal(false), "Some").indeterminate(move || on.get())
     });
-    let id = h.find_all::<Checkbox>()[0];
+    let id = h.find_role(masonry::accesskit::Role::CheckBox)[0];
     assert_eq!(
         h.widget(id).get_debug_text().as_deref(),
         Some("[-]"),

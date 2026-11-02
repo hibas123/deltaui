@@ -1,21 +1,18 @@
 //! Tabs: a row of tab titles and the content of the selected one.
 
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 use std::rc::Rc;
 
-use deltaui_reactive::{Effect, Memo, Owner, Signal, StoredValue};
+use deltaui_reactive::{Effect, Memo, Signal, StoredValue};
 use masonry::accesskit::Role;
-use masonry::core::CollectionWidget;
-use masonry::core::{NewWidget, WidgetId};
-use masonry::widgets::IndexedStack;
+use taffy::NodeId;
 
-use crate::bridge::{self, LazyId, bind_widget};
 use crate::control::dynamic;
 use crate::theme::theme;
+use crate::tree::with_tree;
 use crate::view::{AnyView, Element, IntoText, TextSource, View, ViewExt};
 use crate::widgets::{
-    InteractAction, InteractFlags, InteractState, InteractWidget, NavKey, button, column,
-    container, empty, row, switcher, text,
+    button, column, container, empty, interact, row, switcher, text, InteractAction, InteractFlags, InteractState, NavKey,
 };
 
 /// The look of one tab: muted text that brightens on hover, plain text when selected, then the
@@ -125,7 +122,7 @@ impl<K: Clone + PartialEq + 'static> View for TabsView<K> {
         let selected = self.selected;
         let count = self.tabs.len();
         let keys: Rc<Vec<K>> = Rc::new(self.tabs.iter().map(|(k, ..)| k.clone()).collect());
-        let ids: Rc<Vec<Cell<Option<WidgetId>>>> =
+        let ids: Rc<Vec<Cell<Option<NodeId>>>> =
             Rc::new((0..count).map(|_| Cell::new(None)).collect());
         let mut titles = Vec::new();
         let mut panels = Vec::new();
@@ -143,52 +140,33 @@ impl<K: Clone + PartialEq + 'static> View for TabsView<K> {
                 }),
             ))
             .build();
-            let id = LazyId::new();
-            let initial = bind_widget::<InteractWidget, _>(
-                &id,
-                {
-                    let is_selected = is_selected.clone();
-                    move || InteractState {
-                        selected: Some(is_selected()),
-                        ..InteractState::default()
-                    }
-                },
-                InteractWidget::set_state,
-            );
-            let widget = NewWidget::new(InteractWidget::new(
-                label.widget,
-                Role::Tab,
-                InteractFlags {
-                    focusable: true,
-                    activate: true,
-                    nav_keys: true,
-                    ..InteractFlags::default()
-                },
-                initial,
-            ));
-            let tab_id = widget.id();
-            id.set(tab_id);
-            ids[index].set(Some(tab_id));
             let ids_action = ids.clone();
             let keys_action = keys.clone();
-            bridge::on_typed_action::<InteractAction>(tab_id, move |action| {
-                let target = match action {
-                    InteractAction::Activate(_) => index,
-                    InteractAction::Nav(NavKey::Left) => (index + count - 1) % count,
-                    InteractAction::Nav(NavKey::Right) => (index + 1) % count,
-                    InteractAction::Nav(NavKey::Home) => 0,
-                    InteractAction::Nav(NavKey::End) => count - 1,
-                    _ => return,
-                };
-                selected.set(keys_action[target].clone());
-                if !matches!(action, InteractAction::Activate(_))
-                    && let Some(id) = ids_action[target].get()
-                {
-                    bridge::queue_focus(id);
-                }
-            });
+            let element = interact(
+                label,
+                Role::Tab,
+                InteractFlags { focusable: true, activate: true, nav_keys: true, ..Default::default() },
+                InteractState { selected: Some(false), ..Default::default() },
+                move |action| {
+                    let target = match action {
+                        InteractAction::Activate(_) => index,
+                        InteractAction::Nav(NavKey::Left) => (index + count - 1) % count,
+                        InteractAction::Nav(NavKey::Right) => (index + 1) % count,
+                        InteractAction::Nav(NavKey::Home) => 0,
+                        InteractAction::Nav(NavKey::End) => count - 1,
+                        _ => return,
+                    };
+                    selected.set(keys_action[target].clone());
+                    if !matches!(action, InteractAction::Activate(_)) {
+                        if let Some(id) = ids_action[target].get() {
+                            crate::input::focus(id);
+                        }
+                    }
+                },
+            );
+            ids[index].set(Some(element.id));
             titles.push(
-                Element::new(widget)
+                element
                     .style({
                         let is_selected = is_selected.clone();
                         move |s| tab_style(s, is_selected())
@@ -216,27 +194,13 @@ impl<K: Clone + PartialEq + 'static> View for TabsView<K> {
         }
 
         let list = row(titles).style(strip_style).build();
-        let tab_list = Element::new(NewWidget::new(InteractWidget::new(
-            list.widget,
-            Role::TabList,
-            InteractFlags::default(),
-            InteractState::default(),
-        )));
+        let tab_list = interact(list, Role::TabList, InteractFlags::default(), InteractState::default(), |_| {});
         let panel = switcher(
-            move || {
-                selected
-                    .with(|s| keys.iter().position(|k| k == s))
-                    .unwrap_or(0)
-            },
+            move || selected.with(|s| keys.iter().position(|k| k == s)).unwrap_or(0),
             panels,
         )
         .build();
-        let panel = Element::new(NewWidget::new(InteractWidget::new(
-            panel.widget,
-            Role::TabPanel,
-            InteractFlags::default(),
-            InteractState::default(),
-        )));
+        let panel = interact(panel, Role::TabPanel, InteractFlags::default(), InteractState::default(), |_| {});
         column((
             // A strip that doesn't fit scrolls sideways instead of widening its container.
             column((
@@ -427,48 +391,29 @@ where
                     }),
                 ))
                 .build();
-                let id = LazyId::new();
-                let initial = {
-                    let is_selected = is_selected.clone();
-                    bind_widget::<InteractWidget, _>(
-                        &id,
-                        move || InteractState {
-                            selected: Some(is_selected()),
-                            ..InteractState::default()
-                        },
-                        InteractWidget::set_state,
-                    )
-                };
-                let widget = NewWidget::new(InteractWidget::new(
-                    label.widget,
-                    Role::Tab,
-                    InteractFlags {
-                        focusable: true,
-                        activate: true,
-                        nav_keys: true,
-                        ..InteractFlags::default()
-                    },
-                    initial,
-                ));
-                let tab_id = widget.id();
-                id.set(tab_id);
                 let select_key = k.clone();
-                bridge::on_typed_action::<InteractAction>(tab_id, move |action| {
-                    let keys = keys.get_untracked();
-                    let Some(index) = keys.iter().position(|x| *x == select_key) else {
-                        return;
-                    };
-                    let target = match action {
-                        InteractAction::Activate(_) => index,
-                        InteractAction::Nav(NavKey::Left) => (index + keys.len() - 1) % keys.len(),
-                        InteractAction::Nav(NavKey::Right) => (index + 1) % keys.len(),
-                        InteractAction::Nav(NavKey::Home) => 0,
-                        InteractAction::Nav(NavKey::End) => keys.len() - 1,
-                        _ => return,
-                    };
-                    selected.set(Some(keys[target].clone()));
-                });
-                let tab = Element::new(widget).style({
+                let element = interact(
+                    label,
+                    Role::Tab,
+                    InteractFlags { focusable: true, activate: true, nav_keys: true, ..Default::default() },
+                    InteractState { selected: Some(false), ..Default::default() },
+                    move |action| {
+                        let keys = keys.get_untracked();
+                        let Some(index) = keys.iter().position(|x| *x == select_key) else {
+                            return;
+                        };
+                        let target = match action {
+                            InteractAction::Activate(_) => index,
+                            InteractAction::Nav(NavKey::Left) => (index + keys.len() - 1) % keys.len(),
+                            InteractAction::Nav(NavKey::Right) => (index + 1) % keys.len(),
+                            InteractAction::Nav(NavKey::Home) => 0,
+                            InteractAction::Nav(NavKey::End) => keys.len() - 1,
+                            _ => return,
+                        };
+                        selected.set(Some(keys[target].clone()));
+                    },
+                );
+                let tab = element.style({
                     let is_selected = is_selected.clone();
                     move |s| tab_style(s, is_selected())
                 });
@@ -504,78 +449,56 @@ where
                 .label(crate::i18n::ui("new_tab"))
                 .tooltip(crate::i18n::ui("new_tab"))
         });
-        let tab_list = Element::new(NewWidget::new(InteractWidget::new(
-            row((strip, add)).style(strip_style).build().widget,
+        let tab_list = interact(
+            row((strip, add)).style(strip_style).build(),
             Role::TabList,
             InteractFlags::default(),
             InteractState::default(),
-        )));
+            |_| {},
+        );
 
-        // --- The panels: one per open tab, built on first show, in a keyed stack.
+        // --- The panels: one per open tab, built on first show, kept until the tab goes away.
         let content = self.content;
-        let panel_keys: Rc<RefCell<Vec<(K, Owner)>>> = Rc::default();
-        let stack = NewWidget::new(IndexedStack::new());
-        let stack_id = stack.id();
-        let parent = Owner::current();
-        let cleanup_keys = panel_keys.clone();
-        deltaui_reactive::on_cleanup(move || {
-            for (_, owner) in cleanup_keys.borrow_mut().drain(..) {
-                owner.dispose();
-            }
-        });
+        let opened: Signal<Vec<(K, T)>> = Signal::new(Vec::new());
         Effect::new(move || {
             let current_items = items();
             let current = selected.get();
             deltaui_reactive::untrack(|| {
-                let mut panels = panel_keys.borrow_mut();
                 let open: Vec<K> = current_items.iter().map(|i| key(i)).collect();
-                // Closed tabs: remove their panels.
-                let mut removed = Vec::new();
-                let mut i = 0;
-                while i < panels.len() {
-                    if open.contains(&panels[i].0) {
-                        i += 1;
-                    } else {
-                        let (_, owner) = panels.remove(i);
-                        owner.dispose();
-                        removed.push(i);
+                opened.update(|v| v.retain(|(k, _)| open.contains(k)));
+                if let Some(k) = current {
+                    if !opened.with_untracked(|v| v.iter().any(|(x, _)| *x == k)) {
+                        if let Some(item) = current_items.iter().find(|i| key(i) == k) {
+                            opened.update(|v| v.push((k, item.clone())));
+                        }
                     }
                 }
-                // The selected tab's panel, built on first show.
-                let mut added = None;
-                if let Some(k) = &current
-                    && !panels.iter().any(|(x, _)| x == k)
-                    && let Some(item) = current_items.iter().find(|i| key(i) == *k)
-                {
-                    let owner = match parent {
-                        Some(p) if !p.is_disposed() => p.with(Owner::new),
-                        _ => Owner::new_root(),
-                    };
-                    let element = owner.with(|| content(item.clone()).build());
-                    panels.push((k.clone(), owner));
-                    added = Some(element);
-                }
-                let active = current.and_then(|k| panels.iter().position(|(x, _)| *x == k));
-                let added = std::cell::Cell::new(added);
-                bridge::queue_edit::<IndexedStack>(stack_id, move |mut stack| {
-                    for index in removed {
-                        IndexedStack::remove(&mut stack, index);
-                    }
-                    if let Some(element) = added.take() {
-                        IndexedStack::add(&mut stack, element.widget, ());
-                    }
-                    if let Some(active) = active {
-                        IndexedStack::set_active_child(&mut stack, active);
-                    }
-                });
             });
         });
-        let panel = Element::new(NewWidget::new(InteractWidget::new(
-            Element::new(stack).widget,
+        let panels = crate::control::for_each(
+            move || opened.get(),
+            |(k, _): &(K, T)| k.clone(),
+            move |(k, item): (K, T)| {
+                let element = content(item).build();
+                let node = element.id;
+                Effect::new(move || {
+                    let shown = selected.with(|s| s.as_ref() == Some(&k));
+                    with_tree(|t| {
+                        if t.exists(node) {
+                            t.set_displayed(node, shown);
+                        }
+                    });
+                });
+                element
+            },
+        );
+        let panel = interact(
+            column((panels,)).style(|s| s.fill_width().fill_height()).build(),
             Role::TabPanel,
             InteractFlags::default(),
             InteractState::default(),
-        )));
+            |_| {},
+        );
         column((
             // A strip that doesn't fit scrolls sideways instead of widening its container.
             column((

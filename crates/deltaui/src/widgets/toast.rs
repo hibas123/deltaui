@@ -11,19 +11,15 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Duration;
 
-use deltaui_reactive::{Owner, Signal, batch, timeout};
+use deltaui_reactive::{batch, timeout, Owner, Signal};
 use masonry::accesskit::Role;
-use masonry::core::{NewWidget, WidgetId};
 
-use crate::bridge;
 use crate::control::for_each;
 use crate::theme::theme;
+use crate::tree::WinId;
 use crate::view::{Element, View, ViewExt};
-use crate::widgets::overlay::{FloatingLayer, LayerRoot, Placement, Side, layer_view};
-use crate::widgets::{
-    Icon, InteractAction, InteractFlags, InteractState, InteractWidget, button, container, empty,
-    icon, row, text,
-};
+use crate::widgets::overlay::{layer_view, OverlaySpec, Side};
+use crate::widgets::{button, container, empty, icon, interact, row, text, Icon, InteractAction, InteractFlags, InteractState};
 
 /// How long a toast stays by default.
 const DEFAULT_DURATION: Duration = Duration::from_secs(4);
@@ -55,12 +51,7 @@ pub struct Toast {
 impl Toast {
     /// An informational toast.
     pub fn new(message: impl Into<String>) -> Self {
-        Self {
-            message: message.into(),
-            kind: ToastKind::Info,
-            action: None,
-            duration: Some(DEFAULT_DURATION),
-        }
+        Self { message: message.into(), kind: ToastKind::Info, action: None, duration: Some(DEFAULT_DURATION) }
     }
 
     /// A success toast.
@@ -75,9 +66,7 @@ impl Toast {
 
     /// An error toast. Errors stay longer (8 s).
     pub fn error(message: impl Into<String>) -> Self {
-        Self::new(message)
-            .kind(ToastKind::Error)
-            .duration(Duration::from_secs(8))
+        Self::new(message).kind(ToastKind::Error).duration(Duration::from_secs(8))
     }
 
     /// Sets the kind.
@@ -131,7 +120,7 @@ type Entry = (u64, Rc<ToastEntry>);
 struct Host {
     toasts: Signal<Vec<Entry>>,
     owner: Owner,
-    root: Option<WidgetId>,
+    win: Option<WinId>,
 }
 
 thread_local! {
@@ -162,15 +151,15 @@ pub fn toast(toast: impl Into<Toast>) {
 pub fn show_toast(toast: impl Into<Toast>) -> ToastHandle {
     let toast = toast.into();
     let key = crate::window::current_window_key().unwrap_or(crate::window::MAIN_WINDOW);
-    let root = crate::window::current_window_root().and_then(|r| r.get());
+    let win = crate::window::current_win();
     let existing = HOSTS.with(|h| {
         let mut hosts = h.borrow_mut();
         // A host from a window that no longer exists (e.g. a previous app in tests).
-        hosts.retain(|k, host| *k != key || host.root == root);
+        hosts.retain(|k, host| *k != key || host.win == win);
         hosts.get(&key).copied()
     });
     let host = existing.unwrap_or_else(|| {
-        let host = create_host(root);
+        let host = create_host(win);
         HOSTS.with(|h| h.borrow_mut().insert(key, host));
         host
     });
@@ -179,10 +168,7 @@ pub fn show_toast(toast: impl Into<Toast>) -> ToastHandle {
         n.get()
     });
     let duration = toast.duration;
-    let entry = Rc::new(ToastEntry {
-        toast: RefCell::new(toast),
-        hovered: Cell::new(false),
-    });
+    let entry = Rc::new(ToastEntry { toast: RefCell::new(toast), hovered: Cell::new(false) });
     host.toasts.update(|list| {
         list.push((id, entry.clone()));
         let excess = list.len().saturating_sub(MAX_SHOWN);
@@ -191,10 +177,7 @@ pub fn show_toast(toast: impl Into<Toast>) -> ToastHandle {
     if let Some(duration) = duration {
         schedule_close(host, id, entry, duration);
     }
-    ToastHandle {
-        toasts: host.toasts,
-        id,
-    }
+    ToastHandle { toasts: host.toasts, id }
 }
 
 fn close(toasts: Signal<Vec<Entry>>, id: u64) {
@@ -216,7 +199,7 @@ fn schedule_close(host: Host, id: u64, entry: Rc<ToastEntry>, after: Duration) {
 }
 
 /// Creates the layer showing a window's toasts.
-fn create_host(root: Option<WidgetId>) -> Host {
+fn create_host(win: Option<WinId>) -> Host {
     let in_window = crate::window::capture_window_context();
     let owner = Owner::new_root();
     let toasts = owner.with(move || {
@@ -225,44 +208,21 @@ fn create_host(root: Option<WidgetId>) -> Host {
         let open = Signal::new(true);
         let _ = layer_view(
             open,
-            |element, _tree| {
-                let placement = Placement::new(masonry::kurbo::Rect::ZERO, Side::WindowBottom);
-                let layer = FloatingLayer::new(element.widget, placement).persistent();
-                Some(LayerRoot::new(layer.into_root()))
-            },
+            || OverlaySpec { placement: Some((Side::WindowBottom, 0.0, true)), ..Default::default() },
             Rc::new(move || {
                 let list = for_each(
                     move || toasts.get(),
                     |(id, _)| *id,
-                    move |(id, entry)| {
-                        toast_view(
-                            Host {
-                                toasts,
-                                owner,
-                                root,
-                            },
-                            id,
-                            entry,
-                        )
-                    },
+                    move |(id, entry)| toast_view(Host { toasts, owner, win }, id, entry),
                 )
                 .style(|s| s.gap(crate::space(8.0)))
                 .build();
-                Element::new(NewWidget::new(InteractWidget::new(
-                    list.widget,
-                    Role::Status,
-                    InteractFlags::default(),
-                    InteractState::default(),
-                )))
+                interact(list, Role::Status, InteractFlags::default(), InteractState::default(), |_| {})
             }),
         );
         toasts
     });
-    Host {
-        toasts,
-        owner,
-        root,
-    }
+    Host { toasts, owner, win }
 }
 
 fn toast_view(host: Host, id: u64, entry: Rc<ToastEntry>) -> Element {
@@ -308,40 +268,32 @@ fn toast_view(host: Host, id: u64, entry: Rc<ToastEntry>) -> Element {
     ))
     .style(|s| s.gap(crate::space(10.0)))
     .build();
-    let widget = NewWidget::new(InteractWidget::new(
-        content.widget,
-        Role::GenericContainer,
-        InteractFlags {
-            watch: true,
-            ..InteractFlags::default()
-        },
-        InteractState::default(),
-    ));
     // Hovering keeps the toast; leaving restarts a short timer.
-    bridge::on_typed_action::<InteractAction>(widget.id(), move |action| {
-        if let InteractAction::Hover(h) = action {
-            entry.hovered.set(*h);
-            if !h && duration.is_some() {
-                schedule_close(host, id, entry.clone(), Duration::from_secs(2));
+    let element = interact(
+        content,
+        Role::GenericContainer,
+        InteractFlags { watch: true, ..Default::default() },
+        InteractState::default(),
+        move |action| {
+            if let InteractAction::Hover(h) = action {
+                entry.hovered.set(*h);
+                if !h && duration.is_some() {
+                    schedule_close(host, id, entry.clone(), Duration::from_secs(2));
+                }
             }
-        }
-    });
-    Element::new(widget)
+        },
+    );
+    element
         .style(move |s| {
             let t = theme();
-            s.padding_each(
-                crate::space(10.0),
-                crate::space(10.0),
-                crate::space(10.0),
-                crate::space(12.0),
-            )
-            .width(crate::window::fit_width(window, 360.0, 12.0))
-            .background(t.surface)
-            // The border is the toast's own color.
-            .border(crate::theme::border_width(), accent())
-            .rounded_large()
-            .shadow_of(crate::theme::shadow_medium())
-            .color(t.text)
+            s.padding_each(crate::space(10.0), crate::space(10.0), crate::space(10.0), crate::space(12.0))
+                .width(crate::window::fit_width(window, 360.0, 12.0))
+                .background(t.surface)
+                // The border is the toast's own color.
+                .border(crate::theme::border_width(), accent())
+                .rounded_large()
+                .shadow_of(crate::theme::shadow_medium())
+                .color(t.text)
         })
         .build()
 }

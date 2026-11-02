@@ -14,167 +14,13 @@ use std::rc::Rc;
 
 use deltaui_reactive::{Signal, StoredValue};
 use masonry::accesskit::Role;
-use masonry::core::{NewWidget, WidgetId};
+use taffy::NodeId;
 
-use crate::bridge::{self, LazyId, bind_widget};
+use crate::date::{Date, Time};
 use crate::theme::theme;
 use crate::view::{Element, View, ViewExt};
-use crate::widgets::overlay::{FloatingLayer, LayerRoot, Placement, Side, layer_view, window_rect};
-use crate::widgets::{
-    Icon, InteractAction, InteractFlags, InteractState, InteractWidget, NavKey, button, column,
-    icon, row, text,
-};
-
-// --- MARK: Date
-
-/// A calendar date (proleptic Gregorian).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Date {
-    /// The year, e.g. 2026.
-    pub year: i32,
-    /// 1–12.
-    pub month: u8,
-    /// 1–31.
-    pub day: u8,
-}
-
-impl Date {
-    /// A date; `None` if it doesn't exist (e.g. February 30).
-    pub fn new(year: i32, month: u8, day: u8) -> Option<Self> {
-        ((1..=12).contains(&month) && day >= 1 && day <= days_in_month(year, month))
-            .then_some(Self { year, month, day })
-    }
-
-    /// Today in the local time zone.
-    pub fn today() -> Self {
-        use chrono::Datelike;
-        let now = chrono::Local::now().date_naive();
-        Self {
-            year: now.year(),
-            month: now.month() as u8,
-            day: now.day() as u8,
-        }
-    }
-
-    /// Days since 1970-01-01 (negative before).
-    pub fn days_since_epoch(self) -> i64 {
-        // Howard Hinnant's days_from_civil.
-        let (y, m, d) = (self.year as i64, self.month as i64, self.day as i64);
-        let y = if m <= 2 { y - 1 } else { y };
-        let era = y.div_euclid(400);
-        let yoe = y - era * 400;
-        let mp = (m + 9) % 12;
-        let doy = (153 * mp + 2) / 5 + d - 1;
-        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-        era * 146_097 + doe - 719_468
-    }
-
-    /// The date `days` after 1970-01-01.
-    pub fn from_days_since_epoch(days: i64) -> Self {
-        let z = days + 719_468;
-        let era = z.div_euclid(146_097);
-        let doe = z - era * 146_097;
-        let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-        let mp = (5 * doy + 2) / 153;
-        let day = (doy - (153 * mp + 2) / 5 + 1) as u8;
-        let month = if mp < 10 { mp + 3 } else { mp - 9 } as u8;
-        let year = (yoe + era * 400 + if month <= 2 { 1 } else { 0 }) as i32;
-        Self { year, month, day }
-    }
-
-    /// `days` later (or earlier, if negative).
-    pub fn add_days(self, days: i64) -> Self {
-        Self::from_days_since_epoch(self.days_since_epoch() + days)
-    }
-
-    /// `months` later (or earlier); the day is clamped to the month's length.
-    pub fn add_months(self, months: i32) -> Self {
-        let index = self.year * 12 + self.month as i32 - 1 + months;
-        let (year, month) = (index.div_euclid(12), (index.rem_euclid(12) + 1) as u8);
-        Self {
-            year,
-            month,
-            day: self.day.min(days_in_month(year, month)),
-        }
-    }
-
-    /// Monday = 0 … Sunday = 6.
-    pub fn weekday(self) -> u8 {
-        // 1970-01-01 was a Thursday (3).
-        ((self.days_since_epoch() + 3).rem_euclid(7)) as u8
-    }
-
-    /// The month's name in the current language (see [`crate::i18n`]).
-    pub fn month_name(self) -> String {
-        crate::i18n::month_name(self.month)
-    }
-}
-
-/// ISO format: `2026-10-15`.
-impl std::fmt::Display for Date {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{:04}-{:02}-{:02}", self.year, self.month, self.day)
-    }
-}
-
-/// Parses `2026-10-15`.
-impl std::str::FromStr for Date {
-    type Err = String;
-
-    fn from_str(s: &str) -> Result<Self, String> {
-        let mut parts = s.trim().splitn(3, '-');
-        let mut next = || parts.next().and_then(|p| p.parse::<i64>().ok());
-        match (next(), next(), next()) {
-            (Some(y), Some(m), Some(d)) => {
-                Date::new(y as i32, m as u8, d as u8).ok_or_else(|| format!("no such date: {s}"))
-            }
-            _ => Err(format!("not a date (YYYY-MM-DD): {s}")),
-        }
-    }
-}
-
-fn is_leap(year: i32) -> bool {
-    (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
-}
-
-fn days_in_month(year: i32, month: u8) -> u8 {
-    match month {
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-        4 | 6 | 9 | 11 => 30,
-        2 if is_leap(year) => 29,
-        2 => 28,
-        _ => 0,
-    }
-}
-
-// --- MARK: Time
-
-/// A time of day (hours and minutes).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Time {
-    /// 0–23.
-    pub hour: u8,
-    /// 0–59.
-    pub minute: u8,
-}
-
-impl Time {
-    /// A time; values are clamped to their ranges.
-    pub fn new(hour: u8, minute: u8) -> Self {
-        Self {
-            hour: hour.min(23),
-            minute: minute.min(59),
-        }
-    }
-}
-
-/// `09:30`.
-impl std::fmt::Display for Time {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{:02}:{:02}", self.hour, self.minute)
-    }
-}
+use crate::widgets::overlay::{layer_view, OverlaySpec, Side};
+use crate::widgets::{button, column, icon, interact, row, text, Icon, InteractAction, InteractFlags, InteractState, NavKey};
 
 /// Hour and minute fields bound to `value`.
 ///
@@ -339,7 +185,7 @@ impl View for CalendarView {
         // The month changed by keyboard: focus the cursor's day once it's built.
         let refocus = StoredValue::new(self.autofocus);
         let on_pick = self.on_pick;
-        let cells: Rc<RefCell<HashMap<Date, WidgetId>>> = Rc::default();
+        let cells: Rc<RefCell<HashMap<Date, NodeId>>> = Rc::default();
         let grid_cells = cells;
 
         let header = row((
@@ -423,22 +269,18 @@ impl View for CalendarView {
                 }
                 if refocus.get_value() {
                     refocus.update_value(|r| *r = false);
-                    if let Some(id) = grid_cells.borrow().get(&cursor.get_value()) {
-                        bridge::queue_focus(*id);
+                    if let Some(id) = grid_cells.borrow().get(&cursor.get_value()).copied() {
+                        // The cells are in the tree once this build returned.
+                        deltaui_reactive::spawn_local(async move {
+                            crate::input::focus(id);
+                        });
                     }
                 }
                 column(weeks).style(|s| s.gap(2.0)).into_any()
             },
         );
-        let content = column((header, weekdays, grid))
-            .style(|s| s.gap(6.0))
-            .build();
-        Element::new(NewWidget::new(InteractWidget::new(
-            content.widget,
-            Role::Grid,
-            InteractFlags::default(),
-            InteractState::default(),
-        )))
+        let content = column((header, weekdays, grid)).style(|s| s.gap(6.0)).build();
+        interact(content, Role::Grid, InteractFlags::default(), InteractState::default(), |_| {})
     }
 }
 
@@ -452,72 +294,56 @@ fn day_cell(
     cursor: StoredValue<Date>,
     refocus: StoredValue<bool>,
     shown: Signal<(i32, u8)>,
-    cells: Rc<RefCell<HashMap<Date, WidgetId>>>,
+    cells: Rc<RefCell<HashMap<Date, NodeId>>>,
     on_pick: Option<Rc<dyn Fn(Date)>>,
     allowed: impl Fn(Date) -> bool + 'static,
 ) -> crate::view::AnyView {
     let content = crate::widgets::center(text(date.day.to_string())).build();
-    let id = LazyId::new();
-    let initial = bind_widget::<InteractWidget, _>(
-        &id,
-        move || InteractState {
-            selected: Some(value.get() == Some(date)),
-            label: Some(crate::i18n::format_date(date, crate::i18n::DateStyle::Long)),
-            ..InteractState::default()
-        },
-        InteractWidget::set_state,
-    );
-    let widget = NewWidget::new(InteractWidget::new(
-        content.widget,
-        Role::Cell,
-        InteractFlags {
-            focusable: true,
-            activate: enabled,
-            nav_keys: true,
-            ..InteractFlags::default()
-        },
-        initial,
-    ));
-    let cell_id = widget.id();
-    id.set(cell_id);
-    cells.borrow_mut().insert(date, cell_id);
+    let label = crate::i18n::format_date(date, crate::i18n::DateStyle::Long);
     let focus_cells = cells.clone();
-    bridge::on_typed_action::<InteractAction>(cell_id, move |action| {
-        let target = match action {
-            InteractAction::Activate(_) => {
-                value.set(Some(date));
-                if let Some(f) = &on_pick {
-                    f(date);
+    let element = interact(
+        content,
+        Role::Cell,
+        InteractFlags { focusable: true, activate: enabled, nav_keys: true, ..InteractFlags::default() },
+        InteractState { label: Some(label), ..InteractState::default() },
+        move |action| {
+            let target = match action {
+                InteractAction::Activate(_) => {
+                    value.set(Some(date));
+                    if let Some(f) = &on_pick {
+                        f(date);
+                    }
+                    return;
                 }
+                InteractAction::Focus(true) => {
+                    cursor.update_value(|c| *c = date);
+                    return;
+                }
+                InteractAction::Nav(NavKey::Left) => date.add_days(-1),
+                InteractAction::Nav(NavKey::Right) => date.add_days(1),
+                InteractAction::Nav(NavKey::Up) => date.add_days(-7),
+                InteractAction::Nav(NavKey::Down) => date.add_days(7),
+                InteractAction::Nav(NavKey::PageUp) => date.add_months(-1),
+                InteractAction::Nav(NavKey::PageDown) => date.add_months(1),
+                InteractAction::Nav(NavKey::Home) => date.add_days(-(date.weekday() as i64)),
+                InteractAction::Nav(NavKey::End) => date.add_days(6 - date.weekday() as i64),
+                _ => return,
+            };
+            if !allowed(target) {
                 return;
             }
-            InteractAction::Focus(true) => {
-                cursor.update_value(|c| *c = date);
-                return;
+            cursor.update_value(|c| *c = target);
+            if (target.year, target.month) != (date.year, month) {
+                refocus.update_value(|r| *r = true);
+                shown.set((target.year, target.month));
+            } else if let Some(id) = focus_cells.borrow().get(&target).copied() {
+                crate::input::focus(id);
             }
-            InteractAction::Nav(NavKey::Left) => date.add_days(-1),
-            InteractAction::Nav(NavKey::Right) => date.add_days(1),
-            InteractAction::Nav(NavKey::Up) => date.add_days(-7),
-            InteractAction::Nav(NavKey::Down) => date.add_days(7),
-            InteractAction::Nav(NavKey::PageUp) => date.add_months(-1),
-            InteractAction::Nav(NavKey::PageDown) => date.add_months(1),
-            InteractAction::Nav(NavKey::Home) => date.add_days(-(date.weekday() as i64)),
-            InteractAction::Nav(NavKey::End) => date.add_days(6 - date.weekday() as i64),
-            _ => return,
-        };
-        if !allowed(target) {
-            return;
-        }
-        cursor.update_value(|c| *c = target);
-        if (target.year, target.month) != (date.year, month) {
-            refocus.update_value(|r| *r = true);
-            shown.set((target.year, target.month));
-        } else if let Some(id) = focus_cells.borrow().get(&target) {
-            bridge::queue_focus(*id);
-        }
-    });
+        },
+    );
+    cells.borrow_mut().insert(date, element.id);
     let outside = date.month != month;
-    Element::new(widget)
+    element
         .style(move |s| {
             let t = theme();
             let selected = value.get() == Some(date);
@@ -610,37 +436,31 @@ impl View for DatePickerView {
         ))
         .style(|s| s.gap(8.0))
         .build();
-        let widget = NewWidget::new(InteractWidget::new(
-            content.widget,
+        let widget = interact(
+            content,
             Role::ComboBox,
-            InteractFlags {
-                focusable: true,
-                activate: true,
-                ..InteractFlags::default()
+            InteractFlags { focusable: true, activate: true, ..InteractFlags::default() },
+            InteractState { has_popup: true, ..InteractState::default() },
+            move |action| {
+                if let InteractAction::Activate(_) = action {
+                    open.update(|o| *o = !*o);
+                }
             },
-            InteractState {
-                has_popup: true,
-                ..InteractState::default()
-            },
-        ));
-        let field_id = widget.id();
-        bridge::on_typed_action::<InteractAction>(field_id, move |action| {
-            if let InteractAction::Activate(_) = action {
-                open.update(|o| *o = !*o);
-            }
-        });
+        );
+        let field_id = widget.id;
         let (min, max) = (self.min, self.max);
         let _ = layer_view(
             open,
-            move |element, tree| {
-                let anchor = window_rect(tree, field_id)?;
-                let layer = FloatingLayer::new(element.widget, Placement::new(anchor, Side::Below));
-                Some(LayerRoot::new(layer.into_root()))
+            move || OverlaySpec {
+                anchor: Some(field_id),
+                placement: Some((Side::Below, 4.0, false)),
+                dismiss_outside: true,
+                escape: true,
+                keep: vec![field_id],
+                ..Default::default()
             },
             Rc::new(move || {
-                let mut cal = calendar(value)
-                    .autofocus()
-                    .on_pick(move |_| open.set(false));
+                let mut cal = calendar(value).autofocus().on_pick(move |_| open.set(false));
                 if let Some(min) = min {
                     cal = cal.min(min);
                 }
@@ -661,41 +481,7 @@ impl View for DatePickerView {
                 .build()
             }),
         );
-        Element::new(widget)
-            .style(crate::widgets::menu::button_style)
-            .build()
+        widget.style(crate::widgets::menu::button_style).build()
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn date_arithmetic() {
-        let d = Date::new(2024, 2, 28).unwrap();
-        assert_eq!(d.add_days(1), Date::new(2024, 2, 29).unwrap(), "leap year");
-        assert_eq!(d.add_days(2), Date::new(2024, 3, 1).unwrap());
-        assert_eq!(Date::new(2023, 2, 29), None);
-        assert_eq!(
-            Date::new(2026, 1, 31).unwrap().add_months(1),
-            Date::new(2026, 2, 28).unwrap()
-        );
-        assert_eq!(
-            Date::new(2026, 1, 15).unwrap().add_months(-1),
-            Date::new(2025, 12, 15).unwrap()
-        );
-        assert_eq!(Date::new(1970, 1, 1).unwrap().days_since_epoch(), 0);
-        assert_eq!(Date::new(2026, 10, 15).unwrap().weekday(), 3, "a Thursday");
-        assert_eq!(
-            Date::from_days_since_epoch(-1),
-            Date::new(1969, 12, 31).unwrap()
-        );
-        assert_eq!(
-            "2026-10-15".parse::<Date>(),
-            Ok(Date::new(2026, 10, 15).unwrap())
-        );
-        assert!("2026-02-30".parse::<Date>().is_err());
-        assert_eq!(Date::new(2026, 3, 7).unwrap().to_string(), "2026-03-07");
-    }
-}

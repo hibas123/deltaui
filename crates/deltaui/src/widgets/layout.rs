@@ -1,22 +1,24 @@
 //! Layout containers beyond rows and columns.
 
+use std::cell::Cell;
 use std::rc::Rc;
 
-use masonry::accesskit::{Node, Role};
-use masonry::core::{
-    AccessCtx, ChildrenIds, CursorIcon, LayoutCtx, MeasureCtx, NewWidget, NoAction, PaintCtx,
-    PropertiesRef, QueryCtx, RegisterCtx, Widget, WidgetPod,
-};
-use masonry::imaging::Painter;
-use masonry::kurbo::{Axis, Rect, Size};
-use masonry::layout::{LayoutSize, LenReq, Length, SizeDef, UnitPoint};
-use masonry::widgets::{
-    Align as AlignWidget, Grid, GridParams, GridTrackSize, IndexedStack, Portal, SizedBox, Split,
-    ZStack,
-};
+use masonry::layout::UnitPoint;
+use taffy::prelude::*;
+use taffy::Style as TStyle;
 
-use crate::bridge::{LazyId, bind_widget};
-use crate::view::{Element, View, ViewSeq};
+use crate::theme::theme_with;
+use crate::tree::*;
+use crate::view::{bind, build_styled, BaseStyle, Element, IntoChild, View, ViewSeq};
+
+fn column_box() -> TStyle {
+    TStyle {
+        display: Display::Flex,
+        flex_direction: FlexDirection::Column,
+        align_items: AlignItems::STRETCH,
+        ..Default::default()
+    }
+}
 
 // --- MARK: Container
 
@@ -37,9 +39,14 @@ use crate::view::{Element, View, ViewSeq};
 /// container(text("Highlighted"))
 ///     .style(|s| s.padding(12.0).background(theme().accent.with_alpha(0.1)))
 /// ```
-pub fn container(child: impl crate::view::IntoChild) -> Element {
+pub fn container(child: impl IntoChild) -> Element {
     let child = child.into_child().build();
-    Element::new(NewWidget::new(SizedBox::new(child.widget)))
+    let id = with_tree(|t| {
+        let id = t.new_box(column_box());
+        t.add_child(id, child.id);
+        id
+    });
+    Element::new(id)
 }
 
 /// A raised surface around one view: padding, the theme's surface color, border and corner
@@ -59,10 +66,8 @@ pub fn container(child: impl crate::view::IntoChild) -> Element {
 /// ```ignore
 /// card(column((text("Title").bold(), text("Some content"))))
 /// ```
-pub fn card(child: impl crate::view::IntoChild) -> CardView {
-    CardView {
-        child: child.into_child().build(),
-    }
+pub fn card(child: impl IntoChild) -> CardView {
+    CardView { child: child.into_child().build() }
 }
 
 /// A card; see [`card`].
@@ -71,27 +76,22 @@ pub struct CardView {
 }
 
 impl View for CardView {
-    fn base_style(&self) -> Option<crate::view::BaseStyle> {
-        Some(std::rc::Rc::new(card_style))
+    fn base_style(&self) -> Option<BaseStyle> {
+        Some(Rc::new(super::styles::card))
     }
 
     fn build_unstyled(self) -> Element {
-        container(self.child).build()
+        container(self.child)
     }
 
     fn build(self) -> Element {
-        crate::view::ViewExt::style(self, |s| s).build()
+        build_styled(self)
     }
 }
 
 /// `s` as the box of a [`card`]: for cards built from other views.
 pub fn card_style(s: crate::Style) -> crate::Style {
-    let t = crate::theme();
-    s.padding(crate::space(16.0))
-        .rounded_large()
-        .background(t.surface)
-        .border(crate::theme::border_width(), t.border)
-        .merged(&t.components.card)
+    super::styles::card(crate::Style::default()).merged(&s)
 }
 
 /// Centers its child in the available space.
@@ -107,9 +107,8 @@ pub fn card_style(s: crate::Style) -> crate::Style {
 /// ```ignore
 /// center(spinner())
 /// ```
-pub fn center(child: impl crate::view::IntoChild) -> Element {
-    let child = child.into_child().build();
-    Element::new(NewWidget::new(AlignWidget::centered(child.widget)))
+pub fn center(child: impl IntoChild) -> Element {
+    place(UnitPoint::CENTER, child)
 }
 
 /// Places its child at `at` within the available space, e.g. `UnitPoint::TOP_RIGHT`.
@@ -125,143 +124,51 @@ pub fn center(child: impl crate::view::IntoChild) -> Element {
 /// ```ignore
 /// place(UnitPoint::TOP_RIGHT, badge("New"))
 /// ```
-pub fn place(at: UnitPoint, child: impl crate::view::IntoChild) -> Element {
+pub fn place(at: UnitPoint, child: impl IntoChild) -> Element {
     let child = child.into_child().build();
-    Element::new(NewWidget::new(Place {
-        align: at,
-        child: child.widget.to_pod(),
-    }))
+    let al = |v: f64| {
+        if v <= 0.01 {
+            AlignItems::START
+        } else if v >= 0.99 {
+            AlignItems::END
+        } else {
+            AlignItems::CENTER
+        }
+    };
+    let jc = |v: f64| {
+        if v <= 0.01 {
+            JustifyContent::START
+        } else if v >= 0.99 {
+            JustifyContent::END
+        } else {
+            JustifyContent::CENTER
+        }
+    };
+    let at_p = at.resolve(masonry::kurbo::Rect::new(0.0, 0.0, 1.0, 1.0));
+    let id = with_tree(|t| {
+        let id = t.new_box(TStyle {
+            display: Display::Flex,
+            flex_direction: FlexDirection::Column,
+            align_items: al(at_p.x),
+            justify_content: jc(at_p.y),
+            ..Default::default()
+        });
+        t.set_spec(id, |s| s.fill = true);
+        t.add_child(id, child.id);
+        id
+    });
+    Element::new(id)
 }
 
 /// An empty area that shows the mouse cursor `icon` while the pointer is over it, e.g. a drag
-/// handle: `cursor_area(CursorIcon::ColResize).style(|s| s.width(6.0).height(26.0))`.
-///
-/// ```ignore
-/// ui! {
-///     cursor_area(CursorIcon::ColResize, style: { width: 6.0, height: 26.0 })
-/// }
-/// ```
-///
-/// Without the macro:
-///
-/// ```ignore
-/// cursor_area(CursorIcon::ColResize).style(|s| s.width(6.0).height(26.0))
-/// ```
-pub fn cursor_area(icon: CursorIcon) -> Element {
-    Element::new(NewWidget::new(CursorArea { icon }))
-}
-
-struct CursorArea {
-    icon: CursorIcon,
-}
-
-impl Widget for CursorArea {
-    type Action = NoAction;
-
-    fn register_children(&mut self, _: &mut RegisterCtx<'_>) {}
-
-    fn measure(
-        &mut self,
-        _: &mut MeasureCtx<'_>,
-        _: &PropertiesRef<'_>,
-        _: Axis,
-        _: LenReq,
-        _: Option<Length>,
-    ) -> Length {
-        Length::ZERO
-    }
-
-    fn layout(&mut self, _: &mut LayoutCtx<'_>, _: &PropertiesRef<'_>, _: Size) {}
-
-    fn paint(&mut self, _: &mut PaintCtx<'_>, _: &PropertiesRef<'_>, _: &mut Painter<'_>) {}
-
-    fn get_cursor(&self, _: &QueryCtx<'_>, _: masonry::kurbo::Point) -> CursorIcon {
-        self.icon
-    }
-
-    fn accessibility_role(&self) -> Role {
-        Role::GenericContainer
-    }
-
-    fn accessibility(&mut self, _: &mut AccessCtx<'_>, _: &PropertiesRef<'_>, node: &mut Node) {
-        node.set_hidden();
-    }
-
-    fn children_ids(&self) -> ChildrenIds {
-        ChildrenIds::new()
-    }
-}
-
-/// Like Masonry's `Align`, but pointer events outside the child pass through to whatever
-/// lies beneath, so a `place` in a `zstack` doesn't block the layers below.
-struct Place {
-    align: UnitPoint,
-    child: WidgetPod<dyn Widget>,
-}
-
-impl Widget for Place {
-    type Action = NoAction;
-
-    fn register_children(&mut self, ctx: &mut RegisterCtx<'_>) {
-        ctx.register_child(&mut self.child);
-    }
-
-    fn measure(
-        &mut self,
-        ctx: &mut MeasureCtx<'_>,
-        _: &PropertiesRef<'_>,
-        axis: Axis,
-        len_req: LenReq,
-        cross_length: Option<Length>,
-    ) -> Length {
-        let context_size = LayoutSize::maybe(axis.cross(), cross_length);
-        let length = ctx.compute_length(
-            &mut self.child,
-            len_req.into(),
-            context_size,
-            axis,
-            cross_length,
-        );
-        match len_req {
-            LenReq::FitContent(space) => space,
-            _ => length,
-        }
-    }
-
-    fn layout(&mut self, ctx: &mut LayoutCtx<'_>, _: &PropertiesRef<'_>, size: Size) {
-        // The child's natural size (a row would otherwise stretch to all the space), as far
-        // as it fits.
-        let natural = ctx.compute_size(&mut self.child, SizeDef::MAX, size.into());
-        let child_size = Size::new(
-            natural.width.min(size.width),
-            natural.height.min(size.height),
-        );
-        ctx.run_layout(&mut self.child, child_size);
-        let extra = Rect::new(
-            0.0,
-            0.0,
-            size.width - child_size.width,
-            size.height - child_size.height,
-        );
-        ctx.place_child(&mut self.child, self.align.resolve(extra));
-        ctx.derive_baselines(&self.child);
-    }
-
-    fn paint(&mut self, _: &mut PaintCtx<'_>, _: &PropertiesRef<'_>, _: &mut Painter<'_>) {}
-
-    fn accepts_pointer_interaction(&self) -> bool {
-        false
-    }
-
-    fn accessibility_role(&self) -> Role {
-        Role::GenericContainer
-    }
-
-    fn accessibility(&mut self, _: &mut AccessCtx<'_>, _: &PropertiesRef<'_>, _: &mut Node) {}
-
-    fn children_ids(&self) -> ChildrenIds {
-        ChildrenIds::from_slice(&[self.child.id()])
-    }
+/// handle: `cursor_area(Cursor::ResizeH).style(|s| s.width(6.0).height(26.0))`.
+pub fn cursor_area(icon: Cursor) -> Element {
+    let id = with_tree(|t| {
+        let id = t.new_box(TStyle::default());
+        t.set_cursor(id, icon);
+        id
+    });
+    Element::new(id)
 }
 
 // --- MARK: Scroll
@@ -281,7 +188,7 @@ impl Widget for Place {
 /// ```ignore
 /// scroll(column((text("Line 1"), text("Line 2"), text("Line 3"))))
 /// ```
-pub fn scroll(child: impl crate::view::IntoChild) -> ScrollView {
+pub fn scroll(child: impl IntoChild) -> ScrollView {
     ScrollView {
         child: child.into_child().build(),
         horizontal: false,
@@ -334,17 +241,8 @@ impl ScrollView {
 
     /// Pulling the content down with a finger at the top calls `on_refresh`. A spinner shows
     /// until `refreshing` returns `false` again: `on_refresh` starts the work and makes
-    /// `refreshing` true (an `action` or `resource` that is
-    /// loading, or a signal you set).
-    ///
-    /// ```ignore
-    /// scroll(list).pull_to_refresh(move || users.refetch(), move || users.loading())
-    /// ```
-    pub fn pull_to_refresh(
-        mut self,
-        on_refresh: impl Fn() + 'static,
-        refreshing: impl Fn() -> bool + 'static,
-    ) -> Self {
+    /// `refreshing` true (an `action` or `resource` that is loading, or a signal you set).
+    pub fn pull_to_refresh(mut self, on_refresh: impl Fn() + 'static, refreshing: impl Fn() -> bool + 'static) -> Self {
         self.refresh = Some((Rc::new(on_refresh), Box::new(refreshing)));
         self
     }
@@ -352,101 +250,42 @@ impl ScrollView {
 
 impl View for ScrollView {
     fn build(self) -> Element {
-        let mut portal = Portal::new(self.child.widget)
-            .constrain_horizontal(!self.horizontal && !self.both)
-            .constrain_vertical(self.horizontal && !self.both)
-            .with_follow_end(self.follow_end);
-        let mut refreshing = None;
+        let (horizontal, both, follow) = (self.horizontal, self.both, self.follow_end);
+        let flex = self.child.flex();
+        let id = with_tree(|t| {
+            let base = TStyle {
+                display: Display::Flex,
+                flex_direction: if horizontal && !both { FlexDirection::Row } else { FlexDirection::Column },
+                align_items: if both { AlignItems::START } else { AlignItems::STRETCH },
+                flex_grow: if self.max_height.is_some() { 0.0 } else { 1.0 },
+                // A scroll area fills the parent across, too (the page next to a sidebar).
+                align_self: if self.max_height.is_some() { None } else { Some(AlignItems::STRETCH) },
+                min_size: taffy::Size { width: if horizontal { auto() } else { length(0.0) }, height: length(0.0) },
+                max_size: taffy::Size {
+                    width: auto(),
+                    height: self.max_height.map(|m| length(m as f32)).unwrap_or_else(auto),
+                },
+                ..Default::default()
+            };
+            let id = t.new_box(base);
+            t.set_base(self.child.id, |_| {});
+            t.add_child(id, self.child.id);
+            // The content keeps its size; it is the viewport that gives.
+            let c = self.child.id;
+            let mut cb = t.base_of(c).clone();
+            cb.flex_shrink = 0.0;
+            t.set_base(c, |b| *b = cb);
+            t.set_scrollable(id, horizontal || both, !horizontal || both);
+            t.set_follow_end(id, follow);
+            id
+        });
+        if let Some(f) = flex {
+            with_tree(|t| t.set_spec(id, |s| s.flex = Some(f)));
+        }
         if let Some((on_refresh, state)) = self.refresh {
-            portal = portal.with_pull_to_refresh(on_refresh);
-            refreshing = Some(state);
+            crate::widgets::touch::attach_pull_to_refresh(id, on_refresh, state);
         }
-        let widget = NewWidget::new(portal);
-        if let Some(state) = refreshing {
-            let id = LazyId::new();
-            id.set(widget.id());
-            // Ends the spinner when the work is done.
-            bind_widget::<Portal<dyn Widget>, _>(&id, state, |portal, refreshing| {
-                Portal::set_refreshing(portal, refreshing)
-            });
-        }
-        let flex = self.child.flex;
-        let mut element = match self.max_height {
-            Some(max) => Element::new(NewWidget::new(CapHeight {
-                max,
-                child: widget.erased().to_pod(),
-            })),
-            None => Element::new(widget),
-        };
-        element.flex = flex;
-        element
-    }
-}
-
-/// Lets its child (a scroll area, which would take all the space it is offered) be as tall
-/// as its content, but not taller than `max`.
-struct CapHeight {
-    max: f64,
-    child: WidgetPod<dyn Widget>,
-}
-
-impl Widget for CapHeight {
-    type Action = NoAction;
-
-    fn register_children(&mut self, ctx: &mut RegisterCtx<'_>) {
-        ctx.register_child(&mut self.child);
-    }
-
-    fn measure(
-        &mut self,
-        ctx: &mut MeasureCtx<'_>,
-        _: &PropertiesRef<'_>,
-        axis: Axis,
-        len_req: LenReq,
-        cross_length: Option<Length>,
-    ) -> Length {
-        let context_size = LayoutSize::maybe(axis.cross(), cross_length);
-        if axis == Axis::Horizontal {
-            return ctx.compute_length(
-                &mut self.child,
-                len_req.into(),
-                context_size,
-                axis,
-                cross_length,
-            );
-        }
-        // What the content would take, then the cap, then what there is.
-        let content = ctx.compute_length(
-            &mut self.child,
-            LenReq::MaxContent.into(),
-            context_size,
-            axis,
-            cross_length,
-        );
-        let capped = content.get().min(self.max);
-        Length::px(match len_req {
-            LenReq::FitContent(space) => capped.min(space.get()),
-            LenReq::MaxContent => capped,
-            LenReq::MinContent => 0.0,
-        })
-    }
-
-    fn layout(&mut self, ctx: &mut LayoutCtx<'_>, _: &PropertiesRef<'_>, size: Size) {
-        ctx.run_layout(&mut self.child, size);
-        ctx.place_child(&mut self.child, masonry::kurbo::Point::ORIGIN);
-        ctx.derive_baselines(&self.child);
-    }
-
-    fn paint(&mut self, _: &mut PaintCtx<'_>, _: &PropertiesRef<'_>, _: &mut Painter<'_>) {}
-
-    fn accessibility_role(&self) -> Role {
-        Role::GenericContainer
-    }
-
-    fn accessibility(&mut self, _: &mut AccessCtx<'_>, _: &PropertiesRef<'_>, _: &mut Node) {}
-
-    fn children_ids(&self) -> ChildrenIds {
-        ChildrenIds::from_slice(&[self.child.id()])
+        Element::new(id)
     }
 }
 
@@ -465,13 +304,13 @@ pub enum Track {
     Auto,
 }
 
-impl From<Track> for GridTrackSize {
-    fn from(track: Track) -> Self {
-        match track {
-            Track::Px(px) => GridTrackSize::Fixed(Length::px(px)),
-            Track::Fr(fr) => GridTrackSize::Fraction(fr),
-            Track::Percent(p) => GridTrackSize::Percentage(p / 100.0),
-            Track::Auto => GridTrackSize::Auto,
+impl Track {
+    fn to_taffy(self) -> GridTemplateComponent<String> {
+        match self {
+            Track::Px(px) => GridTemplateComponent::Single(length(px as f32)),
+            Track::Fr(f) => GridTemplateComponent::Single(fr(f as f32)),
+            Track::Percent(p) => GridTemplateComponent::Single(percent((p / 100.0) as f32)),
+            Track::Auto => GridTemplateComponent::Single(auto()),
         }
     }
 }
@@ -486,85 +325,55 @@ impl From<Track> for GridTrackSize {
 ///         .span(0, 1, 2, 1, button("Save"))
 /// }
 /// ```
-///
-/// Without the macro:
-///
-/// ```ignore
-/// grid([Track::Fr(1.0), Track::Fr(2.0)], [Track::Auto; 2])
-///     .cell(0, 0, text("Name"))
-///     .cell(1, 0, text_input(name))
-///     .span(0, 1, 2, 1, button("Save"))
-/// ```
-pub fn grid(
-    columns: impl IntoIterator<Item = Track>,
-    rows: impl IntoIterator<Item = Track>,
-) -> GridView {
-    GridView {
-        grid: Grid::with_dimensions(0, 0)
-            .with_columns(columns.into_iter().map(Into::into))
-            .with_rows(rows.into_iter().map(Into::into)),
-    }
+pub fn grid(columns: impl IntoIterator<Item = Track>, rows: impl IntoIterator<Item = Track>) -> GridView {
+    GridView { columns: columns.into_iter().collect(), rows: rows.into_iter().collect(), cells: Vec::new() }
 }
 
 /// A grid with `columns` equal columns and `rows` equal rows.
-///
-/// ```ignore
-/// ui! {
-///     uniform_grid(2, 2)
-///         .cell(0, 0, text("A"))
-///         .cell(1, 0, text("B"))
-///         .cell(0, 1, text("C"))
-///         .cell(1, 1, text("D"))
-/// }
-/// ```
-///
-/// Without the macro:
-///
-/// ```ignore
-/// uniform_grid(2, 2)
-///     .cell(0, 0, text("A"))
-///     .cell(1, 0, text("B"))
-///     .cell(0, 1, text("C"))
-///     .cell(1, 1, text("D"))
-/// ```
 pub fn uniform_grid(columns: usize, rows: usize) -> GridView {
-    GridView {
-        grid: Grid::with_dimensions(columns, rows),
-    }
+    GridView { columns: vec![Track::Fr(1.0); columns], rows: vec![Track::Fr(1.0); rows], cells: Vec::new() }
 }
 
 /// A grid; see [`grid`] and [`uniform_grid`].
 pub struct GridView {
-    grid: Grid,
+    columns: Vec<Track>,
+    rows: Vec<Track>,
+    cells: Vec<((u16, u16, u16, u16), Element)>,
 }
 
 impl GridView {
     /// Places `child` at column `col`, row `row`.
-    pub fn cell(self, col: u16, row: u16, child: impl crate::view::IntoChild) -> Self {
+    pub fn cell(self, col: u16, row: u16, child: impl IntoChild) -> Self {
         self.span(col, row, 1, 1, child)
     }
 
     /// Places `child` spanning `width` columns and `height` rows.
-    pub fn span(
-        mut self,
-        col: u16,
-        row: u16,
-        width: u16,
-        height: u16,
-        child: impl crate::view::IntoChild,
-    ) -> Self {
+    pub fn span(mut self, col: u16, row: u16, width: u16, height: u16, child: impl IntoChild) -> Self {
         let child = child.into_child().build();
-        self.grid = self.grid.with(
-            child.widget,
-            GridParams::pos(col, row).with_span(width, height),
-        );
+        self.cells.push(((col, row, width, height), child));
         self
     }
 }
 
 impl View for GridView {
     fn build(self) -> Element {
-        Element::new(NewWidget::new(self.grid))
+        let cols: Vec<_> = self.columns.iter().map(|t| t.to_taffy()).collect();
+        let rows: Vec<_> = self.rows.iter().map(|t| t.to_taffy()).collect();
+        let id = with_tree(|t| {
+            let id = t.new_box(TStyle {
+                display: Display::Grid,
+                grid_template_columns: cols,
+                grid_template_rows: rows,
+                // Empty tracks beyond the template get content size.
+                ..Default::default()
+            });
+            for (cell, e) in self.cells {
+                t.add_child(id, e.id);
+                t.set_spec(e.id, |s| s.cell = Some(cell));
+            }
+            id
+        });
+        Element::new(id)
     }
 }
 
@@ -581,20 +390,29 @@ impl View for GridView {
 ///     }
 /// }
 /// ```
-///
-/// Without the macro:
-///
-/// ```ignore
-/// zstack((image(move || photo.get()), badge("New").align_self(UnitPoint::TOP_RIGHT)))
-/// ```
 pub fn zstack<C: ViewSeq>(children: C) -> Element {
     let mut built = Vec::new();
     children.build_seq(&mut built);
-    let mut stack = ZStack::new();
-    for child in built {
-        stack = stack.with(child.widget, child.align.unwrap_or(UnitPoint::CENTER));
-    }
-    Element::new(NewWidget::new(stack))
+    let id = with_tree(|t| {
+        let id = t.new_box(TStyle {
+            display: Display::Grid,
+            grid_template_columns: vec![GridTemplateComponent::Single(auto())],
+            grid_template_rows: vec![GridTemplateComponent::Single(auto())],
+            ..Default::default()
+        });
+        t.set_spec(id, |s| s.fill = true);
+        for e in built {
+            t.add_child(id, e.id);
+            t.set_spec(e.id, |s| {
+                if s.align.is_none() {
+                    s.align = Some((0.5, 0.5));
+                }
+                s.cell = Some((0, 0, 1, 1));
+            });
+        }
+        id
+    });
+    Element::new(id)
 }
 
 // --- MARK: Split
@@ -606,19 +424,8 @@ pub fn zstack<C: ViewSeq>(children: C) -> Element {
 ///     split(list_view(), detail_view()).fraction(0.3)
 /// }
 /// ```
-///
-/// Without the macro:
-///
-/// ```ignore
-/// split(list_view(), detail_view()).fraction(0.3)
-/// ```
 pub fn split(first: impl View, second: impl View) -> SplitView {
-    SplitView {
-        first: first.build(),
-        second: second.build(),
-        vertical: false,
-        fraction: 0.5,
-    }
+    SplitView { first: first.build(), second: second.build(), vertical: false, fraction: 0.5 }
 }
 
 /// Two resizable panes; see [`split`].
@@ -645,16 +452,58 @@ impl SplitView {
 
 impl View for SplitView {
     fn build(self) -> Element {
-        let axis = if self.vertical {
-            Axis::Vertical
-        } else {
-            Axis::Horizontal
+        let vertical = self.vertical;
+        let frac = Rc::new(Cell::new(self.fraction.clamp(0.05, 0.95)));
+        let (a, b) = (self.first.id, self.second.id);
+        let (divider, root) = with_tree(|t| {
+            let root = t.new_box(TStyle {
+                display: Display::Flex,
+                flex_direction: if vertical { FlexDirection::Column } else { FlexDirection::Row },
+                align_items: AlignItems::STRETCH,
+                ..Default::default()
+            });
+            t.set_spec(root, |s| s.fill = true);
+            let divider = t.new_box(TStyle { flex_shrink: 0.0, ..Default::default() });
+            t.set_cursor(divider, if vertical { Cursor::ResizeV } else { Cursor::ResizeH });
+            t.add_child(root, a);
+            t.add_child(root, divider);
+            t.add_child(root, b);
+            for (n, f) in [(a, self.fraction), (b, 1.0 - self.fraction)] {
+                t.set_base(n, |b| {
+                    b.flex_basis = length(0.0);
+                    b.flex_shrink = 1.0;
+                    b.min_size = taffy::Size { width: length(0.0), height: length(0.0) };
+                    b.overflow = taffy::Point { x: taffy::Overflow::Hidden, y: taffy::Overflow::Hidden };
+                });
+                t.set_spec(n, |s| s.flex = Some(f * 100.0));
+            }
+            (divider, root)
+        });
+        let style = move |s: crate::Style| {
+            theme_with(|t| {
+                let s = if vertical { s.height(6.0) } else { s.width(6.0) };
+                s.background(t.border).hovered(|s| s.background(t.accent))
+            })
         };
-        let split = Split::new(self.first.widget, self.second.widget)
-            .split_axis(axis)
-            .split_fraction(self.fraction)
-            .draggable(true);
-        Element::new(NewWidget::new(split))
+        let styled = crate::view::apply_style(Element::new(divider), Some(Rc::new(style)));
+        let _ = styled;
+        let frac2 = frac.clone();
+        with_tree(|t| {
+            t.handlers_mut(divider).pointer = Some(Rc::new(move |p: &Ptr| {
+                if p.phase == Phase::Move || p.phase == Phase::Down {
+                    with_tree(|t| {
+                        let r = t.rect_of(root);
+                        let f = if vertical { (p.wy - r.y0) / r.height() } else { (p.wx - r.x0) / r.width() };
+                        let f = f.clamp(0.05, 0.95);
+                        frac2.set(f);
+                        t.set_spec(a, |s| s.flex = Some(f * 100.0));
+                        t.set_spec(b, |s| s.flex = Some((1.0 - f) * 100.0));
+                    });
+                }
+                true
+            }));
+        });
+        Element::new(root)
     }
 }
 
@@ -667,22 +516,41 @@ impl View for SplitView {
 ///     switcher(move || mode.get() as usize) { overview(), details(), settings() }
 /// }
 /// ```
-///
-/// Without the macro:
-///
-/// ```ignore
-/// switcher(move || mode.get() as usize, (overview(), details(), settings()))
-/// ```
 pub fn switcher<C: ViewSeq>(active: impl Fn() -> usize + 'static, children: C) -> Element {
     let mut built = Vec::new();
     children.build_seq(&mut built);
-    let id = LazyId::new();
-    let initial = bind_widget::<IndexedStack, _>(&id, active, IndexedStack::set_active_child);
-    let mut stack = IndexedStack::new();
-    for child in built {
-        stack = stack.with(child.widget);
-    }
-    let widget = NewWidget::new(stack.with_active_child(initial));
-    id.set(widget.id());
-    Element::new(widget)
+    let ids: Vec<NodeId> = built.iter().map(|e| e.id).collect();
+    let root = with_tree(|t| {
+        let root = t.new_box(column_box());
+        for id in &ids {
+            t.add_child(root, *id);
+            t.set_displayed(*id, false);
+        }
+        root
+    });
+    let ids2 = ids.clone();
+    let apply = move |active: usize| {
+        with_tree(|t| {
+            for (i, id) in ids2.iter().enumerate() {
+                if t.exists(*id) {
+                    t.set_displayed(*id, i == active);
+                }
+            }
+            if t.exists(root) {
+                if let Some(a) = ids2.get(active) {
+                    let sp = t.spec_of(*a).clone();
+                    let st = t.style_of(*a);
+                    let (w, h) = (st.width, st.height);
+                    t.set_spec(root, |s| *s = sp);
+                    let mut rs = t.style_of(root).clone();
+                    rs.width = w;
+                    rs.height = h;
+                    t.set_style(root, rs);
+                }
+            }
+        });
+    };
+    let initial = bind(active, apply.clone());
+    apply(initial);
+    Element::new(root)
 }

@@ -16,22 +16,17 @@ use std::rc::Rc;
 
 use deltaui_reactive::{Memo, Signal};
 use masonry::accesskit::Role;
-use masonry::core::NewWidget;
 use masonry::kurbo::Point;
-use masonry::widgets::Portal;
 
-use crate::bridge::{self, LazyId, bind_widget};
 use crate::control::dynamic;
-use crate::cursor_area;
 use crate::style::Style;
 use crate::theme::theme;
 use crate::view::{AnyView, Element, IntoText, TextSource, View, ViewExt};
-use crate::widgets::menu::{Menu, MenuAnchor, menu_layer};
-use crate::widgets::rows::{MultiSelect, RowNav, action_modifier, nav_target};
-use crate::widgets::virtual_list::virtual_list_fit;
+use crate::widgets::menu::{menu_layer, Menu, MenuAnchor};
+use crate::widgets::rows::{action_modifier, nav_target, MultiSelect, RowNav};
 use crate::widgets::{
-    DragPhase, Icon, InteractAction, InteractFlags, InteractState, InteractWidget, column,
-    container, divider, empty, icon_dynamic, row, text,
+    column, container, cursor_area, divider, empty, icon_dynamic, interact, row, scroll, text, virtual_list_ctl, DragPhase, Icon, InteractAction,
+    InteractFlags, InteractState,
 };
 
 /// Width of the gap between columns, which is also the resize handle in the header.
@@ -288,28 +283,24 @@ impl<T: Clone + PartialEq + 'static> View for TableView<T> {
             ))
             .style(|s| s.gap(4.0))
             .build();
-            let widget = NewWidget::new(InteractWidget::new(
-                content.widget,
+            let element = interact(
+                content,
                 Role::ColumnHeader,
-                InteractFlags {
-                    focusable: sortable,
-                    activate: sortable,
-                    ..InteractFlags::default()
-                },
+                InteractFlags { focusable: sortable, activate: sortable, ..Default::default() },
                 InteractState::default(),
-            ));
-            bridge::on_typed_action::<InteractAction>(widget.id(), move |action| {
-                if let InteractAction::Activate(_) = action {
-                    sort.update(|s| {
-                        *s = match *s {
-                            Some((c, ascending)) if c == index => Some((c, !ascending)),
-                            _ => Some((index, true)),
-                        }
-                    });
-                }
-            });
+                move |action| {
+                    if let InteractAction::Activate(_) = action {
+                        sort.update(|s| {
+                            *s = match *s {
+                                Some((c, ascending)) if c == index => Some((c, !ascending)),
+                                _ => Some((index, true)),
+                            }
+                        });
+                    }
+                },
+            );
             let width = cell_width(widths, index);
-            let cell = Element::new(widget).style(move |s| {
+            let cell = element.style(move |s| {
                 width(s.padding_xy(8.0, 6.0).rounded_small()).when(sortable, |s| {
                     s.hovered(|s| s.background(theme().control_hover))
                 })
@@ -323,13 +314,7 @@ impl<T: Clone + PartialEq + 'static> View for TableView<T> {
             }
         }
         let header = row(header).style(|s| s.fill_width()).build();
-        let header = Element::new(NewWidget::new(InteractWidget::new(
-            header.widget,
-            Role::Row,
-            InteractFlags::default(),
-            InteractState::default(),
-        )))
-        .style(|s| s.fill_width());
+        let header = interact(header, Role::Row, InteractFlags::default(), InteractState::default(), |_| {}).style(|s| s.fill_width());
 
         // --- Rows
         let nav = Rc::new(RowNav::default());
@@ -356,7 +341,7 @@ impl<T: Clone + PartialEq + 'static> View for TableView<T> {
         let on_activate = self.on_activate;
         let nav_rows = nav.clone();
         let fit = self.fit_rows.map(|rows| (rows, 2.0 * row_padding + 22.0));
-        let list = virtual_list_fit(
+        let (list, list_ctl) = virtual_list_ctl(
             move || sorted.with(|v| v.len()),
             move |index| {
                 let columns = columns.clone();
@@ -390,17 +375,19 @@ impl<T: Clone + PartialEq + 'static> View for TableView<T> {
                         _ => item.is_some() && selection.with(|s| *s == item),
                     }
                 };
-                let id = LazyId::new();
-                let initial = bind_widget::<InteractWidget, _>(
-                    &id,
-                    move || InteractState {
-                        selected: Some(is_selected()),
-                        ..InteractState::default()
-                    },
-                    InteractWidget::set_state,
+                // The pointer is over a cell, never over the row itself, so the `hovered` style
+                // variant doesn't apply: follow the pointer in the subtree.
+                let hovered = Signal::new(false);
+                let nav_rows = nav_rows.clone();
+                let (nav, on_activate, menu_item, menu_anchor, menu_focus_first) = (
+                    nav_rows.clone(),
+                    on_activate.clone(),
+                    menu_item.clone(),
+                    menu_anchor.clone(),
+                    menu_focus_first.clone(),
                 );
-                let widget = NewWidget::new(InteractWidget::new(
-                    content.widget,
+                let element = interact(
+                    content,
                     Role::Row,
                     InteractFlags {
                         focusable: true,
@@ -409,25 +396,10 @@ impl<T: Clone + PartialEq + 'static> View for TableView<T> {
                         context_menu: has_menu,
                         modifiers: multi.is_some(),
                         watch: true,
-                        ..InteractFlags::default()
+                        ..Default::default()
                     },
-                    initial,
-                ));
-                let row_id = widget.id();
-                // The pointer is over a cell, never over the row itself, so the `hovered` style
-                // variant doesn't apply: follow the pointer in the subtree.
-                let hovered = Signal::new(false);
-                id.set(row_id);
-                nav_rows.register(index, row_id);
-
-                let (nav, on_activate, menu_item, menu_anchor, menu_focus_first) = (
-                    nav_rows.clone(),
-                    on_activate.clone(),
-                    menu_item.clone(),
-                    menu_anchor.clone(),
-                    menu_focus_first.clone(),
-                );
-                bridge::on_typed_action::<InteractAction>(row_id, move |action| {
+                    InteractState { selected: Some(false), ..Default::default() },
+                    move |action| {
                     if let InteractAction::Hover(over) = action {
                         hovered.set(*over);
                         return;
@@ -502,8 +474,9 @@ impl<T: Clone + PartialEq + 'static> View for TableView<T> {
                         }
                         _ => {}
                     }
-                });
-                Element::new(widget).style(move |s| {
+                    },
+                );
+                element.style(move |s| {
                     let t = theme();
                     let (over, selected) = (hovered.get(), is_selected());
                     s.fill_width()
@@ -516,51 +489,24 @@ impl<T: Clone + PartialEq + 'static> View for TableView<T> {
             },
             fit,
         );
-        nav.set_scroll(list.id());
+        nav.set_ctl(list_ctl);
 
         // A table that fills its height lets the rows take what the header leaves; one sized
         // by its rows is as tall as they are.
         let fits = fit.is_some();
-        let mut list = list;
-        if !fits {
-            list.flex = Some(1.0);
-        }
+        let list = if fits { list } else { list.flex(1.0).build() };
         let scroll_x = self.scroll_x;
         let table = column((header, divider(), list)).style(move |s| {
             // Inside the horizontal portal the width is the content's; the portal fills it up.
             let s = if scroll_x { s } else { s.fill_width() };
             if fits { s } else { s.fill_height() }
         });
-        // The wrapper has to stretch itself: the column inside only fills what the wrapper
-        // gives it, which would be the width of the widest cell in a scroll area.
-        let table = table.build().widget;
-        // Content wider than the table scrolls instead of being cut off; the portal gives
-        // the table at least its own width.
-        let table = if self.scroll_x {
-            NewWidget::new(
-                Portal::new(table)
-                    .constrain_horizontal(false)
-                    .constrain_vertical(true)
-                    .content_must_fill(true),
-            )
-            .erased()
-        } else {
-            table
-        };
-        Element::new(NewWidget::new(InteractWidget::new(
-            table,
-            Role::Table,
-            InteractFlags::default(),
-            InteractState::default(),
-        )))
-        .style(move |s| {
-            if fits {
-                s.fill_width()
-            } else {
-                s.fill_width().fill_height()
-            }
-        })
-        .build()
+        let table = table.build();
+        // Content wider than the table scrolls instead of being cut off.
+        let table = if self.scroll_x { scroll(table).horizontal().build() } else { table };
+        interact(table, Role::Table, InteractFlags::default(), InteractState::default(), |_| {})
+            .style(move |s| if fits { s.fill_width() } else { s.fill_width().fill_height() })
+            .build()
     }
 }
 
@@ -568,7 +514,7 @@ impl<T: Clone + PartialEq + 'static> View for TableView<T> {
 fn resize_handle(widths: Signal<Vec<Width>>, column: usize) -> impl View {
     let dragging = Signal::new(false);
     let last_x = Cell::new(0.0);
-    cursor_area(masonry::core::CursorIcon::ColResize)
+    cursor_area(crate::tree::Cursor::ResizeH)
         .style(move |s| {
             let s = s.width(HANDLE).height(26.0).radius(2.0);
             if dragging.get() {

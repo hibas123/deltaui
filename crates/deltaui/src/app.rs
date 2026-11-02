@@ -80,7 +80,7 @@ impl App {
     /// `markdown` and the terminal widget use, instead of whatever the system (or, on the web,
     /// nothing) offers. It is also a glyph fallback, like [`font`](Self::font).
     pub fn monospace_font(mut self, data: &'static [u8]) -> Self {
-        crate::fonts::mark_monospace(data);
+        crate::text::mark_monospace(data);
         self.fonts.push(data);
         self
     }
@@ -100,11 +100,7 @@ impl App {
         // `DELTAUI_SCREENSHOT=out.png cargo run --example todo --features testing`
         #[cfg(all(feature = "testing", not(target_arch = "wasm32")))]
         if let Ok(path) = std::env::var("DELTAUI_SCREENSHOT") {
-            let mut harness =
-                crate::testing::Harness::with_size(self.size.0 as u32, self.size.1 as u32, root);
-            for font in &self.fonts {
-                harness.register_font(font);
-            }
+            let mut harness = crate::testing::Harness::with_size(self.size.0 as u32, self.size.1 as u32, root);
             if let Ok(script) = std::env::var("DELTAUI_SCRIPT") {
                 harness.run_script(&script);
             }
@@ -136,3 +132,36 @@ impl fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
+
+thread_local! {
+    static THEME_SYNC: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Makes the tree follow the theme (text colors, default gap, window backgrounds, font
+/// sizes). Done once per thread.
+pub(crate) fn init_theme_sync() {
+    if THEME_SYNC.with(|s| s.replace(true)) {
+        return;
+    }
+    // The theme outlives every component, so it gets its own root.
+    let owner = deltaui_reactive::Owner::new_root();
+    owner.with(|| {
+        deltaui_reactive::Effect::new(|| {
+            let t = crate::theme::theme();
+            crate::tree::with_tree(|tree| {
+                tree.set_theme_values(t.text, t.text_disabled, t.space(8.0) as f32);
+                tree.retheme_text(&t);
+                for w in 0..tree.wins.len() {
+                    if tree.window_alive(w) {
+                        tree.set_background(w, t.background);
+                    }
+                }
+            });
+        });
+    });
+}
+
+#[cfg(feature = "testing")]
+pub(crate) fn init_headless() {
+    init_theme_sync();
+}

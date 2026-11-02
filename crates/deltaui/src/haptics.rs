@@ -25,5 +25,5 @@ pub fn haptic(kind: Haptic) {
 /// Connects Masonry's text widgets (they recognise long presses themselves).
 #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub(crate) fn install_hooks() {
-    masonry::core::set_long_press_hook(|| haptic(Haptic::LongPress));
+
 }

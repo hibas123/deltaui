@@ -40,10 +40,8 @@ pub async fn read_text() -> Option<String> {
 #[cfg(target_os = "android")]
 pub(crate) mod backend {
     /// Text fields copy through a hook (Masonry's own clipboard does nothing here).
-    pub(crate) fn init(_: &masonry_winit::winit::window::Window) {
-        masonry::core::set_clipboard_hook(|text| {
-            write(text);
-        });
+    pub(crate) fn init(_: &winit::window::Window) {
+
     }
     /// There is no Ctrl+V binding in Masonry that works here: paste is ours.
     pub(crate) fn handles_paste() -> bool {
@@ -75,7 +73,7 @@ pub(crate) mod backend {
     }
 
     /// Connects to the system clipboard; called by the desktop host once a window exists.
-    pub(crate) fn init(window: &masonry_winit::winit::window::Window) {
+    pub(crate) fn init(window: &winit::window::Window) {
         if SYSTEM.with(|s| s.borrow().is_some()) {
             return;
         }
@@ -84,7 +82,7 @@ pub(crate) mod backend {
             not(any(target_os = "macos", target_os = "ios", target_os = "android"))
         ))]
         {
-            use masonry_winit::winit::raw_window_handle::{HasDisplayHandle, RawDisplayHandle};
+            use winit::raw_window_handle::{HasDisplayHandle, RawDisplayHandle};
             if let Ok(handle) = window.display_handle()
                 && let RawDisplayHandle::Wayland(display) = handle.as_raw()
             {

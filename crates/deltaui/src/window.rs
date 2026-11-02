@@ -1,4 +1,4 @@
-//! Multiple windows.
+//! Windows: the state of the window a component lives in, and opening more of them.
 //!
 //! ```ignore
 //! let settings_open = signal(false);
@@ -10,55 +10,36 @@
 //!
 //! A window is open while its signal is `true`; the OS close button sets it to `false`.
 //! The window's content belongs to the component that declared the window, so it can use
-//! that component's signals and contexts directly. On the web, where there are no OS
-//! windows, it is shown as a floating panel inside the page.
+//! that component's signals and contexts directly. On the web and on Android, where there are no
+//! OS windows, it is shown as a floating panel inside the app.
 
-// On the web and on Android, windows are panels; the native window bookkeeping is unused there.
-#![cfg_attr(
-    any(target_arch = "wasm32", target_os = "android"),
-    allow(unused_imports, dead_code)
-)]
+#![cfg_attr(any(target_arch = "wasm32", target_os = "android"), allow(unused_imports, dead_code))]
 
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicU64, Ordering};
 
-use deltaui_reactive::{Effect, Owner, Signal, on_cleanup, provide_context, untrack, use_context};
-use masonry::core::NewWidget;
+use deltaui_reactive::{on_cleanup, provide_context, untrack, use_context, Effect, Owner, Signal};
 use masonry::kurbo::{Point, Size};
 
-use crate::bridge::{self, LazyId};
-use crate::shortcuts::{AppRoot, RootEvent};
+use crate::tree::{with_tree, WinId};
 use crate::view::{Element, IntoText, TextSource, View};
 
-/// Identifies a window across platforms.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) struct WindowKey(pub(crate) u64);
-
-/// The window created by [`App::run`](crate::App::run).
-pub(crate) const MAIN_WINDOW: WindowKey = WindowKey(0);
-
-impl WindowKey {
-    fn next() -> Self {
-        static NEXT: AtomicU64 = AtomicU64::new(1);
-        Self(NEXT.fetch_add(1, Ordering::Relaxed))
-    }
-}
-
-// --- MARK: Options
+/// Identifies a window across platforms: the window's id in the tree, or a number reserved
+/// before the host created it.
+pub(crate) type WindowKey = usize;
 
 /// Title, size and behavior of a [`window`].
 pub struct WindowOptions {
-    title: Rc<dyn Fn() -> String>,
-    size: (f64, f64),
-    min_size: Option<(f64, f64)>,
-    max_size: Option<(f64, f64)>,
-    position: Option<(f64, f64)>,
-    maximized: bool,
-    resizable: bool,
-    transparent: bool,
-    blur: bool,
+    pub(crate) title: Rc<dyn Fn() -> String>,
+    pub(crate) size: (f64, f64),
+    pub(crate) min_size: Option<(f64, f64)>,
+    pub(crate) max_size: Option<(f64, f64)>,
+    pub(crate) position: Option<(f64, f64)>,
+    pub(crate) maximized: bool,
+    pub(crate) resizable: bool,
+    pub(crate) transparent: bool,
+    pub(crate) blur: bool,
 }
 
 impl WindowOptions {
@@ -131,9 +112,9 @@ impl WindowOptions {
     }
 }
 
-// --- MARK: Ops for the platform backend
+// --- MARK: Ops for the host
 
-/// What the backend should do with its windows. Queued by views, applied by the host.
+/// What the host should do with its windows. Queued by views, applied by the host.
 pub(crate) enum WindowOp {
     Open {
         key: WindowKey,
@@ -146,7 +127,8 @@ pub(crate) enum WindowOp {
         resizable: bool,
         transparent: bool,
         blur: bool,
-        root: Box<NewWidget<AppRoot>>,
+        /// The window's root node (already built).
+        root: taffy::NodeId,
     },
     Close(WindowKey),
     SetTitle(WindowKey, String),
@@ -164,8 +146,62 @@ pub(crate) enum WindowOp {
 type CloseHandler = Rc<dyn Fn()>;
 
 thread_local! {
+    /// The tree window of each window key.
+    static WINS: RefCell<HashMap<WindowKey, WinId>> = RefCell::new(HashMap::new());
     static OPS: RefCell<Vec<WindowOp>> = const { RefCell::new(Vec::new()) };
     static CLOSE_HANDLERS: RefCell<HashMap<WindowKey, CloseHandler>> = RefCell::new(HashMap::new());
+    /// Handles of open windows, so hosts can report state they poll (position, …).
+    static HANDLES: RefCell<HashMap<WindowKey, WindowHandle>> = RefCell::new(HashMap::new());
+    static NEXT_KEY: std::cell::Cell<usize> = const { std::cell::Cell::new(1 << 20) };
+}
+
+/// The key of the window [`App::run`](crate::App::run) creates.
+pub(crate) const MAIN_WINDOW: WindowKey = 0;
+
+fn next_key() -> WindowKey {
+    NEXT_KEY.with(|k| {
+        let key = k.get();
+        k.set(key + 1);
+        key
+    })
+}
+
+/// Tells the window layer which tree window belongs to `key` (the host does this when it makes
+/// one).
+pub(crate) fn register(key: WindowKey, win: WinId) {
+    WINS.with(|w| w.borrow_mut().insert(key, win));
+}
+
+pub(crate) fn unregister(key: WindowKey) {
+    WINS.with(|w| w.borrow_mut().remove(&key));
+}
+
+/// The tree window of the window the current component lives in (the first one that is open
+/// when it lives in none).
+pub(crate) fn current_win() -> Option<WinId> {
+    let key = current_window_key();
+    WINS.with(|w| {
+        let w = w.borrow();
+        match key {
+            Some(k) => w.get(&k).copied(),
+            None => w.values().min().copied(),
+        }
+    })
+}
+
+/// A function that finds the tree window of the window the current component lives in, for
+/// later (the window may not exist while the component is being built).
+pub(crate) fn current_win_lazy() -> Rc<dyn Fn() -> Option<WinId>> {
+    let key = current_window_key();
+    Rc::new(move || {
+        WINS.with(|w| {
+            let w = w.borrow();
+            match key {
+                Some(k) => w.get(&k).copied(),
+                None => w.values().min().copied(),
+            }
+        })
+    })
 }
 
 fn queue(op: WindowOp) {
@@ -186,7 +222,7 @@ pub(crate) fn has_pending_ops() -> bool {
 }
 
 /// The user asked to close `key` (e.g. the OS close button). Returns `false` if nobody
-/// handles it, in which case the backend should just close the window.
+/// handles it, in which case the host should just close the window.
 #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub(crate) fn request_close(key: WindowKey) -> bool {
     let handler = CLOSE_HANDLERS.with(|h| h.borrow().get(&key).cloned());
@@ -205,13 +241,7 @@ pub(crate) fn request_close(key: WindowKey) -> bool {
 #[derive(Clone)]
 struct WindowContext {
     key: WindowKey,
-    root: LazyId,
     handle: WindowHandle,
-}
-
-thread_local! {
-    /// Handles of open windows, so backends can report state they poll (position, …).
-    static HANDLES: RefCell<HashMap<WindowKey, WindowHandle>> = RefCell::new(HashMap::new());
 }
 
 /// Reactive state and controls of a window. Get it with [`use_window`].
@@ -262,13 +292,10 @@ impl WindowHandle {
         }
     }
 
-    /// The insets the system's bars and cutouts take (reactive). The window's root already
-    /// keeps the app's content out of them; this is for apps that want to draw behind them.
+    /// The insets the system's bars and cutouts take (reactive).
     pub fn safe_area(&self) -> Insets {
         self.safe_area.get()
     }
-
-    // Reading (reactive)
 
     /// Content size in logical pixels.
     pub fn size(&self) -> Size {
@@ -306,16 +333,12 @@ impl WindowHandle {
         self.maximized.get()
     }
 
-    /// `true` while files from the OS are dragged over the window (see
-    /// [`on_file_drop`](crate::on_file_drop)). Not every platform reports hovering.
+    /// `true` while files from the OS are dragged over the window.
     pub fn is_file_hovering(&self) -> bool {
         self.file_hover.get()
     }
 
-    // Controlling
-
-    /// Requests a new content size (logical px). The window manager may adjust it;
-    /// [`size`](Self::size) reports what was applied.
+    /// Requests a new content size (logical px).
     pub fn set_size(&self, width: f64, height: f64) {
         queue(WindowOp::SetSize(self.key, Size::new(width, height)));
     }
@@ -355,13 +378,12 @@ impl WindowHandle {
         queue(WindowOp::SetResizable(self.key, resizable));
     }
 
-    /// Switches the blur behind a transparent window on or off (see
-    /// [`App::blur`](crate::App::blur)). Has no effect on windows that aren't transparent.
+    /// Switches the blur behind a transparent window on or off.
     pub fn set_blur(&self, blur: bool) {
         queue(WindowOp::SetBlur(self.key, blur));
     }
 
-    /// Changes the window title (also see reactive titles in [`WindowOptions::new`]).
+    /// Changes the window title.
     pub fn set_title(&self, title: impl Into<String>) {
         queue(WindowOp::SetTitle(self.key, title.into()));
     }
@@ -373,14 +395,13 @@ impl WindowHandle {
         }
     }
 
-    // Backend side
+    // Host side
 
     pub(crate) fn report_resized(&self, size: Size, scale: f64) {
         self.size.set_if_changed(size);
         self.scale.set_if_changed(scale);
     }
 
-    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     /// Whether the insets differ from the ones before.
     pub(crate) fn report_safe_area(&self, insets: Insets) -> bool {
         let changed = self.safe_area.with_untracked(|old| *old != insets);
@@ -392,7 +413,6 @@ impl WindowHandle {
         self.focused.set_if_changed(focused);
     }
 
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     pub(crate) fn report_position(&self, position: Option<Point>) {
         self.position.set_if_changed(position);
     }
@@ -401,7 +421,6 @@ impl WindowHandle {
         self.file_hover.set_if_changed(hovering);
     }
 
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     pub(crate) fn report_maximized(&self, maximized: bool) {
         self.maximized.set_if_changed(maximized);
     }
@@ -427,32 +446,24 @@ pub(crate) fn safe_area_now() -> Insets {
         .unwrap_or_default()
 }
 
-/// Handle of an open window, for backends reporting polled state.
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+/// Handle of an open window, for hosts reporting polled state.
 pub(crate) fn handle_of(key: WindowKey) -> Option<WindowHandle> {
     HANDLES.with(|h| h.borrow().get(&key).copied())
 }
 
 /// `px`, but at most the room `window` has: its width less the system bars and `margin` on both
-/// sides. For content with a comfortable width in a large window that has to shrink in a small
-/// one (a dialog on a phone). Read inside a style, it follows the window. Without a window: `px`.
+/// sides. Read inside a style, it follows the window. Without a window: `px`.
 pub(crate) fn fit_width(window: Option<WindowHandle>, px: f64, margin: f64) -> f64 {
-    let Some(window) = window else {
-        return px;
-    };
+    let Some(window) = window else { return px };
     let bars = window.safe_area();
-    px.min(window.width() - bars.left - bars.right - 2.0 * margin)
-        .max(MIN_FIT)
+    px.min(window.width() - bars.left - bars.right - 2.0 * margin).max(MIN_FIT)
 }
 
 /// Like [`fit_width`], for a height.
 pub(crate) fn fit_height(window: Option<WindowHandle>, px: f64, margin: f64) -> f64 {
-    let Some(window) = window else {
-        return px;
-    };
+    let Some(window) = window else { return px };
     let bars = window.safe_area();
-    px.min(window.height() - bars.top - bars.bottom - 2.0 * margin)
-        .max(MIN_FIT)
+    px.min(window.height() - bars.top - bars.bottom - 2.0 * margin).max(MIN_FIT)
 }
 
 /// The least [`fit_width`] and [`fit_height`] go down to.
@@ -468,10 +479,13 @@ pub(crate) fn current_window_key() -> Option<WindowKey> {
     use_context::<WindowContext>().map(|ctx| ctx.key)
 }
 
-/// Runs `f` with the window context of the current component (if any) provided, e.g. in a
-/// new root owner that should still belong to this window.
+/// Runs the returned function to provide the current window context again, e.g. in a new root
+/// owner that should still belong to this window.
 pub(crate) fn capture_window_context() -> impl Fn() + Clone {
-    let ctx = use_context::<WindowContext>();
+    // A task started from an event handler has no context: the main window is the best guess.
+    let ctx = use_context::<WindowContext>().or_else(|| {
+        HANDLES.with(|h| h.borrow().get(&MAIN_WINDOW).copied()).map(|handle| WindowContext { key: MAIN_WINDOW, handle })
+    });
     move || {
         if let Some(ctx) = ctx.clone() {
             deltaui_reactive::provide_context(ctx);
@@ -479,58 +493,27 @@ pub(crate) fn capture_window_context() -> impl Fn() + Clone {
     }
 }
 
-/// The root widget of the window the current component lives in (known once built).
-pub(crate) fn current_window_root() -> Option<LazyId> {
-    use_context::<WindowContext>().map(|ctx| ctx.root)
-}
-
-/// Builds a window's root: provides the window context, builds `content` and wraps it in
-/// the app root widget (keyboard shortcuts, focus fallback).
+/// Builds a window's root: provides the window context and builds `content`. The caller makes
+/// the tree window from the returned element and calls [`attach`].
 pub(crate) fn build_root<V: View>(
     key: WindowKey,
     initial_size: (f64, f64),
     maximized: bool,
     content: impl FnOnce() -> V,
-) -> NewWidget<AppRoot> {
+) -> (Element, WindowHandle) {
     let handle = WindowHandle::new(key, Size::from(initial_size), maximized);
-    let ctx = WindowContext {
-        key,
-        root: LazyId::new(),
-        handle,
-    };
-    provide_context(ctx.clone());
+    provide_context(WindowContext { key, handle });
     HANDLES.with(|h| h.borrow_mut().insert(key, handle));
     on_cleanup(move || {
         HANDLES.with(|h| h.borrow_mut().remove(&key));
     });
-    let root = crate::shortcuts::wrap_root(content().build().widget);
-    bridge::on_typed_action::<RootEvent>(root.id(), move |event| match event {
-        RootEvent::Resized { size, scale } => handle.report_resized(*size, *scale),
-        RootEvent::Focus(focused) => handle.report_focus(*focused),
-        RootEvent::Key(_) => {}
-    });
-    ctx.root.set(root.id());
-    #[cfg(target_os = "android")]
-    {
-        let root_id = root.id();
-        deltaui_reactive::effect(move || {
-            let insets = handle.safe_area.get();
-            bridge::queue_edit::<AppRoot>(root_id, move |mut root| {
-                AppRoot::set_insets(&mut root, insets)
-            });
-            // Open modals keep out of the bars and the keyboard too.
-            crate::widgets::overlay::update_backdrop_insets(insets);
-        });
-    }
-    root
+    (content().build(), handle)
 }
 
 /// Closes the window the current component lives in (like pressing its close button).
 /// In the main window this quits the app.
 pub fn close_window() {
-    let Some(ctx) = use_context::<WindowContext>() else {
-        return;
-    };
+    let Some(ctx) = use_context::<WindowContext>() else { return };
     if !request_close(ctx.key) {
         queue(WindowOp::Close(ctx.key));
     }
@@ -541,11 +524,7 @@ pub fn close_window() {
 /// A separate window, open while `open` is `true`. Place it anywhere in your view tree
 /// (it takes no space); its content shares the surrounding component's state.
 #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
-pub fn window<V: View>(
-    open: Signal<bool>,
-    options: WindowOptions,
-    content: impl Fn() -> V + 'static,
-) -> Element {
+pub fn window<V: View>(open: Signal<bool>, options: WindowOptions, content: impl Fn() -> V + 'static) -> Element {
     let parent = Owner::current();
     let options = Rc::new(options);
     let current: Rc<RefCell<Option<(WindowKey, Owner)>>> = Rc::default();
@@ -560,8 +539,7 @@ pub fn window<V: View>(
             }
         }
     };
-    let on_dispose = close.clone();
-    on_cleanup(on_dispose);
+    on_cleanup(close.clone());
 
     Effect::new(move || {
         let is_open = open.get();
@@ -574,20 +552,19 @@ pub fn window<V: View>(
                 close();
                 return;
             }
-            let key = WindowKey::next();
+            let key = next_key();
             let owner = match parent {
                 Some(p) if !p.is_disposed() => p.with(Owner::new),
                 _ => Owner::new_root(),
             };
             let options = options.clone();
             let (root, title) = owner.with(|| {
-                let root = build_root(key, options.size, options.maximized, &content);
+                let (root, _) = build_root(key, options.size, options.maximized, &content);
                 let title_fn = options.title.clone();
-                let title = bridge::bind(
-                    move || title_fn(),
-                    move |title| queue(WindowOp::SetTitle(key, title)),
-                );
-                (root, title)
+                let title = title_fn();
+                // The title follows its signals.
+                Effect::new(move || queue(WindowOp::SetTitle(key, title_fn())));
+                (root.id(), title)
             });
             CLOSE_HANDLERS.with(|h| {
                 h.borrow_mut().insert(key, Rc::new(move || open.set(false)));
@@ -603,7 +580,7 @@ pub fn window<V: View>(
                 resizable: options.resizable,
                 transparent: options.transparent,
                 blur: options.blur,
-                root: Box::new(root),
+                root,
             });
             *current.borrow_mut() = Some((key, owner));
         });
@@ -614,54 +591,8 @@ pub fn window<V: View>(
 /// On the web and on Android there are no OS windows: the window is shown as a floating panel
 /// with a title bar and a close button (kept inside the app's window, and closed by Back).
 #[cfg(any(target_arch = "wasm32", target_os = "android"))]
-pub fn window<V: View>(
-    open: Signal<bool>,
-    options: WindowOptions,
-    content: impl Fn() -> V + 'static,
-) -> Element {
-    use crate::prelude::*;
-    let options = Rc::new(options);
-    let content = Rc::new(content);
-    crate::widgets::modal(open, move || {
-        let host = use_window();
-        // The panel acts as its own window: `close_window()` inside it closes the panel.
-        let key = WindowKey::next();
-        provide_context(WindowContext {
-            key,
-            root: LazyId::new(),
-            handle: WindowHandle::new(key, Size::from(options.size), false),
-        });
-        CLOSE_HANDLERS.with(|h| h.borrow_mut().insert(key, Rc::new(move || open.set(false))));
-        on_cleanup(move || {
-            CLOSE_HANDLERS.with(|h| h.borrow_mut().remove(&key));
-        });
-        let title = options.title.clone();
-        let content = content.clone();
-        let (width, height) = options.size;
-        column((
-            row((
-                text(move || title()).bold().flex(1.0),
-                button("×").on_click(move || open.set(false)),
-            ))
-            .style(|s| {
-                s.padding_xy(12.0, 6.0)
-                    .fill_width()
-                    .background(theme().control)
-            }),
-            container(content()).style(move |s| {
-                // Never bigger than the window it floats in.
-                s.size(
-                    width.min((host.width() - 32.0).max(120.0)),
-                    height.min((host.height() - 96.0).max(80.0)),
-                )
-            }),
-        ))
-        .style(|s| {
-            s.gap(0.0)
-                .rounded()
-                .background(theme().background)
-                .border(crate::theme::border_width(), theme().border)
-                .shadow_of(crate::theme::shadow_large())
-        })
-    })
+pub fn window<V: View>(open: Signal<bool>, options: WindowOptions, content: impl Fn() -> V + 'static) -> Element {
+    // Needs the modal; ported with the overlays.
+    let _ = (open, options, content);
+    crate::widgets::empty()
 }

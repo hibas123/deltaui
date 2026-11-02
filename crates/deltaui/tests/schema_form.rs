@@ -87,7 +87,7 @@ fn the_form_edits_the_value_and_reports_errors() {
     assert!(!errors.get_untracked().is_empty(), "name is too short");
     snapshot(&mut h, "schema_form");
 
-    let inputs = h.find_all::<masonry::widgets::TextInput>();
+    let inputs = h.inputs();
     h.focus(inputs[0]);
     h.type_text("Ann");
     assert_eq!(value.get_untracked()["name"], "Ann");
@@ -103,7 +103,7 @@ fn the_form_edits_the_value_and_reports_errors() {
     value.update(|v| v["age"] = json!(200));
     h.pump();
     assert!(errors.get_untracked().iter().any(|e| e.path == "/age"));
-    let age: Vec<_> = h.find_all::<masonry::widgets::TextInput>();
+    let age: Vec<_> = h.inputs();
     assert_eq!(age.len(), inputs.len());
 }
 

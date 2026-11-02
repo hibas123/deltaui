@@ -1,27 +1,26 @@
-//! A generic interactive wrapper: the building block of menu items, tabs, table and tree
-//! rows, tooltips and context-menu areas.
+//! A generic interactive behavior for any view: the building block of menu items, tabs, table
+//! and tree rows, tooltips and context-menu areas.
 //!
-//! It reports what happens to its subtree as [`InteractAction`]s; the views decide what
-//! that means. Background, border and padding come from its style like on any widget.
+//! It reports what happens to a node and its subtree as [`InteractAction`]s; the views decide
+//! what that means. The node keeps its own style.
 
-use std::any::TypeId;
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::time::{Duration, Instant};
 
-use masonry::accesskit::{Action, Node, Role};
+use masonry::accesskit::Role;
 use masonry::core::keyboard::{Key, KeyState, NamedKey};
-use masonry::core::{
-    AccessCtx, AccessEvent, ChildrenIds, EventCtx, LayoutCtx, MeasureCtx, Modifiers, NewWidget,
-    PaintCtx, PointerButton, PointerButtonEvent, PointerEvent, PointerType, PointerUpdate,
-    PropertiesMut, PropertiesRef, RegisterCtx, TextEvent, Update, UpdateCtx, Widget, WidgetMut,
-    WidgetPod,
-};
-use masonry::imaging::Painter;
-use masonry::kurbo::{Axis, Point, Size};
-use masonry::layout::{LayoutSize, LenReq, Length};
+use masonry::core::Modifiers;
+use masonry::kurbo::Point;
 
-const LONG_PRESS_NS: u64 = 500_000_000;
+use crate::tree::*;
+use crate::view::Element;
+
+const LONG_PRESS: Duration = Duration::from_millis(500);
 const TOUCH_SLOP: f64 = 8.0;
+const MULTI_CLICK: Duration = Duration::from_millis(450);
 
-/// A navigation key pressed while an [`InteractWidget`] had focus.
+/// A navigation key pressed while an interactive node had focus.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NavKey {
     /// Arrow up.
@@ -42,7 +41,7 @@ pub enum NavKey {
     PageDown,
 }
 
-/// What happened to an [`InteractWidget`].
+/// What happened to an interactive node.
 #[derive(Clone, Debug, PartialEq)]
 pub enum InteractAction {
     /// Clicked or tapped (with the click count: 1, 2 for a double click, …), or activated by
@@ -62,7 +61,7 @@ pub enum InteractAction {
     Hover(bool),
     /// Keyboard focus entered (`true`) or left (`false`) the subtree.
     FocusWithin(bool),
-    /// The widget itself gained (`true`) or lost (`false`) focus.
+    /// The node itself gained (`true`) or lost (`false`) focus.
     Focus(bool),
     /// A navigation key, if [`InteractFlags::nav_keys`] is set.
     Nav(NavKey),
@@ -80,7 +79,7 @@ pub enum InteractAction {
     SelectAll,
 }
 
-/// Which behaviors an [`InteractWidget`] has.
+/// Which behaviors an interactive node has.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct InteractFlags {
     /// Can be focused (Tab, click).
@@ -107,7 +106,7 @@ pub struct InteractFlags {
     pub modifiers: bool,
 }
 
-/// Accessibility state of an [`InteractWidget`].
+/// Accessibility state of an interactive node.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct InteractState {
     /// Selected (tabs, rows).
@@ -126,367 +125,249 @@ pub struct InteractState {
     pub label: Option<String>,
 }
 
-struct TouchPress {
-    start: Point,
-    held_ns: u64,
-    fired: bool,
+/// Applies the accessible state of a node (the label; the rest has no use without a screen
+/// reader).
+pub(crate) fn set_state(node: taffy::NodeId, state: &InteractState) {
+    with_tree(|t| {
+        if !t.exists(node) {
+            return;
+        }
+        if let Some(l) = state.label.as_deref().or(state.description.as_deref()) {
+            t.set_label(node, Some(Rc::from(l)));
+        }
+    });
 }
 
-/// The widget behind menu items, tabs, rows, tooltips and context-menu areas.
-pub struct InteractWidget {
-    child: WidgetPod<dyn Widget>,
+fn nav_key(key: &Key) -> Option<NavKey> {
+    Some(match key {
+        Key::Named(NamedKey::ArrowUp) => NavKey::Up,
+        Key::Named(NamedKey::ArrowDown) => NavKey::Down,
+        Key::Named(NamedKey::ArrowLeft) => NavKey::Left,
+        Key::Named(NamedKey::ArrowRight) => NavKey::Right,
+        Key::Named(NamedKey::Home) => NavKey::Home,
+        Key::Named(NamedKey::End) => NavKey::End,
+        Key::Named(NamedKey::PageUp) => NavKey::PageUp,
+        Key::Named(NamedKey::PageDown) => NavKey::PageDown,
+        _ => return None,
+    })
+}
+
+fn modifiers_of(p: &Ptr) -> Modifiers {
+    let mut m = Modifiers::empty();
+    if p.shift {
+        m |= Modifiers::SHIFT;
+    }
+    if p.ctrl {
+        m |= Modifiers::CONTROL;
+    }
+    if p.alt {
+        m |= Modifiers::ALT;
+    }
+    if p.meta {
+        m |= Modifiers::META;
+    }
+    m
+}
+
+/// Makes `child`'s node interactive. `on` receives what happens to it.
+pub(crate) fn interact(
+    child: Element,
     role: Role,
     flags: InteractFlags,
     state: InteractState,
-    touch: Option<TouchPress>,
-    /// Modifiers held when the pointer went down.
-    press_modifiers: Modifiers,
-}
+    on: impl FnMut(&InteractAction) + 'static,
+) -> Element {
+    let node = child.id;
+    let on = Rc::new(RefCell::new(on));
+    let owner = deltaui_reactive::Owner::current();
+    let send: Rc<dyn Fn(InteractAction)> = {
+        let on = on.clone();
+        Rc::new(move |a: InteractAction| {
+            // The node outlives its component for a moment (removal reports focus and hover
+            // leaving): by then its signals are gone.
+            if owner.is_some_and(|o| o.is_disposed()) {
+                return;
+            }
+            // A handler can cause its own reentry (opening a menu while one is closing).
+            if let Ok(mut f) = on.try_borrow_mut() {
+                f(&a);
+            }
+        })
+    };
+    set_state(node, &state);
+    // Press modifiers and click count, read when the click arrives.
+    let last_press: Rc<Cell<(Modifiers, u8)>> = Rc::new(Cell::new((Modifiers::empty(), 1)));
+    let clicks: Rc<Cell<Option<(Instant, Point, u8)>>> = Rc::new(Cell::new(None));
+    let long_fired = Rc::new(Cell::new(false));
+    let press_id = Rc::new(Cell::new(0u32));
 
-impl InteractWidget {
-    pub(crate) fn new(
-        child: NewWidget<dyn Widget>,
-        role: Role,
-        flags: InteractFlags,
-        state: InteractState,
-    ) -> Self {
-        Self {
-            child: child.to_pod(),
-            role,
-            flags,
-            state,
-            touch: None,
-            press_modifiers: Modifiers::empty(),
+    with_tree(|t| {
+        // A generic wrapper doesn't take over the role of what it wraps (a text input).
+        if role != Role::GenericContainer || t.role_of(node).is_none() {
+            t.set_role(node, role);
         }
-    }
-
-    /// Updates the accessibility state.
-    pub fn set_state(this: &mut WidgetMut<'_, Self>, state: InteractState) {
-        if this.widget.state != state {
-            this.widget.state = state;
-            this.ctx.request_accessibility_update();
+        if flags.focusable {
+            t.set_focusable(node, true);
         }
-    }
+        if flags.keep_focus {
+            t.set_keep_focus(node, true);
+        }
+        let h = t.handlers_mut(node);
 
-    fn context_menu_at_center(&self, ctx: &mut EventCtx<'_>) {
-        let center = ctx.border_box().center();
-        let at = ctx.window_transform() * Point::new(center.x, ctx.border_box().y1);
-        ctx.submit_action::<InteractAction>(InteractAction::ContextMenu { at, keyboard: true });
-    }
-}
-
-impl Widget for InteractWidget {
-    type Action = InteractAction;
-
-    fn on_pointer_event(
-        &mut self,
-        ctx: &mut EventCtx<'_>,
-        _: &mut PropertiesMut<'_>,
-        event: &PointerEvent,
-    ) {
-        match event {
-            PointerEvent::Down(PointerButtonEvent {
-                button,
-                pointer,
-                state,
-            }) => {
-                if self.flags.watch {
-                    ctx.submit_action::<InteractAction>(InteractAction::Press);
-                }
-                self.press_modifiers = state.modifiers;
-                let window_pos = ctx.window_transform() * ctx.local_position(state.position);
-                if self.flags.context_menu && *button == Some(PointerButton::Secondary) {
-                    ctx.submit_action::<InteractAction>(InteractAction::ContextMenu {
-                        at: window_pos,
-                        keyboard: false,
-                    });
-                    ctx.set_handled();
+        if flags.activate {
+            let (send, last_press, long_fired) = (send.clone(), last_press.clone(), long_fired.clone());
+            let prev = h.click.take();
+            h.click = Some(Rc::new(move || {
+                if long_fired.replace(false) {
                     return;
                 }
-                if self.flags.context_menu && pointer.pointer_type == PointerType::Touch {
-                    self.touch = Some(TouchPress {
-                        start: window_pos,
-                        held_ns: 0,
-                        fired: false,
-                    });
-                    ctx.request_anim_frame();
+                let (mods, count) = last_press.get();
+                if flags.modifiers {
+                    send(InteractAction::ActivateWith(count, mods));
+                } else {
+                    send(InteractAction::Activate(count));
                 }
-                // A child that handles the pointer itself (button, input) keeps it.
-                let child_owns = ctx
-                    .pointer_capture_target_id()
-                    .is_some_and(|id| id != ctx.widget_id());
-                if self.flags.activate
-                    && !child_owns
-                    && matches!(button, None | Some(PointerButton::Primary))
-                {
-                    ctx.capture_pointer();
-                    if self.flags.focusable {
-                        ctx.request_focus();
+                if let Some(p) = &prev {
+                    p();
+                }
+            }));
+            // Cursor stays an arrow for rows; widgets set their own.
+        }
+
+        // Presses: modifiers, click count, the long press.
+        if flags.activate || flags.context_menu || flags.watch {
+            let (send, last_press, clicks, long_fired, press_id) = (send.clone(), last_press.clone(), clicks.clone(), long_fired.clone(), press_id.clone());
+            let prev = h.observe.take();
+            h.observe = Some(Rc::new(move |e: &Ptr| {
+                if let Some(p) = &prev {
+                    p(e);
+                }
+                match e.phase {
+                    Phase::Down if e.button == 0 => {
+                        let now = Instant::now();
+                        let at = Point::new(e.wx, e.wy);
+                        let count = match clicks.get() {
+                            Some((t, p, n)) if now.duration_since(t) < MULTI_CLICK && (p - at).hypot() < 6.0 => n.saturating_add(1),
+                            _ => 1,
+                        };
+                        clicks.set(Some((now, at, count)));
+                        last_press.set((modifiers_of(e), count));
+                        long_fired.set(false);
+                        if flags.watch {
+                            send(InteractAction::Press);
+                        }
+                        if flags.context_menu && e.touch {
+                            let id = press_id.get().wrapping_add(1);
+                            press_id.set(id);
+                            let (send, long_fired, press_id) = (send.clone(), long_fired.clone(), press_id.clone());
+                            deltaui_reactive::timeout(LONG_PRESS, move || {
+                                if press_id.get() == id {
+                                    long_fired.set(true);
+                                    crate::input::cancel_press();
+                                    crate::haptics::haptic(crate::haptics::Haptic::LongPress);
+                                    send(InteractAction::ContextMenu { at, keyboard: false });
+                                }
+                            });
+                        }
                     }
-                    // Not marked as handled: a draggable around it still sees the press
-                    // (parents that want the click check who captured the pointer).
+                    Phase::Move if e.touch => {
+                        // A finger that moved is scrolling, not pressing.
+                        if (Point::new(e.x, e.y) - Point::new(0.0, 0.0)).hypot().is_nan() {
+                            return false;
+                        }
+                    }
+                    Phase::Up | Phase::Cancel => press_id.set(press_id.get().wrapping_add(1)),
+                    _ => {}
                 }
-            }
-            PointerEvent::Move(PointerUpdate { current, .. }) => {
-                let window_pos = ctx.window_transform() * ctx.local_position(current.position);
-                if let Some(touch) = &self.touch
-                    && (window_pos - touch.start).hypot() > TOUCH_SLOP
-                {
-                    self.touch = None;
+                false
+            }));
+        }
+
+        if flags.context_menu {
+            let send = send.clone();
+            h.secondary = Some(Rc::new(move |at: Point| send(InteractAction::ContextMenu { at, keyboard: false })));
+        }
+
+        if flags.watch || flags.focus_on_hover {
+            let send = send.clone();
+            let prev = h.hover.take();
+            h.hover = Some(Rc::new(move |hov| {
+                if let Some(p) = &prev {
+                    p(hov);
                 }
-                if self.flags.focus_on_hover && !ctx.has_focus_target() && ctx.is_hovered() {
-                    ctx.request_focus();
+                if hov && flags.focus_on_hover {
+                    crate::input::focus(node);
                 }
-            }
-            PointerEvent::Up(PointerButtonEvent { state, .. }) => {
-                let long_pressed = self.touch.take().is_some_and(|t| t.fired);
-                if self.flags.activate && ctx.is_active() && ctx.is_hovered() && !long_pressed {
-                    let count = state.count.max(1);
-                    let action = if self.flags.modifiers {
-                        InteractAction::ActivateWith(count, self.press_modifiers)
-                    } else {
-                        InteractAction::Activate(count)
-                    };
-                    ctx.submit_action::<InteractAction>(action);
+                if flags.watch {
+                    send(InteractAction::Hover(hov));
                 }
-                // Not marked as handled: a drag around it ends with this release.
-            }
-            PointerEvent::Cancel(_) | PointerEvent::Leave(_) => self.touch = None,
-            _ => {}
+            }));
         }
-    }
+        if flags.watch {
+            let send = send.clone();
+            h.focus_within = Some(Rc::new(move |f| send(InteractAction::FocusWithin(f))));
+        }
+        if flags.focusable {
+            let send = send.clone();
+            let prev = h.focus.take();
+            h.focus = Some(Rc::new(move |f| {
+                if let Some(p) = &prev {
+                    p(f);
+                }
+                send(InteractAction::Focus(f));
+            }));
+        }
 
-    fn preserves_focus(&self) -> bool {
-        self.flags.keep_focus
-    }
-
-    fn on_text_event(
-        &mut self,
-        ctx: &mut EventCtx<'_>,
-        _: &mut PropertiesMut<'_>,
-        event: &TextEvent,
-    ) {
-        let TextEvent::Keyboard(key) = event else {
-            return;
-        };
-        if key.state != KeyState::Down {
-            return;
+        if flags.nav_keys || flags.escape || flags.type_ahead || flags.context_menu || flags.modifiers {
+            let send = send.clone();
+            let prev = h.key.take();
+            h.key = Some(Rc::new(move |k: &masonry::core::KeyboardEvent| {
+                if let Some(p) = &prev {
+                    if p(k) {
+                        return true;
+                    }
+                }
+                if k.state != KeyState::Down {
+                    return false;
+                }
+                let m = &k.modifiers;
+                let shift_f10 = k.key == Key::Named(NamedKey::F10) && m.shift();
+                if flags.context_menu && (k.key == Key::Named(NamedKey::ContextMenu) || shift_f10) {
+                    let at = with_tree(|t| t.rect_of(node).center());
+                    send(InteractAction::ContextMenu { at, keyboard: true });
+                    return true;
+                }
+                if flags.escape && k.key == Key::Named(NamedKey::Escape) {
+                    send(InteractAction::Escape);
+                    return true;
+                }
+                let action_mod = if cfg!(target_os = "macos") { m.meta() } else { m.ctrl() };
+                if flags.modifiers && action_mod && matches!(&k.key, Key::Character(c) if c.eq_ignore_ascii_case("a")) {
+                    send(InteractAction::SelectAll);
+                    return true;
+                }
+                if flags.type_ahead && !action_mod && !m.alt() {
+                    if let Key::Character(text) = &k.key {
+                        if text != " " {
+                            send(InteractAction::Typed(text.to_string()));
+                            return true;
+                        }
+                    }
+                }
+                if flags.nav_keys {
+                    if let Some(nav) = nav_key(&k.key) {
+                        if flags.modifiers {
+                            send(InteractAction::NavWith(nav, *m));
+                        } else {
+                            send(InteractAction::Nav(nav));
+                        }
+                        return true;
+                    }
+                }
+                false
+            }));
         }
-        let shift_f10 = key.key == Key::Named(NamedKey::F10) && key.modifiers.shift();
-        if self.flags.context_menu && (key.key == Key::Named(NamedKey::ContextMenu) || shift_f10) {
-            self.context_menu_at_center(ctx);
-            ctx.set_handled();
-            return;
-        }
-        if self.flags.escape && key.key == Key::Named(NamedKey::Escape) {
-            ctx.submit_action::<InteractAction>(InteractAction::Escape);
-            ctx.set_handled();
-            return;
-        }
-        if !ctx.is_focus_target() {
-            return;
-        }
-        let action_mod = if cfg!(target_os = "macos") {
-            key.modifiers.meta()
-        } else {
-            key.modifiers.ctrl()
-        };
-        if self.flags.modifiers
-            && action_mod
-            && matches!(&key.key, Key::Character(c) if c.eq_ignore_ascii_case("a"))
-        {
-            ctx.submit_action::<InteractAction>(InteractAction::SelectAll);
-            ctx.set_handled();
-            return;
-        }
-        if self.flags.activate
-            && (key.key == Key::Named(NamedKey::Enter) || key.key == Key::Character(" ".into()))
-        {
-            let action = if self.flags.modifiers {
-                InteractAction::ActivateWith(0, key.modifiers)
-            } else {
-                InteractAction::Activate(0)
-            };
-            ctx.submit_action::<InteractAction>(action);
-            ctx.set_handled();
-            return;
-        }
-        if self.flags.type_ahead
-            && let Key::Character(text) = &key.key
-            && !key.modifiers.ctrl()
-            && !key.modifiers.alt()
-            && !key.modifiers.meta()
-            && text != " "
-        {
-            ctx.submit_action::<InteractAction>(InteractAction::Typed(text.to_string()));
-            ctx.set_handled();
-            return;
-        }
-        let plain = key.modifiers.is_empty();
-        if self.flags.nav_keys && (plain || self.flags.modifiers) {
-            let nav = match &key.key {
-                Key::Named(NamedKey::ArrowUp) => NavKey::Up,
-                Key::Named(NamedKey::ArrowDown) => NavKey::Down,
-                Key::Named(NamedKey::ArrowLeft) => NavKey::Left,
-                Key::Named(NamedKey::ArrowRight) => NavKey::Right,
-                Key::Named(NamedKey::Home) => NavKey::Home,
-                Key::Named(NamedKey::End) => NavKey::End,
-                Key::Named(NamedKey::PageUp) => NavKey::PageUp,
-                Key::Named(NamedKey::PageDown) => NavKey::PageDown,
-                _ => return,
-            };
-            let action = if self.flags.modifiers {
-                InteractAction::NavWith(nav, key.modifiers)
-            } else {
-                InteractAction::Nav(nav)
-            };
-            ctx.submit_action::<InteractAction>(action);
-            ctx.set_handled();
-        }
-    }
-
-    fn on_access_event(
-        &mut self,
-        ctx: &mut EventCtx<'_>,
-        _: &mut PropertiesMut<'_>,
-        event: &AccessEvent,
-    ) {
-        match event.action {
-            Action::Click if self.flags.activate => {
-                ctx.submit_action::<InteractAction>(InteractAction::Activate(0));
-            }
-            Action::ShowContextMenu if self.flags.context_menu => {
-                self.context_menu_at_center(ctx);
-            }
-            _ => {}
-        }
-    }
-
-    fn on_anim_frame(&mut self, ctx: &mut UpdateCtx<'_>, _: &mut PropertiesMut<'_>, interval: u64) {
-        let Some(touch) = &mut self.touch else { return };
-        if touch.fired {
-            return;
-        }
-        touch.held_ns += interval;
-        if touch.held_ns >= LONG_PRESS_NS {
-            touch.fired = true;
-            crate::haptics::haptic(crate::haptics::Haptic::LongPress);
-            ctx.submit_action::<InteractAction>(InteractAction::ContextMenu {
-                at: touch.start,
-                keyboard: false,
-            });
-        } else {
-            ctx.request_anim_frame();
-        }
-    }
-
-    fn update(&mut self, ctx: &mut UpdateCtx<'_>, _: &mut PropertiesMut<'_>, event: &Update) {
-        match event {
-            Update::ChildHoveredChanged(hovered) if self.flags.watch => {
-                ctx.submit_action::<InteractAction>(InteractAction::Hover(*hovered));
-            }
-            Update::ChildFocusChanged(focused) if self.flags.watch => {
-                ctx.submit_action::<InteractAction>(InteractAction::FocusWithin(*focused));
-            }
-            Update::FocusChanged(focused) => {
-                ctx.submit_action::<InteractAction>(InteractAction::Focus(*focused));
-            }
-            _ => {}
-        }
-    }
-
-    fn accepts_focus(&self) -> bool {
-        self.flags.focusable
-    }
-
-    fn register_children(&mut self, ctx: &mut RegisterCtx<'_>) {
-        ctx.register_child(&mut self.child);
-    }
-
-    fn property_changed(&mut self, _: &mut UpdateCtx<'_>, _: TypeId) {}
-
-    fn measure(
-        &mut self,
-        ctx: &mut MeasureCtx<'_>,
-        _: &PropertiesRef<'_>,
-        axis: Axis,
-        len_req: LenReq,
-        cross_length: Option<Length>,
-    ) -> Length {
-        let context_size = LayoutSize::maybe(axis.cross(), cross_length);
-        // Content-sized like a button: rows inside would otherwise fill all offered space.
-        if let LenReq::FitContent(space) = len_req {
-            let natural = ctx.compute_length(
-                &mut self.child,
-                LenReq::MaxContent.into(),
-                context_size,
-                axis,
-                cross_length,
-            );
-            if natural.get() <= space.get() {
-                return natural;
-            }
-        }
-        ctx.compute_length(
-            &mut self.child,
-            len_req.into(),
-            context_size,
-            axis,
-            cross_length,
-        )
-    }
-
-    fn layout(&mut self, ctx: &mut LayoutCtx<'_>, _: &PropertiesRef<'_>, size: Size) {
-        ctx.run_layout(&mut self.child, size);
-        ctx.place_child(&mut self.child, Point::ORIGIN);
-        ctx.derive_baselines(&self.child);
-    }
-
-    fn paint(&mut self, _: &mut PaintCtx<'_>, _: &PropertiesRef<'_>, _: &mut Painter<'_>) {}
-
-    fn accessibility_role(&self) -> Role {
-        self.role
-    }
-
-    fn accessibility(&mut self, _: &mut AccessCtx<'_>, _: &PropertiesRef<'_>, node: &mut Node) {
-        if self.flags.activate {
-            node.add_action(Action::Click);
-        }
-        if self.flags.context_menu {
-            node.add_action(Action::ShowContextMenu);
-        }
-        let state = &self.state;
-        if let Some(selected) = state.selected {
-            node.set_selected(selected);
-        }
-        if let Some(checked) = state.checked {
-            node.set_toggled(if checked {
-                masonry::accesskit::Toggled::True
-            } else {
-                masonry::accesskit::Toggled::False
-            });
-        }
-        if let Some(expanded) = state.expanded {
-            node.set_expanded(expanded);
-        }
-        if let Some(level) = state.level {
-            node.set_level(level);
-        }
-        if state.has_popup {
-            node.set_has_popup(masonry::accesskit::HasPopup::Menu);
-        }
-        if matches!(self.role, Role::Status | Role::Log) {
-            node.set_live(masonry::accesskit::Live::Polite);
-        }
-        if let Some(label) = &state.label {
-            node.set_label(label.clone());
-        }
-        if let Some(description) = &state.description {
-            node.set_description(description.clone());
-        }
-    }
-
-    fn children_ids(&self) -> ChildrenIds {
-        ChildrenIds::from_slice(&[self.child.id()])
-    }
+    });
+    let _ = TOUCH_SLOP;
+    child
 }

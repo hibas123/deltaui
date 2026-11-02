@@ -1,28 +1,23 @@
-//! The widget that lays out and draws a chart. The data is fixed per widget (a chart whose data
+//! The node that lays out and draws a chart. The data is fixed per node (a chart whose data
 //! changes is rebuilt), the hover is its only state.
 
+use std::cell::RefCell;
 use std::rc::Rc;
 
-use masonry::accesskit::{Node, Role};
+use masonry::accesskit::Role;
 use masonry::core::keyboard::{Key, KeyState, NamedKey};
-use masonry::core::{
-    AccessCtx, ChildrenIds, EventCtx, LayoutCtx, MeasureCtx, NewWidget, NoAction, PaintCtx,
-    PointerEvent, PointerUpdate, PropertiesMut, PropertiesRef, RegisterCtx, StyleProperty,
-    TextEvent, Update, UpdateCtx, Widget, WidgetPod,
-};
+use masonry::core::{render_text, BrushIndex};
 use masonry::imaging::Painter;
-use masonry::kurbo::{
-    Arc, Axis as Direction, BezPath, Cap, Circle, Join, Point, Rect, RoundedRect, RoundedRectRadii,
-    Size, Stroke, Vec2,
-};
-use masonry::layout::{LenReq, Length, SizeDef};
-use masonry::peniko::Color;
-use masonry::widgets::Label;
+use masonry::kurbo::{Affine, Arc, BezPath, Cap, Circle, Join, Point, Rect, RoundedRect, RoundedRectRadii, Size, Stroke, Vec2};
+use masonry::parley::Layout;
+use masonry::peniko::{Brush, Color};
 
-use super::model::{
-    self, Axis, Bar, ChartData, Plot, Slice, bars, extent, line_points, slice_at, slices,
-};
-use crate::theme::{Theme, theme};
+use super::model::{self, bars, extent, line_points, slice_at, slices, Axis, Bar, ChartData, Plot, Slice};
+use crate::text::{shape, TextStyle};
+use crate::theme::{theme, theme_peek, Theme};
+use crate::tree::*;
+use crate::view::Element;
+use crate::widgets::controls::custom_leaf;
 
 /// What a chart draws.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -163,14 +158,32 @@ impl Spec {
 
 const PAD: f64 = 8.0;
 
-/// See the module docs.
-pub(crate) struct ChartWidget {
+/// A shaped, unwrapped line (or lines) of text and its size.
+struct Label {
+    layout: Layout<BrushIndex>,
+    size: Size,
+}
+
+fn label(text: &str, size_rule: fn(&Theme) -> f32) -> Label {
+    let size = theme_peek(|t| size_rule(t));
+    let mut layout = shape(text, &TextStyle { size, ..Default::default() }, 1.0);
+    layout.break_all_lines(None);
+    let s = Size::new(layout.full_width() as f64, layout.height() as f64);
+    Label { layout, size: s }
+}
+
+fn draw_label(p: &mut Painter<'_>, l: &Label, at: Point, color: Color) {
+    render_text(p, Affine::translate((at.x, at.y)), &l.layout, &[Brush::Solid(color)], false);
+}
+
+/// The state of one chart node.
+pub(crate) struct ChartState {
     spec: Rc<Spec>,
     axis: Axis,
-    y_labels: Vec<WidgetPod<Label>>,
-    x_labels: Vec<WidgetPod<Label>>,
+    y_labels: Vec<Label>,
+    x_labels: Vec<Label>,
     /// The tooltip per position; for a donut also one more (the last): the total.
-    infos: Vec<WidgetPod<Label>>,
+    infos: Vec<Label>,
     hover: Option<usize>,
     /// The hover was set with the keys: leaving with the pointer doesn't clear it.
     keyboard: bool,
@@ -178,57 +191,53 @@ pub(crate) struct ChartWidget {
     /// Center, inner and outer radius of a donut.
     ring: Option<(Point, f64, f64)>,
     info_rect: Option<Rect>,
+    /// Font sizes the labels were shaped with (reshaped when the theme changes).
+    shaped_for: f32,
 }
 
-fn label(text: &str, size_rule: fn(&Theme) -> f32) -> WidgetPod<Label> {
-    NewWidget::new(
-        Label::new(text.to_string())
-            .with_style(StyleProperty::FontSize(crate::theme_with(size_rule))),
-    )
-    .to_pod()
-}
-
-impl ChartWidget {
-    pub(crate) fn new(spec: Rc<Spec>) -> Self {
+impl ChartState {
+    fn new(spec: Rc<Spec>) -> Self {
         let axis = spec.axis();
-        let (mut y_labels, mut x_labels, mut infos) = (vec![], vec![], vec![]);
-        if matches!(spec.kind, Kind::Bars { .. } | Kind::Lines { .. }) {
-            for tick in axis.ticks() {
-                y_labels.push(label(&(spec.format)(tick), Theme::font_xsmall));
-            }
-            for i in 0..spec.positions() {
-                let text = spec.data.x_labels.get(i).cloned().unwrap_or_default();
-                x_labels.push(label(&text, Theme::font_xsmall));
-            }
-        }
-        if !matches!(spec.kind, Kind::Spark { .. }) {
-            for i in 0..spec.positions() {
-                infos.push(label(&spec.tooltip(i), Theme::font_small));
-            }
-            if spec.kind == Kind::Donut {
-                let total = (spec.format)(spec.donut_total());
-                infos.push(label(&total, Theme::font_large));
-            }
-        }
-        ChartWidget {
+        let mut s = ChartState {
             spec,
             axis,
-            y_labels,
-            x_labels,
-            infos,
+            y_labels: vec![],
+            x_labels: vec![],
+            infos: vec![],
             hover: None,
             keyboard: false,
             plot: None,
             ring: None,
             info_rect: None,
-        }
+            shaped_for: 0.0,
+        };
+        s.shape_labels();
+        s
     }
 
-    fn set_hover(&mut self, ctx: &mut EventCtx<'_>, hover: Option<usize>) {
-        if self.hover != hover {
-            self.hover = hover;
-            ctx.request_layout();
-            ctx.request_paint_only();
+    fn shape_labels(&mut self) {
+        let spec = self.spec.clone();
+        self.shaped_for = theme_peek(|t| t.font_size);
+        self.y_labels.clear();
+        self.x_labels.clear();
+        self.infos.clear();
+        if matches!(spec.kind, Kind::Bars { .. } | Kind::Lines { .. }) {
+            for tick in self.axis.ticks() {
+                self.y_labels.push(label(&(spec.format)(tick), Theme::font_xsmall));
+            }
+            for i in 0..spec.positions() {
+                let text = spec.data.x_labels.get(i).cloned().unwrap_or_default();
+                self.x_labels.push(label(&text, Theme::font_xsmall));
+            }
+        }
+        if !matches!(spec.kind, Kind::Spark { .. }) {
+            for i in 0..spec.positions() {
+                self.infos.push(label(&spec.tooltip(i), Theme::font_small));
+            }
+            if spec.kind == Kind::Donut {
+                let total = (spec.format)(spec.donut_total());
+                self.infos.push(label(&total, Theme::font_large));
+            }
         }
     }
 
@@ -236,9 +245,7 @@ impl ChartWidget {
         match self.spec.kind {
             Kind::Bars { .. } | Kind::Lines { .. } => {
                 let plot = self.plot?;
-                (point.x >= plot.rect.x0 && point.x <= plot.rect.x1)
-                    .then(|| plot.category_at(point.x))
-                    .flatten()
+                (point.x >= plot.rect.x0 && point.x <= plot.rect.x1).then(|| plot.category_at(point.x)).flatten()
             }
             Kind::Donut => {
                 let (center, inner, outer) = self.ring?;
@@ -253,21 +260,15 @@ impl ChartWidget {
     fn donut_values(&self) -> Vec<f64> {
         let first = self.spec.data.series.first();
         (0..self.spec.positions())
-            .map(|i| {
-                if self.spec.visible.contains(&i) {
-                    first.map_or(0.0, |s| s.value(i).max(0.0))
-                } else {
-                    0.0
-                }
-            })
+            .map(|i| if self.spec.visible.contains(&i) { first.map_or(0.0, |s| s.value(i).max(0.0)) } else { 0.0 })
             .collect()
     }
 
     /// Moves the keyboard hover by `delta` positions (visible ones only for a donut).
-    fn step(&mut self, ctx: &mut EventCtx<'_>, delta: isize) {
+    fn step(&mut self, delta: isize) -> bool {
         let count = self.spec.positions();
         if count == 0 {
-            return;
+            return false;
         }
         let mut next = match self.hover {
             Some(i) => i as isize + delta,
@@ -275,242 +276,46 @@ impl ChartWidget {
             None => count as isize - 1,
         };
         let shown = |i: isize| {
-            i >= 0
-                && (i as usize) < count
-                && (self.spec.kind != Kind::Donut || self.spec.visible.contains(&(i as usize)))
+            i >= 0 && (i as usize) < count && (self.spec.kind != Kind::Donut || self.spec.visible.contains(&(i as usize)))
         };
         while next >= 0 && (next as usize) < count && !shown(next) {
             next += delta.signum();
         }
         if shown(next) {
             self.keyboard = true;
-            self.set_hover(ctx, Some(next as usize));
-        }
-    }
-}
-
-impl Widget for ChartWidget {
-    type Action = NoAction;
-
-    fn on_pointer_event(
-        &mut self,
-        ctx: &mut EventCtx<'_>,
-        _: &mut PropertiesMut<'_>,
-        event: &PointerEvent,
-    ) {
-        match event {
-            PointerEvent::Move(PointerUpdate { current, .. }) => {
-                let point = ctx.local_position(current.position);
-                let hover = self.hover_at(point);
-                self.keyboard = false;
-                self.set_hover(ctx, hover);
-            }
-            PointerEvent::Down(_) => {
-                if !matches!(self.spec.kind, Kind::Spark { .. }) {
-                    ctx.request_focus();
-                }
-            }
-            PointerEvent::Leave(_) | PointerEvent::Cancel(_) if !self.keyboard => {
-                self.set_hover(ctx, None);
-            }
-            _ => {}
+            self.hover = Some(next as usize);
+            true
+        } else {
+            false
         }
     }
 
-    fn on_text_event(
-        &mut self,
-        ctx: &mut EventCtx<'_>,
-        _: &mut PropertiesMut<'_>,
-        event: &TextEvent,
-    ) {
-        let TextEvent::Keyboard(key) = event else {
-            return;
-        };
-        if key.state != KeyState::Down || !ctx.is_focus_target() {
-            return;
+    /// Lays out the plot for `size`.
+    fn lay_out(&mut self, size: Size) {
+        if self.shaped_for != theme_peek(|t| t.font_size) {
+            self.shape_labels();
         }
-        match &key.key {
-            Key::Named(NamedKey::ArrowLeft | NamedKey::ArrowUp) => self.step(ctx, -1),
-            Key::Named(NamedKey::ArrowRight | NamedKey::ArrowDown) => self.step(ctx, 1),
-            Key::Named(NamedKey::Home) => {
-                self.hover = None;
-                self.step(ctx, 1);
-            }
-            Key::Named(NamedKey::End) => {
-                self.hover = None;
-                self.step(ctx, -1);
-            }
-            Key::Named(NamedKey::Escape) => {
-                self.keyboard = false;
-                self.set_hover(ctx, None);
-            }
-            _ => return,
-        }
-        ctx.set_handled();
-    }
-
-    fn update(&mut self, ctx: &mut UpdateCtx<'_>, _: &mut PropertiesMut<'_>, event: &Update) {
-        match event {
-            // The pointer left the chart.
-            Update::HoveredChanged(false) if !self.keyboard && self.hover.is_some() => {
-                self.hover = None;
-                ctx.request_layout();
-                ctx.request_paint_only();
-            }
-            Update::FocusChanged(focused) => {
-                if !focused && self.keyboard && self.hover.is_some() {
-                    self.hover = None;
-                    self.keyboard = false;
-                    ctx.request_layout();
-                }
-                ctx.request_paint_only();
-            }
-            _ => {}
-        }
-    }
-
-    fn accepts_focus(&self) -> bool {
-        !matches!(self.spec.kind, Kind::Spark { .. })
-    }
-
-    fn register_children(&mut self, ctx: &mut RegisterCtx<'_>) {
-        for child in self
-            .y_labels
-            .iter_mut()
-            .chain(&mut self.x_labels)
-            .chain(&mut self.infos)
-        {
-            ctx.register_child(child);
-        }
-    }
-
-    fn measure(
-        &mut self,
-        _: &mut MeasureCtx<'_>,
-        _: &PropertiesRef<'_>,
-        axis: Direction,
-        len_req: LenReq,
-        cross_length: Option<Length>,
-    ) -> Length {
-        let _ = cross_length;
-        match (axis, len_req) {
-            (Direction::Vertical, _) => Length::px(self.spec.height),
-            (Direction::Horizontal, LenReq::FitContent(space)) if self.spec.fill_width => space,
-            (Direction::Horizontal, LenReq::FitContent(space)) => {
-                Length::px(space.get().min(self.spec.width))
-            }
-            // A chart that fills the width can shrink to a small size (a phone) when it must.
-            (Direction::Horizontal, LenReq::MinContent) if self.spec.fill_width => {
-                Length::px(120.0)
-            }
-            (Direction::Horizontal, _) => Length::px(self.spec.width),
-        }
-    }
-
-    fn layout(&mut self, ctx: &mut LayoutCtx<'_>, _: &PropertiesRef<'_>, size: Size) {
-        ctx.set_clip_path(size.to_rect());
-        let measure = |ctx: &mut LayoutCtx<'_>, pod: &mut WidgetPod<Label>| {
-            ctx.compute_size(pod, SizeDef::MAX, size.into())
-        };
         match self.spec.kind {
             Kind::Bars { .. } | Kind::Lines { .. } => {
-                // Gutters sized by the labels they hold.
-                let mut gutter: f64 = 0.0;
-                let mut y_sizes = Vec::new();
-                for pod in &mut self.y_labels {
-                    let s = measure(ctx, pod);
-                    gutter = gutter.max(s.width);
-                    y_sizes.push(s);
-                }
-                let mut x_sizes = Vec::new();
-                let mut x_height: f64 = 0.0;
-                for pod in &mut self.x_labels {
-                    let s = measure(ctx, pod);
-                    x_height = x_height.max(s.height);
-                    x_sizes.push(s);
-                }
+                let gutter = self.y_labels.iter().map(|l| l.size.width).fold(0.0, f64::max);
+                let x_height = self.x_labels.iter().map(|l| l.size.height).fold(0.0, f64::max);
                 let rect = Rect::new(
                     PAD + gutter + 6.0,
                     PAD,
                     (size.width - PAD).max(PAD + gutter + 7.0),
                     (size.height - PAD - x_height - 6.0).max(PAD + 1.0),
                 );
-                let plot = Plot {
-                    rect,
-                    axis: self.axis,
-                    categories: self.spec.positions(),
-                };
-                self.plot = Some(plot);
-                for ((pod, s), tick) in self
-                    .y_labels
-                    .iter_mut()
-                    .zip(&y_sizes)
-                    .zip(self.axis.ticks())
-                {
-                    ctx.run_layout(pod, *s);
-                    let y = (plot.y(tick) - s.height / 2.0)
-                        .clamp(0.0, (size.height - s.height).max(0.0));
-                    ctx.place_child(pod, Point::new(rect.x0 - 6.0 - s.width, y));
-                }
-                // Labels that would touch the previous one are left out.
-                let mut next_free = f64::NEG_INFINITY;
-                for (i, (pod, s)) in self.x_labels.iter_mut().zip(&x_sizes).enumerate() {
-                    let x0 = (plot.point_x(i) - s.width / 2.0)
-                        .clamp(0.0, (size.width - s.width).max(0.0));
-                    let fits = x0 >= next_free;
-                    ctx.set_stashed(pod, !fits);
-                    if fits {
-                        next_free = x0 + s.width + 6.0;
-                        ctx.run_layout(pod, *s);
-                        ctx.place_child(pod, Point::new(x0, rect.y1 + 6.0));
-                    }
-                }
-                self.layout_infos(ctx, size, |this, info_size| {
-                    let i = this.hover?;
-                    let x = plot.point_x(i);
-                    let right = x + 14.0 + info_size.width + PAD <= size.width;
-                    let x0 = if right {
-                        x + 14.0
-                    } else {
-                        x - 14.0 - info_size.width
-                    };
-                    Some(Point::new(x0.max(PAD), rect.y0 + 4.0))
-                });
+                self.plot = Some(Plot { rect, axis: self.axis, categories: self.spec.positions() });
             }
             Kind::Donut => {
                 let side = size.width.min(size.height);
                 let center = Point::new(size.width / 2.0, size.height / 2.0);
                 let outer = (side / 2.0 - PAD).max(4.0);
-                let inner = outer * 0.62;
-                self.ring = Some((center, inner, outer));
-                let hover = self.hover;
-                let last = self.infos.len().saturating_sub(1);
-                for (i, pod) in self.infos.iter_mut().enumerate() {
-                    // The total shows in the hole when nothing is hovered, else the slice.
-                    let shown = match hover {
-                        Some(h) => i == h,
-                        None => i == last,
-                    };
-                    ctx.set_stashed(pod, !shown);
-                    if shown {
-                        let s = measure(ctx, pod);
-                        ctx.run_layout(pod, s);
-                        ctx.place_child(
-                            pod,
-                            Point::new(center.x - s.width / 2.0, center.y - s.height / 2.0),
-                        );
-                    }
-                }
-                self.info_rect = None;
+                self.ring = Some((center, outer * 0.62, outer));
             }
             Kind::Spark { .. } => {
                 self.plot = Some(Plot {
-                    rect: Rect::new(
-                        3.0,
-                        3.0,
-                        (size.width - 3.0).max(4.0),
-                        (size.height - 3.0).max(4.0),
-                    ),
+                    rect: Rect::new(3.0, 3.0, (size.width - 3.0).max(4.0), (size.height - 3.0).max(4.0)),
                     axis: self.axis,
                     categories: self.spec.positions(),
                 });
@@ -518,11 +323,14 @@ impl Widget for ChartWidget {
         }
     }
 
-    fn paint(&mut self, ctx: &mut PaintCtx<'_>, _: &PropertiesRef<'_>, painter: &mut Painter<'_>) {
-        let t = theme();
+    fn paint(&mut self, painter: &mut Painter<'_>, size: Size, muted: Color, focused: bool) {
+        self.lay_out(size);
+        let t = theme_peek(|t| t.clone());
+        self.info_rect = None;
         match self.spec.kind {
             Kind::Bars { stacked } => {
                 let Some(plot) = self.plot else { return };
+                self.paint_axes(painter, &plot, size, muted);
                 self.paint_grid(painter, &plot);
                 if let Some(h) = self.hover {
                     let (a, b) = plot.band(h);
@@ -534,92 +342,79 @@ impl Widget for ChartWidget {
                         self.paint_bar(painter, bar);
                     }
                 }
+                self.paint_info(painter, &plot, size, &t);
             }
             Kind::Lines { area } => {
                 let Some(plot) = self.plot else { return };
+                self.paint_axes(painter, &plot, size, muted);
                 self.paint_grid(painter, &plot);
-                self.paint_lines(painter, &plot, area, true);
+                self.paint_lines(painter, &plot, area, true, &t);
+                self.paint_info(painter, &plot, size, &t);
             }
             Kind::Spark { area } => {
                 let Some(plot) = self.plot else { return };
-                self.paint_lines(painter, &plot, area, false);
+                self.paint_lines(painter, &plot, area, false, &t);
             }
-            Kind::Donut => self.paint_donut(painter),
+            Kind::Donut => {
+                self.paint_donut(painter);
+                if let Some((center, _, _)) = self.ring {
+                    // The total shows in the hole when nothing is hovered, else the slice.
+                    let i = self.hover.unwrap_or(self.infos.len().saturating_sub(1));
+                    if let Some(l) = self.infos.get(i) {
+                        let at = Point::new(center.x - l.size.width / 2.0, center.y - l.size.height / 2.0);
+                        draw_label(painter, l, at, muted);
+                    }
+                }
+            }
         }
         if let Some(rect) = self.info_rect {
             let bubble = RoundedRect::from_rect(rect.inflate(8.0, 5.0), 6.0);
             painter.fill(bubble, t.surface).draw();
-            painter
-                .stroke(bubble, &Stroke::new(1.0), t.border_hover)
-                .draw();
-        }
-        if ctx.is_focus_target() {
-            let outline = ctx.content_box().inset(-1.0);
-            painter
-                .stroke(
-                    RoundedRect::from_rect(outline, 4.0),
-                    &Stroke::new(2.0),
-                    t.focus,
-                )
-                .draw();
-        }
-    }
-
-    fn accessibility_role(&self) -> Role {
-        Role::Image
-    }
-
-    fn accessibility(&mut self, _: &mut AccessCtx<'_>, _: &PropertiesRef<'_>, node: &mut Node) {
-        node.set_label(self.spec.description.clone());
-    }
-
-    fn children_ids(&self) -> ChildrenIds {
-        let ids: Vec<_> = self
-            .y_labels
-            .iter()
-            .map(|p| p.id())
-            .chain(self.x_labels.iter().map(|p| p.id()))
-            .chain(self.infos.iter().map(|p| p.id()))
-            .collect();
-        ChildrenIds::from_slice(&ids)
-    }
-}
-
-impl ChartWidget {
-    /// Shows the tooltip of the hovered position at the spot `place` returns.
-    fn layout_infos(
-        &mut self,
-        ctx: &mut LayoutCtx<'_>,
-        size: Size,
-        place: impl Fn(&Self, Size) -> Option<Point>,
-    ) {
-        self.info_rect = None;
-        let hover = self.hover;
-        for i in 0..self.infos.len() {
-            let shown = hover == Some(i);
-            ctx.set_stashed(&mut self.infos[i], !shown);
-            if !shown {
-                continue;
-            }
-            let s = ctx.compute_size(&mut self.infos[i], SizeDef::MAX, size.into());
-            if let Some(at) = place(self, s) {
-                ctx.run_layout(&mut self.infos[i], s);
-                ctx.place_child(&mut self.infos[i], at);
-                self.info_rect = Some(Rect::from_origin_size(at, s));
+            painter.stroke(bubble, &Stroke::new(1.0), t.border_hover).draw();
+            if let Some(l) = self.hover.and_then(|h| self.infos.get(h)) {
+                draw_label(painter, l, Point::new(rect.x0, rect.y0), t.text);
             }
         }
+        if focused {
+            let outline = Rect::from_origin_size(Point::ZERO, size).inset(-1.0);
+            painter.stroke(RoundedRect::from_rect(outline, 4.0), &Stroke::new(2.0), t.focus).draw();
+        }
+    }
+
+    /// The axis labels: y at the ticks, x under the categories (those that would touch the
+    /// previous one are left out).
+    fn paint_axes(&self, painter: &mut Painter<'_>, plot: &Plot, size: Size, muted: Color) {
+        for (l, tick) in self.y_labels.iter().zip(self.axis.ticks()) {
+            let y = (plot.y(tick) - l.size.height / 2.0).clamp(0.0, (size.height - l.size.height).max(0.0));
+            draw_label(painter, l, Point::new(plot.rect.x0 - 6.0 - l.size.width, y), muted);
+        }
+        let mut next_free = f64::NEG_INFINITY;
+        for (i, l) in self.x_labels.iter().enumerate() {
+            let x0 = (plot.point_x(i) - l.size.width / 2.0).clamp(0.0, (size.width - l.size.width).max(0.0));
+            if x0 >= next_free {
+                next_free = x0 + l.size.width + 6.0;
+                draw_label(painter, l, Point::new(x0, plot.rect.y1 + 6.0), muted);
+            }
+        }
+    }
+
+    /// The tooltip bubble of the hovered position, next to its x.
+    fn paint_info(&mut self, _painter: &mut Painter<'_>, plot: &Plot, size: Size, _t: &Theme) {
+        let Some(h) = self.hover else { return };
+        let Some(l) = self.infos.get(h) else { return };
+        let x = plot.point_x(h);
+        let right = x + 14.0 + l.size.width + PAD <= size.width;
+        let x0 = if right { x + 14.0 } else { x - 14.0 - l.size.width };
+        let at = Point::new(x0.max(PAD), plot.rect.y0 + 4.0);
+        self.info_rect = Some(Rect::from_origin_size(at, l.size));
     }
 
     fn paint_grid(&self, painter: &mut Painter<'_>, plot: &Plot) {
-        let t = theme();
+        let t = theme_peek(|t| t.clone());
         for tick in self.axis.ticks() {
             let y = plot.y(tick).round() + 0.5;
             let line = masonry::kurbo::Line::new((plot.rect.x0, y), (plot.rect.x1, y));
-            let color = if tick == 0.0 {
-                t.border_hover
-            } else {
-                t.border.with_alpha(0.6)
-            };
+            let color = if tick == 0.0 { t.border_hover } else { t.border.with_alpha(0.6) };
             painter.stroke(line, &Stroke::new(1.0), color).draw();
         }
     }
@@ -632,30 +427,20 @@ impl ChartWidget {
             return;
         }
         let r = 4.0f64.min(rect.width() / 2.0).min(rect.height());
-        let up = bar.rect.y0 < self.plot.map_or(0.0, |p| p.y(0.0)) - 0.001
-            || bar.rect.y1 <= self.plot.map_or(0.0, |p| p.y(0.0)) + 0.001;
+        let up = bar.rect.y0 < self.plot.map_or(0.0, |p| p.y(0.0)) - 0.001 || bar.rect.y1 <= self.plot.map_or(0.0, |p| p.y(0.0)) + 0.001;
         let radii = match (bar.top, up) {
             (true, true) => RoundedRectRadii::new(r, r, 0.0, 0.0),
             (true, false) => RoundedRectRadii::new(0.0, 0.0, r, r),
             _ => RoundedRectRadii::from_single_radius(0.0),
         };
-        painter
-            .fill(RoundedRect::from_rect(rect, radii), color)
-            .draw();
+        painter.fill(RoundedRect::from_rect(rect, radii), color).draw();
     }
 
-    fn paint_lines(&self, painter: &mut Painter<'_>, plot: &Plot, area: bool, markers: bool) {
-        let t = theme();
+    fn paint_lines(&self, painter: &mut Painter<'_>, plot: &Plot, area: bool, markers: bool, t: &Theme) {
         let spark = matches!(self.spec.kind, Kind::Spark { .. });
-        let shown: Vec<usize> = if spark {
-            vec![0]
-        } else {
-            self.spec.visible.clone()
-        };
+        let shown: Vec<usize> = if spark { vec![0] } else { self.spec.visible.clone() };
         for &s in &shown {
-            let Some(series) = self.spec.data.series.get(s) else {
-                continue;
-            };
+            let Some(series) = self.spec.data.series.get(s) else { continue };
             let color = self.spec.color_of(s);
             let points = line_points(plot, series);
             if points.is_empty() {
@@ -678,15 +463,7 @@ impl ChartWidget {
                 painter.fill(&fill, color.with_alpha(0.18)).draw();
             }
             let width = if spark { 1.5 } else { 2.0 };
-            painter
-                .stroke(
-                    &line,
-                    &Stroke::new(width)
-                        .with_join(Join::Round)
-                        .with_caps(Cap::Round),
-                    color,
-                )
-                .draw();
+            painter.stroke(&line, &Stroke::new(width).with_join(Join::Round).with_caps(Cap::Round), color).draw();
             let single = points.len() == 1;
             if spark {
                 let last = points[points.len() - 1];
@@ -705,35 +482,25 @@ impl ChartWidget {
         if let (Some(h), false) = (self.hover, spark) {
             let x = plot.point_x(h);
             let line = masonry::kurbo::Line::new((x, plot.rect.y0), (x, plot.rect.y1));
-            painter
-                .stroke(line, &Stroke::new(1.0), t.text_muted.with_alpha(0.5))
-                .draw();
+            painter.stroke(line, &Stroke::new(1.0), t.text_muted.with_alpha(0.5)).draw();
             // Redraw the markers of all series at the crosshair, on top of it.
             for &s in &shown {
                 if let Some(series) = self.spec.data.series.get(s) {
                     let at = Point::new(x, plot.y(series.value(h)));
                     painter.fill(Circle::new(at, 6.0), t.surface).draw();
-                    painter
-                        .fill(Circle::new(at, 4.0), self.spec.color_of(s))
-                        .draw();
+                    painter.fill(Circle::new(at, 4.0), self.spec.color_of(s)).draw();
                 }
             }
         }
     }
 
     fn paint_donut(&self, painter: &mut Painter<'_>) {
-        let Some((center, inner, outer)) = self.ring else {
-            return;
-        };
+        let Some((center, inner, outer)) = self.ring else { return };
         let values = self.donut_values();
         let parts: Vec<Slice> = slices(&values);
         // The gap between slices only exists between two or more of them.
         let shown = parts.iter().filter(|s| s.sweep > 0.0).count();
-        let gap = if shown > 1 {
-            2.0 / ((inner + outer) / 2.0)
-        } else {
-            0.0
-        };
+        let gap = if shown > 1 { 2.0 / ((inner + outer) / 2.0) } else { 0.0 };
         for (i, slice) in parts.iter().enumerate() {
             if slice.sweep <= 0.0 {
                 continue;
@@ -741,28 +508,115 @@ impl ChartWidget {
             let grow = if self.hover == Some(i) { 3.0 } else { 0.0 };
             let radius = (inner + outer) / 2.0 + grow / 2.0;
             let thickness = outer - inner + grow;
-            let (start, sweep) = if gap > 0.0 && slice.sweep > gap * 2.0 {
-                (slice.start + gap / 2.0, slice.sweep - gap)
-            } else {
-                (slice.start, slice.sweep)
-            };
-            let arc = Arc::new(
-                center,
-                Vec2::splat(radius),
-                start - std::f64::consts::FRAC_PI_2,
-                sweep,
-                0.0,
-            );
+            let (start, sweep) = if gap > 0.0 && slice.sweep > gap * 2.0 { (slice.start + gap / 2.0, slice.sweep - gap) } else { (slice.start, slice.sweep) };
+            let arc = Arc::new(center, Vec2::splat(radius), start - std::f64::consts::FRAC_PI_2, sweep, 0.0);
             // A single slice is the full ring.
-            painter
-                .stroke(
-                    arc,
-                    &Stroke::new(thickness).with_caps(Cap::Butt),
-                    self.spec.color_of(i),
-                )
-                .draw();
+            painter.stroke(arc, &Stroke::new(thickness).with_caps(Cap::Butt), self.spec.color_of(i)).draw();
         }
     }
+}
+
+/// Builds the chart node.
+pub(crate) fn chart_node(spec: Spec) -> Element {
+    let spec = Rc::new(spec);
+    let (width, height, fill_width) = (spec.width as f32, spec.height as f32, spec.fill_width);
+    let interactive = !matches!(spec.kind, Kind::Spark { .. });
+    let description = spec.description.clone();
+    let state = Rc::new(RefCell::new(ChartState::new(spec)));
+    let draw_state = state.clone();
+    let id = custom_leaf(
+        Some(Rc::new(move |max_w| {
+            let w = match (fill_width, max_w) {
+                (true, Some(m)) => m,
+                (true, None) => width,
+                (false, Some(m)) => m.min(width),
+                (false, None) => width,
+            };
+            (w, height)
+        })),
+        true,
+        move |p, size, st| draw_state.borrow_mut().paint(p, size, st.color, st.focused && interactive),
+    );
+    with_tree(|t| {
+        t.set_role(id, Role::Image);
+        t.set_label(id, Some(Rc::from(description.as_str())));
+        if interactive {
+            t.set_focusable(id, true);
+            let (ps, ks, hs, fs) = (state.clone(), state.clone(), state.clone(), state);
+            let set_hover = move |s: &mut ChartState, hover: Option<usize>| {
+                if s.hover != hover {
+                    s.hover = hover;
+                    with_tree(|t| t.invalidate(id));
+                }
+            };
+            let h = t.handlers_mut(id);
+            h.pointer = Some(Rc::new(move |e: &Ptr| {
+                match e.phase {
+                    Phase::Move => {
+                        let mut s = ps.borrow_mut();
+                        let hover = s.hover_at(Point::new(e.x, e.y));
+                        s.keyboard = false;
+                        set_hover(&mut s, hover);
+                    }
+                    Phase::Down => {
+                        crate::input::focus(id);
+                    }
+                    Phase::Cancel => {
+                        let mut s = ps.borrow_mut();
+                        if !s.keyboard {
+                            set_hover(&mut s, None);
+                        }
+                    }
+                    Phase::Up => {}
+                }
+                true
+            }));
+            h.hover = Some(Rc::new(move |over| {
+                let mut s = hs.borrow_mut();
+                if !over && !s.keyboard && s.hover.is_some() {
+                    s.hover = None;
+                    with_tree(|t| t.invalidate(id));
+                }
+            }));
+            h.focus = Some(Rc::new(move |focused| {
+                let mut s = fs.borrow_mut();
+                if !focused && s.keyboard && s.hover.is_some() {
+                    s.hover = None;
+                    s.keyboard = false;
+                }
+                with_tree(|t| t.invalidate(id));
+            }));
+            h.key = Some(Rc::new(move |k: &masonry::core::KeyboardEvent| {
+                if k.state != KeyState::Down {
+                    return false;
+                }
+                let mut s = ks.borrow_mut();
+                let changed = match &k.key {
+                    Key::Named(NamedKey::ArrowLeft | NamedKey::ArrowUp) => s.step(-1),
+                    Key::Named(NamedKey::ArrowRight | NamedKey::ArrowDown) => s.step(1),
+                    Key::Named(NamedKey::Home) => {
+                        s.hover = None;
+                        s.step(1)
+                    }
+                    Key::Named(NamedKey::End) => {
+                        s.hover = None;
+                        s.step(-1)
+                    }
+                    Key::Named(NamedKey::Escape) => {
+                        s.keyboard = false;
+                        s.hover = None;
+                        true
+                    }
+                    _ => return false,
+                };
+                if changed {
+                    with_tree(|t| t.invalidate(id));
+                }
+                true
+            }));
+        }
+    });
+    Element::new(id)
 }
 
 #[cfg(test)]

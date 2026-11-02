@@ -21,19 +21,14 @@ use std::rc::Rc;
 
 use deltaui_reactive::{Effect, Memo, Owner, Signal, spawn_in};
 use masonry::accesskit::Role;
-use masonry::core::NewWidget;
 use masonry::kurbo::Point;
 
-use crate::bridge::{self, LazyId, bind_widget};
 use crate::control::dynamic;
 use crate::theme::theme;
 use crate::view::{AnyView, Element, View, ViewExt};
-use crate::widgets::menu::{Menu, MenuAnchor, menu_layer};
-use crate::widgets::rows::{MultiSelect, RowNav, action_modifier, nav_target};
-use crate::widgets::{
-    Icon, InteractAction, InteractFlags, InteractState, InteractWidget, NavKey, empty,
-    icon_dynamic, row, text, virtual_list,
-};
+use crate::widgets::menu::{menu_layer, Menu, MenuAnchor};
+use crate::widgets::rows::{action_modifier, nav_target, MultiSelect, RowNav};
+use crate::widgets::{empty, icon_dynamic, interact, row, text, virtual_list_ctl, Icon, InteractAction, InteractFlags, InteractState, NavKey};
 
 /// Indentation per level.
 const INDENT: f64 = 16.0;
@@ -345,7 +340,7 @@ impl<T: Clone + Eq + Hash + 'static> View for TreeView<T> {
         let on_activate = self.on_activate;
         let nav_rows = nav.clone();
 
-        let list = virtual_list(
+        let (list, list_ctl) = virtual_list_ctl(
             move || flat.with(|v| v.len()),
             move |index| {
                 let label = label.clone();
@@ -396,40 +391,7 @@ impl<T: Clone + Eq + Hash + 'static> View for TreeView<T> {
                         _ => item.is_some() && selection.with(|s| *s == item),
                     }
                 };
-                let id = LazyId::new();
-                let initial = bind_widget::<InteractWidget, _>(
-                    &id,
-                    move || {
-                        let node = node_at();
-                        InteractState {
-                            selected: Some(is_selected()),
-                            expanded: node
-                                .as_ref()
-                                .and_then(|n| n.has_children.then_some(n.expanded)),
-                            level: node.map(|n| n.depth + 1),
-                            ..InteractState::default()
-                        }
-                    },
-                    InteractWidget::set_state,
-                );
-                let widget = NewWidget::new(InteractWidget::new(
-                    content.widget,
-                    Role::TreeItem,
-                    InteractFlags {
-                        focusable: true,
-                        activate: true,
-                        nav_keys: true,
-                        context_menu: has_menu,
-                        modifiers: multi.is_some(),
-                        watch: true,
-                        ..InteractFlags::default()
-                    },
-                    initial,
-                ));
-                let row_id = widget.id();
-                id.set(row_id);
-                nav_rows.register(index, row_id);
-
+                let nav_rows = nav_rows.clone();
                 let (nav, on_activate, menu_item, menu_anchor, menu_focus_first) = (
                     nav_rows.clone(),
                     on_activate.clone(),
@@ -453,7 +415,20 @@ impl<T: Clone + Eq + Hash + 'static> View for TreeView<T> {
                 // The pointer is over a child of the row, never over the row itself, so the
                 // `hovered` style variant doesn't apply: follow the pointer in the subtree.
                 let hovered = Signal::new(false);
-                bridge::on_typed_action::<InteractAction>(row_id, move |action| {
+                let element = interact(
+                    content,
+                    Role::TreeItem,
+                    InteractFlags {
+                        focusable: true,
+                        activate: true,
+                        nav_keys: true,
+                        context_menu: has_menu,
+                        modifiers: multi.is_some(),
+                        watch: true,
+                        ..Default::default()
+                    },
+                    InteractState { selected: Some(false), ..Default::default() },
+                    move |action| {
                     if let InteractAction::Hover(over) = action {
                         hovered.set(*over);
                         return;
@@ -559,8 +534,9 @@ impl<T: Clone + Eq + Hash + 'static> View for TreeView<T> {
                         }
                         _ => {}
                     }
-                });
-                Element::new(widget).style(move |s| {
+                    },
+                );
+                element.style(move |s| {
                     let t = theme();
                     let (over, selected) = (hovered.get(), is_selected());
                     s.fill_width()
@@ -572,13 +548,9 @@ impl<T: Clone + Eq + Hash + 'static> View for TreeView<T> {
                         })
                 })
             },
+            None,
         );
-        nav.set_scroll(list.id());
-        Element::new(NewWidget::new(InteractWidget::new(
-            list.widget,
-            Role::Tree,
-            InteractFlags::default(),
-            InteractState::default(),
-        )))
+        nav.set_ctl(list_ctl);
+        interact(list, Role::Tree, InteractFlags::default(), InteractState::default(), |_| {})
     }
 }

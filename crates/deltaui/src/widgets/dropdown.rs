@@ -15,20 +15,16 @@
 use std::rc::Rc;
 use std::time::Duration;
 
-use deltaui_reactive::{Memo, Signal, StoredValue, timeout, untrack};
+use deltaui_reactive::{timeout, untrack, Memo, Signal, StoredValue};
 use masonry::accesskit::Role;
-use masonry::core::NewWidget;
 use masonry::core::keyboard::NamedKey;
+use taffy::NodeId;
 
-use crate::bridge::{self, LazyId, bind_widget};
 use crate::theme::theme;
 use crate::view::{Element, View, ViewExt};
-use crate::widgets::overlay::{FloatingLayer, LayerRoot, Placement, Side, layer_view, window_rect};
-use crate::widgets::rows::{RowNav, nav_target};
-use crate::widgets::{
-    Icon, InteractAction, InteractFlags, InteractState, InteractWidget, NavKey, column, icon,
-    icon_dynamic, row, text, virtual_list,
-};
+use crate::widgets::overlay::{layer_view, OverlaySpec, Side};
+use crate::widgets::rows::{nav_target, RowNav};
+use crate::widgets::{column, icon, icon_dynamic, interact, row, text, virtual_list_ctl, Icon, InteractAction, InteractFlags, InteractState, NavKey};
 
 /// Height of a row in the lists.
 const ROW: f64 = 32.0;
@@ -152,6 +148,7 @@ impl TypeAhead {
 fn list_style(s: crate::Style) -> crate::Style {
     let t = theme();
     let s = s
+        .fill_width()
         .padding(4.0)
         .background(t.surface)
         .border(crate::theme::border_width(), t.border)
@@ -298,38 +295,17 @@ impl<T: Clone + PartialEq + 'static> View for DropdownView<T> {
         ))
         .style(|s| s.gap(8.0))
         .build();
-        let id = LazyId::new();
-        let initial = bind_widget::<InteractWidget, _>(
-            &id,
-            move || InteractState {
-                expanded: Some(open.get()),
-                has_popup: true,
-                ..InteractState::default()
-            },
-            InteractWidget::set_state,
-        );
-        let widget = NewWidget::new(InteractWidget::new(
-            content.widget,
-            Role::ComboBox,
-            InteractFlags {
-                focusable: true,
-                activate: true,
-                nav_keys: true,
-                type_ahead: true,
-                ..InteractFlags::default()
-            },
-            initial,
-        ));
-        let button_id = widget.id();
-        id.set(button_id);
-
         let choose = move |index: usize| {
             if let Some(v) = options.with_untracked(|o| o.get(index).map(|o| o.value.clone())) {
                 value.set(v);
             }
         };
-        {
-            bridge::on_typed_action::<InteractAction>(button_id, move |action| {
+        let element = interact(
+            content,
+            Role::ComboBox,
+            InteractFlags { focusable: true, activate: true, nav_keys: true, type_ahead: true, ..Default::default() },
+            InteractState { expanded: Some(false), has_popup: true, ..Default::default() },
+            move |action| {
                 let snapshot = options.get_untracked();
                 let current = untrack(current);
                 match action {
@@ -352,18 +328,21 @@ impl<T: Clone + PartialEq + 'static> View for DropdownView<T> {
                     }
                     _ => {}
                 }
-            });
-        }
+            },
+        );
+        let button_id = element.id;
 
         let list_current = current;
         let _ = layer_view(
             open,
-            move |element, tree| {
-                let anchor = window_rect(tree, button_id)?;
-                let layer = FloatingLayer::new(element.widget, Placement::new(anchor, Side::Below))
-                    .match_anchor_width()
-                    .role(Role::GenericContainer);
-                Some(LayerRoot::new(layer.into_root()))
+            move || OverlaySpec {
+                anchor: Some(button_id),
+                placement: Some((Side::Below, 4.0, false)),
+                match_anchor_width: true,
+                dismiss_outside: true,
+                escape: true,
+                keep: vec![button_id],
+                ..Default::default()
             },
             Rc::new(move || {
                 // Rebuilt when the options change while the list is open.
@@ -386,7 +365,7 @@ impl<T: Clone + PartialEq + 'static> View for DropdownView<T> {
                 .build()
             }),
         );
-        Element::new(widget)
+        element
     }
 }
 
@@ -402,7 +381,7 @@ fn option_list<T: Clone + PartialEq + 'static>(
     let nav = Rc::new(RowNav::default());
     let count = options.len();
     let nav_rows = nav.clone();
-    let list = virtual_list(
+    let (list, list_ctl) = virtual_list_ctl(
         move || count,
         move |index| {
             let option = &options[index];
@@ -413,72 +392,52 @@ fn option_list<T: Clone + PartialEq + 'static>(
             ))
             .style(|s| s.gap(8.0))
             .build();
-            let widget = NewWidget::new(InteractWidget::new(
-                content.widget,
-                Role::ListBoxOption,
-                InteractFlags {
-                    focusable: true,
-                    activate: true,
-                    nav_keys: true,
-                    focus_on_hover: true,
-                    type_ahead: true,
-                    ..InteractFlags::default()
-                },
-                InteractState {
-                    selected: Some(Some(index) == current),
-                    ..InteractState::default()
-                },
-            ));
-            let row_id = widget.id();
-            nav_rows.register(index, row_id);
             let disabled = option.disabled;
             let (nav, options, choose) = (nav_rows.clone(), options.clone(), choose.clone());
-            bridge::on_typed_action::<InteractAction>(row_id, move |action| match action {
-                InteractAction::Activate(_) if !options[index].disabled => {
-                    choose(index);
-                    open.set(false);
-                }
-                InteractAction::Nav(key @ (NavKey::Up | NavKey::Down)) => {
-                    if let Some(i) = step(&options, Some(index), *key == NavKey::Down) {
-                        nav.focus(i);
-                    }
-                }
-                InteractAction::Nav(key) => {
-                    if let Some(i) = nav_target(*key, index, options.len()) {
-                        nav.focus(i);
-                    }
-                }
-                InteractAction::Typed(typed) => {
-                    let search = type_ahead.push(typed);
-                    if let Some(i) = find_typed(&options, &search, Some(index)) {
-                        nav.focus(i);
-                    }
-                }
-                _ => {}
-            });
             let focused = Signal::new(false);
-            bridge::on_typed_action::<InteractAction>(row_id, move |action| {
-                if let InteractAction::Focus(f) = action {
-                    focused.set(*f);
-                }
-            });
-            Element::new(widget)
+            let element = interact(
+                content,
+                Role::ListBoxOption,
+                InteractFlags { focusable: true, activate: true, nav_keys: true, focus_on_hover: true, type_ahead: true, ..Default::default() },
+                InteractState { selected: Some(Some(index) == current), ..Default::default() },
+                move |action| match action {
+                    InteractAction::Focus(f) => focused.set(*f),
+                    InteractAction::Activate(_) if !options[index].disabled => {
+                        choose(index);
+                        open.set(false);
+                    }
+                    InteractAction::Nav(key @ (NavKey::Up | NavKey::Down)) => {
+                        if let Some(i) = step(&options, Some(index), *key == NavKey::Down) {
+                            nav.focus(i);
+                        }
+                    }
+                    InteractAction::Nav(key) => {
+                        if let Some(i) = nav_target(*key, index, options.len()) {
+                            nav.focus(i);
+                        }
+                    }
+                    InteractAction::Typed(typed) => {
+                        let search = type_ahead.push(typed);
+                        if let Some(i) = find_typed(&options, &search, Some(index)) {
+                            nav.focus(i);
+                        }
+                    }
+                    _ => {}
+                },
+            );
+            element
                 .style(move |s| row_style(focused.get())(s))
                 .disabled(move || disabled)
         },
+        None,
     );
-    nav.set_scroll(list.id());
+    nav.set_ctl(list_ctl);
     nav.focus(current.unwrap_or(0));
     let height = count.min(VISIBLE_ROWS) as f64 * ROW;
     let list = list.style(move |s| s.height(height).fill_width()).build();
-    Element::new(NewWidget::new(InteractWidget::new(
-        column((list,)).style(|s| s.fill_width()).build().widget,
-        Role::ListBox,
-        InteractFlags::default(),
-        InteractState::default(),
-    )))
-    .style(list_style)
-    .build()
+    interact(column((list,)).style(|s| s.fill_width()).build(), Role::ListBox, InteractFlags::default(), InteractState::default(), |_| {})
+        .style(list_style)
+        .build()
 }
 
 // --- MARK: Combobox
@@ -561,7 +520,7 @@ impl View for ComboboxView {
         // The pointer is on the suggestions (a click there takes the focus from the field
         // for a moment; that mustn't close them).
         let over_list = StoredValue::new(false);
-        let field_id: Rc<std::cell::Cell<Option<masonry::core::WidgetId>>> = Rc::default();
+        let field_id: Rc<std::cell::Cell<Option<NodeId>>> = Rc::default();
         // Taking a suggestion changes the text: don't reopen for that change.
         let accepting = StoredValue::new(false);
         let on_select = self.on_select;
@@ -591,7 +550,7 @@ impl View for ComboboxView {
                 open.set(false);
                 over_list.update_value(|o| *o = false);
                 if let Some(id) = field_for_accept.get() {
-                    bridge::queue_focus(id);
+                    crate::input::focus(id);
                 }
                 if let Some(f) = &on_select {
                     f(text);
@@ -617,40 +576,35 @@ impl View for ComboboxView {
         } else {
             input.build()
         };
-        let wrapper = NewWidget::new(InteractWidget::new(
-            field.widget,
+        let wrapper = interact(
+            field,
             Role::GenericContainer,
-            InteractFlags {
-                watch: true,
-                ..InteractFlags::default()
-            },
-            InteractState {
-                has_popup: true,
-                ..InteractState::default()
-            },
-        ));
-        let wrapper_id = wrapper.id();
-        field_id.set(Some(wrapper_id));
-        bridge::on_typed_action::<InteractAction>(wrapper_id, move |action| {
-            if let InteractAction::FocusWithin(f) = action {
-                focused.update_value(|v| *v = *f);
-                if !f && !over_list.get_value() {
-                    open.set(false);
+            InteractFlags { watch: true, ..Default::default() },
+            InteractState { has_popup: true, ..Default::default() },
+            move |action| {
+                if let InteractAction::FocusWithin(f) = action {
+                    focused.update_value(|v| *v = *f);
+                    if !f && !over_list.get_value() {
+                        open.set(false);
+                    }
                 }
-            }
-        });
+            },
+        );
+        let wrapper_id = wrapper.id;
+        field_id.set(Some(wrapper_id));
 
         let _ = layer_view(
             open,
-            move |element, tree| {
-                let anchor = window_rect(tree, wrapper_id)?;
-                let layer = FloatingLayer::new(element.widget, Placement::new(anchor, Side::Below))
-                    .match_anchor_width();
-                Some(LayerRoot::new(layer.into_root()))
+            move || OverlaySpec {
+                anchor: Some(wrapper_id),
+                placement: Some((Side::Below, 4.0, false)),
+                match_anchor_width: true,
+                keep: vec![wrapper_id],
+                ..Default::default()
             },
             Rc::new(move || suggestion_list(items, active, open, over_list, accept.clone())),
         );
-        Element::new(wrapper).style(|s| s.fill_width()).build()
+        wrapper.style(|s| s.fill_width()).build()
     }
 }
 
@@ -712,52 +666,42 @@ fn suggestion_list(
     });
 
     let nav_rows = nav.clone();
-    let list = virtual_list(
+    let (list, list_ctl) = virtual_list_ctl(
         move || items.with(|i| i.len()),
         move |index| {
             let label = move || items.with(|i| i.get(index).cloned().unwrap_or_default());
             let content = row((text(label).flex(1.0),)).build();
-            let widget = NewWidget::new(InteractWidget::new(
-                content.widget,
-                Role::ListBoxOption,
-                InteractFlags {
-                    activate: true,
-                    watch: true,
-                    ..InteractFlags::default()
-                },
-                InteractState::default(),
-            ));
-            let row_id = widget.id();
-            nav_rows.register(index, row_id);
             let accept = accept.clone();
-            bridge::on_typed_action::<InteractAction>(row_id, move |action| match action {
-                InteractAction::Activate(_) => accept(index),
-                InteractAction::Hover(hovered) => {
-                    over_list.update_value(|o| *o = *hovered);
-                    if *hovered {
-                        active.set(Some(index));
+            let element = interact(
+                content,
+                Role::ListBoxOption,
+                InteractFlags { activate: true, watch: true, ..Default::default() },
+                InteractState::default(),
+                move |action| match action {
+                    InteractAction::Activate(_) => accept(index),
+                    InteractAction::Hover(hovered) => {
+                        over_list.update_value(|o| *o = *hovered);
+                        if *hovered {
+                            active.set(Some(index));
+                        }
                     }
-                }
-                _ => {}
-            });
-            Element::new(widget).style(move |s| row_style(active.get() == Some(index))(s))
+                    _ => {}
+                },
+            );
+            element.style(move |s| row_style(active.get() == Some(index))(s))
         },
+        None,
     );
-    nav.set_scroll(list.id());
+    nav.set_ctl(list_ctl);
     let list = list
         .style(move |s| {
             let rows = items.with(|i| i.len()).clamp(1, VISIBLE_ROWS);
             s.height(rows as f64 * ROW).fill_width()
         })
         .build();
-    Element::new(NewWidget::new(InteractWidget::new(
-        list.widget,
-        Role::ListBox,
-        InteractFlags::default(),
-        InteractState::default(),
-    )))
-    .style(list_style)
-    .build()
+    interact(list, Role::ListBox, InteractFlags::default(), InteractState::default(), |_| {})
+        .style(list_style)
+        .build()
 }
 
 #[cfg(test)]

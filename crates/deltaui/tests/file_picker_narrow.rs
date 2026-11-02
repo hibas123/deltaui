@@ -218,12 +218,12 @@ fn a_short_window_gives_the_list_the_space() {
     assert!(!shown(&h, "Show hidden files"));
 
     // More room again: they come back, and the name field is still the same one.
-    let field = h.find_all::<masonry::widgets::TextInput>();
+    let field = h.inputs();
     h.resize(360, 780);
     h.pump();
     assert!(shown(&h, "Home") && shown(&h, "Show hidden files"));
     assert_eq!(
-        h.find_all::<masonry::widgets::TextInput>(),
+        h.inputs(),
         field,
         "not rebuilt"
     );

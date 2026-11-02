@@ -12,28 +12,22 @@
 //! svg(include_str!("logo.svg")).alt("Company logo").style(|s| s.width(160.0))
 //! ```
 
-use std::any::TypeId;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use masonry::accesskit::{Node, Role};
-use masonry::core::{
-    AccessCtx, ChildrenIds, LayoutCtx, MeasureCtx, NewWidget, PaintCtx, PropertiesRef, RegisterCtx,
-    UpdateCtx, Widget, WidgetMut,
-};
+use masonry::accesskit::Role;
 use masonry::imaging::Painter;
-use masonry::kurbo::{Affine, Axis, BezPath, Cap, Join, Rect, Size, Stroke};
-use masonry::layout::{LenReq, Length};
+use masonry::kurbo::{Affine, BezPath, Cap, Join, Rect, Size, Stroke};
 use masonry::peniko::{
     Blob, Brush, Color, Extend, Fill, Gradient, ImageAlphaType, ImageBrush, ImageData, ImageFormat,
 };
-use masonry::properties::ContentColor;
 use resvg::{tiny_skia, usvg};
 
-use crate::bridge::{LazyId, bind_widget};
-use crate::view::Element;
+use crate::tree::*;
+use taffy::NodeId;
+use crate::view::{bind, Element};
 
 /// `currentColor` is replaced by this color before parsing, then recognized when drawing.
 const CURRENT: (u8, u8, u8) = (1, 2, 3);
@@ -105,7 +99,7 @@ fn options(svg: &str) -> usvg::Options<'static> {
 }
 
 fn font_database() -> Arc<usvg::fontdb::Database> {
-    let registered = crate::fonts::registered_fonts();
+    let registered = crate::text::registered_fonts();
     FONTS.with(|fonts| {
         let mut fonts = fonts.borrow_mut();
         if let Some((count, db)) = fonts.as_ref()
@@ -551,97 +545,29 @@ fn paint_raster(
     }
 }
 
-// --- MARK: Widget
+// --- MARK: View
 
-/// The widget behind [`svg`]: an SVG with its own colors, sized by the SVG unless styled.
-pub struct SvgWidget {
-    source: SvgSource,
-    alt: Option<String>,
-}
-
-impl SvgWidget {
-    /// Changes the SVG.
-    pub fn set_source(this: &mut WidgetMut<'_, Self>, source: SvgSource) {
-        if this.widget.source != source {
-            this.widget.source = source;
-            this.ctx.request_layout();
+fn svg_node(source: SvgSource, alt: Option<String>) -> (NodeId, Rc<RefCell<SvgSource>>) {
+    let shared = Rc::new(RefCell::new(source));
+    let (s, s2) = (shared.clone(), shared.clone());
+    let id = with_tree(|t| {
+        let id = t.new_custom(Custom {
+            measure: Some(Rc::new(move |_| {
+                let size = s2.borrow().size();
+                (size.width as f32, size.height as f32)
+            })),
+            draw: Some(Rc::new(move |p, size, state| {
+                paint_svg(p, &s.borrow(), Rect::from_origin_size((0.0, 0.0), size), state.color, ColorMode::Original, state.scale)
+            })),
+            inherit: false,
+        });
+        t.set_role(id, Role::Image);
+        if let Some(alt) = alt {
+            t.set_label(id, Some(Rc::from(alt.as_str())));
         }
-    }
-
-    /// Changes the description for screen readers (`None`: decorative).
-    pub fn set_alt(this: &mut WidgetMut<'_, Self>, alt: Option<String>) {
-        this.widget.alt = alt;
-        this.ctx.request_accessibility_update();
-    }
-}
-
-impl Widget for SvgWidget {
-    type Action = ();
-
-    fn register_children(&mut self, _: &mut RegisterCtx<'_>) {}
-
-    fn property_changed(&mut self, ctx: &mut UpdateCtx<'_>, property_type: TypeId) {
-        if property_type == TypeId::of::<ContentColor>() {
-            ctx.request_paint_only();
-        }
-    }
-
-    fn measure(
-        &mut self,
-        _: &mut MeasureCtx<'_>,
-        _: &PropertiesRef<'_>,
-        axis: Axis,
-        len_req: LenReq,
-        _: Option<Length>,
-    ) -> Length {
-        // The declared size; `SvgView::width`/`height` scale it with the aspect ratio kept.
-        let size = self.source.size();
-        let natural = match axis {
-            Axis::Horizontal => size.width,
-            Axis::Vertical => size.height,
-        };
-        match len_req {
-            LenReq::FitContent(space) => Length::px(natural.min(space.get())),
-            _ => Length::px(natural),
-        }
-    }
-
-    fn layout(&mut self, _: &mut LayoutCtx<'_>, _: &PropertiesRef<'_>, _: Size) {}
-
-    fn paint(
-        &mut self,
-        ctx: &mut PaintCtx<'_>,
-        props: &PropertiesRef<'_>,
-        painter: &mut Painter<'_>,
-    ) {
-        let color = props
-            .get_inherited::<ContentColor>(ctx.property_cache())
-            .color;
-        let scale = ctx.scale_factor();
-        paint_svg(
-            painter,
-            &self.source,
-            ctx.content_box(),
-            color,
-            ColorMode::Original,
-            scale,
-        );
-    }
-
-    fn accessibility_role(&self) -> Role {
-        Role::Image
-    }
-
-    fn accessibility(&mut self, _: &mut AccessCtx<'_>, _: &PropertiesRef<'_>, node: &mut Node) {
-        match &self.alt {
-            Some(alt) => node.set_label(alt.clone()),
-            None => node.set_hidden(),
-        }
-    }
-
-    fn children_ids(&self) -> ChildrenIds {
-        ChildrenIds::from_slice(&[])
-    }
+        id
+    });
+    (id, shared)
 }
 
 /// An SVG image in its own colors (`currentColor` takes the text color). It's as large as
@@ -654,39 +580,17 @@ impl Widget for SvgWidget {
 ///     svg(include_str!("logo.svg"), height: 32.0, alt: "Logo")
 /// }
 /// ```
-///
-/// Without the macro:
-///
-/// ```ignore
-/// svg(include_str!("logo.svg")).height(32.0).alt("Logo")
-/// ```
 pub fn svg(source: impl Into<SvgSource>) -> SvgView {
-    SvgView {
-        source: SourceKind::Static(source.into()),
-        alt: None,
-        scale_to: None,
-    }
+    SvgView { source: SourceKind::Static(source.into()), alt: None, scale_to: None }
 }
 
 /// An SVG that follows `f` (e.g. switching between two images).
 ///
 /// ```ignore
-/// ui! {
-///     svg_dynamic(move || if dark.get() { LOGO_DARK.into() } else { LOGO_LIGHT.into() })
-/// }
-/// ```
-///
-/// Without the macro:
-///
-/// ```ignore
 /// svg_dynamic(move || if dark.get() { LOGO_DARK.into() } else { LOGO_LIGHT.into() })
 /// ```
 pub fn svg_dynamic(f: impl Fn() -> SvgSource + 'static) -> SvgView {
-    SvgView {
-        source: SourceKind::Dynamic(Box::new(f)),
-        alt: None,
-        scale_to: None,
-    }
+    SvgView { source: SourceKind::Dynamic(Box::new(f)), alt: None, scale_to: None }
 }
 
 enum SourceKind {
@@ -694,23 +598,29 @@ enum SourceKind {
     Dynamic(Box<dyn Fn() -> SvgSource>),
 }
 
+#[derive(Clone, Copy)]
+enum ScaleAxis {
+    Width,
+    Height,
+}
+
 /// An SVG image; see [`svg`].
 pub struct SvgView {
     source: SourceKind,
     alt: Option<String>,
-    scale_to: Option<(Axis, f64)>,
+    scale_to: Option<(ScaleAxis, f64)>,
 }
 
 impl SvgView {
     /// Scales the image to `px` wide (height follows the aspect ratio).
     pub fn width(mut self, px: f64) -> Self {
-        self.scale_to = Some((Axis::Horizontal, px));
+        self.scale_to = Some((ScaleAxis::Width, px));
         self
     }
 
     /// Scales the image to `px` high (width follows the aspect ratio).
     pub fn height(mut self, px: f64) -> Self {
-        self.scale_to = Some((Axis::Vertical, px));
+        self.scale_to = Some((ScaleAxis::Height, px));
         self
     }
 
@@ -723,28 +633,38 @@ impl SvgView {
 
 impl crate::view::View for SvgView {
     fn build(self) -> Element {
-        let id = LazyId::new();
+        let cell: Rc<RefCell<Option<Rc<RefCell<SvgSource>>>>> = Rc::default();
+        let node: Rc<std::cell::Cell<Option<NodeId>>> = Rc::default();
         let source = match self.source {
             SourceKind::Static(source) => source,
-            SourceKind::Dynamic(f) => bind_widget::<SvgWidget, _>(&id, f, SvgWidget::set_source),
+            SourceKind::Dynamic(f) => {
+                let (c2, n2) = (cell.clone(), node.clone());
+                bind(f, move |source| {
+                    if let (Some(shared), Some(id)) = (c2.borrow().as_ref(), n2.get()) {
+                        *shared.borrow_mut() = source;
+                        with_tree(|t| {
+                            if t.exists(id) {
+                                t.invalidate_layout(id);
+                                t.invalidate(id);
+                            }
+                        });
+                    }
+                })
+            }
         };
         let natural = source.size();
-        let widget = NewWidget::new(SvgWidget {
-            source,
-            alt: self.alt,
-        });
-        id.set(widget.id());
-        let element = Element::new(widget);
+        let (id, shared) = svg_node(source, self.alt);
+        *cell.borrow_mut() = Some(shared);
+        node.set(Some(id));
+        let element = Element::new(id);
         match self.scale_to {
             Some((axis, px)) if natural.width > 0.0 && natural.height > 0.0 => {
                 let size = match axis {
-                    Axis::Horizontal => Size::new(px, px * natural.height / natural.width),
-                    Axis::Vertical => Size::new(px * natural.width / natural.height, px),
+                    ScaleAxis::Width => Size::new(px, px * natural.height / natural.width),
+                    ScaleAxis::Height => Size::new(px * natural.width / natural.height, px),
                 };
                 use crate::view::ViewExt;
-                element
-                    .style(move |s| s.size(size.width, size.height))
-                    .build()
+                element.style(move |s| s.size(size.width, size.height)).build()
             }
             _ => element,
         }

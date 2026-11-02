@@ -76,7 +76,7 @@ fn tags_chips_and_wrap() {
         .style(|s| s.padding(16.0).gap(12.0).width(280.0))
     });
     let (tags, only_open) = state.unwrap();
-    let input = h.find_all::<masonry::widgets::TextInput>()[0];
+    let input = h.inputs()[0];
     h.focus(input);
     h.type_text("wayland");
     h.press_key(NamedKey::Enter);
@@ -236,7 +236,7 @@ fn pagination_wraps_instead_of_overflowing() {
     });
     snapshot(&mut h, "pagination_narrow");
     let right = h
-        .find_all::<masonry::widgets::Button>()
+        .find_role(masonry::accesskit::Role::Button)
         .into_iter()
         .map(|id| {
             let w = h.widget(id);
@@ -335,7 +335,7 @@ fn tag_input_with_suggestions_takes_them_and_still_accepts_free_text() {
         .style(|s| s.padding(16.0).gap(12.0).width(300.0))
     });
     let tags = state.unwrap();
-    let input = h.find_all::<masonry::widgets::TextInput>()[0];
+    let input = h.inputs()[0];
     h.focus(input);
     h.type_text("g");
     assert!(h.find_text("graph").is_some() && h.find_text("grpc").is_some());

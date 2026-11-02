@@ -57,7 +57,7 @@ fn color_picker_area_hex_and_outside_changes() {
         "white at top-left: {c:?}"
     );
     // Typing a hex color moves the picker.
-    let hex = h.find_all::<masonry::widgets::TextInput>()[0];
+    let hex = h.inputs()[0];
     h.focus(hex);
     h.press_char("a", Modifiers::CONTROL);
     h.type_text("#336699");

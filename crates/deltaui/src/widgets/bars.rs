@@ -1,27 +1,17 @@
 //! Segmented controls, toolbars (with an overflow menu), status bars and sidebar navigation.
 
-use std::any::TypeId;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use deltaui_reactive::Signal;
-use masonry::accesskit::{Node, Role};
-use masonry::core::{
-    AccessCtx, ChildrenIds, LayoutCtx, MeasureCtx, NewWidget, PaintCtx, PropertiesRef, RegisterCtx,
-    UpdateCtx, Widget, WidgetPod,
-};
-use masonry::imaging::Painter;
-use masonry::kurbo::{Axis, Point, Size};
-use masonry::layout::{LayoutSize, LenReq, Length, SizeDef};
+use masonry::accesskit::Role;
+use taffy::NodeId;
 
-use crate::bridge::{self, LazyId, bind_widget};
 use crate::theme::theme;
+use crate::tree::with_tree;
 use crate::view::{AnyView, Element, IntoText, TextSource, View, ViewExt};
-use crate::widgets::menu::{Menu, MenuAnchor, menu, menu_item, menu_layer};
-use crate::widgets::{
-    DropdownOption, Icon, InteractAction, InteractFlags, InteractState, InteractWidget, NavKey,
-    column, icon, row, text, vertical_divider,
-};
+use crate::widgets::menu::{menu, menu_item, menu_layer, Menu, MenuAnchor};
+use crate::widgets::{column, icon, interact, row, text, vertical_divider, DropdownOption, Icon, InteractAction, InteractFlags, InteractState, NavKey};
 
 fn flat_button(s: crate::Style) -> crate::Style {
     let t = theme();
@@ -101,7 +91,7 @@ impl<T: Clone + PartialEq + 'static> View for SegmentedView<T> {
         let value = self.value;
         let options = Rc::new(self.options);
         let count = options.len();
-        let ids: Rc<Vec<Cell<Option<masonry::core::WidgetId>>>> =
+        let ids: Rc<Vec<Cell<Option<NodeId>>>> =
             Rc::new((0..count).map(|_| Cell::new(None)).collect());
         let mut segments = Vec::new();
         for (index, option) in options.iter().enumerate() {
@@ -115,55 +105,31 @@ impl<T: Clone + PartialEq + 'static> View for SegmentedView<T> {
             ))
             .style(|s| s.gap(crate::space(6.0)))
             .build();
-            let id = LazyId::new();
-            let initial = {
-                let is_selected = is_selected.clone();
-                bind_widget::<InteractWidget, _>(
-                    &id,
-                    move || InteractState {
-                        checked: Some(is_selected()),
-                        label: None,
-                        ..InteractState::default()
-                    },
-                    InteractWidget::set_state,
-                )
-            };
-            let widget = NewWidget::new(InteractWidget::new(
-                content.widget,
-                Role::RadioButton,
-                InteractFlags {
-                    focusable: true,
-                    activate: true,
-                    nav_keys: true,
-                    ..InteractFlags::default()
-                },
-                initial,
-            ));
-            let segment_id = widget.id();
-            id.set(segment_id);
-            ids[index].set(Some(segment_id));
             let (options_action, ids_action) = (options.clone(), ids.clone());
-            bridge::on_typed_action::<InteractAction>(segment_id, move |action| {
-                let enabled = |i: usize| !options_action[i].disabled;
-                let target = match action {
-                    InteractAction::Activate(_) => Some(index),
-                    InteractAction::Nav(NavKey::Left | NavKey::Up) => (1..count)
-                        .map(|d| (index + count - d) % count)
-                        .find(|&i| enabled(i)),
-                    InteractAction::Nav(NavKey::Right | NavKey::Down) => (1..count)
-                        .map(|d| (index + d) % count)
-                        .find(|&i| enabled(i)),
-                    _ => None,
-                };
-                if let Some(target) = target.filter(|&i| enabled(i)) {
-                    value.set(options_action[target].value.clone());
-                    if let Some(id) = ids_action[target].get() {
-                        bridge::queue_focus(id);
+            let element = interact(
+                content,
+                Role::RadioButton,
+                InteractFlags { focusable: true, activate: true, nav_keys: true, ..Default::default() },
+                InteractState { checked: Some(false), ..Default::default() },
+                move |action| {
+                    let enabled = |i: usize| !options_action[i].disabled;
+                    let target = match action {
+                        InteractAction::Activate(_) => Some(index),
+                        InteractAction::Nav(NavKey::Left | NavKey::Up) => (1..count).map(|d| (index + count - d) % count).find(|&i| enabled(i)),
+                        InteractAction::Nav(NavKey::Right | NavKey::Down) => (1..count).map(|d| (index + d) % count).find(|&i| enabled(i)),
+                        _ => None,
+                    };
+                    if let Some(target) = target.filter(|&i| enabled(i)) {
+                        value.set(options_action[target].value.clone());
+                        if let Some(id) = ids_action[target].get() {
+                            crate::input::focus(id);
+                        }
                     }
-                }
-            });
+                },
+            );
+            ids[index].set(Some(element.id));
             let disabled = option.disabled;
-            let segment = Element::new(widget)
+            let segment = element
                 .style(move |s| {
                     let t = theme();
                     // Every segment has the same corners: the outer radius minus the padding.
@@ -188,12 +154,7 @@ impl<T: Clone + PartialEq + 'static> View for SegmentedView<T> {
             });
         }
         let group = row(segments).style(|s| s.gap(crate::space(2.0))).build();
-        Element::new(NewWidget::new(InteractWidget::new(
-            group.widget,
-            Role::RadioGroup,
-            InteractFlags::default(),
-            InteractState::default(),
-        )))
+        interact(group, Role::RadioGroup, InteractFlags::default(), InteractState::default(), |_| {})
     }
 }
 
@@ -343,8 +304,8 @@ impl View for ToolbarView {
     }
 
     fn build_unstyled(self) -> Element {
-        let mut children = Vec::new();
-        let mut flexible = Vec::new();
+        let mut children: Vec<Element> = Vec::new();
+        let mut flexible: Vec<usize> = Vec::new();
         let mut entries: Vec<OverflowEntry> = Vec::new();
         for (index, item) in self.items.into_iter().enumerate() {
             let element = match item {
@@ -401,7 +362,7 @@ impl View for ToolbarView {
             .label(crate::i18n::ui("more"))
             .tooltip(crate::i18n::ui("more"))
             .build();
-        let more_id = more.id();
+        let more_id = more.id;
         let entries = Rc::new(entries);
         let (menu_entries, menu_visible) = (entries.clone(), visible.clone());
         menu_layer(
@@ -425,180 +386,90 @@ impl View for ToolbarView {
             Rc::new(Cell::new(false)),
         );
 
-        let widget = NewWidget::new(OverflowRow {
-            children: children.into_iter().map(|c| c.widget.to_pod()).collect(),
-            flexible,
-            more: more.widget.to_pod(),
-            visible,
-            gap: 2.0,
-        });
-        Element::new(NewWidget::new(InteractWidget::new(
-            widget.erased(),
-            Role::Toolbar,
-            InteractFlags::default(),
-            InteractState::default(),
-        )))
-    }
-}
-
-/// Lays out children in a row; those that don't fit are parked outside the clip and a
-/// "more" button appears at the end. `visible` tells the overflow menu how many fit.
-struct OverflowRow {
-    children: Vec<WidgetPod<dyn Widget>>,
-    /// Indices of spacers that take the remaining width.
-    flexible: Vec<usize>,
-    more: WidgetPod<dyn Widget>,
-    visible: Rc<Cell<usize>>,
-    gap: f64,
-}
-
-/// Where hidden toolbar items wait (outside the clip).
-const PARKED: f64 = -1.0e6;
-
-impl Widget for OverflowRow {
-    type Action = ();
-
-    fn register_children(&mut self, ctx: &mut RegisterCtx<'_>) {
-        for child in &mut self.children {
-            ctx.register_child(child);
-        }
-        ctx.register_child(&mut self.more);
-    }
-
-    fn property_changed(&mut self, _: &mut UpdateCtx<'_>, _: TypeId) {}
-
-    fn measure(
-        &mut self,
-        ctx: &mut MeasureCtx<'_>,
-        _: &PropertiesRef<'_>,
-        axis: Axis,
-        len_req: LenReq,
-        _: Option<Length>,
-    ) -> Length {
-        let mut lengths = Vec::new();
-        for child in self
-            .children
-            .iter_mut()
-            .chain(std::iter::once(&mut self.more))
-        {
-            lengths.push(ctx.compute_length(
-                child,
-                LenReq::MaxContent.into(),
-                LayoutSize::NONE,
-                axis,
-                None,
-            ));
-        }
-        match axis {
-            // As wide as offered (it shrinks into the overflow menu).
-            Axis::Horizontal => match len_req {
-                LenReq::FitContent(space) => space,
-                // Everything can go into the overflow menu: only its button is a must.
-                LenReq::MinContent => lengths.last().copied().unwrap_or(Length::ZERO),
-                LenReq::MaxContent => lengths.iter().fold(Length::ZERO, |a, b| {
-                    a.saturating_add(*b).saturating_add(Length::px(self.gap))
-                }),
-            },
-            Axis::Vertical => lengths.into_iter().fold(Length::ZERO, Length::max),
-        }
-    }
-
-    fn layout(&mut self, ctx: &mut LayoutCtx<'_>, _: &PropertiesRef<'_>, size: Size) {
-        ctx.set_clip_path(size.to_rect());
-        let natural = |ctx: &mut LayoutCtx<'_>, child: &mut WidgetPod<dyn Widget>| {
-            ctx.compute_size(child, SizeDef::MAX, size.into())
-        };
-        let sizes: Vec<Size> = self.children.iter_mut().map(|c| natural(ctx, c)).collect();
-        let more = natural(ctx, &mut self.more);
-        let fixed: f64 = sizes
-            .iter()
-            .enumerate()
-            .filter(|(i, _)| !self.flexible.contains(i))
-            .map(|(_, s)| s.width + self.gap)
-            .sum();
-        // How many fit (reserving room for the "more" button if not all do).
-        let mut visible = self.children.len();
-        if fixed > size.width {
-            let mut used = more.width;
-            visible = 0;
-            for (i, s) in sizes.iter().enumerate() {
-                let w = if self.flexible.contains(&i) {
-                    0.0
-                } else {
-                    s.width + self.gap
-                };
-                if used + w > size.width {
-                    break;
+        // Children that don't fit are hidden after layout; the "more" button shows then.
+        let count = children.len();
+        let nodes: Vec<NodeId> = children.iter().map(|c| c.id).collect();
+        let more_node = more.id;
+        let bar = row((crate::widgets::empty(),)).build();
+        let bar_node = bar.id;
+        with_tree(|t| {
+            t.set_clip(bar_node, true);
+            let all: Vec<NodeId> = nodes.iter().copied().chain(std::iter::once(more_node)).collect();
+            t.set_children(bar_node, &all);
+            t.set_displayed(more_node, false);
+            t.set_base(bar_node, |b| {
+                b.gap = taffy::Size { width: taffy::prelude::length(2.0), height: taffy::prelude::length(0.0) };
+                b.align_items = taffy::AlignItems::CENTER;
+                b.min_size.width = taffy::prelude::length(0.0);
+            });
+            for (i, n) in nodes.iter().enumerate() {
+                if flexible.contains(&i) {
+                    t.set_spec(*n, |s| s.flex = Some(1.0));
                 }
-                used += w;
-                visible = i + 1;
+                t.set_base(*n, |b| b.flex_shrink = 0.0);
             }
-        }
-        self.visible.set(visible);
-        let shown_fixed: f64 = sizes[..visible]
-            .iter()
-            .enumerate()
-            .filter(|(i, _)| !self.flexible.contains(i))
-            .map(|(_, s)| s.width + self.gap)
-            .sum();
-        let reserved = if visible < self.children.len() {
-            more.width
-        } else {
-            0.0
-        };
-        let flexible_count = self
-            .flexible
-            .iter()
-            .filter(|&&i| i < visible)
-            .count()
-            .max(1);
-        let spare = ((size.width - shown_fixed - reserved) / flexible_count as f64).max(0.0);
-
-        let mut x = 0.0;
-        for (i, child) in self.children.iter_mut().enumerate() {
-            let mut child_size = sizes[i];
-            if self.flexible.contains(&i) {
-                child_size.width = spare;
-            }
-            ctx.run_layout(child, child_size);
-            if i < visible {
-                let y = (size.height - child_size.height) / 2.0;
-                ctx.place_child(child, Point::new(x, y));
-                x += child_size.width
-                    + if self.flexible.contains(&i) {
-                        0.0
-                    } else {
-                        self.gap
-                    };
-            } else {
-                ctx.place_child(child, Point::new(PARKED, 0.0));
-            }
-        }
-        ctx.run_layout(&mut self.more, more);
-        if visible < self.children.len() {
-            ctx.place_child(
-                &mut self.more,
-                Point::new(size.width - more.width, (size.height - more.height) / 2.0),
-            );
-        } else {
-            ctx.place_child(&mut self.more, Point::new(PARKED, 0.0));
-        }
-    }
-
-    fn paint(&mut self, _: &mut PaintCtx<'_>, _: &PropertiesRef<'_>, _: &mut Painter<'_>) {}
-
-    fn accessibility_role(&self) -> Role {
-        Role::GenericContainer
-    }
-
-    fn accessibility(&mut self, _: &mut AccessCtx<'_>, _: &PropertiesRef<'_>, _: &mut Node) {}
-
-    fn children_ids(&self) -> ChildrenIds {
-        self.children
-            .iter()
-            .map(|c| c.id())
-            .chain(std::iter::once(self.more.id()))
-            .collect()
+        });
+        let widths: Rc<RefCell<Vec<f64>>> = Rc::new(RefCell::new(vec![f64::NAN; count + 1]));
+        let hook_visible = visible.clone();
+        let hook = crate::tree::add_layout_hook(Rc::new(move || {
+            with_tree(|t| {
+                if !t.exists(bar_node) || t.window_of(bar_node).is_none() {
+                    return false;
+                }
+                let width = t.size_of(bar_node).0 as f64;
+                let gap = 2.0;
+                let mut widths = widths.borrow_mut();
+                let all: Vec<NodeId> = nodes.iter().copied().chain(std::iter::once(more_node)).collect();
+                for (i, n) in all.iter().enumerate() {
+                    if t.displayed(*n) {
+                        widths[i] = t.size_of(*n).0 as f64;
+                    }
+                }
+                // Not measured yet (never shown): show everything once, then decide.
+                if widths.iter().any(|w| w.is_nan()) {
+                    let mut changed = false;
+                    for (i, n) in all.iter().enumerate() {
+                        if widths[i].is_nan() && !t.displayed(*n) {
+                            t.set_displayed(*n, true);
+                            changed = true;
+                        }
+                    }
+                    return changed;
+                }
+                let more_w = widths[count];
+                let fixed: f64 = (0..count).filter(|i| !flexible.contains(i)).map(|i| widths[i] + gap).sum();
+                let mut visible_count = count;
+                if fixed > width {
+                    let mut used = more_w;
+                    visible_count = 0;
+                    for i in 0..count {
+                        let w = if flexible.contains(&i) { 0.0 } else { widths[i] + gap };
+                        if used + w > width {
+                            break;
+                        }
+                        used += w;
+                        visible_count = i + 1;
+                    }
+                }
+                hook_visible.set(visible_count);
+                let mut changed = false;
+                for (i, n) in nodes.iter().enumerate() {
+                    let want = i < visible_count;
+                    if t.displayed(*n) != want {
+                        t.set_displayed(*n, want);
+                        changed = true;
+                    }
+                }
+                let want_more = visible_count < count;
+                if t.displayed(more_node) != want_more {
+                    t.set_displayed(more_node, want_more);
+                    changed = true;
+                }
+                changed
+            })
+        }));
+        deltaui_reactive::on_cleanup(move || crate::tree::remove_layout_hook(hook));
+        interact(bar, Role::Toolbar, InteractFlags::default(), InteractState::default(), |_| {})
     }
 }
 
@@ -625,12 +496,7 @@ pub fn status_bar<C: crate::view::ViewSeq>(children: C) -> Element {
     let bar = row(children)
         .style(|s| s.gap(crate::space(12.0)).fill_width())
         .build();
-    Element::new(NewWidget::new(InteractWidget::new(
-        bar.widget,
-        Role::Status,
-        InteractFlags::default(),
-        InteractState::default(),
-    )))
+    interact(bar, Role::Status, InteractFlags::default(), InteractState::default(), |_| {})
     .style(|s| {
         let t = theme();
         s.fill_width()
@@ -690,7 +556,7 @@ pub fn sidebar<K: Clone + PartialEq + 'static>(selected: Signal<K>) -> SidebarVi
     }
 }
 
-/// A sidebar that follows the router: the item of the current page is highlighted, and a
+/// Sidebar navigation driven by the router: the selected item is the current page and a
 /// chosen item navigates ([`Router::push`](crate::router::Router::push)). The router stays
 /// the only source of truth; there is no signal to keep in sync.
 ///
@@ -702,8 +568,8 @@ pub fn sidebar<K: Clone + PartialEq + 'static>(selected: Signal<K>) -> SidebarVi
 /// ```
 pub fn sidebar_routed<R: crate::router::Route>(router: crate::router::Router<R>) -> SidebarView<R> {
     let selected = Signal::new(router.get());
-    deltaui_reactive::effect(move || selected.set_if_changed(router.get()));
-    deltaui_reactive::effect(move || {
+    deltaui_reactive::Effect::new(move || selected.set_if_changed(router.get()));
+    deltaui_reactive::Effect::new(move || {
         let page = selected.get();
         // Only a choice in the sidebar navigates; a change of the router must not push back.
         if !deltaui_reactive::untrack(|| router.is_active(&page)) {
@@ -786,7 +652,7 @@ impl<K: Clone + PartialEq + 'static> View for SidebarView<K> {
     fn build_unstyled(self) -> Element {
         let selected = self.selected;
         let collapsed = self.collapsed.unwrap_or_else(|| Signal::new(false));
-        let ids: Rc<RefCell<Vec<(K, masonry::core::WidgetId)>>> = Rc::default();
+        let ids: Rc<RefCell<Vec<(K, NodeId)>>> = Rc::default();
         let mut children = Vec::new();
         for entry in self.entries {
             match entry {
@@ -852,57 +718,36 @@ impl<K: Clone + PartialEq + 'static> View for SidebarView<K> {
                     ))
                     .style(|s| s.gap(crate::space(8.0)))
                     .build();
-                    let id = LazyId::new();
-                    let initial = {
-                        let (is_selected, label) = (is_selected.clone(), label.clone());
-                        bind_widget::<InteractWidget, _>(
-                            &id,
-                            move || InteractState {
-                                selected: Some(is_selected()),
-                                label: Some(label()),
-                                ..InteractState::default()
-                            },
-                            InteractWidget::set_state,
-                        )
-                    };
-                    let widget = NewWidget::new(InteractWidget::new(
-                        content.widget,
-                        Role::Link,
-                        InteractFlags {
-                            focusable: true,
-                            activate: true,
-                            nav_keys: true,
-                            ..InteractFlags::default()
-                        },
-                        initial,
-                    ));
-                    let item_id = widget.id();
-                    id.set(item_id);
-                    ids.borrow_mut().push((key.clone(), item_id));
                     let ids_action = ids.clone();
                     let item_key = key.clone();
-                    bridge::on_typed_action::<InteractAction>(item_id, move |action| {
-                        let ids = ids_action.borrow();
-                        let Some(index) = ids.iter().position(|(_, id)| *id == item_id) else {
-                            return;
-                        };
-                        match action {
-                            InteractAction::Activate(_) => selected.set(item_key.clone()),
-                            InteractAction::Nav(NavKey::Down) => {
-                                if let Some((_, id)) = ids.get(index + 1) {
-                                    bridge::queue_focus(*id);
+                    let element = interact(
+                        content,
+                        Role::Link,
+                        InteractFlags { focusable: true, activate: true, nav_keys: true, ..Default::default() },
+                        InteractState { selected: Some(false), label: Some(label()), ..Default::default() },
+                        move |action| {
+                            let ids = ids_action.borrow();
+                            let Some(index) = ids.iter().position(|(k, _)| *k == item_key) else {
+                                return;
+                            };
+                            match action {
+                                InteractAction::Activate(_) => selected.set(item_key.clone()),
+                                InteractAction::Nav(NavKey::Down) => {
+                                    if let Some((_, id)) = ids.get(index + 1) {
+                                        crate::input::focus(*id);
+                                    }
                                 }
-                            }
-                            InteractAction::Nav(NavKey::Up) => {
-                                if let Some((_, id)) = index.checked_sub(1).and_then(|i| ids.get(i))
-                                {
-                                    bridge::queue_focus(*id);
+                                InteractAction::Nav(NavKey::Up) => {
+                                    if let Some((_, id)) = index.checked_sub(1).and_then(|i| ids.get(i)) {
+                                        crate::input::focus(*id);
+                                    }
                                 }
+                                _ => {}
                             }
-                            _ => {}
-                        }
-                    });
-                    let item = Element::new(widget).style(move |s| {
+                        },
+                    );
+                    ids.borrow_mut().push((key.clone(), element.id));
+                    let item = element.style(move |s| {
                         let t = theme();
                         let s = s
                             .fill_width()
@@ -942,11 +787,6 @@ impl<K: Clone + PartialEq + 'static> View for SidebarView<K> {
         let list = column(children)
             .style(|s| s.gap(crate::space(2.0)).fill_width())
             .build();
-        Element::new(NewWidget::new(InteractWidget::new(
-            list.widget,
-            Role::Navigation,
-            InteractFlags::default(),
-            InteractState::default(),
-        )))
+        interact(list, Role::Navigation, InteractFlags::default(), InteractState::default(), |_| {})
     }
 }

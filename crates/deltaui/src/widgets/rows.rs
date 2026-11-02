@@ -2,80 +2,55 @@
 //! follows the selection, and scrolling the focused row into view.
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
 use std::rc::Rc;
 
-use crate::widgets::virtual_scroll::VirtualScroll;
-use deltaui_reactive::on_cleanup;
-use masonry::core::WidgetId;
+use taffy::NodeId;
 
-use crate::bridge;
-use crate::widgets::NavKey;
+use crate::widgets::{NavKey, VirtualCtl};
 
 /// How many rows Page Up/Down move.
 const PAGE: usize = 10;
 
-/// The built rows of a virtual list, by index.
+/// Focus and scrolling of the rows of a virtual list, by index.
 #[derive(Default)]
 pub(crate) struct RowNav {
-    rows: RefCell<HashMap<usize, WidgetId>>,
+    ctl: RefCell<Option<VirtualCtl>>,
     /// A row to focus once it's built (after scrolling to it).
     pending: Cell<Option<usize>>,
-    scroll: Cell<Option<WidgetId>>,
 }
 
 impl RowNav {
-    pub(crate) fn set_scroll(&self, id: WidgetId) {
-        self.scroll.set(Some(id));
-    }
-
-    /// Records the widget of row `index` (while the current owner lives).
-    pub(crate) fn register(self: &Rc<Self>, index: usize, id: WidgetId) {
-        self.rows.borrow_mut().insert(index, id);
-        if self.pending.get() == Some(index) {
-            self.pending.set(None);
-            bridge::queue_focus(id);
-        }
+    pub(crate) fn set_ctl(self: &Rc<Self>, ctl: VirtualCtl) {
         let nav = self.clone();
-        on_cleanup(move || {
-            let mut rows = nav.rows.borrow_mut();
-            if rows.get(&index) == Some(&id) {
-                rows.remove(&index);
+        ctl.on_built(move |index, node: NodeId| {
+            if nav.pending.get() == Some(index) {
+                nav.pending.set(None);
+                crate::input::focus(node);
             }
         });
+        *self.ctl.borrow_mut() = Some(ctl);
     }
 
     /// Focuses row `index`, scrolling it into view.
     pub(crate) fn focus(&self, index: usize) {
-        let Some(scroll) = self.scroll.get() else {
-            return;
-        };
-        let row = self.rows.borrow().get(&index).copied();
-        match row {
-            Some(row) => {
-                bridge::queue_focus(row);
-                bridge::queue_edit::<VirtualScroll>(scroll, move |mut list| {
-                    VirtualScroll::scroll_into_view(&mut list, index);
-                });
+        let Some(ctl) = self.ctl.borrow().clone() else { return };
+        match ctl.node_of(index) {
+            Some(node) => {
+                crate::input::focus(node);
+                ctl.scroll_into_view(index);
             }
             None => {
                 // Not built: jump there; it gets focus once it exists.
                 self.pending.set(Some(index));
-                bridge::queue_edit::<VirtualScroll>(scroll, move |mut list| {
-                    VirtualScroll::scroll_to(&mut list, index);
-                });
+                ctl.scroll_to(index);
             }
         }
     }
-}
 
-impl RowNav {
     /// Scrolls row `index` into view without focusing it.
     pub(crate) fn reveal(&self, index: usize) {
-        if let Some(scroll) = self.scroll.get() {
-            bridge::queue_edit::<VirtualScroll>(scroll, move |mut list| {
-                VirtualScroll::scroll_into_view(&mut list, index);
-            });
+        if let Some(ctl) = self.ctl.borrow().as_ref() {
+            ctl.scroll_into_view(index);
         }
     }
 }
@@ -257,13 +232,10 @@ where
     V: crate::view::View,
 {
     use masonry::accesskit::Role;
-    use masonry::core::NewWidget;
 
     use crate::theme::theme;
-    use crate::view::{Element, View, ViewExt};
-    use crate::widgets::{
-        Icon, InteractAction, InteractFlags, InteractState, InteractWidget, icon, row,
-    };
+    use crate::view::{View, ViewExt};
+    use crate::widgets::{icon, interact, row, Icon, InteractAction, InteractFlags, InteractState};
 
     let key = Rc::new(key);
     let position_key = key.clone();
@@ -286,41 +258,36 @@ where
             ))
             .style(|s| s.gap(8.0).fill_width())
             .build();
-            let widget = NewWidget::new(InteractWidget::new(
-                content.widget,
-                Role::ListItem,
-                InteractFlags {
-                    focusable: true,
-                    nav_keys: true,
-                    modifiers: true,
-                    watch: true,
-                    ..InteractFlags::default()
-                },
-                InteractState::default(),
-            ));
             let (action_key, drag_key, drop_key) = (k.clone(), k.clone(), k);
             let action_position = position.clone();
             // The pointer may be over a child of the row, not the row itself, so the `hovered`
             // style variant wouldn't apply: follow the pointer in the subtree.
             let hovered = deltaui_reactive::Signal::new(false);
-            bridge::on_typed_action::<InteractAction>(widget.id(), move |action| {
-                if let InteractAction::Hover(over) = action {
-                    hovered.set(*over);
-                    return;
-                }
-                if let InteractAction::NavWith(nav, modifiers) = action
-                    && modifiers.alt()
-                    && let Some(from) = action_position(&action_key)
-                {
-                    match nav {
-                        NavKey::Up if from > 0 => move_item(from, from - 1),
-                        NavKey::Down => move_item(from, from + 1),
-                        _ => {}
+            let element = interact(
+                content,
+                Role::ListItem,
+                InteractFlags { focusable: true, nav_keys: true, modifiers: true, watch: true, ..Default::default() },
+                InteractState::default(),
+                move |action| {
+                    if let InteractAction::Hover(over) = action {
+                        hovered.set(*over);
+                        return;
                     }
-                }
-            });
+                    if let InteractAction::NavWith(nav, modifiers) = action {
+                        if modifiers.alt() {
+                            if let Some(from) = action_position(&action_key) {
+                                match nav {
+                                    NavKey::Up if from > 0 => move_item(from, from - 1),
+                                    NavKey::Down => move_item(from, from + 1),
+                                    _ => {}
+                                }
+                            }
+                        }
+                    }
+                },
+            );
             let (drag_position, drop_position) = (position.clone(), position.clone());
-            Element::new(widget)
+            element
                 .style(move |s| {
                     let t = theme();
                     let s = s

@@ -1,145 +1,18 @@
-//! Non-interactive views: indicators, images, dividers, selectable text, custom drawing.
+//! Non-interactive views: images, selectable text, custom drawing.
 
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 use std::sync::Arc;
 
-use deltaui_reactive::Signal;
-use masonry::core::NewWidget;
+use deltaui_reactive::{Effect, Signal};
 use masonry::imaging::Painter;
-use masonry::kurbo::Size;
+use masonry::kurbo::{Rect, Size};
 use masonry::peniko::{ImageAlphaType, ImageBrush, ImageData, ImageFormat};
-use masonry::widgets::{
-    Badge, Canvas, CanvasSizeChanged, Divider, Image, ProgressBar, Prose, TextArea,
-};
 
-use crate::bridge::{self, LazyId, bind_widget};
+
+use crate::tree::*;
 use crate::view::{Element, IntoText, View, ViewExt};
-
-/// A progress bar. `None` shows an indeterminate bar; `Some(0.0..=1.0)` the progress.
-///
-/// ```ignore
-/// ui! {
-///     column {
-///         progress(move || Some(done.get() as f64 / total as f64)),
-///         progress(|| None), // indeterminate
-///     }
-/// }
-/// ```
-///
-/// Without the macro:
-///
-/// ```ignore
-/// column((progress(move || Some(done.get() as f64 / total as f64)), progress(|| None)))
-/// ```
-pub fn progress(value: impl Fn() -> Option<f64> + 'static) -> Element {
-    // The percentage text sits in the middle of the bar, and the bar's fill passes through it:
-    // the bar paints it twice, in the color for the track and in the one for the fill, each
-    // where its background is. The colors are the ones that read on those backgrounds.
-    let colors = || crate::theme::theme_with(|t| (t.text_on(t.control), t.text_on(t.accent)));
-    let id = LazyId::new();
-    let initial = bind_widget::<ProgressBar, _>(&id, value, ProgressBar::set_progress);
-    let widget = NewWidget::new(ProgressBar::new(initial));
-    id.set(widget.id());
-    let (off_bar, on_bar) = bridge::bind(colors, move |(off_bar, on_bar)| {
-        bridge::queue_edit::<ProgressBar>(widget_id_of(&id), move |mut bar| {
-            ProgressBar::set_label_colors(&mut bar, off_bar, on_bar);
-        });
-    });
-    bridge::queue_edit::<ProgressBar>(widget.id(), move |mut bar| {
-        ProgressBar::set_label_colors(&mut bar, off_bar, on_bar);
-    });
-    Element::new(widget)
-}
-
-fn widget_id_of(id: &LazyId) -> masonry::core::WidgetId {
-    id.get().expect("the progress bar was built")
-}
-
-/// A loading spinner.
-/// It only animates while visible.
-///
-/// ```ignore
-/// ui! {
-///     row { spinner(), text("Loading…") }
-/// }
-/// ```
-///
-/// Without the macro:
-///
-/// ```ignore
-/// row((spinner(), text("Loading…")))
-/// ```
-pub fn spinner() -> Element {
-    Element::new(NewWidget::new(crate::widgets::SpinnerWidget::default()))
-}
-
-/// A horizontal separator line.
-///
-/// ```ignore
-/// ui! {
-///     column { text("Above"), divider(), text("Below") }
-/// }
-/// ```
-///
-/// Without the macro:
-///
-/// ```ignore
-/// column((text("Above"), divider(), text("Below")))
-/// ```
-pub fn divider() -> Element {
-    Element::new(NewWidget::new(Divider::horizontal()))
-}
-
-/// A vertical separator line.
-///
-/// ```ignore
-/// ui! {
-///     row { text("One"), vertical_divider(), text("Two") }
-/// }
-/// ```
-///
-/// Without the macro:
-///
-/// ```ignore
-/// row((text("One"), vertical_divider(), text("Two")))
-/// ```
-pub fn vertical_divider() -> Element {
-    Element::new(NewWidget::new(Divider::vertical()))
-}
-
-/// A small pill with text, e.g. a counter.
-///
-/// ```ignore
-/// ui! {
-///     badge("3")
-/// }
-/// ```
-///
-/// Without the macro:
-///
-/// ```ignore
-/// badge("3")
-/// ```
-pub fn badge(text: impl IntoText) -> Element {
-    let id = LazyId::new();
-    let initial = text.into_text().bind({
-        let id = id.clone();
-        move |t| {
-            if let Some(id) = id.get() {
-                // The label keeps its style, and it is changed in place: replacing the child
-                // twice before the tree took the first new one panicked ("child not found").
-                bridge::queue_edit::<Badge>(id, move |mut w| {
-                    let mut child = Badge::child_mut(&mut w);
-                    if let Some(mut label) = child.try_downcast::<masonry::widgets::Label>() {
-                        masonry::widgets::Label::set_text(&mut label, t);
-                    }
-                });
-            }
-        }
-    });
-    let widget = NewWidget::new(Badge::with_text(initial));
-    id.set(widget.id());
-    Element::new(widget)
-}
+use crate::widgets::controls::{custom_leaf, redraw_on};
 
 /// Text that can be selected and copied (but not edited).
 ///
@@ -148,28 +21,19 @@ pub fn badge(text: impl IntoText) -> Element {
 ///     selectable_text("Order #12345")
 /// }
 /// ```
-///
-/// Without the macro:
-///
-/// ```ignore
-/// selectable_text("Order #12345")
-/// ```
 pub fn selectable_text(text: impl IntoText) -> Element {
-    let id = LazyId::new();
-    let initial = text.into_text().bind({
-        let id = id.clone();
-        move |t| {
-            if let Some(id) = id.get() {
-                bridge::queue_edit::<Prose>(id, move |mut w| {
-                    let mut area = Prose::text_mut(&mut w);
-                    TextArea::reset_text(&mut area, &t);
-                });
-            }
-        }
-    });
-    let widget = NewWidget::new(Prose::new(&initial));
-    id.set(widget.id());
-    Element::new(widget)
+    let source = text.into_text();
+    let value = Signal::new(source.get());
+    if let crate::view::TextSource::Dynamic(f) = source {
+        Effect::new(move || {
+            let t = f();
+            deltaui_reactive::untrack(|| value.set_if_changed(t));
+        });
+    }
+    let mut cfg = crate::widgets::editor::EditorConfig::new(value);
+    cfg.multiline = true;
+    cfg.read_only = true;
+    crate::widgets::editor::build_editor(cfg)
 }
 
 // --- MARK: Images
@@ -309,18 +173,8 @@ pub use masonry::properties::ObjectFit as Fit;
 ///     image(move || photo.get(), fit: Fit::Cover, alt: "A mountain", style: { size: (160.0, 120.0) })
 /// }
 /// ```
-///
-/// Without the macro:
-///
-/// ```ignore
-/// image(move || photo.get()).fit(Fit::Cover).alt("A mountain").style(|s| s.size(160.0, 120.0))
-/// ```
 pub fn image(source: impl Fn() -> ImageSource + 'static) -> ImageView {
-    ImageView {
-        source: Box::new(source),
-        alt: None,
-        fit: None,
-    }
+    ImageView { source: Box::new(source), alt: None, fit: None }
 }
 
 /// An image; see [`image()`](crate::image()).
@@ -346,21 +200,48 @@ impl ImageView {
 
 impl View for ImageView {
     fn build(self) -> Element {
-        let id = LazyId::new();
-        let initial = bind_widget::<Image, _>(&id, self.source, |w, s: ImageSource| {
-            Image::set_image_data(w, s.0)
+        let current = Rc::new(RefCell::new(None::<ImageSource>));
+        let (measure_current, draw_current) = (current.clone(), current.clone());
+        let fit = self.fit.unwrap_or_default();
+        let id = custom_leaf(
+            Some(Rc::new(move |max_w| {
+                // The natural size, shrunk to fit the width on offer.
+                let (w, h) = measure_current.borrow().as_ref().map(|i| i.size()).unwrap_or((0, 0));
+                let (w, h) = (w as f32, h as f32);
+                match max_w {
+                    Some(m) if w > m && w > 0.0 => (m, h * m / w),
+                    _ => (w, h),
+                }
+            })),
+            false,
+            move |p, size, _| {
+                if let Some(image) = draw_current.borrow().as_ref() {
+                    let (iw, ih) = image.size();
+                    let content = Rect::from_origin_size((0.0, 0.0), size);
+                    let transform = fit.affine(content, Rect::new(0.0, 0.0, iw as f64, ih as f64));
+                    p.with_fill_clip(content, |p| {
+                        p.draw_image(image.brush(), transform);
+                    });
+                }
+            },
+        );
+        let source = self.source;
+        Effect::new(move || {
+            let image = source();
+            *current.borrow_mut() = Some(image);
+            with_tree(|t| {
+                if t.exists(id) {
+                    t.invalidate_layout(id);
+                }
+            });
         });
-        let mut image = Image::new(initial.0);
-        image = match self.alt {
-            Some(alt) => image.with_alt_text(alt),
-            None => image.decorative(true),
-        };
-        let mut widget = NewWidget::new(image);
-        if let Some(fit) = self.fit {
-            widget = widget.with_props(masonry::core::PropertySet::one(fit));
-        }
-        id.set(widget.id());
-        Element::new(widget)
+        with_tree(|t| {
+            t.set_role(id, masonry::accesskit::Role::Image);
+            if let Some(alt) = &self.alt {
+                t.set_label(id, Some(Rc::from(alt.as_str())));
+            }
+        });
+        Element::new(id)
     }
 }
 
@@ -493,35 +374,21 @@ impl View for AsyncImageView {
 ///     })
 /// }
 /// ```
-///
-/// Without the macro:
-///
-/// ```ignore
-/// canvas(move |p, size| {
-///     p.fill_rect(Rect::from_origin_size((0.0, 0.0), size), theme().accent);
-/// })
-/// ```
 pub fn canvas(draw: impl Fn(&mut Painter<'_>, Size) + 'static) -> Element {
-    let size = Signal::new(Size::ZERO);
-    let widget = NewWidget::new(Canvas::default());
-    let id = widget.id();
-    let draw = std::rc::Rc::new(draw);
-    deltaui_reactive::Effect::new(move || {
-        let size = size.get();
-        // Record the drawing now (tracking signals), replay it into the canvas later.
-        let mut recording = masonry::imaging::record::Scene::new();
-        {
-            let mut painter = Painter::new(&mut recording);
-            draw(&mut painter.as_dyn(), size);
-        }
-        bridge::queue_edit::<Canvas>(id, move |mut w| {
-            Canvas::update_scene(&mut w, move |_, scene, _| {
-                Painter::new(scene).replay(&recording)
-            });
-        });
+    let draw = Rc::new(draw);
+    let last_size = Rc::new(Cell::new(Size::new(1.0, 1.0)));
+    let (paint_draw, paint_size) = (draw.clone(), last_size.clone());
+    let id = custom_leaf(None, false, move |p, size, _| {
+        paint_size.set(size);
+        paint_draw(p, size);
     });
-    bridge::on_typed_action::<CanvasSizeChanged>(id, move |changed| {
-        size.set_if_changed(changed.size)
+    // Tracks the signals `draw` reads (with the last size) and repaints when they change.
+    redraw_on(id, move || {
+        let mut scratch = masonry::imaging::record::Scene::new();
+        let mut painter = Painter::new(&mut scratch);
+        draw(&mut painter.as_dyn(), last_size.get());
     });
-    Element::new(widget)
+    // A canvas without a size of its own has none; give it the room it is offered.
+    with_tree(|t| t.set_base(id, |b| b.flex_grow = 0.0));
+    Element::new(id)
 }

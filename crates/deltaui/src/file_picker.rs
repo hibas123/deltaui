@@ -15,7 +15,7 @@ use crate::dialog::FileDialog;
 use crate::i18n::ui;
 use crate::prelude::*;
 use crate::view::{AnyView, Element};
-use crate::widgets::dialogs::{confirm, main_button, show as show_modal};
+use crate::widgets::{confirm, main_button, show_modal};
 
 /// What the picker is for.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -228,7 +228,7 @@ fn picker(
     options: FileDialog,
     kind: Kind,
     finish: Rc<dyn Fn(Vec<PathBuf>)>,
-    focus: &std::cell::Cell<Option<masonry::core::WidgetId>>,
+    focus: &std::cell::Cell<Option<taffy::NodeId>>,
 ) -> Element {
     let start = options
         .directory
@@ -496,7 +496,7 @@ fn picker(
             .build()
     };
 
-    let focus_id: Rc<Cell<Option<masonry::core::WidgetId>>> = Rc::default();
+    let focus_id: Rc<Cell<Option<taffy::NodeId>>> = Rc::default();
     let (focus_target, accept_body) = (focus_id.clone(), accept.clone());
     let cancel_body = finish.clone();
     let body = move |compact: bool| -> AnyView {
@@ -526,9 +526,9 @@ fn picker(
                 Kind::Open { .. } => !compact,
             };
             focus_target.set(Some(if wants_name {
-                name_field.id()
+                name_field.id
             } else {
-                accept_field.id()
+                accept_field.id
             }));
         }
         // In a row the field takes the free width; stacked it keeps its own height.

@@ -64,7 +64,7 @@ fn tabs_switch_build_lazily_and_keep_state() {
     // Back: the first tab kept its input and wasn't rebuilt.
     h.click_text("General");
     assert_eq!(built.get_untracked(), ["general", "network"]);
-    let input = h.find_all::<masonry::widgets::TextInput>()[0];
+    let input = h.inputs()[0];
     assert_eq!(h.input_text(input), "Ada");
 
     // Keyboard: arrows move selection and focus, wrapping around.
@@ -140,7 +140,7 @@ fn toasts_show_stack_and_expire() {
     });
 
     // The close button.
-    let close_buttons = h.find_all::<masonry::widgets::Button>().len();
+    let close_buttons = h.find_role(masonry::accesskit::Role::Button).len();
     assert!(close_buttons > 3);
 }
 
@@ -212,7 +212,7 @@ fn dynamic_tabs_open_close_reorder_and_keep_state() {
     assert_eq!(current.get_untracked(), Some(2));
     assert!(h.find_text("Editing two.txt").is_some());
     h.click_text("one.txt");
-    let inputs = h.find_all::<masonry::widgets::TextInput>();
+    let inputs = h.inputs();
     let visible: Vec<String> = inputs
         .iter()
         .filter(|id| !h.widget(**id).ctx().is_stashed())

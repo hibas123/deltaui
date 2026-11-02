@@ -11,26 +11,21 @@
 //! the gesture belongs to that child: dragging a slider inside a draggable card moves the
 //! slider, not the card.
 
-use std::any::TypeId;
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
 
-use masonry::accesskit::{Node, Role};
-use masonry::core::{
-    AccessCtx, ChildrenIds, EventCtx, LayoutCtx, MeasureCtx, NewWidget, PaintCtx,
-    PointerButtonEvent, PointerEvent, PointerGesture, PointerGestureEvent, PointerId,
-    PointerScrollEvent, PointerState, PointerUpdate, PropertiesMut, PropertiesRef, RegisterCtx,
-    ScrollDelta, UpdateCtx, Widget, WidgetPod,
-};
-use masonry::imaging::Painter;
-use masonry::kurbo::{Axis, Point, Size, Vec2};
-use masonry::layout::{LenReq, Length};
+use masonry::kurbo::{Point, Vec2};
 
-use crate::bridge;
+use crate::tree::*;
 use crate::view::{Element, View};
 
 /// Movement (logical px) before a press becomes a drag.
 const DRAG_THRESHOLD: f64 = 4.0;
 /// How long a press must be held for a long press.
-const LONG_PRESS_NS: u64 = 500_000_000;
+const LONG_PRESS: Duration = Duration::from_millis(500);
+/// Taps this close in time count as a double tap.
+const MULTI_TAP: Duration = Duration::from_millis(450);
 
 // --- MARK: Events
 
@@ -81,22 +76,7 @@ pub struct TapEvent {
     pub count: u8,
 }
 
-/// The action emitted by [`GestureWidget`].
-#[derive(Clone, Copy, Debug)]
-pub enum GestureAction {
-    /// The view was pressed (before any drag threshold).
-    Press(Point),
-    /// A tap or click.
-    Tap(TapEvent),
-    /// A long press at the given position.
-    LongPress(Point),
-    /// A drag step.
-    Drag(DragEvent),
-    /// A pinch step.
-    Pinch(PinchEvent),
-}
-
-// --- MARK: Widget
+// --- MARK: Recognizer
 
 #[derive(Clone, Copy, Default)]
 pub(crate) struct GestureFlags {
@@ -111,299 +91,33 @@ pub(crate) struct GestureFlags {
 }
 
 struct Press {
-    pointer: Option<PointerId>,
+    pointer: u64,
     start: Point,
+    start_window: Point,
     last: Point,
     dragging: bool,
-    held_ns: u64,
     long_pressed: bool,
-    /// A child took the pointer: only dragging is ours.
     child_owned: bool,
+    id: u32,
 }
 
-/// Wraps a child and turns pointer input on it into gestures.
-pub struct GestureWidget {
-    child: WidgetPod<dyn Widget>,
-    flags: GestureFlags,
+#[derive(Default)]
+struct State {
     press: Option<Press>,
-    /// Active touch points for pinching (pointer, local position).
-    touches: Vec<(Option<PointerId>, Point)>,
+    touches: Vec<(u64, Point)>,
     pinch_distance: Option<f64>,
+    last_tap: Option<(Instant, Point, u8)>,
+    next_id: u32,
 }
-
-impl GestureWidget {
-    pub(crate) fn new(child: NewWidget<dyn Widget>, flags: GestureFlags) -> Self {
-        Self {
-            child: child.to_pod(),
-            flags,
-            press: None,
-            touches: Vec::new(),
-            pinch_distance: None,
-        }
-    }
-
-    fn local(ctx: &EventCtx<'_>, state: &PointerState) -> Point {
-        ctx.local_position(state.position)
-    }
-
-    fn drag_event(
-        ctx: &EventCtx<'_>,
-        phase: DragPhase,
-        press: &Press,
-        delta: Vec2,
-    ) -> GestureAction {
-        GestureAction::Drag(DragEvent {
-            phase,
-            position: press.last,
-            window_position: ctx.window_transform() * press.last,
-            delta,
-            total: press.last - press.start,
-        })
-    }
-
-    fn touch_distance(&self) -> Option<(f64, Point)> {
-        let [(_, a), (_, b)] = self.touches.get(..2)?.try_into().ok()?;
-        Some((a.distance(b), a.midpoint(b)))
-    }
-
-    fn cancel(&mut self, ctx: &mut EventCtx<'_>) {
-        if let Some(press) = self.press.take()
-            && press.dragging
-        {
-            let action = Self::drag_event(ctx, DragPhase::Cancel, &press, Vec2::ZERO);
-            ctx.submit_action::<GestureAction>(action);
-        }
-        self.touches.clear();
-        self.pinch_distance = None;
-    }
-}
-
-impl Widget for GestureWidget {
-    type Action = GestureAction;
-
-    fn on_pointer_event(
-        &mut self,
-        ctx: &mut EventCtx<'_>,
-        _: &mut PropertiesMut<'_>,
-        event: &PointerEvent,
-    ) {
-        match event {
-            PointerEvent::Down(PointerButtonEvent { pointer, state, .. }) => {
-                // A child that handles the pointer (button, slider, …) owns taps and long
-                // presses; dragging still works from it (moving away cancels its click).
-                let child_owned = ctx
-                    .pointer_capture_target_id()
-                    .is_some_and(|id| id != ctx.widget_id());
-                if child_owned && !(self.flags.drag && self.flags.drag_through) {
-                    return;
-                }
-                let pos = Self::local(ctx, state);
-                if self.flags.pinch {
-                    self.touches.push((pointer.pointer_id, pos));
-                    if let Some((distance, _)) = self.touch_distance() {
-                        // Second finger: this is a pinch now, not a drag or tap.
-                        if let Some(press) = &mut self.press
-                            && press.dragging
-                        {
-                            let action = Self::drag_event(ctx, DragPhase::End, press, Vec2::ZERO);
-                            ctx.submit_action::<GestureAction>(action);
-                        }
-                        self.press = None;
-                        self.pinch_distance = Some(distance);
-                        return;
-                    }
-                }
-                if self.press.is_none() {
-                    self.press = Some(Press {
-                        pointer: pointer.pointer_id,
-                        start: pos,
-                        last: pos,
-                        dragging: false,
-                        held_ns: 0,
-                        long_pressed: false,
-                        child_owned,
-                    });
-                    if !child_owned {
-                        ctx.capture_pointer();
-                    }
-                    if self.flags.long_press && !child_owned {
-                        ctx.request_anim_frame();
-                    }
-                    if self.flags.press {
-                        ctx.submit_action::<GestureAction>(GestureAction::Press(pos));
-                    }
-                }
-            }
-            PointerEvent::Move(PointerUpdate {
-                pointer, current, ..
-            }) => {
-                let pos = Self::local(ctx, current);
-                if let Some(touch) = self
-                    .touches
-                    .iter_mut()
-                    .find(|(id, _)| *id == pointer.pointer_id)
-                {
-                    touch.1 = pos;
-                }
-                if let (Some(last), Some((distance, center))) =
-                    (self.pinch_distance, self.touch_distance())
-                {
-                    if last > 0.0 && distance > 0.0 {
-                        let action = GestureAction::Pinch(PinchEvent {
-                            scale: distance / last,
-                            center,
-                        });
-                        ctx.submit_action::<GestureAction>(action);
-                    }
-                    self.pinch_distance = Some(distance);
-                    ctx.set_handled();
-                    return;
-                }
-                let Some(press) = &mut self.press else { return };
-                if press.pointer != pointer.pointer_id {
-                    return;
-                }
-                let delta = pos - press.last;
-                press.last = pos;
-                if !press.dragging && (pos - press.start).hypot() > DRAG_THRESHOLD {
-                    if !self.flags.drag {
-                        // Moved too far for a tap or long press.
-                        self.press = None;
-                        return;
-                    }
-                    press.dragging = true;
-                    let start = Press {
-                        last: press.start,
-                        ..*press
-                    };
-                    // A child that captured the pointer keeps it; its events still reach us
-                    // on their way up.
-                    let action = Self::drag_event(ctx, DragPhase::Start, &start, Vec2::ZERO);
-                    ctx.submit_action::<GestureAction>(action);
-                }
-                if press.dragging {
-                    let action = Self::drag_event(ctx, DragPhase::Move, press, delta);
-                    ctx.submit_action::<GestureAction>(action);
-                    ctx.set_handled();
-                }
-            }
-            PointerEvent::Up(PointerButtonEvent { pointer, state, .. }) => {
-                self.touches.retain(|(id, _)| *id != pointer.pointer_id);
-                if self.touches.len() < 2 {
-                    self.pinch_distance = None;
-                }
-                let Some(press) = self.press.take_if(|p| p.pointer == pointer.pointer_id) else {
-                    return;
-                };
-                if press.dragging {
-                    let action = Self::drag_event(ctx, DragPhase::End, &press, Vec2::ZERO);
-                    ctx.submit_action::<GestureAction>(action);
-                } else if self.flags.tap && !press.long_pressed && !press.child_owned {
-                    let action = GestureAction::Tap(TapEvent {
-                        position: Self::local(ctx, state),
-                        count: state.count.max(1),
-                    });
-                    ctx.submit_action::<GestureAction>(action);
-                }
-            }
-            PointerEvent::Cancel(_) => self.cancel(ctx),
-            // Losing the pointer mid-press means the system took it over (e.g. an OS drag
-            // started); the release will never reach us.
-            PointerEvent::Leave(info)
-                if self
-                    .press
-                    .as_ref()
-                    .is_some_and(|p| p.pointer == info.pointer_id) =>
-            {
-                self.cancel(ctx)
-            }
-            PointerEvent::Gesture(PointerGestureEvent {
-                gesture: PointerGesture::Pinch(delta),
-                state,
-                ..
-            }) if self.flags.pinch => {
-                let action = GestureAction::Pinch(PinchEvent {
-                    scale: 1.0 + f64::from(*delta),
-                    center: Self::local(ctx, state),
-                });
-                ctx.submit_action::<GestureAction>(action);
-                ctx.set_handled();
-            }
-            PointerEvent::Scroll(PointerScrollEvent { delta, state, .. })
-                if self.flags.pinch && (state.modifiers.ctrl() || state.modifiers.meta()) =>
-            {
-                // Ctrl + wheel zooms, like in browsers and image viewers.
-                let dy = match delta {
-                    ScrollDelta::PageDelta(_, y) | ScrollDelta::LineDelta(_, y) => {
-                        f64::from(*y) * 40.0
-                    }
-                    ScrollDelta::PixelDelta(p) => p.y,
-                };
-                let action = GestureAction::Pinch(PinchEvent {
-                    scale: (dy * 0.002).exp(),
-                    center: Self::local(ctx, state),
-                });
-                ctx.submit_action::<GestureAction>(action);
-                ctx.set_handled();
-            }
-            _ => {}
-        }
-    }
-
-    fn on_anim_frame(&mut self, ctx: &mut UpdateCtx<'_>, _: &mut PropertiesMut<'_>, interval: u64) {
-        let Some(press) = &mut self.press else { return };
-        if press.dragging || press.long_pressed || !self.flags.long_press {
-            return;
-        }
-        press.held_ns += interval;
-        if press.held_ns >= LONG_PRESS_NS {
-            press.long_pressed = true;
-            crate::haptics::haptic(crate::haptics::Haptic::LongPress);
-            ctx.submit_action::<GestureAction>(GestureAction::LongPress(press.start));
-        } else {
-            ctx.request_anim_frame();
-        }
-    }
-
-    fn register_children(&mut self, ctx: &mut RegisterCtx<'_>) {
-        ctx.register_child(&mut self.child);
-    }
-
-    fn property_changed(&mut self, _: &mut UpdateCtx<'_>, _: TypeId) {}
-
-    fn measure(
-        &mut self,
-        ctx: &mut MeasureCtx<'_>,
-        _: &PropertiesRef<'_>,
-        axis: Axis,
-        _: LenReq,
-        cross_length: Option<Length>,
-    ) -> Length {
-        ctx.redirect_measurement(&mut self.child, axis, cross_length)
-    }
-
-    fn layout(&mut self, ctx: &mut LayoutCtx<'_>, _: &PropertiesRef<'_>, size: Size) {
-        ctx.run_layout(&mut self.child, size);
-        ctx.place_child(&mut self.child, Point::ORIGIN);
-        ctx.derive_baselines(&self.child);
-    }
-
-    fn paint(&mut self, _: &mut PaintCtx<'_>, _: &PropertiesRef<'_>, _: &mut Painter<'_>) {}
-
-    fn accessibility_role(&self) -> Role {
-        Role::GenericContainer
-    }
-
-    fn accessibility(&mut self, _: &mut AccessCtx<'_>, _: &PropertiesRef<'_>, _: &mut Node) {}
-
-    fn children_ids(&self) -> ChildrenIds {
-        ChildrenIds::from_slice(&[self.child.id()])
-    }
-}
-
-// --- MARK: View
 
 type Handler<E> = Option<Box<dyn FnMut(E)>>;
+
+fn distance(touches: &[(u64, Point)]) -> Option<(f64, Point)> {
+    match touches {
+        [(_, a), (_, b), ..] => Some(((*a - *b).hypot(), a.midpoint(*b))),
+        _ => None,
+    }
+}
 
 /// A view with gesture handlers. Created by [`ViewExt::on_tap`](crate::ViewExt::on_tap) and
 /// friends; chaining more handlers adds them to the same gesture area.
@@ -419,15 +133,7 @@ pub struct Gestures<V> {
 
 impl<V> Gestures<V> {
     pub(crate) fn new(inner: V) -> Self {
-        Self {
-            inner,
-            drag_through: false,
-            press: None,
-            tap: None,
-            long_press: None,
-            drag: None,
-            pinch: None,
-        }
+        Self { inner, drag_through: false, press: None, tap: None, long_press: None, drag: None, pinch: None }
     }
 
     /// Lets drags start on children that handle clicks themselves (buttons, rows, tabs).
@@ -467,9 +173,22 @@ impl<V> Gestures<V> {
     }
 }
 
+fn call<E: Copy>(h: &RefCell<Handler<E>>, e: E) {
+    // Handlers may re-enter (a drag handler that sets a signal that rebuilds the view).
+    let taken = h.borrow_mut().take();
+    if let Some(mut f) = taken {
+        f(e);
+        let mut slot = h.borrow_mut();
+        if slot.is_none() {
+            *slot = Some(f);
+        }
+    }
+}
+
 impl<V: View> View for Gestures<V> {
     fn build(self) -> Element {
         let element = self.inner.build();
+        let node = element.id;
         let flags = GestureFlags {
             press: self.press.is_some(),
             tap: self.tap.is_some(),
@@ -478,22 +197,161 @@ impl<V: View> View for Gestures<V> {
             pinch: self.pinch.is_some(),
             drag_through: self.drag_through,
         };
-        let widget = NewWidget::new(GestureWidget::new(element.widget, flags));
-        let (mut press, mut tap, mut long_press, mut drag, mut pinch) =
-            (self.press, self.tap, self.long_press, self.drag, self.pinch);
-        bridge::on_typed_action::<GestureAction>(widget.id(), move |action| match *action {
-            GestureAction::Press(p) => press.as_mut().into_iter().for_each(|f| f(p)),
-            GestureAction::Tap(e) => tap.as_mut().into_iter().for_each(|f| f(e)),
-            GestureAction::LongPress(p) => long_press.as_mut().into_iter().for_each(|f| f(p)),
-            GestureAction::Drag(e) => drag.as_mut().into_iter().for_each(|f| f(e)),
-            GestureAction::Pinch(e) => pinch.as_mut().into_iter().for_each(|f| f(e)),
-        });
-        Element {
-            widget: widget.erased(),
-            flex: element.flex,
-            align: element.align,
+        let cells = Rc::new((
+            RefCell::new(self.press),
+            RefCell::new(self.tap),
+            RefCell::new(self.long_press),
+            RefCell::new(self.drag),
+            RefCell::new(self.pinch),
+        ));
+        let state = Rc::new(RefCell::new(State::default()));
 
-            absent: false,
-        }
+        let observe: PointerFn = {
+            let (cells, state) = (cells.clone(), state.clone());
+            Rc::new(move |e: &Ptr| {
+                let pos = Point::new(e.x, e.y);
+                let win = Point::new(e.wx, e.wy);
+                match e.phase {
+                    Phase::Down => {
+                        if e.button != 0 {
+                            return false;
+                        }
+                        // A child that handles the pointer owns taps and long presses; dragging
+                        // still works from it where asked.
+                        if e.owned && !(flags.drag && flags.drag_through) {
+                            return false;
+                        }
+                        if flags.pinch && e.touch {
+                            let mut s = state.borrow_mut();
+                            s.touches.push((e.id, pos));
+                            if let Some((d, _)) = distance(&s.touches) {
+                                // Second finger: this is a pinch now, not a drag or tap.
+                                let dragging = s.press.as_ref().is_some_and(|p| p.dragging);
+                                let ended = s.press.take();
+                                s.pinch_distance = Some(d);
+                                drop(s);
+                                if let (true, Some(p)) = (dragging, ended) {
+                                    call(&cells.3, DragEvent { phase: DragPhase::End, position: pos, window_position: win, delta: Vec2::ZERO, total: pos - p.start });
+                                }
+                                return true;
+                            }
+                        }
+                        let mut s = state.borrow_mut();
+                        if s.press.is_none() {
+                            s.next_id += 1;
+                            let id = s.next_id;
+                            s.press = Some(Press { pointer: e.id, start: pos, start_window: win, last: pos, dragging: false, long_pressed: false, child_owned: e.owned, id });
+                            drop(s);
+                            if flags.press {
+                                call(&cells.0, pos);
+                            }
+                            if flags.long_press && !e.owned {
+                                let (state, cells) = (state.clone(), cells.clone());
+                                deltaui_reactive::timeout(LONG_PRESS, move || {
+                                    let fire = {
+                                        let mut s = state.borrow_mut();
+                                        match &mut s.press {
+                                            Some(p) if p.id == id && !p.dragging && !p.long_pressed => {
+                                                p.long_pressed = true;
+                                                Some(p.start)
+                                            }
+                                            _ => None,
+                                        }
+                                    };
+                                    if let Some(at) = fire {
+                                        crate::haptics::haptic(crate::haptics::Haptic::LongPress);
+                                        call(&cells.2, at);
+                                    }
+                                });
+                            }
+                        }
+                    }
+                    Phase::Move => {
+                        let mut s = state.borrow_mut();
+                        if let Some(t) = s.touches.iter_mut().find(|(id, _)| *id == e.id) {
+                            t.1 = pos;
+                        }
+                        if let (Some(last), Some((d, center))) = (s.pinch_distance, distance(&s.touches)) {
+                            s.pinch_distance = Some(d);
+                            drop(s);
+                            if last > 0.0 && d > 0.0 {
+                                call(&cells.4, PinchEvent { scale: d / last, center });
+                            }
+                            return true;
+                        }
+                        let Some(p) = &mut s.press else { return false };
+                        if p.pointer != e.id {
+                            return false;
+                        }
+                        let delta = pos - p.last;
+                        p.last = pos;
+                        let mut started = false;
+                        if !p.dragging && (pos - p.start).hypot() > DRAG_THRESHOLD {
+                            if !flags.drag {
+                                // Moved too far for a tap or long press.
+                                s.press = None;
+                                return false;
+                            }
+                            p.dragging = true;
+                            started = true;
+                        }
+                        let (start, total, dragging) = (p.start, pos - p.start, p.dragging);
+                        drop(s);
+                        if started {
+                            crate::input::cancel_press();
+                            call(&cells.3, DragEvent { phase: DragPhase::Start, position: start, window_position: win, delta: Vec2::ZERO, total: Vec2::ZERO });
+                        }
+                        if dragging {
+                            call(&cells.3, DragEvent { phase: DragPhase::Move, position: pos, window_position: win, delta, total });
+                        }
+                    }
+                    Phase::Up | Phase::Cancel => {
+                        let mut s = state.borrow_mut();
+                        s.touches.retain(|(id, _)| *id != e.id);
+                        if s.touches.len() < 2 {
+                            s.pinch_distance = None;
+                        }
+                        let Some(p) = s.press.take_if(|p| p.pointer == e.id) else { return false };
+                        if p.dragging {
+                            drop(s);
+                            let phase = if e.phase == Phase::Up { DragPhase::End } else { DragPhase::Cancel };
+                            call(&cells.3, DragEvent { phase, position: pos, window_position: win, delta: Vec2::ZERO, total: pos - p.start });
+                        } else if flags.tap && e.phase == Phase::Up && !p.long_pressed && !p.child_owned {
+                            let now = Instant::now();
+                            let count = match s.last_tap {
+                                Some((t, at, n)) if now.duration_since(t) < MULTI_TAP && (at - win).hypot() < 6.0 => n.saturating_add(1),
+                                _ => 1,
+                            };
+                            s.last_tap = Some((now, win, count));
+                            drop(s);
+                            call(&cells.1, TapEvent { position: pos, count });
+                        }
+                    }
+                }
+                false
+            })
+        };
+        let pinch = flags.pinch.then(|| {
+            let cells = cells.clone();
+            Rc::new(move |scale: f64, x: f64, y: f64| {
+                call(&cells.4, PinchEvent { scale, center: Point::new(x, y) });
+                true
+            }) as Rc<dyn Fn(f64, f64, f64) -> bool>
+        });
+        with_tree(|t| {
+            let h = t.handlers_mut(node);
+            h.observe = match h.observe.take() {
+                None => Some(observe),
+                // Gestures chained on the same view (a draggable that also taps).
+                Some(prev) => Some(Rc::new(move |e: &Ptr| {
+                    prev(e);
+                    observe(e)
+                })),
+            };
+            if pinch.is_some() {
+                h.pinch = pinch;
+            }
+        });
+        element
     }
 }

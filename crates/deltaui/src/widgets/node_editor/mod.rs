@@ -51,8 +51,9 @@ use std::rc::Rc;
 
 use std::collections::HashMap;
 
+use std::cell::RefCell;
+
 use deltaui_reactive::{Effect, Signal, StoredValue};
-use masonry::core::NewWidget;
 use masonry::kurbo::{Point, Size, Vec2};
 
 pub use model::{
@@ -62,9 +63,10 @@ pub use model::{
 };
 pub use widget::{ConnectionDrop, ContextEvent, ContextTarget};
 
-use widget::{EditorAction, NodeEditorWidget, Options, ViewCommand};
+use widget::{Btn, Ctx, Editor, EditorAction, Options, Press, ViewCommand};
 
-use crate::bridge;
+use crate::tree::*;
+use crate::widgets::controls::custom_leaf;
 use crate::theme::theme;
 use crate::view::{Element, View};
 
@@ -619,61 +621,73 @@ impl View for NodeEditorView {
         } = self;
         // Viewport changes asked for before the editor exists wait for its first layout.
         let initial = graph.commands.update_value(std::mem::take);
-        let widget = NewWidget::new(NodeEditorWidget::new(
-            graph.data.get_untracked(),
-            graph.selection.get_untracked(),
-            opts,
-            initial,
-        ));
-        let id = widget.id();
-
-        // The graph and the selection flow into the widget; the first run is the state it was
+        let (height, fill_height) = (opts.height as f32, opts.fill_height);
+        let description = opts.description.clone();
+        let editor = Rc::new(RefCell::new(Editor::new(graph.data.get_untracked(), graph.selection.get_untracked(), opts, initial)));
+        let draw_editor = editor.clone();
+        let id = custom_leaf(
+            Some(Rc::new(move |max_w| (max_w.unwrap_or(720.0).max(160.0), height))),
+            false,
+            move |p, size, st| {
+                let mut e = draw_editor.borrow_mut();
+                // The layout hook below sizes it; a first paint before that uses what it has.
+                if e.size().width < 1.0 {
+                    e.set_size_for_paint(Size::new(size.width, size.height));
+                }
+                e.paint(p, st.focused);
+            },
+        );
+        if fill_height {
+            with_tree(|t| t.set_spec(id, |s| s.flex = Some(1.0)));
+        }
+        // The graph and the selection flow into the editor; the first run is the state it was
         // built with.
+        let redraw = move || with_tree(|t| if t.exists(id) { t.invalidate(id) });
         let mut first = true;
+        let e = editor.clone();
         Effect::new(move || {
             let data = graph.data.get();
             if std::mem::take(&mut first) {
                 return;
             }
-            bridge::queue_edit::<NodeEditorWidget>(id, move |mut w| {
-                NodeEditorWidget::set_graph(&mut w, data)
-            });
+            e.borrow_mut().set_graph(data);
+            redraw();
         });
         let mut first = true;
+        let e = editor.clone();
         Effect::new(move || {
             let selection = graph.selection.get();
             if std::mem::take(&mut first) {
                 return;
             }
-            bridge::queue_edit::<NodeEditorWidget>(id, move |mut w| {
-                NodeEditorWidget::set_selection(&mut w, selection)
-            });
+            e.borrow_mut().set_selection(selection);
+            redraw();
         });
         let mut first = true;
+        let e = editor.clone();
         Effect::new(move || {
             let _ = graph.tick.get();
             if std::mem::take(&mut first) {
                 return;
             }
             let commands = graph.commands.update_value(std::mem::take);
-            bridge::queue_edit::<NodeEditorWidget>(id, move |mut w| {
-                NodeEditorWidget::run_commands(&mut w, commands)
-            });
+            e.borrow_mut().run_commands(commands);
+            redraw();
         });
         // Colors and text sizes come from the theme.
         let mut first = true;
+        let e = editor.clone();
         Effect::new(move || {
             let _ = theme();
             if std::mem::take(&mut first) {
                 return;
             }
-            bridge::queue_edit::<NodeEditorWidget>(id, |mut w| {
-                NodeEditorWidget::theme_changed(&mut w)
-            });
+            e.borrow_mut().theme_changed();
+            redraw();
         });
 
-        bridge::on_typed_action::<EditorAction>(id, move |action| {
-            deltaui_reactive::batch(|| match action.clone() {
+        let apply = move |action: EditorAction| {
+            deltaui_reactive::batch(|| match action {
                 EditorAction::Select(selection) => {
                     // The node you pick is the one on top.
                     if let [only] = selection.nodes[..]
@@ -769,7 +783,198 @@ impl View for NodeEditorView {
                 EditorAction::Undo => graph.undo(),
                 EditorAction::Redo => graph.redo(),
             });
+        };
+
+        let apply = Rc::new(RefCell::new(apply));
+        let deliver = {
+            let apply = apply.clone();
+            Rc::new(move |actions: Vec<EditorAction>| {
+                for a in actions {
+                    (apply.borrow_mut())(a);
+                }
+            })
+        };
+
+        // After every layout: the editor learns its size and tells the app what it measured.
+        let (e, d) = (editor.clone(), deliver.clone());
+        let hook = add_layout_hook(Rc::new(move || {
+            let (w, h) = with_tree(|t| if t.exists(id) { t.size_of(id) } else { (0.0, 0.0) });
+            if w < 1.0 {
+                return false;
+            }
+            let actions = e.borrow_mut().lay_out(Size::new(w as f64, h as f64));
+            let changed = !actions.is_empty();
+            if changed {
+                d(actions);
+                redraw();
+            }
+            false
+        }));
+        deltaui_reactive::on_cleanup(move || remove_layout_hook(hook));
+
+        // A touch held on the canvas becomes a context menu: a timer ticks while one may.
+        let ticking = Rc::new(std::cell::Cell::new(false));
+        let handle = {
+            let (e, d, ticking) = (editor.clone(), deliver.clone(), ticking.clone());
+            Rc::new(move |ctx: Ctx| {
+                if ctx.relayout {
+                    with_tree(|t| if t.exists(id) { t.invalidate_layout(id) });
+                }
+                if ctx.focus {
+                    crate::input::focus(id);
+                }
+                if ctx.redraw {
+                    redraw();
+                }
+                if ctx.anim && !ticking.replace(true) {
+                    let (e, d, ticking) = (e.clone(), d.clone(), ticking.clone());
+                    let last = std::cell::Cell::new(std::time::Instant::now());
+                    deltaui_reactive::interval_while(
+                        {
+                            let ticking = ticking.clone();
+                            move || ticking.get()
+                        },
+                        std::time::Duration::from_millis(16),
+                        move || {
+                            let now = std::time::Instant::now();
+                            let ns = now.duration_since(last.replace(now)).as_nanos() as u64;
+                            let mut ctx = Ctx::default();
+                            e.borrow_mut().tick(&mut ctx, ns);
+                            if !ctx.anim {
+                                ticking.set(false);
+                            }
+                            let actions = std::mem::take(&mut ctx.actions);
+                            if ctx.redraw {
+                                redraw();
+                            }
+                            d(actions);
+                        },
+                    );
+                }
+                d(ctx.actions)
+            })
+        };
+        // Reports a view change after every interaction (the layout hook does the rest).
+        let after = {
+            let e = editor.clone();
+            move || {
+                if e.borrow().needs_relayout() {
+                    with_tree(|t| if t.exists(id) { t.invalidate_layout(id) });
+                }
+            }
+        };
+
+        let last_at = Rc::new(std::cell::Cell::new(Point::ZERO));
+        with_tree(|t| {
+            t.set_focusable(id, true);
+            t.set_role(id, masonry::accesskit::Role::Group);
+            let (label, _) = editor.borrow().description();
+            t.set_label(id, Some(Rc::from(label.as_str())));
+            let (pe, pe_handle, la, after_p) = (editor.clone(), handle.clone(), last_at.clone(), after.clone());
+            let clicks: Rc<std::cell::Cell<(std::time::Instant, Point, u8)>> =
+                Rc::new(std::cell::Cell::new((std::time::Instant::now(), Point::ZERO, 0)));
+            let h = t.handlers_mut(id);
+            h.pointer = Some(Rc::new(move |e: &Ptr| {
+                let at = Point::new(e.x, e.y);
+                let window = Point::new(e.wx, e.wy);
+                la.set(at);
+                let mut ctx = Ctx::default();
+                let mut ed = pe.borrow_mut();
+                let (view, fits) = ed.view_marker();
+                match e.phase {
+                    Phase::Down => {
+                        let now = std::time::Instant::now();
+                        let (t0, p0, n0) = clicks.get();
+                        let count = if now.duration_since(t0).as_millis() < 450 && (at - p0).hypot() < 6.0 { n0 + 1 } else { 1 };
+                        clicks.set((now, at, count));
+                        let button = match e.button {
+                            2 => Btn::Secondary,
+                            1 => Btn::Auxiliary,
+                            _ => Btn::Primary,
+                        };
+                        ed.down(&mut ctx, &Press { at, window, button, touch: e.touch, count, mods: mods_of(e), id: e.id });
+                    }
+                    Phase::Move => { let pr = e.button != 0 || ed.is_pressed(); ed.moved(&mut ctx, at, window, e.touch, e.id, pr) },
+                    Phase::Up => ed.up(&mut ctx, at, window, e.id),
+                    Phase::Cancel => ed.cancelled(&mut ctx),
+                }
+                ed.user_moved(view, fits);
+                drop(ed);
+                pe_handle(ctx);
+                after_p();
+                true
+            }));
+            let (he, hh) = (editor.clone(), handle.clone());
+            h.hover = Some(Rc::new(move |over| {
+                if !over {
+                    let mut ctx = Ctx::default();
+                    he.borrow_mut().left(&mut ctx);
+                    hh(ctx);
+                }
+            }));
+            let (fe, fh) = (editor.clone(), handle.clone());
+            h.focus = Some(Rc::new(move |focused| {
+                fe.borrow_mut().focus_changed(focused);
+                fh(Ctx { redraw: true, ..Ctx::default() });
+            }));
+            let (ke, kh, ka) = (editor.clone(), handle.clone(), after.clone());
+            h.key = Some(Rc::new(move |k: &masonry::core::KeyboardEvent| {
+                let mut ctx = Ctx::default();
+                let mut ed = ke.borrow_mut();
+                let (view, fits) = ed.view_marker();
+                let used = ed.key_event(&mut ctx, k);
+                ed.user_moved(view, fits);
+                drop(ed);
+                kh(ctx);
+                ka();
+                used
+            }));
+            let (we, wh, wa, wla) = (editor.clone(), handle.clone(), after.clone(), last_at.clone());
+            h.wheel = Some(Rc::new(move |dx, dy| {
+                let mut ctx = Ctx::default();
+                let mut ed = we.borrow_mut();
+                let (view, fits) = ed.view_marker();
+                ed.wheel(&mut ctx, wla.get(), dx, dy);
+                ed.user_moved(view, fits);
+                drop(ed);
+                wh(ctx);
+                wa();
+                true
+            }));
+            let (ne, nh, na, nla) = (editor.clone(), handle.clone(), after, last_at);
+            h.pinch = Some(Rc::new(move |scale, cx, cy| {
+                let mut ctx = Ctx::default();
+                let mut ed = ne.borrow_mut();
+                let (view, fits) = ed.view_marker();
+                let at = if cx == 0.0 && cy == 0.0 { nla.get() } else { Point::new(cx, cy) };
+                ed.pinch_by(&mut ctx, at, scale);
+                ed.user_moved(view, fits);
+                drop(ed);
+                nh(ctx);
+                na();
+                true
+            }));
         });
-        Element::new(widget)
+        // Cursor follows the interaction (set when hovering; cheap).
+        let _ = description;
+        Element::new(id)
     }
+}
+
+fn mods_of(e: &Ptr) -> masonry::core::Modifiers {
+    use masonry::core::Modifiers;
+    let mut m = Modifiers::empty();
+    if e.shift {
+        m |= Modifiers::SHIFT;
+    }
+    if e.ctrl {
+        m |= Modifiers::CONTROL;
+    }
+    if e.alt {
+        m |= Modifiers::ALT;
+    }
+    if e.meta {
+        m |= Modifiers::META;
+    }
+    m
 }

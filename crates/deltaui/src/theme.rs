@@ -5,23 +5,15 @@
 //!
 //! The whole model, with examples, is in `docs/theming.md` in the repository.
 
-use std::any::TypeId;
-use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
-use std::rc::Rc;
+use std::cell::RefCell;
 use std::sync::Arc;
 
-use deltaui_reactive::{Effect, Owner, Signal};
-use masonry::core::{
-    DefaultProperties, PropertySet, PropertyStack, PropertyStackId, Selector, Widget,
-};
-use masonry::layout::{AsUnit, Length};
+use deltaui_reactive::{Owner, Signal};
+use masonry::layout::Length;
 use masonry::peniko::Color;
 use masonry::properties::*;
-use masonry::widgets::*;
 
-use crate::bridge;
-use crate::style::{Style, Variant};
+use crate::style::Style;
 
 /// Design tokens. Start from [`Theme::dark`] or [`Theme::light`] and adjust fields.
 #[derive(Clone, Debug, PartialEq)]
@@ -602,6 +594,11 @@ impl Theme {
         (px * self.spacing / 4.0).round()
     }
 
+    /// Size of normal text in px.
+    pub fn font_base(&self) -> f32 {
+        self.font_size
+    }
+
     /// Size of secondary text (hints, tooltips) in px.
     pub fn font_small(&self) -> f32 {
         (self.font_size * 0.85).round()
@@ -683,388 +680,6 @@ impl Theme {
         out.push_str("    ..Theme::dark()\n}");
         out
     }
-
-    /// Builds Masonry default properties plus the per-widget-type stacks.
-    pub(crate) fn build(&self) -> BuiltTheme {
-        let mut b = Builder::default();
-        // Text takes its color from the closest ancestor that sets one (CSS `color`).
-        b.defaults.register_inherited::<ContentColor>();
-        let t = self;
-        let radius = t.corner_radius(t.radius);
-        let radius_small = t.corner_radius(t.radius_small());
-        let border = Length::px(t.border_width());
-        let pill = Length::px(t.radius_pill());
-        let c = &*t.components;
-        let sp = |px: f64| Length::px(t.space(px));
-        let hovered = || Selector::new().with_hovered(true);
-        let focused = || Selector::new().with_focused(true);
-        let active = || Selector::new().with_active(true);
-        let disabled = || Selector::new().with_disabled(true);
-
-        // Button
-        b.props::<Button>()
-            .with(Padding::from_vh(sp(6.0), sp(14.0)))
-            .with(radius)
-            .with(BorderWidth::all(border))
-            .with(Background::Color(t.control))
-            .with(BorderColor::new(t.border));
-        b.stack_with::<Button>(
-            &c.button,
-            &[
-                (
-                    hovered(),
-                    PropertySet::new()
-                        .with(Background::Color(t.control_hover))
-                        .with(BorderColor::new(t.border_hover)),
-                ),
-                (focused(), PropertySet::one(BorderColor::new(t.focus))),
-                (
-                    active(),
-                    PropertySet::one(Background::Color(t.control_active)),
-                ),
-                (
-                    disabled(),
-                    PropertySet::new()
-                        .with(Background::Color(t.control_disabled))
-                        .with(BorderColor::new(t.border)),
-                ),
-            ],
-        );
-
-        // Checkbox and radio paint `Background` behind box *and* label, so keep it clear.
-        b.props::<Checkbox>()
-            .with(radius_small)
-            .with(BorderWidth::all(border))
-            .with(Background::Color(Color::TRANSPARENT))
-            .with(BorderColor::new(t.border_input))
-            .with(CheckmarkStrokeWidth { width: 2.0 })
-            .with(CheckmarkColor { color: t.text });
-        b.stack_with::<Checkbox>(
-            &c.checkbox,
-            &[
-                (
-                    hovered(),
-                    PropertySet::one(BorderColor::new(t.border_hover)),
-                ),
-                (focused(), PropertySet::one(BorderColor::new(t.focus))),
-                (
-                    disabled(),
-                    PropertySet::one(CheckmarkColor {
-                        color: t.text_disabled,
-                    }),
-                ),
-            ],
-        );
-
-        // RadioButton
-        b.props::<RadioButton>()
-            .with(BorderWidth::all(border))
-            .with(Background::Color(Color::TRANSPARENT))
-            .with(BorderColor::new(t.border_input))
-            .with(CheckmarkColor { color: t.accent });
-        b.stack_with::<RadioButton>(
-            &c.radio_button,
-            &[
-                (
-                    hovered(),
-                    PropertySet::one(BorderColor::new(t.border_hover)),
-                ),
-                (focused(), PropertySet::one(BorderColor::new(t.focus))),
-                (
-                    disabled(),
-                    PropertySet::one(CheckmarkColor {
-                        color: t.text_disabled,
-                    }),
-                ),
-            ],
-        );
-
-        // Switch
-        b.props::<Switch>()
-            .with(CornerRadius::all(Length::px(t.radius_pill().min(10.0))))
-            .with(BorderWidth::all(border))
-            .with(Background::Color(t.control_active))
-            .with(BorderColor::new(t.border))
-            .with(ThumbColor(Color::WHITE))
-            .with(ThumbRadius(8.px()))
-            .with(TrackThickness(20.px()));
-        b.stack_with::<Switch>(
-            &c.switch,
-            &[
-                (
-                    hovered(),
-                    PropertySet::one(BorderColor::new(t.border_hover)),
-                ),
-                (focused(), PropertySet::one(BorderColor::new(t.focus))),
-                (
-                    Selector::classes(&["#toggled"]),
-                    PropertySet::new()
-                        .with(Background::Color(t.accent))
-                        .with(BorderColor::new(t.accent))
-                        // The knob on the accent color is what text on it is.
-                        .with(ThumbColor(t.on_accent)),
-                ),
-                (
-                    active(),
-                    PropertySet::one(Background::Color(t.accent_active)),
-                ),
-                (
-                    disabled(),
-                    PropertySet::one(Background::Color(t.control_disabled)),
-                ),
-            ],
-        );
-
-        // Selector (dropdown) and its items
-        b.props::<masonry::widgets::Selector>()
-            .with(Padding::from_vh(sp(6.0), sp(14.0)))
-            .with(radius)
-            .with(BorderWidth::all(border))
-            .with(Background::Color(t.control))
-            .with(BorderColor::new(t.border));
-        b.stack_with::<masonry::widgets::Selector>(
-            &c.dropdown,
-            &[
-                (
-                    active(),
-                    PropertySet::one(Background::Color(t.control_active)),
-                ),
-                (
-                    disabled(),
-                    PropertySet::one(Background::Color(t.control_disabled)),
-                ),
-                (
-                    hovered(),
-                    PropertySet::one(BorderColor::new(t.border_hover)),
-                ),
-                (focused(), PropertySet::one(BorderColor::new(t.focus))),
-            ],
-        );
-        b.props::<SelectorItem>()
-            .with(Padding::from_vh(sp(6.0), sp(14.0)))
-            .with(Background::Color(t.surface));
-        b.stack::<SelectorItem>(&[
-            (
-                hovered(),
-                PropertySet::one(Background::Color(t.control_hover)),
-            ),
-            (
-                active(),
-                PropertySet::one(Background::Color(t.control_active)),
-            ),
-            (
-                disabled(),
-                PropertySet::one(Background::Color(t.control_disabled)),
-            ),
-        ]);
-
-        // Layout containers
-        b.props::<Flex>().with(Gap::new(sp(8.0)));
-        b.props::<Grid>().with(Gap::ZERO);
-
-        // TextInput and TextArea
-        b.props::<TextInput>()
-            .with(Padding::from_vh(sp(6.0), sp(10.0)))
-            .with(radius)
-            .with(BorderWidth::all(border))
-            .with(BorderColor::new(t.border_input))
-            .with(PlaceholderColor::new(t.placeholder))
-            .with(CaretColor { color: t.text })
-            .with(SelectionColor {
-                color: t.accent.with_alpha(0.45),
-            })
-            .with(Background::Color(t.input_background));
-        b.props::<crate::widgets::PasswordWidget>()
-            .with(PlaceholderColor::new(t.placeholder))
-            .with(Padding::from_vh(sp(6.0), sp(10.0)))
-            .with(radius)
-            .with(BorderWidth::all(border))
-            .with(BorderColor::new(t.border_input))
-            .with(ContentColor::new(t.text))
-            .with(CaretColor { color: t.text })
-            .with(SelectionColor {
-                color: t.accent.with_alpha(0.45),
-            })
-            .with(Background::Color(t.input_background));
-        b.stack_with::<crate::widgets::PasswordWidget>(
-            &c.text_input,
-            &[
-                (
-                    hovered(),
-                    PropertySet::one(BorderColor::new(t.border_hover)),
-                ),
-                (focused(), PropertySet::one(BorderColor::new(t.focus))),
-                (
-                    disabled(),
-                    PropertySet::one(Background::Color(t.control_disabled)),
-                ),
-            ],
-        );
-        b.stack_with::<TextInput>(
-            &c.text_input,
-            &[
-                (
-                    Selector::classes(&["#unfocused"]),
-                    PropertySet::one(SelectionColor {
-                        color: t.text_disabled.with_alpha(0.45),
-                    }),
-                ),
-                (
-                    hovered(),
-                    PropertySet::one(BorderColor::new(t.border_hover)),
-                ),
-                (focused(), PropertySet::one(BorderColor::new(t.focus))),
-                (
-                    disabled(),
-                    PropertySet::one(Background::Color(t.control_disabled)),
-                ),
-            ],
-        );
-        for editable in [false, true] {
-            macro_rules! text_area {
-                ($ty:ty) => {
-                    b.props::<$ty>()
-                        .with(ContentColor::new(t.text))
-                        .with(TextSize(t.font_size))
-                        .with(CaretColor { color: t.text })
-                        .with(SelectionColor {
-                            color: t.accent.with_alpha(0.45),
-                        });
-                    b.stack::<$ty>(&[(
-                        disabled(),
-                        PropertySet::one(ContentColor::new(t.text_disabled)),
-                    )]);
-                };
-            }
-            if editable {
-                text_area!(TextArea<true>);
-            } else {
-                text_area!(TextArea<false>);
-            }
-        }
-
-        // Text
-        b.props::<Label>()
-            .with(ContentColor::new(t.text))
-            .with(TextSize(t.font_size));
-        b.stack::<Label>(&[(
-            disabled(),
-            PropertySet::one(ContentColor::new(t.text_disabled)),
-        )]);
-        b.props::<Prose>()
-            .with(ContentColor::new(t.text))
-            .with(TextSize(t.font_size));
-        b.props::<crate::widgets::IconWidget>()
-            .with(ContentColor::new(t.text));
-        b.stack::<crate::widgets::IconWidget>(&[(
-            disabled(),
-            PropertySet::one(ContentColor::new(t.text_disabled)),
-        )]);
-        b.props::<crate::widgets::RichTextWidget>()
-            .with(ContentColor::new(t.text))
-            .with(TextSize(t.font_size));
-        b.stack::<crate::widgets::RichTextWidget>(&[(
-            disabled(),
-            PropertySet::one(ContentColor::new(t.text_disabled)),
-        )]);
-        b.props::<crate::widgets::SvgWidget>()
-            .with(ContentColor::new(t.text));
-
-        // Indicators
-        b.props::<ProgressBar>()
-            .with(radius_small)
-            .with(BorderWidth::all(border))
-            .with(Background::Color(t.control))
-            .with(BorderColor::new(t.border))
-            .with(BarColor(t.accent));
-        b.stack_with::<ProgressBar>(&c.progress, &[]);
-        // Scroll bars (also the one inside multi-line text fields).
-        b.props::<masonry::widgets::ScrollBar>()
-            .with(ContentColor::new(t.border_hover.with_alpha(0.85)))
-            .with(BorderColor::new(t.border));
-        b.stack_with::<masonry::widgets::ScrollBar>(&c.scroll_bar, &[]);
-        b.props::<Slider>()
-            .with(TrackThickness(4.px()))
-            .with(TrackColor {
-                active: t.accent,
-                inactive: t.control_active,
-            })
-            // The knob is what text on the accent color is, like the switch's, and takes the
-            // shape of the pill radius (a circle unless the theme squares its pills).
-            .with(ThumbColor(t.on_accent))
-            .with(CornerRadius::all(Length::px(t.radius_pill().min(7.0))))
-            .with(ThumbRadius(7.px()));
-        b.stack_with::<Slider>(
-            &c.slider,
-            &[
-                (
-                    hovered(),
-                    PropertySet::one(BorderColor::new(t.border_hover)),
-                ),
-                (focused(), PropertySet::one(BorderColor::new(t.focus))),
-            ],
-        );
-        b.props::<crate::widgets::SpinnerWidget>()
-            .with(TrackColor {
-                active: t.accent,
-                inactive: t.control_active,
-            })
-            .with(TrackThickness(3.px()))
-            .with(AnimationDuration { seconds: 0.9 });
-        b.props::<Spinner>()
-            .with(TrackColor {
-                active: t.text,
-                inactive: Color::TRANSPARENT,
-            })
-            .with(TrackThickness(4.px()))
-            .with(AnimationDuration { seconds: 1.2 });
-        b.props::<Badge>()
-            .with(Padding::from_vh(sp(2.0), sp(6.0)))
-            .with(CornerRadius::all(pill))
-            .with(BorderWidth::all(0.px()))
-            .with(Background::Color(t.accent))
-            .with(ContentColor::new(t.on_accent));
-        b.stack_with::<Badge>(&c.badge, &[]);
-        b.props::<crate::widgets::CollapsibleWidget>()
-            .with(ContentColor::new(t.text_muted))
-            .with(BorderColor::new(t.focus));
-        b.props::<Divider>().with(ContentColor::new(t.border));
-        b.props::<DisclosureButton>()
-            .with(ContentColor::new(t.text_muted))
-            .with(Dimensions::fixed(
-                Length::const_px(16.),
-                Length::const_px(16.),
-            ))
-            .with(Padding::all(4.px()));
-
-        macro_rules! step_inputs {
-            ($($ty:ty),*) => {$(
-                b.props::<StepInput<$ty>>()
-                        .with(Padding::from_vh(sp(6.0), sp(0.0)))
-                        .with(radius)
-                        .with(BorderWidth::all(border))
-                        .with(ContentColor::new(t.text))
-                        .with(Background::Color(t.control))
-                        .with(BorderColor::new(t.border));
-                b.stack_with::<StepInput<$ty>>(&c.step_input, &[
-                    (disabled(), PropertySet::new().with(ContentColor::new(t.text_disabled)).with(Background::Color(t.control_disabled))),
-                    (hovered(), PropertySet::one(BorderColor::new(t.border_hover))),
-                    (focused(), PropertySet::one(BorderColor::new(t.focus))),
-                ]);
-            )*};
-        }
-        step_inputs!(u8, i8, u16, i16, u32, i32, u64, i64, usize, isize, f32, f64);
-
-        let mut text_colors = HashMap::new();
-        if let Some(color) = t.components.button.text_color() {
-            text_colors.insert(TypeId::of::<Button>(), color);
-        }
-        BuiltTheme {
-            defaults: Arc::new(b.defaults),
-            stacks: b.stacks,
-            text_colors,
-        }
-    }
 }
 
 impl Default for Theme {
@@ -1073,69 +688,11 @@ impl Default for Theme {
     }
 }
 
-#[derive(Default)]
-struct Builder {
-    defaults: DefaultProperties,
-    stacks: HashMap<TypeId, PropertyStack>,
-}
-
-impl Builder {
-    fn props<W: Widget>(&mut self) -> DefaultsFor<'_, W> {
-        DefaultsFor(&mut self.defaults, std::marker::PhantomData)
-    }
-
-    fn stack<W: Widget>(&mut self, layers: &[(Selector, PropertySet)]) {
-        self.stack_with::<W>(&Style::default(), layers);
-    }
-
-    /// The theme's states for `W` with the component's style around them: its base below the
-    /// theme's states, its own states above.
-    fn stack_with<W: Widget>(&mut self, component: &Style, layers: &[(Selector, PropertySet)]) {
-        if layers.is_empty() && *component == Style::default() {
-            return;
-        }
-        let mut stack = PropertyStack::new();
-        component.push_base_layer(&mut stack);
-        for (selector, props) in layers {
-            stack.push_layer(selector.clone(), props.clone());
-        }
-        component.push_variant_layers(&mut stack);
-        self.defaults.insert_stack::<W>(stack.clone());
-        self.stacks.insert(TypeId::of::<W>(), stack);
-    }
-}
-
-struct DefaultsFor<'a, W>(&'a mut DefaultProperties, std::marker::PhantomData<W>);
-
-impl<W: Widget> DefaultsFor<'_, W> {
-    fn with<P: masonry::core::Property>(self, value: P) -> Self {
-        self.0.insert::<W, P>(value);
-        self
-    }
-}
-
-pub(crate) struct BuiltTheme {
-    pub defaults: Arc<DefaultProperties>,
-    /// The theme's own stack for each widget type, so custom styles can build on it.
-    pub stacks: HashMap<TypeId, PropertyStack>,
-    /// The text color the theme gives the widget types whose [`Components`] slot has one
-    /// (buttons).
-    pub text_colors: HashMap<TypeId, Color>,
-}
 
 // --- MARK: Global state
 
 thread_local! {
     static THEME: RefCell<Option<Signal<Theme>>> = const { RefCell::new(None) };
-    static BUILT: RefCell<Option<(Theme, Rc<BuiltTheme>)>> = const { RefCell::new(None) };
-    /// Property stacks for custom styles, shared between widgets with identical styles
-    /// (reference counted) and rebuilt when the theme changes.
-    static STYLED: RefCell<Vec<SharedStack>> = const { RefCell::new(Vec::new()) };
-    /// Stacks waiting to be added to the widget trees, and whether the op that does it is
-    /// queued: everything collected before it runs is added with one pass over the tree.
-    static PENDING_STACKS: RefCell<Vec<(PropertyStackId, PropertyStack)>> =
-        const { RefCell::new(Vec::new()) };
-    static FLUSH_QUEUED: Cell<bool> = const { Cell::new(false) };
 }
 
 fn theme_signal() -> Signal<Theme> {
@@ -1143,33 +700,7 @@ fn theme_signal() -> Signal<Theme> {
         *t.borrow_mut().get_or_insert_with(|| {
             // The theme outlives every component, so it gets its own root.
             let owner = Owner::new_root();
-            owner.with(|| {
-                let theme = Signal::new(Theme::default());
-                // Push theme changes into the widget tree.
-                let mut first = true;
-                Effect::new(move || {
-                    theme.track();
-                    if std::mem::take(&mut first) {
-                        return;
-                    }
-                    let built = built_theme();
-                    let defaults = built.defaults.clone();
-                    // Every stack is composed again below, including the ones still waiting.
-                    PENDING_STACKS.with(|p| p.borrow_mut().clear());
-                    let stacks: Vec<_> = STYLED.with(|s| {
-                        s.borrow()
-                            .iter()
-                            .map(|e| (e.id, compose_stack(&built, e.type_id, &e.style)))
-                            .collect()
-                    });
-                    // One pass over the tree for everything: one pass per stack was most of
-                    // the time of a theme change.
-                    bridge::queue_tree_op(move |tree| {
-                        tree.replace_theme_properties(defaults, stacks)
-                    });
-                });
-                theme
-            })
+            owner.with(|| Signal::new(Theme::default()))
         })
     })
 }
@@ -1187,6 +718,11 @@ pub(crate) fn theme_untracked() -> Theme {
 /// Reads a single value from the current theme (avoids cloning the whole theme).
 pub fn theme_with<R>(f: impl FnOnce(&Theme) -> R) -> R {
     theme_signal().with(f)
+}
+
+/// Reads a value from the current theme without subscribing to changes.
+pub fn theme_peek<R>(f: impl FnOnce(&Theme) -> R) -> R {
+    theme_signal().with_untracked(f)
 }
 
 /// `px` scaled by the theme's spacing; see [`Theme::space`]. Reading it in a style makes the
@@ -1269,116 +805,3 @@ pub fn update_theme(f: impl FnOnce(&mut Theme)) {
     set_theme(theme);
 }
 
-/// The built form of the current theme (cached).
-pub(crate) fn built_theme() -> Rc<BuiltTheme> {
-    let current = theme_signal().get_untracked();
-    BUILT.with(|b| {
-        let mut b = b.borrow_mut();
-        match &*b {
-            Some((theme, built)) if *theme == current => built.clone(),
-            _ => {
-                let built = Rc::new(current.build());
-                *b = Some((current, built.clone()));
-                built
-            }
-        }
-    })
-}
-
-/// Fresh default properties for the current theme (Masonry wants them by value at startup).
-pub(crate) fn default_properties() -> DefaultProperties {
-    let current = theme_signal().get_untracked();
-    Arc::try_unwrap(current.build().defaults).unwrap_or_else(|_| unreachable!())
-}
-
-fn compose_stack(built: &BuiltTheme, type_id: TypeId, style: &Style) -> PropertyStack {
-    let mut stack = built.stacks.get(&type_id).cloned().unwrap_or_default();
-    style.push_layers(&mut stack);
-    // The theme's hover text color (a button's) was made for the theme's hover background. A
-    // style with a hover background of its own and no hover text color keeps the text as it is.
-    if style.sets_hover_background()
-        && style.variant_text_color(Variant::Hovered).is_none()
-        && let Some(color) = style
-            .text_color()
-            .or(built.text_colors.get(&type_id).copied())
-    {
-        let hovered = PropertySet::one(ContentColor::new(color));
-        stack.push_layer(Variant::Hovered.selector(), hovered.clone());
-        stack.push_layer(Selector::classes(&[masonry::core::HOVERED_WITHIN]), hovered);
-    }
-    stack
-}
-
-struct SharedStack {
-    id: PropertyStackId,
-    type_id: TypeId,
-    style: Style,
-    refs: usize,
-}
-
-/// Returns a property stack for widgets of `type_id` with `style`, layered on the theme's
-/// stack for that type. Identical (type, style) pairs share one stack, because adding a
-/// stack makes Masonry re-run its passes over the whole tree (see [`queue_stack`]). Pair with [`release_stack`].
-pub(crate) fn acquire_stack(type_id: TypeId, style: &Style) -> PropertyStackId {
-    let existing = STYLED.with(|s| {
-        let mut stacks = s.borrow_mut();
-        let entry = stacks
-            .iter_mut()
-            .find(|e| e.type_id == type_id && e.style == *style)?;
-        entry.refs += 1;
-        Some(entry.id)
-    });
-    if let Some(id) = existing {
-        return id;
-    }
-    let id = PropertyStackId::next();
-    let stack = compose_stack(&built_theme(), type_id, style);
-    STYLED.with(|s| {
-        s.borrow_mut().push(SharedStack {
-            id,
-            type_id,
-            style: style.clone(),
-            refs: 1,
-        });
-    });
-    queue_stack(id, stack);
-    id
-}
-
-/// Adds `stack` to the widget trees. Masonry walks the whole tree and runs its passes for
-/// every change it is given, so the stacks added in one go are added together.
-fn queue_stack(id: PropertyStackId, stack: PropertyStack) {
-    PENDING_STACKS.with(|p| p.borrow_mut().push((id, stack)));
-    queue_flush();
-}
-
-fn queue_flush() {
-    if !FLUSH_QUEUED.replace(true) {
-        bridge::queue_tree_op(|tree| {
-            FLUSH_QUEUED.set(false);
-            let added = PENDING_STACKS.with(|p| std::mem::take(&mut *p.borrow_mut()));
-            if !added.is_empty() {
-                tree.update_property_stacks(added, Vec::new());
-            }
-        });
-    }
-}
-
-/// Number of distinct custom style stacks currently alive (for tests and diagnostics).
-#[cfg_attr(not(feature = "testing"), allow(dead_code))]
-pub(crate) fn shared_stack_count() -> usize {
-    STYLED.with(|s| s.borrow().len())
-}
-
-/// Gives up one reference to a stack from [`acquire_stack`]; unused stacks are removed.
-pub(crate) fn release_stack(id: PropertyStackId) {
-    let unused = STYLED.with(|s| {
-        let mut stacks = s.borrow_mut();
-        let index = stacks.iter().position(|e| e.id == id)?;
-        stacks[index].refs -= 1;
-        (stacks[index].refs == 0).then(|| stacks.swap_remove(index))
-    });
-    if unused.is_some() {
-        bridge::queue_tree_op(move |tree| tree.update_property_stacks(Vec::new(), vec![id]));
-    }
-}
