@@ -20,7 +20,7 @@ cargo test --locked --no-fail-fast -p deltaui -p deltaui_reactive -p deltaui_mac
 
 ## What is linted
 
-Only our crates (`--no-deps`). Masonry, winit and the other forked crates are git dependencies, so
+Only our crates (`--no-deps`). winit and the other forked crates are dependencies of ours, so
 they are not linted (they have upstream's lints, not ours).
 
 ## Speed

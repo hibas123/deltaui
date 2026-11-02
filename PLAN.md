@@ -1,6 +1,6 @@
 # DeltaUI – Plan
 
-> Arbeitsname `deltaui`. Stand: 2026-10-21.
+> Arbeitsname `deltaui`. Stand: 2026-11-02. Der Kern ist ein eigener Knotenbaum (siehe `docs/new-core-design.md`); Masonry wurde ersetzt.
 
 ## Ziel
 
@@ -24,13 +24,13 @@ Kern-Anforderungen:
 | Thema | Entscheidung | Begründung |
 |---|---|---|
 | Rendering | **Selbst gezeichnet** | Einheitliches Aussehen, volle Style-Kontrolle, ein Renderer statt N Backends |
-| Widget-Kern | **Masonry** (Linebender) – Spike | Retained Widget-Tree, Text/IME, AccessKit, Flex/Grid, VirtualScroll, Property-System bereits vorhanden |
-| Reaktivität | **Eigene Crate** `deltaui_reactive` | Unabhängig von Masonry → wiederverwendbar, falls der Masonry-Spike scheitert; ohne GUI testbar |
+| Widget-Kern | **Eigener Knotenbaum** auf Taffy (Layout), Parley (Text), Vello (Zeichnen) | Signale schreiben direkt in Knoten, Szenen pro Knoten gecacht; keine Pass-Kaskade pro Änderung wie in Masonry (das zuerst als Spike diente) |
+| Reaktivität | **Eigene Crate** `deltaui_reactive` | Unabhängig vom GUI-Kern, ohne GUI testbar |
 | Signale | `Copy`-Handles in Thread-lokaler Arena | Keine `.clone()`-Orgien vor Closures |
 | Threading | UI-Thread besitzt den Reactive-Graph (`!Send`), Hintergrund-Threads kommunizieren über `RemoteSetter`/Channels | Einfach, schnell, Wasm-kompatibel |
 | API | **Builder zuerst**, `view!`-Makro optional später | rust-analyzer/rustfmt-freundlich |
 | Style | Typisierte Properties + Zustandsvarianten (hover/pressed/focus/disabled/dark) + Theme-Tokens via Context, keine Kaskade außer Text-Properties | Vorhersagbar |
-| Renderer | vello (wgpu), vello_hybrid für WebGL2, vello_cpu als Fallback | Kommt mit Masonry (`masonry_imaging`) |
+| Renderer | vello_hybrid (wgpu; WebGPU/WebGL2 im Web), vello_cpu als Fallback | Über die `imaging`-Schicht |
 
 ### Warum nicht …
 
@@ -39,7 +39,7 @@ Kern-Anforderungen:
 - **Freya** – schöne Builder-API, aber Hook-basiertes Re-Rendern statt feingranularer Updates; Skia.
 - **Iced** – Elm-Architektur, viel Boilerplate.
 - **egui** – Immediate Mode.
-- **Xilem** – Elm-artiges Modell mit Diffing; wir nutzen nur den Unterbau (Masonry).
+- **Xilem** – Elm-artiges Modell mit Diffing; wir nutzten zuerst nur den Unterbau (Masonry) und haben ihn inzwischen durch den eigenen Knotenbaum ersetzt.
 
 ## Architektur
 
@@ -47,29 +47,29 @@ Kern-Anforderungen:
 ┌────────────────────────────────────────────────────────┐
 │ App: Komponenten, Stores, async Logik                  │
 ├────────────────────────────────────────────────────────┤
-│ deltaui: Views (Builder), Control-Flow (Show/For/…), │
-│            Styles, Event-Handler, Async-Integration    │
+│ deltaui: Views (Builder, `ui!`), Control-Flow,         │
+│   Styles, Event-Handler, Async-Integration             │
 ├──────────────────────────┬─────────────────────────────┤
-│ deltaui_reactive       │ Masonry (Widgets, Layout,   │
-│ Signal/Memo/Effect/Owner │ Text, A11y, Events)         │
-│ Executor/Resource/Action │                             │
+│ deltaui_reactive         │ Knotenbaum (Taffy-Layout,   │
+│ Signal/Memo/Effect/Owner │ Parley-Text, Szenen-Cache,  │
+│ Executor/Resource/Action │ Input, A11y-Baum)           │
 ├──────────────────────────┴─────────────────────────────┤
-│ Plattform-Shell: masonry_winit (Desktop),              │
-│                  eigene Web-Shell (später)             │
+│ Hosts: winit (Desktop, Android), eigener Web-Host      │
+│ Zeichnen: vello_hybrid (GPU) / vello_cpu               │
 └────────────────────────────────────────────────────────┘
 ```
 
-### Brücke Reaktivität ↔ Masonry
+### Brücke Reaktivität ↔ Knotenbaum
 
-- Eine Komponente läuft **einmal** und erzeugt `NewWidget`s. Jede `NewWidget` hat schon vor dem Einfügen eine `WidgetId`.
-- Dynamische Werte (`move || …`) werden zu **Effects**. Der erste Lauf liefert den Initialwert direkt in den Widget-Konstruktor (kein Flackern). Spätere Läufe legen eine **Widget-Op** (`FnOnce(&mut RenderRoot)`) in eine Queue.
-- Der `AppDriver` leert die Queue nach jedem Ereignis (Widget-Action, Async-Wakeup) über `RenderRoot::edit_widget`.
-- Event-Handler werden pro `WidgetId` registriert. `AppDriver::on_action` leitet die Action an sie weiter.
-- Wird ein Owner (Komponente, `Show`-Zweig, `For`-Eintrag) entsorgt, werden seine Effects, Handler und **laufenden Futures** automatisch aufgeräumt.
+- Eine Komponente läuft **einmal** und baut Knoten (`View::build`). Dynamische Werte (`move || …`) werden zu **Effects**, die direkt in den Knoten schreiben (Text, Stil, Sichtbarkeit); der erste Lauf liefert den Initialwert.
+- Der Baum ist ein thread-lokaler globaler `Tree` (`with_tree`); Änderungen markieren nur die betroffenen Knoten (Layout, Szene), pro Frame wird einmal gelayoutet und gezeichnet.
+- Event-Handler hängen als `Handlers` an den Knoten; Eingaben (`input.rs`) werden geroutet, Hit-Test pro Layer.
+- Wird ein Owner (Komponente, `show`-Zweig, `for_each`-Eintrag) entsorgt, werden seine Effects, Handler, Knoten und **laufenden Futures** automatisch aufgeräumt.
+- Barrierefreiheit: `a11y.rs` baut aus dem Baum einen AccessKit-`TreeUpdate` (Desktop und Android über `accesskit_winit`, Web als ARIA-Spiegel).
 
 ### Async
 
-- Lokaler Executor in `deltaui_reactive`. Ein Waker ruft einen plattformspezifischen Notify-Hook auf, der die Event-Loop weckt (Desktop: `MasonryUserEvent::AsyncAction`, Web: `queueMicrotask`/`requestAnimationFrame`).
+- Lokaler Executor in `deltaui_reactive`. Ein Waker ruft einen plattformspezifischen Notify-Hook auf, der die Event-Loop weckt (Desktop: Event-Loop-Proxy, Web: `queueMicrotask`/`requestAnimationFrame`).
 - `spawn_local` bindet Tasks an den aktuellen Owner und bricht sie beim Dispose ab.
 - `Resource` (Quelle → async Fetch, bricht veraltete Fetches ab), `Action` (async Mutation mit `pending`/`value`), `RemoteSetter` (Signal aus fremdem Thread setzen).
 
@@ -77,8 +77,8 @@ Kern-Anforderungen:
 
 | Phase | Inhalt | Ergebnis |
 |---|---|---|
-| **0a – Spike Masonry** | Reactive-Kern, Brücke zu Masonry, Counter, Todo, Async-Fetch | Entscheidung: Masonry ja/nein |
-| **0b – Spike Web** | Eigene Web-Shell um `masonry_core::RenderRoot` (Canvas, WebGPU/WebGL2, verstecktes `<input>` für IME) | Wasm-Machbarkeit |
+| **0a – Spike Masonry** | Reactive-Kern, Brücke zu Masonry, Counter, Todo, Async-Fetch | Masonry trug die erste Version; danach durch den eigenen Knotenbaum ersetzt |
+| **0b – Spike Web** | Eigener Web-Host (Canvas, WebGPU/WebGL2, verstecktes `<textarea>` für IME) | Wasm-Machbarkeit |
 | **1 – Kern** | Stores (Derive), Control-Flow (`Show`, `Switch`, `For`, `Dynamic`, `Suspense`, `ErrorBoundary`), Context, Style-API | Kleine echte Apps auf Desktop + Web |
 | **2 – Widgets** | Vollständiges Widget-Set, Overlays/Dialoge, VirtualList, Gesten, Transitions | Dogfooding |
 | **3 – Polish** | Themes, A11y-Review, Devtools (Tree-Inspector, Signal-Graph), Doku | 0.1-Release |
@@ -86,15 +86,13 @@ Kern-Anforderungen:
 
 ## Offene Punkte / Risiken
 
-- Masonry ist 0.x und ändert sich schnell → Abhängigkeit auf festen Git-Commit pinnen. Umgesetzt: eigene Forks (`deltaui/xilem`, `winit`, `accesskit`, `imaging`, Branch `deltaui`, je mit `PATCHES.md`), per Rev gepinnt; siehe `docs/forks.md`. Allgemeine Fixes (Update-Props-Reihenfolge, `hovered-within`, Progress-Label, `follow_end`) sollten upstream gehen, damit der Fork schrumpft.
-- `masonry_winit` kann kein Wasm → Web-Shell selbst bauen (Phase 0b).
-- Bietet Masonrys Property-/Selector-System genug für unsere Style-API, oder brauchen wir eine eigene Schicht?
-- Hat Masonrys Grid alles, was wir brauchen (Grid-Areas, auto-placement)? Sonst taffy integrieren.
+- Forks von winit, accesskit und imaging (Branch `deltaui`, je mit `PATCHES.md`, per Rev gepinnt; siehe `docs/forks.md`). Allgemeine Fixes sollten upstream gehen, damit die Forks schrumpfen.
+- Der Crate `masonry` ist nur noch ein Re-Export (kurbo, peniko, parley, …) und kein Widget-Kern mehr.
+- Vello Hybrid kann keine geblurrten Rechtecke: Schatten zeichnen auf der GPU eine gestapelte Näherung (`set_blurred_shapes_supported`).
 
-## Stand (2026-10-21)
+## Stand (2026-11-02)
 
-Phase 0a (Masonry-Spike) ist abgeschlossen: **Masonry passt**. Darauf aufbauend ist eine
-funktionsfähige 0.1 entstanden:
+Auf dem eigenen Knotenbaum (Taffy, Parley, Vello) ist eine funktionsfähige 0.1 entstanden:
 
 | Bereich | Stand |
 |---|---|
@@ -104,7 +102,7 @@ funktionsfähige 0.1 entstanden:
 | Layout | Row/Column (Flex), Grid (Tracks/Spans), ZStack, Scroll, Split, Switcher (Tabs), Collapsible, Center/Align/Container |
 | Kontrollfluss | `show`, `dynamic`, keyed `for_each`, `virtual_list`, `suspense`; in Zeilen/Spalten als Fragmente (keine Wrapper-Widgets) |
 | Overlays | `modal`, `drawer`, `popover`, Fenster (`window`), Toasts, Tooltips (eigene Layer-Widgets) |
-| Styles | typisiert, Varianten hover/pressed/focused/disabled, Farbvererbung (`ContentColor` wird in Masonry vererbt), Themes dunkel/hell/Cybercore, Laufzeit-Wechsel; Tokens: Farben, `radius`, `font_size` (+ abgeleitete Größen), `spacing`, `Shape` (Rahmen, Radien, Ecken einzeln), `Shadows`, `scrim`, `TerminalColors` und ein `Style` je Widget (`Components`, alles optional mit `Default`); Views mit eigenem Aussehen über `base_style`, damit `.style(..)` und Theme sich nicht in die Quere kommen (`tests/user_style.rs`); transparente Fenster mit optionalem Blur. Siehe `docs/theming.md` |
+| Styles | typisiert, Varianten hover/pressed/focused/disabled, Farbvererbung (Textfarbe wird an die Kinder vererbt), Themes dunkel/hell/Cybercore, Laufzeit-Wechsel; Tokens: Farben, `radius`, `font_size` (+ abgeleitete Größen), `spacing`, `Shape` (Rahmen, Radien, Ecken einzeln), `Shadows`, `scrim`, `TerminalColors` und ein `Style` je Widget (`Components`, alles optional mit `Default`); Views mit eigenem Aussehen über `base_style`, damit `.style(..)` und Theme sich nicht in die Quere kommen (`tests/user_style.rs`); transparente Fenster mit optionalem Blur. Siehe `docs/theming.md` |
 | Plattformen | Linux/Wayland ✅, Windows ✅ (MinGW + Wine geprüft), Web ✅ (Canvas, WebGPU/WebGL2 per Default mit `vello_cpu` als Fallback, IME, Paste, Seitenzoom), Android ✅ läuft auf echten Geräten (GameActivity, Soft-Keyboard, Insets, Gesten; Details im README) |
 | Datei-Dialoge | System-Dialog (rfd/Portal) mit eingebautem Picker als Fallback (`FileDialogMode`, `.builtin()`): sofort schließender Dialog = nicht verfügbar, hängender Dialog bekommt nach 1,5 s einen Toast „Eingebaute Auswahl verwenden“ (waypipe) |
 | Testen | `deltaui::testing::Harness` (headless, Input-Simulation, PNG, Cursor), Screenshot-Modus für jede App, 302 Tests (u. a. Themes, enge Fenster, `.style` + Theme-Wechsel je Widget), Perf-Tests der Galerie (`crates/gallery/tests/perf.rs`), `scripts/web-check.py` (Chromium, Zoom), Woodpecker-CI |
@@ -116,28 +114,18 @@ funktionsfähige 0.1 entstanden:
 
 Gefunden mit `perf` und `DELTAUI_FRAME_STATS=1` (Galerie, ca. 1 500 Widgets):
 
-- **Masonry arbeitet pro Änderung am ganzen Baum.** `edit_widget`, `replace_property_stack` und
-  `set_default_properties` laufen jeweils alle Rewrite-Passes (Layout des ganzen Fensters). Wir
-  wenden Widget-Änderungen deshalb als Batch an (`bridge::apply_ops`) und fassen Style-Stacks und
-  Theme-Wechsel zusammen. Die Patches stehen in `masonry/PATCHES.md` des Forks (Branch `deltaui`).
-- **Hochfrequente Eingaben**: Mäuse senden ~200 Events/s, Frames kommen mit 60/s. Alles, was bei
-  jeder Mausbewegung teuer ist (Zeilen einer Liste neu bauen), gehört auf Frame-Takt
-  (`on_anim_frame`), wie beim Scrollbalken der Liste.
-- **Stacks**: Styles mit Varianten (hover, …) leben in geteilten Property-Stacks; jede neue
-  Kombination ist ein Stack. Reaktive Styles, die oft andere Werte liefern (Farben beim Ziehen),
-  sollten ohne Varianten auskommen (lokale Properties, billig). Beim Entfernen eines Stacks muss die
-  Änderung nach den Änderungen kommen, die die Widgets umhängen.
-- **Task-Besitzer**: Eine Task gehört der Komponente, in deren Code sie gestartet wurde; wird die
-  ersetzt (Button → Spinner), wird sie abgebrochen. Für so etwas `action` verwenden.
+- **Änderungen sind lokal.** Signale schreiben in einzelne Knoten; nur deren Szene und das betroffene Layout werden neu berechnet (`Stats`: Layouts, Szenen-Builds, Culling). Die Perf-Tests der Galerie (`crates/gallery/tests/perf.rs`) halten das fest.
+- **Hochfrequente Eingaben**: Mäuse senden ~200 Events/s, Frames kommen mit 60/s. Alles, was bei jeder Mausbewegung teuer ist (Zeilen einer Liste neu bauen), gehört auf Frame-Takt.
+- **Task-Besitzer**: Eine Task gehört der Komponente, in deren Code sie gestartet wurde; wird die ersetzt (Button → Spinner), wird sie abgebrochen. Für so etwas `action` verwenden.
 
 ### Bekannte Lücken / nächste Schritte
 
-1. ~~A11y im Web~~ ✅ ARIA-DOM-Spiegel des AccessKit-Baums (Rollen, Namen, Zustände, Screenreader-Klicks). Offen: Textauswahl/Caret für Screenreader, Live-Regions.
+1. ~~A11y~~ ✅ AccessKit-Baum aus dem Knotenbaum (Desktop, Android/TalkBack, Web als ARIA-Spiegel; Rollen, Namen, Zustände, Aktionen). Offen: Textauswahl/Caret für Screenreader, Live-Regions, Test mit echtem Screenreader.
 2. **GPU im Web**: Spike ✅ (Feature `web-gpu`, inzwischen Default für wasm: `vello_hybrid` über wgpu auf WebGPU oder WebGL2, `vello_cpu` als Fallback, zweiter Canvas unter dem 2D-Canvas). Gemessen in Chromium (RX 7900 XTX): 4K-Frame 18,2 ms (CPU) → 6,0 ms (WebGL2) / 6,2 ms (WebGPU) Hauptthread, bei 1280×800 nur 6,2 → 4,5 ms, weil `vello_hybrid` Pfad-Flattening und Strips weiter auf der CPU macht. Ausgabe pixelgleich mit der CPU-Variante, +1 MB gzip. Default für wasm ✅ (`default-features = false` schaltet es ab); Eingabe, Resize und Seitenzoom in Chrome, Firefox, Vivaldi und Safari von Hand bestätigt (auf einem 240-Hz-Display 30 FPS mit CPU, 140–170 FPS mit GPU). Kontextverlust ✅ (WebGL-Kontext oder WebGPU-Device weg: die CPU zeichnet sofort weiter, die GPU startet auf neuem Canvas nach 0,25/1/3/10/30 s neu, danach bleibt es bei der CPU). Offen: transparenter Canvas.
 3. ~~Echte Fragmente für `show`/`for_each`~~ ✅ in Zeilen/Spalten (Kinder des Stacks, Gap des Stacks gilt, nichts bleibt zurück wenn `show` leer ist). Mit eigenem Container (`.horizontal()`, `.align()`, `.style()`) oder in anderen Eltern (container, grid, …) bleibt ein Wrapper.
 4. ~~Globale Tastenkürzel~~ ✅. ~~Mehrfenster~~ ✅ (`window(open, WindowOptions, view)`, reaktive Titel, `close_window()`, Web: Panels). ~~Fenstergröße/-position, Fenster-Events als Signale~~ ✅ (`use_window()`: Größe, Scale, Fokus, Maximiert, Position + Setter). Position wird jetzt live über eigene winit-Event-Behandlung (`Moved`) aktualisiert.
 7. Interaktiver Test des Desktop-Fensters (GPU-Pfad): automatisiert ist nur die Headless-Variante getestet. Das echte Fenster wurde bisher nur von Hand und mit `DELTAUI_FRAME_STATS=1`/`perf` untersucht (siehe Performance-Notizen), z. B. die Last beim Ziehen des Listen-Scrollbalkens. Unter Windows (Acrylic-Blur) und im Browser (`backdrop-filter`) ist der Blur nur kompiliert, nicht gesehen.
 8. ~~Gesten, Drag & Drop~~ ✅ (`on_tap/on_long_press/on_drag/on_pinch`, `draggable/drop_target`, `on_file_drop` inkl. eigener Wayland-DnD-Implementierung). Wayland-Dateidrop manuell unter Hyprland bestätigt. Drag aus der App ins OS ✅ für Wayland (eigene `wl_data_source`, unter Hyprland manuell bestätigt) und Web (natives HTML5-Drag, `DownloadURL`). Offen: Drag-out auf Windows (OLE), macOS (NSDraggingSession), X11 (XDND).
 9. ~~Fehlende Standard-Widgets~~ ✅ Tooltips, Kontextmenüs, Menü-Buttons, Menüleiste (Untermenüs, Check/Radio, Tastatur), Tabs, Toasts, Tabelle (Sortieren, Spaltenbreite, Auswahl, Zeilenmenü), Baum (lazy Kinder). Gemeinsame Basis: `FloatingLayer` (bleibt im Fenster, Klicks daneben gehen durch) und `InteractWidget` (Rolle/Zustand/Aktionen). `VirtualScroll` als eigene Kopie mit Fix (gestashte Zeilen wurden weiter gelayoutet → Panic bei Tastaturnavigation). Mehrfachauswahl in Tabelle/Baum ✅ (Strg/Umschalt-Klick, Umschalt+Pfeile, Strg+A), dynamische Tabs ✅ (schließen, hinzufügen, umsortieren), Resize-Cursor am Spaltengriff ✅ (`cursor_area`).
-5. ~~`view!`-Makro~~ ✅ als `ui!` (Knoten, benannte Argumente, `style { … }`, Interpolation `"{x}"`, `if`/`for`/`match`, `Children`-Slots; alle Beispiele und Galerie-Seiten umgestellt). Theme-Token `font_size` ✅ (`TextSize`-Property in Masonry, abgeleitet `font_small/xsmall/large`). Theme-Token `spacing` ✅ (`space(px)`, Defaults der Controls, Dialoge/Menüs/Tabs/Toasts/Bars).
+5. ~~`view!`-Makro~~ ✅ als `ui!` (Knoten, benannte Argumente, `style { … }`, Interpolation `"{x}"`, `if`/`for`/`match`, `Children`-Slots; alle Beispiele und Galerie-Seiten umgestellt). Theme-Token `font_size` ✅ (abgeleitet `font_small/xsmall/large`). Theme-Token `spacing` ✅ (`space(px)`, Defaults der Controls, Dialoge/Menüs/Tabs/Toasts/Bars).
 6. Android (Phase 4): läuft auf echten Geräten (siehe README). Offen: touch-spezifisches Styling, weitere ABIs als arm64, der Android-Workflow der CI ist noch nicht gelaufen.

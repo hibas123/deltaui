@@ -85,7 +85,7 @@ come after the theme's own states, so they win.
 
 From the bottom up:
 
-1. **Masonry defaults** for the widget type, built from the tokens (the theme's
+1. **The defaults** for the widget type, built from the tokens (the theme's
    `build()`): control colors, borders, radii, the hover, focus and disabled states.
 2. **The theme's component style** for that widget (`Components`).
 3. **The widget's own base style**, for views that bring a look of their own (a `card`'s

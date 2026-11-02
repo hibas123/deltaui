@@ -16,7 +16,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # crates by component; a crate that isn't listed lands in "other crates"
 G={
  'own: deltaui + gallery + reactive':['deltaui','gallery','deltaui_reactive','deltaui_macros'],
- 'UI toolkit (masonry*)':['masonry','masonry_core','ui_events','ui_events_web','accesskit','tree_arena','understory_virtual_list','imaging','vello_api'],
+ 'toolkit deps (ui-events, accesskit, imaging, masonry re-exports)':['masonry','masonry_core','ui_events','ui_events_web','accesskit','tree_arena','understory_virtual_list','imaging','vello_api'],
  'text: parley/fontique/shaping/fonts':['parley','fontique','harfrust','rustybuzz','skrifa','read_fonts','ttf_parser','font_types','icu_segmenter','icu_properties','icu_collections','swash','unicode_bidi','zeno','hashbrown_text'],
  'GPU: naga':['naga'],
  'GPU: wgpu/wgpu_core/wgpu_hal/hybrid':['wgpu','wgpu_core','wgpu_hal','wgpu_types','vello_hybrid','imaging_vello_hybrid','imaging_wgpu','web_sys','js_sys','wasm_bindgen'],
