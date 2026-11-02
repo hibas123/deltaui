@@ -22,6 +22,8 @@ mod files;
 mod window;
 pub mod clipboard;
 pub mod haptics;
+#[cfg(target_os = "android")]
+pub mod android;
 pub mod i18n;
 #[doc(hidden)]
 pub mod ime;

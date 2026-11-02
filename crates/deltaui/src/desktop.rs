@@ -69,11 +69,22 @@ struct Host {
     bench_until: Option<Instant>,
     mods: Mods,
     wake: Arc<AtomicBool>,
+    /// Android: the high refresh rate only while something moves (see `refresh.rs`).
+    #[cfg(target_os = "android")]
+    refresh: crate::refresh::RefreshGovernor,
 }
 
 pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Error> {
     crate::persist::set_app_id(&app.title);
-    let event_loop = EventLoop::<Wake>::with_user_event().build().map_err(Error::new)?;
+    let mut builder = EventLoop::<Wake>::with_user_event();
+    #[cfg(target_os = "android")]
+    {
+        use winit::platform::android::EventLoopBuilderExtAndroid;
+        builder.with_android_app(crate::android::app().ok_or_else(|| {
+            Error::new("call deltaui::android::init(app) in android_main before App::run")
+        })?);
+    }
+    let event_loop = builder.build().map_err(Error::new)?;
     let wake = Arc::new(AtomicBool::new(false));
     let proxy = Mutex::new(event_loop.create_proxy());
     let pending = wake.clone();
@@ -95,6 +106,14 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
             Some((w.trim().parse::<f64>().ok()?, h.trim().parse::<f64>().ok()?))
         })
         .unwrap_or(app.size);
+    // The status and navigation bars' icons follow the app's brightness (the app draws behind
+    // the bars on Android 15 and later).
+    #[cfg(target_os = "android")]
+    owner.with(|| {
+        deltaui_reactive::Effect::new(|| {
+            crate::android::set_system_bars_light(!crate::theme::theme().is_dark);
+        });
+    });
     let (element, handle) = owner.with(|| window::build_root(window::MAIN_WINDOW, size, false, root));
     let bg = crate::theme::theme_peek(|t| t.background);
     let win = with_tree(|t| t.new_window(element.id(), (size.0 as f32, size.1 as f32), 1.0, bg));
@@ -133,6 +152,8 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
             .map(|s| Instant::now() + Duration::from_secs_f64(s)),
         mods: Mods::default(),
         wake,
+        #[cfg(target_os = "android")]
+        refresh: Default::default(),
     };
     event_loop.set_control_flow(ControlFlow::Wait);
     event_loop.run_app(&mut host).map_err(Error::new)
@@ -155,6 +176,37 @@ fn winit_cursor(c: Cursor) -> CursorIcon {
 
 fn mods_from(m: &masonry::core::Modifiers) -> Mods {
     Mods { shift: m.shift(), ctrl: m.ctrl(), alt: m.alt(), meta: m.meta() }
+}
+
+/// Turns the Back key into Escape; whether it was a press of Back.
+#[cfg(target_os = "android")]
+fn translate_back(event: &mut WindowEvent) -> bool {
+    use winit::keyboard::{Key, KeyCode, NamedKey, PhysicalKey};
+    let WindowEvent::KeyboardInput { event: key, .. } = event else {
+        return false;
+    };
+    if key.logical_key != Key::Named(NamedKey::BrowserBack) {
+        return false;
+    }
+    key.logical_key = Key::Named(NamedKey::Escape);
+    key.physical_key = PhysicalKey::Code(KeyCode::Escape);
+    key.text = None;
+    key.state.is_pressed()
+}
+
+/// Tells the main window how much the system's bars cover (read from the activity).
+#[cfg(target_os = "android")]
+fn report_android_insets(host: &Host) {
+    let Some(app) = crate::android::app() else { return };
+    let Some((left, top, right, bottom)) = crate::android::system_insets(&app) else { return };
+    let Some(w) = host.windows.iter().find(|w| w.key == window::MAIN_WINDOW) else { return };
+    let scale = w.window.as_ref().map(|w| w.scale_factor()).unwrap_or(1.0).max(0.1);
+    let insets = window::Insets { top: top as f64 / scale, left: left as f64 / scale, right: right as f64 / scale, bottom: bottom as f64 / scale };
+    if let Some(h) = w.handle {
+        if h.report_safe_area(insets) {
+            with_tree(|t| t.dirty = true);
+        }
+    }
 }
 
 impl Host {
@@ -320,6 +372,27 @@ impl ApplicationHandler<Wake> for Host {
         for w in &mut self.windows {
             w.create(event_loop);
         }
+        #[cfg(target_os = "android")]
+        {
+            crate::android::refresh_system_settings();
+            crate::android::register_incoming_callback();
+            crate::android::deliver_incoming();
+        }
+    }
+
+    fn suspended(&mut self, _: &ActiveEventLoop) {
+        // Android may kill the process from here on, and takes the surface away.
+        crate::persist::flush();
+        #[cfg(target_os = "android")]
+        for w in &mut self.windows {
+            w.backend = None;
+            w.window = None;
+            w.winit_id = None;
+        }
+    }
+
+    fn exiting(&mut self, _: &ActiveEventLoop) {
+        crate::persist::flush();
     }
 
     fn user_event(&mut self, event_loop: &ActiveEventLoop, _: Wake) {
@@ -339,13 +412,64 @@ impl ApplicationHandler<Wake> for Host {
             }
         }
         self.pump(event_loop);
+        #[cfg(target_os = "android")]
+        {
+            report_android_insets(self);
+            // Let go of the high refresh rate when nothing was drawn for a while. The loop
+            // sleeps when idle, so it must wake up for that.
+            let now = Instant::now();
+            if let Some(high) = self.refresh.idle(now) {
+                crate::android::set_high_refresh(high);
+            }
+            if let Some(deadline) = self.refresh.deadline() {
+                match event_loop.control_flow() {
+                    ControlFlow::Wait => event_loop.set_control_flow(ControlFlow::WaitUntil(deadline)),
+                    ControlFlow::WaitUntil(until) if until > deadline => event_loop.set_control_flow(ControlFlow::WaitUntil(deadline)),
+                    _ => {}
+                }
+            } else if let ControlFlow::WaitUntil(until) = event_loop.control_flow()
+                && until <= now
+            {
+                event_loop.set_control_flow(ControlFlow::Wait);
+            }
+        }
         let _ = &self.owner;
     }
 
-    fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WinitId, event: WindowEvent) {
+    fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WinitId, #[allow(unused_mut)] mut event: WindowEvent) {
         let Some(index) = self.index_of(id) else { return };
         let win = self.windows[index].win;
         let scale = self.windows[index].window.as_ref().map(|w| w.scale_factor()).unwrap_or(1.0);
+        // Android's Back button acts as Escape (closes the drawer, dialog or popup on top);
+        // if the app doesn't use it, the app goes to the background.
+        #[cfg(target_os = "android")]
+        let back_pressed = translate_back(&mut event);
+        // A swipe from the screen's edge (a drawer opening) takes the touch from the app.
+        if let WindowEvent::Touch(touch) = &event {
+            use crate::edge_swipe::{Phase as EdgePhase, Verdict};
+            use winit::event::TouchPhase;
+            let width = with_tree(|t| t.window_size(win).0 as f64);
+            let at = (touch.location.x / scale, touch.location.y / scale);
+            let phase = match touch.phase {
+                TouchPhase::Started => EdgePhase::Start,
+                TouchPhase::Moved => EdgePhase::Move,
+                TouchPhase::Ended | TouchPhase::Cancelled => EdgePhase::End,
+            };
+            match crate::edge_swipe::touch(touch.id, phase, at, width) {
+                Verdict::Pass => {}
+                Verdict::Swallow => {
+                    self.pump(event_loop);
+                    return;
+                }
+                Verdict::Fired => {
+                    // The widgets under the finger see the touch end.
+                    let mut cancelled = *touch;
+                    cancelled.phase = TouchPhase::Cancelled;
+                    event = WindowEvent::Touch(cancelled);
+                    self.pump(event_loop);
+                }
+            }
+        }
         match &event {
             WindowEvent::CloseRequested => {
                 let key = self.windows[index].key;
@@ -377,6 +501,20 @@ impl ApplicationHandler<Wake> for Host {
                 if let Some(h) = self.windows[index].handle {
                     h.report_focus(*f);
                 }
+                // Something may have been shared to the app while it was in the background.
+                #[cfg(target_os = "android")]
+                if *f {
+                    crate::android::deliver_incoming();
+                    self.pump(event_loop);
+                }
+            }
+            // Android reports a changed configuration (dark mode, font size, ...) this way.
+            #[cfg(target_os = "android")]
+            WindowEvent::ScaleFactorChanged { .. } => {
+                crate::android::refresh_system_settings();
+            }
+            WindowEvent::ThemeChanged(theme) => {
+                crate::system::report_dark(*theme == winit::window::Theme::Dark);
             }
             WindowEvent::Moved(p) => {
                 if let Some(h) = self.windows[index].handle {
@@ -384,7 +522,12 @@ impl ApplicationHandler<Wake> for Host {
                 }
             }
             WindowEvent::RedrawRequested => {
+                #[cfg(target_os = "android")]
+                if let Some(high) = self.refresh.frame(Instant::now()) {
+                    crate::android::set_high_refresh(high);
+                }
                 self.redraw(index);
+                crate::frames::painted();
                 return;
             }
             WindowEvent::Resized(size) => {
@@ -454,6 +597,12 @@ impl ApplicationHandler<Wake> for Host {
             None => {}
         }
         self.pump(event_loop);
+        #[cfg(target_os = "android")]
+        if back_pressed && crate::shortcuts::take_escape_unhandled() {
+            if let Some(app) = crate::android::app() {
+                crate::android::move_to_background(&app);
+            }
+        }
     }
 }
 

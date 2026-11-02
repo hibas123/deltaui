@@ -22,17 +22,24 @@ pulldown-cmark = { version = "0.13", default-features = false }
 resvg = "0.47"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-winit = { package = "deltaui_winit", version = "0.30.13" }
 ui-events-winit = { package = "deltaui_ui_events_winit", version = "0.3.0", default-features = false }
 wgpu = "28"
 pollster = "0.4"
 softbuffer = "0.4"
 imaging_wgpu = { version = "0.0.1", features = ["wgpu-28"] }
 imaging_vello_hybrid = { package = "deltaui_imaging_vello_hybrid", version = "0.0.2" }
+open = "5"
+
+[target.'cfg(not(any(target_arch = "wasm32", target_os = "android")))'.dependencies]
+winit = { package = "deltaui_winit", version = "0.30.13" }
 copypasta = "0.10.2"
 wl-clipboard-rs = "0.9.4"
-open = "5"
 rfd = "0.17"
+
+# Android: winit needs an activity implementation; `game-activity` gives a real soft keyboard (IME).
+[target.'cfg(target_os = "android")'.dependencies]
+winit = { package = "deltaui_winit", version = "0.30.13", features = ["android-game-activity"] }
+jni = "0.21"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 rfd = { version = "0.17", features = ["file-handle-inner"] }
