@@ -44,6 +44,8 @@ struct Shell {
     /// The accessibility tree for screen readers, off until one asks for it.
     a11y: Option<A11yMirror>,
     a11y_enabled: bool,
+    /// Benchmark mode: how long building the last frame's scene took (ms).
+    scene_ms: f64,
     /// The GPU renderer, once it is up (`web-gpu` feature); the CPU rasterizer draws until then.
     #[cfg(feature = "web-gpu")]
     gpu: Option<crate::web_gpu::Gpu>,
@@ -180,7 +182,7 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
     canvas.set_height(size.1);
 
     SHELL.with(|s| {
-        *s.borrow_mut() = Some(Shell { win, handle, canvas: canvas.clone(), context, input: input.clone(), renderer: None, scale, size, cursor: Cursor::Default, a11y: A11yMirror::new(&document, &container), a11y_enabled: false, #[cfg(feature = "web-gpu")] gpu: None, #[cfg(feature = "web-gpu")] gpu_canvas: None, needs_paint: true, _owner: owner });
+        *s.borrow_mut() = Some(Shell { win, handle, canvas: canvas.clone(), context, input: input.clone(), renderer: None, scale, size, cursor: Cursor::Default, a11y: A11yMirror::new(&document, &container), a11y_enabled: false, scene_ms: 0.0, #[cfg(feature = "web-gpu")] gpu: None, #[cfg(feature = "web-gpu")] gpu_canvas: None, needs_paint: true, _owner: owner });
     });
     #[cfg(feature = "web-gpu")]
     start_gpu();
@@ -208,6 +210,14 @@ fn schedule_tick() {
         with_shell(Shell::pump);
     });
     let _ = window_().set_timeout_with_callback_and_timeout_and_arguments_0(callback.unchecked_ref(), 0);
+}
+
+thread_local! {
+    /// `deltaui-bench` in the URL: repaints every frame and logs the average cost (see
+    /// `scripts/perf.py`).
+    static BENCH: bool = window_().location().href().is_ok_and(|h| h.contains("deltaui-bench"));
+    /// (frames, summed paint ms, summed scene ms) of the current benchmark window.
+    static BENCH_STATS: std::cell::Cell<(u32, f64, f64)> = const { std::cell::Cell::new((0, 0.0, 0.0)) };
 }
 
 fn request_frame() {
@@ -420,6 +430,37 @@ impl Shell {
     }
 
     fn frame(&mut self) {
+        let start = window_().performance().map_or(0.0, |p| p.now());
+        self.frame_inner();
+        if BENCH.with(|b| *b) {
+            let total = window_().performance().map_or(0.0, |p| p.now()) - start;
+            let scene = self.scene_ms.min(total);
+            BENCH_STATS.with(|b| {
+                let (frames, paint, build) = b.get();
+                let (frames, paint, build) = (frames + 1, paint + total, build + scene);
+                if frames == 120 {
+                    let n = f64::from(frames);
+                    web_sys::console::log_1(
+                        &format!(
+                            "deltaui bench: {frames} frames, paint call avg {:.2} ms (scene {:.2} + render call {:.2}), gpu frame avg -",
+                            paint / n,
+                            build / n,
+                            (paint - build) / n
+                        )
+                        .into(),
+                    );
+                    b.set((0, 0.0, 0.0));
+                } else {
+                    b.set((frames, paint, build));
+                }
+            });
+            // Repaint every frame while benchmarking.
+            request_frame();
+        }
+    }
+
+    fn frame_inner(&mut self) {
+        let frame_start = window_().performance().map_or(0.0, |p| p.now());
         self.resize_if_needed();
         self.pump();
         crate::tree::settle(self.win);
@@ -445,6 +486,7 @@ impl Shell {
                 s
             }
         });
+        self.scene_ms = window_().performance().map_or(0.0, |p| p.now()) - frame_start;
         #[cfg(feature = "web-gpu")]
         if let Some(gpu) = self.gpu.as_mut() {
             gpu.resize(w, h);
