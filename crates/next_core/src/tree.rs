@@ -184,6 +184,8 @@ pub(crate) struct Node {
     pub(crate) role: Option<masonry::accesskit::Role>,
     /// Anything the view layer wants to find again.
     pub(crate) tag: Option<&'static str>,
+    /// The text a text input holds, for tests.
+    pub(crate) value_fn: Option<Rc<dyn Fn() -> String>>,
 }
 
 /// Counters, for tests and benchmarks.
@@ -331,6 +333,7 @@ impl Tree {
             label: None,
             role: None,
             tag: None,
+            value_fn: None,
         });
         id
     }
@@ -566,6 +569,10 @@ impl Tree {
                     length(l.get() as f32)
                 }
                 Dim::Ratio(r) => percent(r as f32),
+                Dim::Stretch if n.parent.is_none() && (if is_x { s.size.width } else { s.size.height }) != auto() => {
+                    // A window's root has the window's size already.
+                    if is_x { s.size.width } else { s.size.height }
+                }
                 Dim::Stretch => {
                     if pdisp == Display::Grid {
                         // grid items stretch by default
@@ -736,6 +743,18 @@ impl Tree {
         self.node_mut(id).tag = Some(tag);
     }
 
+    pub fn role_of(&self, id: NodeId) -> Option<masonry::accesskit::Role> {
+        self.node(id).role
+    }
+
+    pub fn value_of(&self, id: NodeId) -> Option<String> {
+        self.node(id).value_fn.as_ref().map(|f| f())
+    }
+
+    pub(crate) fn set_value_fn(&mut self, id: NodeId, f: Rc<dyn Fn() -> String>) {
+        self.node_mut(id).value_fn = Some(f);
+    }
+
     pub fn set_cursor(&mut self, id: NodeId, cursor: Cursor) {
         self.node_mut(id).cursor = cursor;
     }
@@ -873,12 +892,18 @@ impl Tree {
     pub fn text_of(&self, id: NodeId) -> String {
         match self.taffy.get_node_context(id) {
             Some(Ctx::Text(t)) => t.text.clone(),
+            // Rich text: its plain text is the label.
+            Some(Ctx::Custom(_)) if self.node(id).role == Some(masonry::accesskit::Role::Label) => self.node(id).label.as_deref().unwrap_or("").to_string(),
             _ => String::new(),
         }
     }
 
     pub fn is_text(&self, id: NodeId) -> bool {
-        matches!(self.taffy.get_node_context(id), Some(Ctx::Text(_)))
+        match self.taffy.get_node_context(id) {
+            Some(Ctx::Text(_)) => true,
+            Some(Ctx::Custom(_)) => self.node(id).role == Some(masonry::accesskit::Role::Label) && self.node(id).label.is_some(),
+            _ => false,
+        }
     }
 
     /// Clears the cached drawing of text and custom nodes below `id` (their inherited color

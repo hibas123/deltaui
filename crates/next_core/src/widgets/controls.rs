@@ -266,6 +266,8 @@ impl View for CheckboxView {
             t.add_child(id, label.id);
             t.set_focusable(id, true);
             t.set_role(id, Role::CheckBox);
+            let (value_checked, value_mixed) = (checked, mixed.clone());
+            t.set_value_fn(id, Rc::new(move || if value_mixed() { "[-]" } else if value_checked.get_untracked() { "[X]" } else { "[ ]" }.to_string()));
             t.set_cursor(id, Cursor::Pointer);
             id
         });

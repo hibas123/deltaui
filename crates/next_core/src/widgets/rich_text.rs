@@ -247,6 +247,7 @@ pub fn rich_text(spans: impl IntoIterator<Item = impl Into<Span>>) -> Element {
 
 fn rich_text_sized(spans: impl IntoIterator<Item = impl Into<Span>>, scale: f32) -> Element {
     let spans: Vec<Span> = spans.into_iter().map(Into::into).collect();
+    let plain: Rc<str> = spans.iter().map(|s| s.text.as_str()).collect::<String>().into();
     let links: Vec<Option<Rc<dyn Fn()>>> = spans.iter().map(|s| s.link.clone()).collect();
     let has_links = links.iter().any(Option::is_some);
     let state = Rc::new(RefCell::new(RichState::new(spans, scale)));
@@ -269,6 +270,7 @@ fn rich_text_sized(spans: impl IntoIterator<Item = impl Into<Span>>, scale: f32)
     );
     with_tree(|t| {
         t.set_role(id, Role::Label);
+        t.set_label(id, Some(plain));
         if has_links {
             let h = t.handlers_mut(id);
             h.pointer = Some(Rc::new(move |e: &Ptr| {

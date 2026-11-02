@@ -335,6 +335,8 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
         t.add_child(w, leaf);
         t.set_focusable(w, true);
         t.set_role(w, if password { Role::PasswordInput } else { Role::TextInput });
+        let value_ed = ed.clone();
+        t.set_value_fn(w, Rc::new(move || value_ed.borrow().text()));
         t.set_cursor(w, Cursor::Text);
         t.set_clip(w, true);
         w

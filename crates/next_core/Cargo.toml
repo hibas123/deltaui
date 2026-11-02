@@ -40,3 +40,6 @@ testing = []
 chart = []
 node-editor = []
 schema-form = ["dep:serde_json"]
+
+[dev-dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }

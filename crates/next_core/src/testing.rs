@@ -320,6 +320,46 @@ impl Harness {
         self.click(id);
     }
 
+    /// Visible nodes with this accessibility role, in tree order.
+    pub fn find_role(&self, role: masonry::accesskit::Role) -> Vec<NodeId> {
+        with_tree(|t| t.window_nodes(self.win).into_iter().filter(|n| t.visible(*n) && t.role_of(*n) == Some(role)).collect())
+    }
+
+    /// Visible text inputs (single or multi-line, and password fields), in tree order.
+    pub fn inputs(&self) -> Vec<NodeId> {
+        use masonry::accesskit::Role;
+        with_tree(|t| {
+            t.window_nodes(self.win)
+                .into_iter()
+                .filter(|n| t.visible(*n) && matches!(t.role_of(*n), Some(Role::TextInput | Role::PasswordInput | Role::MultilineTextInput)))
+                .collect()
+        })
+    }
+
+    /// The text a text input holds.
+    pub fn input_text(&self, id: NodeId) -> String {
+        with_tree(|t| t.value_of(id).unwrap_or_default())
+    }
+
+    /// Geometry and visibility of a node, in the shape the Masonry-based tests expected.
+    pub fn widget(&self, id: NodeId) -> WidgetInfo {
+        let (rect, stashed, children) = with_tree(|t| (t.rect_of(id), !t.visible(id), t.children(id).to_vec()));
+        WidgetInfo { id, rect, stashed, children, text: with_tree(|t| if t.is_text(id) { t.text_of(id) } else { t.value_of(id).unwrap_or_default() }) }
+    }
+
+    /// Lets `ms` milliseconds pass (animations and timers run on the wall clock).
+    pub fn animate(&mut self, ms: u64) {
+        std::thread::sleep(std::time::Duration::from_millis(ms.min(600)));
+        self.pump();
+    }
+
+    pub fn scroll_wheel_with(&mut self, dx: f64, dy: f64, modifiers: Modifiers) {
+        let m = Mods { shift: modifiers.shift(), ctrl: modifiers.ctrl(), alt: modifiers.alt(), meta: modifiers.meta() };
+        let before = with_tree(|t| std::mem::replace(&mut t.mods, m));
+        self.scroll_wheel(dx, dy);
+        with_tree(|t| t.mods = before);
+    }
+
     pub fn exists(&self, id: NodeId) -> bool {
         with_tree(|t| t.exists(id))
     }
@@ -377,5 +417,45 @@ impl Drop for Harness {
         self.owner.dispose();
         crate::window::unregister(crate::window::MAIN_WINDOW);
         with_tree(|t| t.close_window(self.win));
+    }
+}
+
+/// What [`Harness::widget`] reports: where a node is and whether it shows.
+pub struct WidgetInfo {
+    id: NodeId,
+    rect: Rect,
+    stashed: bool,
+    children: Vec<NodeId>,
+    text: String,
+}
+
+impl WidgetInfo {
+    pub fn ctx(&self) -> &Self {
+        self
+    }
+
+    pub fn id(&self) -> NodeId {
+        self.id
+    }
+
+    /// The node's position in the window as a transform (so `* Point::ORIGIN` is its corner).
+    pub fn window_transform(&self) -> masonry::kurbo::Affine {
+        masonry::kurbo::Affine::translate((self.rect.x0, self.rect.y0))
+    }
+
+    pub fn border_box(&self) -> Rect {
+        Rect::new(0.0, 0.0, self.rect.width(), self.rect.height())
+    }
+
+    pub fn is_stashed(&self) -> bool {
+        self.stashed
+    }
+
+    pub fn children(&self) -> Vec<WidgetInfo> {
+        self.children.iter().map(|c| WidgetInfo { id: *c, rect: Rect::ZERO, stashed: false, children: Vec::new(), text: String::new() }).collect()
+    }
+
+    pub fn get_debug_text(&self) -> Option<String> {
+        (!self.text.is_empty()).then(|| self.text.clone())
     }
 }
