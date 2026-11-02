@@ -1,0 +1,245 @@
+//! Tabs and toasts.
+
+use std::time::Duration;
+
+use next_core::prelude::*;
+use next_core::testing::Harness;
+
+fn snapshot(h: &mut Harness, name: &str) {
+    let dir = std::env::var("SNAPSHOT_DIR")
+        .unwrap_or_else(|_| format!("{}/snapshots", env!("CARGO_TARGET_TMPDIR")));
+    std::fs::create_dir_all(&dir).unwrap();
+    h.render().save(format!("{dir}/{name}.png")).unwrap();
+}
+
+fn focused_text(h: &Harness) -> String {
+    h.focused()
+        .map(|id| h.texts(id).join(" "))
+        .unwrap_or_default()
+}
+
+#[test]
+fn tabs_switch_build_lazily_and_keep_state() {
+    #[derive(Clone, Copy, PartialEq, Debug)]
+    enum Tabs {
+        General,
+        Network,
+        About,
+    }
+    let mut state = None;
+    let mut h = Harness::with_size(420, 240, || {
+        let tab = signal(Tabs::General);
+        let built = signal(Vec::<&str>::new());
+        state = Some((tab, built));
+        tabs(tab)
+            .tab(Tabs::General, "General", move || {
+                built.update(|b| b.push("general"));
+                let name = signal(String::new());
+                column((text("General settings"), text_input(name)))
+            })
+            .tab(Tabs::Network, "Network", move || {
+                built.update(|b| b.push("network"));
+                text("Network settings")
+            })
+            .tab(Tabs::About, "About", move || {
+                built.update(|b| b.push("about"));
+                text("About this app")
+            })
+            .style(|s| s.padding(12.0))
+    });
+    let (tab, built) = state.unwrap();
+    assert_eq!(
+        built.get_untracked(),
+        ["general"],
+        "only the shown tab is built"
+    );
+    snapshot(&mut h, "tabs");
+
+    h.run_script("input:0;type:Ada");
+    h.click_text("Network");
+    assert_eq!(tab.get_untracked(), Tabs::Network);
+    assert!(h.find_text("Network settings").is_some());
+    assert_eq!(built.get_untracked(), ["general", "network"]);
+
+    // Back: the first tab kept its input and wasn't rebuilt.
+    h.click_text("General");
+    assert_eq!(built.get_untracked(), ["general", "network"]);
+    let input = h.inputs()[0];
+    assert_eq!(h.input_text(input), "Ada");
+
+    // Keyboard: arrows move selection and focus, wrapping around.
+    let general = h.find_text("General").unwrap();
+    h.click(general);
+    h.press_key(NamedKey::ArrowLeft);
+    assert_eq!(tab.get_untracked(), Tabs::About);
+    assert_eq!(focused_text(&h), "About");
+    h.press_key(NamedKey::ArrowRight);
+    assert_eq!(tab.get_untracked(), Tabs::General);
+    h.press_key(NamedKey::End);
+    assert_eq!(tab.get_untracked(), Tabs::About);
+    assert!(h.find_text("About this app").is_some());
+
+    // Setting the signal from outside switches too.
+    tab.set(Tabs::Network);
+    h.pump();
+    assert!(h.find_text("Network settings").is_some());
+}
+
+#[test]
+fn toasts_show_stack_and_expire() {
+    let mut undone = None;
+    let mut h = Harness::with_size(480, 320, || {
+        let u = signal(false);
+        undone = Some(u);
+        column((
+            button("Save").on_click(|| toast("Saved")),
+            button("Delete").on_click(move || {
+                toast(
+                    Toast::new("3 files deleted")
+                        .action("Undo", move || u.set(true))
+                        .duration(Duration::from_millis(300)),
+                )
+            }),
+            button("Fail").on_click(|| toast(Toast::error("Couldn't reach the server"))),
+        ))
+        .style(|s| s.padding(16.0).gap(8.0))
+    });
+    h.click_text("Save");
+    h.click_text("Fail");
+    assert!(h.find_text("Saved").is_some());
+    assert!(h.find_text("Couldn't reach the server").is_some());
+    snapshot(&mut h, "toasts");
+
+    // Toasts sit at the bottom center, newest last.
+    let saved = h.find_text("Saved").unwrap();
+    let error = h.find_text("Couldn't reach the server").unwrap();
+    let y =
+        |h: &Harness, id| (h.widget(id).ctx().window_transform() * masonry::kurbo::Point::ORIGIN).y;
+    assert!(y(&h, saved) < y(&h, error));
+    assert!(y(&h, error) > 200.0);
+
+    // The action runs and closes the toast.
+    h.click_text("Delete");
+    h.click_text("Undo");
+    assert!(undone.unwrap().get_untracked());
+    assert!(h.find_text("3 files deleted").is_none());
+
+    // It expires on its own; hovering keeps it.
+    h.click_text("Delete");
+    let message = h.find_text("3 files deleted").unwrap();
+    h.hover(message);
+    std::thread::sleep(Duration::from_millis(500));
+    h.pump();
+    assert!(
+        h.find_text("3 files deleted").is_some(),
+        "kept while hovered"
+    );
+    h.mouse_move((5.0, 5.0));
+    h.pump_until(Duration::from_secs(4), |h| {
+        h.find_text("3 files deleted").is_none()
+    });
+
+    // The close button.
+    let close_buttons = h.find_role(masonry::accesskit::Role::Button).len();
+    assert!(close_buttons > 3);
+}
+
+#[test]
+fn at_most_four_toasts() {
+    let mut h = Harness::new(|| {
+        let n = signal(0);
+        // At the top: the toasts stack up from the bottom.
+        column((
+            button("More").on_click(move || {
+                n.update(|n| *n += 1);
+                toast(format!("Toast {}", n.get_untracked()))
+            }),
+            spacer(),
+        ))
+        .style(|s| s.fill_height())
+    });
+    for _ in 0..6 {
+        h.click_text("More");
+    }
+    assert!(h.find_text("Toast 1").is_none());
+    assert!(h.find_text("Toast 2").is_none());
+    assert!(h.find_text("Toast 3").is_some());
+    assert!(h.find_text("Toast 6").is_some());
+}
+
+#[test]
+fn dynamic_tabs_open_close_reorder_and_keep_state() {
+    let mut state = None;
+    let mut h = Harness::with_size(520, 260, || {
+        let docs = signal(vec![(1u32, "one.txt"), (2, "two.txt"), (3, "three.txt")]);
+        let current = signal(Some(1u32));
+        let next = StoredValue::new(4u32);
+        state = Some((docs, current));
+        dynamic_tabs(
+            move || docs.get(),
+            |d: &(u32, &'static str)| d.0,
+            |d: &(u32, &'static str)| d.1.to_string(),
+            |d: (u32, &'static str)| {
+                let note = signal(String::new());
+                column((text(format!("Editing {}", d.1)), text_input(note)))
+            },
+            current,
+        )
+        .on_close(move |id| docs.update(|v| v.retain(|d| d.0 != id)))
+        .on_add(move || {
+            let id = next.update_value(|n| {
+                *n += 1;
+                *n - 1
+            });
+            docs.update(|v| v.push((id, "new.txt")));
+            current.set(Some(id));
+        })
+        .on_reorder(move |from, to| {
+            docs.update(|v| {
+                let d = v.remove(from);
+                v.insert(to, d);
+            })
+        })
+        .style(|s| s.padding(12.0))
+    });
+    let (docs, current) = state.unwrap();
+    assert!(h.find_text("Editing one.txt").is_some());
+    snapshot(&mut h, "dynamic_tabs");
+
+    // State survives switching.
+    h.run_script("input:0;type:draft");
+    h.click_text("two.txt");
+    assert_eq!(current.get_untracked(), Some(2));
+    assert!(h.find_text("Editing two.txt").is_some());
+    h.click_text("one.txt");
+    let inputs = h.inputs();
+    let visible: Vec<String> = inputs
+        .iter()
+        .filter(|id| !h.widget(**id).ctx().is_stashed())
+        .map(|id| h.input_text(*id))
+        .collect();
+    assert_eq!(visible, ["draft"], "the first tab kept its input");
+
+    // Closing the selected tab selects its neighbor.
+    let close = h.find_all::<next_core::raw::IconWidget>()[0];
+    h.click(close);
+    assert_eq!(docs.get_untracked().len(), 2);
+    assert_eq!(current.get_untracked(), Some(2));
+    assert!(h.find_text("Editing two.txt").is_some());
+
+    // Adding.
+    h.click_text("+");
+    assert_eq!(current.get_untracked(), Some(4));
+    assert!(h.find_text("Editing new.txt").is_some());
+
+    // Dragging "new.txt" onto "two.txt" moves it to the front.
+    let center = |h: &Harness, label: &str| {
+        let id = h.find_text(label).unwrap();
+        let w = h.widget(id);
+        w.ctx().window_transform() * w.ctx().border_box().center()
+    };
+    let (from, to) = (center(&h, "new.txt"), center(&h, "two.txt"));
+    h.drag(from, to, 8);
+    let order: Vec<u32> = docs.get_untracked().iter().map(|d| d.0).collect();
+    assert_eq!(order, [4, 2, 3]);
+}
