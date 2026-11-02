@@ -829,12 +829,12 @@ impl View for NodeEditorView {
                 if ctx.anim && !ticking.get_untracked() {
                     ticking.set(true);
                     let (e, d) = (e.clone(), d.clone());
-                    let last = std::cell::Cell::new(std::time::Instant::now());
+                    let last = std::cell::Cell::new(deltaui_reactive::Instant::now());
                     deltaui_reactive::interval_while(
                         move || ticking.get(),
                         std::time::Duration::from_millis(16),
                         move || {
-                            let now = std::time::Instant::now();
+                            let now = deltaui_reactive::Instant::now();
                             let ns = now.duration_since(last.replace(now)).as_nanos() as u64;
                             let mut ctx = Ctx::default();
                             e.borrow_mut().tick(&mut ctx, ns);
@@ -869,8 +869,8 @@ impl View for NodeEditorView {
             let (label, _) = editor.borrow().description();
             t.set_label(id, Some(Rc::from(label.as_str())));
             let (pe, pe_handle, la, after_p) = (editor.clone(), handle.clone(), last_at.clone(), after.clone());
-            let clicks: Rc<std::cell::Cell<(std::time::Instant, Point, u8)>> =
-                Rc::new(std::cell::Cell::new((std::time::Instant::now(), Point::ZERO, 0)));
+            let clicks: Rc<std::cell::Cell<(deltaui_reactive::Instant, Point, u8)>> =
+                Rc::new(std::cell::Cell::new((deltaui_reactive::Instant::now(), Point::ZERO, 0)));
             let h = t.handlers_mut(id);
             h.pointer = Some(Rc::new(move |e: &Ptr| {
                 let at = Point::new(e.x, e.y);
@@ -881,7 +881,7 @@ impl View for NodeEditorView {
                 let (view, fits) = ed.view_marker();
                 match e.phase {
                     Phase::Down => {
-                        let now = std::time::Instant::now();
+                        let now = deltaui_reactive::Instant::now();
                         let (t0, p0, n0) = clicks.get();
                         let count = if now.duration_since(t0).as_millis() < 450 && (at - p0).hypot() < 6.0 { n0 + 1 } else { 1 };
                         clicks.set((now, at, count));

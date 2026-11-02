@@ -201,7 +201,7 @@ pub(crate) struct TouchScroll {
     pub last: (f64, f64),
     pub moved: bool,
     /// Recent movement for a flick: (time, dx, dy).
-    pub samples: Vec<(std::time::Instant, f64, f64)>,
+    pub samples: Vec<(deltaui_reactive::Instant, f64, f64)>,
 }
 
 /// Counters, for tests and benchmarks.

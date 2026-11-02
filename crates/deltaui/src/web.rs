@@ -40,6 +40,13 @@ struct Shell {
     scale: f64,
     size: (u32, u32),
     cursor: Cursor,
+    /// The GPU renderer, once it is up (`web-gpu` feature); the CPU rasterizer draws until then.
+    #[cfg(feature = "web-gpu")]
+    gpu: Option<crate::web_gpu::Gpu>,
+    /// The canvas the GPU draws into, stacked under the 2D canvas.
+    #[cfg(feature = "web-gpu")]
+    gpu_canvas: Option<HtmlCanvasElement>,
+    needs_paint: bool,
     _owner: Owner,
 }
 
@@ -48,6 +55,18 @@ thread_local! {
     static FRAME_SCHEDULED: Cell<bool> = const { Cell::new(false) };
     static TICK_SCHEDULED: Cell<bool> = const { Cell::new(false) };
     static COMPOSING: Cell<bool> = const { Cell::new(false) };
+    /// Which GPU renderer is current; a loss reported for an older one (its device being
+    /// dropped, say) is ignored.
+    #[cfg(feature = "web-gpu")]
+    static GPU_GENERATION: Cell<u64> = const { Cell::new(0) };
+    /// How many times the GPU has gone away (and been restarted) since it last ran for a while.
+    #[cfg(feature = "web-gpu")]
+    static GPU_LOSSES: Cell<u32> = const { Cell::new(0) };
+    #[cfg(feature = "web-gpu")]
+    static GPU_RESTART_PENDING: Cell<bool> = const { Cell::new(false) };
+    /// `performance.now()` when the current GPU renderer came up.
+    #[cfg(feature = "web-gpu")]
+    static GPU_SINCE: Cell<f64> = const { Cell::new(0.0) };
 }
 
 fn with_shell<R>(f: impl FnOnce(&mut Shell) -> R) -> Option<R> {
@@ -157,8 +176,10 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
     canvas.set_height(size.1);
 
     SHELL.with(|s| {
-        *s.borrow_mut() = Some(Shell { win, handle, canvas: canvas.clone(), context, input: input.clone(), renderer: None, scale, size, cursor: Cursor::Default, _owner: owner });
+        *s.borrow_mut() = Some(Shell { win, handle, canvas: canvas.clone(), context, input: input.clone(), renderer: None, scale, size, cursor: Cursor::Default, #[cfg(feature = "web-gpu")] gpu: None, #[cfg(feature = "web-gpu")] gpu_canvas: None, needs_paint: true, _owner: owner });
     });
+    #[cfg(feature = "web-gpu")]
+    start_gpu();
     install_listeners(&canvas, &input);
     with_shell(Shell::pump);
     request_frame();
@@ -195,6 +216,129 @@ fn request_frame() {
     let _ = window_().request_animation_frame(callback.unchecked_ref());
 }
 
+// --- GPU
+
+/// Starts the GPU renderer in the background: a second canvas goes under the 2D canvas (which
+/// keeps receiving the input and draws when the GPU isn't available). Called again, on a fresh
+/// canvas, after the GPU was lost.
+#[cfg(feature = "web-gpu")]
+fn start_gpu() {
+    use crate::web_gpu::{self, Choice};
+    let choice = Choice::from_url(&window_().location().search().unwrap_or_default());
+    if choice == Choice::Off {
+        return;
+    }
+    let Some((canvas, size)) = with_shell(|s| (s.canvas.clone(), s.size)) else { return };
+    let Some(document) = window_().document() else { return };
+    let Some(container) = canvas.parent_element().and_then(|p| p.dyn_into::<HtmlElement>().ok()) else { return };
+    let Ok(element) = document.create_element("canvas") else { return };
+    let gpu_canvas: HtmlCanvasElement = element.unchecked_into();
+    style(&gpu_canvas, "position:absolute;left:0;top:0;display:block;width:100%;height:100%;pointer-events:none;");
+    gpu_canvas.set_width(size.0.max(1));
+    gpu_canvas.set_height(size.1.max(1));
+    // The (still empty, so transparent) 2D canvas stays on top for the input.
+    let _ = canvas.style().set_property("position", "relative");
+    let _ = canvas.style().set_property("z-index", "1");
+    let _ = container.style().set_property("position", "relative");
+    if container.insert_before(&gpu_canvas, Some(&canvas)).is_err() {
+        return;
+    }
+    let generation = GPU_GENERATION.with(|g| {
+        g.set(g.get() + 1);
+        g.get()
+    });
+    // A WebGL context can be taken away at any time.
+    let target: &web_sys::EventTarget = gpu_canvas.as_ref();
+    listen::<Event>(target, "webglcontextlost", false, move |e| {
+        e.prevent_default();
+        gpu_lost(generation, "WebGL context lost");
+    });
+    wasm_bindgen_futures::spawn_local(async move {
+        let on_lost = move |reason: String| gpu_lost(generation, &reason);
+        match web_gpu::init(gpu_canvas.clone(), choice, size.0, size.1, on_lost).await {
+            Ok(gpu) if GPU_GENERATION.with(Cell::get) == generation => {
+                web_sys::console::log_1(&format!("deltaui: GPU rendering on {}", gpu.backend).into());
+                // Vello Hybrid can't draw a blurred rounded rectangle (box shadows) and rejects the
+                // whole frame: shadows draw an approximation while the GPU renders.
+                masonry::properties::set_blurred_shapes_supported(false);
+                GPU_SINCE.with(|s| s.set(window_().performance().map_or(0.0, |p| p.now())));
+                with_shell(|shell| {
+                    // After a loss the 2D canvas holds the CPU's last frame, on top of the GPU's.
+                    let (w, h) = (f64::from(shell.size.0), f64::from(shell.size.1));
+                    shell.context.clear_rect(0.0, 0.0, w, h);
+                    shell.gpu = Some(gpu);
+                    shell.gpu_canvas = Some(gpu_canvas);
+                    shell.needs_paint = true;
+                });
+                request_frame();
+            }
+            // Lost again, or replaced, while it was starting.
+            Ok(_) => gpu_canvas.remove(),
+            Err(err) => {
+                web_sys::console::warn_1(&format!("deltaui: no GPU rendering ({err}), using the CPU").into());
+                gpu_canvas.remove();
+                // A first start that fails means there is no GPU to use; a restart may be too
+                // early, so it is tried again later.
+                if GPU_LOSSES.with(Cell::get) > 0 && GPU_GENERATION.with(Cell::get) == generation {
+                    schedule_gpu_restart();
+                }
+            }
+        }
+    });
+}
+
+/// The GPU renderer `generation` went away (a lost device or context): draw on the CPU and
+/// start a new one shortly.
+#[cfg(feature = "web-gpu")]
+fn gpu_lost(generation: u64, reason: &str) {
+    if GPU_GENERATION.with(Cell::get) != generation {
+        return;
+    }
+    let reason = reason.to_owned();
+    let done = SHELL.with(|s| {
+        // Not while the shell is busy (a loss reported from inside a frame is handled there).
+        let Ok(mut shell) = s.try_borrow_mut() else { return false };
+        if let Some(shell) = shell.as_mut() {
+            shell.drop_gpu(&reason);
+        }
+        true
+    });
+    if done {
+        schedule_gpu_restart();
+        request_frame();
+    } else {
+        let again = Closure::once_into_js(move || gpu_lost(generation, &reason));
+        window_().set_timeout_with_callback_and_timeout_and_arguments_0(again.unchecked_ref(), 0).ok();
+    }
+}
+
+/// Starts the GPU again after a delay that grows with every loss; after a few it gives up and
+/// the CPU keeps drawing.
+#[cfg(feature = "web-gpu")]
+fn schedule_gpu_restart() {
+    const DELAYS_MS: [i32; 5] = [250, 1000, 3000, 10_000, 30_000];
+    if GPU_RESTART_PENDING.with(|p| p.replace(true)) {
+        return;
+    }
+    // A GPU that ran for a while before it went away is a new story, not a failing one.
+    let now = window_().performance().map_or(0.0, |p| p.now());
+    if now - GPU_SINCE.with(Cell::get) > 30_000.0 {
+        GPU_LOSSES.with(|l| l.set(0));
+    }
+    let losses = GPU_LOSSES.with(|l| l.replace(l.get() + 1));
+    let Some(&delay) = DELAYS_MS.get(losses as usize) else {
+        GPU_RESTART_PENDING.with(|p| p.set(false));
+        web_sys::console::warn_1(&"deltaui: the GPU keeps going away, staying on the CPU".into());
+        return;
+    };
+    web_sys::console::log_1(&format!("deltaui: restarting the GPU in {delay} ms").into());
+    let restart = Closure::once_into_js(|| {
+        GPU_RESTART_PENDING.with(|p| p.set(false));
+        start_gpu();
+    });
+    window_().set_timeout_with_callback_and_timeout_and_arguments_0(restart.unchecked_ref(), delay).ok();
+}
+
 fn css_cursor(c: Cursor) -> &'static str {
     match c {
         Cursor::Default => "default",
@@ -211,6 +355,21 @@ fn css_cursor(c: Cursor) -> &'static str {
 }
 
 impl Shell {
+    /// Lets go of the GPU renderer and its canvas; the CPU rasterizer draws from now on.
+    #[cfg(feature = "web-gpu")]
+    fn drop_gpu(&mut self, reason: &str) {
+        web_sys::console::warn_1(&format!("deltaui: GPU rendering lost ({reason})").into());
+        // Anything the old renderer still reports is stale.
+        GPU_GENERATION.with(|g| g.set(g.get() + 1));
+        self.gpu = None;
+        if let Some(canvas) = self.gpu_canvas.take() {
+            canvas.remove();
+        }
+        // The CPU rasterizer blurs for real.
+        masonry::properties::set_blurred_shapes_supported(true);
+        self.needs_paint = true;
+    }
+
     /// Runs async tasks and window ops, then schedules a frame if the tree changed.
     fn pump(&mut self) {
         run_tasks();
@@ -248,6 +407,7 @@ impl Shell {
             self.scale = scale;
             self.canvas.set_width(size.0);
             self.canvas.set_height(size.1);
+            self.needs_paint = true;
             let logical = (f64::from(size.0) / scale, f64::from(size.1) / scale);
             with_tree(|t| t.resize(self.win, (logical.0 as f32, logical.1 as f32), scale));
             self.handle.report_resized(masonry::kurbo::Size::new(logical.0, logical.1), scale);
@@ -271,6 +431,26 @@ impl Shell {
                 s
             }
         });
+        #[cfg(feature = "web-gpu")]
+        if let Some(gpu) = self.gpu.as_mut() {
+            gpu.resize(w, h);
+            match gpu.render(&mut scene, None) {
+                Ok(()) => {
+                    crate::frames::painted();
+                    return;
+                }
+                // Nothing wrong with the GPU: the next frame draws.
+                Err(crate::web_gpu::Failure::Skip) => {
+                    request_frame();
+                    return;
+                }
+                // The CPU draws this frame; the GPU is started again in a moment.
+                Err(crate::web_gpu::Failure::Lost(reason)) => {
+                    self.drop_gpu(&reason);
+                    schedule_gpu_restart();
+                }
+            }
+        }
         let renderer = self.renderer.get_or_insert_with(|| VelloCpuRenderer::new(1, 1));
         match renderer.render_source(&mut scene, w, h) {
             Ok(image) => match web_sys::ImageData::new_with_u8_clamped_array_and_sh(Clamped(&image.data), image.width, image.height) {

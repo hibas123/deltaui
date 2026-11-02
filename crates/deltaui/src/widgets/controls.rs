@@ -104,7 +104,7 @@ pub(crate) fn animate(id: NodeId) {
 
 pub(crate) fn secs() -> f64 {
     thread_local! {
-        static START: std::time::Instant = std::time::Instant::now();
+        static START: deltaui_reactive::Instant = deltaui_reactive::Instant::now();
     }
     START.with(|s| s.elapsed().as_secs_f64())
 }

@@ -5,7 +5,8 @@
 //! animation) and lets go when nothing was drawn for a while. A blinking caret (two redraws per
 //! second) is no burst.
 
-use std::time::{Duration, Instant};
+use deltaui_reactive::Instant;
+use std::time::Duration;
 
 /// Redraws closer together than this belong to the same burst.
 const BURST_GAP: Duration = Duration::from_millis(120);

@@ -54,6 +54,9 @@ wasm-bindgen = "0.2"
 js-sys = "0.3"
 console_error_panic_hook = "0.1"
 wasm-bindgen-futures = "0.4"
+imaging_vello_hybrid = { package = "deltaui_imaging_vello_hybrid", version = "0.0.2", optional = true }
+imaging_wgpu = { version = "0.0.1", features = ["wgpu-28"], optional = true }
+wgpu = { version = "28", default-features = false, features = ["std", "wgsl", "webgpu"], optional = true }
 web-sys = { version = "0.3", features = [
     "Document", "Window", "Element", "HtmlElement", "HtmlCanvasElement", "HtmlTextAreaElement",
     "CanvasRenderingContext2d", "ImageData", "CssStyleDeclaration", "DomRect", "Event",
@@ -72,7 +75,17 @@ schema-form = ["dep:serde_json"]
 ## Bundles Roboto Bold (160 KB) in the browser build, so `.bold()` has a bold face there; the
 ## browser has no system fonts to fall back on.
 web-bold-font = []
-default = ["web-bold-font"]
+## Draw on the GPU in the browser (WebGPU, or WebGL2 through `vello_hybrid`), with the CPU
+## rasterizer as fallback. Choose with `?gpu=webgpu`, `?gpu=webgl` or `?gpu=off` in the URL. Only
+## has an effect on wasm; `default-features = false` leaves it out (about 1 MB less to download).
+web-gpu = ["dep:imaging_vello_hybrid", "dep:imaging_wgpu", "dep:wgpu"]
+## WebGL2 as the GPU backend where WebGPU is missing (needs `web-gpu`).
+web-webgl = ["web-gpu", "wgpu/webgl"]
+## `ImageSource::decode` reads JPEG, WebP and GIF files, on top of PNG.
+image-jpeg = ["image/jpeg"]
+image-webp = ["image/webp"]
+image-gif = ["image/gif"]
+default = ["web-gpu", "web-webgl", "web-bold-font", "image-jpeg", "image-webp", "image-gif"]
 
 [dev-dependencies]
 serde_json = { version = "1", features = ["preserve_order"] }

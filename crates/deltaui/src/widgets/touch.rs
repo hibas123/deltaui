@@ -7,7 +7,8 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use deltaui_reactive::Instant;
+use std::time::Duration;
 
 use deltaui_reactive::Signal;
 use taffy::NodeId;

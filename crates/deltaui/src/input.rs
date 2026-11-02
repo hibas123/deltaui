@@ -402,7 +402,7 @@ impl Tree {
                         }
                         let (dx, dy) = (x - ts.last.0, y - ts.last.1);
                         ts.last = (x, y);
-                        ts.samples.push((std::time::Instant::now(), dx, dy));
+                        ts.samples.push((deltaui_reactive::Instant::now(), dx, dy));
                         if ts.samples.len() > 6 {
                             ts.samples.remove(0);
                         }
@@ -415,7 +415,7 @@ impl Tree {
                     let ts = self.touch_scroll.take().unwrap();
                     let area = ts.area;
                     let moved = ts.moved;
-                    let now = std::time::Instant::now();
+                    let now = deltaui_reactive::Instant::now();
                     let recent: Vec<_> = ts.samples.iter().filter(|(t, ..)| now.duration_since(*t).as_millis() < 100).collect();
                     calls.push(Box::new(move || crate::widgets::touch::pull_end(area)));
                     if moved {

@@ -6,7 +6,8 @@
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use deltaui_reactive::Instant;
+use std::time::Duration;
 
 use masonry::accesskit::Role;
 use masonry::core::keyboard::{Key, KeyState, NamedKey};

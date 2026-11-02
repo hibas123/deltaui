@@ -10,6 +10,8 @@ mod control;
 mod desktop;
 #[cfg(target_arch = "wasm32")]
 mod web;
+#[cfg(all(target_arch = "wasm32", feature = "web-gpu"))]
+mod web_gpu;
 mod frames;
 mod shortcuts;
 mod edge_swipe;

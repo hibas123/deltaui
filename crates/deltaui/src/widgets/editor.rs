@@ -3,7 +3,8 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use deltaui_reactive::Instant;
+use std::time::Duration;
 
 use deltaui_reactive::{Effect, Signal};
 use masonry::accesskit::Role;
@@ -105,7 +106,7 @@ impl Ed {
             focused: false,
             placeholder: String::new(),
             dragging: false,
-            clicks: (Instant::now() - Duration::from_secs(10), Point::ZERO, 0),
+            clicks: (Instant::now().checked_sub(Duration::from_secs(10)).unwrap_or_else(Instant::now), Point::ZERO, 0),
             touch_mode: false,
             drag_fixed: None,
             press_seq: 0,

@@ -495,7 +495,8 @@ fn win_root_guard(_t: &Tree, root: NodeId) -> NodeId {
 /// The slide of a drawer: in when it opens, and with a finger when it is dragged away.
 mod slide {
     use super::*;
-    use std::time::{Duration, Instant};
+    use deltaui_reactive::Instant;
+    use std::time::Duration;
 
     /// How long a drawer takes to slide in or out.
     const SLIDE: f64 = 0.18;

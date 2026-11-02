@@ -13,7 +13,8 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use deltaui_reactive::Instant;
+use std::time::Duration;
 
 use masonry::kurbo::{Point, Vec2};
 

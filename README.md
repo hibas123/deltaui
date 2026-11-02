@@ -1,8 +1,9 @@
 # deltaui
 
-A GUI library for Rust with **SolidJS-style fine-grained reactivity**, built on
-[Masonry](https://github.com/linebender/xilem/tree/main/masonry) (Linebender's widget
-toolkit: Vello rendering, Parley text, AccessKit).
+A GUI library for Rust with **SolidJS-style fine-grained reactivity**, on its own node tree:
+[Taffy](https://github.com/DioxusLabs/taffy) lays it out, [Parley](https://github.com/linebender/parley)
+shapes and edits the text, [Vello](https://github.com/linebender/vello) draws it. Every node
+caches its scene, and a signal writes straight into the node that reads it.
 
 - **Components run once.** No virtual DOM, no diffing: when a signal changes, exactly the
   widgets that read it are updated.
@@ -10,8 +11,9 @@ toolkit: Vello rendering, Parley text, AccessKit).
   when the component that started them goes away.
 - **Typed styles, no CSS.** `.style(|s| s.padding(8.0).hovered(|s| …))`, themes with dark and
   light mode (and the neon Cybercore theme) that restyle every widget, switchable at runtime.
-- **One codebase for Linux (Wayland), Windows, the web and Android.** The web backend draws on
-  the GPU (WebGPU, else WebGL2) and falls back to a CPU rasterizer where neither exists.
+- **One codebase for Linux (Wayland), Windows, the web and Android.** The desktop and Android
+  hosts draw on the GPU (Vello Hybrid on wgpu, a CPU rasterizer as fallback); the web host
+  draws with the CPU rasterizer into a canvas.
 - **Testable.** A headless harness clicks, types and renders PNGs, without a window or a GPU.
 
 | | | |
@@ -81,7 +83,7 @@ thing with plain builder functions.
 | `shortcuts` | component-scoped keyboard shortcuts |
 | `canvas` | custom drawing, `interval`, `tween` animation |
 | `glass` | transparent window, background blur switch, opacity via the theme's alpha |
-| `custom_widget` | wrapping your own Masonry widget with `deltaui::custom` |
+| `custom_widget` | a custom view built on a node of the tree: size, drawing, clicks |
 
 ## Concepts
 
@@ -834,9 +836,9 @@ DELTAUI_SCREENSHOT=out.png DELTAUI_SCRIPT="click:Inputs;input:0;type:Hi;enter" \
 - **Styles.** A style with state variants (`hovered { … }`, `focused { … }`) lives in a shared
   property stack. Many distinct stacks make theme changes slower, and a style that is different on
   every change (a color while dragging) is cheaper without variants.
-- Masonry runs its passes (layout, …) over the whole window after each change it is told about.
-  deltaui batches the changes of an update, and patches Masonry where it walked the tree too often;
-  see [`docs/forks.md`](docs/forks.md).
+- Layout runs (through Taffy) only for the subtrees whose size inputs changed, and every node
+  keeps its drawn scene until a signal it reads fires, so a frame after a small update
+  re-records only the changed nodes.
 
 ### Saving state
 
@@ -859,10 +861,10 @@ decodes is ignored). Storage: a file named after the app's title in `$XDG_STATE_
 
 | Platform | Status |
 |---|---|
-| Linux (Wayland) | ✅ via `masonry_winit` (wgpu + Vello) |
+| Linux (Wayland) | ✅ winit (wgpu + Vello Hybrid), file drops and drags through our own Wayland data device |
 | Windows | ✅ builds and runs (checked with MinGW + Wine); blurred transparent windows use the Windows 11 acrylic backdrop |
-| Web (wasm32) | ✅ canvas drawn on the GPU (WebGPU, else WebGL2, else a CPU rasterizer), DOM events, IME through a hidden textarea, accessibility through an ARIA mirror of the AccessKit tree (switched on by a hidden "Enable accessibility" button, as browsers don't reveal screen readers), page zoom, about 4 MB gzipped (3 MB without GPU rendering) |
-| macOS | should work (`masonry_winit`), untested |
+| Web (wasm32) | ✅ canvas drawn by the CPU rasterizer, DOM events, IME through a hidden textarea, page zoom; GPU drawing and the accessibility mirror of the old Masonry-based version are not ported yet |
+| macOS | should work (winit), untested |
 | Android | 🚧 runs on a real phone (arm64, GameActivity): rendering on the GPU (Vello), touch, soft keyboard, system-bar insets; see below |
 
 **Android.** The app is a `cdylib` with an `android_main` entry point, packaged with Gradle
@@ -890,7 +892,7 @@ System settings: `follow_system_theme()` switches between `Theme::dark()` and `T
 
 The gallery is laid out for phones too: below ~520px its pages stack their cards, cap fixed widths to the room, and wrap text and button rows (`wrap(gap: ..)`); a test (`crates/gallery/tests/mobile.rs`) opens every page at 320, 360 and 412px and fails if anything reaches past the right edge.
 
-**Rendering performance.** Frames are drawn with Vello Hybrid (the CPU prepares the paths, the GPU only composites them) instead of full Vello, whose compute shaders took 23 ms of GPU time per frame at the phone's 1440x3216 (Adreno 660): scrolling a long list went from 28 to a locked 60 fps, and with the refresh rate request below to 117 fps on a 120 Hz panel. The CPU no longer waits for the GPU after every frame, so preparing frame N+1 overlaps with drawing frame N. Text is drawn from a glyph cache: each glyph is rasterized once (with the same hinting) and drawn as a tinted image rectangle, which took the CPU time per frame of a scrolling text list from 5.5 to 4.0 ms (`DELTAUI_GLYPH_CACHE=off` switches it off to compare). Clips are pushed lazily (a draw that is off-screen is skipped, one inside its clip is drawn without it): on the phone this took the encode time of the long list from 4.0 to 2.6 ms per frame together with a faster hasher (`DELTAUI_LAZY_CLIPS=off` to compare). Hybrid can't draw blurred rounded rectangles (it drops the frame), so box shadows draw an approximation (stacked rounded rectangles following the Gaussian edge) with it; full Vello is still available as the `imaging_vello` feature of `masonry_winit` (our fork, `docs/forks.md`). On Android the activity asks for the display's highest refresh rate only while something moves (a burst of redraws; `refresh.rs`) and for no preference otherwise, so an idle app lets the panel drop to 60 Hz (`Surface.setFrameRate` and the window's `preferredRefreshRate`: some vendors cap apps they don't know at 60 Hz, and the panel then stays there). `scripts/bench-desktop.py` benchmarks the gallery on a desktop: every page, with forced redraws and synthetic scrolling (`DELTAUI_BENCH=<seconds>`, `DELTAUI_PAGE=<page>`; no real input), and prints frames per second, time per phase and CPU time per frame. On a 240 Hz display every page runs at the display's rate with 0.6-2 ms of work per frame. On a tiling compositor the window gets its own size; `--hypr-workspace N --size WxH` (Hyprland 0.56 and later) opens it floating at that size on a workspace (nothing else changes). At 2560x1440 and 3840x2160 every page still holds a 144 Hz display with 1.2-3.4 ms of work per frame. `DELTAUI_FRAME_STATS=1` prints once a second where a frame went (scene, acquire, encode, present, GPU wait, and which adapter draws); for an Android build set it when building: `DELTAUI_FRAME_STATS=1 android/build.sh --release --install`, and read it in logcat.
+**Rendering performance.** Frames are drawn with Vello Hybrid (the CPU prepares the paths, the GPU only composites them) instead of full Vello, whose compute shaders took 23 ms of GPU time per frame at the phone's 1440x3216 (Adreno 660): scrolling a long list went from 28 to a locked 60 fps, and with the refresh rate request below to 117 fps on a 120 Hz panel. The CPU no longer waits for the GPU after every frame, so preparing frame N+1 overlaps with drawing frame N. Text is drawn from a glyph cache: each glyph is rasterized once (with the same hinting) and drawn as a tinted image rectangle, which took the CPU time per frame of a scrolling text list from 5.5 to 4.0 ms . Clips are pushed lazily (a draw that is off-screen is skipped, one inside its clip is drawn without it): on the phone this took the encode time of the long list from 4.0 to 2.6 ms per frame together with a faster hasher (`DELTAUI_LAZY_CLIPS=off` to compare). Hybrid can't draw blurred rounded rectangles (it drops the frame), so box shadows draw an approximation (stacked rounded rectangles following the Gaussian edge) with it; full Vello is still available as the `imaging_vello` feature of `masonry_winit` (our fork, `docs/forks.md`). On Android the activity asks for the display's highest refresh rate only while something moves (a burst of redraws; `refresh.rs`) and for no preference otherwise, so an idle app lets the panel drop to 60 Hz (`Surface.setFrameRate` and the window's `preferredRefreshRate`: some vendors cap apps they don't know at 60 Hz, and the panel then stays there). `scripts/bench-desktop.py` benchmarks the gallery on a desktop: every page, with forced redraws and synthetic scrolling (`DELTAUI_BENCH=<seconds>`, `DELTAUI_PAGE=<page>`; no real input), and prints frames per second, time per phase and CPU time per frame. On a 240 Hz display every page runs at the display's rate with 0.6-2 ms of work per frame. On a tiling compositor the window gets its own size; `--hypr-workspace N --size WxH` (Hyprland 0.56 and later) opens it floating at that size on a workspace (nothing else changes). At 2560x1440 and 3840x2160 every page still holds a 144 Hz display with 1.2-3.4 ms of work per frame. `DELTAUI_FRAME_STATS=1` prints once a second where a frame went (scene, acquire, encode, present, GPU wait, and which adapter draws); for an Android build set it when building: `DELTAUI_FRAME_STATS=1 android/build.sh --release --install`, and read it in logcat.
 
 **Release builds.** `android/build.sh --release` builds an optimized APK (whole-program LTO; the Java side is shrunk and obfuscated by R8, the rules are in `android/app/proguard-rules.pro`; resources are shrunk), `--aab` a bundle for Google Play, `--abis arm64-v8a,x86_64` picks the CPU architectures (x86_64 is for emulators). Version code and name come from the commit count and the gallery crate's version. Signing uses a key from the environment, never from the repository: create one with `android/make-keystore.sh` (once, and keep it: an app can only be updated with the key it was published with), then `DELTAUI_KEYSTORE=... DELTAUI_KEYSTORE_PASSWORD=... android/build.sh --release`; without a keystore the release is signed with the debug key. The app has an adaptive launcher icon (also themed), a flat notification icon, the system splash screen in the app's background color, and no backups (`allowBackup` off, with data extraction rules for Android 12+). `gradle lintRelease` (Android Lint, in `android/`) runs clean. Tested on a phone (Android 14, arm64) and on an Android 15 emulator (x86_64): from Android 15 on the app draws behind the system bars, so their icons follow the theme's brightness (dark icons on a light app). A release APK is about 21 MB for arm64 (the native library is stored uncompressed and page-aligned, which Play compresses on delivery).
 
@@ -972,7 +974,6 @@ Where the 7.3 MB of the default build come from (`scripts/wasm-size.py` prints t
 | core, alloc, std, hashbrown | 0.6 MB | |
 | image codecs | 0.4 MB | `png`, `zune-jpeg`, `image-webp` |
 | vello_cpu, kurbo | 0.3 MB | the CPU rasterizer |
-| masonry | 0.2 MB | |
 | data (fonts 0.33 MB, shaders, tables) | 1.5 MB | not attributed to a crate |
 
 Function sizes are what remains after inlining, so the numbers are for orientation, not exact.
@@ -1008,9 +1009,11 @@ fixes the boxes everywhere.
 
 ### Custom widgets
 
-`deltaui::custom` has what's needed to wrap your own Masonry widget as a view
-(`LazyId`, `bind_widget`, `on_typed_action`, `queue_edit`). The Masonry widgets that
-deltaui implements itself are in `deltaui::raw`.
+A view is anything that builds an `Element`, a node of the tree. `deltaui::tree` is public:
+`with_tree(|t| t.new_custom(Custom { measure, draw, inherit }))` makes a leaf that reports its
+own size and draws itself, `t.set_on_click`, `t.handlers_mut(node)` and the other setters
+attach behavior, and `Element::new(node)` makes it a view. `canvas(|painter, size| ..)` covers
+the common case of custom drawing; see the `custom_widget` example.
 
 ## Workspace
 
@@ -1018,7 +1021,7 @@ deltaui implements itself are in `deltaui::raw`.
 |---|---|
 | `crates/reactive` | `deltaui_reactive`: signals, stores, executor. No GUI dependency. |
 | `crates/macros` | `#[derive(Store)]` |
-| `crates/deltaui` | Views, styles, themes, desktop and web backends, test harness |
+| `crates/deltaui` | Node tree, layout, text, views, styles, themes, desktop/web/Android hosts, test harness |
 | `crates/gallery` | Showcase app (desktop + web) |
 
 `scripts/screenshots.sh` regenerates the screenshots above.
