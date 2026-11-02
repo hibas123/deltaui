@@ -449,7 +449,7 @@ fn wheel_over_a_table_scrolls_the_table_before_the_page() {
     let id = h.find_text("row001").unwrap();
     h.hover(id);
 
-    h.scroll_wheel(0.0, -60.0);
+    h.scroll_wheel(0.0, 60.0);
     assert!(
         y_of(&h, "row000") < first - 1.0,
         "the table scrolled under the pointer"
@@ -479,12 +479,12 @@ fn scrollbar_thumb_follows_the_wheel() {
     let before = thumb_top(&mut h).expect("a thumb");
     // A few wheel steps, not enough to cross a row: no new rows are needed, only the thumb moves.
     for _ in 0..12 {
-        h.scroll_wheel(0.0, -2.0);
+        h.scroll_wheel(0.0, 2.0);
     }
     assert!(y_of(&h, "notes.txt") < first_y - 1.0, "the rows scrolled");
     // 24 px of 500 rows (14000 px) is a fraction of a pixel of thumb travel: scroll far enough.
     for _ in 0..200 {
-        h.scroll_wheel(0.0, -20.0);
+        h.scroll_wheel(0.0, 20.0);
     }
     let after = thumb_top(&mut h).expect("a thumb");
     assert!(

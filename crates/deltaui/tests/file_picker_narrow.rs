@@ -104,7 +104,6 @@ fn everything_fits_a_phone_window() {
         "Home",
         "Projects",
         "report.md",
-        "File name",
         "Show hidden files",
         "Cancel",
         "Open",
@@ -118,6 +117,12 @@ fn everything_fits_a_phone_window() {
             "{label:?} is outside the window: {r:?}"
         );
     }
+    // The name field (its hint is drawn inside the field, not a text of its own).
+    for id in h.inputs() {
+        let r = rect_of(&h, id);
+        assert!(r.x0 >= 0.0 && r.x1 <= 360.0, "a text field is outside the window: {r:?}");
+    }
+    assert!(!h.inputs().is_empty());
     // The wide layout's columns are folded into the rows.
     assert!(!shown(&h, "Size") && !shown(&h, "Modified"));
 }

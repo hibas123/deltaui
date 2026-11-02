@@ -346,10 +346,9 @@ impl Harness {
         self.mods = saved;
     }
 
-    pub fn click_at(&mut self, pos: impl Into<Point>) {
-        let pos = pos.into();
-        // A click right after one at the same spot would count as a double click: wait it out
-        // (a person doesn't click that fast).
+    /// A click right after one at the same spot would count as a double click: wait it out
+    /// (a person doesn't click that fast).
+    fn wait_out_double_click(&mut self, pos: Point) {
         if !self.in_double {
             let gap = std::time::Duration::from_millis(480);
             for (t, p) in &self.last_click {
@@ -360,6 +359,11 @@ impl Harness {
         }
         self.last_click.retain(|(t, _)| t.elapsed() < std::time::Duration::from_millis(480));
         self.last_click.push((std::time::Instant::now(), pos));
+    }
+
+    pub fn click_at(&mut self, pos: impl Into<Point>) {
+        let pos = pos.into();
+        self.wait_out_double_click(pos);
         self.mouse_move(pos);
         self.mouse_down();
         self.mouse_up();
@@ -403,6 +407,7 @@ impl Harness {
 
     pub fn touch_down(&mut self, finger: u64, pos: impl Into<Point>) {
         let p = pos.into();
+        self.wait_out_double_click(p);
         self.pointer(Phase::Move, p, 0, true, finger);
         self.pointer(Phase::Down, p, 0, true, finger);
     }
