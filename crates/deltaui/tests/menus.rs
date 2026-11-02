@@ -446,3 +446,12 @@ fn menus_without_icons_or_marks_have_no_leading_column() {
         "labels move right only for the mark column: {plain} vs {checks}"
     );
 }
+
+#[test]
+fn an_empty_tooltip_shows_nothing() {
+    let mut h = Harness::with_size(300, 160, || button("Save").tooltip(""));
+    let save = h.find_text("Save").unwrap();
+    h.hover(save);
+    h.animate(2000);
+    assert_eq!(h.layer_roots().len(), 1, "no empty box");
+}

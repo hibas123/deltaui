@@ -48,32 +48,36 @@ pub struct Tooltip<V> {
     inner: V,
     content: Rc<dyn Fn() -> AnyView>,
     description: Option<TextSource>,
+    /// Whether there is anything to show (an empty text shows no tooltip at all).
+    has_content: Rc<dyn Fn() -> bool>,
 }
 
 pub(crate) fn tooltip<V>(inner: V, label: impl IntoText) -> Tooltip<V> {
     let label = label.into_text();
-    let (content, description): (Rc<dyn Fn() -> AnyView>, _) = match label {
+    let (content, description, has_content): (Rc<dyn Fn() -> AnyView>, _, Rc<dyn Fn() -> bool>) = match label {
         TextSource::Static(s) => {
             let shown = s.clone();
-            (Rc::new(move || text(shown.to_string()).font_small().into_any()), Some(TextSource::Static(s)))
+            let any = !s.is_empty();
+            (Rc::new(move || text(shown.to_string()).font_small().into_any()), Some(TextSource::Static(s)), Rc::new(move || any))
         }
         TextSource::Dynamic(f) => {
             let f: Rc<dyn Fn() -> String> = Rc::from(f);
-            let (shown, described) = (f.clone(), f);
+            let (shown, described, probe) = (f.clone(), f.clone(), f);
             (
                 Rc::new(move || {
                     let shown = shown.clone();
                     text(move || shown()).font_small().into_any()
                 }),
                 Some(TextSource::Dynamic(Box::new(move || described()))),
+                Rc::new(move || !probe().is_empty()),
             )
         }
     };
-    Tooltip { inner, content, description }
+    Tooltip { inner, content, description, has_content }
 }
 
 pub(crate) fn tooltip_view<V, T: View>(inner: V, content: impl Fn() -> T + 'static) -> Tooltip<V> {
-    Tooltip { inner, content: Rc::new(move || content().into_any()), description: None }
+    Tooltip { inner, content: Rc::new(move || content().into_any()), description: None, has_content: Rc::new(|| true) }
 }
 
 impl<V: View> View for Tooltip<V> {
@@ -89,6 +93,7 @@ impl<V: View> View for Tooltip<V> {
             None => {}
         }
 
+        let has_content = self.has_content;
         let open = Signal::new(false);
         // Pointer over it, pressed since it entered, focus reached it by keyboard.
         let hovered = StoredValue::new(false);
@@ -100,7 +105,7 @@ impl<V: View> View for Tooltip<V> {
             if open.is_disposed() {
                 return;
             }
-            let want = (hovered.get_value() && !pressed.get_value()) || keyboard_focus.get_value();
+            let want = has_content() && ((hovered.get_value() && !pressed.get_value()) || keyboard_focus.get_value());
             let g = generation.update_value(|g| {
                 *g += 1;
                 *g
