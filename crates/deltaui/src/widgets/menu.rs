@@ -374,7 +374,7 @@ fn build_menu(menu: Menu, cx: MenuCtx) -> BuiltMenu {
                     // Close other submenus, unless the pointer is on its way into one.
                     let submenus = submenus_item.clone();
                     timeout(SUBMENU_DELAY, move || {
-                        if focused.get_value() != Some(index) {
+                        if focused.try_with_value(|f| *f != Some(index)).unwrap_or(true) {
                             return;
                         }
                         for (j, open) in submenus.borrow().iter() {
@@ -396,7 +396,7 @@ fn build_menu(menu: Menu, cx: MenuCtx) -> BuiltMenu {
                     if is_submenu && !is_disabled() {
                         let open = open_submenu.clone();
                         timeout(SUBMENU_DELAY, move || {
-                            if hovered.get_value() == Some(index) {
+                            if hovered.try_with_value(|h| *h == Some(index)).unwrap_or(false) {
                                 open(false);
                             }
                         });

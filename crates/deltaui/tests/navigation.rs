@@ -83,7 +83,7 @@ fn toolbar_overflows_into_a_menu() {
     let more = h
         .icons()
         .into_iter()
-        .rfind(|id| h.widget(*id).ctx().window_transform().translation().x > 100.0)
+        .rfind(|id| h.widget(*id).ctx().window_transform().translation().x > 60.0)
         .expect("the more button");
     h.click(more);
     h.click_text("Bold");

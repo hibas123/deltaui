@@ -416,7 +416,9 @@ impl View for ToolbarView {
                 if !t.exists(bar_node) || t.window_of(bar_node).is_none() {
                     return false;
                 }
-                let width = t.size_of(bar_node).0 as f64;
+                // The room inside the bar's padding.
+                let pad = t.taffy.layout(bar_node).ok().map(|l| (l.padding.left + l.padding.right + l.border.left + l.border.right) as f64);
+                let width = t.size_of(bar_node).0 as f64 - pad.unwrap_or(0.0);
                 let gap = 2.0;
                 let mut widths = widths.borrow_mut();
                 let all: Vec<NodeId> = nodes.iter().copied().chain(std::iter::once(more_node)).collect();
