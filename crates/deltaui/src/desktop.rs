@@ -69,6 +69,11 @@ struct Host {
     bench_until: Option<Instant>,
     mods: Mods,
     wake: Arc<AtomicBool>,
+    /// Files dragged in and out on Wayland, which winit doesn't do.
+    #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
+    wayland: Option<crate::wayland_dnd::WaylandDnd>,
+    /// Files dropped by the system (not Wayland), delivered once the event is over.
+    dropped: Vec<(WindowKey, std::path::PathBuf)>,
     /// Android: the high refresh rate only while something moves (see `refresh.rs`).
     #[cfg(target_os = "android")]
     refresh: crate::refresh::RefreshGovernor,
@@ -152,6 +157,9 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
             .map(|s| Instant::now() + Duration::from_secs_f64(s)),
         mods: Mods::default(),
         wake,
+        #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
+        wayland: None,
+        dropped: Vec::new(),
         #[cfg(target_os = "android")]
         refresh: Default::default(),
     };
@@ -240,6 +248,8 @@ impl Host {
                     };
                     hw.create(event_loop);
                     self.windows.push(hw);
+                    #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
+                    self.sync_wayland();
                 }
                 WindowOp::Close(key) => {
                     if let Some(i) = self.windows.iter().position(|w| w.key == key) {
@@ -277,6 +287,39 @@ impl Host {
         }
     }
 
+    /// Tells the Wayland helper about the windows (it is created with the first one).
+    #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
+    fn sync_wayland(&mut self) {
+        if self.wayland.is_none() {
+            if let Some(w) = self.windows.iter().find_map(|w| w.window.clone()) {
+                self.wayland = crate::wayland_dnd::WaylandDnd::new(&w);
+            }
+        }
+        if let Some(wayland) = &mut self.wayland {
+            wayland.forget_windows();
+            for w in &self.windows {
+                if let Some(win) = &w.window {
+                    wayland.add_window(win, w.key);
+                }
+            }
+        }
+    }
+
+    /// Starts OS drags requested by `drag_out` views (only Wayland is supported so far).
+    fn start_drags(&mut self) {
+        for request in crate::drag_out::take_requests() {
+            #[allow(unused_mut)]
+            let mut started = false;
+            #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
+            if let Some(wayland) = &mut self.wayland {
+                started = wayland.start_drag(request.window, &request.data);
+            }
+            if !started {
+                crate::drag_out::finished(false);
+            }
+        }
+    }
+
     fn index_of(&self, id: WinitId) -> Option<usize> {
         self.windows.iter().position(|w| w.winit_id == Some(id))
     }
@@ -286,6 +329,7 @@ impl Host {
         self.wake.store(false, Ordering::Release);
         run_tasks();
         self.apply_ops(event_loop);
+        self.start_drags();
         run_tasks();
         let dirty = with_tree(|t| t.take_dirty()) || crate::frames::take_requested();
         if dirty {
@@ -372,6 +416,8 @@ impl ApplicationHandler<Wake> for Host {
         for w in &mut self.windows {
             w.create(event_loop);
         }
+        #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
+        self.sync_wayland();
         #[cfg(target_os = "android")]
         {
             crate::android::refresh_system_settings();
@@ -393,6 +439,13 @@ impl ApplicationHandler<Wake> for Host {
 
     fn exiting(&mut self, _: &ActiveEventLoop) {
         crate::persist::flush();
+        // The Wayland helper has proxies on winit's connection: they must go while it is alive.
+        #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
+        {
+            self.wayland = None;
+        }
+        #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+        crate::clipboard::backend::shutdown();
     }
 
     fn user_event(&mut self, event_loop: &ActiveEventLoop, _: Wake) {
@@ -409,6 +462,28 @@ impl ApplicationHandler<Wake> for Host {
                 if let Some(win) = &w.window {
                     win.request_redraw();
                 }
+            }
+        }
+        #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
+        if let Some(wayland) = &mut self.wayland {
+            for event in wayland.poll() {
+                match event {
+                    crate::wayland_dnd::DndEvent::Hover(key, hovering) => crate::files::hover(key, hovering),
+                    crate::wayland_dnd::DndEvent::DragOutEnded(dropped) => crate::drag_out::finished(dropped),
+                }
+            }
+        }
+        if !self.dropped.is_empty() {
+            let mut by_window: Vec<(WindowKey, Vec<crate::files::DroppedFile>)> = Vec::new();
+            for (key, path) in self.dropped.drain(..) {
+                let file = crate::files::DroppedFile::from_path(path);
+                match by_window.iter_mut().find(|(k, _)| *k == key) {
+                    Some((_, files)) => files.push(file),
+                    None => by_window.push((key, vec![file])),
+                }
+            }
+            for (key, files) in by_window {
+                crate::files::deliver(key, files);
             }
         }
         self.pump(event_loop);
@@ -542,6 +617,12 @@ impl ApplicationHandler<Wake> for Host {
                 }
                 return;
             }
+            WindowEvent::HoveredFile(_) => crate::files::hover(self.windows[index].key, true),
+            WindowEvent::HoveredFileCancelled => crate::files::hover(self.windows[index].key, false),
+            WindowEvent::DroppedFile(path) => {
+                let key = self.windows[index].key;
+                self.dropped.push((key, path.clone()));
+            }
             WindowEvent::ModifiersChanged(m) => {
                 let s = m.state();
                 self.mods = Mods { shift: s.shift_key(), ctrl: s.control_key(), alt: s.alt_key(), meta: s.super_key() };
@@ -581,6 +662,13 @@ impl ApplicationHandler<Wake> for Host {
                         input::pointer(win, ev)
                     }
                     P::Leave(_) => input::pointer(win, PointerEvent { phase: Phase::Move, x: -1.0, y: -1.0, button: 0, touch: false, id: 1, mods }),
+                    P::Gesture(g) => {
+                        // A touchpad pinch zooms what is under the pointer.
+                        if let masonry::core::PointerGesture::Pinch(delta) = g.gesture {
+                            let (x, y) = (g.state.position.x / g.state.scale_factor, g.state.position.y / g.state.scale_factor);
+                            input::pinch(win, x, y, 1.0 + f64::from(delta));
+                        }
+                    }
                     P::Scroll(s) => {
                         use masonry::core::ScrollDelta;
                         let (x, y) = (s.state.position.x / s.state.scale_factor, s.state.position.y / s.state.scale_factor);

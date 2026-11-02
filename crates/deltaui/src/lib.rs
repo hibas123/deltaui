@@ -20,6 +20,8 @@ mod drag_out;
 mod file_picker;
 mod files;
 mod window;
+#[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android", target_arch = "wasm32"))))]
+mod wayland_dnd;
 pub mod clipboard;
 pub mod haptics;
 #[cfg(target_os = "android")]
