@@ -7,6 +7,7 @@ mod chart;
 mod collapsible;
 pub(crate) mod controls;
 mod editor;
+mod touch_selection;
 mod dialogs;
 mod date;
 mod display;

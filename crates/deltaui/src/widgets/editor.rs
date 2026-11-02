@@ -20,6 +20,7 @@ use taffy::Style as TStyle;
 use crate::theme::theme_peek;
 use crate::tree::*;
 use crate::view::{Element, TextSource};
+use crate::widgets::touch_selection::{self, End, Geo, Ops};
 use crate::text::{shape, with_fonts, TextStyle};
 
 const BULLET: &str = "•";
@@ -28,6 +29,7 @@ const NATURAL_WIDTH: f32 = 200.0;
 const AREA_WIDTH: f32 = 260.0;
 const AREA_LINES: f32 = 3.0;
 const MULTI_CLICK: Duration = Duration::from_millis(450);
+const LONG_PRESS: Duration = Duration::from_millis(500);
 
 /// What a field is configured with.
 pub(crate) struct EditorConfig {
@@ -73,6 +75,15 @@ struct Ed {
     placeholder: String,
     dragging: bool,
     clicks: (Instant, Point, u32),
+    /// A finger is being used: the handles and the toolbar show.
+    touch_mode: bool,
+    /// The end of the selection that stays put while a handle is dragged.
+    drag_fixed: Option<usize>,
+    /// Counts presses, to tell a long press timer which press it was started for.
+    press_seq: u32,
+    press_at: Option<(f64, f64)>,
+    /// Where the press is, in the editor's own coordinates.
+    press_pos: (f64, f64),
     size: (f64, f64),
     explicit_size: Option<f32>,
     applied_size: f32,
@@ -95,6 +106,11 @@ impl Ed {
             placeholder: String::new(),
             dragging: false,
             clicks: (Instant::now() - Duration::from_secs(10), Point::ZERO, 0),
+            touch_mode: false,
+            drag_fixed: None,
+            press_seq: 0,
+            press_at: None,
+            press_pos: (0.0, 0.0),
             size: (0.0, 0.0),
             explicit_size: cfg.font_size,
             applied_size: size,
@@ -221,8 +237,29 @@ impl Ed {
         let w = if self.multiline { width.unwrap_or(AREA_WIDTH) } else { width.map_or(NATURAL_WIDTH, |m| NATURAL_WIDTH.min(m)) };
         self.prepare_layout(Some(w));
         let h = with_fonts(|fo| self.editor.layout(&mut fo.fcx, &mut fo.lcx).height());
-        let min = self.line_height() * if self.multiline { AREA_LINES } else { 1.0 };
+        let min = self.line_height() * if self.multiline && !self.read_only { AREA_LINES } else { 1.0 };
         (w, h.max(min))
+    }
+
+    /// Where the ends of the selection are, in window coordinates (`origin` is the editor's).
+    fn touch_geo(&mut self, origin: (f64, f64)) -> Option<Geo> {
+        if !self.focused || !self.touch_mode || self.size.0 <= 0.0 {
+            return None;
+        }
+        self.prepare_layout(Some(self.size.0 as f32));
+        let (sx, sy) = self.scroll;
+        let at = |x: f64, y: f64| Point::new(origin.0 + x - sx, origin.1 + y - sy);
+        let (start, end, collapsed) = if self.editor.raw_selection().is_collapsed() {
+            let c = self.editor.cursor_geometry(1.5)?;
+            (at(c.x0, c.y1), at(c.x0, c.y1), true)
+        } else {
+            let sel = self.editor.selection_geometry();
+            let (first, last) = (sel.first()?.0, sel.last()?.0);
+            (at(first.x0, first.y1), at(last.x1, last.y1), false)
+        };
+        // A caret scrolled out of the field has no handle.
+        let inside = |p: Point| p.x >= origin.0 - 1.0 && p.x <= origin.0 + self.size.0 + 1.0 && p.y >= origin.1 - 1.0 && p.y <= origin.1 + self.size.1 + self.line_height() as f64 + 1.0;
+        (inside(start) && inside(end)).then_some(Geo { start, end, line_height: self.line_height() as f64, collapsed })
     }
 
     fn ensure_caret_visible(&mut self) {
@@ -399,9 +436,13 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
     let on_cancel = Rc::new(RefCell::new(cfg.on_cancel));
     let on_change = cfg.on_change.map(Rc::<dyn Fn(&str)>::from);
 
+    // Refreshes the touch selection handles (set once they exist; `after` needs it first).
+    let refresh_cell: Rc<RefCell<Option<Rc<dyn Fn()>>>> = Rc::default();
+
     // After something changed the editor: write the value, scroll, redraw.
     let after: Rc<dyn Fn(bool, bool)> = {
         let ed = ed.clone();
+        let refresh_cell = refresh_cell.clone();
         Rc::new(move |edited: bool, moved: bool| {
             let text = {
                 let mut e = ed.borrow_mut();
@@ -430,8 +471,105 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
                 };
                 crate::ime::set_context(&before);
             }
+            if edited {
+                ed.borrow_mut().touch_mode = false;
+            }
+            if let Some(f) = refresh_cell.borrow().clone() {
+                f();
+            }
             touch(leaf, edited);
         })
+    };
+
+    // Touch selection: handles at the ends of the selection and a toolbar.
+    let read_only = cfg.read_only;
+    let touch_ui = {
+        let begin_ed = ed.clone();
+        let drag_ed = ed.clone();
+        let drag_after = after.clone();
+        let all_ed = ed.clone();
+        let all_after = after.clone();
+        let copy_ed = ed.clone();
+        let copy_after = after.clone();
+        let cut_ed = ed.clone();
+        let cut_after = after.clone();
+        let paste_insert = None::<()>;
+        let _ = paste_insert;
+        let paste_after = after.clone();
+        let paste_ed = ed.clone();
+        let copy: Option<Rc<dyn Fn()>> = (!password).then(|| {
+            Rc::new(move || {
+                if let Some(text) = copy_ed.borrow().selected() {
+                    crate::clipboard::write_text(text);
+                }
+                copy_ed.borrow_mut().touch_mode = false;
+                copy_after(false, true);
+            }) as Rc<dyn Fn()>
+        });
+        let cut: Option<Rc<dyn Fn()>> = (!password && !read_only).then(|| {
+            Rc::new(move || {
+                {
+                    let mut e = cut_ed.borrow_mut();
+                    if let Some(text) = e.selected() {
+                        crate::clipboard::write_text(text);
+                        e.delete_with(|d| d.delete_selection());
+                    }
+                }
+                cut_after(true, true);
+            }) as Rc<dyn Fn()>
+        });
+        let paste: Option<Rc<dyn Fn(String)>> = (!read_only).then(|| {
+            Rc::new(move |text: String| {
+                {
+                    let mut e = paste_ed.borrow_mut();
+                    if e.editor.is_composing() {
+                        e.with_driver(|d| d.clear_compose());
+                    }
+                    e.insert(&text);
+                }
+                paste_after(true, true);
+            }) as Rc<dyn Fn(String)>
+        });
+        let ui = touch_selection::attach(Ops {
+            begin_drag: Rc::new(move |end| {
+                let mut e = begin_ed.borrow_mut();
+                let r = e.editor.raw_selection().text_range();
+                e.drag_fixed = (!r.is_empty()).then(|| if end == End::Start { r.end } else { r.start });
+            }),
+            drag: Rc::new(move |p: Point| {
+                {
+                    let mut e = drag_ed.borrow_mut();
+                    let Some(o) = with_tree(|t| t.exists(leaf).then(|| t.rect_of(leaf))) else { return };
+                    let (px, py) = ((p.x - o.x0 + e.scroll.0) as f32, (p.y - o.y0 + e.scroll.1) as f32);
+                    let w = e.size.0 as f32;
+                    e.prepare_layout(Some(w));
+                    let fixed = e.drag_fixed;
+                    e.with_driver(|d| match fixed {
+                        Some(f) => {
+                            d.move_to_byte(f);
+                            d.extend_selection_to_point(px, py);
+                        }
+                        None => d.move_to_point(px, py),
+                    });
+                }
+                drag_after(false, true);
+            }),
+            select_all: Rc::new(move || {
+                all_ed.borrow_mut().with_driver(|d| d.select_all());
+                all_after(false, true);
+            }),
+            copy,
+            cut,
+            paste,
+        });
+        let refresh_ed = ed.clone();
+        let refresh: Rc<dyn Fn()> = Rc::new(move || {
+            let Some(origin) = with_tree(|t| t.exists(leaf).then(|| t.rect_of(leaf))) else { return };
+            let geo = refresh_ed.borrow_mut().touch_geo((origin.x0, origin.y0));
+            ui.set(geo);
+        });
+        *refresh_cell.borrow_mut() = Some(refresh);
+        ui
     };
 
     // Typed text, pasted text and input-method commits.
@@ -577,6 +715,51 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
                     let count = if now.duration_since(last) < MULTI_CLICK && (pos - last_pos).hypot() < 6.0 { n % 3 + 1 } else { 1 };
                     state.clicks = (now, pos, count);
                     state.dragging = !e.touch;
+                    // Handles show once a tap is over, or a word is selected.
+                    state.touch_mode = e.touch && count == 2;
+                    state.press_seq += 1;
+                    state.press_at = e.touch.then_some((e.wx, e.wy));
+                    state.press_pos = (f64::from(px), f64::from(py));
+                    if e.touch && count != 2 {
+                        touch_ui.show_menu(false);
+                    }
+                    if e.touch {
+                        let seq = state.press_seq;
+                        let (ed, after) = (ed.clone(), after.clone());
+                        deltaui_reactive::timeout(LONG_PRESS, move || {
+                            if !with_tree(|t| t.exists(leaf)) {
+                                return;
+                            }
+                            {
+                                let mut e = ed.borrow_mut();
+                                if e.press_seq != seq || e.press_at.is_none() || e.editor.is_composing() {
+                                    return;
+                                }
+                                let (px, py) = (e.press_pos.0 as f32, e.press_pos.1 as f32);
+                                let w = e.size.0 as f32;
+                                e.prepare_layout(Some(w));
+                                let password = e.password;
+                                let (full, height) = with_fonts(|fo| {
+                                    let l = e.editor.layout(&mut fo.fcx, &mut fo.lcx);
+                                    (l.full_width(), l.height())
+                                });
+                                // Past the end of the text there is no word: only the caret.
+                                let beyond = (!e.multiline && px > full) || py > height;
+                                e.with_driver(|d| {
+                                    if password {
+                                        d.select_all();
+                                    } else if beyond {
+                                        d.move_to_point(px, py);
+                                    } else {
+                                        d.select_word_at_point(px, py);
+                                    }
+                                });
+                                e.touch_mode = true;
+                            }
+                            after(false, true);
+                            touch_ui.show_menu(true);
+                        });
+                    }
                     if state.editor.is_composing() {
                         return true;
                     }
@@ -591,6 +774,13 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
                     });
                     drop(state);
                     after(false, true);
+                    if e.touch && count == 2 {
+                        touch_ui.show_menu(true);
+                    }
+                }
+                Phase::Move if state.press_at.is_some_and(|p| (p.0 - e.wx).hypot(p.1 - e.wy) > 8.0) => {
+                    // A finger that moves is scrolling or dragging, not pressing and holding.
+                    state.press_at = None;
                 }
                 Phase::Move if state.dragging => {
                     let w = state.size.0 as f32;
@@ -599,7 +789,18 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
                     drop(state);
                     after(false, true);
                 }
-                Phase::Up | Phase::Cancel => state.dragging = false,
+                Phase::Up | Phase::Cancel => {
+                    state.dragging = false;
+                    // A tap shows the caret's handle.
+                    if e.phase == Phase::Up && e.touch && state.press_at.is_some() && !state.touch_mode {
+                        state.touch_mode = true;
+                        state.press_at = None;
+                        drop(state);
+                        after(false, true);
+                        return true;
+                    }
+                    state.press_at = None;
+                }
                 _ => {}
             }
             true
@@ -636,9 +837,13 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
                 e.caret_on = true;
                 if !f {
                     e.dragging = false;
+                    e.touch_mode = false;
                 }
             }
             focused.set(f);
+            if let Some(r) = refresh_cell.borrow().clone() {
+                r();
+            }
             if f {
                 crate::ime::set_multiline(multiline);
                 crate::ime::set_password(password);

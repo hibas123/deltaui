@@ -2,13 +2,19 @@
 
 use deltaui::prelude::*;
 use deltaui::testing::Harness;
-use masonry::kurbo::{Point, Rect, Vec2};
-use masonry::widgets::TextInput;
+use deltaui::NodeId;
+use masonry::kurbo::{Point, Vec2};
 
-fn rect_of(h: &Harness, id: masonry::core::WidgetId) -> Rect {
-    let widget = h.widget(id);
-    let ctx = widget.ctx();
-    ctx.window_transform().transform_rect_bbox(ctx.border_box())
+fn rect_of(h: &Harness, id: NodeId) -> masonry::kurbo::Rect {
+    h.rect_of(id)
+}
+
+/// The selection handles currently shown.
+fn handles(h: &Harness) -> Vec<NodeId> {
+    h.canvases().into_iter().filter(|id| {
+        let r = h.rect_of(*id);
+        (r.width() - 30.0).abs() < 0.5 && (r.height() - 36.0).abs() < 0.5
+    }).collect()
 }
 
 /// Presses and holds on `at` for `ms`, then lifts.
@@ -44,15 +50,12 @@ fn setup() -> (Harness, Signal<String>, Point) {
 #[test]
 fn a_long_press_selects_a_word_and_shows_the_toolbar() {
     let (mut h, _value, at) = setup();
-    assert_eq!(h.layer_roots().len(), 1, "no overlay yet");
+    assert!(handles(&h).is_empty(), "no overlay yet");
+    assert!(h.find_text("Paste").is_none());
 
     long_press(&mut h, at, 700);
     // Two handles and the toolbar.
-    assert!(
-        h.layer_roots().len() >= 4,
-        "layers: {}",
-        h.layer_roots().len()
-    );
+    assert_eq!(handles(&h).len(), 2);
     assert!(h.find_text("Copy").is_some());
     assert!(h.find_text("Cut").is_some());
     assert!(h.find_text("Paste").is_some());
@@ -68,7 +71,7 @@ fn copy_cut_paste_and_select_all_from_the_toolbar() {
     h.animate(32);
     assert_eq!(read_clipboard(&mut h).as_deref(), Some("brave"));
     assert_eq!(value.get_untracked(), "hello brave world");
-    assert_eq!(h.layer_roots().len(), 1, "the toolbar closes after copying");
+    assert!(h.find_text("Paste").is_none(), "the toolbar closes after copying");
 
     // Cut removes the word and keeps it on the clipboard.
     long_press(&mut h, at, 700);
@@ -104,7 +107,7 @@ fn a_drag_or_a_long_press_that_moves_does_not_start_a_selection() {
     h.touch_move(0, at + Vec2::new(30.0, 0.0));
     h.animate(700);
     h.touch_up(0, at + Vec2::new(30.0, 0.0));
-    assert_eq!(h.layer_roots().len(), 1, "no handles, no toolbar");
+    assert!(handles(&h).is_empty() && h.find_text("Paste").is_none(), "no handles, no toolbar");
 }
 
 #[test]
@@ -115,11 +118,11 @@ fn a_tap_shows_the_caret_handle_and_tapping_that_shows_the_menu() {
     h.touch_up(0, at);
     h.animate(32);
     // Only the handle under the caret; no toolbar yet.
-    assert_eq!(h.find_all::<deltaui::raw::SelectionHandle>().len(), 1);
+    assert_eq!(handles(&h).len(), 1);
     assert!(h.find_text("Paste").is_none());
 
     // Tapping the handle brings up the menu (paste, select all) and tapping again hides it.
-    let handle = h.find_all::<deltaui::raw::SelectionHandle>()[0];
+    let handle = handles(&h)[0];
     let at_handle = rect_of(&h, handle).center();
     h.touch_down(1, at_handle);
     h.touch_up(1, at_handle);
@@ -141,7 +144,7 @@ fn dragging_the_caret_handle_moves_the_caret() {
     h.touch_down(0, start);
     h.touch_up(0, start);
     h.animate(32);
-    let handle = h.find_all::<deltaui::raw::SelectionHandle>()[0];
+    let handle = handles(&h)[0];
     let grab = rect_of(&h, handle).center();
     // Drag it ~62px right (to "brave"), then type.
     h.touch_down(1, grab);
@@ -163,14 +166,14 @@ fn dragging_the_caret_handle_moves_the_caret() {
         "the caret moved from the start: {typed:?}"
     );
     // Typing hides the handle.
-    assert_eq!(h.find_all::<deltaui::raw::SelectionHandle>().len(), 0);
+    assert_eq!(handles(&h).len(), 0);
 }
 
 #[test]
 fn dragging_the_end_handle_extends_the_selection() {
     let (mut h, value, at) = setup();
     long_press(&mut h, at, 700);
-    let handles = h.find_all::<deltaui::raw::SelectionHandle>();
+    let handles = handles(&h);
     assert_eq!(handles.len(), 2, "a handle at each end");
 
     // The end handle is the right-most one. Its tip is at the selection's end; the finger is
@@ -211,9 +214,10 @@ fn the_toolbar_stays_small_in_a_narrow_window() {
 
     // The buttons don't fit in one line: the toolbar wraps, but it doesn't cover the window.
     assert!(h.find_text("Select all").is_some());
-    let toolbar = h.layer_roots()[3];
-    let container = h.widget(toolbar).children()[0].id();
-    let bounds = rect_of(&h, container);
+    let mut bounds = rect_of(&h, h.find_text("Select all").unwrap());
+    for label in ["Cut", "Copy", "Paste"] {
+        bounds = bounds.union(rect_of(&h, h.find_text(label).unwrap()));
+    }
     assert!(bounds.height() < 100.0, "toolbar {bounds:?}");
     assert!(bounds.x0 >= 0.0 && bounds.x1 <= 220.0, "toolbar {bounds:?}");
 }
@@ -227,7 +231,7 @@ fn a_long_press_on_empty_space_only_places_the_caret() {
     long_press(&mut h, Point::new(r.x1 - 20.0, r.center().y), 700);
 
     // The caret menu: the caret's handle, and only Paste and Select all.
-    assert_eq!(h.find_all::<deltaui::raw::SelectionHandle>().len(), 1);
+    assert_eq!(handles(&h).len(), 1);
     assert!(h.find_text("Paste").is_some() && h.find_text("Select all").is_some());
     assert!(h.find_text("Copy").is_none() && h.find_text("Cut").is_none());
 
@@ -243,20 +247,20 @@ fn static_text_can_be_selected_and_copied() {
     let mut h = Harness::with_size(400, 200, || {
         column((text("select this text").selectable(),)).style(|s| s.padding(16.0))
     });
-    let label = h.find_text("select this text").expect("the text is shown");
+    let label = h.inputs()[0];
     let r = rect_of(&h, label);
     // Over "this" (the text starts at the left edge of the label).
     long_press(&mut h, Point::new(r.x0 + 52.0, r.center().y), 700);
 
     // A selection with handles and a toolbar that can only copy and select all.
-    assert_eq!(h.find_all::<deltaui::raw::SelectionHandle>().len(), 2);
+    assert_eq!(handles(&h).len(), 2);
     assert!(h.find_text("Copy").is_some() && h.find_text("Select all").is_some());
     assert!(h.find_text("Cut").is_none() && h.find_text("Paste").is_none());
 
     h.click_text("Copy");
     h.animate(32);
     assert_eq!(read_clipboard(&mut h).as_deref(), Some("this"));
-    assert_eq!(h.find_all::<deltaui::raw::SelectionHandle>().len(), 0);
+    assert_eq!(handles(&h).len(), 0);
 }
 
 #[test]
@@ -267,7 +271,7 @@ fn ordinary_text_is_not_selectable() {
     let label = h.find_text("plain text").unwrap();
     let r = rect_of(&h, label);
     long_press(&mut h, Point::new(r.x0 + 20.0, r.center().y), 700);
-    assert_eq!(h.layer_roots().len(), 1);
+    assert!(handles(&h).is_empty());
 }
 
 fn password_setup(initial: &str) -> (Harness, Signal<String>, Point) {
@@ -275,7 +279,7 @@ fn password_setup(initial: &str) -> (Harness, Signal<String>, Point) {
     let mut h = Harness::with_size(400, 200, move || {
         column((password_input(value).without_toggle(),)).style(|s| s.padding(16.0))
     });
-    let field = h.find_all::<deltaui::raw::PasswordWidget>()[0];
+    let field = h.inputs()[0];
     let r = rect_of(&h, field);
     h.render();
     (h, value, Point::new(r.x0 + 20.0, r.center().y))
@@ -286,7 +290,7 @@ fn a_password_can_be_selected_by_long_press_but_not_copied() {
     let (mut h, value, at) = password_setup("hunter2");
     long_press(&mut h, at, 700);
     // Everything is selected: two handles, and a toolbar without Cut and Copy.
-    assert_eq!(h.find_all::<deltaui::raw::SelectionHandle>().len(), 2);
+    assert_eq!(handles(&h).len(), 2);
     assert!(h.find_text("Paste").is_some() && h.find_text("Select all").is_some());
     assert!(h.find_text("Cut").is_none() && h.find_text("Copy").is_none());
 
@@ -296,7 +300,7 @@ fn a_password_can_be_selected_by_long_press_but_not_copied() {
     h.animate(32);
     h.pump();
     assert_eq!(value.get_untracked(), "correct horse");
-    assert_eq!(h.find_all::<deltaui::raw::SelectionHandle>().len(), 0);
+    assert_eq!(handles(&h).len(), 0);
 }
 
 #[test]
@@ -305,10 +309,10 @@ fn a_tap_on_a_password_field_shows_the_caret_handle_for_pasting() {
     h.touch_down(0, at);
     h.touch_up(0, at);
     h.animate(32);
-    assert_eq!(h.find_all::<deltaui::raw::SelectionHandle>().len(), 1);
+    assert_eq!(handles(&h).len(), 1);
 
     deltaui::clipboard::write_text("pasted-secret");
-    let handle = h.find_all::<deltaui::raw::SelectionHandle>()[0];
+    let handle = handles(&h)[0];
     let at_handle = rect_of(&h, handle).center();
     h.touch_down(1, at_handle);
     h.touch_up(1, at_handle);
@@ -323,5 +327,5 @@ fn a_tap_on_a_password_field_shows_the_caret_handle_for_pasting() {
     h.touch_up(0, at);
     h.animate(32);
     h.type_text("x");
-    assert_eq!(h.find_all::<deltaui::raw::SelectionHandle>().len(), 0);
+    assert_eq!(handles(&h).len(), 0);
 }

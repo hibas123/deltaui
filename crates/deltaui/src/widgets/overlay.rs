@@ -93,6 +93,27 @@ impl Placement {
     }
 }
 
+/// A point an overlay follows: whoever owns it moves the point and calls [`Follow::set`].
+#[derive(Default)]
+pub(crate) struct Follow {
+    at: Cell<Rect>,
+    content: Cell<Option<NodeId>>,
+}
+
+impl Follow {
+    pub(crate) fn set(&self, at: Rect) {
+        if self.at.replace(at) != at {
+            if let Some(c) = self.content.get() {
+                with_tree(|t| {
+                    if t.exists(c) {
+                        t.invalidate_layout(c);
+                    }
+                });
+            }
+        }
+    }
+}
+
 /// What an overlay looks like and how it reacts to input.
 #[derive(Clone, Default)]
 pub(crate) struct OverlaySpec {
@@ -118,6 +139,8 @@ pub(crate) struct OverlaySpec {
     pub at_point: Option<(f64, f64)>,
     /// Gets the focus when the overlay opens (instead of the first focusable of the content).
     pub focus_node: Option<Option<NodeId>>,
+    /// Like `at_point`, for a point that moves.
+    pub follow: Option<Rc<Follow>>,
 }
 
 /// A shown overlay: its root and the node focused before it opened.
@@ -164,7 +187,7 @@ pub(crate) fn open_overlay(win: WinId, content: Element, spec: &OverlaySpec, dis
                     Edge::Bottom => taffy::Rect { left: length(0.0), right: length(0.0), top: auto(), bottom: length(0.0) },
                 };
             });
-        } else if (spec.anchor.is_some() || spec.placement.is_some() || spec.at_point.is_some()) && !bottom {
+        } else if (spec.anchor.is_some() || spec.placement.is_some() || spec.at_point.is_some() || spec.follow.is_some()) && !bottom {
             t.set_base(content, |s| {
                 s.position = Position::Absolute;
                 s.inset = taffy::Rect { left: length(0.0), top: length(0.0), right: auto(), bottom: auto() };
@@ -192,7 +215,10 @@ pub(crate) fn open_overlay(win: WinId, content: Element, spec: &OverlaySpec, dis
     }
     // Measure, then place next to the anchor (and keep it there while anchor or size change).
     let mut hook = None;
-    if (spec.anchor.is_some() || spec.at_point.is_some()) && spec.edge.is_none() {
+    if let Some(f) = &spec.follow {
+        f.content.set(Some(content));
+    }
+    if (spec.anchor.is_some() || spec.at_point.is_some() || spec.follow.is_some()) && spec.edge.is_none() {
         if spec.match_anchor_width {
             if let Some(anchor) = spec.anchor {
                 with_tree(|t| {
@@ -201,7 +227,8 @@ pub(crate) fn open_overlay(win: WinId, content: Element, spec: &OverlaySpec, dis
                 });
             }
         }
-        let (anchor, at, placement) = (spec.anchor, spec.at_point, spec.placement);
+        let (anchor, placement) = (spec.anchor, spec.placement);
+        let (at_fixed, follow) = (spec.at_point, spec.follow.clone());
         let match_width = spec.match_anchor_width;
         let place = move || -> bool {
             with_tree(|t| {
@@ -209,8 +236,9 @@ pub(crate) fn open_overlay(win: WinId, content: Element, spec: &OverlaySpec, dis
                     return false;
                 }
                 let mut changed = false;
+                let at = follow.as_ref().map(|f| f.at.get()).or(at_fixed.map(|(x, y)| Rect::new(x, y, x, y)));
                 let a = match (at, anchor) {
-                    (Some((x, y)), _) => Rect::new(x, y, x, y),
+                    (Some(r), _) => r,
                     (None, Some(anchor)) if t.exists(anchor) => {
                         if match_width {
                             let w = t.rect_of(anchor).width() as f32;
@@ -225,7 +253,7 @@ pub(crate) fn open_overlay(win: WinId, content: Element, spec: &OverlaySpec, dis
                 };
                 let size = t.size_of(content);
                 let win_size = t.window_size(win);
-                let (side, gap, center) = if at.is_some() { (Side::Below, 0.0, false) } else { placement.unwrap_or((Side::Below, 4.0, false)) };
+                let (side, gap, center) = if at.is_some() { placement.unwrap_or((Side::Below, 0.0, false)) } else { placement.unwrap_or((Side::Below, 4.0, false)) };
                 let mut p = Placement::new(a, side);
                 p.gap = gap;
                 p.center = center;

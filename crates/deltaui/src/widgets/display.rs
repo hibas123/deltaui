@@ -22,7 +22,11 @@ use crate::widgets::controls::{custom_leaf, redraw_on};
 /// }
 /// ```
 pub fn selectable_text(text: impl IntoText) -> Element {
-    let source = text.into_text();
+    selectable_with(text.into_text(), None, false)
+}
+
+/// Selectable text at a given size (`None`: the theme's), optionally monospace.
+pub(crate) fn selectable_with(source: crate::view::TextSource, size: Option<f32>, mono: bool) -> Element {
     let value = Signal::new(source.get());
     if let crate::view::TextSource::Dynamic(f) = source {
         Effect::new(move || {
@@ -33,6 +37,8 @@ pub fn selectable_text(text: impl IntoText) -> Element {
     let mut cfg = crate::widgets::editor::EditorConfig::new(value);
     cfg.multiline = true;
     cfg.read_only = true;
+    cfg.font_size = size;
+    cfg.mono = mono;
     crate::widgets::editor::build_editor(cfg)
 }
 

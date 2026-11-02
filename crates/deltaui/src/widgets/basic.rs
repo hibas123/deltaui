@@ -129,6 +129,10 @@ impl TextView {
 
 impl View for TextView {
     fn build(self) -> Element {
+        if self.selectable {
+            let size = self.size.or(self.themed_size.map(|rule| crate::theme_peek(rule)));
+            return crate::widgets::display::selectable_with(self.text, size, self.mono);
+        }
         let ts_base = self.themed_size.map(|rule| crate::theme_peek(rule));
         let style = TextStyle {
             size: self.size.or(ts_base).unwrap_or(15.0),
