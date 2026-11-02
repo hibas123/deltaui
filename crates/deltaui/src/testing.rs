@@ -42,7 +42,7 @@ pub struct Harness {
     size: (u32, u32),
     renderer: Option<VelloCpuRenderer>,
     mods: Mods,
-    last_click: Option<(std::time::Instant, Point)>,
+    last_click: Vec<(std::time::Instant, Point)>,
     in_double: bool,
     /// Key and title of the window `win` is (the main one starts as "main").
     key: crate::window::WindowKey,
@@ -68,7 +68,7 @@ impl Harness {
         let win = with_tree(|t| t.new_window(element.id(), (width as f32, height as f32), 1.0, bg));
         crate::window::register(crate::window::MAIN_WINDOW, win);
         let _ = handle;
-        let mut h = Self { win, owner, mouse: Point::ZERO, size: (width, height), renderer: None, mods: Mods::default(), last_click: None, in_double: false, key: crate::window::MAIN_WINDOW, title: "main".into(), others: Vec::new(), exited: false };
+        let mut h = Self { win, owner, mouse: Point::ZERO, size: (width, height), renderer: None, mods: Mods::default(), last_click: Vec::new(), in_double: false, key: crate::window::MAIN_WINDOW, title: "main".into(), others: Vec::new(), exited: false };
         h.pump();
         h
     }
@@ -351,14 +351,15 @@ impl Harness {
         // A click right after one at the same spot would count as a double click: wait it out
         // (a person doesn't click that fast).
         if !self.in_double {
-            if let Some((t, p)) = self.last_click {
-                let gap = std::time::Duration::from_millis(480);
-                if (p - pos).hypot() < 8.0 && t.elapsed() < gap {
+            let gap = std::time::Duration::from_millis(480);
+            for (t, p) in &self.last_click {
+                if (*p - pos).hypot() < 8.0 && t.elapsed() < gap {
                     std::thread::sleep(gap - t.elapsed());
                 }
             }
         }
-        self.last_click = Some((std::time::Instant::now(), pos));
+        self.last_click.retain(|(t, _)| t.elapsed() < std::time::Duration::from_millis(480));
+        self.last_click.push((std::time::Instant::now(), pos));
         self.mouse_move(pos);
         self.mouse_down();
         self.mouse_up();

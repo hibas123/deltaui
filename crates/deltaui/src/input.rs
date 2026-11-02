@@ -783,11 +783,18 @@ fn activate(win: WinId) -> bool {
     });
     match click {
         Some(h) => {
+            KEYBOARD_ACTIVATION.with(|k| k.set(true));
             h();
+            KEYBOARD_ACTIVATION.with(|k| k.set(false));
             true
         }
         None => false,
     }
+}
+
+thread_local! {
+    /// Set while Enter/Space calls a click handler: the click count is 0 then.
+    pub(crate) static KEYBOARD_ACTIVATION: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// Focuses `id` (or the first focusable node inside it).

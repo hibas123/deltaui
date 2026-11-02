@@ -222,7 +222,10 @@ pub(crate) fn interact(
                 if long_fired.replace(false) {
                     return;
                 }
-                let (mods, count) = last_press.get();
+                let (mods, mut count) = last_press.get();
+                if crate::input::KEYBOARD_ACTIVATION.with(|k| k.get()) {
+                    count = 0;
+                }
                 if flags.modifiers {
                     send(InteractAction::ActivateWith(count, mods));
                 } else {
