@@ -517,6 +517,20 @@ impl Harness {
         with_tree(|t| format!("{:?}", t.taffy.style(id).unwrap()))
     }
 
+    /// The style colors along the chain of ancestors of a node, for debugging.
+    pub fn debug_chain(&self, id: NodeId) -> String {
+        with_tree(|t| {
+            let mut out = String::new();
+            let mut cur = Some(id);
+            while let Some(i) = cur {
+                let n = t.node(i);
+                out += &format!("\n  {:?} hot={} role={:?} color={:?} hovered_color={:?} hovered_bg={:?}", i, n.hot, n.role, n.style.color.map(|c| c.color.to_rgba8()), n.style.variants.iter().find(|(v, _)| *v == crate::style::Variant::Hovered).and_then(|(_, s)| s.color.map(|c| c.color.to_rgba8())), n.style.variants.iter().find(|(v, _)| *v == crate::style::Variant::Hovered).map(|(_, s)| s.background.is_some()));
+                cur = n.parent;
+            }
+            out
+        })
+    }
+
     /// Whether something visible redraws every frame (a spinner).
     pub fn needs_anim(&self) -> bool {
         crate::widgets::controls::animating()

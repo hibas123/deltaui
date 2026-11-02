@@ -4,7 +4,6 @@
 use std::future::Future;
 use std::task::{Context, Poll, Waker};
 
-use deltaui::masonry::widgets::TextArea;
 use deltaui::testing::Harness;
 
 fn read_clipboard() -> Option<String> {
@@ -32,14 +31,10 @@ fn edit_a_color_and_copy_the_theme() {
     h.click_text("border");
     // The hex field is the text input showing the token's color.
     let hex = h
-        .find_all::<TextArea<true>>()
+        .inputs()
         .into_iter()
-        .find(|id| {
-            h.widget(*id).downcast::<TextArea<true>>().is_some_and(|w| {
-                // Other pages (hidden) have color pickers too.
-                !w.ctx().is_stashed() && w.inner().text().to_string().starts_with('#')
-            })
-        })
+        // Other pages (hidden) have color pickers too: inputs() lists the visible ones.
+        .find(|id| h.input_text(*id).starts_with('#'))
         .expect("hex field");
     h.focus(hex);
     h.press_char("a", deltaui::Modifiers::CONTROL);
@@ -82,11 +77,7 @@ fn dragging_in_the_picker_restyles_only_once_things_settle() {
     h.click_text("border");
     let before = changes.get();
     // Drag across the saturation/brightness area in many small steps.
-    let area: Vec<_> = h
-        .find_all::<deltaui::masonry::widgets::Canvas>()
-        .into_iter()
-        .filter(|id| !h.widget(*id).ctx().is_stashed())
-        .collect();
+    let area: Vec<_> = h.canvases();
     let rect = {
         let w = h.widget(area[0]);
         w.ctx()
@@ -240,7 +231,7 @@ fn the_theme_choice_survives_the_sidebar_being_rebuilt() {
     deltaui::set_theme(deltaui::Theme::dark());
     settle(&mut h);
     let open_drawer = |h: &mut Harness| {
-        let bar = h.find_all::<deltaui::masonry::widgets::Button>();
+        let bar = h.find_role(deltaui::masonry::accesskit::Role::Button);
         // The menu button is the first button in the top bar.
         h.click(bar[0]);
         settle(h);
@@ -248,7 +239,7 @@ fn the_theme_choice_survives_the_sidebar_being_rebuilt() {
     open_drawer(&mut h);
     h.click_text("Cybercore");
     // The switch is next to its label: the label alone doesn't toggle it, so use the switch.
-    let switches = h.find_all::<deltaui::masonry::widgets::Switch>();
+    let switches = h.find_role(deltaui::masonry::accesskit::Role::Switch);
     // Dark, Cybercore and the FPS switch come last, in that order.
     h.click(switches[switches.len() - 2]);
     settle(&mut h);

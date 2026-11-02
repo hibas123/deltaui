@@ -96,6 +96,10 @@ impl<V: View> View for Tooltip<V> {
         let keyboard_focus = StoredValue::new(false);
         let generation = StoredValue::new(0u64);
         let update = Rc::new(move || {
+            // (The node can outlive the view that owned these values.)
+            if open.is_disposed() {
+                return;
+            }
             let want = (hovered.get_value() && !pressed.get_value()) || keyboard_focus.get_value();
             let g = generation.update_value(|g| {
                 *g += 1;
@@ -105,7 +109,7 @@ impl<V: View> View for Tooltip<V> {
                 if !open.get_untracked() {
                     let warm = WARM.with(|w| w.get().0);
                     timeout(if warm { WARM_DELAY } else { DELAY }, move || {
-                        if generation.get_value() == g {
+                        if !open.is_disposed() && generation.get_value() == g {
                             open.set(true);
                             set_warm(true);
                         }
@@ -124,6 +128,9 @@ impl<V: View> View for Tooltip<V> {
                 if let Some(p) = &prev_hover {
                     p(hov);
                 }
+                if open.is_disposed() {
+                    return;
+                }
                 hovered.update_value(|v| *v = hov);
                 if !hov {
                     pressed.update_value(|p| *p = false);
@@ -132,6 +139,9 @@ impl<V: View> View for Tooltip<V> {
             }));
             let u = update.clone();
             h.focus_within = Some(Rc::new(move |f| {
+                if open.is_disposed() {
+                    return;
+                }
                 let by_keyboard = f && !pressed.get_value();
                 keyboard_focus.update_value(|k| *k = by_keyboard);
                 u();
@@ -142,7 +152,7 @@ impl<V: View> View for Tooltip<V> {
                 if let Some(p) = &prev {
                     p(e);
                 }
-                if e.phase == Phase::Down {
+                if e.phase == Phase::Down && !open.is_disposed() {
                     pressed.update_value(|p| *p = true);
                     u();
                 }

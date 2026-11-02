@@ -187,7 +187,15 @@ impl Style {
         );
         for (variant, style) in &other.variants {
             match self.variants.iter_mut().find(|(v, _)| v == variant) {
-                Some((_, mine)) => *mine = std::mem::take(mine).merged(style),
+                Some((_, mine)) => {
+                    // A fill of its own in a state replaces the label color made for the
+                    // fill below (a theme's dark hover text on its bright hover fill).
+                    let mut below = std::mem::take(mine);
+                    if matches!(variant, Variant::Hovered | Variant::Pressed) && style.background.is_some() && style.color.is_none() {
+                        below.color = None;
+                    }
+                    *mine = below.merged(style);
+                }
                 None => self.variants.push((*variant, style.clone())),
             }
         }
