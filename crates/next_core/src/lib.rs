@@ -59,6 +59,7 @@ pub use control::{dynamic, for_each, show, suspense, Dynamic, For, Show};
 pub use input::*;
 pub use style::{hex, rgb, rgba, Style, Variant};
 pub use taffy;
+#[cfg(not(feature = "node-editor"))]
 pub use taffy::NodeId;
 pub use text::*;
 pub use theme::*;

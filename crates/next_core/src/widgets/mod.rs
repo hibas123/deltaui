@@ -20,6 +20,8 @@ mod icon;
 mod interact;
 mod media;
 mod menu;
+#[cfg(feature = "node-editor")]
+pub mod node_editor;
 mod number;
 mod rich_text;
 mod rows;
@@ -70,6 +72,8 @@ pub use rich_text::{link, markdown, open_url, rich_text, span, Span};
 pub use terminal::{terminal, LineKind, TerminalLine, TerminalView};
 #[cfg(feature = "chart")]
 pub use chart::{bar_chart, donut_chart, format_compact, line_chart, series, sparkline, zero_fill, ChartData, ChartView, Series, SparklineView};
+#[cfg(feature = "node-editor")]
+pub use node_editor::*;
 pub use toast::{show_toast, toast, Toast, ToastHandle, ToastKind};
 pub use tooltip::Tooltip;
 pub(crate) use tooltip::{tooltip, tooltip_view};
