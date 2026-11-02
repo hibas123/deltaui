@@ -323,3 +323,31 @@ fn inputs_and_media() {
     assert_eq!(n.get(), 4);
     snapshot(&mut h, "inputs_media");
 }
+
+#[test]
+fn forms_and_dates() {
+    use reactive::Signal;
+    let email = Signal::new(String::new());
+    let day = Signal::new(None::<Date>);
+    let at = Signal::new(Time::new(9, 30));
+    let form = Form::new();
+    let mut h = Harness::with_size(480, 520, move || {
+        column((
+            field("Email", text_input(email))
+                .required()
+                .help("We never share it")
+                .validate(&form, move || validate::email(&email.get())),
+            button("Send").on_click(move || {
+                form.submit();
+            }),
+            date_picker(day),
+            calendar(Signal::new(Date::new(2026, 10, 15))),
+            time_input(at),
+        ))
+        .style(|s| s.gap(10.0))
+    });
+    h.click_text("Send");
+    assert!(!form.is_valid());
+    assert!(h.find_text("Enter a valid email address").is_some());
+    snapshot(&mut h, "forms_dates");
+}
