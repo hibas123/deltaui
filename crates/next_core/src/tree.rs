@@ -383,6 +383,7 @@ impl Tree {
         self.node_mut(child).parent = Some(parent);
         self.node_mut(parent).scene = None;
         self.compose(child);
+        self.compose(parent);
     }
 
     pub fn add_child(&mut self, parent: NodeId, child: NodeId) {
@@ -508,6 +509,9 @@ impl Tree {
         f(&mut s);
         self.node_mut(id).spec = s;
         self.compose(id);
+        if let Some(p) = self.node(id).parent {
+            self.compose(p);
+        }
     }
 
     pub fn spec_of(&self, id: NodeId) -> &Spec {
@@ -589,6 +593,18 @@ impl Tree {
         }
         if blocked {
             s.flex_shrink = 0.0;
+        }
+        // A stack with a growing child fills the parent's cross axis (as the old Masonry flex
+        // did): otherwise the child has nothing to grow into.
+        if pdisp == Display::Flex && n.parent.is_some() && s.display == Display::Flex && s.align_self.is_none() {
+            let self_main_is_x = matches!(s.flex_direction, FlexDirection::Row | FlexDirection::RowReverse);
+            let own = if self_main_is_x { s.size.width } else { s.size.height };
+            if self_main_is_x != main_is_x
+                && own == auto()
+                && n.children.iter().any(|c| self.taffy.style(*c).map(|cs| cs.flex_grow > 0.0 && cs.display != Display::None).unwrap_or(false))
+            {
+                s.align_self = Some(AlignItems::STRETCH);
+            }
         }
         let sp = &n.spec;
         if let Some(f) = sp.flex {

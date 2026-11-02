@@ -32,6 +32,7 @@ imaging_vello_hybrid = { package = "deltaui_imaging_vello_hybrid", version = "0.
 copypasta = "0.10.2"
 wl-clipboard-rs = "0.9.4"
 open = "5"
+rfd = "0.17"
 
 [features]
 testing = []

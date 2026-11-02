@@ -482,7 +482,10 @@ pub(crate) fn current_window_key() -> Option<WindowKey> {
 /// Runs the returned function to provide the current window context again, e.g. in a new root
 /// owner that should still belong to this window.
 pub(crate) fn capture_window_context() -> impl Fn() + Clone {
-    let ctx = use_context::<WindowContext>();
+    // A task started from an event handler has no context: the main window is the best guess.
+    let ctx = use_context::<WindowContext>().or_else(|| {
+        HANDLES.with(|h| h.borrow().get(&MAIN_WINDOW).copied()).map(|handle| WindowContext { key: MAIN_WINDOW, handle })
+    });
     move || {
         if let Some(ctx) = ctx.clone() {
             deltaui_reactive::provide_context(ctx);

@@ -12,6 +12,8 @@ mod frames;
 mod shortcuts;
 mod edge_swipe;
 pub mod date;
+mod dialog;
+mod file_picker;
 mod files;
 mod window;
 pub mod clipboard;
@@ -45,6 +47,8 @@ pub use incoming::{on_incoming, Incoming};
 pub use notifications::{cancel_notification, notifications_allowed, notify, request_notification_permission, Notification};
 pub use system::{follow_system_font_scale, follow_system_theme, font_scale, prefers_dark};
 pub use date::{Date, Time};
+pub use dialog::{set_file_dialog_mode, FileDialog, FileDialogMode};
+pub use router::{link_to, navigate, Route};
 pub use files::{on_file_drop, DroppedFile};
 pub use window::{close_window, use_window, window, Insets, WindowHandle, WindowOptions};
 pub use shortcuts::{on_key, on_shortcut, Shortcut, ShortcutKey};
@@ -63,3 +67,95 @@ pub use deltaui_reactive as reactive;
 pub use masonry;
 pub use masonry::layout::UnitPoint;
 pub use masonry::peniko::Color;
+
+pub use deltaui_macros::{ui, Store};
+pub use deltaui_reactive::{store, Store as StoreTrait, StoreVec};
+pub use masonry::core::{keyboard::NamedKey, KeyboardEvent, Modifiers};
+
+/// Support for the code `ui!` generates; not part of the public API.
+#[doc(hidden)]
+pub mod __private {
+    pub use crate::view::interp;
+}
+
+/// Everything an app usually needs: `use deltaui::prelude::*;`
+pub mod prelude {
+    // App, windows, theme, styles
+    pub use crate::persist::{persist, persisted};
+    pub use crate::{
+        App, Color, Style, Theme, UnitPoint, WindowHandle, WindowOptions, close_window, hex, rgb,
+        rgba, set_theme, space, theme, theme_with, update_theme, use_window, window,
+    };
+    // Views and control flow
+    pub use crate::{Children, View, ViewExt, dynamic, for_each, show, suspense, ui};
+    // Widgets
+    pub use crate::{
+        Align, Icon, ImageSource, Justify, Track, badge, button, canvas, card, card_style, center,
+        checkbox, checkbox_group, collapsible, column, container, cursor_area, divider, empty,
+        grid, icon, image, multi_select, number_input, place, progress, radio_group, row, scroll,
+        select, selectable_text, slider, spacer, spinner, split, switch, switcher, text, text_area,
+        text_input, uniform_grid, vertical_divider, virtual_list, zstack,
+    };
+    // Images and SVG
+    pub use crate::{Fit, icon_dynamic, icon_sized, image_async, svg, svg_dynamic, svg_icon};
+    // Overlays and menus
+    pub use crate::{Menu, menu, menu_bar, menu_button, menu_item, modal, popover};
+    // Fields, dropdowns, dialogs, clipboard
+    pub use crate::{
+        DropdownOption, FileDialog, Form, clipboard, combobox, dropdown, dropdown_dynamic, field,
+        labelled, password_input, search_field, validate,
+    };
+    // Lists and more
+    pub use crate::{
+        BannerKind, Edge, accordion, banner, breadcrumbs, chip, drawer, load_more, move_item,
+        pagination, range_slider, reorderable_list, stepper, tag_input, tag_input_with, wrap,
+    };
+    #[cfg(feature = "chart")]
+    pub use crate::{
+        ChartData, bar_chart, donut_chart, format_compact, line_chart, series, sparkline, zero_fill,
+    };
+    #[cfg(feature = "node-editor")]
+    pub use crate::{
+        Connection, ConnectionDrop, ContextEvent, ContextTarget, NodeGraph, NodeId, NodeSpec, Port,
+        PortRef, node_editor,
+    };
+    // Dates and times
+    pub use crate::{Date, Time, calendar, date_picker, time_input};
+    // Color picker, avatars, skeletons, progress, badges, timelines
+    pub use crate::{
+        TimelineItem, avatar, avatar_group, badged, circular_progress, color_picker,
+        segmented_progress, skeleton, skeleton_circle, skeleton_text, timeline,
+    };
+    // Carousel and image viewer
+    pub use crate::{carousel, image_viewer, lightbox};
+    // Dialogs, links, rich text
+    pub use crate::{
+        Route, alert, confirm, dialog_style, dialog_title_style, link, link_to, markdown, navigate,
+        open_url, prompt, rich_text, router, span,
+    };
+    // Bars and navigation
+    pub use crate::{segmented, sidebar, sidebar_routed, status_bar, toolbar};
+    // Tabs, toasts, tables and trees
+    pub use crate::{
+        Toast, dynamic_tabs, tab_indicator_style, tab_style, table,
+        table_column, tabs, toast, tree, tree_async,
+    };
+    // Input, gestures, drag & drop, files
+    pub use crate::{
+        DragPhase, DroppedFile, Modifiers, NamedKey, Shortcut, is_dragging, on_file_drop,
+        on_key, on_shortcut,
+    };
+    // Translations
+    pub use crate::{i18n, t};
+    // Stores
+    pub use crate::{Store, StoreVec, store};
+    #[cfg(not(target_arch = "wasm32"))]
+    pub use deltaui_reactive::unblock;
+    pub use deltaui_reactive::{
+        Action, Easing, Effect, Memo, Owner, Resource, Signal, StoredValue, action, batch,
+        debounced, effect, expect_context, interval, interval_while, memo, on_cleanup,
+        provide_context, resource, signal, sleep, spawn_detached, spawn_in, spawn_local, timeout,
+        tween, untrack, use_context,
+    };
+    pub use std::time::Duration;
+}

@@ -391,3 +391,28 @@ fn routing() {
     h.pump();
     assert!(r.is_active(&Page::Home));
 }
+
+#[test]
+fn builtin_file_picker() {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    let got = Rc::new(RefCell::new(None::<std::path::PathBuf>));
+    let g = got.clone();
+    let mut h = Harness::with_size(900, 600, move || {
+        let g = g.clone();
+        button("Open").on_click(move || {
+            let g = g.clone();
+            reactive::spawn_local(async move {
+                *g.borrow_mut() = FileDialog::new().builtin().directory(env!("CARGO_MANIFEST_DIR")).pick_folder().await;
+            });
+        })
+    });
+    h.click_text("Open");
+    h.pump();
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    h.pump();
+    snapshot(&mut h, "file_picker");
+    h.click_text("Choose");
+    h.pump();
+    assert!(got.borrow().is_some());
+}
