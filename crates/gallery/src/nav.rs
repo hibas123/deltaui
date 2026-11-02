@@ -71,7 +71,7 @@ pub(crate) fn top_bar(current: Signal<Page>, menu_open: Signal<bool>) -> impl Vi
     };
     ui! {
         row(align: Align::Center) {
-            style { gap: 8.0, padding_xy: (8.0, 6.0), background: theme().surface },
+            style { gap: 8.0, padding_xy: (8.0, 6.0), background: theme().surface, fill_width },
             button(
                 label: t("nav.menu"),
                 on_click: move || menu_open.set(true),

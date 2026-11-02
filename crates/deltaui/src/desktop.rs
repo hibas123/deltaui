@@ -638,15 +638,16 @@ impl ApplicationHandler<Wake> for Host {
             Some(WindowEventTranslation::Pointer(p)) => {
                 use masonry::core::PointerEvent as P;
                 let mods = self.mods;
-                let to_ev = |phase: Phase, button: u8, state: &masonry::core::PointerState, info: &masonry::core::PointerInfo| PointerEvent {
+                let to_ev = |phase: Phase, button: u8, state: &masonry::core::PointerState, info: &masonry::core::PointerInfo| {
+                    PointerEvent {
                     phase,
-                    x: state.position.x / state.scale_factor,
-                    y: state.position.y / state.scale_factor,
+                    x: state.position.x / scale,
+                    y: state.position.y / scale,
                     button,
                     touch: matches!(info.pointer_type, masonry::core::PointerType::Touch),
                     id: info.pointer_id.map(|i| i.get_inner().get()).unwrap_or(1),
                     mods,
-                };
+                }};
                 let btn = |b: Option<masonry::core::PointerButton>| match b {
                     None | Some(masonry::core::PointerButton::Primary) => 0u8,
                     Some(masonry::core::PointerButton::Auxiliary) => 1,
@@ -665,17 +666,17 @@ impl ApplicationHandler<Wake> for Host {
                     P::Gesture(g) => {
                         // A touchpad pinch zooms what is under the pointer.
                         if let masonry::core::PointerGesture::Pinch(delta) = g.gesture {
-                            let (x, y) = (g.state.position.x / g.state.scale_factor, g.state.position.y / g.state.scale_factor);
+                            let (x, y) = (g.state.position.x / scale, g.state.position.y / scale);
                             input::pinch(win, x, y, 1.0 + f64::from(delta));
                         }
                     }
                     P::Scroll(s) => {
                         use masonry::core::ScrollDelta;
-                        let (x, y) = (s.state.position.x / s.state.scale_factor, s.state.position.y / s.state.scale_factor);
+                        let (x, y) = (s.state.position.x / scale, s.state.position.y / scale);
                         let (dx, dy) = match s.delta {
                             ScrollDelta::LineDelta(x, y) => (-(x as f64) * 48.0, -(y as f64) * 48.0),
                             ScrollDelta::PageDelta(x, y) => (-(x as f64) * 400.0, -(y as f64) * 400.0),
-                            ScrollDelta::PixelDelta(p) => (-p.x / s.state.scale_factor, -p.y / s.state.scale_factor),
+                            ScrollDelta::PixelDelta(p) => (-p.x / scale, -p.y / scale),
                         };
                         input::wheel(win, x, y, dx, dy);
                     }

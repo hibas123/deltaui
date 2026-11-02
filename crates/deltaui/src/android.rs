@@ -757,3 +757,16 @@ pub(crate) fn set_ime_context(before_caret: &str) {
         winit::platform::android::set_ime_context(&app, before_caret);
     }
 }
+
+/// Writes a line to logcat (tag `deltaui`).
+#[allow(dead_code)]
+pub(crate) fn log(msg: &str) {
+    unsafe extern "C" {
+        fn __android_log_write(prio: i32, tag: *const std::ffi::c_char, text: *const std::ffi::c_char) -> i32;
+    }
+    if let (Ok(tag), Ok(text)) = (std::ffi::CString::new("deltaui"), std::ffi::CString::new(msg)) {
+        unsafe {
+            __android_log_write(4, tag.as_ptr(), text.as_ptr());
+        }
+    }
+}
