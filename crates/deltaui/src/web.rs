@@ -425,7 +425,7 @@ impl Shell {
         crate::tree::settle(self.win);
         if self.a11y_enabled {
             if let Some(a11y) = self.a11y.as_mut() {
-                let update = with_tree(|t| crate::a11y::tree_update(t, self.win));
+                let update = with_tree(|t| crate::a11y::tree_update(t, self.win, &self.canvas.owner_document().map(|d| d.title()).unwrap_or_default()));
                 let focused = a11y.update(update);
                 if self.input.get_attribute("aria-activedescendant").as_deref() != Some(focused.as_str()) {
                     let _ = self.input.set_attribute("aria-activedescendant", &focused);

@@ -26,3 +26,19 @@ fn buttons_are_named_and_can_be_clicked() {
     h.accessibility_action(ActionRequest { action: Action::Click, target_tree: TreeId::ROOT, target_node: add, data: None });
     assert!(h.accessibility_tree().nodes.iter().any(|(_, n)| n.value() == Some("count 1")));
 }
+
+#[test]
+fn names_come_from_accessible_name_and_labels_and_decoration_is_left_out() {
+    let on = signal(false);
+    let mut h = Harness::new(move || {
+        column((
+            switch(on).accessible_name("Dark mode"),
+            row(labelled(text("Volume"), slider(signal(0.5), 0.0..=1.0))),
+            text(""),
+        ))
+    });
+    let tree = h.accessibility_tree();
+    assert!(tree.nodes.iter().any(|(_, n)| n.label() == Some("Dark mode")), "switch named");
+    assert!(tree.nodes.iter().any(|(_, n)| n.role() == Role::Slider && n.label() == Some("Volume")), "slider named by its label");
+    assert!(!tree.nodes.iter().any(|(_, n)| n.role() == Role::Label && n.value() == Some("")), "no empty texts");
+}

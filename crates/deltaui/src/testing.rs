@@ -255,7 +255,7 @@ impl Harness {
 
     /// The accessibility tree a screen reader would get.
     pub fn accessibility_tree(&self) -> masonry::accesskit::TreeUpdate {
-        with_tree(|t| crate::a11y::tree_update(t, self.win))
+        with_tree(|t| crate::a11y::tree_update(t, self.win, ""))
     }
 
     /// Sends an action request as a screen reader would.

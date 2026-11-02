@@ -25,12 +25,20 @@ use crate::window::{self, WindowHandle, WindowKey, WindowOp};
 #[derive(Debug)]
 enum Wake {
     Tick,
-    Access(accesskit_winit::Event),
+    Access(winit::window::WindowId, crate::access::Msg),
 }
 
+impl From<(winit::window::WindowId, crate::access::Msg)> for Wake {
+    fn from((w, m): (winit::window::WindowId, crate::access::Msg)) -> Self {
+        Wake::Access(w, m)
+    }
+}
+
+#[cfg(not(all(unix, not(any(target_os = "macos", target_os = "android")))))]
 impl From<accesskit_winit::Event> for Wake {
     fn from(e: accesskit_winit::Event) -> Self {
-        Wake::Access(e)
+        let (w, m) = crate::access::msg_of(e);
+        Wake::Access(w, m)
     }
 }
 
@@ -44,7 +52,7 @@ struct HostWindow {
     backend: Option<Backend>,
     reducer: WindowEventReducer,
     /// The screen reader connection (AccessKit).
-    access: Option<accesskit_winit::Adapter>,
+    access: Option<crate::access::Access>,
     title: String,
     size: (f64, f64),
     transparent: bool,
@@ -421,8 +429,9 @@ impl Host {
                 *s = Stats { on: true, frames: 0, scene: Duration::ZERO, render: Duration::ZERO, gap_max: Duration::ZERO, gap_sum: Duration::ZERO, since: Instant::now() };
             }
         }
+        let title = window.title();
         if let Some(a) = &mut self.windows[index].access {
-            a.update_if_active(|| with_tree(|t| crate::a11y::tree_update(t, win)));
+            a.update_if_active(|| with_tree(|t| crate::a11y::tree_update(t, win, &title)));
         }
         if crate::frames::take_requested() {
             window.request_redraw();
@@ -468,20 +477,21 @@ impl ApplicationHandler<Wake> for Host {
     }
 
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: Wake) {
-        if let Wake::Access(e) = event {
-            if let Some(i) = self.index_of(e.window_id) {
+        if let Wake::Access(window_id, msg) = event {
+            if let Some(i) = self.index_of(window_id) {
                 let win = self.windows[i].win;
-                match e.window_event {
-                    accesskit_winit::WindowEvent::InitialTreeRequested => {
+                match msg {
+                    crate::access::Msg::InitialTree => {
                         settle(win);
+                        let title = self.windows[i].window.as_ref().map(|w| w.title()).unwrap_or_default();
                         if let Some(a) = &mut self.windows[i].access {
-                            a.update_if_active(|| with_tree(|t| crate::a11y::tree_update(t, win)));
+                            a.update_if_active(|| with_tree(|t| crate::a11y::tree_update(t, win, &title)));
                         }
                     }
-                    accesskit_winit::WindowEvent::ActionRequested(req) => {
+                    crate::access::Msg::Action(req) => {
                         crate::a11y::do_action(win, &req);
                     }
-                    accesskit_winit::WindowEvent::AccessibilityDeactivated => {}
+                    crate::access::Msg::Deactivated => {}
                 }
             }
         }
@@ -762,7 +772,7 @@ impl HostWindow {
             }
         }
         let window = Arc::new(event_loop.create_window(attrs).expect("window"));
-        self.access = Some(accesskit_winit::Adapter::with_event_loop_proxy(event_loop, &window, proxy.clone()));
+        self.access = Some(crate::access::Access::new(event_loop, &window, proxy.clone()));
         window.set_visible(true);
         crate::clipboard::backend::init(&window);
         window.set_ime_allowed(true);

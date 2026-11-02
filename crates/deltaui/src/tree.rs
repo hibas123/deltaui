@@ -191,6 +191,8 @@ pub(crate) struct Node {
     pub(crate) value_fn: Option<Rc<dyn Fn() -> String>>,
     /// What a screen reader is told beyond role, name and value.
     pub(crate) a11y: A11yState,
+    /// The node whose text names this one (a form label next to its control).
+    pub(crate) labelled_by: Option<NodeId>,
     /// Made interactive by `interact` (tests look for these).
     pub(crate) interactive: bool,
     /// Styles applied by views that wrap each other (a widget's own look, then the user's),
@@ -375,6 +377,7 @@ impl Tree {
             tag: None,
             value_fn: None,
             a11y: A11yState::default(),
+            labelled_by: None,
             interactive: false,
             style_layers: Vec::new(),
         });

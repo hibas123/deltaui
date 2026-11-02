@@ -24,6 +24,7 @@ use masonry::accesskit::Role;
 use taffy::NodeId;
 
 use crate::theme::theme;
+use crate::tree::with_tree;
 use crate::view::{Element, IntoText, TextSource, View, ViewExt};
 use crate::widgets::{column, interact, row, text, InteractAction, InteractFlags, InteractState};
 
@@ -290,6 +291,37 @@ impl<V: View> View for FieldView<V> {
 
 /// Builds `label` and `control`; place the two elements yourself (a grid, a column, …).
 /// [`field`] does the same with its own layout.
+///
+/// The label's text is also the control's name for screen readers.
 pub fn labelled(label: impl View, control: impl View) -> (Element, Element) {
-    (label.build(), control.build())
+    let (label, control) = (label.build(), control.build());
+    let target = label.id;
+    with_tree(|t| t.node_mut(control.id).labelled_by = Some(target));
+    (label, control)
+}
+
+/// A view with a name for screen readers; see [`ViewExt::accessible_name`].
+pub struct AccessibleName<V> {
+    inner: V,
+    name: TextSource,
+}
+
+pub(crate) fn accessible_name<V>(inner: V, name: impl IntoText) -> AccessibleName<V> {
+    AccessibleName { inner, name: name.into_text() }
+}
+
+impl<V: View> View for AccessibleName<V> {
+    fn build(self) -> Element {
+        let el = self.inner.build();
+        let node = el.id;
+        let initial = self.name.bind(move |n| {
+            with_tree(|t| {
+                if t.exists(node) {
+                    t.set_label(node, Some(Rc::from(&*n)));
+                }
+            })
+        });
+        with_tree(|t| t.set_label(node, Some(Rc::from(&*initial))));
+        el
+    }
 }

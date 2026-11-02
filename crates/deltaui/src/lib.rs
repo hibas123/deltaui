@@ -8,6 +8,8 @@ mod a11y;
 mod app;
 mod control;
 #[cfg(not(target_arch = "wasm32"))]
+mod access;
+#[cfg(not(target_arch = "wasm32"))]
 mod desktop;
 #[cfg(target_arch = "wasm32")]
 mod web;

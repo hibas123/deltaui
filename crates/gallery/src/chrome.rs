@@ -106,7 +106,7 @@ pub(crate) fn fps_counter() -> impl View {
             spacer(),
             text(move || if on.get() { label.get() } else { String::new() },
                 style: { color: theme().text_muted }),
-            switch(on),
+            switch(on).accessible_name(t("nav.fps")),
         }
     }
 }

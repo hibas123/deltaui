@@ -20,7 +20,7 @@ commit on top (`publish` branches).
 | `deltaui_tree_arena`, `deltaui_include_doc_path` | `deltaui/xilem` | linebender/xilem `271a27a` | Unchanged, but the Masonry crates need the versions from that commit (not the released ones). |
 | `deltaui_winit` | `deltaui/winit` | tag `v0.30.13` | Android soft-keyboard text input (`TextEvent` to IME events). |
 | `deltaui_accesskit_android` | `DeltaUI/accesskit` | release `0.7.5` | A Java exception while raising events no longer aborts the app. |
-| `deltaui_accesskit_winit` | `DeltaUI/accesskit` | release `0.32.2` | Unchanged, but it has to use `deltaui_winit` and `deltaui_accesskit_android`. |
+| `deltaui_accesskit_winit` | `DeltaUI/accesskit` | release `0.32.2` | Unchanged, but it has to use `deltaui_winit` and `deltaui_accesskit_android`. Used on Windows, macOS and Android; on Linux we use `accesskit_unix` 0.22 directly (`access.rs`), because the adapter inside 0.32.2 waits for `ScreenReaderEnabled`, which at-spi2-core 2.60+ no longer has. |
 | `deltaui_ui_events_winit` | fork of endoli/ui-events | tag `v0.3.0` | Unchanged, but it has to use `deltaui_winit`. |
 | `deltaui_imaging_vello_hybrid` | `DeltaUI/imaging` | release `0.0.1` | Keeps the native scene (and the glyph caches in it) between frames; lazy clips; depends on the `deltaui_vello_*` forks. |
 | `deltaui_vello_common`, `deltaui_vello_cpu`, `deltaui_vello_hybrid` | `deltaui/vello` | linebender/vello `6a8d981c` (sparse strips `0.0.7`) | `ClipContext` remembers the strips of clip paths (a seventh of the main thread on a phone). Only `vello_common` has a change; the other two follow it. Drop when it is upstream. See `PATCHES.md`. |

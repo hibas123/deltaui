@@ -242,9 +242,9 @@ pub(crate) fn sidebar(current: Signal<Page>, in_drawer: bool) -> impl View {
         ui! {
             column {
                 style { gap: 4.0, fill_width },
-                row(align: Align::Center) { text(t("nav.language")), spacer(), language_picker() },
-                row(align: Align::Center) { text(t("nav.dark")), spacer(), switch_theme() },
-                row(align: Align::Center) { text(t("nav.cybercore")), spacer(), switch_cybercore() },
+                row(align: Align::Center) { text(t("nav.language")), spacer(), language_picker().accessible_name(t("nav.language")) },
+                row(align: Align::Center) { text(t("nav.dark")), spacer(), switch_theme().accessible_name(t("nav.dark")) },
+                row(align: Align::Center) { text(t("nav.cybercore")), spacer(), switch_cybercore().accessible_name(t("nav.cybercore")) },
                 fps_counter(),
             }
         }

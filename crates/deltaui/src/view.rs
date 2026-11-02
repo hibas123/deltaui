@@ -234,6 +234,11 @@ pub trait ViewExt: View + Sized {
         crate::drag_out::drag_out(self, data)
     }
 
+    /// Names this view for screen readers (a switch or an icon-only control).
+    fn accessible_name(self, name: impl IntoText) -> crate::AccessibleName<Self> {
+        crate::widgets::accessible_name(self, name)
+    }
+
     /// Shows `label` in a tooltip while the pointer rests on this view or it has keyboard
     /// focus. The text also describes the view to screen readers.
     fn tooltip(self, label: impl IntoText) -> crate::Tooltip<Self> {

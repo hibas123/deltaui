@@ -53,6 +53,10 @@ fn build(t: &Tree, id: NodeId, scale: f64, out: &mut Vec<(AkId, Node)>, parent_n
     if is_text && parent_named {
         return None;
     }
+    // Decoration: an icon without a name, an empty text.
+    if (n.role == Some(Role::Image) && n.label.is_none() && n.labelled_by.is_none()) || (is_text && t.text_of(id).is_empty()) {
+        return None;
+    }
     let role = n.role.unwrap_or(if is_text { Role::Label } else { Role::GenericContainer });
     let mut node = Node::new(role);
     let r = t.rect_of(id);
@@ -63,6 +67,11 @@ fn build(t: &Tree, id: NodeId, scale: f64, out: &mut Vec<(AkId, Node)>, parent_n
     let named = n.role.is_some_and(named_from_content);
     let name = match (&n.label, named) {
         (Some(l), _) => Some(l.to_string()),
+        (None, _) if n.labelled_by.is_some_and(|l| t.exists(l)) => {
+            let mut parts = Vec::new();
+            texts_below(t, n.labelled_by.unwrap(), &mut parts);
+            (!parts.is_empty()).then(|| parts.join(" "))
+        }
         (None, true) => {
             let mut parts = Vec::new();
             texts_below(t, id, &mut parts);
@@ -127,7 +136,7 @@ fn build(t: &Tree, id: NodeId, scale: f64, out: &mut Vec<(AkId, Node)>, parent_n
 
 /// The whole accessibility tree of a window (the layers above the app are children of the
 /// window next to its root).
-pub(crate) fn tree_update(t: &Tree, win: WinId) -> TreeUpdate {
+pub(crate) fn tree_update(t: &Tree, win: WinId, title: &str) -> TreeUpdate {
     let w = t.win(win);
     let scale = w.scale;
     let mut nodes = Vec::new();
@@ -138,6 +147,9 @@ pub(crate) fn tree_update(t: &Tree, win: WinId) -> TreeUpdate {
         }
     }
     let mut window = Node::new(Role::Window);
+    if !title.is_empty() {
+        window.set_label(title.to_string());
+    }
     window.set_children(top);
     window.set_bounds(AkRect::new(0.0, 0.0, f64::from(w.size.0) * scale, f64::from(w.size.1) * scale));
     nodes.push((WINDOW, window));

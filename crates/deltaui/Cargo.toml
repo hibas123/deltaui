@@ -32,9 +32,14 @@ open = "5"
 
 [target.'cfg(not(any(target_arch = "wasm32", target_os = "android")))'.dependencies]
 winit = { package = "deltaui_winit", version = "0.30.13" }
-accesskit_winit = { package = "deltaui_accesskit_winit", version = "0.32.2" }
 copypasta = "0.10.2"
 rfd = "0.17"
+
+# Screen readers: AccessKit's winit adapter on Windows and macOS; on Linux the AT-SPI adapter
+# directly (the one inside accesskit_winit 0.32 predates at-spi2-core 2.60, which dropped the
+# `ScreenReaderEnabled` property it waits for, so it never activates there).
+[target.'cfg(all(not(target_arch = "wasm32"), not(target_os = "android"), not(all(unix, not(target_os = "macos")))))'.dependencies]
+accesskit_winit = { package = "deltaui_accesskit_winit", version = "0.32.2", default-features = false, features = ["rwh_06"] }
 
 # Wayland file drops (winit doesn't support them): we attach to winit's own connection.
 [target.'cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android", target_arch = "wasm32"))))'.dependencies]
@@ -42,6 +47,7 @@ wayland-client = "0.31.10"
 wayland-backend = { version = "0.3.10", features = ["client_system"] }
 # Reading the clipboard through the data-control protocol, which doesn't depend on focus.
 wl-clipboard-rs = "0.9.4"
+accesskit_unix = "0.22"
 
 # Android: winit needs an activity implementation; `game-activity` gives a real soft keyboard (IME).
 [target.'cfg(target_os = "android")'.dependencies]
