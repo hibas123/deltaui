@@ -2,6 +2,8 @@
 
 mod basic;
 mod bars;
+#[cfg(feature = "chart")]
+mod chart;
 mod collapsible;
 mod controls;
 mod editor;
@@ -66,6 +68,8 @@ pub use form::{field, labelled, validate, FieldView, Form, Validation};
 pub use date::{calendar, date_picker, time_input, CalendarView, DatePickerView};
 pub use rich_text::{link, markdown, open_url, rich_text, span, Span};
 pub use terminal::{terminal, LineKind, TerminalLine, TerminalView};
+#[cfg(feature = "chart")]
+pub use chart::{bar_chart, donut_chart, format_compact, line_chart, series, sparkline, zero_fill, ChartData, ChartView, Series, SparklineView};
 pub use toast::{show_toast, toast, Toast, ToastHandle, ToastKind};
 pub use tooltip::Tooltip;
 pub(crate) use tooltip::{tooltip, tooltip_view};

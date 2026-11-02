@@ -2451,6 +2451,7 @@ dependencies = [
  "pollster",
  "pulldown-cmark",
  "resvg",
+ "rfd",
  "softbuffer",
  "sys-locale",
  "taffy",
