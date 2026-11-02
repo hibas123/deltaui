@@ -1,2 +1,0 @@
-date.long = {day} {month} {year}
-date.short = {day}/{month}/{year}

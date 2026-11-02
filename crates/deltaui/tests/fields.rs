@@ -167,7 +167,3 @@ fn long_text_scrolls_inside_the_fields() {
     let below = h.find_text("below").unwrap();
     assert!(h.widget(below).ctx().window_transform().translation().y > 100.0);
 }
-
-#[test]
-#[ignore = "a text area has no draggable scroll bar yet (it scrolls with the caret and the wheel)"]
-fn text_area_scroll_bar_can_be_dragged() {}
