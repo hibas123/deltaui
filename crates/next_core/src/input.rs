@@ -277,6 +277,24 @@ impl Tree {
         };
         match ev.phase {
             Phase::Down => {
+                // Layers (menus, dropdowns) close when the pointer goes down outside of them.
+                let mut dismissed = Vec::new();
+                for l in self.win(win).layers.iter().rev() {
+                    let b = &l.behavior;
+                    if let Some(f) = &b.dismiss_outside {
+                        let in_group = b.group.iter().any(|g| self.inside_layer(*g, &[], hit));
+                        if !self.inside_layer(l.root, &b.keep, hit) && !in_group {
+                            dismissed.push(f.clone());
+                        }
+                    }
+                    // A modal layer takes everything: layers below it don't see the press.
+                    if self.node(l.root).block {
+                        break;
+                    }
+                }
+                for f in dismissed {
+                    calls.push(Box::new(move || f()));
+                }
                 self.set_hot(win, hit, &mut calls);
                 let chain = self.chain(hit);
                 if ev.button == 2 {
@@ -474,6 +492,18 @@ pub fn key(win: WinId, ev: &KeyboardEvent) -> bool {
     run(calls);
     if KEY_CONSUMED.with(|c| c.replace(false)) {
         return true;
+    }
+    if matches!(&ev.key, Key::Named(NamedKey::Escape)) {
+        let escape = with_tree(|t| {
+            if !t.window_alive(win) {
+                return None;
+            }
+            t.win(win).layers.iter().rev().find_map(|l| l.behavior.on_escape.clone())
+        });
+        if let Some(f) = escape {
+            f();
+            return true;
+        }
     }
     match &ev.key {
         Key::Named(NamedKey::Tab) if !ev.modifiers.ctrl() && !ev.modifiers.alt() => {

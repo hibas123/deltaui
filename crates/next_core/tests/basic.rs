@@ -87,3 +87,38 @@ fn text_fields() {
     assert_eq!(pw.get(), "secre");
     snapshot(&mut h, "fields_typed");
 }
+
+#[test]
+fn modal_and_popover() {
+    let open = reactive::signal(false);
+    let pop = reactive::signal(false);
+    let trigger = std::rc::Rc::new(std::cell::Cell::new(None));
+    let t2 = trigger.clone();
+    let mut h = Harness::with_size(420, 300, move || {
+        let b = button("Menu").on_click(move || pop.update(|p| *p = !*p)).build();
+        t2.set(Some(b.id()));
+        column((
+            button("Open").on_click(move || open.set(true)),
+            b,
+            modal(open, move || card(column((text("Hello modal"), button("Close").on_click(move || open.set(false)))))),
+            popover(pop, trigger_id(&t2), || card(text("Popover text"))),
+        ))
+        .style(|s| s.padding(16.0).gap(10.0))
+    });
+    assert_eq!(h.layer_roots().len(), 1);
+    h.click_text("Open");
+    assert_eq!(h.layer_roots().len(), 2, "modal opened");
+    snapshot(&mut h, "modal");
+    h.press_key(masonry::core::keyboard::NamedKey::Escape);
+    assert!(!open.get());
+    assert_eq!(h.layer_roots().len(), 1);
+    h.click_text("Menu");
+    assert_eq!(h.layer_roots().len(), 2, "popover opened");
+    snapshot(&mut h, "popover");
+    h.click_at((380.0, 280.0));
+    assert!(!pop.get());
+}
+
+fn trigger_id(c: &std::rc::Rc<std::cell::Cell<Option<next_core::NodeId>>>) -> next_core::NodeId {
+    c.get().unwrap()
+}

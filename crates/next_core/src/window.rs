@@ -146,6 +146,8 @@ pub(crate) enum WindowOp {
 type CloseHandler = Rc<dyn Fn()>;
 
 thread_local! {
+    /// The tree window of each window key.
+    static WINS: RefCell<HashMap<WindowKey, WinId>> = RefCell::new(HashMap::new());
     static OPS: RefCell<Vec<WindowOp>> = const { RefCell::new(Vec::new()) };
     static CLOSE_HANDLERS: RefCell<HashMap<WindowKey, CloseHandler>> = RefCell::new(HashMap::new());
     /// Handles of open windows, so hosts can report state they poll (position, …).
@@ -161,6 +163,44 @@ fn next_key() -> WindowKey {
         let key = k.get();
         k.set(key + 1);
         key
+    })
+}
+
+/// Tells the window layer which tree window belongs to `key` (the host does this when it makes
+/// one).
+pub(crate) fn register(key: WindowKey, win: WinId) {
+    WINS.with(|w| w.borrow_mut().insert(key, win));
+}
+
+pub(crate) fn unregister(key: WindowKey) {
+    WINS.with(|w| w.borrow_mut().remove(&key));
+}
+
+/// The tree window of the window the current component lives in (the first one that is open
+/// when it lives in none).
+pub(crate) fn current_win() -> Option<WinId> {
+    let key = current_window_key();
+    WINS.with(|w| {
+        let w = w.borrow();
+        match key {
+            Some(k) => w.get(&k).copied(),
+            None => w.values().min().copied(),
+        }
+    })
+}
+
+/// A function that finds the tree window of the window the current component lives in, for
+/// later (the window may not exist while the component is being built).
+pub(crate) fn current_win_lazy() -> Rc<dyn Fn() -> Option<WinId>> {
+    let key = current_window_key();
+    Rc::new(move || {
+        WINS.with(|w| {
+            let w = w.borrow();
+            match key {
+                Some(k) => w.get(&k).copied(),
+                None => w.values().min().copied(),
+            }
+        })
     })
 }
 

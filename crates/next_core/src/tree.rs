@@ -179,9 +179,23 @@ pub struct Stats {
 
 pub type WinId = usize;
 
+/// How a layer reacts to input outside its content.
+#[derive(Clone, Default)]
+pub struct LayerBehavior {
+    /// Called when the pointer goes down outside the layer (and outside `keep`).
+    pub dismiss_outside: Option<Rc<dyn Fn()>>,
+    /// Called on Escape while this is the topmost layer with an escape handler.
+    pub on_escape: Option<Rc<dyn Fn()>>,
+    /// Nodes (and what is inside them) that count as inside: the anchor of a popover.
+    pub keep: Vec<NodeId>,
+    /// Layers that belong together (a menu and its submenus) list each other's roots here.
+    pub group: Vec<NodeId>,
+}
+
 pub(crate) struct Layer {
     pub(crate) root: NodeId,
     pub(crate) pos: (f32, f32),
+    pub(crate) behavior: LayerBehavior,
 }
 
 pub(crate) struct Win {
@@ -925,13 +939,31 @@ impl Tree {
 
     /// Shows `root` over the window at `pos`. The root should not have a parent.
     pub fn add_layer(&mut self, win: WinId, root: NodeId, pos: (f32, f32)) {
-        self.win_mut(win).layers.push(Layer { root, pos });
+        self.add_layer_with(win, root, pos, LayerBehavior::default());
+    }
+
+    pub fn add_layer_with(&mut self, win: WinId, root: NodeId, pos: (f32, f32), behavior: LayerBehavior) {
+        self.win_mut(win).layers.push(Layer { root, pos, behavior });
+        self.dirty = true;
+    }
+
+    /// Whether `id` is inside the layer's root or one of its kept nodes.
+    pub(crate) fn inside_layer(&self, layer_root: NodeId, keep: &[NodeId], id: Option<NodeId>) -> bool {
+        let mut cur = id;
+        while let Some(i) = cur {
+            if i == layer_root || keep.contains(&i) {
+                return true;
+            }
+            cur = self.node(i).parent;
+        }
+        false
     }
 
     pub fn remove_layer(&mut self, root: NodeId) {
         for w in self.wins.iter_mut().flatten() {
             w.layers.retain(|l| l.root != root);
         }
+        self.dirty = true;
         self.remove_subtree(root);
     }
 

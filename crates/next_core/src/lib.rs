@@ -9,6 +9,7 @@ mod control;
 #[cfg(not(target_arch = "wasm32"))]
 mod desktop;
 mod frames;
+mod edge_swipe;
 pub mod date;
 mod files;
 mod window;

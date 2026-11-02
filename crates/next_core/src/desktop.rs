@@ -98,6 +98,7 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
     let (element, handle) = owner.with(|| window::build_root(window::MAIN_WINDOW, size, false, root));
     let bg = crate::theme::theme_peek(|t| t.background);
     let win = with_tree(|t| t.new_window(element.id(), (size.0 as f32, size.1 as f32), 1.0, bg));
+    window::register(window::MAIN_WINDOW, win);
 
     let main = HostWindow {
         win,
@@ -159,6 +160,7 @@ fn mods_from(m: &masonry::core::Modifiers) -> Mods {
 impl Host {
     fn close_window(&mut self, index: usize) {
         let w = self.windows.remove(index);
+        window::unregister(w.key);
         with_tree(|t| t.close_window(w.win));
     }
 
@@ -168,6 +170,7 @@ impl Host {
                 WindowOp::Open { key, title, size, min_size, max_size, position, maximized, resizable, transparent, blur, root } => {
                     let bg = crate::theme::theme_peek(|t| t.background);
                     let win = with_tree(|t| t.new_window(root, (size.0 as f32, size.1 as f32), 1.0, bg));
+                    window::register(key, win);
                     let mut hw = HostWindow {
                         win,
                         key,
