@@ -1,6 +1,7 @@
 //! The widgets: views that build nodes of the tree.
 
 mod basic;
+mod bars;
 mod collapsible;
 mod controls;
 mod editor;
@@ -46,6 +47,7 @@ pub use rows::{move_item, reorderable_list};
 pub use table::{table, table_column, TableColumn, TableView};
 pub use tree::{tree, tree_async, TreeView};
 pub use dropdown::{combobox, dropdown, dropdown_dynamic, ComboboxView, DropdownOption, DropdownView};
+pub use bars::{segmented, sidebar, status_bar, toolbar, SegmentedView, SidebarView, ToolbarView};
 pub use toast::{show_toast, toast, Toast, ToastHandle, ToastKind};
 pub use tooltip::Tooltip;
 pub(crate) use tooltip::{tooltip, tooltip_view};

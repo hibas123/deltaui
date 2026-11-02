@@ -225,3 +225,29 @@ fn dropdown_picks() {
     assert_eq!(v.get(), 3);
     assert!(h.find_text("Two").is_none());
 }
+
+#[test]
+fn bars() {
+    use reactive::Signal;
+    let seg = Signal::new("a");
+    let page = Signal::new(0u8);
+    let mut h = Harness::with_size(300, 300, move || {
+        column((
+            segmented(seg, [("a", "Alpha"), ("b", "Beta")]),
+            toolbar()
+                .labeled(Icon::Check, "First action", || {})
+                .labeled(Icon::Check, "Second action", || {})
+                .labeled(Icon::Check, "Third action", || {})
+                .labeled(Icon::Check, "Fourth action", || {}),
+            sidebar(page).item(0u8, Icon::Check, "Home").item(1u8, Icon::Close, "Other"),
+            status_bar((text("ready"), spacer(), text("UTF-8"))),
+        ))
+    });
+    h.click_text("Beta");
+    assert_eq!(seg.get(), "b");
+    h.click_text("Other");
+    assert_eq!(page.get(), 1);
+    assert!(h.find_text("First action").is_some());
+    assert!(h.find_text("Fourth action").is_none(), "overflowing items hide");
+    snapshot(&mut h, "bars");
+}
