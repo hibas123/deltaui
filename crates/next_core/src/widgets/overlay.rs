@@ -127,6 +127,7 @@ pub(crate) struct Overlay {
     win: WinId,
     previous_focus: Option<NodeId>,
     group: Option<LayerGroup>,
+    hook: Option<u64>,
 }
 
 /// Shows `content` in a layer of `win`. `dismiss` is called when the user closes it.
@@ -186,41 +187,59 @@ pub(crate) fn open_overlay(win: WinId, content: Element, spec: &OverlaySpec, dis
         }
         (root, previous)
     });
-    // Measure, then place next to the anchor.
-    if let Some(at) = spec.at_point {
-        with_tree(|t| {
-            t.set_base(content, |s| {
-                s.position = Position::Absolute;
-            });
-            t.layout(win);
-            let size = t.size_of(content);
-            let win_size = t.window_size(win);
-            let mut p = Placement::new(Rect::new(at.0, at.1, at.0, at.1), Side::Below);
-            p.gap = 0.0;
-            let o = p.origin(KSize::new(size.0 as f64, size.1 as f64), KSize::new(win_size.0 as f64, win_size.1 as f64));
-            t.set_base(content, move |s| {
-                s.inset = taffy::Rect { left: length(o.x as f32), top: length(o.y as f32), right: auto(), bottom: auto() };
-            });
-        });
-    } else if let Some(anchor) = spec.anchor.filter(|_| spec.edge.is_none()) {
-        with_tree(|t| {
-            if spec.match_anchor_width {
-                let w = t.rect_of(anchor).width() as f32;
-                t.set_base(content, move |s| s.min_size.width = length(w));
+    // Measure, then place next to the anchor (and keep it there while anchor or size change).
+    let mut hook = None;
+    if (spec.anchor.is_some() || spec.at_point.is_some()) && spec.edge.is_none() {
+        if spec.match_anchor_width {
+            if let Some(anchor) = spec.anchor {
+                with_tree(|t| {
+                    let w = t.rect_of(anchor).width() as f32;
+                    t.set_base(content, move |s| s.min_size.width = length(w));
+                });
             }
-            t.layout(win);
-            let size = t.size_of(content);
-            let win_size = t.window_size(win);
-            let a = t.rect_of(anchor);
-            let (side, gap, center) = spec.placement.unwrap_or((Side::Below, 4.0, false));
-            let mut p = Placement::new(a, side);
-            p.gap = gap;
-            p.center = center;
-            let o = p.origin(KSize::new(size.0 as f64, size.1 as f64), KSize::new(win_size.0 as f64, win_size.1 as f64));
-            t.set_base(content, move |s| {
-                s.inset = taffy::Rect { left: length(o.x as f32), top: length(o.y as f32), right: auto(), bottom: auto() };
-            });
-        });
+        }
+        let (anchor, at, placement) = (spec.anchor, spec.at_point, spec.placement);
+        let match_width = spec.match_anchor_width;
+        let place = move || -> bool {
+            with_tree(|t| {
+                if !t.exists(content) || !t.exists(win_root_guard(t, root)) {
+                    return false;
+                }
+                let mut changed = false;
+                let a = match (at, anchor) {
+                    (Some((x, y)), _) => Rect::new(x, y, x, y),
+                    (None, Some(anchor)) if t.exists(anchor) => {
+                        if match_width {
+                            let w = t.rect_of(anchor).width() as f32;
+                            if t.base_of(content).min_size.width != length(w) {
+                                t.set_base(content, move |s| s.min_size.width = length(w));
+                                changed = true;
+                            }
+                        }
+                        t.rect_of(anchor)
+                    }
+                    _ => return false,
+                };
+                let size = t.size_of(content);
+                let win_size = t.window_size(win);
+                let (side, gap, center) = if at.is_some() { (Side::Below, 0.0, false) } else { placement.unwrap_or((Side::Below, 4.0, false)) };
+                let mut p = Placement::new(a, side);
+                p.gap = gap;
+                p.center = center;
+                let o = p.origin(KSize::new(size.0 as f64, size.1 as f64), KSize::new(win_size.0 as f64, win_size.1 as f64));
+                let want = taffy::Rect { left: length(o.x as f32), top: length(o.y as f32), right: auto(), bottom: auto() };
+                if t.base_of(content).inset != want {
+                    t.set_base(content, move |s| s.inset = want);
+                    changed = true;
+                }
+                changed
+            })
+        };
+        // Once now (the content has its size after a layout), then after every layout.
+        with_tree(|t| t.layout(win));
+        place();
+        with_tree(|t| t.layout(win));
+        hook = Some(add_layout_hook(Rc::new(place)));
     }
     match spec.focus_node {
         Some(Some(n)) => {
@@ -232,11 +251,14 @@ pub(crate) fn open_overlay(win: WinId, content: Element, spec: &OverlaySpec, dis
         }
         None => {}
     }
-    Overlay { root, content, win, previous_focus, group: spec.group.clone() }
+    Overlay { root, content, win, previous_focus, group: spec.group.clone(), hook }
 }
 
 /// Removes an overlay; focus that was inside goes back to where it came from.
 pub(crate) fn close_overlay(o: &Overlay) {
+    if let Some(h) = o.hook {
+        remove_layout_hook(h);
+    }
     let restore = with_tree(|t| {
         if !t.exists(o.root) {
             return None;
@@ -249,7 +271,11 @@ pub(crate) fn close_overlay(o: &Overlay) {
         if inside { o.previous_focus.filter(|p| t.exists(*p)) } else { None }
     });
     if let Some(p) = restore {
-        crate::input::focus(p);
+        // Later: the overlay's owner may be in the middle of being disposed, and focus
+        // handlers of the node behind it read signals.
+        deltaui_reactive::spawn_local(async move {
+            crate::input::focus(p);
+        });
     }
 }
 
@@ -427,4 +453,9 @@ pub fn popover<V: View>(open: Signal<bool>, anchor: NodeId, content: impl Fn() -
         },
         Rc::new(move || content().build()),
     )
+}
+
+/// The layer root itself (a hook outliving its overlay finds nothing to place).
+fn win_root_guard(_t: &Tree, root: NodeId) -> NodeId {
+    root
 }

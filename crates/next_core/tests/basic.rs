@@ -212,3 +212,16 @@ fn table_and_tree() {
     assert!(h.find_text("node 1").is_some());
     snapshot(&mut h, "table_tree");
 }
+
+#[test]
+fn dropdown_picks() {
+    use reactive::Signal;
+    let v = Signal::new(1u8);
+    let mut h = Harness::new(move || column((dropdown(v, [(1u8, "One"), (2u8, "Two"), (3u8, "Three")]), text("below"))));
+    h.click_text("One");
+    assert!(h.find_text("Three").is_some());
+    snapshot(&mut h, "dropdown");
+    h.click_text("Three");
+    assert_eq!(v.get(), 3);
+    assert!(h.find_text("Two").is_none());
+}

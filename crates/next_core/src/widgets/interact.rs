@@ -179,9 +179,15 @@ pub(crate) fn interact(
 ) -> Element {
     let node = child.id;
     let on = Rc::new(RefCell::new(on));
+    let owner = deltaui_reactive::Owner::current();
     let send: Rc<dyn Fn(InteractAction)> = {
         let on = on.clone();
         Rc::new(move |a: InteractAction| {
+            // The node outlives its component for a moment (removal reports focus and hover
+            // leaving): by then its signals are gone.
+            if owner.is_some_and(|o| o.is_disposed()) {
+                return;
+            }
             // A handler can cause its own reentry (opening a menu while one is closing).
             if let Ok(mut f) = on.try_borrow_mut() {
                 f(&a);

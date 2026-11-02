@@ -568,8 +568,10 @@ impl Tree {
                     } else if is_x == main_is_x {
                         s.flex_grow = s.flex_grow.max(1.0);
                         if is_x {
-                            s.min_size.width = length(0.0);
-                        } else {
+                            if s.min_size.width == auto() {
+                                s.min_size.width = length(0.0);
+                            }
+                        } else if s.min_size.height == auto() {
                             s.min_size.height = length(0.0);
                         }
                     } else {
