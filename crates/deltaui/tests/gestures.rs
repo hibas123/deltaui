@@ -169,7 +169,7 @@ fn pinch_with_two_fingers_touchpad_and_ctrl_wheel() {
 
     // Ctrl + wheel up zooms in, a plain wheel doesn't zoom.
     let before = zoom.get_untracked();
-    h.scroll_wheel_with(0.0, 100.0, Modifiers::CONTROL);
+    h.scroll_wheel_with(0.0, -100.0, Modifiers::CONTROL);
     assert!(zoom.get_untracked() > before);
     let before = zoom.get_untracked();
     h.scroll_wheel(0.0, 100.0);

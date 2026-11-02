@@ -351,7 +351,8 @@ impl View for AsyncImageView {
                     if let Some(fit) = fit {
                         view = view.fit(fit);
                     }
-                    view.into_any()
+                    // The box the caller sized is the image's box.
+                    crate::view::ViewExt::style(view, |s| s.fill_width().fill_height()).into_any()
                 }
                 Loading::Failed(e) => match &error {
                     Some(view) => view(e),
