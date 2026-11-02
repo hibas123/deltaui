@@ -251,3 +251,33 @@ fn bars() {
     assert!(h.find_text("Fourth action").is_none(), "overflowing items hide");
     snapshot(&mut h, "bars");
 }
+
+#[test]
+fn extras() {
+    use reactive::Signal;
+    let (lo, hi) = (Signal::new(20.0), Signal::new(80.0));
+    let page = Signal::new(1usize);
+    let open = Signal::new(Some(0usize));
+    let step = Signal::new(1usize);
+    let tags = Signal::new(vec!["rust".to_string(), "gpu".to_string()]);
+    let mut h = Harness::with_size(480, 700, move || {
+        column((
+            range_slider(lo, hi, 0.0..=100.0),
+            wrap((chip("One"), chip("Two").on_remove(|| {}), chip("Three"))),
+            breadcrumbs(|| vec![(0, "Home".to_string()), (1, "Docs".to_string())], |_| {}),
+            pagination(page, || 9),
+            banner(BannerKind::Warning, "Careful").on_dismiss(|| {}),
+            accordion(open).section("First", || text("one body")).section("Second", || text("two body")),
+            stepper(step, ["Cart", "Pay", "Done"]),
+            tag_input(tags),
+        ))
+        .style(|s| s.gap(8.0))
+    });
+    h.click_text("2");
+    assert_eq!(page.get(), 2);
+    h.click_text("Second");
+    assert_eq!(open.get(), Some(1));
+    assert!(h.find_text("two body").is_some());
+    assert!(h.find_text("one body").is_none());
+    snapshot(&mut h, "extras");
+}

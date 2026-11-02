@@ -80,7 +80,7 @@ fn secs() -> f64 {
     START.with(|s| s.elapsed().as_secs_f64())
 }
 
-fn dim(c: Color, disabled: bool) -> Color {
+pub(crate) fn dim(c: Color, disabled: bool) -> Color {
     if disabled {
         c.with_alpha(c.components[3] * 0.45)
     } else {
@@ -88,7 +88,7 @@ fn dim(c: Color, disabled: bool) -> Color {
     }
 }
 
-fn focus_ring(p: &mut masonry::imaging::Painter<'_>, shape: RoundedRect, state: PaintState) {
+pub(crate) fn focus_ring(p: &mut masonry::imaging::Painter<'_>, shape: RoundedRect, state: PaintState) {
     if state.focused {
         p.stroke(&shape, &Stroke::new(2.0), theme_peek(|t| t.focus)).draw();
     }
