@@ -542,3 +542,52 @@ pub fn blur(win: WinId) {
 pub fn focused_node(win: WinId) -> Option<NodeId> {
     with_tree(|t| if t.window_alive(win) { t.focused(win) } else { None })
 }
+
+/// Text from the input method (a committed composition, a paste by the system) for the focused
+/// node. Returns whether a node took it.
+pub fn commit_text(win: WinId, s: &str) -> bool {
+    let handler = with_tree(|t| {
+        if !t.window_alive(win) {
+            return None;
+        }
+        let mut cur = t.win(win).focused;
+        while let Some(i) = cur {
+            if let Some(h) = t.node(i).h.text.clone() {
+                return Some(h);
+            }
+            cur = t.node(i).parent;
+        }
+        None
+    });
+    match handler {
+        Some(h) => {
+            h(s);
+            true
+        }
+        None => false,
+    }
+}
+
+/// A composition in progress (preedit text and the caret inside it) for the focused node.
+pub fn preedit(win: WinId, s: &str, cursor: Option<(usize, usize)>) -> bool {
+    let handler = with_tree(|t| {
+        if !t.window_alive(win) {
+            return None;
+        }
+        let mut cur = t.win(win).focused;
+        while let Some(i) = cur {
+            if let Some(h) = t.node(i).h.preedit.clone() {
+                return Some(h);
+            }
+            cur = t.node(i).parent;
+        }
+        None
+    });
+    match handler {
+        Some(h) => {
+            h(s, cursor);
+            true
+        }
+        None => false,
+    }
+}

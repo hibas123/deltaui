@@ -56,3 +56,34 @@ fn controls_render() {
     h.click_text("Unchecked");
     snapshot(&mut h, "controls");
 }
+
+#[test]
+fn text_fields() {
+    let name = reactive::signal(String::new());
+    let notes = reactive::signal(String::from("line one\nline two"));
+    let pw = reactive::signal(String::new());
+    let mut h = Harness::with_size(420, 360, move || {
+        column((
+            text_input(name).placeholder("Your name"),
+            text_area(notes).placeholder("Notes"),
+            password_input(pw).placeholder("Password"),
+        ))
+        .style(|s| s.padding(16.0).gap(10.0))
+    });
+    snapshot(&mut h, "fields_empty");
+    h.click_at((100.0, 36.0));
+    h.type_text("Ada Lovelace");
+    assert_eq!(name.get(), "Ada Lovelace");
+    h.press_key(masonry::core::keyboard::NamedKey::Backspace);
+    assert_eq!(name.get(), "Ada Lovelac");
+    name.set("Set from outside".into());
+    h.pump();
+    h.type_text("!");
+    assert_eq!(name.get(), "Set from outside!");
+    h.press_key(masonry::core::keyboard::NamedKey::Tab);
+    h.press_key(masonry::core::keyboard::NamedKey::Tab);
+    h.type_text("secret");
+    h.press_key(masonry::core::keyboard::NamedKey::Backspace);
+    assert_eq!(pw.get(), "secre");
+    snapshot(&mut h, "fields_typed");
+}

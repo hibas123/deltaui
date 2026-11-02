@@ -41,6 +41,19 @@ pub(crate) fn button(s: Style) -> Style {
     })
 }
 
+pub(crate) fn text_input(s: Style) -> Style {
+    theme_with(|t| {
+        let themed = frame(t, Style::default())
+            .border_color(t.border_input)
+            .padding_xy(sp(t, 10.0), sp(t, 6.0))
+            .background(t.input_background)
+            .hovered(|s| s.border_color(t.border_hover))
+            .focused(|s| s.border_color(t.focus))
+            .disabled(|s| s.background(t.control_disabled));
+        with_component(themed, &t.components.text_input).merged(&s)
+    })
+}
+
 pub(crate) fn card(s: Style) -> Style {
     theme_with(|t| {
         let st = Style::default()

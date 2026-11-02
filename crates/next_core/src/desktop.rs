@@ -353,6 +353,21 @@ impl ApplicationHandler<Wake> for Host {
                 }
                 return;
             }
+            WindowEvent::Ime(ime) => {
+                use winit::event::Ime;
+                match ime {
+                    Ime::Commit(s) => {
+                        input::preedit(win, "", None);
+                        input::commit_text(win, s);
+                    }
+                    Ime::Preedit(s, cursor) => {
+                        input::preedit(win, s, *cursor);
+                    }
+                    _ => {}
+                }
+                self.pump(event_loop);
+                return;
+            }
             WindowEvent::Focused(f) => {
                 if let Some(h) = self.windows[index].handle {
                     h.report_focus(*f);
@@ -460,6 +475,7 @@ impl HostWindow {
         }
         let window = Arc::new(event_loop.create_window(attrs).expect("window"));
         crate::clipboard::backend::init(&window);
+        window.set_ime_allowed(true);
         let phys: PhysicalSize<u32> = window.inner_size();
         let scale = window.scale_factor();
         self.backend = Backend::new(window.clone(), (phys.width, phys.height), self.transparent);

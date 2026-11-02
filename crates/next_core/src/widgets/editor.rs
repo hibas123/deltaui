@@ -1,0 +1,680 @@
+//! The text editor: a Parley `PlainEditor` inside a node. Text fields, text areas and password
+//! fields are built on it.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use deltaui_reactive::{Effect, Signal};
+use masonry::accesskit::Role;
+use masonry::core::keyboard::{Key, KeyState, NamedKey};
+use masonry::core::{render_text, BrushIndex, KeyboardEvent};
+use masonry::kurbo::{Affine, Point, Rect};
+use masonry::parley::editing::PlainEditorDriver;
+use masonry::parley::style::StyleProperty;
+use masonry::parley::PlainEditor;
+use masonry::peniko::Brush;
+use taffy::prelude::*;
+use taffy::Style as TStyle;
+
+use crate::theme::theme_peek;
+use crate::tree::*;
+use crate::view::{Element, TextSource};
+use crate::text::{shape, with_fonts, TextStyle};
+
+const BULLET: &str = "•";
+const BULLET_LEN: usize = 3;
+const NATURAL_WIDTH: f32 = 200.0;
+const AREA_WIDTH: f32 = 260.0;
+const AREA_LINES: f32 = 3.0;
+const MULTI_CLICK: Duration = Duration::from_millis(450);
+
+/// What a field is configured with.
+pub(crate) struct EditorConfig {
+    pub value: Signal<String>,
+    pub multiline: bool,
+    pub password: bool,
+    pub placeholder: Option<TextSource>,
+    pub on_submit: Option<Box<dyn FnMut(String)>>,
+    pub on_cancel: Option<Box<dyn FnMut()>>,
+    pub on_change: Option<Box<dyn Fn(&str)>>,
+    pub font_size: Option<f32>,
+    pub mono: bool,
+    pub read_only: bool,
+}
+
+impl EditorConfig {
+    pub(crate) fn new(value: Signal<String>) -> Self {
+        Self {
+            value,
+            multiline: false,
+            password: false,
+            placeholder: None,
+            on_submit: None,
+            on_cancel: None,
+            on_change: None,
+            font_size: None,
+            mono: false,
+            read_only: false,
+        }
+    }
+}
+
+struct Ed {
+    editor: PlainEditor<BrushIndex>,
+    multiline: bool,
+    password: bool,
+    read_only: bool,
+    /// The real text of a password field (the editor holds bullets).
+    real: String,
+    scroll: (f64, f64),
+    caret_on: bool,
+    focused: bool,
+    placeholder: String,
+    dragging: bool,
+    clicks: (Instant, Point, u32),
+    size: (f64, f64),
+    explicit_size: Option<f32>,
+    applied_size: f32,
+    mono: bool,
+}
+
+impl Ed {
+    fn new(cfg: &EditorConfig) -> Self {
+        let size = cfg.font_size.unwrap_or_else(|| theme_peek(|t| t.font_base()));
+        let mut editor = PlainEditor::new(size);
+        let mut ed = Self {
+            editor: PlainEditor::new(size),
+            multiline: cfg.multiline,
+            password: cfg.password,
+            read_only: cfg.read_only,
+            real: String::new(),
+            scroll: (0.0, 0.0),
+            caret_on: true,
+            focused: false,
+            placeholder: String::new(),
+            dragging: false,
+            clicks: (Instant::now() - Duration::from_secs(10), Point::ZERO, 0),
+            size: (0.0, 0.0),
+            explicit_size: cfg.font_size,
+            applied_size: size,
+            mono: cfg.mono,
+        };
+        editor.edit_styles().insert(StyleProperty::FontSize(size));
+        ed.editor = editor;
+        ed.apply_base_styles();
+        ed
+    }
+
+    fn apply_base_styles(&mut self) {
+        let styles = self.editor.edit_styles();
+        styles.insert(StyleProperty::Brush(BrushIndex(0)));
+        if self.mono {
+            styles.insert(StyleProperty::FontFamily(masonry::parley::fontique::GenericFamily::Monospace.into()));
+        }
+    }
+
+    fn sync_size(&mut self) {
+        let size = self.explicit_size.unwrap_or_else(|| theme_peek(|t| t.font_base()));
+        if size != self.applied_size {
+            self.applied_size = size;
+            self.editor.edit_styles().insert(StyleProperty::FontSize(size));
+        }
+    }
+
+    fn with_driver<R>(&mut self, f: impl FnOnce(&mut PlainEditorDriver<'_, BrushIndex>) -> R) -> R {
+        with_fonts(|fo| {
+            let mut d = self.editor.driver(&mut fo.fcx, &mut fo.lcx);
+            f(&mut d)
+        })
+    }
+
+    fn text(&self) -> String {
+        if self.password {
+            self.real.clone()
+        } else {
+            self.editor.raw_text().to_string()
+        }
+    }
+
+    fn set_text(&mut self, text: &str) {
+        if self.editor.is_composing() {
+            self.with_driver(|d| d.clear_compose());
+        }
+        if self.password {
+            self.real = text.to_owned();
+            let bullets = BULLET.repeat(text.chars().count());
+            self.editor.set_text(&bullets);
+        } else {
+            self.editor.set_text(text);
+        }
+        self.with_driver(|d| d.move_to_text_end());
+        self.scroll = (0.0, 0.0);
+    }
+
+    fn selection_chars(&self) -> (usize, usize) {
+        let r = self.editor.raw_selection().text_range();
+        (r.start / BULLET_LEN, r.end / BULLET_LEN)
+    }
+
+    fn replace_real(&mut self, a: usize, b: usize, with: &str) {
+        let byte = |s: &str, n: usize| s.char_indices().nth(n).map_or(s.len(), |(i, _)| i);
+        let (ba, bb) = (byte(&self.real, a), byte(&self.real, b));
+        self.real.replace_range(ba..bb, with);
+    }
+
+    fn insert(&mut self, s: &str) {
+        if self.read_only {
+            return;
+        }
+        let s = if self.multiline { s.replace("\r\n", "\n") } else { s.replace(['\n', '\r'], " ") };
+        if s.is_empty() {
+            return;
+        }
+        if self.password {
+            let (a, b) = self.selection_chars();
+            self.replace_real(a, b, &s);
+            let bullets = BULLET.repeat(s.chars().count());
+            self.with_driver(|d| d.insert_or_replace_selection(&bullets));
+        } else {
+            self.with_driver(|d| d.insert_or_replace_selection(&s));
+        }
+    }
+
+    /// Runs a deleting operation; for password fields the real text follows.
+    fn delete_with(&mut self, f: impl FnOnce(&mut PlainEditorDriver<'_, BrushIndex>)) {
+        if self.read_only {
+            return;
+        }
+        if self.password {
+            let before = self.editor.raw_text().chars().count();
+            self.with_driver(f);
+            let after = self.editor.raw_text().chars().count();
+            let at = self.selection_chars().0;
+            self.replace_real(at, at + before.saturating_sub(after), "");
+        } else {
+            self.with_driver(f);
+        }
+    }
+
+    fn selected(&self) -> Option<String> {
+        if self.password {
+            return None;
+        }
+        self.editor.selected_text().filter(|t| !t.is_empty()).map(str::to_owned)
+    }
+
+    fn prepare_layout(&mut self, width: Option<f32>) {
+        self.sync_size();
+        self.editor.set_width(if self.multiline { width } else { None });
+        with_fonts(|fo| {
+            self.editor.layout(&mut fo.fcx, &mut fo.lcx);
+        });
+    }
+
+    fn line_height(&self) -> f32 {
+        self.applied_size * 1.35
+    }
+
+    fn measure(&mut self, width: Option<f32>) -> (f32, f32) {
+        let w = if self.multiline { width.unwrap_or(AREA_WIDTH) } else { NATURAL_WIDTH };
+        self.prepare_layout(Some(w));
+        let h = with_fonts(|fo| self.editor.layout(&mut fo.fcx, &mut fo.lcx).height());
+        let min = self.line_height() * if self.multiline { AREA_LINES } else { 1.0 };
+        (w, h.max(min))
+    }
+
+    fn ensure_caret_visible(&mut self) {
+        self.prepare_layout(Some(self.size.0 as f32));
+        let Some(c) = self.editor.cursor_geometry(1.5) else { return };
+        let (w, h) = self.size;
+        if w <= 0.0 || h <= 0.0 {
+            return;
+        }
+        if !self.multiline {
+            let full = with_fonts(|fo| self.editor.layout(&mut fo.fcx, &mut fo.lcx).full_width()) as f64;
+            if c.x1 - self.scroll.0 > w - 1.0 {
+                self.scroll.0 = c.x1 - w + 1.0;
+            }
+            if c.x0 - self.scroll.0 < 0.0 {
+                self.scroll.0 = c.x0;
+            }
+            self.scroll.0 = self.scroll.0.clamp(0.0, (full - w + 2.0).max(0.0));
+        } else {
+            let total = with_fonts(|fo| self.editor.layout(&mut fo.fcx, &mut fo.lcx).height()) as f64;
+            if c.y1 - self.scroll.1 > h {
+                self.scroll.1 = c.y1 - h;
+            }
+            if c.y0 - self.scroll.1 < 0.0 {
+                self.scroll.1 = c.y0;
+            }
+            self.scroll.1 = self.scroll.1.clamp(0.0, (total - h).max(0.0));
+        }
+    }
+
+    fn draw(&mut self, p: &mut masonry::imaging::Painter<'_>, size: masonry::kurbo::Size, disabled: bool) {
+        self.size = (size.width, size.height);
+        self.prepare_layout(Some(size.width as f32));
+        let t = theme_peek(|t| t.clone());
+        // Content that got smaller scrolls back.
+        let total = with_fonts(|fo| {
+            let l = self.editor.layout(&mut fo.fcx, &mut fo.lcx);
+            (l.full_width() as f64, l.height() as f64)
+        });
+        self.scroll.0 = self.scroll.0.clamp(0.0, (total.0 - size.width + 2.0).max(0.0));
+        self.scroll.1 = self.scroll.1.clamp(0.0, (total.1 - size.height).max(0.0));
+        let origin = Affine::translate((-self.scroll.0, -self.scroll.1));
+        let empty = self.editor.raw_text().is_empty() && !self.editor.is_composing();
+        if empty && !self.placeholder.is_empty() {
+            let style = TextStyle { size: self.applied_size, mono: self.mono, ..Default::default() };
+            let layout = shape(&self.placeholder, &style, 1.0);
+            render_text(p, Affine::IDENTITY, &layout, &[Brush::Solid(t.placeholder)], false);
+        }
+        if self.focused && !disabled {
+            let sel = t.accent.with_alpha(0.35);
+            for (rect, _) in self.editor.selection_geometry().iter() {
+                p.fill(Rect::new(rect.x0, rect.y0, rect.x1, rect.y1) + origin.translation(), sel).draw();
+            }
+        }
+        let color = if disabled { t.text_disabled } else { t.text };
+        let layout = with_fonts(|fo| {
+            // The layout is borrowed from the editor, so it is drawn inside the closure.
+            let l = self.editor.layout(&mut fo.fcx, &mut fo.lcx);
+            render_text(p, origin, l, &[Brush::Solid(color)], false);
+        });
+        let _ = layout;
+        if self.focused && self.caret_on && !disabled {
+            if let Some(c) = self.editor.cursor_geometry(1.5) {
+                p.fill(Rect::new(c.x0, c.y0, c.x1, c.y1) + origin.translation(), t.text).draw();
+            }
+        }
+    }
+}
+
+fn touch(leaf: NodeId, layout: bool) {
+    with_tree(|t| {
+        if t.exists(leaf) {
+            if layout {
+                t.invalidate_layout(leaf);
+            }
+            t.invalidate(leaf);
+        }
+    });
+}
+
+pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
+    let value = cfg.value;
+    let multiline = cfg.multiline;
+    let password = cfg.password;
+    let ed = Rc::new(RefCell::new(Ed::new(&cfg)));
+    ed.borrow_mut().set_text(&value.get_untracked());
+
+    let measure_ed = ed.clone();
+    let draw_ed = ed.clone();
+    let leaf = with_tree(|t| {
+        let leaf = t.new_custom(Custom {
+            measure: Some(Rc::new(move |w| measure_ed.borrow_mut().measure(w))),
+            draw: Some(Rc::new(move |p, size, state| draw_ed.borrow_mut().draw(p, size, state.disabled))),
+            inherit: false,
+        });
+        t.set_base(leaf, |s| {
+            s.flex_grow = 1.0;
+            s.flex_shrink = 1.0;
+            s.min_size = Size { width: length(0.0), height: length(0.0) };
+        });
+        t.set_clip(leaf, true);
+        leaf
+    });
+    let wrapper = with_tree(|t| {
+        let w = t.new_box(TStyle {
+            display: Display::Flex,
+            flex_direction: FlexDirection::Row,
+            align_items: if multiline { AlignItems::STRETCH } else { AlignItems::CENTER },
+            ..Default::default()
+        });
+        t.add_child(w, leaf);
+        t.set_focusable(w, true);
+        t.set_role(w, if password { Role::PasswordInput } else { Role::TextInput });
+        t.set_cursor(w, Cursor::Text);
+        t.set_clip(w, true);
+        w
+    });
+
+    // The placeholder follows its source.
+    if let Some(ph) = cfg.placeholder {
+        let ed2 = ed.clone();
+        let initial = ph.bind(move |text: std::sync::Arc<str>| {
+            ed2.borrow_mut().placeholder = text.to_string();
+            touch(leaf, false);
+        });
+        ed.borrow_mut().placeholder = initial.to_string();
+    }
+
+    // The value signal writes into the editor (unless the editor is where it came from).
+    {
+        let ed = ed.clone();
+        Effect::new(move || {
+            let v = value.get();
+            let differs = ed.borrow().text() != v;
+            if differs {
+                ed.borrow_mut().set_text(&v);
+                crate::ime::set_context(&ed.borrow().text());
+                touch(leaf, true);
+            }
+        });
+    }
+    // The theme's font size and colors.
+    {
+        let ed = ed.clone();
+        Effect::new(move || {
+            let size = crate::theme::theme().font_base();
+            let _ = size;
+            ed.borrow_mut().sync_size();
+            touch(leaf, true);
+        });
+    }
+
+    let focused = Signal::new(false);
+    deltaui_reactive::interval_while(
+        move || focused.get(),
+        Duration::from_millis(530),
+        {
+            let ed = ed.clone();
+            move || {
+                let on = {
+                    let mut e = ed.borrow_mut();
+                    e.caret_on = !e.caret_on;
+                    e.caret_on
+                };
+                let _ = on;
+                touch(leaf, false);
+            }
+        },
+    );
+
+    let on_submit = Rc::new(RefCell::new(cfg.on_submit));
+    let on_cancel = Rc::new(RefCell::new(cfg.on_cancel));
+    let on_change = cfg.on_change.map(Rc::<dyn Fn(&str)>::from);
+
+    // After something changed the editor: write the value, scroll, redraw.
+    let after: Rc<dyn Fn(bool, bool)> = {
+        let ed = ed.clone();
+        Rc::new(move |edited: bool, moved: bool| {
+            let text = {
+                let mut e = ed.borrow_mut();
+                e.caret_on = true;
+                e.size = with_tree(|t| {
+                    let s = t.size_of(leaf);
+                    (s.0 as f64, s.1 as f64)
+                });
+                e.ensure_caret_visible();
+                edited.then(|| e.text())
+            };
+            if let Some(text) = &text {
+                value.set_if_changed(text.clone());
+                if let Some(f) = &on_change {
+                    f(text);
+                }
+            }
+            if edited || moved {
+                let before = {
+                    let e = ed.borrow();
+                    let r = e.editor.raw_selection().text_range();
+                    let raw = e.editor.raw_text();
+                    let at = r.start.min(raw.len());
+                    let from = raw[..at].char_indices().rev().nth(255).map_or(0, |(i, _)| i);
+                    if e.password { String::new() } else { raw[from..at].to_owned() }
+                };
+                crate::ime::set_context(&before);
+            }
+            touch(leaf, edited);
+        })
+    };
+
+    // Typed text, pasted text and input-method commits.
+    let insert: Rc<dyn Fn(&str)> = {
+        let ed = ed.clone();
+        let after = after.clone();
+        Rc::new(move |s: &str| {
+            {
+                let mut e = ed.borrow_mut();
+                if e.editor.is_composing() {
+                    e.with_driver(|d| d.clear_compose());
+                }
+                e.insert(s);
+            }
+            after(true, true);
+        })
+    };
+
+    let key: KeyFn = {
+        let ed = ed.clone();
+        let after = after.clone();
+        let insert = insert.clone();
+        Rc::new(move |ev: &KeyboardEvent| {
+            if ev.state != KeyState::Down || ed.borrow().editor.is_composing() {
+                return false;
+            }
+            let shift = ev.modifiers.shift();
+            let action = if cfg!(target_os = "macos") { ev.modifiers.meta() } else { ev.modifiers.ctrl() };
+            let mut edited = false;
+            let mut moved = true;
+            {
+                let mut e = ed.borrow_mut();
+                match &ev.key {
+                    Key::Character(c) if action && c.eq_ignore_ascii_case("x") => {
+                        if let Some(text) = e.selected() {
+                            crate::clipboard::write_text(text);
+                            if !e.read_only {
+                                e.delete_with(|d| d.delete_selection());
+                                edited = true;
+                            }
+                        }
+                    }
+                    Key::Character(c) if action && c.eq_ignore_ascii_case("c") => {
+                        if let Some(text) = e.selected() {
+                            crate::clipboard::write_text(text);
+                        }
+                        moved = false;
+                    }
+                    Key::Character(c) if action && c.eq_ignore_ascii_case("v") => {
+                        drop(e);
+                        let insert = insert.clone();
+                        deltaui_reactive::spawn_local(async move {
+                            if let Some(text) = crate::clipboard::read_text().await {
+                                insert(&text);
+                            }
+                        });
+                        return true;
+                    }
+                    Key::Character(c) if action && c.eq_ignore_ascii_case("a") => {
+                        e.with_driver(|d| if shift { d.collapse_selection() } else { d.select_all() });
+                    }
+                    Key::Named(NamedKey::ArrowLeft) => e.with_driver(|d| match (action, shift) {
+                        (true, true) => d.select_word_left(),
+                        (true, false) => d.move_word_left(),
+                        (false, true) => d.select_left(),
+                        (false, false) => d.move_left(),
+                    }),
+                    Key::Named(NamedKey::ArrowRight) => e.with_driver(|d| match (action, shift) {
+                        (true, true) => d.select_word_right(),
+                        (true, false) => d.move_word_right(),
+                        (false, true) => d.select_right(),
+                        (false, false) => d.move_right(),
+                    }),
+                    Key::Named(NamedKey::ArrowUp) if e.multiline => e.with_driver(|d| if shift { d.select_up() } else { d.move_up() }),
+                    Key::Named(NamedKey::ArrowDown) if e.multiline => e.with_driver(|d| if shift { d.select_down() } else { d.move_down() }),
+                    Key::Named(NamedKey::Home) => e.with_driver(|d| match (action, shift) {
+                        (true, true) => d.select_to_text_start(),
+                        (true, false) => d.move_to_text_start(),
+                        (false, true) => d.select_to_line_start(),
+                        (false, false) => d.move_to_line_start(),
+                    }),
+                    Key::Named(NamedKey::End) => e.with_driver(|d| match (action, shift) {
+                        (true, true) => d.select_to_text_end(),
+                        (true, false) => d.move_to_text_end(),
+                        (false, true) => d.select_to_line_end(),
+                        (false, false) => d.move_to_line_end(),
+                    }),
+                    Key::Named(NamedKey::Delete) if !e.read_only => {
+                        e.delete_with(|d| if action { d.delete_word() } else { d.delete() });
+                        edited = true;
+                    }
+                    Key::Named(NamedKey::Backspace) if !e.read_only => {
+                        e.delete_with(|d| if action { d.backdelete_word() } else { d.backdelete() });
+                        edited = true;
+                    }
+                    Key::Named(NamedKey::Enter) => {
+                        if e.multiline && !e.read_only {
+                            e.insert("\n");
+                            edited = true;
+                        } else {
+                            let text = e.text();
+                            drop(e);
+                            if let Some(f) = on_submit.borrow_mut().as_mut() {
+                                f(text);
+                            }
+                            return true;
+                        }
+                    }
+                    Key::Named(NamedKey::Escape) => {
+                        drop(e);
+                        if let Some(f) = on_cancel.borrow_mut().as_mut() {
+                            f();
+                            return true;
+                        }
+                        return false;
+                    }
+                    Key::Character(text) if !action && !ev.modifiers.alt() || matches!(&ev.key, Key::Character(_)) && ev.modifiers.alt() && ev.modifiers.ctrl() => {
+                        let text = text.to_string();
+                        e.insert(&text);
+                        edited = true;
+                    }
+                    _ => return false,
+                }
+            }
+            after(edited, moved);
+            true
+        })
+    };
+
+    let pointer: PointerFn = {
+        let ed = ed.clone();
+        let after = after.clone();
+        Rc::new(move |e: &Ptr| {
+            let off = with_tree(|t| t.location_of(leaf));
+            let (x, y) = (e.x - off.0 as f64, e.y - off.1 as f64);
+            let mut state = ed.borrow_mut();
+            let (px, py) = ((x + state.scroll.0) as f32, (y + state.scroll.1) as f32);
+            match e.phase {
+                Phase::Down if e.button == 0 => {
+                    let now = Instant::now();
+                    let pos = Point::new(e.wx, e.wy);
+                    let (last, last_pos, n) = state.clicks;
+                    let count = if now.duration_since(last) < MULTI_CLICK && (pos - last_pos).hypot() < 6.0 { n % 3 + 1 } else { 1 };
+                    state.clicks = (now, pos, count);
+                    state.dragging = !e.touch;
+                    if state.editor.is_composing() {
+                        return true;
+                    }
+                    let w = state.size.0 as f32;
+                    state.prepare_layout(Some(w));
+                    let shift = e.shift;
+                    state.with_driver(|d| match count {
+                        2 => d.select_word_at_point(px, py),
+                        3 => d.select_hard_line_at_point(px, py),
+                        _ if shift => d.shift_click_extension(px, py),
+                        _ => d.move_to_point(px, py),
+                    });
+                    drop(state);
+                    after(false, true);
+                }
+                Phase::Move if state.dragging => {
+                    let w = state.size.0 as f32;
+                    state.prepare_layout(Some(w));
+                    state.with_driver(|d| d.extend_selection_to_point(px, py));
+                    drop(state);
+                    after(false, true);
+                }
+                Phase::Up | Phase::Cancel => state.dragging = false,
+                _ => {}
+            }
+            true
+        })
+    };
+
+    let wheel: WheelFn = {
+        let ed = ed.clone();
+        Rc::new(move |dx: f64, dy: f64| {
+            let mut e = ed.borrow_mut();
+            let before = e.scroll;
+            if e.multiline {
+                let total = with_fonts(|fo| e.editor.layout(&mut fo.fcx, &mut fo.lcx).height()) as f64;
+                e.scroll.1 = (e.scroll.1 + dy).clamp(0.0, (total - e.size.1).max(0.0));
+            } else {
+                let full = with_fonts(|fo| e.editor.layout(&mut fo.fcx, &mut fo.lcx).full_width()) as f64;
+                e.scroll.0 = (e.scroll.0 + dx + if dx == 0.0 { dy } else { 0.0 }).clamp(0.0, (full - e.size.0 + 2.0).max(0.0));
+            }
+            let moved = e.scroll != before;
+            drop(e);
+            if moved {
+                touch(leaf, false);
+            }
+            moved
+        })
+    };
+
+    let focus: Rc<dyn Fn(bool)> = {
+        let ed = ed.clone();
+        Rc::new(move |f: bool| {
+            {
+                let mut e = ed.borrow_mut();
+                e.focused = f;
+                e.caret_on = true;
+                if !f {
+                    e.dragging = false;
+                }
+            }
+            focused.set(f);
+            if f {
+                crate::ime::set_multiline(multiline);
+                crate::ime::set_password(password);
+            } else {
+                crate::ime::set_password(false);
+                crate::ime::set_multiline(false);
+            }
+            touch(leaf, false);
+        })
+    };
+
+    let preedit: Rc<dyn Fn(&str, Option<(usize, usize)>)> = {
+        let ed = ed.clone();
+        let after = after.clone();
+        Rc::new(move |text: &str, cursor: Option<(usize, usize)>| {
+            {
+                let mut e = ed.borrow_mut();
+                if e.password || e.read_only {
+                    return;
+                }
+                if text.is_empty() {
+                    e.with_driver(|d| d.clear_compose());
+                } else {
+                    e.with_driver(|d| d.set_compose(text, cursor));
+                }
+            }
+            after(false, true);
+        })
+    };
+
+    with_tree(|t| {
+        let h = t.handlers_mut(wrapper);
+        h.key = Some(key);
+        h.pointer = Some(pointer);
+        h.wheel = Some(wheel);
+        h.focus = Some(focus);
+        h.text = Some(insert);
+        h.preedit = Some(preedit);
+    });
+
+    Element::new(wrapper)
+}

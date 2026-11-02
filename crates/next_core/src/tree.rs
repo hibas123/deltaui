@@ -99,6 +99,8 @@ pub struct Handlers {
     pub hover: Option<Rc<dyn Fn(bool)>>,
     /// Text typed or pasted into a focused node (IME commit included).
     pub text: Option<Rc<dyn Fn(&str)>>,
+    /// Input-method composition in progress: the text and the caret inside it.
+    pub preedit: Option<Rc<dyn Fn(&str, Option<(usize, usize)>)>>,
 }
 
 impl Handlers {
@@ -111,6 +113,7 @@ impl Handlers {
             || self.focus.is_some()
             || self.hover.is_some()
             || self.text.is_some()
+            || self.preedit.is_some()
     }
 }
 
