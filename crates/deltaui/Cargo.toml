@@ -32,6 +32,7 @@ open = "5"
 
 [target.'cfg(not(any(target_arch = "wasm32", target_os = "android")))'.dependencies]
 winit = { package = "deltaui_winit", version = "0.30.13" }
+accesskit_winit = { package = "deltaui_accesskit_winit", version = "0.32.2" }
 copypasta = "0.10.2"
 rfd = "0.17"
 
@@ -46,6 +47,8 @@ wl-clipboard-rs = "0.9.4"
 [target.'cfg(target_os = "android")'.dependencies]
 winit = { package = "deltaui_winit", version = "0.30.13", features = ["android-game-activity"] }
 jni = "0.21"
+# Screen reader (TalkBack) support: the adapter is part of accesskit_winit, behind this feature.
+accesskit_winit = { package = "deltaui_accesskit_winit", version = "0.32.2", default-features = false, features = ["accesskit_android", "rwh_06"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 rfd = { version = "0.17", features = ["file-handle-inner"] }

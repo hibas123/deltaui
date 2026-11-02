@@ -1,0 +1,28 @@
+//! The accessibility tree and the actions a screen reader sends.
+
+use deltaui::prelude::*;
+use deltaui::testing::Harness;
+use masonry::accesskit::{Action, ActionRequest, Role, TreeId};
+
+#[test]
+fn buttons_are_named_and_can_be_clicked() {
+    let count = signal(0);
+    let mut h = Harness::new(move || {
+        column((
+            button("Add").on_click(move || count.update(|c| *c += 1)),
+            text(move || format!("count {}", count.get())),
+            checkbox(signal(true), "Agree"),
+        ))
+    });
+    let tree = h.accessibility_tree();
+    let named = |role: Role, name: &str| {
+        tree.nodes.iter().find(|(_, n)| n.role() == role && n.label() == Some(name)).map(|(id, _)| *id)
+    };
+    let add = named(Role::Button, "Add").expect("button named from its text");
+    assert!(tree.nodes.iter().any(|(_, n)| n.role() == Role::Label && n.value() == Some("count 0")));
+    assert!(named(Role::CheckBox, "Agree").is_some(), "checkbox");
+    assert_eq!(tree.tree.as_ref().unwrap().root, tree.nodes.last().unwrap().0);
+
+    h.accessibility_action(ActionRequest { action: Action::Click, target_tree: TreeId::ROOT, target_node: add, data: None });
+    assert!(h.accessibility_tree().nodes.iter().any(|(_, n)| n.value() == Some("count 1")));
+}

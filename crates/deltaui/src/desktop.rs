@@ -11,7 +11,7 @@ use ui_events_winit::{WindowEventReducer, WindowEventTranslation};
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalSize};
 use winit::event::WindowEvent;
-use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::window::{CursorIcon, Window, WindowId as WinitId};
 
 use crate::app::{App, Error};
@@ -21,9 +21,18 @@ use crate::tree::*;
 use crate::view::View;
 use crate::window::{self, WindowHandle, WindowKey, WindowOp};
 
-/// Marker event used to wake the event loop for async work.
+/// What wakes the event loop: async work is ready, or a screen reader asks for something.
 #[derive(Debug)]
-struct Wake;
+enum Wake {
+    Tick,
+    Access(accesskit_winit::Event),
+}
+
+impl From<accesskit_winit::Event> for Wake {
+    fn from(e: accesskit_winit::Event) -> Self {
+        Wake::Access(e)
+    }
+}
 
 struct HostWindow {
     win: WinId,
@@ -34,6 +43,8 @@ struct HostWindow {
     window: Option<Arc<Window>>,
     backend: Option<Backend>,
     reducer: WindowEventReducer,
+    /// The screen reader connection (AccessKit).
+    access: Option<accesskit_winit::Adapter>,
     title: String,
     size: (f64, f64),
     transparent: bool,
@@ -69,6 +80,7 @@ struct Host {
     bench_until: Option<Instant>,
     mods: Mods,
     wake: Arc<AtomicBool>,
+    proxy: EventLoopProxy<Wake>,
     /// Files dragged in and out on Wayland, which winit doesn't do.
     #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
     wayland: Option<crate::wayland_dnd::WaylandDnd>,
@@ -91,11 +103,12 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
     }
     let event_loop = builder.build().map_err(Error::new)?;
     let wake = Arc::new(AtomicBool::new(false));
+    let host_proxy = event_loop.create_proxy();
     let proxy = Mutex::new(event_loop.create_proxy());
     let pending = wake.clone();
     set_wake_handler(move || {
         if !pending.swap(true, Ordering::AcqRel) {
-            let _ = proxy.lock().unwrap().send_event(Wake);
+            let _ = proxy.lock().unwrap().send_event(Wake::Tick);
         }
     });
 
@@ -133,6 +146,7 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
         window: None,
         backend: None,
         reducer: WindowEventReducer::default(),
+        access: None,
         title: app.title.clone(),
         size,
         transparent: app.transparent,
@@ -157,6 +171,7 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
             .map(|s| Instant::now() + Duration::from_secs_f64(s)),
         mods: Mods::default(),
         wake,
+        proxy: host_proxy,
         #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
         wayland: None,
         dropped: Vec::new(),
@@ -240,13 +255,14 @@ impl Host {
                         window: None,
                         backend: None,
                         reducer: WindowEventReducer::default(),
+                        access: None,
                         title,
                         size,
                         transparent,
                         cursor: Cursor::Default,
                         last_frame: Instant::now(),
                     };
-                    hw.create(event_loop);
+                    hw.create(event_loop, &self.proxy);
                     self.windows.push(hw);
                     #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
                     self.sync_wayland();
@@ -405,6 +421,9 @@ impl Host {
                 *s = Stats { on: true, frames: 0, scene: Duration::ZERO, render: Duration::ZERO, gap_max: Duration::ZERO, gap_sum: Duration::ZERO, since: Instant::now() };
             }
         }
+        if let Some(a) = &mut self.windows[index].access {
+            a.update_if_active(|| with_tree(|t| crate::a11y::tree_update(t, win)));
+        }
         if crate::frames::take_requested() {
             window.request_redraw();
         }
@@ -414,7 +433,7 @@ impl Host {
 impl ApplicationHandler<Wake> for Host {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         for w in &mut self.windows {
-            w.create(event_loop);
+            w.create(event_loop, &self.proxy);
         }
         #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
         self.sync_wayland();
@@ -448,7 +467,24 @@ impl ApplicationHandler<Wake> for Host {
         crate::clipboard::backend::shutdown();
     }
 
-    fn user_event(&mut self, event_loop: &ActiveEventLoop, _: Wake) {
+    fn user_event(&mut self, event_loop: &ActiveEventLoop, event: Wake) {
+        if let Wake::Access(e) = event {
+            if let Some(i) = self.index_of(e.window_id) {
+                let win = self.windows[i].win;
+                match e.window_event {
+                    accesskit_winit::WindowEvent::InitialTreeRequested => {
+                        settle(win);
+                        if let Some(a) = &mut self.windows[i].access {
+                            a.update_if_active(|| with_tree(|t| crate::a11y::tree_update(t, win)));
+                        }
+                    }
+                    accesskit_winit::WindowEvent::ActionRequested(req) => {
+                        crate::a11y::do_action(win, &req);
+                    }
+                    accesskit_winit::WindowEvent::AccessibilityDeactivated => {}
+                }
+            }
+        }
         self.pump(event_loop);
     }
 
@@ -515,6 +551,12 @@ impl ApplicationHandler<Wake> for Host {
         let Some(index) = self.index_of(id) else { return };
         let win = self.windows[index].win;
         let scale = self.windows[index].window.as_ref().map(|w| w.scale_factor()).unwrap_or(1.0);
+        {
+            let hw = &mut self.windows[index];
+            if let (Some(a), Some(w)) = (&mut hw.access, &hw.window) {
+                a.process_event(w, &event);
+            }
+        }
         // Android's Back button acts as Escape (closes the drawer, dialog or popup on top);
         // if the app doesn't use it, the app goes to the background.
         #[cfg(target_os = "android")]
@@ -697,14 +739,16 @@ impl ApplicationHandler<Wake> for Host {
 
 impl HostWindow {
     /// Creates the OS window and its drawing backend.
-    fn create(&mut self, event_loop: &ActiveEventLoop) {
+    fn create(&mut self, event_loop: &ActiveEventLoop, proxy: &EventLoopProxy<Wake>) {
         if self.window.is_some() {
             return;
         }
         let mut attrs = Window::default_attributes()
             .with_title(self.title.clone())
             .with_inner_size(LogicalSize::new(self.size.0, self.size.1))
-            .with_transparent(self.transparent);
+            .with_transparent(self.transparent)
+            // Shown once the screen reader adapter is attached.
+            .with_visible(false);
         if let Some(o) = &self.options {
             attrs = attrs.with_resizable(o.resizable).with_maximized(o.maximized).with_blur(o.blur);
             if let Some((w, h)) = o.min_size {
@@ -718,6 +762,8 @@ impl HostWindow {
             }
         }
         let window = Arc::new(event_loop.create_window(attrs).expect("window"));
+        self.access = Some(accesskit_winit::Adapter::with_event_loop_proxy(event_loop, &window, proxy.clone()));
+        window.set_visible(true);
         crate::clipboard::backend::init(&window);
         window.set_ime_allowed(true);
         let phys: PhysicalSize<u32> = window.inner_size();

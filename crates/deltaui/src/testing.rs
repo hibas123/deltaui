@@ -253,6 +253,17 @@ impl Harness {
         with_tree(|t| t.cursor(self.win))
     }
 
+    /// The accessibility tree a screen reader would get.
+    pub fn accessibility_tree(&self) -> masonry::accesskit::TreeUpdate {
+        with_tree(|t| crate::a11y::tree_update(t, self.win))
+    }
+
+    /// Sends an action request as a screen reader would.
+    pub fn accessibility_action(&mut self, request: masonry::accesskit::ActionRequest) {
+        crate::a11y::do_action(self.win, &request);
+        self.pump();
+    }
+
     /// Triggers the default accessibility action (like a screen reader would).
     pub fn accessibility_click(&mut self, id: NodeId) {
         let h = with_tree(|t| t.node(id).h.click.clone());
