@@ -159,9 +159,15 @@ impl Backend {
         };
         if !cpu {
             if let Some(g) = Gpu::new(window.clone(), size, vsync, transparent) {
+                // Vello Hybrid can't draw a blurred rounded rectangle (box shadows) and rejects
+                // the whole frame ("Unsupported(BlurredRoundedRect)"): shadows draw an
+                // approximation of stacked rounded rectangles while the GPU renders.
+                masonry::properties::set_blurred_shapes_supported(false);
                 return Some(Backend::Gpu(g));
             }
         }
+        // The CPU rasterizer blurs for real.
+        masonry::properties::set_blurred_shapes_supported(true);
         Cpu::new(window).map(Backend::Cpu)
     }
 

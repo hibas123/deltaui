@@ -186,11 +186,24 @@ pub(crate) struct Node {
     pub(crate) tag: Option<&'static str>,
     /// The text a text input holds, for tests.
     pub(crate) value_fn: Option<Rc<dyn Fn() -> String>>,
+    /// What a screen reader is told beyond role, name and value.
+    pub(crate) a11y: A11yState,
     /// Made interactive by `interact` (tests look for these).
     pub(crate) interactive: bool,
     /// Styles applied by views that wrap each other (a widget's own look, then the user's),
     /// merged in order into `style`.
     pub(crate) style_layers: Vec<Style>,
+}
+
+/// Accessible state of a node set by `interact`.
+#[derive(Clone, Debug, Default)]
+pub struct A11yState {
+    pub checked: Option<bool>,
+    pub selected: Option<bool>,
+    pub expanded: Option<bool>,
+    pub level: Option<usize>,
+    pub has_popup: bool,
+    pub description: Option<String>,
 }
 
 /// The state of a finger that goes down on content inside a scroll area.
@@ -357,6 +370,7 @@ impl Tree {
             role: None,
             tag: None,
             value_fn: None,
+            a11y: A11yState::default(),
             interactive: false,
             style_layers: Vec::new(),
         });
@@ -786,6 +800,10 @@ impl Tree {
 
     pub fn set_follow_end(&mut self, id: NodeId, follow: bool) {
         self.node_mut(id).follow_end = follow;
+    }
+
+    pub(crate) fn set_a11y(&mut self, id: NodeId, state: A11yState) {
+        self.node_mut(id).a11y = state;
     }
 
     pub fn set_label(&mut self, id: NodeId, label: Option<Rc<str>>) {

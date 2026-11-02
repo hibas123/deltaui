@@ -133,9 +133,20 @@ pub(crate) fn set_state(node: taffy::NodeId, state: &InteractState) {
         if !t.exists(node) {
             return;
         }
-        if let Some(l) = state.label.as_deref().or(state.description.as_deref()) {
+        if let Some(l) = state.label.as_deref() {
             t.set_label(node, Some(Rc::from(l)));
         }
+        t.set_a11y(
+            node,
+            crate::tree::A11yState {
+                checked: state.checked,
+                selected: state.selected,
+                expanded: state.expanded,
+                level: state.level,
+                has_popup: state.has_popup,
+                description: state.description.clone(),
+            },
+        );
     });
 }
 
