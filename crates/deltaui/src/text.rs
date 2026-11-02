@@ -251,6 +251,11 @@ impl TextLeaf {
         self.layout.as_ref().unwrap()
     }
 
+    /// Whether the text is cut with an ellipsis at `width`.
+    pub fn is_cut(&mut self, width: f32) -> bool {
+        self.overflow == Overflow::Ellipsis && self.measure(None).0 > width + 0.5
+    }
+
     /// The longest prefix that fits `width` together with "…".
     fn fit_ellipsis(&self, width: f32) -> String {
         let chars: Vec<(usize, char)> = self.text.char_indices().collect();

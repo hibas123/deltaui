@@ -502,6 +502,10 @@ impl<T: Clone + PartialEq + 'static> View for TableView<T> {
             if fits { s } else { s.fill_height() }
         });
         let table = table.build();
+        if self.scroll_x {
+            // The table fills the viewport at least: flexible columns share what is left over.
+            crate::tree::with_tree(|t| t.set_base(table.id, |b| b.min_size.width = taffy::prelude::percent(1.0)));
+        }
         // Content wider than the table scrolls instead of being cut off.
         let table = if self.scroll_x { scroll(table).horizontal().build() } else { table };
         interact(table, Role::Table, InteractFlags::default(), InteractState::default(), |_| {})

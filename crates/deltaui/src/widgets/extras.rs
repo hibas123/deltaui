@@ -199,7 +199,12 @@ impl<C: ViewSeq> View for WrapView<C> {
                 b.align_content = taffy::AlignContent::START;
                 b.gap = taffy::Size { width: taffy::prelude::length(gap as f32), height: taffy::prelude::length(gap as f32) };
                 b.min_size.width = taffy::prelude::length(0.0);
+                b.max_size.width = taffy::prelude::percent(1.0);
             });
+            // An item wider than the line shrinks to it.
+            for c in t.node(element.id).children.clone() {
+                t.set_base(c, |b| b.max_size.width = taffy::prelude::percent(1.0));
+            }
         });
         element
     }

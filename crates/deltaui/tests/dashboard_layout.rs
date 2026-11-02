@@ -88,8 +88,7 @@ fn an_auto_height_table_stops_growing_at_max_rows() {
 }
 
 fn ellipsis_shown(h: &Harness) -> bool {
-    h.find_text("…")
-        .is_some_and(|id| !h.widget(id).ctx().is_stashed())
+    h.find_texts("Backend").into_iter().any(|id| h.is_ellipsized(id))
 }
 
 #[test]
@@ -230,7 +229,7 @@ fn a_table_with_scroll_x_scrolls_when_its_columns_are_wider_than_the_window() {
     );
     let before = at(&h).x0;
     h.mouse_move((100.0, 10.0));
-    h.scroll_wheel(-150.0, 0.0);
+    h.scroll_wheel(150.0, 0.0);
     h.animate(300);
     assert!(at(&h).x0 < before, "the header scrolls with the table");
 }

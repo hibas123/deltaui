@@ -506,6 +506,17 @@ impl Harness {
         with_tree(|t| t.window_nodes(self.win).into_iter().filter(|n| t.visible(*n) && t.is_text(*n) && t.text_of(*n) == label).collect())
     }
 
+    /// Whether a text node shows an ellipsis where it is cut.
+    pub fn is_ellipsized(&self, id: NodeId) -> bool {
+        with_tree(|t| {
+            let width = t.size_of(id).0;
+            match t.taffy.get_node_context_mut(id) {
+                Some(crate::tree::Ctx::Text(leaf)) => leaf.is_cut(width),
+                _ => false,
+            }
+        })
+    }
+
     pub fn find_label(&self, label: &str) -> Option<NodeId> {
         with_tree(|t| t.find_label_in(self.win, label))
     }
