@@ -351,3 +351,23 @@ fn forms_and_dates() {
     assert!(h.find_text("Enter a valid email address").is_some());
     snapshot(&mut h, "forms_dates");
 }
+
+#[test]
+fn rich_text_and_markdown() {
+    use std::cell::Cell;
+    use std::rc::Rc;
+    let clicked = Rc::new(Cell::new(false));
+    let c = clicked.clone();
+    let mut h = Harness::with_size(420, 360, move || {
+        let c = c.clone();
+        column((
+            rich_text([span("Press "), span("Ctrl+S").code(), span(" to "), span("save").bold(), span(" or ").italic(), span("link").link(move || c.set(true))]),
+            link("Docs", || {}),
+            markdown("# Title\n\nSome **bold** text and `code`.\n\n- one\n- two\n\n> quote\n\n```\nlet x = 1;\n```"),
+        ))
+        .style(|s| s.gap(8.0))
+    });
+    snapshot(&mut h, "rich_text");
+    h.click_at((190.0, 11.0));
+    assert!(clicked.get());
+}

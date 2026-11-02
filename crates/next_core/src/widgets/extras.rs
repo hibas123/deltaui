@@ -14,7 +14,7 @@ use crate::tree::*;
 use crate::view::{AnyView, Element, IntoText, View, ViewExt, ViewSeq};
 use crate::widgets::controls::{custom_leaf, dim, focus_ring, redraw_on};
 use crate::widgets::menu::{menu, menu_layer, MenuAnchor};
-use crate::widgets::{button, column, container, icon, icon_sized, interact, row, text, text_input, Icon, InteractAction, InteractFlags, InteractState};
+use crate::widgets::{link, button, column, container, icon, icon_sized, interact, row, text, text_input, Icon, InteractAction, InteractFlags, InteractState};
 
 // --- MARK: Range slider
 
@@ -197,29 +197,6 @@ impl<C: ViewSeq> View for WrapView<C> {
         });
         element
     }
-}
-
-/// A link: accent colored text that underlines on hover and runs `on_click`.
-pub fn link(label: impl Into<String>, on_click: impl Fn() + 'static) -> Element {
-    let label: String = label.into();
-    let element = interact(
-        text(label.clone()).build(),
-        Role::Link,
-        InteractFlags { focusable: true, activate: true, ..Default::default() },
-        InteractState { label: Some(label), ..Default::default() },
-        move |a| {
-            if let InteractAction::Activate(_) = a {
-                on_click();
-            }
-        },
-    );
-    with_tree(|t| t.set_cursor(element.id, Cursor::Pointer));
-    element
-        .style(|s| {
-            let t = theme();
-            s.color(t.accent).hovered(|s| s.color(t.accent_hover)).focused(|s| s.border(crate::theme::border_width(), t.focus)).rounded_small()
-        })
-        .build()
 }
 
 // --- MARK: Chips and tags
