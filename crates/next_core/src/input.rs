@@ -87,6 +87,11 @@ impl Tree {
         let has_variants = !self.node(id).style.variants.is_empty();
         let n = self.node_mut(id);
         n.scene = None;
+        for c in self.node(id).children.clone() {
+            if matches!(self.taffy.get_node_context(c), Some(Ctx::Custom(cu)) if cu.inherit) {
+                self.node_mut(c).scene = None;
+            }
+        }
         if has_variants {
             self.invalidate_text_below(id);
         }

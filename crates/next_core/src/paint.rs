@@ -151,9 +151,11 @@ impl Tree {
         self.stats.scene_builds += 1;
         let style = self.resolved_style(id);
         let inherited = self.inherited_color(id);
+        let inherits = matches!(self.taffy.get_node_context(id), Some(Ctx::Custom(c)) if c.inherit);
+        let state_of = if inherits { self.node(id).parent.unwrap_or(id) } else { id };
         let state = {
-            let n = self.node(id);
-            PaintState { hovered: n.hot, pressed: n.active, focused: n.focus_within, disabled: self.is_disabled(id) }
+            let n = self.node(state_of);
+            PaintState { hovered: n.hot, pressed: n.active, focused: n.focus_within, disabled: self.is_disabled(state_of) }
         };
         let mut scene = Scene::new();
         {

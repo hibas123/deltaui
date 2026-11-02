@@ -2456,6 +2456,7 @@ dependencies = [
  "taffy",
  "tracing",
  "wgpu",
+ "wl-clipboard-rs",
 ]
 
 [[package]]

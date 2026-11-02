@@ -34,6 +34,8 @@ pub type MeasureFn = Rc<dyn Fn(Option<f32>) -> (f32, f32)>;
 pub struct Custom {
     pub measure: Option<MeasureFn>,
     pub draw: Option<DrawFn>,
+    /// Draws in the interaction state of its parent (the focus ring of a labelled checkbox).
+    pub inherit: bool,
 }
 
 pub(crate) enum Ctx {

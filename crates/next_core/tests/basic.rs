@@ -31,3 +31,28 @@ fn counter_counts() {
     assert!(h.find_text("Count: 1").is_some());
     snapshot(&mut h, "counter_1");
 }
+
+#[test]
+fn controls_render() {
+    let mut h = Harness::with_size(420, 360, || {
+        let on = reactive::signal(true);
+        let off = reactive::signal(false);
+        let v = reactive::signal(0.4);
+        let choice = reactive::signal(1usize);
+        column((
+            checkbox(on, "Checked"),
+            checkbox(off, "Unchecked"),
+            switch(on),
+            switch(off),
+            radio_group(choice, [(0usize, "One"), (1, "Two")]),
+            slider(v, 0.0..=1.0),
+            progress(move || Some(v.get())),
+            progress(|| None),
+            row((spinner(), badge("New"))),
+            divider(),
+        ))
+        .style(|s| s.padding(16.0).gap(10.0))
+    });
+    h.click_text("Unchecked");
+    snapshot(&mut h, "controls");
+}

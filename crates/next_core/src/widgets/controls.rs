@@ -1,0 +1,674 @@
+//! Controls drawn by the library: checkbox, switch, radio buttons, slider, progress, spinner.
+
+use std::cell::Cell;
+use std::rc::Rc;
+
+use deltaui_reactive::{untrack, Effect, Signal};
+use masonry::accesskit::Role;
+use masonry::kurbo::{Arc as KArc, BezPath, Circle, Point, Rect, RoundedRect, Size as KSize, Stroke};
+use masonry::peniko::Color;
+use taffy::prelude::*;
+use taffy::Style as TStyle;
+
+use crate::haptics::{haptic, Haptic};
+use crate::style::Style;
+use crate::theme::{theme, theme_peek};
+use crate::tree::*;
+use crate::view::{apply_style, bind, BaseStyle, Element, IntoText, TextSource, View, ViewExt};
+use crate::widgets::basic::{column, row, text, Align};
+
+/// A view made of a finished node and the look to apply to it.
+pub(crate) struct Skin {
+    pub(crate) element: Element,
+    pub(crate) base: Option<BaseStyle>,
+}
+
+impl View for Skin {
+    fn base_style(&self) -> Option<BaseStyle> {
+        self.base.clone()
+    }
+    fn build(self) -> Element {
+        crate::view::build_styled(self)
+    }
+    fn build_unstyled(self) -> Element {
+        self.element
+    }
+}
+
+/// Builds a custom leaf of a fixed size (or measured by `measure`).
+pub(crate) fn custom_leaf(
+    measure: Option<MeasureFn>,
+    inherit: bool,
+    draw: impl Fn(&mut masonry::imaging::Painter<'_>, KSize, PaintState) + 'static,
+) -> NodeId {
+    with_tree(|t| t.new_custom(Custom { measure, draw: Some(Rc::new(draw)), inherit }))
+}
+
+pub(crate) fn fixed(w: f32, h: f32) -> Option<MeasureFn> {
+    Some(Rc::new(move |_| (w, h)))
+}
+
+/// Redraws `id` whenever the signals `deps` reads change (and when the theme does).
+pub(crate) fn redraw_on(id: NodeId, deps: impl Fn() + 'static) {
+    Effect::new(move || {
+        theme_peek(|_| ());
+        let _ = theme();
+        deps();
+        with_tree(|t| {
+            if t.exists(id) {
+                t.invalidate(id);
+            }
+        });
+    });
+}
+
+/// Redraws `id` every frame while it exists (spinners, indeterminate bars).
+pub(crate) fn animate(id: NodeId) {
+    deltaui_reactive::interval(std::time::Duration::from_millis(16), move || {
+        with_tree(|t| {
+            if t.exists(id) {
+                t.invalidate(id);
+            }
+        })
+    });
+}
+
+fn secs() -> f64 {
+    thread_local! {
+        static START: std::time::Instant = std::time::Instant::now();
+    }
+    START.with(|s| s.elapsed().as_secs_f64())
+}
+
+fn dim(c: Color, disabled: bool) -> Color {
+    if disabled {
+        c.with_alpha(c.components[3] * 0.45)
+    } else {
+        c
+    }
+}
+
+fn focus_ring(p: &mut masonry::imaging::Painter<'_>, shape: RoundedRect, state: PaintState) {
+    if state.focused {
+        p.stroke(&shape, &Stroke::new(2.0), theme_peek(|t| t.focus)).draw();
+    }
+}
+
+fn shared_label(id: NodeId, label: Option<&str>) {
+    if let Some(l) = label {
+        with_tree(|t| t.set_label(id, Some(Rc::from(l))));
+    }
+}
+
+// --- MARK: Checkbox
+
+/// A checkbox; see [`checkbox`].
+pub struct CheckboxView {
+    checked: Signal<bool>,
+    label: TextSource,
+    indeterminate: Option<Box<dyn Fn() -> bool>>,
+    on_toggle: Option<Box<dyn Fn(bool)>>,
+}
+
+/// A checkbox bound two-way to `checked`.
+///
+/// ```ignore
+/// ui! {
+///     checkbox(subscribed, "Send me the newsletter")
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// checkbox(subscribed, "Send me the newsletter")
+/// ```
+pub fn checkbox(checked: Signal<bool>, label: impl IntoText) -> CheckboxView {
+    CheckboxView { checked, label: label.into_text(), indeterminate: None, on_toggle: None }
+}
+
+/// A checkbox for a group of checkboxes (select all): checked when all of `items` are checked,
+/// unchecked when none is, and showing the box state when some are. Clicking it checks them
+/// all, or unchecks them all if they were all checked.
+///
+/// ```ignore
+/// let toppings = [signal(true), signal(false), signal(false)];
+/// ui! {
+///     column {
+///         checkbox_group(toppings, "All toppings"),
+///         checkbox(toppings[0], "Cheese"),
+///         checkbox(toppings[1], "Ham"),
+///     }
+/// }
+/// ```
+///
+/// For groups that change (a list of to-dos) use [`CheckboxView::indeterminate`] and
+/// [`CheckboxView::on_toggle`] with a signal of your own.
+pub fn checkbox_group(items: impl IntoIterator<Item = Signal<bool>>, label: impl IntoText) -> CheckboxView {
+    let items: Vec<Signal<bool>> = items.into_iter().collect();
+    let all = {
+        let items = items.clone();
+        move || !items.is_empty() && items.iter().all(|i| i.get())
+    };
+    let some = {
+        let items = items.clone();
+        move || items.iter().any(|i| i.get())
+    };
+    let checked = Signal::new(untrack(&all));
+    // The group's box follows its items...
+    deltaui_reactive::effect(move || checked.set_if_changed(all()));
+    // ...and its clicks set them all.
+    checkbox(checked, label).indeterminate(move || some() && !checked.get()).on_toggle(move |value| {
+        deltaui_reactive::batch(|| items.iter().for_each(|i| i.set(value)));
+    })
+}
+
+/// A list of checkboxes over a dynamic list of options, with the chosen ones in a set: "these
+/// models are granted". `options` is re-read when the signals it reads change; options that
+/// disappear stay in `selected` until you remove them.
+pub fn multi_select<T: Ord + Clone + 'static>(
+    selected: Signal<std::collections::BTreeSet<T>>,
+    options: impl Fn() -> Vec<(T, String)> + 'static,
+) -> Element {
+    crate::control::dynamic(options, move |options: Vec<(T, String)>| {
+        let boxes: Vec<_> = options
+            .into_iter()
+            .map(|(value, label)| {
+                let checked = Signal::new(selected.with_untracked(|s| s.contains(&value)));
+                // The box follows the set (changed from outside)...
+                let v = value.clone();
+                deltaui_reactive::effect(move || checked.set_if_changed(selected.with(|s| s.contains(&v))));
+                // ...and clicks edit it.
+                checkbox(checked, label).on_toggle(move |on| {
+                    selected.update(|s| {
+                        if on {
+                            s.insert(value.clone());
+                        } else {
+                            s.remove(&value);
+                        }
+                    })
+                })
+            })
+            .collect();
+        column(boxes).style(|s| s.gap(6.0))
+    })
+    .build()
+}
+
+impl CheckboxView {
+    /// Shows the box state while `f` is true: some, but not all, of a group are checked.
+    pub fn indeterminate(mut self, f: impl Fn() -> bool + 'static) -> Self {
+        self.indeterminate = Some(Box::new(f));
+        self
+    }
+
+    /// Called when the person toggles the box, with the new state. `checked` is set first.
+    pub fn on_toggle(mut self, f: impl Fn(bool) + 'static) -> Self {
+        self.on_toggle = Some(Box::new(f));
+        self
+    }
+}
+
+const BOX: f32 = 18.0;
+
+impl View for CheckboxView {
+    fn build(self) -> Element {
+        let checked = self.checked;
+        let mixed: Rc<dyn Fn() -> bool> = match self.indeterminate {
+            Some(f) => Rc::from(f),
+            None => Rc::new(|| false),
+        };
+        let bx = {
+            let mixed = mixed.clone();
+            custom_leaf(fixed(BOX, BOX), true, move |p, size, state| {
+                let t = theme_peek(|t| t.clone());
+                let on = checked.get_untracked();
+                let mix = untrack(|| mixed());
+                let r = RoundedRect::from_origin_size(Point::ZERO, size, (t.radius * 0.4).max(2.0));
+                if on || mix {
+                    p.fill(r, dim(t.accent, state.disabled)).draw();
+                    let mark = dim(t.on_accent, state.disabled);
+                    let mut path = BezPath::new();
+                    if mix {
+                        path.move_to((4.5, 9.0));
+                        path.line_to((13.5, 9.0));
+                    } else {
+                        path.move_to((4.5, 9.5));
+                        path.line_to((7.8, 12.8));
+                        path.line_to((13.5, 5.8));
+                    }
+                    p.stroke(&path, &Stroke::new(2.0).with_caps(masonry::kurbo::Cap::Round).with_join(masonry::kurbo::Join::Round), mark).draw();
+                } else {
+                    let bg = if state.hovered { t.control_hover } else { t.control };
+                    p.fill(r, dim(bg, state.disabled)).draw();
+                    p.stroke(&r, &Stroke::new(1.0), if state.hovered { t.border_hover } else { t.border }).draw();
+                }
+                focus_ring(p, r.rect().inflate(2.0, 2.0).to_rounded_rect(t.radius * 0.4 + 2.0), state);
+            })
+        };
+        {
+            let mixed = mixed.clone();
+            redraw_on(bx, move || {
+                checked.get();
+                mixed();
+            });
+        }
+        let label = text(self.label).build();
+        let id = with_tree(|t| {
+            let id = t.new_box(TStyle {
+                display: Display::Flex,
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::CENTER,
+                gap: Size { width: length(8.0), height: length(0.0) },
+                ..Default::default()
+            });
+            t.add_child(id, bx);
+            t.add_child(id, label.id);
+            t.set_focusable(id, true);
+            t.set_role(id, Role::CheckBox);
+            t.set_cursor(id, Cursor::Pointer);
+            id
+        });
+        let on_toggle = self.on_toggle;
+        let mixed_click = mixed.clone();
+        with_tree(|t| {
+            t.set_on_click(
+                id,
+                Rc::new(move || {
+                    haptic(Haptic::Toggle);
+                    let new = if untrack(|| mixed_click()) { true } else { !checked.get_untracked() };
+                    checked.set(new);
+                    if let Some(f) = &on_toggle {
+                        f(new);
+                    }
+                }),
+            )
+        });
+        Element::new(id)
+    }
+}
+
+crate::view::forward!(CheckboxView {
+    /// [`CheckboxView::indeterminate`](crate::widgets::CheckboxView::indeterminate).
+    fn indeterminate(f: impl Fn() -> bool + 'static);
+    /// [`CheckboxView::on_toggle`](crate::widgets::CheckboxView::on_toggle).
+    fn on_toggle(f: impl Fn(bool) + 'static);
+});
+
+// --- MARK: Switch
+
+/// An on/off switch bound two-way to `on`.
+///
+/// ```ignore
+/// ui! {
+///     row { text("Wi-Fi"), spacer(), switch(wifi) }
+/// }
+/// ```
+pub fn switch(on: Signal<bool>) -> SwitchView {
+    SwitchView { on }
+}
+
+/// An on/off switch; see [`switch`].
+pub struct SwitchView {
+    on: Signal<bool>,
+}
+
+impl View for SwitchView {
+    fn build(self) -> Element {
+        let on = self.on;
+        let id = custom_leaf(fixed(38.0, 22.0), false, move |p, size, state| {
+            let t = theme_peek(|t| t.clone());
+            let is_on = on.get_untracked();
+            let track = RoundedRect::from_origin_size(Point::ZERO, size, size.height / 2.0);
+            let color = if is_on { if state.hovered { t.accent_hover } else { t.accent } } else if state.hovered { t.control_hover } else { t.control_active };
+            p.fill(track, dim(color, state.disabled)).draw();
+            if !is_on {
+                p.stroke(&track, &Stroke::new(1.0), t.border).draw();
+            }
+            let x = if is_on { size.width - 11.0 } else { 11.0 };
+            let knob = if is_on { t.on_accent } else { t.text };
+            p.fill(Circle::new((x, size.height / 2.0), 7.0), dim(knob, state.disabled)).draw();
+            focus_ring(p, track.rect().inflate(2.0, 2.0).to_rounded_rect(size.height / 2.0 + 2.0), state);
+        });
+        redraw_on(id, move || {
+            on.get();
+        });
+        with_tree(|t| {
+            t.set_focusable(id, true);
+            t.set_role(id, Role::Switch);
+            t.set_cursor(id, Cursor::Pointer);
+            t.set_on_click(
+                id,
+                Rc::new(move || {
+                    haptic(Haptic::Toggle);
+                    on.update(|v| *v = !*v);
+                }),
+            );
+        });
+        Element::new(id)
+    }
+}
+
+// --- MARK: Radio group
+
+/// A group of radio buttons; `selected` holds the value of the chosen option.
+///
+/// ```ignore
+/// ui! {
+///     radio_group(size, [(Size::Small, "Small"), (Size::Large, "Large")]).horizontal()
+/// }
+/// ```
+pub fn radio_group<T: PartialEq + Clone + 'static>(
+    selected: Signal<T>,
+    options: impl IntoIterator<Item = (T, &'static str)>,
+) -> RadioGroupView<T> {
+    RadioGroupView { selected, options: options.into_iter().collect(), horizontal: false }
+}
+
+/// A group of radio buttons; see [`radio_group`].
+pub struct RadioGroupView<T> {
+    selected: Signal<T>,
+    options: Vec<(T, &'static str)>,
+    horizontal: bool,
+}
+
+impl<T> RadioGroupView<T> {
+    /// Lays the options out in a row instead of a column.
+    pub fn horizontal(mut self) -> Self {
+        self.horizontal = true;
+        self
+    }
+}
+
+impl<T: PartialEq + Clone + 'static> View for RadioGroupView<T> {
+    fn build(self) -> Element {
+        let selected = self.selected;
+        let items: Vec<Element> = self
+            .options
+            .into_iter()
+            .map(|(value, label)| {
+                let option = value.clone();
+                let is = move || selected.with(|s| *s == option);
+                let dot = {
+                    let is = is.clone();
+                    custom_leaf(fixed(BOX, BOX), true, move |p, size, state| {
+                        let t = theme_peek(|t| t.clone());
+                        let c = Point::new(size.width / 2.0, size.height / 2.0);
+                        let on = untrack(&is);
+                        let bg = if state.hovered { t.control_hover } else { t.control };
+                        if on {
+                            p.fill(Circle::new(c, 9.0), dim(t.accent, state.disabled)).draw();
+                            p.fill(Circle::new(c, 3.5), dim(t.on_accent, state.disabled)).draw();
+                        } else {
+                            p.fill(Circle::new(c, 9.0), dim(bg, state.disabled)).draw();
+                            p.stroke(&Circle::new(c, 8.5), &Stroke::new(1.0), if state.hovered { t.border_hover } else { t.border }).draw();
+                        }
+                        focus_ring(p, RoundedRect::new(c.x - 11.0, c.y - 11.0, c.x + 11.0, c.y + 11.0, 11.0), state);
+                    })
+                };
+                redraw_on(dot, {
+                    let is = is.clone();
+                    move || {
+                        is();
+                    }
+                });
+                let label = text(label).build();
+                let id = with_tree(|t| {
+                    let id = t.new_box(TStyle {
+                        display: Display::Flex,
+                        flex_direction: FlexDirection::Row,
+                        align_items: AlignItems::CENTER,
+                        gap: Size { width: length(8.0), height: length(0.0) },
+                        ..Default::default()
+                    });
+                    t.add_child(id, dot);
+                    t.add_child(id, label.id);
+                    t.set_focusable(id, true);
+                    t.set_role(id, Role::RadioButton);
+                    t.set_cursor(id, Cursor::Pointer);
+                    t.set_on_click(
+                        id,
+                        Rc::new(move || {
+                            haptic(Haptic::Toggle);
+                            selected.set(value.clone());
+                        }),
+                    );
+                    id
+                });
+                Element::new(id)
+            })
+            .collect();
+        let group = if self.horizontal { row(items).style(|s| s.gap(16.0)).build() } else { column(items).style(|s| s.gap(6.0)).build() };
+        let _ = Align::Start;
+        group
+    }
+}
+
+// --- MARK: Slider
+
+/// A slider; see [`slider`].
+pub struct SliderView {
+    value: Signal<f64>,
+    min: f64,
+    max: f64,
+    step: Option<f64>,
+}
+
+/// A slider bound two-way to `value`, e.g. `slider(volume, 0.0..=1.0)`.
+///
+/// ```ignore
+/// ui! {
+///     slider(volume, 0.0..=1.0, step: 0.1)
+/// }
+/// ```
+pub fn slider(value: Signal<f64>, range: std::ops::RangeInclusive<f64>) -> SliderView {
+    SliderView { value, min: *range.start(), max: *range.end(), step: None }
+}
+
+impl SliderView {
+    /// Snaps the value to multiples of `step`.
+    pub fn step(mut self, step: f64) -> Self {
+        self.step = Some(step);
+        self
+    }
+}
+
+const THUMB: f64 = 8.0;
+
+impl View for SliderView {
+    fn build(self) -> Element {
+        let SliderView { value, min, max, step } = self;
+        let span = (max - min).max(f64::EPSILON);
+        let id = custom_leaf(Some(Rc::new(|w| (w.unwrap_or(160.0).max(60.0), 22.0))), false, move |p, size, state| {
+            let t = theme_peek(|t| t.clone());
+            let frac = ((value.get_untracked() - min) / span).clamp(0.0, 1.0);
+            let (x0, x1) = (THUMB, size.width - THUMB);
+            let x = x0 + (x1 - x0) * frac;
+            let cy = size.height / 2.0;
+            let track = RoundedRect::new(x0, cy - 2.0, x1, cy + 2.0, 2.0);
+            p.fill(track, dim(t.control_active, state.disabled)).draw();
+            p.fill(RoundedRect::new(x0, cy - 2.0, x, cy + 2.0, 2.0), dim(t.accent, state.disabled)).draw();
+            let thumb = Circle::new((x, cy), THUMB);
+            p.fill(thumb, dim(if state.pressed { t.accent_active } else { t.accent }, state.disabled)).draw();
+            p.stroke(&thumb, &Stroke::new(2.0), dim(t.on_accent, state.disabled)).draw();
+            focus_ring(p, RoundedRect::new(x - THUMB - 3.0, cy - THUMB - 3.0, x + THUMB + 3.0, cy + THUMB + 3.0, THUMB + 3.0), state);
+        });
+        redraw_on(id, move || {
+            value.get();
+        });
+        let set = Rc::new(move |v: f64| {
+            let v = match step {
+                Some(s) if s > 0.0 => (min + ((v - min) / s).round() * s).clamp(min, max),
+                _ => v.clamp(min, max),
+            };
+            value.set_if_changed(v);
+        });
+        let width = Rc::new(Cell::new(160.0f64));
+        with_tree(|t| {
+            t.set_focusable(id, true);
+            t.set_role(id, Role::Slider);
+            t.set_cursor(id, Cursor::Pointer);
+            // The base style stretches the slider in a column.
+            t.set_base(id, |s| s.flex_grow = 0.0);
+            let h = t.handlers_mut(id);
+            {
+                let set = set.clone();
+                let width = width.clone();
+                h.pointer = Some(Rc::new(move |e: &Ptr| {
+                    if matches!(e.phase, Phase::Down | Phase::Move) && (e.phase == Phase::Down || e.button == 0) {
+                        let w = with_tree(|t| t.size_of(id).0 as f64);
+                        width.set(w);
+                        let frac = ((e.x - THUMB) / (w - 2.0 * THUMB).max(1.0)).clamp(0.0, 1.0);
+                        set(min + span * frac);
+                    }
+                    true
+                }));
+            }
+            let step_by = step.unwrap_or(span / 20.0);
+            let set2 = set.clone();
+            h.key = Some(Rc::new(move |k: &masonry::core::KeyboardEvent| {
+                use masonry::core::keyboard::{Key, KeyState, NamedKey};
+                if k.state != KeyState::Down {
+                    return false;
+                }
+                let cur = value.get_untracked();
+                match &k.key {
+                    Key::Named(NamedKey::ArrowRight | NamedKey::ArrowUp) => set2(cur + step_by),
+                    Key::Named(NamedKey::ArrowLeft | NamedKey::ArrowDown) => set2(cur - step_by),
+                    Key::Named(NamedKey::Home) => set2(min),
+                    Key::Named(NamedKey::End) => set2(max),
+                    _ => return false,
+                }
+                true
+            }));
+        });
+        Element::new(id)
+    }
+}
+
+// --- MARK: Progress, spinner
+
+/// A progress bar. `value` returns the fraction done (0 to 1), or `None` while it is unknown (a
+/// bar that sweeps back and forth).
+///
+/// ```ignore
+/// progress(move || Some(done.get() as f64 / total.get() as f64))
+/// ```
+pub fn progress(value: impl Fn() -> Option<f64> + 'static) -> Element {
+    let value = Rc::new(value);
+    let known = Rc::new(Cell::new(false));
+    let v = value.clone();
+    let k = known.clone();
+    let id = custom_leaf(Some(Rc::new(|w| (w.unwrap_or(160.0).max(40.0), 6.0))), false, move |p, size, state| {
+        let t = theme_peek(|t| t.clone());
+        let r = size.height / 2.0;
+        p.fill(RoundedRect::from_origin_size(Point::ZERO, size, r), dim(t.control_active, state.disabled)).draw();
+        match untrack(|| v()) {
+            Some(f) => {
+                k.set(true);
+                let w = (size.width * f.clamp(0.0, 1.0)).max(if f > 0.0 { size.height } else { 0.0 });
+                p.fill(RoundedRect::new(0.0, 0.0, w, size.height, r), t.accent).draw();
+            }
+            None => {
+                k.set(false);
+                let phase = (secs() * 0.9).fract();
+                let seg = size.width * 0.35;
+                let x = -seg + (size.width + seg) * phase;
+                let (a, b) = (x.max(0.0), (x + seg).min(size.width));
+                if b > a {
+                    p.fill(RoundedRect::new(a, 0.0, b, size.height, r), t.accent).draw();
+                }
+            }
+        }
+    });
+    redraw_on(id, {
+        let value = value.clone();
+        move || {
+            value();
+        }
+    });
+    if untrack(|| value()).is_none() {
+        animate(id);
+    } else {
+        // A bar that becomes indeterminate later starts sweeping then.
+        let value = value.clone();
+        let running = Rc::new(Cell::new(false));
+        Effect::new(move || {
+            if value().is_none() && !running.replace(true) {
+                animate(id);
+            }
+        });
+    }
+    with_tree(|t| t.set_role(id, Role::ProgressIndicator));
+    let el = Element::new(id);
+    apply_style(el, Some(Rc::new(|s| theme_peek(|t| t.components.progress.clone()).merged(&s))));
+    el
+}
+
+/// A spinning arc for work of unknown length.
+pub fn spinner() -> Element {
+    let id = custom_leaf(fixed(24.0, 24.0), false, |p, size, _| {
+        let t = theme_peek(|t| t.clone());
+        let c = Point::new(size.width / 2.0, size.height / 2.0);
+        let r = size.width / 2.0 - 2.0;
+        p.stroke(&Circle::new(c, r), &Stroke::new(3.0), t.control_active).draw();
+        let start = secs() * 5.0;
+        let arc = KArc::new(c, (r, r), start, std::f64::consts::PI * 1.1, 0.0);
+        p.stroke(&arc, &Stroke::new(3.0).with_caps(masonry::kurbo::Cap::Round), t.accent).draw();
+    });
+    animate(id);
+    with_tree(|t| t.set_role(id, Role::ProgressIndicator));
+    Element::new(id)
+}
+
+// --- MARK: Dividers, badge
+
+/// A thin horizontal line.
+pub fn divider() -> Element {
+    line(true)
+}
+
+/// A thin vertical line.
+pub fn vertical_divider() -> Element {
+    line(false)
+}
+
+fn line(horizontal: bool) -> Element {
+    let id = with_tree(|t| {
+        t.new_box(TStyle {
+            size: if horizontal { Size { width: auto(), height: length(1.0) } } else { Size { width: length(1.0), height: auto() } },
+            align_self: Some(AlignSelf::STRETCH),
+            flex_shrink: 0.0,
+            ..Default::default()
+        })
+    });
+    apply_style(Element::new(id), Some(Rc::new(|s: Style| Style::default().background(theme().border).merged(&s))))
+}
+
+/// A small pill with a short text: counts, statuses.
+pub fn badge(label: impl IntoText) -> Element {
+    let t = text(label).font_xsmall().bold().build();
+    let id = with_tree(|tr| {
+        let id = tr.new_box(TStyle { display: Display::Flex, align_items: AlignItems::CENTER, justify_content: JustifyContent::CENTER, ..Default::default() });
+        tr.add_child(id, t.id);
+        id
+    });
+    apply_style(
+        Element::new(id),
+        Some(Rc::new(|s| {
+            let th = theme();
+            let st = Style::default()
+                .padding_xy(th.space(8.0), th.space(2.0))
+                .rounded_pill()
+                .background(th.accent)
+                .color(th.on_accent);
+            st.merged(&th.components.badge).merged(&s)
+        })),
+    )
+}
+
+#[allow(dead_code)]
+fn unused(_: Rect, _: Option<&str>) {
+    shared_label(taffy::NodeId::new(0), None);
+    let _ = bind(|| 0, |_: i32| {});
+}
