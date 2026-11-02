@@ -365,6 +365,8 @@ impl Tree {
         // Scroll bar thumbs: pressing the bar of a scroll area grabs it.
         match ev.phase {
             Phase::Down if ev.button == 0 => {
+                // (A bar drag whose release got lost ends here.)
+                self.bar_drag = None;
                 if let Some(grab) = self.bar_hit(hit, x, y) {
                     self.bar_drag = Some(grab);
                     self.drag_bar(x, y);
@@ -384,7 +386,14 @@ impl Tree {
         // A finger that drags over a scroll area scrolls it (and cancels the press it started).
         if ev.touch {
             match ev.phase {
-                Phase::Down if ev.button == 0 && self.touch_scroll.is_none() => {
+                Phase::Down if ev.button == 0 => {
+                    // A finger that goes down while another is thought to be scrolling: the
+                    // other one's release got lost (or it is a second finger); the newest wins,
+                    // so a missed Up can't leave touch scrolling dead.
+                    if let Some(old) = self.touch_scroll.take() {
+                        let area = old.area;
+                        calls.push(Box::new(move || crate::widgets::touch::pull_end(area)));
+                    }
                     if let Some(area) = self.touch_scroll_area(hit) {
                         self.touch_scroll = Some(TouchScroll { id: ev.id, area, start: (x, y), last: (x, y), moved: false, samples: Vec::new() });
                         crate::widgets::touch::pull_begin(area);
