@@ -1,6 +1,5 @@
 //! An idle app must not keep animating (that would burn CPU/GPU continuously).
 
-use deltaui::masonry::widgets::Button;
 use deltaui::testing::Harness;
 
 #[test]
@@ -10,7 +9,7 @@ fn idle_gallery_requests_no_frames() {
         h.animate(16);
     }
     assert!(
-        !h.root().needs_anim(),
+        !h.needs_anim(),
         "hidden spinners or timers keep the app animating"
     );
 
@@ -18,12 +17,12 @@ fn idle_gallery_requests_no_frames() {
     h.click_text("Layout");
     h.animate(16);
     assert!(
-        h.root().needs_anim(),
+        h.needs_anim(),
         "the visible spinner on the Layout page should animate"
     );
     h.click_text("Counter");
     h.animate(16);
     h.animate(16);
-    assert!(!h.root().needs_anim());
-    assert!(!h.find_all::<Button>().is_empty());
+    assert!(!h.needs_anim());
+    assert!(!h.find_role(deltaui::masonry::accesskit::Role::Button).is_empty());
 }

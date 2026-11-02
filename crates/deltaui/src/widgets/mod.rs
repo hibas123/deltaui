@@ -5,7 +5,7 @@ mod bars;
 #[cfg(feature = "chart")]
 mod chart;
 mod collapsible;
-mod controls;
+pub(crate) mod controls;
 mod editor;
 mod dialogs;
 mod date;

@@ -335,6 +335,7 @@ impl Harness {
     }
 
     pub fn click(&mut self, id: NodeId) {
+        with_tree(|t| t.reveal(id));
         let p = self.center_of(id);
         self.click_at(p);
     }
@@ -509,6 +510,11 @@ impl Harness {
     /// Every visible node showing exactly `label`, in tree order.
     pub fn find_texts(&self, label: &str) -> Vec<NodeId> {
         with_tree(|t| t.window_nodes(self.win).into_iter().filter(|n| t.visible(*n) && t.is_text(*n) && t.text_of(*n) == label).collect())
+    }
+
+    /// Whether something visible redraws every frame (a spinner).
+    pub fn needs_anim(&self) -> bool {
+        crate::widgets::controls::animating()
     }
 
     /// Whether a text node shows an ellipsis where it is cut.

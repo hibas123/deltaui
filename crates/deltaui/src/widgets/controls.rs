@@ -66,15 +66,40 @@ pub(crate) fn redraw_on(id: NodeId, deps: impl Fn() + 'static) {
     });
 }
 
-/// Redraws `id` every frame while it exists (spinners, indeterminate bars).
+thread_local! {
+    /// The nodes that redraw every frame (when they are visible).
+    static ANIMATED: std::cell::RefCell<std::collections::HashSet<NodeId>> = Default::default();
+}
+
+/// Whether anything visible redraws every frame (an idle app must not).
+pub(crate) fn animating() -> bool {
+    ANIMATED.with(|a| a.borrow().iter().any(|id| with_tree(|t| t.exists(*id) && t.visible(*id))))
+}
+
+/// Redraws `id` every frame while it is visible (spinners, indeterminate bars); a hidden one
+/// only looks now and then whether it is shown again.
 pub(crate) fn animate(id: NodeId) {
-    deltaui_reactive::interval(std::time::Duration::from_millis(16), move || {
-        with_tree(|t| {
-            if t.exists(id) {
+    use std::time::Duration;
+    ANIMATED.with(|a| a.borrow_mut().insert(id));
+    fn step(id: NodeId) {
+        let visible = with_tree(|t| {
+            if !t.exists(id) {
+                return None;
+            }
+            let v = t.visible(id);
+            if v {
                 t.invalidate(id);
             }
-        })
-    });
+            Some(v)
+        });
+        match visible {
+            Some(v) => deltaui_reactive::timeout(Duration::from_millis(if v { 16 } else { 250 }), move || step(id)),
+            None => ANIMATED.with(|a| {
+                a.borrow_mut().remove(&id);
+            }),
+        }
+    }
+    deltaui_reactive::timeout(Duration::from_millis(16), move || step(id));
 }
 
 pub(crate) fn secs() -> f64 {

@@ -50,11 +50,9 @@ fn more_widgets_tabs_loading_and_alerts() {
 
 #[test]
 fn dragging_the_list_scrollbar_lands_where_the_pointer_was_released() {
-    use deltaui::raw::VirtualScroll;
-
     let mut h = Harness::with_size(980, 680, gallery::app);
     h.click_text("Big lists");
-    let id = h.find_all::<VirtualScroll>()[0];
+    let id = h.scrollers().into_iter().find(|id| h.scroll_max(*id).1 > 100_000.0).expect("the long list");
     let rect = {
         let w = h.widget(id);
         w.ctx()

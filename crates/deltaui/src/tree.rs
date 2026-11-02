@@ -1194,6 +1194,23 @@ impl Tree {
 
     // ---- Geometry
 
+    /// Scrolls the scroll areas around `id` so that it is inside their views (like a person
+    /// scrolling to what they want to click).
+    pub fn reveal(&mut self, id: NodeId) {
+        let mut cur = self.node(id).parent;
+        while let Some(area) = cur {
+            if self.is_scroll_area(area) {
+                let (a, r) = (self.rect_of(area), self.rect_of(id));
+                let dy = if r.y1 > a.y1 { (r.y1 - a.y1).min(r.y0 - a.y0).max(0.0) } else if r.y0 < a.y0 { r.y0 - a.y0 } else { 0.0 };
+                let dx = if r.x1 > a.x1 { (r.x1 - a.x1).min(r.x0 - a.x0).max(0.0) } else if r.x0 < a.x0 { r.x0 - a.x0 } else { 0.0 };
+                if dx != 0.0 || dy != 0.0 {
+                    self.scroll_by(area, dx, dy);
+                }
+            }
+            cur = self.node(area).parent;
+        }
+    }
+
     /// The rectangle of a node in its window (scroll offsets applied), in logical pixels.
     pub fn rect_of(&self, id: NodeId) -> masonry::kurbo::Rect {
         let mut chain = vec![id];
