@@ -556,7 +556,29 @@ pub fn sidebar<K: Clone + PartialEq + 'static>(selected: Signal<K>) -> SidebarVi
     }
 }
 
-/*ROUTED*/
+/// Sidebar navigation driven by the router: the selected item is the current page and a
+/// chosen item navigates ([`Router::push`](crate::router::Router::push)). The router stays
+/// the only source of truth; there is no signal to keep in sync.
+///
+/// ```ignore
+/// let routes = router::<Page>();
+/// sidebar_routed(routes)
+///     .item(Page::Home, Icon::svg(HOME), "Home")
+///     .item(Page::Keys, Icon::svg(KEY), "API keys")
+/// ```
+pub fn sidebar_routed<R: crate::router::Route>(router: crate::router::Router<R>) -> SidebarView<R> {
+    let selected = Signal::new(router.get());
+    deltaui_reactive::Effect::new(move || selected.set_if_changed(router.get()));
+    deltaui_reactive::Effect::new(move || {
+        let page = selected.get();
+        // Only a choice in the sidebar navigates; a change of the router must not push back.
+        if !deltaui_reactive::untrack(|| router.is_active(&page)) {
+            router.push(&page);
+        }
+    });
+    sidebar(selected)
+}
+
 /// Sidebar navigation; see [`sidebar`].
 pub struct SidebarView<K> {
     selected: Signal<K>,

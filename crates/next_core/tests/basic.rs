@@ -371,3 +371,23 @@ fn rich_text_and_markdown() {
     h.click_at((190.0, 11.0));
     assert!(clicked.get());
 }
+
+#[test]
+fn routing() {
+    use next_core::router::{self, Location, Route};
+    #[derive(Clone, PartialEq)]
+    enum Page { Home, Keys }
+    impl Route for Page {
+        fn from_location(l: &Location) -> Self { if l.path() == "/keys" { Page::Keys } else { Page::Home } }
+        fn to_url(&self) -> String { match self { Page::Home => "/".into(), Page::Keys => "/keys".into() } }
+    }
+    let r = router::router::<Page>();
+    let mut h = Harness::with_size(300, 200, move || {
+        sidebar_routed(r).text_item(Page::Home, "Home").text_item(Page::Keys, "Keys")
+    });
+    h.click_text("Keys");
+    assert!(r.is_active(&Page::Keys));
+    router::back();
+    h.pump();
+    assert!(r.is_active(&Page::Home));
+}

@@ -22,6 +22,7 @@ pub mod ime;
 mod incoming;
 mod notifications;
 mod refresh;
+pub mod router;
 pub mod system;
 #[cfg(not(target_arch = "wasm32"))]
 mod gpu;

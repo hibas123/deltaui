@@ -55,7 +55,7 @@ pub use rows::{move_item, reorderable_list};
 pub use table::{table, table_column, TableColumn, TableView};
 pub use tree::{tree, tree_async, TreeView};
 pub use dropdown::{combobox, dropdown, dropdown_dynamic, ComboboxView, DropdownOption, DropdownView};
-pub use bars::{segmented, sidebar, status_bar, toolbar, SegmentedView, SidebarView, ToolbarView};
+pub use bars::{segmented, sidebar, sidebar_routed, status_bar, toolbar, SegmentedView, SidebarView, ToolbarView};
 pub use extras::{accordion, banner, breadcrumbs, chip, load_more, pagination, range_slider, stepper, tag_input, tag_input_with, wrap, AccordionView, BannerKind, BannerView, ChipView, RangeSliderView, WrapView};
 pub use display::{canvas, image, image_async, selectable_text, AsyncImageView, Fit, ImageError, ImageSource, ImageView, MAX_IMAGE_SIDE};
 pub use visuals::{avatar, avatar_group, badged, circular_progress, color_picker, segmented_progress, skeleton, skeleton_circle, skeleton_text, timeline, AvatarGroupView, AvatarView, BadgedView, CircularProgressView, ColorPickerView, SkeletonView, TimelineItem};
