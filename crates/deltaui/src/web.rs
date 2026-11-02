@@ -23,6 +23,7 @@ use crate::app::{App, Error};
 use crate::input::{self, Mods, PointerEvent};
 use crate::tree::*;
 use crate::view::View;
+use crate::web_a11y::A11yMirror;
 use crate::window::{self, WindowHandle};
 
 const DEFAULT_FONT: &[u8] = include_bytes!("../assets/fonts/Roboto-Regular.ttf");
@@ -40,6 +41,9 @@ struct Shell {
     scale: f64,
     size: (u32, u32),
     cursor: Cursor,
+    /// The accessibility tree for screen readers, off until one asks for it.
+    a11y: Option<A11yMirror>,
+    a11y_enabled: bool,
     /// The GPU renderer, once it is up (`web-gpu` feature); the CPU rasterizer draws until then.
     #[cfg(feature = "web-gpu")]
     gpu: Option<crate::web_gpu::Gpu>,
@@ -176,11 +180,12 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
     canvas.set_height(size.1);
 
     SHELL.with(|s| {
-        *s.borrow_mut() = Some(Shell { win, handle, canvas: canvas.clone(), context, input: input.clone(), renderer: None, scale, size, cursor: Cursor::Default, #[cfg(feature = "web-gpu")] gpu: None, #[cfg(feature = "web-gpu")] gpu_canvas: None, needs_paint: true, _owner: owner });
+        *s.borrow_mut() = Some(Shell { win, handle, canvas: canvas.clone(), context, input: input.clone(), renderer: None, scale, size, cursor: Cursor::Default, a11y: A11yMirror::new(&document, &container), a11y_enabled: false, #[cfg(feature = "web-gpu")] gpu: None, #[cfg(feature = "web-gpu")] gpu_canvas: None, needs_paint: true, _owner: owner });
     });
     #[cfg(feature = "web-gpu")]
     start_gpu();
     install_listeners(&canvas, &input);
+    install_a11y_listener();
     with_shell(Shell::pump);
     request_frame();
     Ok(())
@@ -418,6 +423,15 @@ impl Shell {
         self.resize_if_needed();
         self.pump();
         crate::tree::settle(self.win);
+        if self.a11y_enabled {
+            if let Some(a11y) = self.a11y.as_mut() {
+                let update = with_tree(|t| crate::a11y::tree_update(t, self.win));
+                let focused = a11y.update(update);
+                if self.input.get_attribute("aria-activedescendant").as_deref() != Some(focused.as_str()) {
+                    let _ = self.input.set_attribute("aria-activedescendant", &focused);
+                }
+            }
+        }
         let (w, h) = self.size;
         let scale = self.scale;
         let mut scene = with_tree(|t| {
@@ -466,6 +480,55 @@ impl Shell {
             request_frame();
         }
     }
+}
+
+// --- Accessibility
+
+/// Switches the accessibility tree on and drops the placeholder button.
+fn enable_a11y() {
+    with_shell(|shell| {
+        if shell.a11y_enabled {
+            return;
+        }
+        shell.a11y_enabled = true;
+        if let Some(a11y) = &shell.a11y {
+            a11y.remove_enable_button();
+        }
+        shell.needs_paint = true;
+        request_frame();
+    });
+}
+
+/// Screen readers activate mirrored elements with a click; forward it to the node.
+fn install_a11y_listener() {
+    let Some(container) = with_shell(|s| s.a11y.as_ref().map(|a| a.container().clone())).flatten() else { return };
+    let target: &web_sys::EventTarget = container.as_ref();
+    // Focus (keyboard, screen reader cursor) and click on the placeholder button turn it on.
+    for event in ["focusin", "click"] {
+        listen::<Event>(target, event, false, |e| {
+            let is_button = e
+                .target()
+                .and_then(|t| t.dyn_into::<web_sys::Element>().ok())
+                .is_some_and(|el| A11yMirror::is_enable_button(&el.id()));
+            if is_button {
+                e.prevent_default();
+                enable_a11y();
+            }
+        });
+    }
+    listen::<Event>(target, "click", false, |e| {
+        let Some(element) = e.target().and_then(|t| t.dyn_into::<web_sys::Element>().ok()) else { return };
+        let Some(node) = crate::web_a11y::node_id_of(&element.id()) else { return };
+        e.prevent_default();
+        with_shell(|shell| {
+            crate::a11y::do_action(
+                shell.win,
+                &masonry::accesskit::ActionRequest { action: masonry::accesskit::Action::Click, target_tree: masonry::accesskit::TreeId::ROOT, target_node: node, data: None },
+            );
+            shell.pump();
+            request_frame();
+        });
+    });
 }
 
 // --- Listeners
