@@ -1,0 +1,340 @@
+//! A headless harness: runs a view without a window or a GPU. It clicks, types and renders
+//! PNGs.
+//!
+//! ```ignore
+//! let mut h = Harness::new(counter);
+//! h.click_text("+");
+//! assert!(h.find_text("Count: 1").is_some());
+//! h.render().save("counter.png")?;
+//! ```
+
+use deltaui_reactive::{has_blocking_work, has_pending_work, run_tasks, Owner};
+use image::RgbaImage;
+use masonry::core::keyboard::{Code, Key, KeyState, Location, NamedKey};
+use masonry::core::{KeyboardEvent, Modifiers};
+use masonry::imaging::record::Scene;
+use masonry::imaging::Painter;
+use masonry::kurbo::{Point, Rect};
+use imaging_vello_cpu::VelloCpuRenderer;
+use masonry::imaging::ImageRenderer as _;
+use taffy::NodeId;
+
+use crate::input::{self, Mods, PointerEvent};
+use crate::theme::theme;
+use crate::tree::*;
+use crate::view::View;
+
+/// Records a measurement for tooling (`DELTAUI_METRICS`), see the test suite.
+pub fn record_metric(name: &str, value: f64, unit: &str) {
+    if let Ok(path) = std::env::var("DELTAUI_METRICS") {
+        use std::io::Write;
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+            let _ = writeln!(f, "{name}\t{value}\t{unit}");
+        }
+    }
+}
+
+/// A window of the harness.
+pub struct Harness {
+    win: WinId,
+    owner: Owner,
+    mouse: Point,
+    size: (u32, u32),
+    renderer: Option<VelloCpuRenderer>,
+    mods: Mods,
+}
+
+impl Harness {
+    /// Builds `view` in a 480×400 window.
+    pub fn new<V: View>(view: impl FnOnce() -> V) -> Self {
+        Self::with_size(480, 400, view)
+    }
+
+    /// Builds `view` in a window of `width` × `height` px.
+    pub fn with_size<V: View>(width: u32, height: u32, view: impl FnOnce() -> V) -> Self {
+        crate::persist::use_memory_backend();
+        crate::app::init_headless();
+        let owner = Owner::new_root();
+        let element = owner.with(|| view().build());
+        let bg = crate::theme::theme_peek(|t| t.background);
+        let win = with_tree(|t| t.new_window(element.id(), (width as f32, height as f32), 1.0, bg));
+        let mut h = Self { win, owner, mouse: Point::ZERO, size: (width, height), renderer: None, mods: Mods::default() };
+        h.pump();
+        h
+    }
+
+    /// The window this harness drives.
+    pub fn window(&self) -> WinId {
+        self.win
+    }
+
+    /// Runs async tasks until idle.
+    pub fn pump(&mut self) {
+        loop {
+            run_tasks();
+            if !has_pending_work() {
+                break;
+            }
+        }
+        with_tree(|t| t.layout(self.win));
+    }
+
+    /// Like [`pump`](Self::pump), but also waits for [`unblock`](deltaui_reactive::unblock)ed
+    /// functions that are still running and handles their results.
+    pub fn pump_settled(&mut self) {
+        loop {
+            let blocking = has_blocking_work();
+            self.pump();
+            if !blocking {
+                break;
+            }
+            std::thread::yield_now();
+        }
+    }
+
+    /// Like [`pump`](Self::pump), but keeps going until `condition` holds (for async work
+    /// that finishes on other threads). Panics after `timeout`.
+    #[track_caller]
+    pub fn pump_until(&mut self, timeout: std::time::Duration, mut condition: impl FnMut(&mut Self) -> bool) {
+        let start = std::time::Instant::now();
+        loop {
+            self.pump();
+            if condition(self) {
+                return;
+            }
+            assert!(start.elapsed() < timeout, "condition not met within {timeout:?}");
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+    }
+
+    pub fn register_font(&mut self, data: &'static [u8]) {
+        crate::text::register_font(data);
+        self.pump();
+    }
+
+    pub fn register_monospace_font(&mut self, data: &'static [u8]) {
+        crate::text::mark_monospace(data);
+        self.register_font(data);
+    }
+
+    // --- MARK: Pointer
+
+    fn pointer(&mut self, phase: Phase, pos: Point, button: u8, touch: bool, id: u64) {
+        input::pointer(self.win, PointerEvent { phase, x: pos.x, y: pos.y, button, touch, id, mods: self.mods });
+        self.pump();
+    }
+
+    pub fn mouse_move(&mut self, pos: impl Into<Point>) {
+        self.mouse = pos.into();
+        self.pointer(Phase::Move, self.mouse, 0, false, 1);
+    }
+
+    pub fn mouse_down(&mut self) {
+        self.pointer(Phase::Down, self.mouse, 0, false, 1);
+    }
+
+    pub fn mouse_up(&mut self) {
+        self.pointer(Phase::Up, self.mouse, 0, false, 1);
+    }
+
+    /// The centre of a node, in window coordinates.
+    pub fn center_of(&self, id: NodeId) -> Point {
+        with_tree(|t| t.rect_of(id).center())
+    }
+
+    pub fn rect_of(&self, id: NodeId) -> Rect {
+        with_tree(|t| t.rect_of(id))
+    }
+
+    pub fn hover(&mut self, id: NodeId) {
+        let p = self.center_of(id);
+        self.mouse_move(p);
+    }
+
+    pub fn click(&mut self, id: NodeId) {
+        let p = self.center_of(id);
+        self.click_at(p);
+    }
+
+    pub fn click_with(&mut self, id: NodeId, modifiers: Modifiers) {
+        let saved = self.mods;
+        self.mods = Mods { shift: modifiers.shift(), ctrl: modifiers.ctrl(), alt: modifiers.alt(), meta: modifiers.meta() };
+        self.click(id);
+        self.mods = saved;
+    }
+
+    pub fn click_at(&mut self, pos: impl Into<Point>) {
+        self.mouse_move(pos);
+        self.mouse_down();
+        self.mouse_up();
+    }
+
+    pub fn double_click(&mut self, id: NodeId) {
+        self.click(id);
+        self.click(id);
+    }
+
+    pub fn double_click_at(&mut self, pos: impl Into<Point>) {
+        let p = pos.into();
+        self.click_at(p);
+        self.click_at(p);
+    }
+
+    pub fn right_click(&mut self, id: NodeId) {
+        let p = self.center_of(id);
+        self.right_click_at(p);
+    }
+
+    pub fn right_click_at(&mut self, pos: impl Into<Point>) {
+        self.mouse = pos.into();
+        self.pointer(Phase::Move, self.mouse, 0, false, 1);
+        self.pointer(Phase::Down, self.mouse, 2, false, 1);
+        self.pointer(Phase::Up, self.mouse, 2, false, 1);
+    }
+
+    pub fn drag(&mut self, from: impl Into<Point>, to: impl Into<Point>, steps: usize) {
+        let (from, to) = (from.into(), to.into());
+        self.mouse_move(from);
+        self.mouse_down();
+        for i in 1..=steps.max(1) {
+            let f = i as f64 / steps.max(1) as f64;
+            self.mouse_move(Point::new(from.x + (to.x - from.x) * f, from.y + (to.y - from.y) * f));
+        }
+        self.mouse_up();
+    }
+
+    pub fn touch_down(&mut self, finger: u64, pos: impl Into<Point>) {
+        let p = pos.into();
+        self.pointer(Phase::Move, p, 0, true, finger);
+        self.pointer(Phase::Down, p, 0, true, finger);
+    }
+
+    pub fn touch_move(&mut self, finger: u64, pos: impl Into<Point>) {
+        self.pointer(Phase::Move, pos.into(), 0, true, finger);
+    }
+
+    pub fn touch_up(&mut self, finger: u64, pos: impl Into<Point>) {
+        self.pointer(Phase::Up, pos.into(), 0, true, finger);
+    }
+
+    pub fn scroll_wheel(&mut self, dx: f64, dy: f64) {
+        input::wheel(self.win, self.mouse.x, self.mouse.y, dx, dy);
+        self.pump();
+    }
+
+    // --- MARK: Keyboard
+
+    pub fn focus(&mut self, id: NodeId) {
+        input::focus(id);
+        self.pump();
+    }
+
+    pub fn focused(&self) -> Option<NodeId> {
+        input::focused_node(self.win)
+    }
+
+    fn key_event(&self, key: Key, modifiers: Modifiers) -> KeyboardEvent {
+        KeyboardEvent { state: KeyState::Down, key, code: Code::Unidentified, location: Location::Standard, modifiers, repeat: false, is_composing: false }
+    }
+
+    pub fn press_key(&mut self, key: NamedKey) {
+        self.press_key_with(key, Modifiers::default());
+    }
+
+    pub fn press_key_with(&mut self, key: NamedKey, modifiers: Modifiers) {
+        let ev = self.key_event(Key::Named(key), modifiers);
+        input::key(self.win, &ev);
+        self.pump();
+    }
+
+    pub fn press_char(&mut self, c: &str, modifiers: Modifiers) {
+        let ev = self.key_event(Key::Character(c.into()), modifiers);
+        input::key(self.win, &ev);
+        self.pump();
+    }
+
+    pub fn type_text(&mut self, text: &str) {
+        for c in text.chars() {
+            self.press_char(&c.to_string(), Modifiers::default());
+        }
+    }
+
+    // --- MARK: Finding
+
+    pub fn find_text(&self, label: &str) -> Option<NodeId> {
+        with_tree(|t| t.find_text_in(self.win, label))
+    }
+
+    pub fn find_label(&self, label: &str) -> Option<NodeId> {
+        with_tree(|t| t.find_label_in(self.win, label))
+    }
+
+    pub fn find_tag(&self, tag: &str) -> Vec<NodeId> {
+        with_tree(|t| t.find_tag_in(self.win, tag))
+    }
+
+    /// Clicks the first node showing `label` (as text or as accessible label).
+    #[track_caller]
+    pub fn click_text(&mut self, label: &str) {
+        let id = self.find_text(label).or_else(|| self.find_label(label)).unwrap_or_else(|| panic!("no node shows {label:?}"));
+        self.click(id);
+    }
+
+    pub fn exists(&self, id: NodeId) -> bool {
+        with_tree(|t| t.exists(id))
+    }
+
+    pub fn is_disabled(&self, id: NodeId) -> bool {
+        with_tree(|t| t.is_disabled(id))
+    }
+
+    pub fn text_of(&self, id: NodeId) -> String {
+        with_tree(|t| t.text_of(id))
+    }
+
+    /// All text below `id`, in order.
+    pub fn texts(&self, id: NodeId) -> Vec<String> {
+        with_tree(|t| t.walk(id).into_iter().filter(|n| t.is_text(*n) && t.visible(*n)).map(|n| t.text_of(n)).collect())
+    }
+
+    /// All texts in the window, in tree order.
+    pub fn all_texts(&self) -> Vec<String> {
+        with_tree(|t| t.window_nodes(self.win).into_iter().filter(|n| t.is_text(*n) && t.visible(*n)).map(|n| t.text_of(n)).collect())
+    }
+
+    /// The base layer's root followed by overlay layers (modals, popovers).
+    pub fn layer_roots(&self) -> Vec<NodeId> {
+        with_tree(|t| {
+            let mut v = vec![t.window_root(self.win)];
+            v.extend(t.layers(self.win));
+            v
+        })
+    }
+
+    pub fn resize(&mut self, width: u32, height: u32) {
+        self.size = (width, height);
+        with_tree(|t| t.resize(self.win, (width as f32, height as f32), 1.0));
+        self.pump();
+    }
+
+    // --- MARK: Rendering
+
+    /// Renders the window into an image (CPU rasterizer, no GPU needed).
+    pub fn render(&mut self) -> RgbaImage {
+        self.pump();
+        let (w, h) = self.size;
+        let scene = with_tree(|t| t.frame(self.win));
+        let mut scene: Scene = scene;
+        let renderer = self.renderer.get_or_insert_with(|| VelloCpuRenderer::new(1, 1));
+        let image = renderer.render_source(&mut scene, w.max(1), h.max(1)).expect("rendering failed");
+        let _ = (Painter::new(&mut Scene::new()), theme());
+        RgbaImage::from_vec(image.width, image.height, image.data).expect("invalid image")
+    }
+}
+
+impl Drop for Harness {
+    fn drop(&mut self) {
+        self.owner.dispose();
+        with_tree(|t| t.close_window(self.win));
+    }
+}

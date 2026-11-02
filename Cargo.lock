@@ -2434,19 +2434,27 @@ dependencies = [
 
 [[package]]
 name = "next_core"
-version = "0.0.0"
+version = "0.0.14"
 dependencies = [
- "deltaui",
+ "chrono",
+ "copypasta",
  "deltaui_imaging_vello_hybrid 0.0.2",
+ "deltaui_macros",
  "deltaui_masonry",
- "deltaui_masonry_winit",
  "deltaui_reactive",
+ "deltaui_ui_events_winit",
+ "deltaui_winit",
  "image",
  "imaging_vello_cpu",
  "imaging_wgpu",
+ "open",
  "pollster",
+ "pulldown-cmark",
+ "resvg",
  "softbuffer",
+ "sys-locale",
  "taffy",
+ "tracing",
  "wgpu",
 ]
 

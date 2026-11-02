@@ -1,0 +1,539 @@
+//! Input: hit testing, pointer routing with capture, hover/press/focus state, keyboard
+//! traversal. Handlers never run while the tree is borrowed: routing collects them first.
+
+
+use masonry::core::keyboard::{Key, KeyState, NamedKey};
+use masonry::core::KeyboardEvent;
+use masonry::kurbo::{Point, Vec2};
+use taffy::prelude::*;
+
+use crate::tree::*;
+
+type Call = Box<dyn FnOnce()>;
+
+/// Modifier keys held during an event.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Mods {
+    pub shift: bool,
+    pub ctrl: bool,
+    pub alt: bool,
+    pub meta: bool,
+}
+
+fn run(calls: Vec<Call>) {
+    for c in calls {
+        c();
+    }
+}
+
+impl Tree {
+    fn interactive(n: &Node) -> bool {
+        n.h.any() || n.block || n.focusable || n.cursor != Cursor::Default
+    }
+
+    fn hit_in(&self, id: NodeId, origin: Vec2, x: f64, y: f64, any: bool) -> Option<NodeId> {
+        let n = self.node(id);
+        if !n.shown {
+            return None;
+        }
+        let l = self.taffy.layout(id).unwrap();
+        let (x0, y0) = (origin.x + l.location.x as f64, origin.y + l.location.y as f64);
+        let inside = x >= x0 && x < x0 + l.size.width as f64 && y >= y0 && y < y0 + l.size.height as f64;
+        if n.clip && !inside {
+            return None;
+        }
+        let child_origin = Vec2::new(x0 - n.scroll.0, y0 - n.scroll.1);
+        for c in n.children.iter().rev() {
+            if let Some(hit) = self.hit_in(*c, child_origin, x, y, any) {
+                return Some(hit);
+            }
+        }
+        (inside && (any || Self::interactive(n))).then_some(id)
+    }
+
+    /// The deepest interactive node under (x, y), layers first.
+    pub fn hit(&self, win: WinId, x: f64, y: f64) -> Option<NodeId> {
+        self.hit_with(win, x, y, false)
+    }
+
+    /// The deepest node at all under (x, y).
+    pub fn hit_any(&self, win: WinId, x: f64, y: f64) -> Option<NodeId> {
+        self.hit_with(win, x, y, true)
+    }
+
+    fn hit_with(&self, win: WinId, x: f64, y: f64, any: bool) -> Option<NodeId> {
+        let w = self.win(win);
+        for l in w.layers.iter().rev() {
+            if let Some(h) = self.hit_in(l.root, Vec2::new(l.pos.0 as f64, l.pos.1 as f64), x, y, any) {
+                return Some(h);
+            }
+        }
+        self.hit_in(w.root, Vec2::ZERO, x, y, any)
+    }
+
+    fn chain(&self, id: Option<NodeId>) -> Vec<NodeId> {
+        let mut v = Vec::new();
+        let mut cur = id;
+        while let Some(i) = cur {
+            v.push(i);
+            cur = self.node(i).parent;
+        }
+        v
+    }
+
+    /// Invalidates what a changed state flag affects: the node and, where its colors depend on
+    /// state, the text below.
+    fn state_changed(&mut self, id: NodeId) {
+        let has_variants = !self.node(id).style.variants.is_empty();
+        let n = self.node_mut(id);
+        n.scene = None;
+        if has_variants {
+            self.invalidate_text_below(id);
+        }
+    }
+
+    fn set_hot(&mut self, win: WinId, new: Option<NodeId>, calls: &mut Vec<Call>) {
+        let old = self.win(win).hovered;
+        if old == new {
+            return;
+        }
+        let (a, b) = (self.chain(old), self.chain(new));
+        for id in a.iter().filter(|i| !b.contains(i)) {
+            self.node_mut(*id).hot = false;
+            self.state_changed(*id);
+            if let Some(h) = self.node(*id).h.hover.clone() {
+                calls.push(Box::new(move || h(false)));
+            }
+        }
+        for id in b.iter().filter(|i| !a.contains(i)) {
+            self.node_mut(*id).hot = true;
+            self.state_changed(*id);
+            if let Some(h) = self.node(*id).h.hover.clone() {
+                calls.push(Box::new(move || h(true)));
+            }
+        }
+        let cursor = b.iter().map(|i| self.node(*i).cursor).find(|c| *c != Cursor::Default).unwrap_or(Cursor::Default);
+        let w = self.win_mut(win);
+        w.hovered = new;
+        w.cursor = cursor;
+    }
+
+    fn set_active(&mut self, win: WinId, new: Option<NodeId>) {
+        let old = self.win(win).pressed;
+        if old == new {
+            return;
+        }
+        let (a, b) = (self.chain(old), self.chain(new));
+        for id in a.iter().filter(|i| !b.contains(i)) {
+            self.node_mut(*id).active = false;
+            self.state_changed(*id);
+        }
+        for id in b.iter().filter(|i| !a.contains(i)) {
+            self.node_mut(*id).active = true;
+            self.state_changed(*id);
+        }
+        self.win_mut(win).pressed = new;
+    }
+
+    fn set_focus_inner(&mut self, win: WinId, new: Option<NodeId>, calls: &mut Vec<Call>) {
+        let old = self.win(win).focused;
+        if old == new {
+            return;
+        }
+        let (a, b) = (self.chain(old), self.chain(new));
+        for id in a.iter().filter(|i| !b.contains(i)) {
+            self.node_mut(*id).focus_within = false;
+            self.state_changed(*id);
+        }
+        for id in b.iter().filter(|i| !a.contains(i)) {
+            self.node_mut(*id).focus_within = true;
+            self.state_changed(*id);
+        }
+        if let Some(o) = old {
+            self.node_mut(o).own_focus = false;
+            if let Some(h) = self.node(o).h.focus.clone() {
+                calls.push(Box::new(move || h(false)));
+            }
+        }
+        if let Some(n) = new {
+            self.node_mut(n).own_focus = true;
+            if let Some(h) = self.node(n).h.focus.clone() {
+                calls.push(Box::new(move || h(true)));
+            }
+        }
+        self.win_mut(win).focused = new;
+    }
+
+    /// Forgets hover, press, capture and focus on nodes that go away or are hidden.
+    pub(crate) fn drop_interaction_state(&mut self, gone: &[NodeId]) {
+        let mut sink = Vec::new();
+        for win in 0..self.wins.len() {
+            if self.wins[win].is_none() {
+                continue;
+            }
+            let (h, p, c, f) = {
+                let w = self.win(win);
+                (w.hovered, w.pressed, w.captured, w.focused)
+            };
+            if h.is_some_and(|x| gone.contains(&x)) {
+                self.set_hot(win, None, &mut sink);
+            }
+            if p.is_some_and(|x| gone.contains(&x)) {
+                self.set_active(win, None);
+            }
+            if c.is_some_and(|(x, _)| gone.contains(&x)) {
+                self.win_mut(win).captured = None;
+            }
+            if f.is_some_and(|x| gone.contains(&x)) {
+                self.set_focus_inner(win, None, &mut sink);
+            }
+        }
+        // Focus handlers of removed nodes are dropped with them.
+        drop(sink);
+    }
+
+    pub(crate) fn drop_focus_if_disabled(&mut self, id: NodeId) {
+        let all = self.descendants(id);
+        let mut sink = Vec::new();
+        for win in 0..self.wins.len() {
+            if self.wins[win].as_ref().is_some_and(|w| w.focused.is_some_and(|f| all.contains(&f))) {
+                self.set_focus_inner(win, None, &mut sink);
+            }
+        }
+        run(sink);
+    }
+
+    pub fn focused(&self, win: WinId) -> Option<NodeId> {
+        self.win(win).focused
+    }
+
+    pub fn cursor(&self, win: WinId) -> Cursor {
+        self.win(win).cursor
+    }
+
+    /// The focus target for a node: itself, or the closest focusable ancestor.
+    fn focus_target(&self, id: Option<NodeId>) -> Option<NodeId> {
+        let mut cur = id;
+        while let Some(i) = cur {
+            let n = self.node(i);
+            if n.focusable && !self.is_disabled(i) && self.visible(i) {
+                return Some(i);
+            }
+            cur = n.parent;
+        }
+        None
+    }
+
+    /// The first focusable node in or at `id`.
+    pub fn first_focusable(&self, id: NodeId) -> Option<NodeId> {
+        self.walk(id).into_iter().find(|i| {
+            let n = self.node(*i);
+            n.focusable && !self.is_disabled(*i) && self.visible(*i)
+        })
+    }
+
+    /// Nodes Tab goes through, in order, restricted to the topmost layer.
+    fn tab_order(&self, win: WinId) -> Vec<NodeId> {
+        let w = self.win(win);
+        let root = w.layers.last().map(|l| l.root).unwrap_or(w.root);
+        self.walk(root)
+            .into_iter()
+            .filter(|i| {
+                let n = self.node(*i);
+                n.focusable && n.tab_stop && !self.is_disabled(*i) && self.visible(*i)
+            })
+            .collect()
+    }
+
+    pub(crate) fn route_pointer(&mut self, win: WinId, ev: PointerEvent) -> Vec<Call> {
+        let mut calls: Vec<Call> = Vec::new();
+        let (x, y) = (ev.x, ev.y);
+        let hit = self.hit(win, x, y);
+        let local = |t: &Tree, id: NodeId| {
+            let r = t.rect_of(id);
+            (x - r.x0, y - r.y0)
+        };
+        let mk = |t: &Tree, id: NodeId, phase: Phase| {
+            let (lx, ly) = local(t, id);
+            Ptr {
+                phase,
+                x: lx,
+                y: ly,
+                wx: x,
+                wy: y,
+                button: ev.button,
+                touch: ev.touch,
+                id: ev.id,
+                shift: ev.mods.shift,
+                ctrl: ev.mods.ctrl,
+                alt: ev.mods.alt,
+                meta: ev.mods.meta,
+            }
+        };
+        match ev.phase {
+            Phase::Down => {
+                self.set_hot(win, hit, &mut calls);
+                let chain = self.chain(hit);
+                if ev.button == 2 {
+                    if let Some(h) = chain.iter().find_map(|i| self.node(*i).h.secondary.clone().map(|h| (*i, h))) {
+                        let p = Point::new(x, y);
+                        calls.push(Box::new(move || (h.1)(p)));
+                        return calls;
+                    }
+                }
+                let target = self.focus_target(hit);
+                self.set_focus_inner(win, target, &mut calls);
+                let click_target = chain.iter().copied().find(|i| self.node(*i).h.click.is_some() && !self.is_disabled(*i));
+                self.set_active(win, click_target.or(hit));
+                self.win_mut(win).captured = None;
+                self.press_target = click_target;
+                for id in chain {
+                    if self.is_disabled(id) {
+                        break;
+                    }
+                    if let Some(h) = self.node(id).h.pointer.clone() {
+                        let p = mk(self, id, Phase::Down);
+                        calls.push(Box::new(move || {
+                            h(&p);
+                        }));
+                        // A pointer handler gets the moves and the release that follow.
+                        self.win_mut(win).captured = Some((id, ev.id));
+                        self.press_target = None;
+                        break;
+                    }
+                }
+            }
+            Phase::Move => {
+                if let Some((cap, _)) = self.win(win).captured {
+                    if self.exists(cap) {
+                        if let Some(h) = self.node(cap).h.pointer.clone() {
+                            let p = mk(self, cap, Phase::Move);
+                            calls.push(Box::new(move || {
+                                h(&p);
+                            }));
+                        }
+                    }
+                    return calls;
+                }
+                self.set_hot(win, hit, &mut calls);
+                for id in self.chain(hit) {
+                    if let Some(h) = self.node(id).h.pointer.clone() {
+                        let p = mk(self, id, Phase::Move);
+                        calls.push(Box::new(move || {
+                            h(&p);
+                        }));
+                        break;
+                    }
+                }
+            }
+            Phase::Up | Phase::Cancel => {
+                let captured = self.win_mut(win).captured.take();
+                if let Some((cap, _)) = captured {
+                    if self.exists(cap) {
+                        if let Some(h) = self.node(cap).h.pointer.clone() {
+                            let p = mk(self, cap, ev.phase);
+                            calls.push(Box::new(move || {
+                                h(&p);
+                            }));
+                        }
+                    }
+                }
+                let target = self.press_target.take();
+                self.set_active(win, None);
+                self.set_hot(win, if ev.touch { None } else { hit }, &mut calls);
+                if ev.phase == Phase::Up {
+                    if let Some(t) = target {
+                        let chain = self.chain(hit);
+                        if chain.contains(&t) && self.exists(t) {
+                            if let Some(h) = self.node(t).h.click.clone() {
+                                calls.push(Box::new(move || h()));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        calls
+    }
+
+    /// Scrolls the nearest scroll area under the pointer, or calls the nearest wheel handler.
+    pub(crate) fn route_wheel(&mut self, win: WinId, x: f64, y: f64, dx: f64, dy: f64, calls: &mut Vec<Call>) -> bool {
+        let mut cur = self.hit_any(win, x, y);
+        while let Some(id) = cur {
+            if let Some(h) = self.node(id).h.wheel.clone() {
+                calls.push(Box::new(move || {
+                    h(dx, dy);
+                }));
+                return true;
+            }
+            let s = self.taffy.style(id).unwrap();
+            let (sx, sy) = (s.overflow.x == taffy::Overflow::Scroll, s.overflow.y == taffy::Overflow::Scroll);
+            if sx || sy {
+                let (mx, my) = self.scroll_max(id);
+                let cur_s = self.node(id).scroll;
+                let wants_y = sy && my > 0.0 && ((dy > 0.0 && cur_s.1 < my) || (dy < 0.0 && cur_s.1 > 0.0));
+                let wants_x = sx && mx > 0.0 && ((dx > 0.0 && cur_s.0 < mx) || (dx < 0.0 && cur_s.0 > 0.0));
+                if wants_y || wants_x {
+                    return self.scroll_by(id, if sx { dx } else { 0.0 }, if sy { dy } else { 0.0 });
+                }
+            }
+            cur = self.node(id).parent;
+        }
+        false
+    }
+
+    pub(crate) fn route_key(&mut self, win: WinId, ev: &KeyboardEvent) -> Vec<Call> {
+        let mut calls: Vec<Call> = Vec::new();
+        let w = self.win(win);
+        let start = w.focused.or_else(|| w.layers.last().map(|l| l.root)).unwrap_or(w.root);
+        for id in self.chain(Some(start)) {
+            if self.is_disabled(id) {
+                continue;
+            }
+            if let Some(h) = self.node(id).h.key.clone() {
+                let ev = ev.clone();
+                // Handlers decide; the first to return true consumes the event.
+                calls.push(Box::new(move || {
+                    KEY_CONSUMED.with(|c| {
+                        if !c.get() && h(&ev) {
+                            c.set(true);
+                        }
+                    });
+                }));
+            }
+        }
+        calls
+    }
+
+    /// Moves focus to the next (or previous) node in tab order.
+    pub fn focus_next(&mut self, win: WinId, backwards: bool) -> Vec<Call> {
+        let order = self.tab_order(win);
+        let mut calls = Vec::new();
+        if order.is_empty() {
+            return calls;
+        }
+        let cur = self.win(win).focused.and_then(|f| order.iter().position(|i| *i == f));
+        let next = match (cur, backwards) {
+            (Some(i), false) => order[(i + 1) % order.len()],
+            (Some(i), true) => order[(i + order.len() - 1) % order.len()],
+            (None, false) => order[0],
+            (None, true) => order[order.len() - 1],
+        };
+        self.set_focus_inner(win, Some(next), &mut calls);
+        calls
+    }
+}
+
+thread_local! {
+    static KEY_CONSUMED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// A pointer event for the window.
+#[derive(Clone, Copy, Debug)]
+pub struct PointerEvent {
+    pub phase: Phase,
+    pub x: f64,
+    pub y: f64,
+    pub button: u8,
+    pub touch: bool,
+    pub id: u64,
+    pub mods: Mods,
+}
+
+/// Routes a pointer event; returns whether anything may need a redraw.
+pub fn pointer(win: WinId, ev: PointerEvent) {
+    let calls = with_tree(|t| if t.window_alive(win) { t.route_pointer(win, ev) } else { Vec::new() });
+    run(calls);
+}
+
+/// Scrolls or calls a wheel handler; returns whether something handled it.
+pub fn wheel(win: WinId, x: f64, y: f64, dx: f64, dy: f64) -> bool {
+    let mut calls = Vec::new();
+    let handled = with_tree(|t| t.window_alive(win) && t.route_wheel(win, x, y, dx, dy, &mut calls));
+    run(calls);
+    handled
+}
+
+/// Routes a key event: focused node and its ancestors first, then Tab traversal and the
+/// Enter/Space activation of buttons. Returns whether it was used.
+pub fn key(win: WinId, ev: &KeyboardEvent) -> bool {
+    if ev.state != KeyState::Down {
+        // Key-up events go to handlers too (rare), but never trigger defaults.
+        let calls = with_tree(|t| if t.window_alive(win) { t.route_key(win, ev) } else { Vec::new() });
+        KEY_CONSUMED.with(|c| c.set(false));
+        run(calls);
+        return KEY_CONSUMED.with(|c| c.replace(false));
+    }
+    KEY_CONSUMED.with(|c| c.set(false));
+    let calls = with_tree(|t| if t.window_alive(win) { t.route_key(win, ev) } else { Vec::new() });
+    run(calls);
+    if KEY_CONSUMED.with(|c| c.replace(false)) {
+        return true;
+    }
+    match &ev.key {
+        Key::Named(NamedKey::Tab) if !ev.modifiers.ctrl() && !ev.modifiers.alt() => {
+            let calls = with_tree(|t| if t.window_alive(win) { t.focus_next(win, ev.modifiers.shift()) } else { Vec::new() });
+            run(calls);
+            true
+        }
+        Key::Named(NamedKey::Enter) => activate(win),
+        Key::Character(c) if c == " " => activate(win),
+        _ => false,
+    }
+}
+
+fn activate(win: WinId) -> bool {
+    let click = with_tree(|t| {
+        let mut cur = t.win(win).focused;
+        while let Some(i) = cur {
+            if let Some(h) = t.node(i).h.click.clone() {
+                return Some(h);
+            }
+            cur = t.node(i).parent;
+        }
+        None
+    });
+    match click {
+        Some(h) => {
+            h();
+            true
+        }
+        None => false,
+    }
+}
+
+/// Focuses `id` (or the first focusable node inside it).
+pub fn focus(id: NodeId) -> bool {
+    let mut calls = Vec::new();
+    let ok = with_tree(|t| {
+        if !t.exists(id) {
+            return false;
+        }
+        let Some(win) = t.window_of(id) else { return false };
+        match t.first_focusable(id) {
+            Some(target) => {
+                t.set_focus_inner(win, Some(target), &mut calls);
+                true
+            }
+            None => false,
+        }
+    });
+    run(calls);
+    ok
+}
+
+/// Removes keyboard focus from the window.
+pub fn blur(win: WinId) {
+    let mut calls = Vec::new();
+    with_tree(|t| {
+        if t.window_alive(win) {
+            t.set_focus_inner(win, None, &mut calls);
+        }
+    });
+    run(calls);
+}
+
+/// The focused node of a window.
+pub fn focused_node(win: WinId) -> Option<NodeId> {
+    with_tree(|t| if t.window_alive(win) { t.focused(win) } else { None })
+}

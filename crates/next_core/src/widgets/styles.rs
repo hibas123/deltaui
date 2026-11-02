@@ -1,0 +1,56 @@
+//! The look of each widget, from the theme's tokens. A widget applies its style reactively, so
+//! a theme change restyles it.
+
+use masonry::layout::Length;
+use masonry::peniko::Color;
+
+use crate::style::Style;
+use crate::theme::{theme_with, Theme};
+
+fn sp(t: &Theme, px: f64) -> f64 {
+    t.space(px)
+}
+
+/// The theme's tokens for a control's frame (button, dropdown field, step input).
+fn frame(t: &Theme, s: Style) -> Style {
+    s.rounded().border(t.border_width(), t.border)
+}
+
+/// Pushes `comp` (a [`Components`](crate::Components) slot) over a themed style.
+pub(crate) fn with_component(themed: Style, comp: &Style) -> Style {
+    themed.merged(comp)
+}
+
+pub(crate) fn button(s: Style) -> Style {
+    theme_with(|t| {
+        let themed = frame(t, Style::default())
+            .padding_xy(sp(t, 14.0), sp(t, 6.0))
+            .background(t.control)
+            .hovered(|s| s.background(t.control_hover).border_color(t.border_hover))
+            .focused(|s| s.border_color(t.focus))
+            .pressed(|s| s.background(t.control_active))
+            .disabled(|s| s.background(t.control_disabled).border_color(t.border));
+        // A hover background of the component keeps the label as it is.
+        let mut themed = with_component(themed, &t.components.button);
+        if t.components.button.sets_hover_background() && t.components.button.variant_text_color(crate::Variant::Hovered).is_none() {
+            if let Some(c) = t.components.button.text_color() {
+                themed = themed.hovered(|s| s.color(c));
+            }
+        }
+        themed.merged(&s)
+    })
+}
+
+pub(crate) fn card(s: Style) -> Style {
+    theme_with(|t| {
+        let st = Style::default()
+            .padding(sp(t, 16.0))
+            .rounded_large()
+            .background(t.surface)
+            .border(t.border_width(), t.border);
+        with_component(st, &t.components.card).merged(&s)
+    })
+}
+
+#[allow(dead_code)]
+pub(crate) fn unused(_: Color, _: Length) {}

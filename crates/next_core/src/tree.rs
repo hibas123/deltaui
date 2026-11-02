@@ -1,46 +1,166 @@
+//! The node tree: structure, styles and layout on Taffy. Painting is in `paint.rs`, input and
+//! focus in `input.rs`.
+
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use masonry::core::render_text;
 use masonry::imaging::record::Scene;
 use masonry::imaging::Painter;
-use masonry::kurbo::{Affine, Rect, RoundedRect, Stroke, Vec2};
-use masonry::peniko::{Brush, Color};
+use masonry::kurbo::{Point, Size as KSize};
+use masonry::layout::Dim;
+use masonry::peniko::Color;
 use taffy::prelude::*;
-use taffy::Style;
+use taffy::Style as TStyle;
 
-use crate::text::{Fonts, TextLeaf};
+use crate::style::{Style, Variant};
+use crate::text::{Overflow, TextLeaf, TextStyle};
 
-/// What a node looks like. Layout lives in the Taffy style.
-#[derive(Clone, Default)]
-pub struct Visual {
-    pub bg: Option<Color>,
-    pub hover_bg: Option<Color>,
-    pub border: Option<(f64, Color)>,
-    pub radius: f64,
-    /// A bar filled from the left to this fraction (progress bars): paint only, no layout.
-    pub fill: Option<(f32, Color)>,
+/// Interaction state a custom leaf draws itself in.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct PaintState {
+    pub hovered: bool,
+    pub pressed: bool,
+    pub focused: bool,
+    pub disabled: bool,
 }
 
-pub type DrawFn = Rc<dyn Fn(&mut Painter<'_>, masonry::kurbo::Size)>;
+/// Draws a custom leaf in its local coordinates.
+pub type DrawFn = Rc<dyn Fn(&mut Painter<'_>, KSize, PaintState)>;
+/// Measures a custom leaf for an optional maximum width.
+pub type MeasureFn = Rc<dyn Fn(Option<f32>) -> (f32, f32)>;
+
+/// A leaf that draws itself (charts, inputs, icons) and may measure itself.
+#[derive(Clone, Default)]
+pub struct Custom {
+    pub measure: Option<MeasureFn>,
+    pub draw: Option<DrawFn>,
+}
 
 pub(crate) enum Ctx {
     Text(TextLeaf),
-    /// A leaf that draws itself (charts, sparklines); its size comes from the style.
-    Canvas(DrawFn),
-    /// A leaf with a fixed size (an icon, a swatch).
-    Fixed(f32, f32),
+    Custom(Custom),
 }
 
-struct Node {
-    visual: Visual,
-    parent: Option<NodeId>,
-    children: Vec<NodeId>,
+/// How a view wants to sit in its parent, beyond what its style says.
+#[derive(Clone, Default)]
+pub struct Spec {
+    /// Flex factor in a row or column.
+    pub flex: Option<f64>,
+    /// Alignment inside a grid or overlay (`zstack`), 0 to 1 on both axes.
+    pub align: Option<(f32, f32)>,
+    /// A grid cell: column, row, column span, row span.
+    pub cell: Option<(u16, u16, u16, u16)>,
+    /// Fills the space it is offered on both axes (a `zstack`, `center`).
+    pub fill: bool,
+}
+
+/// Pointer events as handlers see them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Phase {
+    Down,
+    Move,
+    Up,
+    Cancel,
+}
+
+/// A pointer event in the coordinates of the node that gets it.
+#[derive(Clone, Copy, Debug)]
+pub struct Ptr {
+    pub phase: Phase,
+    /// Position relative to the node's top left corner.
+    pub x: f64,
+    pub y: f64,
+    /// Position in the window.
+    pub wx: f64,
+    pub wy: f64,
+    pub button: u8,
+    pub touch: bool,
+    pub id: u64,
+    pub shift: bool,
+    pub ctrl: bool,
+    pub alt: bool,
+    pub meta: bool,
+}
+
+pub type PointerFn = Rc<dyn Fn(&Ptr) -> bool>;
+pub type WheelFn = Rc<dyn Fn(f64, f64) -> bool>;
+pub type KeyFn = Rc<dyn Fn(&masonry::core::KeyboardEvent) -> bool>;
+
+#[derive(Clone, Default)]
+pub struct Handlers {
+    pub click: Option<Rc<dyn Fn()>>,
+    pub secondary: Option<Rc<dyn Fn(Point)>>,
+    pub pointer: Option<PointerFn>,
+    pub wheel: Option<WheelFn>,
+    pub key: Option<KeyFn>,
+    pub focus: Option<Rc<dyn Fn(bool)>>,
+    pub hover: Option<Rc<dyn Fn(bool)>>,
+    /// Text typed or pasted into a focused node (IME commit included).
+    pub text: Option<Rc<dyn Fn(&str)>>,
+}
+
+impl Handlers {
+    pub(crate) fn any(&self) -> bool {
+        self.click.is_some()
+            || self.secondary.is_some()
+            || self.pointer.is_some()
+            || self.wheel.is_some()
+            || self.key.is_some()
+            || self.focus.is_some()
+            || self.hover.is_some()
+            || self.text.is_some()
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Cursor {
+    #[default]
+    Default,
+    Pointer,
+    Text,
+    Grab,
+    Grabbing,
+    ResizeH,
+    ResizeV,
+    Move,
+    NotAllowed,
+    Crosshair,
+}
+
+pub(crate) struct Node {
+    pub(crate) id: NodeId,
+    /// Keeps the end of a scroll area in view while its content grows.
+    pub(crate) follow_end: bool,
+    /// A row or column: gets the theme's default gap.
+    pub(crate) stack: bool,
+    pub(crate) parent: Option<NodeId>,
+    pub(crate) children: Vec<NodeId>,
+    /// Structure: display, direction, alignment, overflow.
+    pub(crate) base: TStyle,
+    pub(crate) spec: Spec,
+    pub(crate) style: Style,
+    pub(crate) shown: bool,
     /// The node's own drawing in its local coordinates; rebuilt when it, or its size, changes.
-    scene: Option<(Scene, (f32, f32))>,
-    clip: bool,
-    scroll: f64,
-    on_click: Option<Rc<dyn Fn()>>,
+    pub(crate) scene: Option<(Scene, (f32, f32))>,
+    pub(crate) clip: bool,
+    pub(crate) scroll: (f64, f64),
+    pub(crate) h: Handlers,
+    pub(crate) focusable: bool,
+    /// Takes part in Tab traversal (default for focusable).
+    pub(crate) tab_stop: bool,
+    pub(crate) cursor: Cursor,
+    /// Blocks pointer events from reaching what is below, without handlers of its own.
+    pub(crate) block: bool,
+    pub(crate) disabled: bool,
+    // interaction state (hover/press/focus "within")
+    pub(crate) hot: bool,
+    pub(crate) active: bool,
+    pub(crate) focus_within: bool,
+    pub(crate) own_focus: bool,
+    pub(crate) label: Option<Rc<str>>,
+    pub(crate) role: Option<masonry::accesskit::Role>,
+    /// Anything the view layer wants to find again.
+    pub(crate) tag: Option<&'static str>,
 }
 
 /// Counters, for tests and benchmarks.
@@ -52,448 +172,631 @@ pub struct Stats {
     pub culled: usize,
 }
 
+pub type WinId = usize;
+
+pub(crate) struct Layer {
+    pub(crate) root: NodeId,
+    pub(crate) pos: (f32, f32),
+}
+
+pub(crate) struct Win {
+    pub(crate) root: NodeId,
+    pub(crate) layers: Vec<Layer>,
+    pub(crate) size: (f32, f32),
+    pub(crate) scale: f64,
+    pub(crate) background: Color,
+    pub(crate) hovered: Option<NodeId>,
+    pub(crate) pressed: Option<NodeId>,
+    pub(crate) captured: Option<(NodeId, u64)>,
+    pub(crate) focused: Option<NodeId>,
+    pub(crate) cursor: Cursor,
+}
+
 pub struct Tree {
-    taffy: TaffyTree<Ctx>,
-    nodes: Vec<Option<Node>>,
-    root: Option<NodeId>,
-    fonts: Fonts,
-    size: (f32, f32),
-    pub background: Color,
+    pub(crate) taffy: TaffyTree<Ctx>,
+    pub(crate) nodes: Vec<Option<Node>>,
+    pub(crate) wins: Vec<Option<Win>>,
     pub text_color: Color,
-    hovered: Option<NodeId>,
-    pressed: Option<NodeId>,
+    pub disabled_text_color: Color,
+    /// The gap of rows and columns without a gap of their own.
+    pub stack_gap: f32,
     pub stats: Stats,
+    pub(crate) press_target: Option<NodeId>,
+    /// Something changed since the last frame.
+    pub(crate) dirty: bool,
 }
 
 thread_local! {
-    static TREE: RefCell<Option<Rc<RefCell<Tree>>>> = const { RefCell::new(None) };
+    static TREE: RefCell<Tree> = RefCell::new(Tree::new());
 }
 
-/// Installs `tree` as the current tree of this thread (what the signal bindings write to).
-pub fn install(tree: Tree) -> Rc<RefCell<Tree>> {
-    let rc = Rc::new(RefCell::new(tree));
-    TREE.with(|t| *t.borrow_mut() = Some(rc.clone()));
-    rc
-}
-
-/// Runs `f` on the current tree.
+/// Runs `f` on the tree of this thread (all windows live in it).
 pub fn with_tree<R>(f: impl FnOnce(&mut Tree) -> R) -> R {
-    let rc = TREE.with(|t| t.borrow().clone()).expect("no tree installed");
-    let mut tree = rc.borrow_mut();
-    f(&mut tree)
+    TREE.with(|t| f(&mut t.borrow_mut()))
 }
 
 /// Taffy's ids are slotmap keys: the slot is the low 32 bits, the generation sits above.
-fn ix(id: NodeId) -> usize {
+pub(crate) fn ix(id: NodeId) -> usize {
     (u64::from(id) & 0xffff_ffff) as usize
 }
 
+fn len(v: f64) -> LengthPercentage {
+    length(v as f32)
+}
+
 impl Tree {
-    pub fn new(font: Option<&'static [u8]>, family: Option<&'static str>) -> Self {
+    fn new() -> Self {
         let mut taffy = TaffyTree::new();
         taffy.enable_rounding();
         Self {
             taffy,
             nodes: Vec::new(),
-            root: None,
-            fonts: Fonts::new(font, family),
-            size: (0.0, 0.0),
-            background: Color::from_rgb8(24, 26, 32),
+            wins: Vec::new(),
             text_color: Color::from_rgb8(225, 228, 235),
-            hovered: None,
-            pressed: None,
+            disabled_text_color: Color::from_rgb8(120, 124, 135),
+            stack_gap: 8.0,
             stats: Stats::default(),
+            press_target: None,
+            dirty: true,
         }
     }
 
-    fn node(&mut self, id: NodeId) -> &mut Node {
+    pub(crate) fn node(&self, id: NodeId) -> &Node {
+        self.nodes[ix(id)].as_ref().expect("live node")
+    }
+
+    pub(crate) fn node_mut(&mut self, id: NodeId) -> &mut Node {
+        self.dirty = true;
         self.nodes[ix(id)].as_mut().expect("live node")
     }
 
-    fn add(&mut self, id: NodeId, kids: &[NodeId]) -> NodeId {
+    pub fn exists(&self, id: NodeId) -> bool {
+        self.nodes.get(ix(id)).is_some_and(|n| n.is_some()) && self.taffy.style(id).is_ok()
+    }
+
+    fn register(&mut self, id: NodeId, base: TStyle) -> NodeId {
         if self.nodes.len() <= ix(id) {
             self.nodes.resize_with(ix(id) + 1, || None);
         }
         self.nodes[ix(id)] = Some(Node {
-            visual: Visual::default(),
+            id,
+            follow_end: false,
+            stack: false,
             parent: None,
-            children: kids.to_vec(),
+            children: Vec::new(),
+            base,
+            spec: Spec::default(),
+            style: Style::default(),
+            shown: true,
             scene: None,
             clip: false,
-            scroll: 0.0,
-            on_click: None,
+            scroll: (0.0, 0.0),
+            h: Handlers::default(),
+            focusable: false,
+            tab_stop: true,
+            cursor: Cursor::Default,
+            block: false,
+            disabled: false,
+            hot: false,
+            active: false,
+            focus_within: false,
+            own_focus: false,
+            label: None,
+            role: None,
+            tag: None,
         });
-        for k in kids {
-            self.node(*k).parent = Some(id);
-        }
         id
     }
 
-    pub fn container(&mut self, style: Style, kids: &[NodeId]) -> NodeId {
-        let id = self.taffy.new_with_children(style, kids).unwrap();
-        self.add(id, kids)
+    // ---- Creation
+
+    /// A flex container (column by default).
+    pub fn new_box(&mut self, base: TStyle) -> NodeId {
+        let id = self.taffy.new_leaf(base.clone()).unwrap();
+        self.register(id, base)
     }
 
-    pub fn text(&mut self, text: String, wrap: bool) -> NodeId {
-        let leaf = TextLeaf::new(text, 15.0, self.text_color, wrap);
-        let id = self.taffy.new_leaf_with_context(Style::default(), Ctx::Text(leaf)).unwrap();
-        self.add(id, &[])
+    pub fn new_text(&mut self, text: String, style: TextStyle, color: Option<Color>, overflow: Overflow) -> NodeId {
+        let leaf = TextLeaf::new(text, style, color, overflow);
+        let mut base = TStyle::default();
+        if matches!(overflow, Overflow::Clip | Overflow::Ellipsis) {
+            base.min_size.width = length(0.0);
+        }
+        let id = self.taffy.new_leaf_with_context(base.clone(), Ctx::Text(leaf)).unwrap();
+        self.register(id, base)
     }
 
-    pub fn fixed(&mut self, w: f32, h: f32) -> NodeId {
-        let id = self.taffy.new_leaf_with_context(Style::default(), Ctx::Fixed(w, h)).unwrap();
-        self.add(id, &[])
+    pub fn new_custom(&mut self, custom: Custom) -> NodeId {
+        let base = TStyle { flex_shrink: 0.0, ..Default::default() };
+        let id = self.taffy.new_leaf_with_context(base.clone(), Ctx::Custom(custom)).unwrap();
+        self.register(id, base)
     }
 
-    pub fn canvas(&mut self, w: f32, h: f32, draw: DrawFn) -> NodeId {
-        let style = Style { size: Size { width: length(w), height: length(h) }, flex_shrink: 0.0, ..Default::default() };
-        let id = self.taffy.new_leaf_with_context(style, Ctx::Canvas(draw)).unwrap();
-        self.add(id, &[])
+    // ---- Structure
+
+    pub fn children(&self, id: NodeId) -> &[NodeId] {
+        &self.node(id).children
     }
 
-    /// Redraws a node (a canvas whose data changed). Paint only.
-    pub fn invalidate(&mut self, id: NodeId) {
-        self.node(id).scene = None;
+    pub fn parent(&self, id: NodeId) -> Option<NodeId> {
+        self.node(id).parent
     }
 
-    pub fn set_fill(&mut self, id: NodeId, fraction: f32, color: Color) {
-        self.visual_mut(id, |v| v.fill = Some((fraction.clamp(0.0, 1.0), color)));
+    pub fn index_in_parent(&self, id: NodeId) -> Option<usize> {
+        let p = self.node(id).parent?;
+        self.node(p).children.iter().position(|c| *c == id)
     }
 
-    pub fn set_text_size(&mut self, id: NodeId, size: f32) {
-        if let Some(Ctx::Text(leaf)) = self.taffy.get_node_context_mut(id) {
-            if leaf.size == size {
-                return;
-            }
-            leaf.size = size;
-            leaf.invalidate();
-        } else {
+    /// Inserts a detached `child` into `parent` at `index`.
+    pub fn insert_child(&mut self, parent: NodeId, index: usize, child: NodeId) {
+        debug_assert!(self.node(child).parent.is_none(), "child already has a parent");
+        let index = index.min(self.node(parent).children.len());
+        self.taffy.insert_child_at_index(parent, index, child).unwrap();
+        self.node_mut(parent).children.insert(index, child);
+        self.node_mut(child).parent = Some(parent);
+        self.node_mut(parent).scene = None;
+        self.compose(child);
+    }
+
+    pub fn add_child(&mut self, parent: NodeId, child: NodeId) {
+        let n = self.node(parent).children.len();
+        self.insert_child(parent, n, child);
+    }
+
+    /// Replaces all children of `parent` (the old ones stay alive, detached).
+    pub fn set_children(&mut self, parent: NodeId, kids: &[NodeId]) {
+        for c in self.node(parent).children.clone() {
+            self.detach(c);
+        }
+        for (i, k) in kids.iter().enumerate() {
+            self.insert_child(parent, i, *k);
+        }
+    }
+
+    /// Takes `id` out of its parent without destroying it.
+    pub fn detach(&mut self, id: NodeId) {
+        if let Some(p) = self.node(id).parent {
+            let all = self.descendants(id);
+            self.drop_interaction_state(&all);
+            let _ = self.taffy.remove_child(p, id);
+            self.node_mut(p).children.retain(|c| *c != id);
+            self.node_mut(p).scene = None;
+            self.node_mut(id).parent = None;
+        }
+    }
+
+    /// Moves a child to another index of the same parent.
+    pub fn move_child(&mut self, id: NodeId, to: usize) {
+        let Some(p) = self.node(id).parent else { return };
+        let _ = self.taffy.remove_child(p, id);
+        self.node_mut(p).children.retain(|c| *c != id);
+        let to = to.min(self.node(p).children.len());
+        self.taffy.insert_child_at_index(p, to, id).unwrap();
+        self.node_mut(p).children.insert(to, id);
+        self.node_mut(p).scene = None;
+    }
+
+    pub fn swap_children(&mut self, parent: NodeId, a: usize, b: usize) {
+        if a == b {
             return;
         }
-        self.taffy.mark_dirty(id).unwrap();
-        self.node(id).scene = None;
+        let (lo, hi) = if a < b { (a, b) } else { (b, a) };
+        let kids = &self.node(parent).children;
+        let (c_lo, c_hi) = (kids[lo], kids[hi]);
+        self.move_child(c_hi, lo);
+        self.move_child(c_lo, hi);
     }
 
-    pub fn set_root(&mut self, id: NodeId) {
-        self.root = Some(id);
-    }
-
-    // ---- Setters: each marks only what the change affects.
-
-    pub fn style_mut(&mut self, id: NodeId, f: impl FnOnce(&mut Style)) {
-        let mut s = self.taffy.style(id).unwrap().clone();
-        f(&mut s);
-        if &s != self.taffy.style(id).unwrap() {
-            self.taffy.set_style(id, s).unwrap(); // marks layout dirty up the chain
+    /// Removes a node and everything below it.
+    pub fn remove_subtree(&mut self, id: NodeId) {
+        if !self.exists(id) {
+            return;
+        }
+        let all = self.descendants(id);
+        self.detach(id);
+        self.drop_interaction_state(&all);
+        for n in all.iter().rev() {
+            let _ = self.taffy.remove(*n);
+            self.nodes[ix(*n)] = None;
         }
     }
 
-    pub fn visual_mut(&mut self, id: NodeId, f: impl FnOnce(&mut Visual)) {
+    pub fn descendants(&self, id: NodeId) -> Vec<NodeId> {
+        let mut all = vec![id];
+        let mut i = 0;
+        while i < all.len() {
+            all.extend(self.node(all[i]).children.iter().copied());
+            i += 1;
+        }
+        all
+    }
+
+    // ---- Styles
+
+    /// Sets the style of a node: visual look, padding, border, gap and size.
+    pub fn set_style(&mut self, id: NodeId, style: Style) {
         let n = self.node(id);
-        let mut v = n.visual.clone();
-        f(&mut v);
-        if v.bg != n.visual.bg || v.border != n.visual.border || v.radius != n.visual.radius || v.fill != n.visual.fill || v.hover_bg != n.visual.hover_bg {
-            n.visual = v;
-            n.scene = None; // paint only
-        }
-    }
-
-    pub fn set_text(&mut self, id: NodeId, text: String) {
-        if let Some(Ctx::Text(leaf)) = self.taffy.get_node_context_mut(id) {
-            if leaf.text == text {
-                return;
-            }
-            leaf.text = text;
-            leaf.invalidate();
-        } else {
+        if n.style == style {
             return;
         }
-        self.taffy.mark_dirty(id).unwrap();
-        self.node(id).scene = None;
+        let color_changed = n.style.color != style.color
+            || n.style.variants.iter().any(|(_, s)| s.color.is_some())
+            || style.variants.iter().any(|(_, s)| s.color.is_some());
+        let layout_changed = n.style.padding != style.padding
+            || n.style.border_width != style.border_width
+            || n.style.gap != style.gap
+            || n.style.width != style.width
+            || n.style.height != style.height;
+        let node = self.node_mut(id);
+        node.style = style;
+        node.scene = None;
+        if color_changed {
+            self.invalidate_text_below(id);
+        }
+        if layout_changed {
+            self.compose(id);
+            for c in self.node(id).children.clone() {
+                self.compose(c);
+            }
+        }
     }
 
-    pub fn set_text_color(&mut self, id: NodeId, color: Color) {
-        if let Some(Ctx::Text(leaf)) = self.taffy.get_node_context_mut(id) {
-            if leaf.color != color {
-                leaf.color = color; // no relayout: color is not part of the shaped layout
-                self.node(id).scene = None;
+    pub fn style_of(&self, id: NodeId) -> &Style {
+        &self.node(id).style
+    }
+
+    /// Changes the structure style (direction, alignment, …) of a node.
+    pub fn set_base(&mut self, id: NodeId, f: impl FnOnce(&mut TStyle)) {
+        let mut b = self.node(id).base.clone();
+        f(&mut b);
+        self.node_mut(id).base = b;
+        self.compose(id);
+        for c in self.node(id).children.clone() {
+            self.compose(c);
+        }
+    }
+
+    pub fn set_spec(&mut self, id: NodeId, f: impl FnOnce(&mut Spec)) {
+        let mut s = self.node(id).spec.clone();
+        f(&mut s);
+        self.node_mut(id).spec = s;
+        self.compose(id);
+    }
+
+    pub fn spec_of(&self, id: NodeId) -> &Spec {
+        &self.node(id).spec
+    }
+
+    pub fn base_of(&self, id: NodeId) -> &TStyle {
+        &self.node(id).base
+    }
+
+    /// Composes the Taffy style of a node from its structure, its style and its place in the
+    /// parent.
+    pub(crate) fn compose(&mut self, id: NodeId) {
+        let n = self.node(id);
+        let mut s = n.base.clone();
+        let st = &n.style;
+        if let Some(p) = st.padding {
+            s.padding = taffy::Rect {
+                left: len(p.left.get()),
+                right: len(p.right.get()),
+                top: len(p.top.get()),
+                bottom: len(p.bottom.get()),
+            };
+        }
+        if let Some(b) = st.border_width {
+            let w = len(b.width.get());
+            s.border = taffy::Rect { left: w, right: w, top: w, bottom: w };
+        }
+        if let Some(g) = st.gap {
+            let v = len(g.gap.get());
+            s.gap = taffy::Size { width: v, height: v };
+        } else if n.stack {
+            let v = length(self.stack_gap);
+            s.gap = taffy::Size { width: v, height: v };
+        }
+        // What the parent lays out with decides what "stretch" means.
+        let (pdisp, pdir) = match n.parent {
+            Some(p) => {
+                let b = &self.node(p).base;
+                (b.display, b.flex_direction)
             }
+            None => (Display::Flex, FlexDirection::Column),
+        };
+        let main_is_x = matches!(pdir, FlexDirection::Row | FlexDirection::RowReverse);
+        let mut blocked = false;
+        let fill = if n.spec.fill { Some(Dim::Stretch) } else { None };
+        for (is_x, dim) in [(true, st.width.or(fill)), (false, st.height.or(fill))] {
+            let Some(dim) = dim else { continue };
+            let v = match dim {
+                Dim::Fixed(l) => {
+                    blocked = true;
+                    length(l.get() as f32)
+                }
+                Dim::Ratio(r) => percent(r as f32),
+                Dim::Stretch => {
+                    if pdisp == Display::Grid {
+                        // grid items stretch by default
+                    } else if is_x == main_is_x {
+                        s.flex_grow = s.flex_grow.max(1.0);
+                        if is_x {
+                            s.min_size.width = length(0.0);
+                        } else {
+                            s.min_size.height = length(0.0);
+                        }
+                    } else {
+                        s.align_self = Some(AlignItems::STRETCH);
+                    }
+                    auto()
+                }
+                _ => auto(),
+            };
+            if is_x {
+                s.size.width = v;
+            } else {
+                s.size.height = v;
+            }
+        }
+        if blocked {
+            s.flex_shrink = 0.0;
+        }
+        let sp = &n.spec;
+        if let Some(f) = sp.flex {
+            s.flex_grow = f as f32;
+            if main_is_x {
+                s.min_size.width = length(0.0);
+            } else {
+                s.min_size.height = length(0.0);
+            }
+        }
+        if let Some((ax, ay)) = sp.align {
+            let al = |v: f32| {
+                if v <= 0.01 {
+                    AlignItems::START
+                } else if v >= 0.99 {
+                    AlignItems::END
+                } else {
+                    AlignItems::CENTER
+                }
+            };
+            s.justify_self = Some(al(ax));
+            s.align_self = Some(al(ay));
+        }
+        if let Some((c, r, cs, rs)) = sp.cell {
+            s.grid_column = Line { start: line(c as i16 + 1), end: taffy::style_helpers::span(cs) };
+            s.grid_row = Line { start: line(r as i16 + 1), end: taffy::style_helpers::span(rs) };
+        }
+        if !n.shown {
+            s.display = Display::None;
+        }
+        if self.taffy.style(id).map(|old| *old != s).unwrap_or(true) {
+            self.taffy.set_style(id, s).unwrap();
+            self.dirty = true;
         }
     }
 
     pub fn set_displayed(&mut self, id: NodeId, shown: bool) {
-        self.style_mut(id, |s| s.display = if shown { Display::Flex } else { Display::None });
+        if self.node(id).shown != shown {
+            self.node_mut(id).shown = shown;
+            if !shown {
+                let all = self.descendants(id);
+                self.drop_interaction_state(&all);
+            }
+            self.compose(id);
+        }
     }
 
-    pub fn set_clip(&mut self, id: NodeId, scroll: bool) {
-        self.node(id).clip = true;
-        if scroll {
-            self.style_mut(id, |s| s.overflow = taffy::Point { x: taffy::Overflow::Hidden, y: taffy::Overflow::Scroll });
+    pub fn displayed(&self, id: NodeId) -> bool {
+        self.node(id).shown
+    }
+
+    /// Marks a node as a row or column (it gets the theme's default gap).
+    pub fn set_stack(&mut self, id: NodeId, stack: bool) {
+        self.node_mut(id).stack = stack;
+        self.compose(id);
+    }
+
+    /// Sets the default gap of rows and columns and the text colors of the theme.
+    pub fn set_theme_values(&mut self, text: Color, disabled_text: Color, stack_gap: f32) {
+        let colors = self.text_color != text || self.disabled_text_color != disabled_text;
+        self.text_color = text;
+        self.disabled_text_color = disabled_text;
+        if colors {
+            for n in self.nodes.iter_mut().flatten() {
+                n.scene = None;
+            }
         }
+        if self.stack_gap != stack_gap {
+            self.stack_gap = stack_gap;
+            let ids: Vec<NodeId> = self.nodes.iter().flatten().filter(|n| n.stack).map(|n| n.id).collect();
+            for id in ids {
+                self.compose(id);
+            }
+        }
+    }
+
+    /// Gives every text node whose size follows the theme its new size.
+    pub fn retheme_text(&mut self, theme: &crate::Theme) {
+        let ids: Vec<NodeId> = self.nodes.iter().flatten().map(|n| n.id).collect();
+        for id in ids {
+            let size = match self.taffy.get_node_context(id) {
+                Some(Ctx::Text(t)) => t.rule.map(|r| r(theme)),
+                _ => None,
+            };
+            if let Some(size) = size {
+                self.set_text_style(id, |s| s.size = size);
+            }
+        }
+    }
+
+    pub fn set_text_rule(&mut self, id: NodeId, rule: Option<fn(&crate::Theme) -> f32>) {
+        if let Some(Ctx::Text(t)) = self.taffy.get_node_context_mut(id) {
+            t.rule = rule;
+        }
+    }
+
+    pub fn set_clip(&mut self, id: NodeId, clip: bool) {
+        self.node_mut(id).clip = clip;
+    }
+
+    /// Makes the node a scroll area on the given axes (it clips and keeps an offset).
+    pub fn set_scrollable(&mut self, id: NodeId, x: bool, y: bool) {
+        self.node_mut(id).clip = true;
+        self.set_base(id, |b| {
+            b.overflow = taffy::Point {
+                x: if x { taffy::Overflow::Scroll } else { taffy::Overflow::Hidden },
+                y: if y { taffy::Overflow::Scroll } else { taffy::Overflow::Hidden },
+            };
+            b.scrollbar_width = 0.0;
+        });
+        self.node_mut(id).block = true;
+    }
+
+    pub fn set_follow_end(&mut self, id: NodeId, follow: bool) {
+        self.node_mut(id).follow_end = follow;
+    }
+
+    pub fn set_label(&mut self, id: NodeId, label: Option<Rc<str>>) {
+        self.node_mut(id).label = label;
+    }
+
+    pub fn set_role(&mut self, id: NodeId, role: masonry::accesskit::Role) {
+        self.node_mut(id).role = Some(role);
+    }
+
+    pub fn set_tag(&mut self, id: NodeId, tag: &'static str) {
+        self.node_mut(id).tag = Some(tag);
+    }
+
+    pub fn set_cursor(&mut self, id: NodeId, cursor: Cursor) {
+        self.node_mut(id).cursor = cursor;
+    }
+
+    pub fn set_block(&mut self, id: NodeId, block: bool) {
+        self.node_mut(id).block = block;
+    }
+
+    pub fn set_focusable(&mut self, id: NodeId, focusable: bool) {
+        self.node_mut(id).focusable = focusable;
+    }
+
+    pub fn set_tab_stop(&mut self, id: NodeId, stop: bool) {
+        self.node_mut(id).tab_stop = stop;
+    }
+
+    pub fn set_disabled(&mut self, id: NodeId, disabled: bool) {
+        if self.node(id).disabled != disabled {
+            self.node_mut(id).disabled = disabled;
+            for d in self.descendants(id) {
+                self.node_mut(d).scene = None;
+            }
+            if disabled {
+                self.drop_focus_if_disabled(id);
+            }
+        }
+    }
+
+    /// Whether the node or an ancestor is disabled.
+    pub fn is_disabled(&self, mut id: NodeId) -> bool {
+        loop {
+            let n = self.node(id);
+            if n.disabled {
+                return true;
+            }
+            match n.parent {
+                Some(p) => id = p,
+                None => return false,
+            }
+        }
+    }
+
+    pub fn handlers_mut(&mut self, id: NodeId) -> &mut Handlers {
+        &mut self.node_mut(id).h
     }
 
     pub fn set_on_click(&mut self, id: NodeId, f: Rc<dyn Fn()>) {
-        self.node(id).on_click = Some(f);
+        self.node_mut(id).h.click = Some(f);
     }
 
-    pub fn style_of(&self, id: NodeId) -> &Style {
-        self.taffy.style(id).unwrap()
-    }
+    // ---- Content setters: each marks only what the change affects.
 
-    /// Whether `id` is shown (not `display: none`).
-    pub fn displayed(&self, id: NodeId) -> bool {
-        self.taffy.style(id).unwrap().display != Display::None
-    }
-
-    // ---- Frame
-
-    pub fn layout_if_needed(&mut self, width: f32, height: f32) {
-        let root = self.root.expect("root");
-        if self.size == (width, height) && !self.taffy.dirty(root).unwrap() {
-            return;
+    /// Redraws a node (a canvas whose data changed). Paint only.
+    pub fn invalidate(&mut self, id: NodeId) {
+        if self.exists(id) {
+            self.node_mut(id).scene = None;
         }
-        self.size = (width, height);
-        self.stats.layouts += 1;
-        let fonts = &mut self.fonts;
-        self.taffy
-            .compute_layout_with_measure(
-                root,
-                Size { width: AvailableSpace::Definite(width), height: AvailableSpace::Definite(height) },
-                |inputs, _id, ctx, style| {
-                    taffy::compute_leaf_layout(inputs, style, |_, _| 0.0, |known, avail| {
-                        let max_w = known.width.or(match avail.width {
-                            AvailableSpace::Definite(w) => Some(w),
-                            AvailableSpace::MinContent => Some(0.0),
-                            AvailableSpace::MaxContent => None,
-                        });
-                        let (w, h) = match ctx {
-                            Some(Ctx::Text(t)) => t.measure(fonts, max_w),
-                            Some(Ctx::Fixed(w, h)) => (*w, *h),
-                            Some(Ctx::Canvas(_)) => (0.0, 0.0),
-                            None => (0.0, 0.0),
-                        };
-                        Size { width: known.width.unwrap_or(w), height: known.height.unwrap_or(h) }
-                    })
-                },
-            )
-            .unwrap();
     }
 
-    /// Lays out (if needed) and paints the window into a scene.
-    pub fn frame(&mut self, width: u32, height: u32) -> Scene {
-        self.layout_if_needed(width as f32, height as f32);
-        let mut out = Scene::new();
-        Painter::new(&mut out).fill_rect(Rect::new(0.0, 0.0, width as f64, height as f64), self.background);
-        let clip = Rect::new(0.0, 0.0, width as f64, height as f64);
-        self.paint(self.root.unwrap(), Vec2::ZERO, clip, &mut out);
-        out
-    }
-
-    fn paint(&mut self, id: NodeId, origin: Vec2, clip: Rect, out: &mut Scene) {
-        if self.taffy.style(id).unwrap().display == Display::None {
-            return;
+    /// The node's measured size changed (custom leaf): lay out again.
+    pub fn invalidate_layout(&mut self, id: NodeId) {
+        if self.exists(id) {
+            self.node_mut(id).scene = None;
+            let _ = self.taffy.mark_dirty(id);
         }
-        let l = *self.taffy.layout(id).unwrap();
-        let abs = Rect::from_origin_size(
-            (origin.x + l.location.x as f64, origin.y + l.location.y as f64),
-            (l.size.width as f64, l.size.height as f64),
-        );
-        let visible = abs.x1 > clip.x0 && abs.x0 < clip.x1 && abs.y1 > clip.y0 && abs.y0 < clip.y1;
-        let clips = self.nodes[ix(id)].as_ref().unwrap().clip;
-        if !visible {
-            self.stats.culled += 1;
-            if clips {
-                return; // the children are inside this box, so they are outside the clip as well
+    }
+
+    pub fn set_text(&mut self, id: NodeId, text: &str) {
+        if let Some(Ctx::Text(leaf)) = self.taffy.get_node_context_mut(id) {
+            if leaf.text == text {
+                return;
             }
-        }
-        let child_clip = if clips {
-            Painter::new(&mut *out).push_fill_clip(abs);
-            Rect::new(abs.x0.max(clip.x0), abs.y0.max(clip.y0), abs.x1.min(clip.x1), abs.y1.min(clip.y1))
+            leaf.text = text.to_string();
+            leaf.invalidate();
         } else {
-            clip
-        };
-        if visible {
-            self.ensure_scene(id, (l.size.width, l.size.height));
-            let scene = &self.nodes[ix(id)].as_ref().unwrap().scene.as_ref().unwrap().0;
-            out.append_transformed(scene, Affine::translate((abs.x0, abs.y0)));
-            self.stats.scene_appends += 1;
-        }
-        let scroll = self.nodes[ix(id)].as_ref().unwrap().scroll;
-        let child_origin = Vec2::new(abs.x0, abs.y0 - scroll);
-        for i in 0..self.nodes[ix(id)].as_ref().unwrap().children.len() {
-            let c = self.nodes[ix(id)].as_ref().unwrap().children[i];
-            self.paint(c, child_origin, child_clip, out);
-        }
-        if clips {
-            Painter::new(&mut *out).pop_clip();
-        }
-    }
-
-    fn ensure_scene(&mut self, id: NodeId, size: (f32, f32)) {
-        let node = self.nodes[ix(id)].as_mut().unwrap();
-        if matches!(&node.scene, Some((_, s)) if *s == size) {
             return;
         }
-        self.stats.scene_builds += 1;
-        let hot = self.hovered == Some(id) || self.pressed == Some(id);
-        let v = node.visual.clone();
-        let mut scene = Scene::new();
-        {
-            let mut p = Painter::new(&mut scene);
-            let shape = RoundedRect::new(0.0, 0.0, size.0 as f64, size.1 as f64, v.radius);
-            let bg = if hot { v.hover_bg.or(v.bg) } else { v.bg };
-            if let Some(bg) = bg {
-                p.fill(shape, bg).draw();
+        self.taffy.mark_dirty(id).unwrap();
+        self.node_mut(id).scene = None;
+    }
+
+    pub fn set_text_style(&mut self, id: NodeId, f: impl FnOnce(&mut TextStyle)) {
+        if let Some(Ctx::Text(leaf)) = self.taffy.get_node_context_mut(id) {
+            let mut st = leaf.style;
+            f(&mut st);
+            if st == leaf.style {
+                return;
             }
-            if let Some((frac, color)) = v.fill {
-                let w = size.0 as f64 * frac as f64;
-                if w > 0.0 {
-                    p.fill(RoundedRect::new(0.0, 0.0, w, size.1 as f64, v.radius), color).draw();
-                }
-            }
-            if let Some((w, c)) = v.border {
-                let inset = RoundedRect::new(w / 2.0, w / 2.0, size.0 as f64 - w / 2.0, size.1 as f64 - w / 2.0, (v.radius - w / 2.0).max(0.0));
-                p.stroke(inset, &Stroke::new(w), c).draw();
-            }
-            match self.taffy.get_node_context_mut(id) {
-                Some(Ctx::Text(t)) => {
-                    let color = t.color;
-                    let layout = t.layout_for(&mut self.fonts, size.0);
-                    render_text(&mut p, Affine::IDENTITY, layout, &[Brush::Solid(color)], false);
-                }
-                Some(Ctx::Canvas(draw)) => {
-                    let draw = draw.clone();
-                    draw(&mut p.as_dyn(), masonry::kurbo::Size::new(size.0 as f64, size.1 as f64));
-                }
-                _ => {}
+            leaf.style = st;
+            leaf.invalidate();
+        } else {
+            return;
+        }
+        self.taffy.mark_dirty(id).unwrap();
+        self.node_mut(id).scene = None;
+    }
+
+    pub fn set_text_color(&mut self, id: NodeId, color: Option<Color>) {
+        if let Some(Ctx::Text(leaf)) = self.taffy.get_node_context_mut(id) {
+            if leaf.color != color {
+                leaf.color = color; // no relayout: color is not part of the shaped layout
+                self.node_mut(id).scene = None;
             }
         }
-        node.scene = Some((scene, size));
     }
 
-    // ---- Input
-
-    /// The deepest node under (x, y), with its ancestors' scroll offsets and clips applied.
-    pub fn hit(&self, x: f64, y: f64) -> Option<NodeId> {
-        self.hit_node(self.root?, Vec2::ZERO, x, y)
-    }
-
-    fn hit_node(&self, id: NodeId, origin: Vec2, x: f64, y: f64) -> Option<NodeId> {
-        if self.taffy.style(id).unwrap().display == Display::None {
-            return None;
-        }
-        let l = self.taffy.layout(id).unwrap();
-        let (x0, y0) = (origin.x + l.location.x as f64, origin.y + l.location.y as f64);
-        let inside = x >= x0 && x < x0 + l.size.width as f64 && y >= y0 && y < y0 + l.size.height as f64;
-        let n = self.nodes[ix(id)].as_ref().unwrap();
-        if n.clip && !inside {
-            return None;
-        }
-        let child_origin = Vec2::new(x0, y0 - n.scroll);
-        for c in n.children.iter().rev() {
-            if let Some(hit) = self.hit_node(*c, child_origin, x, y) {
-                return Some(hit);
+    pub fn set_text_overflow(&mut self, id: NodeId, overflow: Overflow) {
+        if let Some(Ctx::Text(leaf)) = self.taffy.get_node_context_mut(id) {
+            if leaf.overflow != overflow {
+                leaf.overflow = overflow;
+                leaf.invalidate();
+            } else {
+                return;
             }
+        } else {
+            return;
         }
-        inside.then_some(id)
+        let min = if matches!(overflow, Overflow::Clip | Overflow::Ellipsis) { length(0.0) } else { auto() };
+        self.set_base(id, |b| b.min_size.width = min);
+        self.taffy.mark_dirty(id).unwrap();
+        self.node_mut(id).scene = None;
     }
 
-    fn clickable(&self, mut id: Option<NodeId>) -> Option<NodeId> {
-        while let Some(i) = id {
-            let n = self.nodes[ix(i)].as_ref()?;
-            if n.on_click.is_some() {
-                return Some(i);
-            }
-            id = n.parent;
+    pub fn set_custom(&mut self, id: NodeId, custom: Custom) {
+        if let Some(Ctx::Custom(c)) = self.taffy.get_node_context_mut(id) {
+            *c = custom;
         }
-        None
-    }
-
-    fn set_hot(&mut self, hovered: Option<NodeId>, pressed: Option<NodeId>) {
-        for id in [self.hovered, self.pressed, hovered, pressed].into_iter().flatten() {
-            if (self.hovered != hovered || self.pressed != pressed) && self.nodes[ix(id)].is_some() {
-                self.node(id).scene = None;
-            }
-        }
-        self.hovered = hovered;
-        self.pressed = pressed;
-    }
-
-    pub fn pointer_move(&mut self, x: f64, y: f64) {
-        let target = self.clickable(self.hit(x, y));
-        self.set_hot(target, self.pressed);
-    }
-
-    pub fn pointer_down(&mut self, x: f64, y: f64) {
-        let target = self.clickable(self.hit(x, y));
-        self.set_hot(target, target);
-    }
-
-    /// Ends a press; returns the click handler to call once the tree is no longer borrowed.
-    pub fn pointer_up(&mut self, x: f64, y: f64) -> Option<Rc<dyn Fn()>> {
-        let target = self.clickable(self.hit(x, y));
-        let clicked = target.filter(|t| Some(*t) == self.pressed);
-        self.set_hot(target, None);
-        clicked.and_then(|t| self.node(t).on_click.clone())
-    }
-
-    /// Scrolls the nearest scroll area under the pointer. Moves no scene: only the translation.
-    pub fn wheel(&mut self, x: f64, y: f64, dy: f64) -> bool {
-        let mut cur = self.hit(x, y);
-        while let Some(id) = cur {
-            let l = *self.taffy.layout(id).unwrap();
-            let scrolls = self.taffy.style(id).unwrap().overflow.y == taffy::Overflow::Scroll;
-            if scrolls {
-                let max = l.scroll_height() as f64;
-                let n = self.node(id);
-                let new = (n.scroll + dy).clamp(0.0, max.max(0.0));
-                let moved = new != n.scroll;
-                n.scroll = new;
-                return moved;
-            }
-            cur = self.nodes[ix(id)].as_ref().unwrap().parent;
-        }
-        false
-    }
-
-    /// The window rectangle of a node (scroll offsets applied).
-    pub fn rect_of(&self, id: NodeId) -> Rect {
-        let mut chain = vec![id];
-        while let Some(p) = self.nodes[ix(*chain.last().unwrap())].as_ref().unwrap().parent {
-            chain.push(p);
-        }
-        let (mut x, mut y) = (0.0, 0.0);
-        for (i, n) in chain.iter().rev().enumerate() {
-            let l = self.taffy.layout(*n).unwrap();
-            x += l.location.x as f64;
-            y += l.location.y as f64;
-            if i + 1 < chain.len() {
-                y -= self.nodes[ix(*n)].as_ref().unwrap().scroll;
-            }
-        }
-        let l = self.taffy.layout(id).unwrap();
-        Rect::from_origin_size((x, y), (l.size.width as f64, l.size.height as f64))
-    }
-
-    pub fn node_count(&self) -> usize {
-        self.taffy.total_node_count()
-    }
-}
-
-impl Tree {
-    /// The first text node showing `s` (for tests).
-    pub fn find_text(&self, s: &str) -> Option<NodeId> {
-        let root = self.root?;
-        let mut stack = vec![root];
-        while let Some(id) = stack.pop() {
-            if let Some(Ctx::Text(t)) = self.taffy.get_node_context(id) {
-                if t.text == s {
-                    return Some(id);
-                }
-            }
-            stack.extend(self.nodes[ix(id)].as_ref()?.children.iter().rev());
-        }
-        None
+        self.invalidate_layout(id);
     }
 
     pub fn text_of(&self, id: NodeId) -> String {
@@ -502,48 +805,351 @@ impl Tree {
             _ => String::new(),
         }
     }
-}
 
-impl Tree {
-    pub fn root_id(&self) -> NodeId {
-        self.root.expect("root")
+    pub fn is_text(&self, id: NodeId) -> bool {
+        matches!(self.taffy.get_node_context(id), Some(Ctx::Text(_)))
+    }
+
+    /// Clears the cached drawing of text and custom nodes below `id` (their inherited color
+    /// changed).
+    pub(crate) fn invalidate_text_below(&mut self, id: NodeId) {
+        for d in self.descendants(id) {
+            if matches!(self.taffy.get_node_context(d), Some(Ctx::Text(_)) | Some(Ctx::Custom(_))) {
+                self.node_mut(d).scene = None;
+            }
+        }
+    }
+
+    // ---- Windows
+
+    pub fn new_window(&mut self, root: NodeId, size: (f32, f32), scale: f64, background: Color) -> WinId {
+        let win = Win {
+            root,
+            layers: Vec::new(),
+            size,
+            scale,
+            background,
+            hovered: None,
+            pressed: None,
+            captured: None,
+            focused: None,
+            cursor: Cursor::Default,
+        };
+        self.set_base(root, |b| b.size = taffy::Size { width: length(size.0), height: length(size.1) });
+        if let Some(i) = self.wins.iter().position(|w| w.is_none()) {
+            self.wins[i] = Some(win);
+            i
+        } else {
+            self.wins.push(Some(win));
+            self.wins.len() - 1
+        }
+    }
+
+    /// Closes a window and destroys its nodes.
+    pub fn close_window(&mut self, win: WinId) {
+        if let Some(w) = self.wins.get_mut(win).and_then(|w| w.take()) {
+            for l in w.layers {
+                self.remove_subtree(l.root);
+            }
+            self.remove_subtree(w.root);
+        }
+    }
+
+    pub(crate) fn win(&self, win: WinId) -> &Win {
+        self.wins[win].as_ref().expect("live window")
+    }
+
+    pub(crate) fn win_mut(&mut self, win: WinId) -> &mut Win {
+        self.wins[win].as_mut().expect("live window")
+    }
+
+    pub fn window_alive(&self, win: WinId) -> bool {
+        self.wins.get(win).is_some_and(|w| w.is_some())
+    }
+
+    pub fn window_root(&self, win: WinId) -> NodeId {
+        self.win(win).root
+    }
+
+    pub fn window_size(&self, win: WinId) -> (f32, f32) {
+        self.win(win).size
+    }
+
+    pub fn set_window_root(&mut self, win: WinId, root: NodeId) {
+        let size = self.win(win).size;
+        let old = self.win(win).root;
+        self.win_mut(win).root = root;
+        self.set_base(root, |b| b.size = taffy::Size { width: length(size.0), height: length(size.1) });
+        if old != root {
+            self.remove_subtree(old);
+        }
+    }
+
+    pub fn resize(&mut self, win: WinId, size: (f32, f32), scale: f64) {
+        let w = self.win_mut(win);
+        let changed = w.size != size;
+        w.size = size;
+        w.scale = scale;
+        if changed {
+            let root = w.root;
+            let layers: Vec<_> = w.layers.iter().map(|l| l.root).collect();
+            self.set_base(root, |b| b.size = taffy::Size { width: length(size.0), height: length(size.1) });
+            for l in layers {
+                let _ = self.taffy.mark_dirty(l);
+            }
+        }
+    }
+
+    pub fn window_scale(&self, win: WinId) -> f64 {
+        self.win(win).scale
+    }
+
+    pub fn set_background(&mut self, win: WinId, color: Color) {
+        self.win_mut(win).background = color;
+    }
+
+    /// The window a node belongs to.
+    pub fn window_of(&self, mut id: NodeId) -> Option<WinId> {
+        while let Some(p) = self.node(id).parent {
+            id = p;
+        }
+        self.wins.iter().position(|w| w.as_ref().is_some_and(|w| w.root == id || w.layers.iter().any(|l| l.root == id)))
+    }
+
+    // ---- Layers (popups, dialogs, tooltips)
+
+    /// Shows `root` over the window at `pos`. The root should not have a parent.
+    pub fn add_layer(&mut self, win: WinId, root: NodeId, pos: (f32, f32)) {
+        self.win_mut(win).layers.push(Layer { root, pos });
+    }
+
+    pub fn remove_layer(&mut self, root: NodeId) {
+        for w in self.wins.iter_mut().flatten() {
+            w.layers.retain(|l| l.root != root);
+        }
+        self.remove_subtree(root);
+    }
+
+    pub fn move_layer(&mut self, root: NodeId, pos: (f32, f32)) {
+        for w in self.wins.iter_mut().flatten() {
+            if let Some(l) = w.layers.iter_mut().find(|l| l.root == root) {
+                l.pos = pos;
+            }
+        }
+    }
+
+    pub fn layers(&self, win: WinId) -> Vec<NodeId> {
+        self.win(win).layers.iter().map(|l| l.root).collect()
+    }
+
+    // ---- Layout
+
+    /// Lays out whatever is dirty in the window.
+    pub fn layout(&mut self, win: WinId) -> bool {
+        let (size, root, layers) = {
+            let w = self.win(win);
+            (w.size, w.root, w.layers.iter().map(|l| l.root).collect::<Vec<_>>())
+        };
+        let mut did = false;
+        let follow: Vec<(NodeId, bool)> = self
+            .window_nodes(win)
+            .into_iter()
+            .filter(|n| self.node(*n).follow_end)
+            .map(|n| {
+                let (_, my) = self.scroll_max(n);
+                (n, self.node(n).scroll.1 >= my - 1.0)
+            })
+            .collect();
+        for r in std::iter::once(root).chain(layers) {
+            if !self.taffy.dirty(r).unwrap_or(true) {
+                continue;
+            }
+            did = true;
+            self.stats.layouts += 1;
+            self.taffy
+                .compute_layout_with_measure(
+                    r,
+                    taffy::Size { width: AvailableSpace::Definite(size.0), height: AvailableSpace::Definite(size.1) },
+                    |inputs, _id, ctx, style| {
+                        taffy::compute_leaf_layout(inputs, style, |_, _| 0.0, |known, avail| {
+                            let max_w = known.width.or(match avail.width {
+                                AvailableSpace::Definite(w) => Some(w),
+                                AvailableSpace::MinContent => Some(0.0),
+                                AvailableSpace::MaxContent => None,
+                            });
+                            let (w, h) = match ctx {
+                                Some(Ctx::Text(t)) => t.measure(max_w),
+                                Some(Ctx::Custom(c)) => c.measure.as_ref().map(|m| m(max_w)).unwrap_or((0.0, 0.0)),
+                                None => (0.0, 0.0),
+                            };
+                            taffy::Size { width: known.width.unwrap_or(w), height: known.height.unwrap_or(h) }
+                        })
+                    },
+                )
+                .unwrap();
+        }
+        for (n, at_end) in follow {
+            if at_end && self.exists(n) {
+                let (_, my) = self.scroll_max(n);
+                self.node_mut(n).scroll.1 = my;
+            }
+        }
+        did
+    }
+
+    // ---- Geometry
+
+    /// The rectangle of a node in its window (scroll offsets applied), in logical pixels.
+    pub fn rect_of(&self, id: NodeId) -> masonry::kurbo::Rect {
+        let mut chain = vec![id];
+        while let Some(p) = self.node(*chain.last().unwrap()).parent {
+            chain.push(p);
+        }
+        let top = *chain.last().unwrap();
+        let (mut x, mut y) = (0.0, 0.0);
+        if let Some(w) = self.wins.iter().flatten().find(|w| w.root == top || w.layers.iter().any(|l| l.root == top)) {
+            if let Some(l) = w.layers.iter().find(|l| l.root == top) {
+                x += l.pos.0 as f64;
+                y += l.pos.1 as f64;
+            }
+        }
+        for (i, n) in chain.iter().rev().enumerate() {
+            let l = self.taffy.layout(*n).unwrap();
+            if i > 0 {
+                x += l.location.x as f64;
+                y += l.location.y as f64;
+            }
+            if i + 1 < chain.len() {
+                let s = self.node(*n).scroll;
+                x -= s.0;
+                y -= s.1;
+            }
+        }
+        let l = self.taffy.layout(id).unwrap();
+        masonry::kurbo::Rect::from_origin_size((x, y), (l.size.width as f64, l.size.height as f64))
+    }
+
+    /// Size of a node as laid out.
+    pub fn size_of(&self, id: NodeId) -> (f32, f32) {
+        let l = self.taffy.layout(id).unwrap();
+        (l.size.width, l.size.height)
+    }
+
+    /// The position of a node relative to its parent.
+    pub fn location_of(&self, id: NodeId) -> (f32, f32) {
+        let l = self.taffy.layout(id).unwrap();
+        (l.location.x, l.location.y)
+    }
+
+    /// Size of the content of a scroll area.
+    pub fn content_size(&self, id: NodeId) -> (f32, f32) {
+        let l = self.taffy.layout(id).unwrap();
+        (l.scrollable_overflow_rect.right - l.scrollable_overflow_rect.left, l.scrollable_overflow_rect.bottom - l.scrollable_overflow_rect.top)
+    }
+
+    // ---- Scrolling
+
+    pub fn scroll_offset(&self, id: NodeId) -> (f64, f64) {
+        self.node(id).scroll
+    }
+
+    /// The largest scroll offset on both axes.
+    pub fn scroll_max(&self, id: NodeId) -> (f64, f64) {
+        let l = self.taffy.layout(id).unwrap();
+        (l.scroll_width() as f64, l.scroll_height() as f64)
+    }
+
+    /// Moves the offset (clamped). Returns whether it changed.
+    pub fn scroll_to(&mut self, id: NodeId, x: f64, y: f64) -> bool {
+        let (mx, my) = self.scroll_max(id);
+        let n = self.node_mut(id);
+        let new = (x.clamp(0.0, mx.max(0.0)), y.clamp(0.0, my.max(0.0)));
+        let moved = new != n.scroll;
+        n.scroll = new;
+        moved
+    }
+
+    pub fn scroll_by(&mut self, id: NodeId, dx: f64, dy: f64) -> bool {
+        let s = self.node(id).scroll;
+        self.scroll_to(id, s.0 + dx, s.1 + dy)
+    }
+
+    /// Whether anything changed since the last call.
+    pub fn take_dirty(&mut self) -> bool {
+        std::mem::replace(&mut self.dirty, false)
+    }
+
+    pub fn node_count(&self) -> usize {
+        self.taffy.total_node_count()
     }
 }
 
+// ---- Queries (tests, accessibility)
+
 impl Tree {
-    /// Adds `child` (a detached node) as the last child of `parent`.
-    pub fn add_child(&mut self, parent: NodeId, child: NodeId) {
-        self.taffy.add_child(parent, child).unwrap();
-        self.node(parent).children.push(child);
-        self.node(child).parent = Some(parent);
+    /// All nodes below `root` (and `root` itself) in tree order.
+    pub fn walk(&self, root: NodeId) -> Vec<NodeId> {
+        let mut out = Vec::new();
+        let mut stack = vec![root];
+        while let Some(id) = stack.pop() {
+            out.push(id);
+            stack.extend(self.node(id).children.iter().rev());
+        }
+        out
     }
 
-    /// Removes a node and everything below it.
-    pub fn remove_subtree(&mut self, id: NodeId) {
-        let mut all = vec![id];
-        let mut i = 0;
-        while i < all.len() {
-            all.extend(self.nodes[ix(all[i])].as_ref().unwrap().children.iter().copied());
-            i += 1;
+    /// Everything in the window (layers last), in paint order.
+    pub fn window_nodes(&self, win: WinId) -> Vec<NodeId> {
+        let w = self.win(win);
+        let mut v = self.walk(w.root);
+        for l in &w.layers {
+            v.extend(self.walk(l.root));
         }
-        if let Some(p) = self.nodes[ix(id)].as_ref().unwrap().parent {
-            self.node(p).children.retain(|c| *c != id);
-        }
-        if self.hovered.is_some_and(|h| all.contains(&h)) {
-            self.hovered = None;
-        }
-        if self.pressed.is_some_and(|h| all.contains(&h)) {
-            self.pressed = None;
-        }
-        // Taffy detaches the node from its parent; the descendants are removed one by one.
-        for n in all.iter().rev() {
-            let _ = self.taffy.remove(*n);
-            self.nodes[ix(*n)] = None;
+        v
+    }
+
+    /// Whether the node and all its ancestors are displayed.
+    pub fn visible(&self, mut id: NodeId) -> bool {
+        loop {
+            let n = self.node(id);
+            if !n.shown {
+                return false;
+            }
+            match n.parent {
+                Some(p) => id = p,
+                None => return true,
+            }
         }
     }
 
-    /// (scroll offset, viewport height) of a scroll node.
-    pub fn scroll_info(&self, id: NodeId) -> (f64, f64) {
-        (self.nodes[ix(id)].as_ref().unwrap().scroll, self.taffy.layout(id).unwrap().size.height as f64)
+    pub fn find_text_in(&self, win: WinId, s: &str) -> Option<NodeId> {
+        self.window_nodes(win).into_iter().find(|id| self.visible(*id) && self.is_text(*id) && self.text_of(*id) == s)
+    }
+
+    pub fn find_label_in(&self, win: WinId, s: &str) -> Option<NodeId> {
+        self.window_nodes(win).into_iter().find(|id| self.visible(*id) && self.node(*id).label.as_deref() == Some(s))
+    }
+
+    pub fn find_tag_in(&self, win: WinId, tag: &str) -> Vec<NodeId> {
+        self.window_nodes(win).into_iter().filter(|id| self.node(*id).tag == Some(tag)).collect()
+    }
+
+    pub fn tag_of(&self, id: NodeId) -> Option<&'static str> {
+        self.node(id).tag
+    }
+
+    pub fn label_of(&self, id: NodeId) -> Option<Rc<str>> {
+        self.node(id).label.clone()
+    }
+}
+
+impl Variant {
+    pub(crate) fn active_in(self, n: &Node, disabled: bool) -> bool {
+        match self {
+            Variant::Hovered => n.hot,
+            Variant::Pressed => n.active,
+            Variant::Focused => n.focus_within,
+            Variant::Disabled => disabled,
+        }
     }
 }

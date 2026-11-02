@@ -1,0 +1,489 @@
+//! Text, buttons, rows and columns.
+
+use std::rc::Rc;
+
+use deltaui_reactive::Signal;
+use masonry::accesskit::Role;
+use taffy::prelude::*;
+use taffy::Style as TStyle;
+
+use crate::control::Fragment;
+use crate::text::{Overflow, TextStyle};
+use crate::tree::*;
+use crate::view::{bind, build_styled, BaseStyle, Child, Element, IntoText, TextSource, View, ViewSeq};
+
+// --- MARK: Text
+
+/// A text label; see [`text`].
+pub struct TextView {
+    text: TextSource,
+    size: Option<f32>,
+    /// A size derived from the theme, which follows theme changes.
+    themed_size: Option<fn(&crate::Theme) -> f32>,
+    weight: Option<f32>,
+    overflow: Overflow,
+    selectable: bool,
+    mono: bool,
+}
+
+/// A text label. Pass a closure for reactive text: `text(move || format!("{}", count.get()))`.
+///
+/// ```ignore
+/// ui! {
+///     text("{count} clicks").bold()
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// text(move || format!("{} clicks", count.get())).bold()
+/// ```
+pub fn text(text: impl IntoText) -> TextView {
+    TextView {
+        text: text.into_text(),
+        size: None,
+        themed_size: Some(crate::Theme::font_base),
+        weight: None,
+        overflow: Overflow::Visible,
+        selectable: false,
+        mono: false,
+    }
+}
+
+impl TextView {
+    /// Wraps long text onto several lines at the width the label is given (e.g. with
+    /// `.style(|s| s.width(300.0))` or inside a fixed-width container).
+    pub fn wrap(mut self) -> Self {
+        self.overflow = Overflow::Wrap;
+        self
+    }
+
+    /// Cuts long text off at the width the label is given, instead of letting it run over what
+    /// is next to it (table cells, narrow columns). Ignored by [`wrap`](Self::wrap).
+    pub fn clip(mut self) -> Self {
+        if self.overflow != Overflow::Wrap {
+            self.overflow = Overflow::Clip;
+        }
+        self
+    }
+
+    /// Like [`clip`](Self::clip), but shows an ellipsis (…) where long text is cut off, so
+    /// a narrow table column reads "Backe…" and not "Backenc". Ignored by [`wrap`](Self::wrap).
+    pub fn ellipsis(mut self) -> Self {
+        if self.overflow != Overflow::Wrap {
+            self.overflow = Overflow::Ellipsis;
+        }
+        self
+    }
+
+    /// Font size in logical pixels.
+    pub fn font_size(mut self, size: f32) -> Self {
+        self.size = Some(size);
+        self.themed_size = None;
+        self
+    }
+
+    /// Secondary text size of the theme ([`Theme::font_small`](crate::Theme::font_small)).
+    pub fn font_small(mut self) -> Self {
+        self.themed_size = Some(crate::Theme::font_small);
+        self
+    }
+
+    /// Caption text size of the theme ([`Theme::font_xsmall`](crate::Theme::font_xsmall)).
+    pub fn font_xsmall(mut self) -> Self {
+        self.themed_size = Some(crate::Theme::font_xsmall);
+        self
+    }
+
+    /// Title text size of the theme ([`Theme::font_large`](crate::Theme::font_large)).
+    pub fn font_large(mut self) -> Self {
+        self.themed_size = Some(crate::Theme::font_large);
+        self
+    }
+
+    /// Lets the text be selected and copied.
+    pub fn selectable(mut self) -> Self {
+        self.selectable = true;
+        self
+    }
+
+    /// Bold text.
+    pub fn bold(mut self) -> Self {
+        self.weight = Some(700.0);
+        self
+    }
+
+    /// Font weight (100–900, 400 is regular, 700 bold).
+    pub fn weight(mut self, weight: f32) -> Self {
+        self.weight = Some(weight);
+        self
+    }
+
+    /// The monospace font.
+    pub fn mono(mut self) -> Self {
+        self.mono = true;
+        self
+    }
+}
+
+impl View for TextView {
+    fn build(self) -> Element {
+        let ts_base = self.themed_size.map(|rule| crate::theme_peek(rule));
+        let style = TextStyle {
+            size: self.size.or(ts_base).unwrap_or(15.0),
+            weight: self.weight.unwrap_or(400.0),
+            mono: self.mono,
+            ..Default::default()
+        };
+        let id_cell = Rc::new(std::cell::Cell::new(None));
+        let id_for_update = id_cell.clone();
+        let initial = self.text.bind(move |text: Arc<str>| {
+            if let Some(id) = id_for_update.get() {
+                with_tree(|t| {
+                    if t.exists(id) {
+                        t.set_text(id, &text)
+                    }
+                });
+            }
+        });
+        let id = with_tree(|t| {
+            let id = t.new_text(initial.to_string(), style, None, self.overflow);
+            if self.size.is_none() {
+                t.set_text_rule(id, self.themed_size);
+            }
+            id
+        });
+        id_cell.set(Some(id));
+        Element::new(id)
+    }
+}
+
+use std::sync::Arc;
+
+crate::view::forward!(TextView {
+    /// [`TextView::wrap`](crate::widgets::TextView::wrap).
+    fn wrap();
+    /// [`TextView::clip`](crate::widgets::TextView::clip).
+    fn clip();
+    /// [`TextView::ellipsis`](crate::widgets::TextView::ellipsis).
+    fn ellipsis();
+    /// [`TextView::font_size`](crate::widgets::TextView::font_size).
+    fn font_size(size: f32);
+    /// [`TextView::font_small`](crate::widgets::TextView::font_small).
+    fn font_small();
+    /// [`TextView::font_xsmall`](crate::widgets::TextView::font_xsmall).
+    fn font_xsmall();
+    /// [`TextView::font_large`](crate::widgets::TextView::font_large).
+    fn font_large();
+    /// [`TextView::selectable`](crate::widgets::TextView::selectable).
+    fn selectable();
+    /// [`TextView::bold`](crate::widgets::TextView::bold).
+    fn bold();
+    /// [`TextView::mono`](crate::widgets::TextView::mono).
+    fn mono();
+    /// [`TextView::weight`](crate::widgets::TextView::weight).
+    fn weight(weight: f32);
+});
+
+// --- MARK: Button
+
+/// A push button; see [`button`].
+pub struct ButtonView {
+    child: Element,
+    on_click: Option<Box<dyn FnMut()>>,
+    label: Option<TextSource>,
+}
+
+/// A button. `button("Save")` or `button(text(move || …))`.
+///
+/// ```ignore
+/// ui! {
+///     button("Save", on_click: save, disabled: move || !dirty.get())
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// button("Save").on_click(save).disabled(move || !dirty.get())
+/// ```
+pub fn button(child: impl crate::view::IntoChild) -> ButtonView {
+    ButtonView { child: child.into_child().build(), on_click: None, label: None }
+}
+
+impl ButtonView {
+    /// The name screen readers announce, for a button that shows only an icon.
+    pub fn label(mut self, label: impl IntoText) -> Self {
+        self.label = Some(label.into_text());
+        self
+    }
+
+    /// Called when the button is clicked (or activated by keyboard or screen reader).
+    pub fn on_click(mut self, f: impl FnMut() + 'static) -> Self {
+        self.on_click = Some(Box::new(f));
+        self
+    }
+}
+
+impl View for ButtonView {
+    fn base_style(&self) -> Option<BaseStyle> {
+        Some(Rc::new(super::styles::button))
+    }
+
+    fn build(self) -> Element {
+        build_styled(self)
+    }
+
+    fn build_unstyled(self) -> Element {
+        let id = with_tree(|t| {
+            let id = t.new_box(TStyle {
+                display: Display::Flex,
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::CENTER,
+                justify_content: JustifyContent::CENTER,
+                ..Default::default()
+            });
+            t.add_child(id, self.child.id);
+            t.set_focusable(id, true);
+            t.set_role(id, Role::Button);
+            t.set_cursor(id, Cursor::Pointer);
+            id
+        });
+        if let Some(label) = self.label {
+            let l = label.bind(move |text| with_tree(|t| t.exists(id).then(|| t.set_label(id, Some(Rc::from(&*text)))).unwrap_or(())));
+            with_tree(|t| t.set_label(id, Some(Rc::from(&*l))));
+        }
+        let mut on_click = self.on_click;
+        let click: Rc<dyn Fn()> = Rc::new({
+            let cell = Rc::new(std::cell::RefCell::new(on_click.take()));
+            move || {
+                if let Some(f) = cell.borrow_mut().as_mut() {
+                    f();
+                }
+            }
+        });
+        with_tree(|t| t.set_on_click(id, click));
+        Element::new(id)
+    }
+}
+
+crate::view::forward!(ButtonView {
+    /// [`ButtonView::label`](crate::widgets::ButtonView::label), after a `.style(..)`.
+    fn label(label: impl IntoText);
+    /// [`ButtonView::on_click`](crate::widgets::ButtonView::on_click).
+    fn on_click(f: impl FnMut() + 'static);
+});
+
+// --- MARK: Stacks
+
+/// Alignment along the cross axis.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Align {
+    /// Start (left in a column, top in a row).
+    Start,
+    /// Centered.
+    Center,
+    /// End.
+    End,
+    /// Stretched to fill.
+    Fill,
+    /// By text baseline.
+    Baseline,
+}
+
+impl From<Align> for AlignItems {
+    fn from(a: Align) -> Self {
+        match a {
+            Align::Start => AlignItems::START,
+            Align::Center => AlignItems::CENTER,
+            Align::End => AlignItems::END,
+            Align::Fill => AlignItems::STRETCH,
+            Align::Baseline => AlignItems::BASELINE,
+        }
+    }
+}
+
+/// Distribution along the main axis.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Justify {
+    /// At the start.
+    Start,
+    /// Centered.
+    Center,
+    /// At the end.
+    End,
+    /// Space between children.
+    SpaceBetween,
+    /// Space around children (half at the ends).
+    SpaceAround,
+    /// Equal space between and around children.
+    SpaceEvenly,
+}
+
+impl From<Justify> for JustifyContent {
+    fn from(j: Justify) -> Self {
+        match j {
+            Justify::Start => JustifyContent::START,
+            Justify::Center => JustifyContent::CENTER,
+            Justify::End => JustifyContent::END,
+            Justify::SpaceBetween => JustifyContent::SPACE_BETWEEN,
+            Justify::SpaceAround => JustifyContent::SPACE_AROUND,
+            Justify::SpaceEvenly => JustifyContent::SPACE_EVENLY,
+        }
+    }
+}
+
+/// A row or column; see [`row`] and [`column()`].
+pub struct StackView<C> {
+    direction: FlexDirection,
+    align: Align,
+    justify: Justify,
+    children: C,
+}
+
+/// Children laid out vertically.
+///
+/// Children are aligned to the start (left) by default; see [`StackView::align`].
+///
+/// ```ignore
+/// ui! {
+///     column(align: Align::Center) {
+///         style { gap: 8.0, padding: 16.0 },
+///         text("Title").bold(),
+///         text("Some details"),
+///     }
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// column((text("Title").bold(), text("Some details")))
+///     .align(Align::Center)
+///     .style(|s| s.gap(8.0).padding(16.0))
+/// ```
+pub fn column<C: ViewSeq>(children: C) -> StackView<C> {
+    StackView { direction: FlexDirection::Column, align: Align::Start, justify: Justify::Start, children }
+}
+
+/// Children laid out horizontally.
+///
+/// Children are centered vertically by default; see [`StackView::align`].
+///
+/// ```ignore
+/// ui! {
+///     row {
+///         style { gap: 8.0 },
+///         button("Cancel"),
+///         button("OK"),
+///     }
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// row((button("Cancel"), button("OK"))).style(|s| s.gap(8.0))
+/// ```
+///
+/// A child is only as wide as its content. One that should take the remaining width, such as
+/// the page area next to a sidebar, needs `.flex(1.0)`; without it a `scroll` or `column` there
+/// gets the width of its widest child.
+pub fn row<C: ViewSeq>(children: C) -> StackView<C> {
+    StackView { direction: FlexDirection::Row, align: Align::Center, justify: Justify::Start, children }
+}
+
+impl<C> StackView<C> {
+    /// How children are aligned across the stack (vertically in a row, horizontally in a column).
+    pub fn align(mut self, align: Align) -> Self {
+        self.align = align;
+        self
+    }
+
+    /// How children are distributed along the stack.
+    pub fn justify(mut self, justify: Justify) -> Self {
+        self.justify = justify;
+        self
+    }
+}
+
+/// Adds built children to `parent`: single nodes as they are, fragments with their anchor.
+pub(crate) fn add_children(parent: NodeId, children: Vec<Child>) {
+    let mut ids = Vec::new();
+    for c in children {
+        match c {
+            Child::Single(e) => ids.push(e.id),
+            Child::Fragment(f) => ids.extend(f.nodes()),
+        }
+    }
+    with_tree(|t| {
+        for (i, id) in ids.into_iter().enumerate() {
+            t.insert_child(parent, i, id);
+        }
+    });
+}
+
+impl<C: ViewSeq> View for StackView<C> {
+    fn build(self) -> Element {
+        let mut children = Vec::new();
+        self.children.build_children(&mut children);
+        let id = with_tree(|t| {
+            let id = t.new_box(TStyle {
+                display: Display::Flex,
+                flex_direction: self.direction,
+                align_items: self.align.into(),
+                justify_content: self.justify.into(),
+                ..Default::default()
+            });
+            t.set_stack(id, true);
+            id
+        });
+        add_children(id, children);
+        Element::new(id)
+    }
+}
+
+/// An empty, invisible node.
+///
+/// ```ignore
+/// ui! {
+///     empty(style: { size: (8.0, 8.0) })
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// empty().style(|s| s.size(8.0, 8.0))
+/// ```
+pub fn empty() -> Element {
+    let id = with_tree(|t| t.new_box(TStyle::default()));
+    Element::new(id)
+}
+
+/// Flexible empty space inside a row/column.
+///
+/// ```ignore
+/// ui! {
+///     row {
+///         text("Left"),
+///         spacer(),
+///         button("Right"),
+///     }
+/// }
+/// ```
+///
+/// Without the macro:
+///
+/// ```ignore
+/// row((text("Left"), spacer(), button("Right")))
+/// ```
+pub fn spacer() -> Element {
+    let e = empty();
+    with_tree(|t| t.set_spec(e.id, |s| s.flex = Some(1.0)));
+    e
+}
+
+#[allow(dead_code)]
+fn _unused(_: Signal<()>, _: Fragment) {}

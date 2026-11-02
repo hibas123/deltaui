@@ -1,24 +1,39 @@
 [package]
 name = "next_core"
-description = "Vertical slice of a Masonry-free core: node tree on Taffy, cached scenes, signals writing straight into nodes."
-version = "0.0.0"
+description = "deltaui on its own core: node tree on Taffy, cached scenes, signals writing straight into nodes."
+version.workspace = true
 edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
 publish = false
 
 [dependencies]
 deltaui_reactive.workspace = true
+deltaui_macros.workspace = true
 taffy = "0.15"
-# Only for its re-exports of kurbo, peniko, parley, imaging and for `render_text`; no widgets used.
+# Re-exports of kurbo, peniko, parley, imaging, accesskit and the property value types.
 masonry.workspace = true
 imaging_vello_cpu = "0.0.1"
+image = { version = "0.25.10", default-features = false, features = ["png"] }
+tracing = "0.1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "wasmbind"] }
+sys-locale = "0.3"
+pulldown-cmark = { version = "0.13", default-features = false }
+resvg = "0.47"
 
-[dev-dependencies]
-masonry_winit.workspace = true
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+winit = { package = "deltaui_winit", version = "0.30.13" }
+ui-events-winit = { package = "deltaui_ui_events_winit", version = "0.3.0", default-features = false }
 wgpu = "28"
 pollster = "0.4"
 softbuffer = "0.4"
 imaging_wgpu = { version = "0.0.1", features = ["wgpu-28"] }
 imaging_vello_hybrid = { package = "deltaui_imaging_vello_hybrid", version = "0.0.2" }
-deltaui = { path = "../deltaui", features = ["testing"] }
-masonry = { workspace = true, features = ["testing"] }
-image = { version = "0.25.10", default-features = false, features = ["png"] }
+copypasta = "0.10.2"
+open = "5"
+
+[features]
+testing = []
+chart = []
+node-editor = []
+schema-form = []
