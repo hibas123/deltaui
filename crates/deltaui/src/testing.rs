@@ -598,8 +598,15 @@ impl Harness {
 
     /// Lets `ms` milliseconds pass (animations and timers run on the wall clock).
     pub fn animate(&mut self, ms: u64) {
-        std::thread::sleep(std::time::Duration::from_millis(ms.min(600)));
-        self.pump();
+        let end = std::time::Instant::now() + std::time::Duration::from_millis(ms);
+        loop {
+            self.pump();
+            let now = std::time::Instant::now();
+            if now >= end {
+                break;
+            }
+            std::thread::sleep((end - now).min(std::time::Duration::from_millis(8)));
+        }
     }
 
     pub fn scroll_wheel_with(&mut self, dx: f64, dy: f64, modifiers: Modifiers) {

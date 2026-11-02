@@ -813,9 +813,9 @@ impl View for NodeEditorView {
         deltaui_reactive::on_cleanup(move || remove_layout_hook(hook));
 
         // A touch held on the canvas becomes a context menu: a timer ticks while one may.
-        let ticking = Rc::new(std::cell::Cell::new(false));
+        let ticking = Signal::new(false);
         let handle = {
-            let (e, d, ticking) = (editor.clone(), deliver.clone(), ticking.clone());
+            let (e, d) = (editor.clone(), deliver.clone());
             Rc::new(move |ctx: Ctx| {
                 if ctx.relayout {
                     with_tree(|t| if t.exists(id) { t.invalidate_layout(id) });
@@ -826,14 +826,12 @@ impl View for NodeEditorView {
                 if ctx.redraw {
                     redraw();
                 }
-                if ctx.anim && !ticking.replace(true) {
-                    let (e, d, ticking) = (e.clone(), d.clone(), ticking.clone());
+                if ctx.anim && !ticking.get_untracked() {
+                    ticking.set(true);
+                    let (e, d) = (e.clone(), d.clone());
                     let last = std::cell::Cell::new(std::time::Instant::now());
                     deltaui_reactive::interval_while(
-                        {
-                            let ticking = ticking.clone();
-                            move || ticking.get()
-                        },
+                        move || ticking.get(),
                         std::time::Duration::from_millis(16),
                         move || {
                             let now = std::time::Instant::now();

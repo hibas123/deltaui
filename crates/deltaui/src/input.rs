@@ -302,6 +302,41 @@ impl Tree {
         None
     }
 
+    /// The scroll area a finger pressing `hit` would scroll: the closest one with something to
+    /// scroll (or that refreshes), unless a control that handles drags itself is in between.
+    fn touch_scroll_area(&self, hit: Option<NodeId>) -> Option<NodeId> {
+        for id in self.chain(hit) {
+            if self.is_scroll_area(id) {
+                let (mx, my) = self.scroll_max(id);
+                if mx > 0.5 || my > 0.5 || crate::widgets::touch::can_pull(id) {
+                    return Some(id);
+                }
+            }
+            if self.node(id).h.pointer.is_some() {
+                return None;
+            }
+        }
+        None
+    }
+
+    /// Scrolls `area` with a finger that moved by (dx, dy): the content follows the finger.
+    fn drag_scroll(&mut self, area: NodeId, dx: f64, dy: f64) {
+        let mut dy = dy;
+        if self.node(area).scroll.1 <= 0.0 {
+            let (offset, rest) = crate::widgets::touch::pull_by(area, dy);
+            if let Some(o) = offset {
+                let s = self.node(area).scroll;
+                self.set_scroll_raw(area, (s.0, o));
+            }
+            dy = rest;
+        }
+        let s = self.node(area).scroll;
+        if s.1 < 0.0 {
+            return;
+        }
+        self.scroll_to(area, s.0 - dx, s.1 - dy);
+    }
+
     /// Moves the dragged thumb to the pointer.
     fn drag_bar(&mut self, x: f64, y: f64) {
         let Some((id, vertical, grab)) = self.bar_drag else { return };
@@ -345,6 +380,56 @@ impl Tree {
                 return calls;
             }
             _ => {}
+        }
+        // A finger that drags over a scroll area scrolls it (and cancels the press it started).
+        if ev.touch {
+            match ev.phase {
+                Phase::Down if ev.button == 0 && self.touch_scroll.is_none() => {
+                    if let Some(area) = self.touch_scroll_area(hit) {
+                        self.touch_scroll = Some(TouchScroll { id: ev.id, area, start: (x, y), last: (x, y), moved: false, samples: Vec::new() });
+                        crate::widgets::touch::pull_begin(area);
+                    }
+                }
+                Phase::Move if self.touch_scroll.as_ref().is_some_and(|t| t.id == ev.id) => {
+                    let mut ts = self.touch_scroll.take().unwrap();
+                    if !ts.moved && (x - ts.start.0).hypot(y - ts.start.1) <= 10.0 {
+                        self.touch_scroll = Some(ts);
+                    } else {
+                        if !ts.moved {
+                            // From now on the finger scrolls: what it pressed is let go.
+                            calls.extend(self.route_pointer(win, PointerEvent { phase: Phase::Cancel, ..ev }));
+                            ts.moved = true;
+                        }
+                        let (dx, dy) = (x - ts.last.0, y - ts.last.1);
+                        ts.last = (x, y);
+                        ts.samples.push((std::time::Instant::now(), dx, dy));
+                        if ts.samples.len() > 6 {
+                            ts.samples.remove(0);
+                        }
+                        self.drag_scroll(ts.area, dx, dy);
+                        self.touch_scroll = Some(ts);
+                        return calls;
+                    }
+                }
+                Phase::Up | Phase::Cancel if self.touch_scroll.as_ref().is_some_and(|t| t.id == ev.id) => {
+                    let ts = self.touch_scroll.take().unwrap();
+                    let area = ts.area;
+                    let moved = ts.moved;
+                    let now = std::time::Instant::now();
+                    let recent: Vec<_> = ts.samples.iter().filter(|(t, ..)| now.duration_since(*t).as_millis() < 100).collect();
+                    calls.push(Box::new(move || crate::widgets::touch::pull_end(area)));
+                    if moved {
+                        if ev.phase == Phase::Up && recent.len() >= 2 {
+                            let span = recent.last().unwrap().0.duration_since(recent[0].0).as_secs_f64().max(0.016);
+                            let (sx, sy) = recent[1..].iter().fold((0.0, 0.0), |a, (_, dx, dy)| (a.0 + dx, a.1 + dy));
+                            let v = ((sx / span).clamp(-4000.0, 4000.0), (sy / span).clamp(-4000.0, 4000.0));
+                            calls.push(Box::new(move || crate::widgets::touch::fling(area, v)));
+                        }
+                        return calls;
+                    }
+                }
+                _ => {}
+            }
         }
         let local = |t: &Tree, id: NodeId| {
             let r = t.rect_of(id);

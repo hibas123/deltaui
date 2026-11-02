@@ -193,6 +193,17 @@ pub(crate) struct Node {
     pub(crate) style_layers: Vec<Style>,
 }
 
+/// The state of a finger that goes down on content inside a scroll area.
+pub(crate) struct TouchScroll {
+    pub id: u64,
+    pub area: NodeId,
+    pub start: (f64, f64),
+    pub last: (f64, f64),
+    pub moved: bool,
+    /// Recent movement for a flick: (time, dx, dy).
+    pub samples: Vec<(std::time::Instant, f64, f64)>,
+}
+
 /// Counters, for tests and benchmarks.
 #[derive(Default, Clone, Copy, Debug)]
 pub struct Stats {
@@ -254,6 +265,8 @@ pub struct Tree {
     pub(crate) press_target: Option<NodeId>,
     /// A scroll bar thumb being dragged: area, vertical, grab offset along the bar.
     pub(crate) bar_drag: Option<(NodeId, bool, f64)>,
+    /// A finger that may scroll a scroll area (it does once it has moved a little).
+    pub(crate) touch_scroll: Option<TouchScroll>,
     /// Modifier keys as of the last input event.
     pub mods: crate::input::Mods,
     /// Something changed since the last frame.
@@ -292,6 +305,7 @@ impl Tree {
             stats: Stats::default(),
             press_target: None,
             bar_drag: None,
+            touch_scroll: None,
             mods: Default::default(),
             dirty: true,
         }
@@ -1248,6 +1262,12 @@ impl Tree {
         let moved = new != n.scroll;
         n.scroll = new;
         moved
+    }
+
+    /// Sets the offset as it is, beyond the ends too (a pull past the top shows as a negative one).
+    pub(crate) fn set_scroll_raw(&mut self, id: NodeId, scroll: (f64, f64)) {
+        let n = self.node_mut(id);
+        n.scroll = scroll;
     }
 
     pub fn scroll_by(&mut self, id: NodeId, dx: f64, dy: f64) -> bool {
