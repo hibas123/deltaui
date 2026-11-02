@@ -83,6 +83,8 @@ struct Ed {
     /// Counts presses, to tell a long press timer which press it was started for.
     press_seq: u32,
     press_at: Option<(f64, f64)>,
+    /// The scroll bar's thumb is being dragged: where along it the pointer holds it.
+    bar_drag: Option<f64>,
     /// Where the press is, in the editor's own coordinates.
     press_pos: (f64, f64),
     size: (f64, f64),
@@ -111,6 +113,7 @@ impl Ed {
             drag_fixed: None,
             press_seq: 0,
             press_at: None,
+            bar_drag: None,
             press_pos: (0.0, 0.0),
             size: (0.0, 0.0),
             explicit_size: cfg.font_size,
@@ -263,6 +266,22 @@ impl Ed {
         (inside(start) && inside(end)).then_some(Geo { start, end, line_height: self.line_height() as f64, collapsed })
     }
 
+    /// The vertical scroll bar of a text area whose text is taller than it: (thumb start,
+    /// thumb length, how far the text can scroll).
+    fn bar(&mut self) -> Option<(f64, f64, f64)> {
+        if !self.multiline || self.size.1 <= 0.0 {
+            return None;
+        }
+        let total = with_fonts(|fo| self.editor.layout(&mut fo.fcx, &mut fo.lcx).height()) as f64;
+        let max = total - self.size.1;
+        if max <= 0.5 {
+            return None;
+        }
+        let h = self.size.1;
+        let len = (h * h / total).clamp(24.0_f64.min(h), h);
+        Some((self.scroll.1 / max * (h - len), len, max))
+    }
+
     fn ensure_caret_visible(&mut self) {
         self.prepare_layout(Some(self.size.0 as f32));
         let Some(c) = self.editor.cursor_geometry(1.5) else { return };
@@ -314,6 +333,10 @@ impl Ed {
             for (rect, _) in self.editor.selection_geometry().iter() {
                 p.fill(Rect::new(rect.x0, rect.y0, rect.x1, rect.y1) + origin.translation(), sel).draw();
             }
+        }
+        if let Some((y, len, _)) = self.bar() {
+            let x = size.width;
+            p.fill(masonry::kurbo::RoundedRect::new(x - 7.0, y, x - 3.0, y + len, 2.0), t.text_disabled.with_alpha(0.55)).draw();
         }
         let color = if disabled { t.text_disabled } else { t.text };
         let layout = with_fonts(|fo| {
@@ -709,6 +732,25 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
             let mut state = ed.borrow_mut();
             let (px, py) = ((x + state.scroll.0) as f32, (y + state.scroll.1) as f32);
             match e.phase {
+                Phase::Down if e.button == 0 && !e.touch && x >= state.size.0 - 12.0 && state.bar().is_some() => {
+                    let (start, len, max) = state.bar().unwrap();
+                    let grab = if y >= start && y <= start + len { y - start } else { len / 2.0 };
+                    state.bar_drag = Some(grab);
+                    let track = (state.size.1 - len).max(1.0);
+                    state.scroll.1 = ((y - grab) / track * max).clamp(0.0, max);
+                    drop(state);
+                    touch(leaf, false);
+                }
+                Phase::Move if state.bar_drag.is_some() => {
+                    let grab = state.bar_drag.unwrap();
+                    if let Some((_, len, max)) = state.bar() {
+                        let track = (state.size.1 - len).max(1.0);
+                        state.scroll.1 = ((y - grab) / track * max).clamp(0.0, max);
+                    }
+                    drop(state);
+                    touch(leaf, false);
+                }
+                Phase::Up | Phase::Cancel if state.bar_drag.is_some() => state.bar_drag = None,
                 Phase::Down if e.button == 0 => {
                     let now = Instant::now();
                     let pos = Point::new(e.wx, e.wy);

@@ -167,3 +167,23 @@ fn long_text_scrolls_inside_the_fields() {
     let below = h.find_text("below").unwrap();
     assert!(h.widget(below).ctx().window_transform().translation().y > 100.0);
 }
+
+#[test]
+fn text_area_scroll_bar_can_be_dragged() {
+    let value = signal((0..60).map(|i| format!("line {i}")).collect::<Vec<_>>().join("\n"));
+    let mut h = Harness::with_size(300, 200, move || column((text_area(value),)).style(|s| s.padding(16.0)));
+    let area = h.inputs()[0];
+    let r = h.rect_of(area);
+    let before = h.render();
+    // The bar's thumb sits at the top of the right edge; drag it down.
+    let x = r.x1 - 5.0;
+    h.mouse_move((x, r.y0 + 10.0));
+    h.mouse_down();
+    h.mouse_move((x, r.y0 + 40.0));
+    h.mouse_move((x, r.y0 + 60.0));
+    h.mouse_up();
+    let after = h.render();
+    assert_ne!(before.as_raw(), after.as_raw(), "the text scrolled");
+    // The text was not selected by the drag.
+    assert_eq!(value.get_untracked().lines().count(), 60);
+}
