@@ -55,9 +55,10 @@ impl Harness {
         crate::persist::use_memory_backend();
         crate::app::init_headless();
         let owner = Owner::new_root();
-        let element = owner.with(|| view().build());
+        let (element, handle) = owner.with(|| crate::window::build_root(crate::window::MAIN_WINDOW, (width as f64, height as f64), false, view));
         let bg = crate::theme::theme_peek(|t| t.background);
         let win = with_tree(|t| t.new_window(element.id(), (width as f32, height as f32), 1.0, bg));
+        let _ = handle;
         let mut h = Self { win, owner, mouse: Point::ZERO, size: (width, height), renderer: None, mods: Mods::default() };
         h.pump();
         h

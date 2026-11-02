@@ -30,6 +30,7 @@ softbuffer = "0.4"
 imaging_wgpu = { version = "0.0.1", features = ["wgpu-28"] }
 imaging_vello_hybrid = { package = "deltaui_imaging_vello_hybrid", version = "0.0.2" }
 copypasta = "0.10.2"
+wl-clipboard-rs = "0.9.4"
 open = "5"
 
 [features]

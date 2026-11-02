@@ -19,6 +19,7 @@ use crate::gpu::Backend;
 use crate::input::{self, Mods, PointerEvent};
 use crate::tree::*;
 use crate::view::View;
+use crate::window::{self, WindowHandle, WindowKey, WindowOp};
 
 /// Marker event used to wake the event loop for async work.
 #[derive(Debug)]
@@ -26,6 +27,9 @@ struct Wake;
 
 struct HostWindow {
     win: WinId,
+    key: WindowKey,
+    handle: Option<WindowHandle>,
+    options: Option<WindowOptionsLite>,
     winit_id: Option<WinitId>,
     window: Option<Arc<Window>>,
     backend: Option<Backend>,
@@ -35,6 +39,16 @@ struct HostWindow {
     transparent: bool,
     cursor: Cursor,
     last_frame: Instant,
+}
+
+/// What a window opened by `window()` needs when its OS window is created.
+struct WindowOptionsLite {
+    min_size: Option<(f64, f64)>,
+    max_size: Option<(f64, f64)>,
+    position: Option<(f64, f64)>,
+    maximized: bool,
+    resizable: bool,
+    blur: bool,
 }
 
 /// What the frame-stats env vars ask for.
@@ -81,12 +95,15 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
             Some((w.trim().parse::<f64>().ok()?, h.trim().parse::<f64>().ok()?))
         })
         .unwrap_or(app.size);
-    let element = owner.with(|| root().build());
+    let (element, handle) = owner.with(|| window::build_root(window::MAIN_WINDOW, size, false, root));
     let bg = crate::theme::theme_peek(|t| t.background);
     let win = with_tree(|t| t.new_window(element.id(), (size.0 as f32, size.1 as f32), 1.0, bg));
 
     let main = HostWindow {
         win,
+        key: window::MAIN_WINDOW,
+        handle: Some(handle),
+        options: None,
         winit_id: None,
         window: None,
         backend: None,
@@ -140,13 +157,80 @@ fn mods_from(m: &masonry::core::Modifiers) -> Mods {
 }
 
 impl Host {
+    fn close_window(&mut self, index: usize) {
+        let w = self.windows.remove(index);
+        with_tree(|t| t.close_window(w.win));
+    }
+
+    fn apply_ops(&mut self, event_loop: &ActiveEventLoop) {
+        for op in window::take_ops() {
+            match op {
+                WindowOp::Open { key, title, size, min_size, max_size, position, maximized, resizable, transparent, blur, root } => {
+                    let bg = crate::theme::theme_peek(|t| t.background);
+                    let win = with_tree(|t| t.new_window(root, (size.0 as f32, size.1 as f32), 1.0, bg));
+                    let mut hw = HostWindow {
+                        win,
+                        key,
+                        handle: window::handle_of(key),
+                        options: Some(WindowOptionsLite { min_size, max_size, position, maximized, resizable, blur }),
+                        winit_id: None,
+                        window: None,
+                        backend: None,
+                        reducer: WindowEventReducer::default(),
+                        title,
+                        size,
+                        transparent,
+                        cursor: Cursor::Default,
+                        last_frame: Instant::now(),
+                    };
+                    hw.create(event_loop);
+                    self.windows.push(hw);
+                }
+                WindowOp::Close(key) => {
+                    if let Some(i) = self.windows.iter().position(|w| w.key == key) {
+                        if key == window::MAIN_WINDOW {
+                            event_loop.exit();
+                        } else {
+                            self.close_window(i);
+                        }
+                    }
+                }
+                other => {
+                    let key = match &other {
+                        WindowOp::SetTitle(k, _) | WindowOp::SetSize(k, _) | WindowOp::SetMinSize(k, _) | WindowOp::SetMaxSize(k, _) | WindowOp::SetPosition(k, _) | WindowOp::SetMaximized(k, _) | WindowOp::Minimize(k) | WindowOp::Focus(k) | WindowOp::SetResizable(k, _) | WindowOp::SetBlur(k, _) => *k,
+                        _ => continue,
+                    };
+                    let Some(w) = self.windows.iter().find(|w| w.key == key).and_then(|w| w.window.clone()) else { continue };
+                    let logical = |s: masonry::kurbo::Size| LogicalSize::new(s.width, s.height);
+                    match other {
+                        WindowOp::SetTitle(_, t) => w.set_title(&t),
+                        WindowOp::SetSize(_, s) => {
+                            let _ = w.request_inner_size(logical(s));
+                        }
+                        WindowOp::SetMinSize(_, s) => w.set_min_inner_size(s.map(logical)),
+                        WindowOp::SetMaxSize(_, s) => w.set_max_inner_size(s.map(logical)),
+                        WindowOp::SetPosition(_, p) => w.set_outer_position(winit::dpi::LogicalPosition::new(p.x, p.y)),
+                        WindowOp::SetMaximized(_, m) => w.set_maximized(m),
+                        WindowOp::Minimize(_) => w.set_minimized(true),
+                        WindowOp::Focus(_) => w.focus_window(),
+                        WindowOp::SetResizable(_, r) => w.set_resizable(r),
+                        WindowOp::SetBlur(_, b) => w.set_blur(b),
+                        _ => {}
+                    }
+                }
+            }
+        }
+    }
+
     fn index_of(&self, id: WinitId) -> Option<usize> {
         self.windows.iter().position(|w| w.winit_id == Some(id))
     }
 
     /// Runs async tasks, then asks for a redraw if the tree changed.
-    fn pump(&mut self) {
+    fn pump(&mut self, event_loop: &ActiveEventLoop) {
         self.wake.store(false, Ordering::Release);
+        run_tasks();
+        self.apply_ops(event_loop);
         run_tasks();
         let dirty = with_tree(|t| t.take_dirty()) || crate::frames::take_requested();
         if dirty {
@@ -229,25 +313,12 @@ impl Host {
 impl ApplicationHandler<Wake> for Host {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         for w in &mut self.windows {
-            if w.window.is_some() {
-                continue;
-            }
-            let attrs = Window::default_attributes()
-                .with_title(w.title.clone())
-                .with_inner_size(LogicalSize::new(w.size.0, w.size.1))
-                .with_transparent(w.transparent);
-            let window = Arc::new(event_loop.create_window(attrs).expect("window"));
-            let phys: PhysicalSize<u32> = window.inner_size();
-            w.backend = Backend::new(window.clone(), (phys.width, phys.height), w.transparent);
-            w.winit_id = Some(window.id());
-            with_tree(|t| t.resize(w.win, ((phys.width as f64 / window.scale_factor()) as f32, (phys.height as f64 / window.scale_factor()) as f32), window.scale_factor()));
-            window.request_redraw();
-            w.window = Some(window);
+            w.create(event_loop);
         }
     }
 
-    fn user_event(&mut self, _: &ActiveEventLoop, _: Wake) {
-        self.pump();
+    fn user_event(&mut self, event_loop: &ActiveEventLoop, _: Wake) {
+        self.pump(event_loop);
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
@@ -262,7 +333,7 @@ impl ApplicationHandler<Wake> for Host {
                 }
             }
         }
-        self.pump();
+        self.pump(event_loop);
         let _ = &self.owner;
     }
 
@@ -272,8 +343,25 @@ impl ApplicationHandler<Wake> for Host {
         let scale = self.windows[index].window.as_ref().map(|w| w.scale_factor()).unwrap_or(1.0);
         match &event {
             WindowEvent::CloseRequested => {
-                event_loop.exit();
+                let key = self.windows[index].key;
+                if window::request_close(key) {
+                    self.pump(event_loop);
+                } else if key == window::MAIN_WINDOW {
+                    event_loop.exit();
+                } else {
+                    self.close_window(index);
+                }
                 return;
+            }
+            WindowEvent::Focused(f) => {
+                if let Some(h) = self.windows[index].handle {
+                    h.report_focus(*f);
+                }
+            }
+            WindowEvent::Moved(p) => {
+                if let Some(h) = self.windows[index].handle {
+                    h.report_position(Some(masonry::kurbo::Point::new(p.x as f64 / scale, p.y as f64 / scale)));
+                }
             }
             WindowEvent::RedrawRequested => {
                 self.redraw(index);
@@ -281,7 +369,11 @@ impl ApplicationHandler<Wake> for Host {
             }
             WindowEvent::Resized(size) => {
                 self.windows[index].backend.as_mut().map(|b| b.resize((size.width, size.height)));
-                with_tree(|t| t.resize(win, ((size.width as f64 / scale) as f32, (size.height as f64 / scale) as f32), scale));
+                let logical = (size.width as f64 / scale, size.height as f64 / scale);
+                with_tree(|t| t.resize(win, (logical.0 as f32, logical.1 as f32), scale));
+                if let Some(h) = self.windows[index].handle {
+                    h.report_resized(masonry::kurbo::Size::new(logical.0, logical.1), scale);
+                }
                 if let Some(w) = &self.windows[index].window {
                     w.request_redraw();
                 }
@@ -340,6 +432,44 @@ impl ApplicationHandler<Wake> for Host {
             }
             None => {}
         }
-        self.pump();
+        self.pump(event_loop);
+    }
+}
+
+impl HostWindow {
+    /// Creates the OS window and its drawing backend.
+    fn create(&mut self, event_loop: &ActiveEventLoop) {
+        if self.window.is_some() {
+            return;
+        }
+        let mut attrs = Window::default_attributes()
+            .with_title(self.title.clone())
+            .with_inner_size(LogicalSize::new(self.size.0, self.size.1))
+            .with_transparent(self.transparent);
+        if let Some(o) = &self.options {
+            attrs = attrs.with_resizable(o.resizable).with_maximized(o.maximized).with_blur(o.blur);
+            if let Some((w, h)) = o.min_size {
+                attrs = attrs.with_min_inner_size(LogicalSize::new(w, h));
+            }
+            if let Some((w, h)) = o.max_size {
+                attrs = attrs.with_max_inner_size(LogicalSize::new(w, h));
+            }
+            if let Some((x, y)) = o.position {
+                attrs = attrs.with_position(winit::dpi::LogicalPosition::new(x, y));
+            }
+        }
+        let window = Arc::new(event_loop.create_window(attrs).expect("window"));
+        crate::clipboard::backend::init(&window);
+        let phys: PhysicalSize<u32> = window.inner_size();
+        let scale = window.scale_factor();
+        self.backend = Backend::new(window.clone(), (phys.width, phys.height), self.transparent);
+        self.winit_id = Some(window.id());
+        let logical = (phys.width as f64 / scale, phys.height as f64 / scale);
+        with_tree(|t| t.resize(self.win, (logical.0 as f32, logical.1 as f32), scale));
+        if let Some(h) = self.handle {
+            h.report_resized(masonry::kurbo::Size::new(logical.0, logical.1), scale);
+        }
+        window.request_redraw();
+        self.window = Some(window);
     }
 }

@@ -9,6 +9,18 @@ mod control;
 #[cfg(not(target_arch = "wasm32"))]
 mod desktop;
 mod frames;
+pub mod date;
+mod files;
+mod window;
+pub mod clipboard;
+pub mod haptics;
+pub mod i18n;
+#[doc(hidden)]
+pub mod ime;
+mod incoming;
+mod notifications;
+mod refresh;
+pub mod system;
 #[cfg(not(target_arch = "wasm32"))]
 mod gpu;
 pub mod persist;
@@ -24,6 +36,14 @@ mod view;
 mod widgets;
 
 pub use app::{App, Error};
+pub use haptics::{haptic, Haptic};
+pub use i18n::{t, Plural, Tr};
+pub use incoming::{on_incoming, Incoming};
+pub use notifications::{cancel_notification, notifications_allowed, notify, request_notification_permission, Notification};
+pub use system::{follow_system_font_scale, follow_system_theme, font_scale, prefers_dark};
+pub use date::{Date, Time};
+pub use files::{on_file_drop, DroppedFile};
+pub use window::{close_window, use_window, window, Insets, WindowHandle, WindowOptions};
 pub use frames::{frames_painted, request_frame};
 pub use control::{dynamic, for_each, show, suspense, Dynamic, For, Show};
 pub use input::*;
