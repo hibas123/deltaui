@@ -1,4 +1,4 @@
-# Replacing Masonry: design notes (draft)
+# Replacing Masonry: design notes (done: see CHANGELOG)
 
 Status: exploration on branch `spike/taffy-layout`. Nothing here is decided until the vertical
 slice (below) has run on the gallery's Benchmark page and on the phone.

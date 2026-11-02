@@ -880,7 +880,7 @@ fn android_main(app: deltaui::android::AndroidApp) {
 }
 ```
 
-Screen readers: TalkBack works through AccessKit's Android adapter (`accesskit_winit` with its `accesskit_android` feature, patched in our `accesskit` fork (`docs/forks.md`) so a Java exception while sending events can't abort the app). The widget tree is exposed as it is on the desktop (roles, names, checked / selected state, values); icon-only buttons take a name with `button(icon(..)).label("Close")` (the library's own close, clear, previous / next buttons have one); `field(label, control)` and `labelled(label, control)` make the label the control's name.
+Screen readers: the Masonry-based version exposed the tree through AccessKit (TalkBack, an ARIA mirror on the web); the node tree has roles and names but the adapters are not ported yet. Formerly: TalkBack worked through AccessKit's Android adapter (`accesskit_winit` with its `accesskit_android` feature, patched in our `accesskit` fork  so a Java exception while sending events can't abort the app). The widget tree is exposed as it is on the desktop (roles, names, checked / selected state, values); icon-only buttons take a name with `button(icon(..)).label("Close")` (the library's own close, clear, previous / next buttons have one); `field(label, control)` and `labelled(label, control)` make the label the control's name.
 
 Notifications: `request_notification_permission().await` (the system prompt on Android 13+, the manifest declares `POST_NOTIFICATIONS`), then `notify(Notification::new("Title").body("Text").id(1))` shows a system notification that brings the app back when tapped; `cancel_notification(id)` removes it. Other platforms return `false` for now.
 
@@ -1027,5 +1027,5 @@ the common case of custom drawing; see the `custom_widget` example.
 `scripts/screenshots.sh` regenerates the screenshots above.
 
 More documentation: [`docs/theming.md`](docs/theming.md) (themes, styles, writing a theme),
-[`docs/forks.md`](docs/forks.md) (the Masonry, winit, accesskit and imaging forks and why),
+[`docs/forks.md`](docs/forks.md) (the winit, accesskit and imaging forks and why),
 [`docs/ci.md`](docs/ci.md) (Woodpecker pipelines and running the same checks locally).

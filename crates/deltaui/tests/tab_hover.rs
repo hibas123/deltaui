@@ -21,7 +21,6 @@ fn hovered_tab_changes_background() {
             .tab(Tabs::Two, "Two", || text("2"))
     });
     let tab_ids: Vec<_> = h.interactives();
-    eprintln!("{} interact widgets", tab_ids.len());
     let two = h.find_text("Two").unwrap();
     let before: Vec<_> = tab_ids
         .iter()

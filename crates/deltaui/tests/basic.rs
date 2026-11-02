@@ -204,7 +204,7 @@ fn table_and_tree() {
         ))
     });
     assert!(h.find_text("id 0").is_some()); snapshot(&mut h, "table_tree0");
-    let n3 = h.find_text("id 3").unwrap(); eprintln!("rect {:?} {:?}", h.rect_of(n3), h.all_texts()); h.click_text("id 3");
+    let n3 = h.find_text("id 3").unwrap(); h.click_text("id 3");
     assert_eq!(selected.get(), Some(3));
     h.click_text("Id");
     h.click_text("Id");

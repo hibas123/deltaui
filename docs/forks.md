@@ -1,6 +1,6 @@
 # Forks and patches
 
-deltaui builds on Masonry and a few other crates that need changes we can't wait for upstream
+deltaui builds on a few crates (it only re-exports Masonry's kurbo/peniko/parley/imaging; layout, tree and widgets are its own) that that need changes we can't wait for upstream
 to make. Each is a fork (on `git.hibas.dev`) whose patched crates are **published on crates.io
 under the `deltaui_` prefix**, so `deltaui` itself can be published: a crate on crates.io can't
 depend on git repositories, and `[patch.crates-io]` isn't passed on to the people who depend

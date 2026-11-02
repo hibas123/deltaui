@@ -4,6 +4,23 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## Unreleased
+
+### Changed
+- Masonry is gone: views build nodes of an own tree, laid out by Taffy, with Parley text and
+  per-node cached scenes; signals write straight into the nodes. The crate still re-exports
+  kurbo, peniko, parley and friends through `masonry`. `deltaui::custom` and `deltaui::raw` are
+  replaced by the public node tree (`with_tree`, `Custom`, `Element::new`); see the
+  `custom_widget` example.
+- Web: the host is rewritten (CPU canvas, WebGPU/WebGL2 as before).
+
+### Added
+- Touch text selection on the new editor (long press, handles, toolbar); `text(..).selectable()`.
+
+### Not ported yet
+- Screen reader support (AccessKit adapters, the web ARIA mirror).
+- A draggable scroll bar in text areas.
+
 ## 0.0.14 - 2026-11-01
 
 ### Fixed

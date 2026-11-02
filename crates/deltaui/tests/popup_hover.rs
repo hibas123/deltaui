@@ -15,7 +15,6 @@ fn hovered_dropdown_option_gets_the_hover_color() {
     let idle = h.inherited_property::<ContentColor>(japan);
     h.hover(japan);
     let hovered = h.inherited_property::<ContentColor>(japan);
-    eprintln!("idle {idle:?}\nhovered {hovered:?}");
     assert_eq!(hovered, ContentColor::new(Theme::cybercore().accent));
     set_theme(Theme::dark());
 }
