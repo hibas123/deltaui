@@ -23,7 +23,7 @@ fn range_slider_drags_and_keys() {
         .style(|s| s.padding(16.0))
     });
     let (low, high) = state.unwrap();
-    let slider = h.find_all::<deltaui::raw::RangeSliderWidget>()[0];
+    let slider = h.find_role(masonry::accesskit::Role::Slider)[0];
     let rect = {
         let w = h.widget(slider);
         w.ctx()
@@ -95,7 +95,7 @@ fn tags_chips_and_wrap() {
     );
     snapshot(&mut h, "tags");
     // Removing a chip.
-    let remove = h.find_all::<deltaui::raw::IconWidget>()[0];
+    let remove = h.icons()[0];
     h.click(remove);
     assert_eq!(tags.get_untracked(), ["gui", "wayland"]);
     // Filter chip toggles.
@@ -181,7 +181,7 @@ fn banners_accordion_stepper() {
     snapshot(&mut h, "banner_accordion_stepper");
     h.click_text("Retry");
     assert!(retried.get_untracked());
-    let dismiss = h.find_all::<deltaui::raw::IconWidget>()[0];
+    let dismiss = h.icons()[0];
     h.click(dismiss);
     assert!(!shown.get_untracked());
     assert!(h.find_text("Ship to Berlin").is_some());

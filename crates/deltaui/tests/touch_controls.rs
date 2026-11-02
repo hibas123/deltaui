@@ -5,7 +5,7 @@ use deltaui::prelude::*;
 use deltaui::testing::Harness;
 use masonry::kurbo::Point;
 
-fn center(h: &Harness, id: masonry::core::WidgetId) -> Point {
+fn center(h: &Harness, id: deltaui::NodeId) -> Point {
     let widget = h.widget(id);
     let ctx = widget.ctx();
     ctx.window_transform()

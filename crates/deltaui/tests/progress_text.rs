@@ -19,13 +19,8 @@ fn both_labels_get_the_colors_that_read_on_their_background() {
     let h = Harness::with_size(300, 50, || progress(|| Some(0.8)));
     let t = Theme::cybercore();
     let colors: Vec<_> = h
-        .find_all::<Label>()
+        .find_texts("80%")
         .into_iter()
-        .filter(|id| {
-            h.widget(*id)
-                .downcast::<Label>()
-                .is_some_and(|l| l.inner().text().as_ref() == "80%")
-        })
         .map(|id| h.inherited_property::<ContentColor>(id))
         .collect();
     assert_eq!(

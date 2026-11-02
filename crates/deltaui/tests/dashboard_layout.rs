@@ -4,7 +4,7 @@
 use deltaui::prelude::*;
 use deltaui::testing::Harness;
 
-fn extent(h: &Harness, id: masonry::core::WidgetId) -> masonry::kurbo::Rect {
+fn extent(h: &Harness, id: deltaui::NodeId) -> masonry::kurbo::Rect {
     let w = h.widget(id);
     w.ctx()
         .window_transform()
@@ -125,13 +125,13 @@ fn past_right(h: &Harness, width: f64) -> Vec<(String, f64, f64, String)> {
         let w = h.widget(id);
         let r = extent(h, id);
         let children = w.children();
-        let scrollers = scrollers + usize::from(w.short_type_name() == "Portal");
+        let scrollers = scrollers + usize::from(false);
         if scrollers > 1 {
             continue;
         }
         if past(id) && !children.iter().any(|c| past(c.id())) {
             out.push((
-                w.short_type_name().to_string(),
+                "node".to_string(),
                 r.x0,
                 r.x1,
                 h.texts(id).join("|").chars().take(40).collect(),

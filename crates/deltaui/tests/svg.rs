@@ -2,7 +2,7 @@
 
 use deltaui::prelude::*;
 use deltaui::testing::Harness;
-use deltaui::{SvgSource, raw::SvgWidget};
+use deltaui::SvgSource;
 use resvg::{tiny_skia, usvg};
 
 const SIZE: u32 = 96;
@@ -22,7 +22,7 @@ fn ours(svg: &'static str) -> image::RgbaImage {
         ))
         .style(|s| s.background(rgb(255, 255, 255)))
     });
-    let id = h.find_all::<SvgWidget>()[0];
+    let id = h.svgs()[0];
     let origin = {
         let w = h.widget(id);
         w.ctx().window_transform() * masonry::kurbo::Point::ORIGIN
@@ -140,7 +140,7 @@ fn clips_and_group_opacity() {
 }
 
 /// Pixels of the widget `id`'s area in a render.
-fn area(h: &mut Harness, id: masonry::core::WidgetId) -> image::RgbaImage {
+fn area(h: &mut Harness, id: deltaui::NodeId) -> image::RgbaImage {
     let rect = {
         let w = h.widget(id);
         w.ctx()
@@ -182,7 +182,7 @@ fn icons_take_the_text_color() {
         ))
         .style(|s| s.padding(8.0).gap(8.0))
     });
-    let icons = h.find_all::<deltaui::raw::IconWidget>();
+    let icons = h.icons();
     let check = area(&mut h, icons[0]);
     let home = area(&mut h, icons[1]);
     check
@@ -213,7 +213,7 @@ fn icons_follow_inherited_color_and_theme() {
         )))
         .style(move |s| s.when(danger.get(), |s| s.color(rgb(230, 20, 20))))
     });
-    let icon = h.find_all::<deltaui::raw::IconWidget>()[0];
+    let icon = h.icons()[0];
     let before = ink(&area(&mut h, icon));
     state.unwrap().set(true);
     h.pump();
@@ -234,7 +234,7 @@ fn multicolor_svgs_keep_their_colors() {
                 .style(|s| s.color(rgb(0, 255, 0))),
         )
     });
-    let id = h.find_all::<SvgWidget>()[0];
+    let id = h.svgs()[0];
     let img = area(&mut h, id);
     assert_eq!((img.width(), img.height()), (150, 100), "aspect ratio kept");
     let p = img.get_pixel(5, 50);
@@ -252,7 +252,7 @@ fn natural_size_and_invalid_input() {
             svg_icon("garbage"),
         ))
     });
-    let svgs = h.find_all::<SvgWidget>();
+    let svgs = h.svgs();
     let size = h.widget(svgs[0]).ctx().border_box().size();
     assert_eq!((size.width, size.height), (24.0, 24.0), "view box size");
     h.render();
@@ -267,7 +267,7 @@ fn unsupported_features_fall_back_to_pixels() {
     let mut h = Harness::with_size(120, 120, || {
         center(deltaui::svg(BLUR).style(|s| s.size(80.0, 80.0)))
     });
-    let id = h.find_all::<SvgWidget>()[0];
+    let id = h.svgs()[0];
     let img = area(&mut h, id);
     let center = img.get_pixel(40, 40);
     assert!(

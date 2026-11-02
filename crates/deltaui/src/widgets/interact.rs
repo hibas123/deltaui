@@ -202,6 +202,7 @@ pub(crate) fn interact(
     let press_id = Rc::new(Cell::new(0u32));
 
     with_tree(|t| {
+        t.set_interactive(node);
         // A generic wrapper doesn't take over the role of what it wraps (a text input).
         if role != Role::GenericContainer || t.role_of(node).is_none() {
             t.set_role(node, role);

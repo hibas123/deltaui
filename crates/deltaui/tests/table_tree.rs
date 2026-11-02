@@ -155,11 +155,8 @@ fn table_columns_resize() {
     let size_header = h.find_text("Size").unwrap();
     let before = h.widget(size_header).ctx().window_transform() * masonry::kurbo::Point::ORIGIN;
     // The resize handle is the gap left of the "Size" header (the only draggable part).
-    let handle = h.find_all::<deltaui::raw::GestureWidget>()[0];
-    let handle = {
-        let w = h.widget(handle);
-        w.ctx().window_transform() * w.ctx().border_box().center()
-    };
+    let handle = h.find_cursor(deltaui::Cursor::ResizeH)[0];
+    let handle = h.center_of(handle);
     h.drag(handle, handle - masonry::kurbo::Vec2::new(60.0, 0.0), 6);
     let after = h.widget(size_header).ctx().window_transform() * masonry::kurbo::Point::ORIGIN;
     assert!(
@@ -264,7 +261,7 @@ fn tree_expands_navigates_and_activates() {
 #[test]
 fn long_tables_have_a_draggable_scrollbar() {
     let (mut h, _) = files_table(500);
-    let list = h.find_all::<deltaui::raw::VirtualScroll>()[0];
+    let list = h.scrollers().into_iter().find(|id| h.scroll_max(*id).1 > 1000.0).expect("a long scroll area");
     let rect = {
         let w = h.widget(list);
         w.ctx()
@@ -370,10 +367,9 @@ fn tree_multi_selection() {
 #[test]
 fn table_rows_highlight_on_hover_also_when_selected() {
     use deltaui::masonry::properties::Background;
-    use deltaui::raw::InteractWidget;
     let (mut h, _state) = files_table(4);
     let row_of = |h: &Harness, label: &str| {
-        h.find_all::<InteractWidget>()
+        h.interactives()
             .into_iter()
             .find(|id| h.texts(*id).iter().any(|t| t == label) && h.texts(*id).len() == 2)
             .unwrap_or_else(|| panic!("no row for {label}"))
@@ -402,7 +398,7 @@ fn table_rows_highlight_on_hover_also_when_selected() {
 
 #[test]
 fn column_resize_handle_shows_a_resize_cursor() {
-    use deltaui::masonry::core::CursorIcon;
+    use deltaui::Cursor;
     let (mut h, _state) = files_table(4);
     // The handle sits at the right edge of the "Name" column, in the header.
     let header = h.find_text("Name").unwrap();
@@ -413,13 +409,13 @@ fn column_resize_handle_shows_a_resize_cursor() {
             .transform_rect_bbox(w.ctx().border_box())
     };
     h.mouse_move((5.0, 200.0));
-    assert_eq!(h.cursor(), CursorIcon::Default);
+    assert_eq!(h.cursor(), Cursor::Default);
     // Scan the header row for the handle.
     let mut seen = false;
     let mut x = rect.x0;
     while x < 480.0 {
         h.mouse_move((x, rect.center().y));
-        if h.cursor() == CursorIcon::ColResize {
+        if h.cursor() == Cursor::ResizeH {
             seen = true;
             break;
         }
@@ -464,7 +460,7 @@ fn wheel_over_a_table_scrolls_the_table_before_the_page() {
 #[test]
 fn scrollbar_thumb_follows_the_wheel() {
     let (mut h, _) = files_table(500);
-    let list = h.find_all::<deltaui::raw::VirtualScroll>()[0];
+    let list = h.scrollers().into_iter().find(|id| h.scroll_max(*id).1 > 1000.0).expect("a long scroll area");
     let rect = {
         let w = h.widget(list);
         w.ctx()

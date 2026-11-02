@@ -1,7 +1,6 @@
 //! A `.style(..)` on a widget that brings a look of its own: the user's values win, and still
 //! win after the theme changes.
 
-use deltaui::masonry::core::{WidgetId, WidgetRef};
 use deltaui::masonry::peniko::Color;
 use deltaui::masonry::properties::Background;
 use deltaui::prelude::*;
@@ -10,21 +9,11 @@ use deltaui::{Theme, set_theme};
 
 const MARK: Color = Color::from_rgb8(255, 0, 255);
 
-fn marked(widget: WidgetRef<'_, dyn deltaui::masonry::core::Widget>, out: &mut Vec<WidgetId>) {
-    if matches!(widget.get_prop::<Background>(), Background::Color(c) if *c == MARK) {
-        out.push(widget.id());
-    }
-    for child in widget.children() {
-        marked(child, out);
-    }
-}
-
 fn count(h: &Harness) -> usize {
-    let mut out = Vec::new();
-    for root in h.layer_roots() {
-        marked(h.widget(root), &mut out);
-    }
-    out.len()
+    h.all_nodes()
+        .into_iter()
+        .filter(|id| matches!(h.property::<Background>(*id), Background::Color(c) if c == MARK))
+        .count()
 }
 
 fn survives<V: View + 'static>(name: &str, make: impl FnOnce() -> V) {

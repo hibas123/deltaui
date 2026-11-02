@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use deltaui::prelude::*;
 use deltaui::testing::Harness;
-use deltaui::{ImageSource, raw::InteractWidget};
+use deltaui::ImageSource;
 
 fn snapshot(h: &mut Harness, name: &str) {
     let dir = std::env::var("SNAPSHOT_DIR")
@@ -122,7 +122,7 @@ fn dropdown_opens_selects_and_handles_keys() {
     assert!(h.find_text("Greece").is_none(), "closed");
 
     // Closed: arrows change the value directly, typing jumps.
-    let button = h.find_all::<InteractWidget>()[0];
+    let button = h.interactives()[0];
     h.focus(button);
     h.press_key(NamedKey::ArrowDown);
     assert_eq!(country.get_untracked(), Country::Greece);
@@ -227,7 +227,7 @@ fn search_field_clears_and_debounces() {
     assert_eq!(searches.get_untracked(), ["rust"], "once after the pause");
     snapshot(&mut h, "search_field");
     // The clear button empties it.
-    let clear = h.find_all::<deltaui::raw::IconWidget>()[1];
+    let clear = h.icons()[1];
     h.click(clear);
     assert_eq!(query.get_untracked(), "");
     // Escape clears too and reports right away; Enter reports right away.

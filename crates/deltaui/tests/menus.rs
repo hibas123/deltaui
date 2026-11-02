@@ -369,7 +369,7 @@ fn menu_items_with_icons_line_up() {
         "entries without icon keep the icon column"
     );
     assert_eq!(save, x(&h, "Close"));
-    let icons = h.find_all::<deltaui::raw::IconWidget>();
+    let icons = h.icons();
     assert_eq!(icons.len(), 4, "one icon slot per entry");
     let locked_icon = icons[3];
     assert!(
@@ -407,7 +407,7 @@ fn icons_and_check_marks_share_one_column() {
         assert_eq!(x(&h, label), save, "{label} lines up");
     }
     // Exactly one leading slot per entry (plus nothing else).
-    assert_eq!(h.find_all::<deltaui::raw::IconWidget>().len(), 4);
+    assert_eq!(h.icons().len(), 4);
 }
 
 #[test]
@@ -430,7 +430,7 @@ fn menus_without_icons_or_marks_have_no_leading_column() {
         let copy = h.find_text("Copy").unwrap();
         let menu_x =
             (h.widget(copy).ctx().window_transform() * masonry::kurbo::Point::ORIGIN).x - pointer_x;
-        let icons = h.find_all::<deltaui::raw::IconWidget>().len();
+        let icons = h.icons().len();
         h.press_key(NamedKey::Escape);
         (menu_x, icons)
     };

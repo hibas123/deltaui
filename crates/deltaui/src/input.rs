@@ -256,11 +256,96 @@ impl Tree {
             .collect()
     }
 
+    /// The thickness of the zone at the edge of a scroll area that belongs to its bar.
+    const BAR_ZONE: f64 = 12.0;
+
+    /// The track length and thumb (start, length) of a scroll area's bar on one axis.
+    pub(crate) fn bar_geometry(&self, id: NodeId, vertical: bool) -> Option<(f64, f64, f64, f64)> {
+        let (mx, my) = self.scroll_max(id);
+        let max = if vertical { my } else { mx };
+        if max <= 0.5 {
+            return None;
+        }
+        let r = self.rect_of(id);
+        let view = if vertical { r.height() } else { r.width() };
+        let len = (view * view / (view + max)).max(24.0).min(view);
+        let s = self.node(id).scroll;
+        let at = if vertical { s.1 } else { s.0 };
+        Some((view, len, (view - len) * (at / max), max))
+    }
+
+    /// Whether (x, y) is on the bar of a scroll area in the chain of `hit`; the area, the axis
+    /// and where along the thumb it was grabbed.
+    fn bar_hit(&self, hit: Option<NodeId>, x: f64, y: f64) -> Option<(NodeId, bool, f64)> {
+        for id in self.chain(hit) {
+            let Ok(s) = self.taffy.style(id) else { continue };
+            let (sx, sy) = (s.overflow.x == taffy::Overflow::Scroll, s.overflow.y == taffy::Overflow::Scroll);
+            if !(sx || sy) || !self.node(id).clip {
+                continue;
+            }
+            let r = self.rect_of(id);
+            if sy && x >= r.x1 - Self::BAR_ZONE && x <= r.x1 {
+                if let Some((_, len, start, _)) = self.bar_geometry(id, true) {
+                    let rel = y - r.y0;
+                    let grab = if rel >= start && rel <= start + len { rel - start } else { len / 2.0 };
+                    return Some((id, true, grab));
+                }
+            }
+            if sx && y >= r.y1 - Self::BAR_ZONE && y <= r.y1 {
+                if let Some((_, len, start, _)) = self.bar_geometry(id, false) {
+                    let rel = x - r.x0;
+                    let grab = if rel >= start && rel <= start + len { rel - start } else { len / 2.0 };
+                    return Some((id, false, grab));
+                }
+            }
+        }
+        None
+    }
+
+    /// Moves the dragged thumb to the pointer.
+    fn drag_bar(&mut self, x: f64, y: f64) {
+        let Some((id, vertical, grab)) = self.bar_drag else { return };
+        if !self.exists(id) {
+            self.bar_drag = None;
+            return;
+        }
+        let Some((view, len, _, max)) = self.bar_geometry(id, vertical) else { return };
+        let r = self.rect_of(id);
+        let pos = if vertical { y - r.y0 } else { x - r.x0 } - grab;
+        let track = (view - len).max(1.0);
+        let at = (pos / track).clamp(0.0, 1.0) * max;
+        let s = self.node(id).scroll;
+        if vertical {
+            self.scroll_to(id, s.0, at);
+        } else {
+            self.scroll_to(id, at, s.1);
+        }
+    }
+
     pub(crate) fn route_pointer(&mut self, win: WinId, ev: PointerEvent) -> Vec<Call> {
         let mut calls: Vec<Call> = Vec::new();
         self.mods = ev.mods;
         let (x, y) = (ev.x, ev.y);
         let hit = self.hit(win, x, y);
+        // Scroll bar thumbs: pressing the bar of a scroll area grabs it.
+        match ev.phase {
+            Phase::Down if ev.button == 0 => {
+                if let Some(grab) = self.bar_hit(hit, x, y) {
+                    self.bar_drag = Some(grab);
+                    self.drag_bar(x, y);
+                    return calls;
+                }
+            }
+            Phase::Move if self.bar_drag.is_some() => {
+                self.drag_bar(x, y);
+                return calls;
+            }
+            Phase::Up | Phase::Cancel if self.bar_drag.is_some() => {
+                self.bar_drag = None;
+                return calls;
+            }
+            _ => {}
+        }
         let local = |t: &Tree, id: NodeId| {
             let r = t.rect_of(id);
             (x - r.x0, y - r.y0)

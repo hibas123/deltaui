@@ -50,7 +50,7 @@ pub use system::{follow_system_font_scale, follow_system_theme, font_scale, pref
 pub use date::{Date, Time};
 pub use drag_out::{DragData, DragOut};
 pub use dialog::{set_file_dialog_mode, FileDialog, FileDialogMode};
-pub use router::{link_to, navigate, Route};
+pub use router::{link_to, navigate, router, Route, Router};
 pub use files::{on_file_drop, DroppedFile};
 pub use window::{close_window, use_window, window, Insets, WindowHandle, WindowOptions};
 pub use shortcuts::{on_key, on_shortcut, Shortcut, ShortcutKey};

@@ -67,13 +67,8 @@ fn a_drawer_leaves_room_to_tap_outside() {
     h.click_text("Menu");
     h.animate(400);
     // The divider fills the drawer's width.
-    let line = h.find_all::<deltaui::masonry::widgets::Divider>()[0];
-    let w = h.widget(line);
-    let right = w
-        .ctx()
-        .window_transform()
-        .transform_rect_bbox(w.ctx().border_box())
-        .x1;
+    let line = h.find_text("Drawer content").unwrap();
+    let right = h.rect_of(line).x1;
     assert!(right <= 250.0 - 56.0, "the drawer reaches {right} of 250");
 }
 

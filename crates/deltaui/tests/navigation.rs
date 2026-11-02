@@ -81,7 +81,7 @@ fn toolbar_overflows_into_a_menu() {
     snapshot(&mut h, "toolbar_narrow");
     // "Last one" doesn't fit: it's in the overflow menu.
     let more = h
-        .find_all::<deltaui::raw::IconWidget>()
+        .icons()
         .into_iter()
         .rfind(|id| h.widget(*id).ctx().window_transform().translation().x > 100.0)
         .expect("the more button");
@@ -265,7 +265,7 @@ fn rich_text_links_and_markdown() {
     let clicked = state.unwrap();
     snapshot(&mut h, "rich_text");
     // Click the "link" span: it's at the end of the first line.
-    let rich = h.find_all::<deltaui::raw::RichTextWidget>()[0];
+    let rich = h.canvases()[0];
     let rect = {
         let w = h.widget(rich);
         w.ctx()
@@ -287,7 +287,7 @@ fn rich_text_links_and_markdown() {
     assert!(hit, "the link span is clickable");
     assert_eq!(clicked.get_untracked(), 1);
     // The standalone link works with the keyboard too.
-    let standalone = h.find_all::<deltaui::raw::InteractWidget>()[0];
+    let standalone = h.interactives()[0];
     h.focus(standalone);
     h.press_key(NamedKey::Enter);
     assert_eq!(clicked.get_untracked(), 11);
@@ -340,13 +340,7 @@ fn calendar_and_date_picker() {
     time.set(Time::new(14, 5));
     h.pump();
     let field = |h: &Harness, i: usize| {
-        let id = h.find_all::<masonry::widgets::TextArea<true>>()[i];
-        h.widget(id)
-            .downcast::<masonry::widgets::TextArea<true>>()
-            .unwrap()
-            .inner()
-            .text()
-            .to_string()
+        h.input_text(h.inputs()[i])
     };
     assert_eq!((field(&h, 0), field(&h, 1)), ("14".into(), "05".into()));
     // Typing and the step buttons write back.
@@ -375,7 +369,7 @@ fn reorderable_list_by_drag_and_keyboard() {
     h.drag(center(&h, "ship"), center(&h, "write"), 8);
     assert_eq!(tasks.get_untracked(), ["ship", "write", "test"]);
     // Alt+Down moves the focused row.
-    let rows = h.find_all::<deltaui::raw::InteractWidget>();
+    let rows = h.interactives();
     h.focus(rows[0]);
     h.press_key_with(NamedKey::ArrowDown, Modifiers::ALT);
     assert_eq!(tasks.get_untracked(), ["write", "ship", "test"]);

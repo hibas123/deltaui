@@ -16,8 +16,7 @@ fn header_label_toggles_and_state_is_bound() {
         .style(|s| s.padding(16.0))
     });
     let open = open_signal.unwrap();
-    let details = h.find_text("Hidden details").unwrap();
-    assert!(h.widget(details).ctx().is_stashed());
+    assert!(h.find_text("Hidden details").is_none());
 
     // Clicking the title text (not just the chevron) opens it.
     let title = h.find_text("Details").unwrap();
@@ -25,7 +24,7 @@ fn header_label_toggles_and_state_is_bound() {
     h.mouse_down();
     h.mouse_up();
     assert!(open.get_untracked());
-    assert!(!h.widget(details).ctx().is_stashed());
+    let details = h.find_text("Hidden details").expect("shown");
     assert!(h.find_text("open = true").is_some());
 
     // Clicking inside the body does not toggle.
@@ -45,10 +44,10 @@ fn header_label_toggles_and_state_is_bound() {
     // Signal → widget.
     open.set(false);
     h.pump();
-    assert!(h.widget(details).ctx().is_stashed());
+    assert!(h.find_text("Hidden details").is_none());
 
     // Screen readers activate it with a click action.
-    let section = h.find_all::<deltaui::raw::CollapsibleWidget>()[0];
+    let section = h.interactives()[0];
     h.accessibility_click(section);
     assert!(open.get_untracked());
 }

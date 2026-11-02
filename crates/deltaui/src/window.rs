@@ -216,6 +216,12 @@ pub(crate) fn take_ops() -> Vec<WindowOp> {
     OPS.with(|ops| std::mem::take(&mut *ops.borrow_mut()))
 }
 
+/// Closes a window the way a host does when nobody handles the close request (tests).
+#[cfg(feature = "testing")]
+pub(crate) fn queue_close_for_tests(key: WindowKey) {
+    queue(WindowOp::Close(key));
+}
+
 #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub(crate) fn has_pending_ops() -> bool {
     OPS.with(|ops| !ops.borrow().is_empty())

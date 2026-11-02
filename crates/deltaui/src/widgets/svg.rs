@@ -562,6 +562,7 @@ fn svg_node(source: SvgSource, alt: Option<String>) -> (NodeId, Rc<RefCell<SvgSo
             inherit: false,
         });
         t.set_role(id, Role::Image);
+        t.set_tag(id, "svg");
         if let Some(alt) = alt {
             t.set_label(id, Some(Rc::from(alt.as_str())));
         }

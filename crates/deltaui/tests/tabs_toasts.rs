@@ -221,7 +221,7 @@ fn dynamic_tabs_open_close_reorder_and_keep_state() {
     assert_eq!(visible, ["draft"], "the first tab kept its input");
 
     // Closing the selected tab selects its neighbor.
-    let close = h.find_all::<deltaui::raw::IconWidget>()[0];
+    let close = h.icons()[0];
     h.click(close);
     assert_eq!(docs.get_untracked().len(), 2);
     assert_eq!(current.get_untracked(), Some(2));

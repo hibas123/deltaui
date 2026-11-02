@@ -74,7 +74,7 @@ fn open_picker(width: u32, height: u32, dir: PathBuf, ask: Ask) -> (Harness, Slo
     (h, slot)
 }
 
-fn rect_of(h: &Harness, id: masonry::core::WidgetId) -> masonry::kurbo::Rect {
+fn rect_of(h: &Harness, id: deltaui::NodeId) -> masonry::kurbo::Rect {
     let widget = h.widget(id);
     let ctx = widget.ctx();
     ctx.window_transform().transform_rect_bbox(ctx.border_box())

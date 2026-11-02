@@ -41,7 +41,11 @@ pub(crate) fn custom_leaf(
     inherit: bool,
     draw: impl Fn(&mut masonry::imaging::Painter<'_>, KSize, PaintState) + 'static,
 ) -> NodeId {
-    with_tree(|t| t.new_custom(Custom { measure, draw: Some(Rc::new(draw)), inherit }))
+    with_tree(|t| {
+        let id = t.new_custom(Custom { measure, draw: Some(Rc::new(draw)), inherit });
+        t.set_tag(id, "canvas");
+        id
+    })
 }
 
 pub(crate) fn fixed(w: f32, h: f32) -> Option<MeasureFn> {

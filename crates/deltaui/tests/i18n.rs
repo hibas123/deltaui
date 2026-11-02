@@ -43,16 +43,6 @@ fn texts_follow_the_locale_and_fill_in_arguments_and_plurals() {
         "numbers follow the language"
     );
     assert!(h.find_text("OK").is_some());
-    let placeholders: Vec<String> = h
-        .inputs()
-        .into_iter()
-        .filter_map(|id| {
-            h.widget(id)
-                .downcast::<masonry::widgets::TextInput>()
-                .map(|w| format!("{w:?}"))
-        })
-        .collect();
-    let _ = placeholders;
 
     // A missing key shows the key; a missing language falls back to English.
     i18n::set_locale("sv");

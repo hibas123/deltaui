@@ -180,6 +180,7 @@ fn icon_node(icon: Icon, size: f64) -> (NodeId, Rc<RefCell<Icon>>) {
             inherit: false,
         });
         t.set_role(id, Role::Image);
+        t.set_tag(id, "icon");
         id
     });
     (id, shared)

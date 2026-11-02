@@ -44,6 +44,12 @@ pub struct Harness {
     mods: Mods,
     last_click: Option<(std::time::Instant, Point)>,
     in_double: bool,
+    /// Key and title of the window `win` is (the main one starts as "main").
+    key: crate::window::WindowKey,
+    title: String,
+    /// The other open windows: key, title, tree window, size.
+    others: Vec<(crate::window::WindowKey, String, WinId, (u32, u32))>,
+    exited: bool,
 }
 
 impl Harness {
@@ -62,7 +68,7 @@ impl Harness {
         let win = with_tree(|t| t.new_window(element.id(), (width as f32, height as f32), 1.0, bg));
         crate::window::register(crate::window::MAIN_WINDOW, win);
         let _ = handle;
-        let mut h = Self { win, owner, mouse: Point::ZERO, size: (width, height), renderer: None, mods: Mods::default(), last_click: None, in_double: false };
+        let mut h = Self { win, owner, mouse: Point::ZERO, size: (width, height), renderer: None, mods: Mods::default(), last_click: None, in_double: false, key: crate::window::MAIN_WINDOW, title: "main".into(), others: Vec::new(), exited: false };
         h.pump();
         h
     }
@@ -76,11 +82,184 @@ impl Harness {
     pub fn pump(&mut self) {
         loop {
             run_tasks();
-            if !has_pending_work() {
+            self.apply_window_ops();
+            if !has_pending_work() && !crate::window::has_pending_ops() {
                 break;
             }
         }
         crate::tree::settle(self.win);
+        for (_, _, win, _) in &self.others {
+            crate::tree::settle(*win);
+        }
+    }
+
+    fn apply_window_ops(&mut self) {
+        use crate::window::WindowOp;
+        for op in crate::window::take_ops() {
+            match op {
+                WindowOp::Open { key, title, size, root, .. } => {
+                    let bg = crate::theme::theme_peek(|t| t.background);
+                    let win = with_tree(|t| t.new_window(root, (size.0 as f32, size.1 as f32), 1.0, bg));
+                    crate::window::register(key, win);
+                    self.others.push((key, title, win, (size.0 as u32, size.1 as u32)));
+                }
+                WindowOp::Close(key) => {
+                    if key == crate::window::MAIN_WINDOW {
+                        self.exited = true;
+                        continue;
+                    }
+                    if key == self.key {
+                        // The active window closes: the main one takes over.
+                        if let Some(i) = self.others.iter().position(|w| w.0 == crate::window::MAIN_WINDOW) {
+                            self.activate(i);
+                        }
+                    }
+                    if let Some(i) = self.others.iter().position(|w| w.0 == key) {
+                        let (key, _, win, _) = self.others.remove(i);
+                        crate::window::unregister(key);
+                        with_tree(|t| t.close_window(win));
+                    }
+                }
+                WindowOp::SetSize(key, size) => {
+                    let win = if key == self.key { Some(self.win) } else { self.others.iter().find(|w| w.0 == key).map(|w| w.2) };
+                    if let Some(win) = win {
+                        with_tree(|t| t.resize(win, (size.width as f32, size.height as f32), 1.0));
+                        if key == self.key {
+                            self.size = (size.width as u32, size.height as u32);
+                        } else if let Some(w) = self.others.iter_mut().find(|w| w.0 == key) {
+                            w.3 = (size.width as u32, size.height as u32);
+                        }
+                        if let Some(h) = crate::window::handle_of(key) {
+                            h.report_resized(size, 1.0);
+                        }
+                    }
+                }
+                WindowOp::SetMaximized(key, m) => {
+                    if let Some(h) = crate::window::handle_of(key) {
+                        h.report_maximized(m);
+                    }
+                }
+                WindowOp::SetPosition(key, p) => {
+                    if let Some(h) = crate::window::handle_of(key) {
+                        h.report_position(Some(p));
+                    }
+                }
+                WindowOp::SetTitle(key, t) => {
+                    if key == self.key {
+                        self.title = t;
+                    } else if let Some(w) = self.others.iter_mut().find(|w| w.0 == key) {
+                        w.1 = t;
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// Makes `others[i]` the active window (the active one goes to `others`).
+    fn activate(&mut self, i: usize) {
+        let (key, title, win, size) = self.others.remove(i);
+        let old = (self.key, std::mem::replace(&mut self.title, title), self.win, self.size);
+        self.key = key;
+        self.win = win;
+        self.size = size;
+        self.others.push(old);
+        self.renderer = None;
+    }
+
+    /// Whether the main window was closed (the app would quit).
+    pub fn has_exited(&self) -> bool {
+        self.exited
+    }
+
+    /// Simulates the active window gaining or losing focus.
+    pub fn set_window_focus(&mut self, focused: bool) {
+        if let Some(h) = crate::window::handle_of(self.key) {
+            h.report_focus(focused);
+        }
+        self.pump();
+    }
+
+    /// Titles of all open windows, the active one first.
+    pub fn window_titles(&self) -> Vec<String> {
+        std::iter::once(self.title.clone()).chain(self.others.iter().map(|w| w.1.clone())).collect()
+    }
+
+    /// Makes the window with `title` the target of input, inspection and rendering.
+    /// The main window is called `"main"`.
+    #[track_caller]
+    pub fn switch_to_window(&mut self, title: &str) {
+        if self.title == title {
+            return;
+        }
+        let i = self.others.iter().position(|w| w.1 == title).unwrap_or_else(|| panic!("no window titled {title:?}; open: {:?}", self.window_titles()));
+        self.activate(i);
+        self.pump();
+    }
+
+    /// Simulates the OS close button of the active window.
+    pub fn close_active_window(&mut self) {
+        let key = self.key;
+        if !crate::window::request_close(key) {
+            crate::window::queue_close_for_tests(key);
+        }
+        self.pump();
+    }
+
+    /// Pretends the system switched to dark (or light) mode.
+    pub fn set_system_dark(&mut self, dark: bool) {
+        crate::system::report_dark(dark);
+        self.pump();
+    }
+
+    /// Pretends the user changed the system's font size setting.
+    pub fn set_system_font_scale(&mut self, scale: f64) {
+        crate::system::report_font_scale(scale);
+        self.pump();
+    }
+
+    /// Simulates files from the OS being dragged over the active window.
+    pub fn hover_files(&mut self, hovering: bool) {
+        crate::files::hover(self.key, hovering);
+        self.pump();
+    }
+
+    /// Simulates files from the OS being dropped onto the active window.
+    pub fn drop_files(&mut self, paths: impl IntoIterator<Item = impl Into<std::path::PathBuf>>) {
+        let files = paths.into_iter().map(|p| crate::files::DroppedFile::from_path(p.into())).collect();
+        crate::files::deliver(self.key, files);
+        self.pump();
+    }
+
+    /// Drags that `drag_out` views asked the OS to start since the last call.
+    pub fn take_drag_outs(&mut self) -> Vec<crate::DragData> {
+        crate::drag_out::take_requests().into_iter().map(|r| r.data).collect()
+    }
+
+    /// Simulates the end of an OS drag (`dropped`: another app accepted it).
+    pub fn finish_drag_out(&mut self, dropped: bool) {
+        crate::drag_out::finished(dropped);
+        self.pump();
+    }
+
+    /// A touchpad pinch at the mouse position (`delta` > 0 zooms in).
+    pub fn touchpad_pinch(&mut self, delta: f32) {
+        input::pinch(self.win, self.mouse.x, self.mouse.y, 1.0 + delta as f64);
+        self.pump();
+    }
+
+    /// The mouse cursor the app currently asks for.
+    pub fn cursor(&self) -> Cursor {
+        with_tree(|t| t.cursor(self.win))
+    }
+
+    /// Triggers the default accessibility action (like a screen reader would).
+    pub fn accessibility_click(&mut self, id: NodeId) {
+        let h = with_tree(|t| t.node(id).h.click.clone());
+        if let Some(h) = h {
+            h();
+        }
+        self.pump();
     }
 
     /// Like [`pump`](Self::pump), but also waits for [`unblock`](deltaui_reactive::unblock)ed
@@ -321,6 +500,11 @@ impl Harness {
         with_tree(|t| t.find_text_in(self.win, label))
     }
 
+    /// Every visible node showing exactly `label`, in tree order.
+    pub fn find_texts(&self, label: &str) -> Vec<NodeId> {
+        with_tree(|t| t.window_nodes(self.win).into_iter().filter(|n| t.visible(*n) && t.is_text(*n) && t.text_of(*n) == label).collect())
+    }
+
     pub fn find_label(&self, label: &str) -> Option<NodeId> {
         with_tree(|t| t.find_label_in(self.win, label))
     }
@@ -341,6 +525,46 @@ impl Harness {
         with_tree(|t| t.window_nodes(self.win).into_iter().filter(|n| t.visible(*n) && t.role_of(*n) == Some(role)).collect())
     }
 
+    /// Visible nodes made interactive by the toolkit (buttons, rows, tabs…), in tree order.
+    pub fn interactives(&self) -> Vec<NodeId> {
+        with_tree(|t| t.window_nodes(self.win).into_iter().filter(|n| t.visible(*n) && t.is_interactive(*n)).collect())
+    }
+
+    /// Every node of the window and its layers, in tree order.
+    pub fn all_nodes(&self) -> Vec<NodeId> {
+        with_tree(|t| t.window_nodes(self.win))
+    }
+
+    /// Visible self-drawn leaves (canvases, color areas, charts…), in tree order.
+    pub fn canvases(&self) -> Vec<NodeId> {
+        self.find_tag("canvas").into_iter().filter(|n| with_tree(|t| t.visible(*n))).collect()
+    }
+
+    /// Visible nodes that show this mouse cursor, in tree order.
+    pub fn find_cursor(&self, cursor: Cursor) -> Vec<NodeId> {
+        with_tree(|t| t.window_nodes(self.win).into_iter().filter(|n| t.visible(*n) && t.cursor_of(*n) == cursor).collect())
+    }
+
+    /// Visible scroll areas, in tree order.
+    pub fn scrollers(&self) -> Vec<NodeId> {
+        with_tree(|t| t.window_nodes(self.win).into_iter().filter(|n| t.visible(*n) && t.is_scroll_area(*n)).collect())
+    }
+
+    /// How far a scroll area can scroll, in x and y.
+    pub fn scroll_max(&self, id: NodeId) -> (f64, f64) {
+        with_tree(|t| t.scroll_max(id))
+    }
+
+    /// Visible SVG images, in tree order.
+    pub fn svgs(&self) -> Vec<NodeId> {
+        self.find_tag("svg").into_iter().filter(|n| with_tree(|t| t.visible(*n))).collect()
+    }
+
+    /// Visible icons, in tree order.
+    pub fn icons(&self) -> Vec<NodeId> {
+        self.find_tag("icon").into_iter().filter(|n| with_tree(|t| t.visible(*n))).collect()
+    }
+
     /// Visible text inputs (single or multi-line, and password fields), in tree order.
     pub fn inputs(&self) -> Vec<NodeId> {
         use masonry::accesskit::Role;
@@ -359,8 +583,17 @@ impl Harness {
 
     /// Geometry and visibility of a node, in the shape the Masonry-based tests expected.
     pub fn widget(&self, id: NodeId) -> WidgetInfo {
-        let (rect, stashed, children) = with_tree(|t| (t.rect_of(id), !t.visible(id), t.children(id).to_vec()));
-        WidgetInfo { id, rect, stashed, children, text: with_tree(|t| if t.is_text(id) { t.text_of(id) } else { t.value_of(id).unwrap_or_default() }) }
+        with_tree(|t| widget_info(t, id))
+    }
+
+    /// A style property of a node as it is drawn now (state variants applied).
+    pub fn property<P: StyleProp>(&self, id: NodeId) -> P {
+        with_tree(|t| P::read(&t.resolved_style(id)))
+    }
+
+    /// The text color a node inherits as it is drawn now.
+    pub fn inherited_property<P: InheritedProp>(&self, id: NodeId) -> P {
+        with_tree(|t| P::read(t.inherited_color(id)))
     }
 
     /// Lets `ms` milliseconds pass (animations and timers run on the wall clock).
@@ -410,6 +643,9 @@ impl Harness {
     pub fn resize(&mut self, width: u32, height: u32) {
         self.size = (width, height);
         with_tree(|t| t.resize(self.win, (width as f32, height as f32), 1.0));
+        if let Some(h) = crate::window::handle_of(self.key) {
+            h.report_resized(masonry::kurbo::Size::new(width as f64, height as f64), 1.0);
+        }
         self.pump();
     }
 
@@ -431,17 +667,32 @@ impl Harness {
 impl Drop for Harness {
     fn drop(&mut self) {
         self.owner.dispose();
-        crate::window::unregister(crate::window::MAIN_WINDOW);
+        crate::window::unregister(self.key);
         with_tree(|t| t.close_window(self.win));
+        for (key, _, win, _) in std::mem::take(&mut self.others) {
+            crate::window::unregister(key);
+            with_tree(|t| t.close_window(win));
+        }
+    }
+}
+
+fn widget_info(t: &Tree, id: NodeId) -> WidgetInfo {
+    WidgetInfo {
+        id,
+        rect: t.rect_of(id),
+        stashed: !t.visible(id),
+        children: t.children(id).to_vec().into_iter().map(|c| widget_info(t, c)).collect(),
+        text: if t.is_text(id) { t.text_of(id) } else { t.value_of(id).unwrap_or_default() },
     }
 }
 
 /// What [`Harness::widget`] reports: where a node is and whether it shows.
+#[derive(Clone)]
 pub struct WidgetInfo {
     id: NodeId,
     rect: Rect,
     stashed: bool,
-    children: Vec<NodeId>,
+    children: Vec<WidgetInfo>,
     text: String,
 }
 
@@ -463,15 +714,51 @@ impl WidgetInfo {
         Rect::new(0.0, 0.0, self.rect.width(), self.rect.height())
     }
 
+    pub fn short_type_name(&self) -> &str {
+        "node"
+    }
+
     pub fn is_stashed(&self) -> bool {
         self.stashed
     }
 
     pub fn children(&self) -> Vec<WidgetInfo> {
-        self.children.iter().map(|c| WidgetInfo { id: *c, rect: Rect::ZERO, stashed: false, children: Vec::new(), text: String::new() }).collect()
+        self.children.clone()
     }
 
     pub fn get_debug_text(&self) -> Option<String> {
         (!self.text.is_empty()).then(|| self.text.clone())
+    }
+}
+
+/// Style properties [`Harness::property`] can read.
+pub trait StyleProp: Sized {
+    fn read(style: &crate::Style) -> Self;
+}
+
+macro_rules! style_prop {
+    ($ty:ident, $field:ident) => {
+        impl StyleProp for masonry::properties::$ty {
+            fn read(style: &crate::Style) -> Self {
+                style.$field.clone().unwrap_or_default()
+            }
+        }
+    };
+}
+style_prop!(Background, background);
+style_prop!(BorderWidth, border_width);
+style_prop!(BoxShadow, shadow);
+style_prop!(CornerMarks, corner_marks);
+style_prop!(CornerRadius, corner_radius);
+style_prop!(Padding, padding);
+
+/// Inherited properties [`Harness::inherited_property`] can read.
+pub trait InheritedProp: Sized {
+    fn read(color: masonry::peniko::Color) -> Self;
+}
+
+impl InheritedProp for masonry::properties::ContentColor {
+    fn read(color: masonry::peniko::Color) -> Self {
+        masonry::properties::ContentColor { color }
     }
 }

@@ -11,7 +11,7 @@ fn snapshot(h: &mut Harness, name: &str) {
     h.render().save(format!("{dir}/{name}.png")).unwrap();
 }
 
-fn window_rect(h: &Harness, id: masonry::core::WidgetId) -> masonry::kurbo::Rect {
+fn window_rect(h: &Harness, id: deltaui::NodeId) -> masonry::kurbo::Rect {
     let w = h.widget(id);
     w.ctx()
         .window_transform()
@@ -43,7 +43,7 @@ fn color_picker_area_hex_and_outside_changes() {
     let color = state.unwrap();
     snapshot(&mut h, "color_picker");
     // The saturation/brightness area is the first canvas.
-    let canvases = h.find_all::<masonry::widgets::Canvas>();
+    let canvases = h.canvases();
     let area = window_rect(&h, canvases[0]);
     // Pure red at the top-right corner; dragging to the left edge removes the saturation.
     h.drag(
@@ -66,18 +66,7 @@ fn color_picker_area_hex_and_outside_changes() {
     // A swatch click sets the color; an outside change updates the hex field.
     color.set(rgb(10, 20, 30));
     h.pump();
-    let shown = h
-        .find_all::<masonry::widgets::TextArea<true>>()
-        .into_iter()
-        .map(|id| {
-            h.widget(id)
-                .downcast::<masonry::widgets::TextArea<true>>()
-                .unwrap()
-                .inner()
-                .text()
-                .to_string()
-        })
-        .collect::<Vec<_>>();
+    let shown = h.inputs().into_iter().map(|id| h.input_text(id)).collect::<Vec<_>>();
     assert!(shown.iter().any(|t| t == "#0A141E"), "{shown:?}");
 }
 
@@ -169,12 +158,12 @@ fn carousel_navigation() {
     let index = state.unwrap();
     assert!(h.find_text("Slide 1").is_some());
     snapshot(&mut h, "carousel");
-    let next = h.find_all::<deltaui::raw::IconWidget>();
+    let next = h.icons();
     h.click(*next.last().unwrap());
     assert_eq!(index.get_untracked(), 1);
     assert!(h.find_text("Slide 2").is_some());
     // Arrow keys work while the carousel has the focus.
-    let focus = h.find_all::<deltaui::raw::InteractWidget>()[0];
+    let focus = h.interactives()[0];
     h.focus(focus);
     h.press_key(NamedKey::ArrowRight);
     assert_eq!(index.get_untracked(), 2);
@@ -195,7 +184,7 @@ fn image_viewer_zooms_and_pans() {
     h.click_text("+");
     snapshot(&mut h, "image_viewer_zoomed");
     // Dragging pans the zoomed image.
-    let canvas = h.find_all::<masonry::widgets::Canvas>()[0];
+    let canvas = h.canvases()[0];
     let rect = window_rect(&h, canvas);
     let c = rect.center();
     h.drag((c.x, c.y), (c.x - 60.0, c.y - 20.0), 6);
@@ -226,7 +215,7 @@ fn color_preview_shows_the_color() {
     let mut h = Harness::with_size(320, 420, || {
         column((color_picker(signal(rgb(200, 30, 30))),)).style(|s| s.padding(16.0))
     });
-    let canvases = h.find_all::<masonry::widgets::Canvas>();
+    let canvases = h.canvases();
     let preview = window_rect(&h, *canvases.last().unwrap());
     let image = h.render();
     let px = image.get_pixel(preview.center().x as u32, preview.center().y as u32);
@@ -255,7 +244,7 @@ fn font_size_follows_the_theme() {
     );
     assert!(small < themed && themed < fixed);
 
-    let area = h.find_all::<TextArea<true>>()[0];
+    let area = h.inputs()[0];
     let area_before = h.widget(area).ctx().border_box().height();
 
     update_theme(|t| t.font_size = 30.0);
@@ -270,7 +259,7 @@ fn font_size_follows_the_theme() {
     );
     assert_eq!(height(&h, "Fixed"), fixed, "an explicit size stays");
     assert!(h.widget(area).ctx().border_box().height() > area_before * 1.8);
-    assert!(!h.find_all::<Label>().is_empty());
+    assert!(!h.all_texts().is_empty());
     update_theme(|t| t.font_size = 15.0);
 }
 
@@ -280,7 +269,7 @@ fn spacing_scales_control_padding() {
         column((button("Go"), text_input(signal(String::new()))))
     });
     let size = |h: &Harness| {
-        let id = h.find_all::<deltaui::masonry::widgets::Button>()[0];
+        let id = h.find_role(masonry::accesskit::Role::Button)[0];
         h.widget(id).ctx().border_box().size()
     };
     let before = size(&h);

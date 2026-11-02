@@ -116,7 +116,7 @@ fn children_that_handle_the_pointer_keep_their_gestures() {
     assert_eq!(clicks.get_untracked(), 1);
 
     // Dragging the slider changes the value but doesn't drag the card.
-    let slider = h.find_all::<deltaui::masonry::widgets::Slider>()[0];
+    let slider = h.find_role(masonry::accesskit::Role::Slider)[0];
     let w = h.widget(slider);
     let rect = w
         .ctx()

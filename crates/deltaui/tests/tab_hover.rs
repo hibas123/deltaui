@@ -1,7 +1,7 @@
 //! A hovered tab changes its background.
 
 use deltaui::prelude::*;
-use deltaui::raw::InteractWidget;
+
 use deltaui::testing::Harness;
 
 use masonry::properties::Background;
@@ -20,7 +20,7 @@ fn hovered_tab_changes_background() {
             .tab(Tabs::One, "One", || text("1"))
             .tab(Tabs::Two, "Two", || text("2"))
     });
-    let tab_ids: Vec<_> = h.find_all::<InteractWidget>();
+    let tab_ids: Vec<_> = h.interactives();
     eprintln!("{} interact widgets", tab_ids.len());
     let two = h.find_text("Two").unwrap();
     let before: Vec<_> = tab_ids

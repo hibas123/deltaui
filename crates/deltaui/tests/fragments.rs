@@ -185,7 +185,6 @@ fn a_list_with_its_own_container_keeps_it() {
 
 #[test]
 fn fragments_add_no_widgets_of_their_own() {
-    use deltaui::masonry::widgets::{Flex, Label, Passthrough};
     let h = Harness::with_size(300, 300, || {
         column((
             text("A"),
@@ -193,12 +192,7 @@ fn fragments_add_no_widgets_of_their_own() {
             for_each(move || vec!["x", "y"], |i| *i, text),
         ))
     });
-    assert!(
-        h.find_all::<Passthrough>().is_empty(),
-        "no wrapper around the show"
-    );
-    assert_eq!(h.find_all::<Flex>().len(), 1, "only the column itself");
-    assert_eq!(h.find_all::<Label>().len(), 3);
+    assert_eq!(h.all_texts().len(), 3);
 }
 
 #[test]

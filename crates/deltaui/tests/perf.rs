@@ -33,8 +33,5 @@ fn for_each_with_thousands_of_items() {
     let remove_half = start.elapsed();
 
     println!("build {build:?}, reverse {reverse:?}, remove half {remove_half:?}");
-    assert_eq!(
-        h.find_all::<deltaui::masonry::widgets::Label>().len(),
-        n / 2
-    );
+    assert_eq!(h.all_texts().len(), n / 2);
 }

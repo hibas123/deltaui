@@ -186,6 +186,8 @@ pub(crate) struct Node {
     pub(crate) tag: Option<&'static str>,
     /// The text a text input holds, for tests.
     pub(crate) value_fn: Option<Rc<dyn Fn() -> String>>,
+    /// Made interactive by `interact` (tests look for these).
+    pub(crate) interactive: bool,
 }
 
 /// Counters, for tests and benchmarks.
@@ -247,6 +249,8 @@ pub struct Tree {
     pub stack_gap: f32,
     pub stats: Stats,
     pub(crate) press_target: Option<NodeId>,
+    /// A scroll bar thumb being dragged: area, vertical, grab offset along the bar.
+    pub(crate) bar_drag: Option<(NodeId, bool, f64)>,
     /// Modifier keys as of the last input event.
     pub mods: crate::input::Mods,
     /// Something changed since the last frame.
@@ -284,6 +288,7 @@ impl Tree {
             stack_gap: 8.0,
             stats: Stats::default(),
             press_target: None,
+            bar_drag: None,
             mods: Default::default(),
             dirty: true,
         }
@@ -334,6 +339,7 @@ impl Tree {
             role: None,
             tag: None,
             value_fn: None,
+            interactive: false,
         });
         id
     }
@@ -741,6 +747,22 @@ impl Tree {
 
     pub fn set_tag(&mut self, id: NodeId, tag: &'static str) {
         self.node_mut(id).tag = Some(tag);
+    }
+
+    pub fn is_interactive(&self, id: NodeId) -> bool {
+        self.node(id).interactive
+    }
+
+    pub(crate) fn set_interactive(&mut self, id: NodeId) {
+        self.node_mut(id).interactive = true;
+    }
+
+    pub fn cursor_of(&self, id: NodeId) -> Cursor {
+        self.node(id).cursor
+    }
+
+    pub fn is_scroll_area(&self, id: NodeId) -> bool {
+        self.node(id).clip && self.taffy.style(id).map(|s| s.overflow.x == taffy::Overflow::Scroll || s.overflow.y == taffy::Overflow::Scroll).unwrap_or(false)
     }
 
     pub fn role_of(&self, id: NodeId) -> Option<masonry::accesskit::Role> {

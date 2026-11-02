@@ -48,13 +48,7 @@ fn tweened_style_animates() {
         column((bar,))
     });
     let (open, bar) = ids.unwrap();
-    let width = |h: &Harness| match h
-        .property::<Dimensions>(bar)
-        .dim(masonry::kurbo::Axis::Horizontal)
-    {
-        masonry::layout::Dim::Fixed(l) => l.get(),
-        other => panic!("unexpected {other:?}"),
-    };
+    let width = |h: &Harness| h.rect_of(bar).width();
     assert_eq!(width(&h), 20.0);
     open.set(true);
     let mut intermediate = false;
