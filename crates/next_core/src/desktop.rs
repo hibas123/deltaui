@@ -264,6 +264,8 @@ impl Host {
         let win = self.windows[index].win;
         let scale = window.scale_factor();
         let t0 = Instant::now();
+        with_tree(|t| t.resize(win, ((phys.width as f64 / scale) as f32, (phys.height as f64 / scale) as f32), scale));
+        crate::tree::settle(win);
         let mut scene = with_tree(|t| {
             t.resize(win, ((phys.width as f64 / scale) as f32, (phys.height as f64 / scale) as f32), scale);
             let logical = t.frame(win);

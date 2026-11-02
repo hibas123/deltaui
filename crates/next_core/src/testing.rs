@@ -78,7 +78,7 @@ impl Harness {
                 break;
             }
         }
-        with_tree(|t| t.layout(self.win));
+        crate::tree::settle(self.win);
     }
 
     /// Like [`pump`](Self::pump), but also waits for [`unblock`](deltaui_reactive::unblock)ed

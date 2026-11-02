@@ -148,3 +148,41 @@ fn menus_and_gestures() {
     h.click_text("Copy");
     assert_eq!(picked.get(), "copy");
 }
+
+#[test]
+fn virtual_list_scrolls() {
+    let mut h = Harness::new(|| virtual_list(|| 10_000, |i| text(format!("Row {i}"))));
+    let shown = h.all_texts();
+    assert!(shown.contains(&"Row 0".to_string()), "{shown:?}");
+    assert!(shown.len() < 60, "{}", shown.len());
+    h.mouse_move((100.0, 100.0));
+    for _ in 0..50 {
+        h.scroll_wheel(0.0, 120.0);
+    }
+    let shown = h.all_texts();
+    assert!(!shown.contains(&"Row 0".to_string()));
+    assert!(shown.len() < 60);
+    snapshot(&mut h, "virtual");
+}
+
+#[test]
+fn tabs_dialogs_toast() {
+    use reactive::Signal;
+    let tab = Signal::new(0usize);
+    let mut h = Harness::new(move || {
+        column((
+            tabs(tab).tab(0usize, "One", || text("first body")).tab(1usize, "Two", || text("second body")),
+            button("Toast").on_click(|| toast("Saved!")),
+            collapsible("More", text("hidden stuff")),
+        ))
+    });
+    assert!(h.find_text("first body").is_some());
+    h.click_text("Two");
+    assert_eq!(tab.get(), 1);
+    assert!(h.find_text("second body").is_some());
+    h.click_text("Toast");
+    assert!(h.find_text("Saved!").is_some());
+    h.click_text("More");
+    assert!(h.find_text("hidden stuff").is_none());
+    snapshot(&mut h, "tabs_toast");
+}

@@ -135,10 +135,12 @@ pub(crate) fn open_overlay(win: WinId, content: Element, spec: &OverlaySpec, dis
     let content = content.id();
     let (root, previous_focus) = with_tree(|t| {
         let scrimmed = spec.modal || spec.edge.is_some();
+        let bottom = matches!(spec.placement, Some((Side::WindowBottom, ..)));
         let root = t.new_box(TStyle {
             display: Display::Flex,
             flex_direction: FlexDirection::Row,
-            align_items: AlignItems::CENTER,
+            align_items: if bottom { AlignItems::FLEX_END } else { AlignItems::CENTER },
+            padding: if bottom { taffy::Rect { left: length(12.0), right: length(12.0), top: length(0.0), bottom: length(12.0) } } else { taffy::Rect::zero() },
             justify_content: JustifyContent::CENTER,
             size: Size { width: percent(1.0), height: percent(1.0) },
             ..Default::default()
@@ -161,7 +163,7 @@ pub(crate) fn open_overlay(win: WinId, content: Element, spec: &OverlaySpec, dis
                     Edge::Bottom => taffy::Rect { left: length(0.0), right: length(0.0), top: auto(), bottom: length(0.0) },
                 };
             });
-        } else if spec.anchor.is_some() || spec.placement.is_some() || spec.at_point.is_some() {
+        } else if (spec.anchor.is_some() || spec.placement.is_some() || spec.at_point.is_some()) && !bottom {
             t.set_base(content, |s| {
                 s.position = Position::Absolute;
                 s.inset = taffy::Rect { left: length(0.0), top: length(0.0), right: auto(), bottom: auto() };
@@ -214,17 +216,6 @@ pub(crate) fn open_overlay(win: WinId, content: Element, spec: &OverlaySpec, dis
             let mut p = Placement::new(a, side);
             p.gap = gap;
             p.center = center;
-            let o = p.origin(KSize::new(size.0 as f64, size.1 as f64), KSize::new(win_size.0 as f64, win_size.1 as f64));
-            t.set_base(content, move |s| {
-                s.inset = taffy::Rect { left: length(o.x as f32), top: length(o.y as f32), right: auto(), bottom: auto() };
-            });
-        });
-    } else if let Some((Side::WindowBottom, ..)) = spec.placement {
-        with_tree(|t| {
-            t.layout(win);
-            let size = t.size_of(content);
-            let win_size = t.window_size(win);
-            let p = Placement::new(Rect::ZERO, Side::WindowBottom);
             let o = p.origin(KSize::new(size.0 as f64, size.1 as f64), KSize::new(win_size.0 as f64, win_size.1 as f64));
             t.set_base(content, move |s| {
                 s.inset = taffy::Rect { left: length(o.x as f32), top: length(o.y as f32), right: auto(), bottom: auto() };

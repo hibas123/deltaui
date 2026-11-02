@@ -237,6 +237,17 @@ pub trait ViewExt: View + Sized {
         crate::widgets::tooltip_view(self, content)
     }
 
+    /// Makes this view draggable inside the app; `payload` is what a matching
+    /// [`drop_target`](Self::drop_target) receives. See [`Draggable`](crate::Draggable).
+    fn draggable<T: 'static>(self, payload: impl Fn() -> T + 'static) -> crate::Draggable<Self, T> {
+        crate::widgets::draggable(self, payload)
+    }
+
+    /// Accepts payloads of type `T` dropped on this view.
+    fn drop_target<T: Clone + 'static>(self, on_drop: impl Fn(T) + 'static) -> crate::DropTarget<Self, T> {
+        crate::widgets::drop_target(self, on_drop)
+    }
+
     /// Opens `menu` on right click, long press (touch), the Menu key or Shift+F10.
     /// See [`menu`](crate::menu()).
     fn context_menu(self, menu: impl Fn() -> crate::Menu + 'static) -> crate::ContextMenu<Self> {

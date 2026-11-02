@@ -1223,3 +1223,45 @@ impl Variant {
         }
     }
 }
+
+// ---- Layout hooks
+
+thread_local! {
+    static HOOKS: RefCell<Vec<(u64, Rc<dyn Fn() -> bool>)>> = const { RefCell::new(Vec::new()) };
+    static NEXT_HOOK: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// Registers `f`, which runs after every layout pass (outside the tree borrow) and returns
+/// whether it changed the tree (then the layout runs again). Virtualized lists use it to build
+/// the rows that scroll into view. Returns an id for [`remove_layout_hook`].
+pub fn add_layout_hook(f: Rc<dyn Fn() -> bool>) -> u64 {
+    let id = NEXT_HOOK.with(|n| {
+        n.set(n.get() + 1);
+        n.get()
+    });
+    HOOKS.with(|h| h.borrow_mut().push((id, f)));
+    id
+}
+
+pub fn remove_layout_hook(id: u64) {
+    HOOKS.with(|h| h.borrow_mut().retain(|(i, _)| *i != id));
+}
+
+/// Lays `win` out and runs the layout hooks until they have nothing to change.
+pub fn settle(win: WinId) {
+    for _ in 0..8 {
+        with_tree(|t| {
+            if t.window_alive(win) {
+                t.layout(win);
+            }
+        });
+        let hooks: Vec<_> = HOOKS.with(|h| h.borrow().iter().map(|(_, f)| f.clone()).collect());
+        let mut changed = false;
+        for f in hooks {
+            changed |= f();
+        }
+        if !changed {
+            break;
+        }
+    }
+}
