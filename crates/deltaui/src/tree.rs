@@ -321,7 +321,8 @@ impl Tree {
     }
 
     pub fn exists(&self, id: NodeId) -> bool {
-        self.nodes.get(ix(id)).is_some_and(|n| n.is_some()) && self.taffy.style(id).is_ok()
+        // (A slot is reused for a new node: the id must be the same one, not just its index.)
+        self.nodes.get(ix(id)).is_some_and(|n| n.as_ref().is_some_and(|n| n.id == id)) && self.taffy.style(id).is_ok()
     }
 
     fn register(&mut self, id: NodeId, base: TStyle) -> NodeId {

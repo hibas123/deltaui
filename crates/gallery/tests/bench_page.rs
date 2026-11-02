@@ -4,9 +4,7 @@
 
 use std::time::{Duration, Instant};
 
-use deltaui::masonry::widgets::Switch;
 use deltaui::persist::persisted;
-use deltaui::raw::VirtualScroll;
 use deltaui::testing::Harness;
 
 fn per_step(label: &str, steps: usize, mut f: impl FnMut(usize)) -> f64 {
@@ -20,11 +18,8 @@ fn per_step(label: &str, steps: usize, mut f: impl FnMut(usize)) -> f64 {
     ms
 }
 
-fn rect_of(h: &Harness, id: deltaui::masonry::core::WidgetId) -> deltaui::masonry::kurbo::Rect {
-    let w = h.widget(id);
-    w.ctx()
-        .window_transform()
-        .transform_rect_bbox(w.ctx().border_box())
+fn rect_of(h: &Harness, id: deltaui::NodeId) -> deltaui::masonry::kurbo::Rect {
+    h.rect_of(id)
 }
 
 /// The number in the page's "tick N" label.
@@ -51,9 +46,8 @@ fn bench_page_with_live_data() {
     // The live switch is the one beside "Live updates" (the sidebar's are elsewhere).
     let label = rect_of(&h, h.find_text("Live updates").unwrap());
     let live = h
-        .find_all::<Switch>()
+        .find_role(deltaui::masonry::accesskit::Role::Switch)
         .into_iter()
-        .filter(|id| !h.widget(*id).ctx().is_stashed())
         .min_by_key(|id| {
             let r = rect_of(&h, *id);
             ((r.center().y - label.center().y).abs() + (r.x1 - label.x0).abs()) as i64
@@ -95,18 +89,18 @@ fn bench_page_with_live_data() {
     // Scroll the people list while the data changes (the window is tall enough to show it).
     // The first one shown is the people list (the table and the tree come after it).
     let list = h
-        .find_all::<VirtualScroll>()
+        .scrollers()
         .into_iter()
-        .find(|id| !h.widget(*id).ctx().is_stashed())
+        .find(|id| h.scroll_max(*id).1 > 10_000.0)
         .unwrap();
     let r = rect_of(&h, list);
     assert!(r.y0 + 40.0 < 1600.0, "the list is in view: {r:?}");
     h.mouse_move((r.center().x, r.y0 + 40.0));
     per_step("wheel 40px over the list (live)", 200, |_| {
-        h.scroll_wheel(0.0, -40.0);
+        h.scroll_wheel(0.0, 40.0);
     });
     per_step("wheel 40px + render (live)", 30, |_| {
-        h.scroll_wheel(0.0, -40.0);
+        h.scroll_wheel(0.0, 40.0);
         h.render();
     });
     assert_eq!(
