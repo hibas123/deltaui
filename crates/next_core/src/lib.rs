@@ -59,7 +59,6 @@ pub use control::{dynamic, for_each, show, suspense, Dynamic, For, Show};
 pub use input::*;
 pub use style::{hex, rgb, rgba, Style, Variant};
 pub use taffy;
-#[cfg(not(feature = "node-editor"))]
 pub use taffy::NodeId;
 pub use text::*;
 pub use theme::*;
@@ -119,9 +118,11 @@ pub mod prelude {
     };
     #[cfg(feature = "node-editor")]
     pub use crate::{
-        Connection, ConnectionDrop, ContextEvent, ContextTarget, NodeGraph, NodeId, NodeSpec, Port,
+        Connection, ConnectionDrop, ContextEvent, ContextTarget, NodeGraph, NodeSpec, Port,
         PortRef, node_editor,
     };
+    #[cfg(feature = "node-editor")]
+    pub use crate::widgets::node_editor::NodeId;
     // Dates and times
     pub use crate::{Date, Time, calendar, date_picker, time_input};
     // Color picker, avatars, skeletons, progress, badges, timelines

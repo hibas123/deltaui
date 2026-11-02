@@ -611,15 +611,11 @@ impl Editor {
         self.zoom_by(ctx, at, factor);
     }
 
-    /// A mouse wheel notch: zoom around `at` (`dy` positive scrolls down).
-    pub(crate) fn wheel(&mut self, ctx: &mut Ctx, at: Point, dx: f64, dy: f64) {
-        if dx.abs() > dy.abs() {
-            self.view.pan += Vec2::new(-dx, 0.0);
-            self.fitted = true;
-            ctx.request_paint_only();
-        } else {
-            self.zoom_by(ctx, at, (-dy * 0.0025).exp());
-        }
+    /// A scroll of the wheel or touchpad pans the view (Ctrl+scroll zooms: see `pinch_by`).
+    pub(crate) fn wheel(&mut self, ctx: &mut Ctx, _at: Point, dx: f64, dy: f64) {
+        self.view.pan += Vec2::new(dx, dy);
+        self.fitted = true;
+        ctx.request_paint_only();
     }
 
     /// A key press or release; whether it was used.

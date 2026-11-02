@@ -4,7 +4,6 @@ use next_core::ime::last_context;
 use next_core::prelude::*;
 use next_core::testing::Harness;
 use masonry::core::keyboard::NamedKey;
-use masonry::widgets::TextInput;
 
 #[test]
 fn the_keyboard_gets_the_text_before_the_caret() {
@@ -14,12 +13,13 @@ fn the_keyboard_gets_the_text_before_the_caret() {
     });
     let input = h.inputs()[0];
 
-    // Focusing the field gives the keyboard the text up to the caret (at the start: nothing)...
+    // Focusing the field gives the keyboard the text up to the caret (at the end)...
     h.focus(input);
     h.pump();
-    h.animate(32);
+    assert_eq!(last_context().as_deref(), Some("Hello wor"));
+    // ...and moving the caret to the start gives none of it.
+    h.press_key(NamedKey::Home);
     assert_eq!(last_context().as_deref(), Some(""));
-    // ...and moving the caret to the end gives all of it.
     h.press_key(NamedKey::End);
     assert_eq!(last_context().as_deref(), Some("Hello wor"));
 

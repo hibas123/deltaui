@@ -48,6 +48,7 @@ pub fn mark_monospace(data: &'static [u8]) {
 /// it for glyphs it lacks.
 pub fn register_font(data: &'static [u8]) {
     with_fonts(|f| f.register(data));
+    crate::tree::with_tree(|t| t.reshape_all());
 }
 
 /// Every font registered so far (also used for text inside SVGs).
@@ -94,6 +95,9 @@ impl Fonts {
                 families.iter().copied(),
             );
         }
+        // Registering an empty blob makes the context forget what it resolved before the
+        // fallbacks existed.
+        self.fcx.collection.register_fonts(Blob::new(Arc::new(Vec::<u8>::new())), None);
     }
 }
 

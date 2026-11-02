@@ -304,7 +304,12 @@ impl Tree {
                     calls.push(Box::new(move || f()));
                 }
                 self.set_hot(win, hit, &mut calls);
-                let chain = self.chain(hit);
+                let mut chain = self.chain(hit);
+                // A blocking node (a dialog inside its scrim) keeps presses from reaching what
+                // is above it.
+                if let Some(i) = chain.iter().position(|i| self.node(*i).block) {
+                    chain.truncate(i + 1);
+                }
                 if ev.button == 2 {
                     if let Some(h) = chain.iter().find_map(|i| self.node(*i).h.secondary.clone().map(|h| (*i, h))) {
                         let p = Point::new(x, y);

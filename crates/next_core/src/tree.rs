@@ -826,6 +826,26 @@ impl Tree {
         }
     }
 
+    /// Shapes all text again (fonts were registered: glyphs that were missing may exist now).
+    pub(crate) fn reshape_all(&mut self) {
+        let wins = self.wins.len();
+        for w in 0..wins {
+            if !self.window_alive(w) {
+                continue;
+            }
+            for id in self.window_nodes(w) {
+                if let Some(Ctx::Text(leaf)) = self.taffy.get_node_context_mut(id) {
+                    leaf.invalidate();
+                    let _ = self.taffy.mark_dirty(id);
+                    self.node_mut(id).scene = None;
+                } else if matches!(self.taffy.get_node_context(id), Some(Ctx::Custom(_))) {
+                    let _ = self.taffy.mark_dirty(id);
+                    self.node_mut(id).scene = None;
+                }
+            }
+        }
+    }
+
     pub fn set_text(&mut self, id: NodeId, text: &str) {
         if let Some(Ctx::Text(leaf)) = self.taffy.get_node_context_mut(id) {
             if leaf.text == text {

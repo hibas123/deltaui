@@ -641,6 +641,15 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
             if f {
                 crate::ime::set_multiline(multiline);
                 crate::ime::set_password(password);
+                let before = {
+                    let e = ed.borrow();
+                    let r = e.editor.raw_selection().text_range();
+                    let raw = e.editor.raw_text();
+                    let at = r.start.min(raw.len());
+                    let from = raw[..at].char_indices().rev().nth(255).map_or(0, |(i, _)| i);
+                    if e.password { String::new() } else { raw[from..at].to_owned() }
+                };
+                crate::ime::set_context(&before);
             } else {
                 crate::ime::set_password(false);
                 crate::ime::set_multiline(false);
