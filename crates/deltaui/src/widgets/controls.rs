@@ -627,8 +627,7 @@ pub fn progress(value: impl Fn() -> Option<f64> + 'static) -> Element {
     let centered = |t: &mut Tree, label: NodeId| {
         let b = t.new_box(TStyle {
             position: Position::Absolute,
-            inset: taffy::Rect { left: length(0.0), top: length(0.0), right: auto(), bottom: auto() },
-            size: Size { width: percent(1.0), height: percent(1.0) },
+            inset: taffy::Rect { left: length(0.0), top: length(0.0), right: length(0.0), bottom: length(0.0) },
             display: Display::Flex,
             align_items: AlignItems::CENTER,
             justify_content: JustifyContent::CENTER,

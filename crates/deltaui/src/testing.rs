@@ -512,6 +512,11 @@ impl Harness {
         with_tree(|t| t.window_nodes(self.win).into_iter().filter(|n| t.visible(*n) && t.is_text(*n) && t.text_of(*n) == label).collect())
     }
 
+    /// The layout style of a node, for debugging.
+    pub fn debug_style(&self, id: NodeId) -> String {
+        with_tree(|t| format!("{:?}", t.taffy.style(id).unwrap()))
+    }
+
     /// Whether something visible redraws every frame (a spinner).
     pub fn needs_anim(&self) -> bool {
         crate::widgets::controls::animating()
@@ -711,6 +716,7 @@ fn widget_info(t: &Tree, id: NodeId) -> WidgetInfo {
         id,
         rect: t.rect_of(id),
         stashed: !t.visible(id),
+        scroll: t.is_scroll_area(id),
         children: t.children(id).to_vec().into_iter().map(|c| widget_info(t, c)).collect(),
         text: if t.is_text(id) { t.text_of(id) } else { t.value_of(id).unwrap_or_default() },
     }
@@ -722,6 +728,7 @@ pub struct WidgetInfo {
     id: NodeId,
     rect: Rect,
     stashed: bool,
+    scroll: bool,
     children: Vec<WidgetInfo>,
     text: String,
 }
@@ -745,7 +752,7 @@ impl WidgetInfo {
     }
 
     pub fn short_type_name(&self) -> &str {
-        "node"
+        if self.scroll { "Portal" } else { "node" }
     }
 
     pub fn is_stashed(&self) -> bool {

@@ -645,6 +645,18 @@ impl Tree {
         if blocked {
             s.flex_shrink = 0.0;
         }
+        // A box in a column is as wide as its content, but never wider than the column (CSS's
+        // fit-content): Taffy doesn't clamp a flex container to the room it is offered.
+        if pdisp == Display::Flex
+            && !main_is_x
+            && n.parent.is_some_and(|p| !self.is_scroll_area(p))
+            && s.display != Display::None
+            && matches!(s.display, Display::Flex | Display::Grid)
+            && s.size.width == auto()
+            && s.max_size.width == auto()
+        {
+            s.max_size.width = percent(1.0);
+        }
         // A stack with a growing child fills the parent's cross axis (as the old Masonry flex
         // did): otherwise the child has nothing to grow into.
         if pdisp == Display::Flex && n.parent.is_some() && s.display == Display::Flex && s.align_self.is_none() {

@@ -217,7 +217,8 @@ impl Ed {
     }
 
     fn measure(&mut self, width: Option<f32>) -> (f32, f32) {
-        let w = if self.multiline { width.unwrap_or(AREA_WIDTH) } else { NATURAL_WIDTH };
+        // A field gives way when the room is short (0 is the minimum size).
+        let w = if self.multiline { width.unwrap_or(AREA_WIDTH) } else { width.map_or(NATURAL_WIDTH, |m| NATURAL_WIDTH.min(m)) };
         self.prepare_layout(Some(w));
         let h = with_fonts(|fo| self.editor.layout(&mut fo.fcx, &mut fo.lcx).height());
         let min = self.line_height() * if self.multiline { AREA_LINES } else { 1.0 };

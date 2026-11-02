@@ -100,11 +100,9 @@ fn every_page_fits_phone_widths() {
     );
 }
 
-fn center_of(h: &Harness, id: deltaui::masonry::core::WidgetId) -> (f64, f64) {
-    let w = h.widget(id);
-    let ctx = w.ctx();
-    let r = ctx.window_transform().transform_rect_bbox(ctx.border_box());
-    ((r.x0 + r.x1) / 2.0, (r.y0 + r.y1) / 2.0)
+fn center_of(h: &Harness, id: deltaui::NodeId) -> (f64, f64) {
+    let c = h.center_of(id);
+    (c.x, c.y)
 }
 
 /// Back is Escape: after a tap that opens a dialog it must close the dialog.
@@ -140,7 +138,7 @@ fn the_drawer_keeps_its_settings_in_view_on_a_short_screen() {
     let mut h = Harness::with_size(360, 640, gallery::app);
     h.pump();
     h.animate(100);
-    let menu = h.find_all::<deltaui::masonry::widgets::Button>()[0];
+    let menu = h.find_role(deltaui::masonry::accesskit::Role::Button)[0];
     h.click(menu);
     h.animate(400);
     let dark = h.find_text("Dark").expect("the dark mode row");
