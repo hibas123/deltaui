@@ -863,7 +863,7 @@ decodes is ignored). Storage: a file named after the app's title in `$XDG_STATE_
 |---|---|
 | Linux (Wayland) | ✅ winit (wgpu + Vello Hybrid), file drops and drags through our own Wayland data device |
 | Windows | ✅ builds and runs (checked with MinGW + Wine); blurred transparent windows use the Windows 11 acrylic backdrop |
-| Web (wasm32) | ✅ canvas drawn by the CPU rasterizer, DOM events, IME through a hidden textarea, page zoom; GPU drawing and the accessibility mirror of the old Masonry-based version are not ported yet |
+| Web (wasm32) | ✅ canvas drawn by the CPU rasterizer, DOM events, IME through a hidden textarea, page zoom; GPU drawing (WebGL / WebGPU) and the ARIA mirror for screen readers |
 | macOS | should work (winit), untested |
 | Android | 🚧 runs on a real phone (arm64, GameActivity): rendering on the GPU (Vello), touch, soft keyboard, system-bar insets; see below |
 
@@ -880,7 +880,7 @@ fn android_main(app: deltaui::android::AndroidApp) {
 }
 ```
 
-Screen readers: the Masonry-based version exposed the tree through AccessKit (TalkBack, an ARIA mirror on the web); the node tree has roles and names but the adapters are not ported yet. Formerly: TalkBack worked through AccessKit's Android adapter (`accesskit_winit` with its `accesskit_android` feature, patched in our `accesskit` fork  so a Java exception while sending events can't abort the app). The widget tree is exposed as it is on the desktop (roles, names, checked / selected state, values); icon-only buttons take a name with `button(icon(..)).label("Close")` (the library's own close, clear, previous / next buttons have one); `field(label, control)` and `labelled(label, control)` make the label the control's name.
+Screen readers: the node tree is exposed through AccessKit (`a11y.rs`): roles, names, checked / selected / expanded state, values, bounds, focus, and the Click, Focus, scroll and set-value actions. TalkBack works through AccessKit's Android adapter (`accesskit_winit` with its `accesskit_android` feature, patched in our `accesskit` fork  so a Java exception while sending events can't abort the app). The widget tree is exposed as it is on the desktop (roles, names, checked / selected state, values); icon-only buttons take a name with `button(icon(..)).label("Close")` (the library's own close, clear, previous / next buttons have one); `field(label, control)` and `labelled(label, control)` make the label the control's name.
 
 Notifications: `request_notification_permission().await` (the system prompt on Android 13+, the manifest declares `POST_NOTIFICATIONS`), then `notify(Notification::new("Title").body("Text").id(1))` shows a system notification that brings the app back when tapped; `cancel_notification(id)` removes it. Other platforms return `false` for now.
 

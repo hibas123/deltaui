@@ -18,7 +18,6 @@ changes.
 - Touch text selection on the new editor (long press, handles, toolbar); `text(..).selectable()`.
 
 ### Not ported yet
-- Screen reader support (AccessKit adapters, the web ARIA mirror).
 - A draggable scroll bar in text areas.
 
 ## 0.0.14 - 2026-11-01
