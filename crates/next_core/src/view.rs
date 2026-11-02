@@ -206,6 +206,43 @@ pub trait ViewExt: View + Sized {
         Aligned { inner: self, align }
     }
 
+    /// Calls `f` on a tap or click on this view. See [`Gestures`](crate::Gestures).
+    fn on_tap(self, f: impl FnMut(crate::TapEvent) + 'static) -> crate::Gestures<Self> {
+        crate::Gestures::new(self).on_tap(f)
+    }
+
+    /// Calls `f` when this view is pressed and held.
+    fn on_long_press(self, f: impl FnMut(masonry::kurbo::Point) + 'static) -> crate::Gestures<Self> {
+        crate::Gestures::new(self).on_long_press(f)
+    }
+
+    /// Calls `f` while this view is dragged.
+    fn on_drag(self, f: impl FnMut(crate::DragEvent) + 'static) -> crate::Gestures<Self> {
+        crate::Gestures::new(self).on_drag(f)
+    }
+
+    /// Calls `f` while this view is pinched (zoom gesture).
+    fn on_pinch(self, f: impl FnMut(crate::PinchEvent) + 'static) -> crate::Gestures<Self> {
+        crate::Gestures::new(self).on_pinch(f)
+    }
+
+    /// Shows `label` in a tooltip while the pointer rests on this view or it has keyboard
+    /// focus. The text also describes the view to screen readers.
+    fn tooltip(self, label: impl IntoText) -> crate::Tooltip<Self> {
+        crate::widgets::tooltip(self, label)
+    }
+
+    /// Like [`tooltip`](Self::tooltip), with any view as content.
+    fn tooltip_view<T: View>(self, content: impl Fn() -> T + 'static) -> crate::Tooltip<Self> {
+        crate::widgets::tooltip_view(self, content)
+    }
+
+    /// Opens `menu` on right click, long press (touch), the Menu key or Shift+F10.
+    /// See [`menu`](crate::menu()).
+    fn context_menu(self, menu: impl Fn() -> crate::Menu + 'static) -> crate::ContextMenu<Self> {
+        crate::widgets::context_menu(self, menu)
+    }
+
     /// Erases the view's type, e.g. to return different views from `if` branches.
     fn into_any(self) -> AnyView {
         AnyView(Box::new(move || self.build_child()))

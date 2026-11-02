@@ -149,10 +149,16 @@ impl Tree {
         for id in a.iter().filter(|i| !b.contains(i)) {
             self.node_mut(*id).focus_within = false;
             self.state_changed(*id);
+            if let Some(h) = self.node(*id).h.focus_within.clone() {
+                calls.push(Box::new(move || h(false)));
+            }
         }
         for id in b.iter().filter(|i| !a.contains(i)) {
             self.node_mut(*id).focus_within = true;
             self.state_changed(*id);
+            if let Some(h) = self.node(*id).h.focus_within.clone() {
+                calls.push(Box::new(move || h(true)));
+            }
         }
         if let Some(o) = old {
             self.node_mut(o).own_focus = false;
@@ -252,6 +258,7 @@ impl Tree {
 
     pub(crate) fn route_pointer(&mut self, win: WinId, ev: PointerEvent) -> Vec<Call> {
         let mut calls: Vec<Call> = Vec::new();
+        self.mods = ev.mods;
         let (x, y) = (ev.x, ev.y);
         let hit = self.hit(win, x, y);
         let local = |t: &Tree, id: NodeId| {
@@ -269,6 +276,7 @@ impl Tree {
                 button: ev.button,
                 touch: ev.touch,
                 id: ev.id,
+                owned: false,
                 shift: ev.mods.shift,
                 ctrl: ev.mods.ctrl,
                 alt: ev.mods.alt,
@@ -282,7 +290,7 @@ impl Tree {
                 for l in self.win(win).layers.iter().rev() {
                     let b = &l.behavior;
                     if let Some(f) = &b.dismiss_outside {
-                        let in_group = b.group.iter().any(|g| self.inside_layer(*g, &[], hit));
+                        let in_group = b.group.as_ref().is_some_and(|g| g.borrow().iter().any(|g| self.exists(*g) && self.inside_layer(*g, &[], hit)));
                         if !self.inside_layer(l.root, &b.keep, hit) && !in_group {
                             dismissed.push(f.clone());
                         }
@@ -304,8 +312,26 @@ impl Tree {
                         return calls;
                     }
                 }
-                let target = self.focus_target(hit);
-                self.set_focus_inner(win, target, &mut calls);
+                // Observers (gestures) see the press and what follows.
+                let owner_depth = chain.iter().position(|i| {
+                    let n = self.node(*i);
+                    n.h.click.is_some() || n.h.pointer.is_some()
+                });
+                for (depth, id) in chain.iter().enumerate() {
+                    if let Some(h) = self.node(*id).h.observe.clone() {
+                        let mut p = mk(self, *id, Phase::Down);
+                        p.owned = owner_depth.is_some_and(|d| d < depth);
+                        calls.push(Box::new(move || {
+                            h(&p);
+                        }));
+                        self.win_mut(win).observing.push((*id, ev.id));
+                    }
+                }
+                let keep = chain.iter().any(|i| self.node(*i).keep_focus);
+                if !keep {
+                    let target = self.focus_target(hit);
+                    self.set_focus_inner(win, target, &mut calls);
+                }
                 let click_target = chain.iter().copied().find(|i| self.node(*i).h.click.is_some() && !self.is_disabled(*i));
                 self.set_active(win, click_target.or(hit));
                 self.win_mut(win).captured = None;
@@ -327,6 +353,16 @@ impl Tree {
                 }
             }
             Phase::Move => {
+                for (id, pid) in self.win(win).observing.clone() {
+                    if pid == ev.id && self.exists(id) {
+                        if let Some(h) = self.node(id).h.observe.clone() {
+                            let p = mk(self, id, Phase::Move);
+                            calls.push(Box::new(move || {
+                                h(&p);
+                            }));
+                        }
+                    }
+                }
                 if let Some((cap, _)) = self.win(win).captured {
                     if self.exists(cap) {
                         if let Some(h) = self.node(cap).h.pointer.clone() {
@@ -350,6 +386,17 @@ impl Tree {
                 }
             }
             Phase::Up | Phase::Cancel => {
+                for (id, pid) in self.win(win).observing.clone() {
+                    if pid == ev.id && self.exists(id) {
+                        if let Some(h) = self.node(id).h.observe.clone() {
+                            let p = mk(self, id, ev.phase);
+                            calls.push(Box::new(move || {
+                                h(&p);
+                            }));
+                        }
+                    }
+                }
+                self.win_mut(win).observing.retain(|(_, pid)| *pid != ev.id);
                 let captured = self.win_mut(win).captured.take();
                 if let Some((cap, _)) = captured {
                     if self.exists(cap) {
@@ -382,6 +429,22 @@ impl Tree {
     /// Scrolls the nearest scroll area under the pointer, or calls the nearest wheel handler.
     pub(crate) fn route_wheel(&mut self, win: WinId, x: f64, y: f64, dx: f64, dy: f64, calls: &mut Vec<Call>) -> bool {
         let mut cur = self.hit_any(win, x, y);
+        // Ctrl + wheel zooms where something listens for pinches.
+        if self.mods.ctrl || self.mods.meta {
+            let mut c = cur;
+            while let Some(id) = c {
+                if let Some(h) = self.node(id).h.pinch.clone() {
+                    let r = self.rect_of(id);
+                    let (lx, ly) = (x - r.x0, y - r.y0);
+                    let scale = (-dy * 0.002).exp();
+                    calls.push(Box::new(move || {
+                        h(scale, lx, ly);
+                    }));
+                    return true;
+                }
+                c = self.node(id).parent;
+            }
+        }
         while let Some(id) = cur {
             if let Some(h) = self.node(id).h.wheel.clone() {
                 calls.push(Box::new(move || {
@@ -480,12 +543,21 @@ pub fn wheel(win: WinId, x: f64, y: f64, dx: f64, dy: f64) -> bool {
 /// Routes a key event: focused node and its ancestors first, then Tab traversal and the
 /// Enter/Space activation of buttons. Returns whether it was used.
 pub fn key(win: WinId, ev: &KeyboardEvent) -> bool {
+    with_tree(|t| {
+        t.mods = Mods { shift: ev.modifiers.shift(), ctrl: ev.modifiers.ctrl(), alt: ev.modifiers.alt(), meta: ev.modifiers.meta() };
+    });
     if ev.state != KeyState::Down {
         // Key-up events go to handlers too (rare), but never trigger defaults.
         let calls = with_tree(|t| if t.window_alive(win) { t.route_key(win, ev) } else { Vec::new() });
         KEY_CONSUMED.with(|c| c.set(false));
         run(calls);
         return KEY_CONSUMED.with(|c| c.replace(false));
+    }
+    // Popups driven from a text field see navigation keys first.
+    if let Key::Named(named) = &ev.key {
+        if crate::shortcuts::captured(*named, ev.modifiers) {
+            return true;
+        }
     }
     KEY_CONSUMED.with(|c| c.set(false));
     let calls = with_tree(|t| if t.window_alive(win) { t.route_key(win, ev) } else { Vec::new() });
@@ -504,6 +576,12 @@ pub fn key(win: WinId, ev: &KeyboardEvent) -> bool {
             f();
             return true;
         }
+    }
+    // Escape closes the top layer before shortcuts see it.
+    let layer_escape = matches!(&ev.key, Key::Named(NamedKey::Escape));
+    let _ = layer_escape;
+    if crate::shortcuts::dispatch(ev) {
+        return true;
     }
     match &ev.key {
         Key::Named(NamedKey::Tab) if !ev.modifiers.ctrl() && !ev.modifiers.alt() => {
@@ -618,6 +696,40 @@ pub fn preedit(win: WinId, s: &str, cursor: Option<(usize, usize)>) -> bool {
             h(s, cursor);
             true
         }
+        None => false,
+    }
+}
+
+/// Cancels the click of the press in progress (a drag started on a button inside a card).
+pub fn cancel_press() {
+    with_tree(|t| {
+        t.press_target = None;
+    });
+}
+
+/// Records the modifier keys (the host calls this when they change).
+pub fn set_mods(mods: Mods) {
+    with_tree(|t| t.mods = mods);
+}
+
+/// A touchpad pinch at (x, y) of the window: `scale` is the factor since the last event.
+pub fn pinch(win: WinId, x: f64, y: f64, scale: f64) -> bool {
+    let handler = with_tree(|t| {
+        if !t.window_alive(win) {
+            return None;
+        }
+        let mut cur = t.hit_any(win, x, y);
+        while let Some(i) = cur {
+            if let Some(h) = t.node(i).h.pinch.clone() {
+                let r = t.rect_of(i);
+                return Some((h, x - r.x0, y - r.y0));
+            }
+            cur = t.node(i).parent;
+        }
+        None
+    });
+    match handler {
+        Some((h, lx, ly)) => h(scale, lx, ly),
         None => false,
     }
 }

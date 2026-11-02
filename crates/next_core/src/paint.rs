@@ -155,7 +155,7 @@ impl Tree {
         let state_of = if inherits { self.node(id).parent.unwrap_or(id) } else { id };
         let state = {
             let n = self.node(state_of);
-            PaintState { hovered: n.hot, pressed: n.active, focused: n.focus_within, disabled: self.is_disabled(state_of) }
+            PaintState { hovered: n.hot, pressed: n.active, focused: n.focus_within, disabled: self.is_disabled(state_of), color: inherited, scale: self.window_of(id).map_or(1.0, |w| self.window_scale(w)) }
         };
         let mut scene = Scene::new();
         {

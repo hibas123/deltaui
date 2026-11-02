@@ -122,3 +122,29 @@ fn modal_and_popover() {
 fn trigger_id(c: &std::rc::Rc<std::cell::Cell<Option<next_core::NodeId>>>) -> next_core::NodeId {
     c.get().unwrap()
 }
+
+#[test]
+fn menus_and_gestures() {
+    let picked = reactive::Signal::new(String::new());
+    let taps = reactive::Signal::new(0);
+    let mut h = Harness::new(move || {
+        column((
+            menu_button("File", move || menu().item("Open", move || picked.set("open".into())).separator().item("Quit", move || picked.set("quit".into()))),
+            text("Tap me").on_tap(move |_| taps.update(|t| *t += 1)),
+            text("Hover me").tooltip("Hint"),
+            text("Ctx").context_menu(move || menu().item("Copy", move || picked.set("copy".into()))),
+        ))
+    });
+    h.click_text("File");
+    assert!(h.find_text("Open").is_some());
+    snapshot(&mut h, "menu_open");
+    h.click_text("Quit");
+    assert_eq!(picked.get(), "quit");
+    assert!(h.find_text("Open").is_none());
+    h.click_text("Tap me");
+    assert_eq!(taps.get(), 1);
+    let ctx = h.find_text("Ctx").unwrap();
+    h.right_click(ctx);
+    h.click_text("Copy");
+    assert_eq!(picked.get(), "copy");
+}

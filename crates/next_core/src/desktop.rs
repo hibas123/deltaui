@@ -400,6 +400,7 @@ impl ApplicationHandler<Wake> for Host {
             WindowEvent::ModifiersChanged(m) => {
                 let s = m.state();
                 self.mods = Mods { shift: s.shift_key(), ctrl: s.control_key(), alt: s.alt_key(), meta: s.super_key() };
+                input::set_mods(self.mods);
             }
             _ => {}
         }

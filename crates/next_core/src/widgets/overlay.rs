@@ -113,7 +113,11 @@ pub(crate) struct OverlaySpec {
     pub focus: bool,
     /// Things that count as inside (the anchor).
     pub keep: Vec<NodeId>,
-    pub group: Vec<NodeId>,
+    pub group: Option<LayerGroup>,
+    /// Placed at a point of the window (context menus) instead of next to an anchor.
+    pub at_point: Option<(f64, f64)>,
+    /// Gets the focus when the overlay opens (instead of the first focusable of the content).
+    pub focus_node: Option<Option<NodeId>>,
 }
 
 /// A shown overlay: its root and the node focused before it opened.
@@ -122,6 +126,7 @@ pub(crate) struct Overlay {
     pub content: NodeId,
     win: WinId,
     previous_focus: Option<NodeId>,
+    group: Option<LayerGroup>,
 }
 
 /// Shows `content` in a layer of `win`. `dismiss` is called when the user closes it.
@@ -156,7 +161,7 @@ pub(crate) fn open_overlay(win: WinId, content: Element, spec: &OverlaySpec, dis
                     Edge::Bottom => taffy::Rect { left: length(0.0), right: length(0.0), top: auto(), bottom: length(0.0) },
                 };
             });
-        } else if spec.anchor.is_some() || spec.placement.is_some() {
+        } else if spec.anchor.is_some() || spec.placement.is_some() || spec.at_point.is_some() {
             t.set_base(content, |s| {
                 s.position = Position::Absolute;
                 s.inset = taffy::Rect { left: length(0.0), top: length(0.0), right: auto(), bottom: auto() };
@@ -169,6 +174,9 @@ pub(crate) fn open_overlay(win: WinId, content: Element, spec: &OverlaySpec, dis
             group: spec.group.clone(),
         };
         let previous = t.focused(win);
+        if let Some(g) = &spec.group {
+            g.borrow_mut().push(root);
+        }
         t.add_layer_with(win, root, (0.0, 0.0), behavior);
         if scrimmed {
             let d = dismiss.clone();
@@ -177,7 +185,22 @@ pub(crate) fn open_overlay(win: WinId, content: Element, spec: &OverlaySpec, dis
         (root, previous)
     });
     // Measure, then place next to the anchor.
-    if let Some(anchor) = spec.anchor.filter(|_| spec.edge.is_none()) {
+    if let Some(at) = spec.at_point {
+        with_tree(|t| {
+            t.set_base(content, |s| {
+                s.position = Position::Absolute;
+            });
+            t.layout(win);
+            let size = t.size_of(content);
+            let win_size = t.window_size(win);
+            let mut p = Placement::new(Rect::new(at.0, at.1, at.0, at.1), Side::Below);
+            p.gap = 0.0;
+            let o = p.origin(KSize::new(size.0 as f64, size.1 as f64), KSize::new(win_size.0 as f64, win_size.1 as f64));
+            t.set_base(content, move |s| {
+                s.inset = taffy::Rect { left: length(o.x as f32), top: length(o.y as f32), right: auto(), bottom: auto() };
+            });
+        });
+    } else if let Some(anchor) = spec.anchor.filter(|_| spec.edge.is_none()) {
         with_tree(|t| {
             if spec.match_anchor_width {
                 let w = t.rect_of(anchor).width() as f32;
@@ -208,10 +231,17 @@ pub(crate) fn open_overlay(win: WinId, content: Element, spec: &OverlaySpec, dis
             });
         });
     }
-    if spec.focus {
-        crate::input::focus(content);
+    match spec.focus_node {
+        Some(Some(n)) => {
+            crate::input::focus(n);
+        }
+        Some(None) => {}
+        None if spec.focus => {
+            crate::input::focus(content);
+        }
+        None => {}
     }
-    Overlay { root, content, win, previous_focus }
+    Overlay { root, content, win, previous_focus, group: spec.group.clone() }
 }
 
 /// Removes an overlay; focus that was inside goes back to where it came from.
@@ -222,6 +252,9 @@ pub(crate) fn close_overlay(o: &Overlay) {
         }
         let inside = t.focused(o.win).is_some_and(|f| t.descendants(o.root).contains(&f));
         t.remove_layer(o.root);
+        if let Some(g) = &o.group {
+            g.borrow_mut().retain(|r| *r != o.root);
+        }
         if inside { o.previous_focus.filter(|p| t.exists(*p)) } else { None }
     });
     if let Some(p) = restore {

@@ -9,6 +9,7 @@ mod control;
 #[cfg(not(target_arch = "wasm32"))]
 mod desktop;
 mod frames;
+mod shortcuts;
 mod edge_swipe;
 pub mod date;
 mod files;
@@ -45,6 +46,7 @@ pub use system::{follow_system_font_scale, follow_system_theme, font_scale, pref
 pub use date::{Date, Time};
 pub use files::{on_file_drop, DroppedFile};
 pub use window::{close_window, use_window, window, Insets, WindowHandle, WindowOptions};
+pub use shortcuts::{on_key, on_shortcut, Shortcut, ShortcutKey};
 pub use frames::{frames_painted, request_frame};
 pub use control::{dynamic, for_each, show, suspense, Dynamic, For, Show};
 pub use input::*;

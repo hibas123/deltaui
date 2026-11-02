@@ -16,12 +16,16 @@ use crate::style::{Style, Variant};
 use crate::text::{Overflow, TextLeaf, TextStyle};
 
 /// Interaction state a custom leaf draws itself in.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PaintState {
     pub hovered: bool,
     pub pressed: bool,
     pub focused: bool,
     pub disabled: bool,
+    /// The text color the node inherits (icons draw in it).
+    pub color: Color,
+    /// Physical pixels per logical pixel.
+    pub scale: f64,
 }
 
 /// Draws a custom leaf in its local coordinates.
@@ -78,6 +82,8 @@ pub struct Ptr {
     pub button: u8,
     pub touch: bool,
     pub id: u64,
+    /// A node below the one that gets this event took the pointer (a button inside a card).
+    pub owned: bool,
     pub shift: bool,
     pub ctrl: bool,
     pub alt: bool,
@@ -97,10 +103,17 @@ pub struct Handlers {
     pub key: Option<KeyFn>,
     pub focus: Option<Rc<dyn Fn(bool)>>,
     pub hover: Option<Rc<dyn Fn(bool)>>,
+    /// Focus entered or left the node or something inside it.
+    pub focus_within: Option<Rc<dyn Fn(bool)>>,
     /// Text typed or pasted into a focused node (IME commit included).
     pub text: Option<Rc<dyn Fn(&str)>>,
     /// Input-method composition in progress: the text and the caret inside it.
     pub preedit: Option<Rc<dyn Fn(&str, Option<(usize, usize)>)>>,
+    /// Sees every press that starts inside the node, and what follows it, without taking the
+    /// pointer from children (gestures).
+    pub observe: Option<PointerFn>,
+    /// A pinch: the scale factor and the center, local to the node.
+    pub pinch: Option<Rc<dyn Fn(f64, f64, f64) -> bool>>,
 }
 
 impl Handlers {
@@ -112,8 +125,11 @@ impl Handlers {
             || self.key.is_some()
             || self.focus.is_some()
             || self.hover.is_some()
+            || self.focus_within.is_some()
             || self.text.is_some()
             || self.preedit.is_some()
+            || self.observe.is_some()
+            || self.pinch.is_some()
     }
 }
 
@@ -156,6 +172,8 @@ pub(crate) struct Node {
     pub(crate) cursor: Cursor,
     /// Blocks pointer events from reaching what is below, without handlers of its own.
     pub(crate) block: bool,
+    /// Pressing it leaves the keyboard focus where it is (toolbars acting on a text field).
+    pub(crate) keep_focus: bool,
     pub(crate) disabled: bool,
     // interaction state (hover/press/focus "within")
     pub(crate) hot: bool,
@@ -179,6 +197,10 @@ pub struct Stats {
 
 pub type WinId = usize;
 
+/// Layers that belong together (a menu and its submenus): a press in any of them doesn't dismiss
+/// the others.
+pub type LayerGroup = Rc<std::cell::RefCell<Vec<NodeId>>>;
+
 /// How a layer reacts to input outside its content.
 #[derive(Clone, Default)]
 pub struct LayerBehavior {
@@ -189,7 +211,7 @@ pub struct LayerBehavior {
     /// Nodes (and what is inside them) that count as inside: the anchor of a popover.
     pub keep: Vec<NodeId>,
     /// Layers that belong together (a menu and its submenus) list each other's roots here.
-    pub group: Vec<NodeId>,
+    pub group: Option<LayerGroup>,
 }
 
 pub(crate) struct Layer {
@@ -207,6 +229,8 @@ pub(crate) struct Win {
     pub(crate) hovered: Option<NodeId>,
     pub(crate) pressed: Option<NodeId>,
     pub(crate) captured: Option<(NodeId, u64)>,
+    /// Observers of the presses in progress: the node and the pointer.
+    pub(crate) observing: Vec<(NodeId, u64)>,
     pub(crate) focused: Option<NodeId>,
     pub(crate) cursor: Cursor,
 }
@@ -221,6 +245,8 @@ pub struct Tree {
     pub stack_gap: f32,
     pub stats: Stats,
     pub(crate) press_target: Option<NodeId>,
+    /// Modifier keys as of the last input event.
+    pub mods: crate::input::Mods,
     /// Something changed since the last frame.
     pub(crate) dirty: bool,
 }
@@ -256,6 +282,7 @@ impl Tree {
             stack_gap: 8.0,
             stats: Stats::default(),
             press_target: None,
+            mods: Default::default(),
             dirty: true,
         }
     }
@@ -295,6 +322,7 @@ impl Tree {
             tab_stop: true,
             cursor: Cursor::Default,
             block: false,
+            keep_focus: false,
             disabled: false,
             hot: false,
             active: false,
@@ -692,6 +720,10 @@ impl Tree {
         self.node_mut(id).cursor = cursor;
     }
 
+    pub fn set_keep_focus(&mut self, id: NodeId, keep: bool) {
+        self.node_mut(id).keep_focus = keep;
+    }
+
     pub fn set_block(&mut self, id: NodeId, block: bool) {
         self.node_mut(id).block = block;
     }
@@ -851,6 +883,7 @@ impl Tree {
             hovered: None,
             pressed: None,
             captured: None,
+            observing: Vec::new(),
             focused: None,
             cursor: Cursor::Default,
         };
