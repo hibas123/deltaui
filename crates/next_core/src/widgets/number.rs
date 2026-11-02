@@ -1,0 +1,140 @@
+//! A numeric input with steppers, and the index-based `select` dropdown.
+
+use std::fmt::Display;
+use std::str::FromStr;
+
+use deltaui_reactive::{untrack, Effect, Signal};
+use masonry::accesskit::Role;
+
+use crate::theme::theme;
+use crate::view::{Element, View, ViewExt};
+use crate::widgets::{button, interact, row, text_input, DropdownOption, DropdownView, InteractAction, InteractFlags, InteractState};
+
+/// A number type [`number_input`] can step through.
+pub trait Steppable: Copy + PartialOrd + Display + FromStr + 'static {
+    /// The default step (1 for integers, 1.0 for floats).
+    fn min_step() -> Self;
+    /// `self + step`, saturating for integers.
+    fn plus(self, step: Self) -> Self;
+    /// `self - step`, saturating for integers.
+    fn minus(self, step: Self) -> Self;
+}
+
+macro_rules! int_steppable {
+    ($($t:ty),*) => {$(
+        impl Steppable for $t {
+            fn min_step() -> Self { 1 }
+            fn plus(self, step: Self) -> Self { self.saturating_add(step) }
+            fn minus(self, step: Self) -> Self { self.saturating_sub(step) }
+        }
+    )*};
+}
+int_steppable!(i8, i16, i32, i64, isize, u8, u16, u32, u64, usize);
+
+macro_rules! float_steppable {
+    ($($t:ty),*) => {$(
+        impl Steppable for $t {
+            fn min_step() -> Self { 1.0 }
+            fn plus(self, step: Self) -> Self { self + step }
+            fn minus(self, step: Self) -> Self { self - step }
+        }
+    )*};
+}
+float_steppable!(f32, f64);
+
+/// A numeric input with −/+ steppers, bound two-way to `value`.
+///
+/// `number_input(seats, 1..=50)`. The step defaults to 1 for integers; set
+/// [`step`](NumberInputView::step) for floats.
+///
+/// ```ignore
+/// ui! {
+///     number_input(price, 0.0..=1000.0, step: 0.5)
+/// }
+/// ```
+pub fn number_input<T: Steppable>(value: Signal<T>, range: std::ops::RangeInclusive<T>) -> NumberInputView<T> {
+    NumberInputView { value, step: T::min_step(), min: *range.start(), max: *range.end() }
+}
+
+/// A numeric input; see [`number_input`].
+pub struct NumberInputView<T> {
+    value: Signal<T>,
+    step: T,
+    min: T,
+    max: T,
+}
+
+impl<T> NumberInputView<T> {
+    /// How much the −/+ buttons change the value.
+    pub fn step(mut self, step: T) -> Self {
+        self.step = step;
+        self
+    }
+}
+
+impl<T: Steppable> View for NumberInputView<T> {
+    fn build(self) -> Element {
+        let Self { value, step, min, max } = self;
+        let clamp = move |v: T| if v < min { min } else if v > max { max } else { v };
+        let shown = Signal::new(value.get_untracked().to_string());
+        // The field follows the value, unless it already holds an equal number.
+        Effect::new(move || {
+            let v = value.get();
+            untrack(|| {
+                if shown.with(|s| s.trim().parse::<T>().ok()) != Some(v) {
+                    shown.set(v.to_string());
+                }
+            });
+        });
+        // The value follows what is typed, as long as it is a number in range.
+        Effect::new(move || {
+            if let Some(v) = shown.with(|s| s.trim().parse::<T>().ok()) {
+                if v >= min && v <= max {
+                    untrack(|| value.set_if_changed(v));
+                }
+            }
+        });
+        let field = text_input(shown)
+            .on_submit(move |_| shown.set(clamp(value.get_untracked()).to_string()))
+            .style(|s| s.width(90.0));
+        // Leaving the field settles an out-of-range or unparsable text.
+        let field = interact(
+            field.build(),
+            Role::SpinButton,
+            InteractFlags { watch: true, ..Default::default() },
+            InteractState::default(),
+            move |action| {
+                if let InteractAction::FocusWithin(false) = action {
+                    let v = shown.with(|s| s.trim().parse::<T>().ok()).map(clamp).unwrap_or_else(|| value.get_untracked());
+                    value.set_if_changed(v);
+                    shown.set(v.to_string());
+                }
+            },
+        );
+        let stepper = |glyph: &'static str, label: &'static str, plus: bool| {
+            button(glyph)
+                .on_click(move || {
+                    let v = value.get_untracked();
+                    value.set_if_changed(clamp(if plus { v.plus(step) } else { v.minus(step) }));
+                })
+                .label(crate::i18n::ui(label))
+                .style(|s| s.padding(6.0).color(theme().text))
+        };
+        row((stepper("−", "decrease", false), field, stepper("+", "increase", true))).style(|s| s.gap(4.0)).build()
+    }
+}
+
+/// A dropdown; `selected` holds the index of the chosen option. For other value types,
+/// icons or disabled options, see [`dropdown`](crate::dropdown).
+///
+/// ```ignore
+/// ui! {
+///     select(choice, ["Red", "Green", "Blue"])
+/// }
+/// ```
+pub fn select(selected: Signal<usize>, options: impl IntoIterator<Item = impl Into<String>>) -> SelectView {
+    crate::widgets::dropdown(selected, options.into_iter().enumerate().map(|(i, label)| DropdownOption::new(i, label)))
+}
+
+/// A dropdown over indices; see [`select`].
+pub type SelectView = DropdownView<usize>;

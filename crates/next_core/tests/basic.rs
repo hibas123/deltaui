@@ -299,3 +299,27 @@ fn visuals() {
     h.click_at((60.0, 60.0));
     snapshot(&mut h, "visuals");
 }
+
+#[test]
+fn inputs_and_media() {
+    use reactive::Signal;
+    let n = Signal::new(3i32);
+    let pick = Signal::new(1usize);
+    let q = Signal::new(String::new());
+    let mut h = Harness::with_size(480, 420, move || {
+        column((
+            number_input(n, 1..=5),
+            select(pick, ["Red", "Green", "Blue"]),
+            search_field(q),
+            carousel(3, |i| center(text(format!("Slide {i}")))).height(120.0),
+        ))
+        .style(|s| s.gap(10.0))
+    });
+    h.click_text("+");
+    h.click_text("+");
+    h.click_text("+");
+    assert_eq!(n.get(), 5);
+    h.click_text("−");
+    assert_eq!(n.get(), 4);
+    snapshot(&mut h, "inputs_media");
+}

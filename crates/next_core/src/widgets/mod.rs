@@ -14,7 +14,9 @@ mod fields;
 mod gesture;
 mod icon;
 mod interact;
+mod media;
 mod menu;
+mod number;
 mod rows;
 mod table;
 mod tree;
@@ -54,6 +56,8 @@ pub use bars::{segmented, sidebar, status_bar, toolbar, SegmentedView, SidebarVi
 pub use extras::{accordion, banner, breadcrumbs, chip, link, load_more, pagination, range_slider, stepper, tag_input, tag_input_with, wrap, AccordionView, BannerKind, BannerView, ChipView, RangeSliderView, WrapView};
 pub use display::{canvas, image, image_async, selectable_text, AsyncImageView, Fit, ImageError, ImageSource, ImageView, MAX_IMAGE_SIDE};
 pub use visuals::{avatar, avatar_group, badged, circular_progress, color_picker, segmented_progress, skeleton, skeleton_circle, skeleton_text, timeline, AvatarGroupView, AvatarView, BadgedView, CircularProgressView, ColorPickerView, SkeletonView, TimelineItem};
+pub use media::{carousel, image_viewer, lightbox, CarouselView};
+pub use number::{number_input, select, NumberInputView, SelectView, Steppable};
 pub use toast::{show_toast, toast, Toast, ToastHandle, ToastKind};
 pub use tooltip::Tooltip;
 pub(crate) use tooltip::{tooltip, tooltip_view};
