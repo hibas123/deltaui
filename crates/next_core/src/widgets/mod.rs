@@ -24,6 +24,8 @@ mod menu;
 pub mod node_editor;
 mod number;
 mod rich_text;
+#[cfg(feature = "schema-form")]
+mod schema_form;
 mod rows;
 mod table;
 mod tree;
@@ -74,6 +76,8 @@ pub use terminal::{terminal, LineKind, TerminalLine, TerminalView};
 pub use chart::{bar_chart, donut_chart, format_compact, line_chart, series, sparkline, zero_fill, ChartData, ChartView, Series, SparklineView};
 #[cfg(feature = "node-editor")]
 pub use node_editor::*;
+#[cfg(feature = "schema-form")]
+pub use schema_form::{default_for_schema, schema_form, validate_schema, SchemaError, SchemaFormView};
 pub use toast::{show_toast, toast, Toast, ToastHandle, ToastKind};
 pub use tooltip::Tooltip;
 pub(crate) use tooltip::{tooltip, tooltip_view};

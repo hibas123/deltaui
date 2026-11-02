@@ -18,6 +18,7 @@ image = { version = "0.25.10", default-features = false, features = ["png"] }
 tracing = "0.1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "wasmbind"] }
 sys-locale = "0.3"
+serde_json = { version = "1", features = ["preserve_order"], optional = true }
 pulldown-cmark = { version = "0.13", default-features = false }
 resvg = "0.47"
 
@@ -38,4 +39,4 @@ rfd = "0.17"
 testing = []
 chart = []
 node-editor = []
-schema-form = []
+schema-form = ["dep:serde_json"]

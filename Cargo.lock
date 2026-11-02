@@ -2452,6 +2452,7 @@ dependencies = [
  "pulldown-cmark",
  "resvg",
  "rfd",
+ "serde_json",
  "softbuffer",
  "sys-locale",
  "taffy",
