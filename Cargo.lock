@@ -2433,6 +2433,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "next_core"
+version = "0.0.0"
+dependencies = [
+ "deltaui",
+ "deltaui_imaging_vello_hybrid 0.0.2",
+ "deltaui_masonry",
+ "deltaui_masonry_winit",
+ "deltaui_reactive",
+ "image",
+ "imaging_vello_cpu",
+ "imaging_wgpu",
+ "pollster",
+ "softbuffer",
+ "taffy",
+ "wgpu",
+]
+
+[[package]]
 name = "nom"
 version = "8.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3822,6 +3840,26 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8eab9a99a024a169fe8a903cf9d4a3b3601109bcc13bd9e3c6fff259138626c4"
 dependencies = [
  "libc",
+]
+
+[[package]]
+name = "taffy"
+version = "0.15.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "31f7bd2d97198df05186f93a3a3c306845f40e8b3c22bf9279cdd7e5cf5fea7d"
+dependencies = [
+ "serde",
+ "slotmap",
+ "smallvec",
+]
+
+[[package]]
+name = "taffy_spike"
+version = "0.0.0"
+dependencies = [
+ "deltaui",
+ "deltaui_masonry",
+ "taffy",
 ]
 
 [[package]]

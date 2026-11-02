@@ -1,0 +1,10 @@
+[package]
+name = "taffy_spike"
+version = "0.0.0"
+edition.workspace = true
+publish = false
+
+[dependencies]
+taffy = "0.15"
+deltaui = { path = "../deltaui", features = ["testing"] }
+masonry = { workspace = true, features = ["testing"] }

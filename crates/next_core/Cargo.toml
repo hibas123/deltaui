@@ -1,0 +1,24 @@
+[package]
+name = "next_core"
+description = "Vertical slice of a Masonry-free core: node tree on Taffy, cached scenes, signals writing straight into nodes."
+version = "0.0.0"
+edition.workspace = true
+publish = false
+
+[dependencies]
+deltaui_reactive.workspace = true
+taffy = "0.15"
+# Only for its re-exports of kurbo, peniko, parley, imaging and for `render_text`; no widgets used.
+masonry.workspace = true
+imaging_vello_cpu = "0.0.1"
+
+[dev-dependencies]
+masonry_winit.workspace = true
+wgpu = "28"
+pollster = "0.4"
+softbuffer = "0.4"
+imaging_wgpu = { version = "0.0.1", features = ["wgpu-28"] }
+imaging_vello_hybrid = { package = "deltaui_imaging_vello_hybrid", version = "0.0.2" }
+deltaui = { path = "../deltaui", features = ["testing"] }
+masonry = { workspace = true, features = ["testing"] }
+image = { version = "0.25.10", default-features = false, features = ["png"] }
