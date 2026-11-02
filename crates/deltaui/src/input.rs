@@ -612,7 +612,30 @@ impl Tree {
 
     /// Scrolls the nearest scroll area under the pointer, or calls the nearest wheel handler.
     pub(crate) fn route_wheel(&mut self, win: WinId, x: f64, y: f64, dx: f64, dy: f64, calls: &mut Vec<Call>) -> bool {
-        let mut cur = self.hit_any(win, x, y);
+        // Layers are tried from the top: a layer that has nothing to scroll under the pointer
+        // (a tooltip, a toast, a popup's empty margin) lets the wheel through to what is below,
+        // unless it blocks the pointer (a modal's scrim).
+        let w = self.win(win);
+        let mut starts: Vec<(Option<NodeId>, bool)> = Vec::new();
+        for l in w.layers.iter().rev() {
+            let hit = self.hit_in(l.root, Vec2::new(l.pos.0 as f64, l.pos.1 as f64), x, y, true);
+            let blocks = hit.is_some() && self.node(l.root).block;
+            starts.push((hit, blocks));
+        }
+        starts.push((self.hit_in(w.root, Vec2::ZERO, x, y, true), true));
+        for (hit, blocks) in starts {
+            if hit.is_some() && self.wheel_from(hit, x, y, dx, dy, calls) {
+                return true;
+            }
+            if blocks {
+                break;
+            }
+        }
+        false
+    }
+
+    fn wheel_from(&mut self, start: Option<NodeId>, x: f64, y: f64, dx: f64, dy: f64, calls: &mut Vec<Call>) -> bool {
+        let mut cur = start;
         // Ctrl + wheel zooms where something listens for pinches.
         if self.mods.ctrl || self.mods.meta {
             let mut c = cur;

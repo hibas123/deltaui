@@ -50,3 +50,23 @@ fn wheel_after_touch_keeps_working() {
         assert!(first_row(&h) > a, "round {round}");
     }
 }
+
+#[test]
+fn wheel_scrolls_while_a_tooltip_is_open() {
+    let mut h = Harness::new(|| {
+        column((
+            button("Hover").tooltip("A hint"),
+            virtual_list(|| 10_000, |i| text(format!("Row {i}"))).style(|s| s.height(300.0)),
+        ))
+    });
+    h.press_key(masonry::core::keyboard::NamedKey::Tab);
+    h.animate(1500);
+    assert!(h.find_text("A hint").is_some(), "tooltip open");
+    let before = first_row(&h);
+    // The pointer is over the list now, with the tooltip still open for a moment.
+    h.mouse_move((100.0, 200.0));
+    for _ in 0..20 {
+        h.scroll_wheel(0.0, 120.0);
+    }
+    assert!(first_row(&h) > before);
+}
