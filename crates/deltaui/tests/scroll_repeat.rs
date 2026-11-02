@@ -70,3 +70,18 @@ fn wheel_scrolls_while_a_tooltip_is_open() {
     }
     assert!(first_row(&h) > before);
 }
+
+#[test]
+fn a_tap_leaves_no_focus_ring_but_the_keyboard_brings_it_back() {
+    use masonry::core::keyboard::NamedKey;
+    let mut h = Harness::new(|| column((button("One"), button("Two"))));
+    let one = h.find_text("One").unwrap();
+    let r = h.rect_of(one);
+    h.touch_down(1, r.center());
+    h.touch_up(1, r.center());
+    let img = h.render().into_raw();
+    let mut fresh = Harness::new(|| column((button("One"), button("Two"))));
+    assert_eq!(img, fresh.render().into_raw(), "no ring after a tap");
+    h.press_key(NamedKey::ArrowRight);
+    assert_ne!(img, h.render().into_raw(), "the ring is back after a key");
+}

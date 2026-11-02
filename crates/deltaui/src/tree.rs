@@ -179,6 +179,9 @@ pub(crate) struct Node {
     pub(crate) hot: bool,
     pub(crate) active: bool,
     pub(crate) focus_within: bool,
+    /// Focused by a touch: no focus ring until the keyboard is used (it would stay on a button
+    /// after a tap).
+    pub(crate) focus_hidden: bool,
     pub(crate) own_focus: bool,
     pub(crate) label: Option<Rc<str>>,
     pub(crate) role: Option<masonry::accesskit::Role>,
@@ -366,6 +369,7 @@ impl Tree {
             active: false,
             focus_within: false,
             own_focus: false,
+            focus_hidden: false,
             label: None,
             role: None,
             tag: None,
@@ -1402,7 +1406,7 @@ impl Variant {
         match self {
             Variant::Hovered => n.hot,
             Variant::Pressed => n.active,
-            Variant::Focused => n.focus_within,
+            Variant::Focused => n.focus_within && !n.focus_hidden,
             Variant::Disabled => disabled,
         }
     }

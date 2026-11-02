@@ -155,6 +155,7 @@ impl Tree {
         }
         for id in b.iter().filter(|i| !a.contains(i)) {
             self.node_mut(*id).focus_within = true;
+            self.node_mut(*id).focus_hidden = false;
             self.state_changed(*id);
             if let Some(h) = self.node(*id).h.focus_within.clone() {
                 calls.push(Box::new(move || h(true)));
@@ -515,6 +516,15 @@ impl Tree {
                 if !keep {
                     let target = self.focus_target(hit);
                     self.set_focus_inner(win, target, &mut calls);
+                    // A tap on a button doesn't leave a focus ring on it (text fields keep theirs).
+                    if ev.touch {
+                        if let Some(t) = target.filter(|t| self.node(*t).h.text.is_none()) {
+                            for id in self.chain(Some(t)) {
+                                self.node_mut(id).focus_hidden = true;
+                                self.state_changed(id);
+                            }
+                        }
+                    }
                 }
                 let click_target = chain.iter().copied().find(|i| self.node(*i).h.click.is_some() && !self.is_disabled(*i));
                 self.set_active(win, click_target.or(hit));
@@ -752,6 +762,17 @@ pub fn wheel(win: WinId, x: f64, y: f64, dx: f64, dy: f64) -> bool {
 /// Routes a key event: focused node and its ancestors first, then Tab traversal and the
 /// Enter/Space activation of buttons. Returns whether it was used.
 pub fn key(win: WinId, ev: &KeyboardEvent) -> bool {
+    // The keyboard is in use: a focus a touch hid shows again.
+    with_tree(|t| {
+        if t.window_alive(win) {
+            for id in t.chain(t.win(win).focused) {
+                if t.node(id).focus_hidden {
+                    t.node_mut(id).focus_hidden = false;
+                    t.state_changed(id);
+                }
+            }
+        }
+    });
     with_tree(|t| {
         t.mods = Mods { shift: ev.modifiers.shift(), ctrl: ev.modifiers.ctrl(), alt: ev.modifiers.alt(), meta: ev.modifiers.meta() };
     });
