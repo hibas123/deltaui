@@ -271,9 +271,7 @@ impl View for CalendarView {
                     refocus.update_value(|r| *r = false);
                     if let Some(id) = grid_cells.borrow().get(&cursor.get_value()).copied() {
                         // The cells are in the tree once this build returned.
-                        deltaui_reactive::spawn_local(async move {
-                            crate::input::focus(id);
-                        });
+                        crate::widgets::menu::focus_when_mounted(id, 8);
                     }
                 }
                 column(weeks).style(|s| s.gap(2.0)).into_any()

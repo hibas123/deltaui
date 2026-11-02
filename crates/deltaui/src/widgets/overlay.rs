@@ -187,6 +187,9 @@ pub(crate) fn open_overlay(win: WinId, content: Element, spec: &OverlaySpec, dis
         }
         (root, previous)
     });
+    if let Some(edge) = spec.edge {
+        slide::attach(content, edge, dismiss.clone());
+    }
     // Measure, then place next to the anchor (and keep it there while anchor or size change).
     let mut hook = None;
     if (spec.anchor.is_some() || spec.at_point.is_some()) && spec.edge.is_none() {
@@ -458,4 +461,195 @@ pub fn popover<V: View>(open: Signal<bool>, anchor: NodeId, content: impl Fn() -
 /// The layer root itself (a hook outliving its overlay finds nothing to place).
 fn win_root_guard(_t: &Tree, root: NodeId) -> NodeId {
     root
+}
+
+
+/// The slide of a drawer: in when it opens, and with a finger when it is dragged away.
+mod slide {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    /// How long a drawer takes to slide in or out.
+    const SLIDE: f64 = 0.18;
+    /// Pixels a finger must move toward the edge before it drags the drawer.
+    const DRAG_START: f64 = 8.0;
+
+    #[derive(Clone, Copy, PartialEq)]
+    enum Mode {
+        Idle,
+        Opening(f64),
+        Settle(f64),
+        Held,
+    }
+
+    struct State {
+        mode: Mode,
+        /// 0 = fully shown, 1 = hidden.
+        hidden: f64,
+        extent: f64,
+        start: (f64, f64),
+        from: f64,
+        active: bool,
+        down: bool,
+        last: (f64, f64, Instant),
+        velocity: f64,
+        since: Instant,
+    }
+
+    fn apply(content: NodeId, edge: Edge, st: &State) {
+        let off = -(st.extent * st.hidden) as f32;
+        with_tree(|t| {
+            if t.exists(content) {
+                t.set_base(content, move |s| match edge {
+                    Edge::Left => s.inset.left = length(off),
+                    Edge::Right => s.inset.right = length(off),
+                    Edge::Bottom => s.inset.bottom = length(off),
+                });
+            }
+        });
+    }
+
+    pub(super) fn attach(content: NodeId, edge: Edge, dismiss: Rc<dyn Fn()>) {
+        let st = Rc::new(RefCell::new(State {
+            mode: Mode::Opening(0.0),
+            hidden: 1.0,
+            extent: 0.0,
+            start: (0.0, 0.0),
+            from: 0.0,
+            active: false,
+            down: false,
+            last: (0.0, 0.0, Instant::now()),
+            velocity: 0.0,
+            since: Instant::now(),
+        }));
+        let running = Signal::new(false);
+        let tick_state = st.clone();
+        let tick_dismiss = dismiss;
+        let last_tick = Cell::new(Instant::now());
+        let start = Rc::new(move |running: Signal<bool>| {
+            if !running.get_untracked() {
+                last_tick.set(Instant::now());
+                running.set(true);
+            }
+        });
+        let kick = start.clone();
+        let tick = {
+            let last_tick = Cell::new(Instant::now());
+            move || {
+                let now = Instant::now();
+                let dt = now.duration_since(last_tick.replace(now)).as_secs_f64().min(0.05);
+                let mut st = tick_state.borrow_mut();
+                let alive = with_tree(|t| t.exists(content));
+                if !alive {
+                    running.set(false);
+                    return;
+                }
+                if st.extent <= 0.0 {
+                    st.extent = with_tree(|t| match edge {
+                        Edge::Bottom => t.size_of(content).1,
+                        _ => t.size_of(content).0,
+                    }) as f64;
+                }
+                match st.mode {
+                    Mode::Opening(p) => {
+                        let p = (p + dt / SLIDE).min(1.0);
+                        st.hidden = 1.0 - p * (2.0 - p);
+                        st.mode = if p >= 1.0 { Mode::Idle } else { Mode::Opening(p) };
+                    }
+                    Mode::Settle(target) => {
+                        let step = dt / SLIDE;
+                        st.hidden = if target > st.hidden { (st.hidden + step).min(target) } else { (st.hidden - step).max(target) };
+                        if (st.hidden - target).abs() < f64::EPSILON {
+                            st.mode = Mode::Idle;
+                            if target >= 1.0 {
+                                drop(st);
+                                running.set(false);
+                                tick_dismiss();
+                                return;
+                            }
+                        }
+                    }
+                    Mode::Idle | Mode::Held => {}
+                }
+                apply(content, edge, &st);
+                if matches!(st.mode, Mode::Idle) {
+                    running.set(false);
+                }
+            }
+        };
+        // Hidden before the first frame, so it doesn't flash at its place.
+        with_tree(|t| {
+            t.set_base(content, move |s| match edge {
+                Edge::Left => s.inset.left = length(-100_000.0),
+                Edge::Right => s.inset.right = length(-100_000.0),
+                Edge::Bottom => s.inset.bottom = length(-100_000.0),
+            });
+        });
+        deltaui_reactive::interval_while(move || running.get(), Duration::from_millis(16), tick);
+        kick(running);
+
+        let st_ptr = st;
+        let kick = start;
+        with_tree(|t| {
+            t.handlers_mut(content).observe = Some(Rc::new(move |e: &Ptr| {
+                if !e.touch {
+                    return false;
+                }
+                let dir = match edge {
+                    Edge::Left => (-1.0, 0.0),
+                    Edge::Right => (1.0, 0.0),
+                    Edge::Bottom => (0.0, 1.0),
+                };
+                let mut st = st_ptr.borrow_mut();
+                let at = (e.wx, e.wy);
+                match e.phase {
+                    Phase::Down => {
+                        st.start = at;
+                        st.from = st.hidden;
+                        st.active = false;
+                        st.down = true;
+                        st.last = (at.0, at.1, Instant::now());
+                        st.velocity = 0.0;
+                    }
+                    Phase::Move if st.down => {
+                        let (mx, my) = (at.0 - st.start.0, at.1 - st.start.1);
+                        let along = mx * dir.0 + my * dir.1;
+                        let across = (mx * dir.1).abs() + (my * dir.0).abs();
+                        if !st.active && along > DRAG_START && along > across {
+                            st.active = true;
+                            st.mode = Mode::Held;
+                            st.since = Instant::now();
+                            crate::input::cancel_press();
+                        }
+                        if st.active {
+                            let now = Instant::now();
+                            let dt = now.duration_since(st.last.2).as_secs_f64();
+                            if dt > 0.0 {
+                                let speed = ((at.0 - st.last.0) * dir.0 + (at.1 - st.last.1) * dir.1) / dt;
+                                st.velocity = st.velocity * 0.4 + speed * 0.6;
+                            }
+                            st.last = (at.0, at.1, now);
+                            let extent = st.extent.max(1.0);
+                            st.hidden = (st.from + along.max(0.0) / extent).clamp(0.0, 1.0);
+                            apply(content, edge, &st);
+                        }
+                    }
+                    Phase::Up | Phase::Cancel if st.down => {
+                        st.down = false;
+                        if st.active {
+                            st.active = false;
+                            // A flick needs a few frames of movement to count (not a jump between two events).
+                            let v = if st.since.elapsed().as_secs_f64() > 0.04 { st.velocity } else { 0.0 };
+                            let away = e.phase == Phase::Up && (v > 600.0 || (st.hidden > 0.5 && v > -600.0));
+                            st.mode = Mode::Settle(if away { 1.0 } else { 0.0 });
+                            drop(st);
+                            kick(running);
+                        }
+                    }
+                    _ => {}
+                }
+                false
+            }));
+        });
+    }
 }

@@ -538,7 +538,7 @@ impl Harness {
 
     /// Visible self-drawn leaves (canvases, color areas, charts…), in tree order.
     pub fn canvases(&self) -> Vec<NodeId> {
-        self.find_tag("canvas").into_iter().filter(|n| with_tree(|t| t.visible(*n))).collect()
+        self.find_tag("canvas").into_iter().chain(self.find_tag("rich_text")).filter(|n| with_tree(|t| t.visible(*n))).collect()
     }
 
     /// Visible nodes that show this mouse cursor, in tree order.

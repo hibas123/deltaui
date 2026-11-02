@@ -309,7 +309,13 @@ pub(crate) fn interact(
         }
         if flags.watch {
             let send = send.clone();
-            h.focus_within = Some(Rc::new(move |f| send(InteractAction::FocusWithin(f))));
+            let prev = h.focus_within.take();
+            h.focus_within = Some(Rc::new(move |f| {
+                send(InteractAction::FocusWithin(f));
+                if let Some(p) = &prev {
+                    p(f);
+                }
+            }));
         }
         if flags.focusable {
             let send = send.clone();

@@ -722,7 +722,7 @@ impl View for MenuBar {
 }
 
 /// Focuses `id` as soon as it is part of a window (a layer is mounted a moment after it is built).
-fn focus_when_mounted(id: NodeId, tries: u32) {
+pub(crate) fn focus_when_mounted(id: NodeId, tries: u32) {
     deltaui_reactive::spawn_local(async move {
         if !crate::input::focus(id) && tries > 0 {
             focus_when_mounted(id, tries - 1);

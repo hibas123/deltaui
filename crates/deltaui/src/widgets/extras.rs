@@ -110,8 +110,14 @@ impl View for RangeSliderView {
             let h = t.handlers_mut(id);
             {
                 let (set_active, active) = (set_active.clone(), active.clone());
+                let dragging = Cell::new(false);
                 h.pointer = Some(Rc::new(move |e: &Ptr| {
-                    if e.phase == Phase::Down || (e.phase == Phase::Move && e.button == 0) {
+                    match e.phase {
+                        Phase::Down => dragging.set(true),
+                        Phase::Up | Phase::Cancel => dragging.set(false),
+                        _ => {}
+                    }
+                    if e.phase == Phase::Down || (e.phase == Phase::Move && dragging.get()) {
                         let w = with_tree(|t| t.size_of(id).0 as f64);
                         let x_of = |v: f64| THUMB + ((v - min) / span).clamp(0.0, 1.0) * (w - 2.0 * THUMB);
                         if e.phase == Phase::Down {

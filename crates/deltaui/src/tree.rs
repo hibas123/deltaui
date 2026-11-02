@@ -973,7 +973,7 @@ impl Tree {
         match self.taffy.get_node_context(id) {
             Some(Ctx::Text(t)) => t.text.clone(),
             // Rich text: its plain text is the label.
-            Some(Ctx::Custom(_)) if self.node(id).role == Some(masonry::accesskit::Role::Label) => self.node(id).label.as_deref().unwrap_or("").to_string(),
+            Some(Ctx::Custom(_)) if self.node(id).tag == Some("rich_text") => self.node(id).label.as_deref().unwrap_or("").to_string(),
             _ => String::new(),
         }
     }
@@ -981,7 +981,7 @@ impl Tree {
     pub fn is_text(&self, id: NodeId) -> bool {
         match self.taffy.get_node_context(id) {
             Some(Ctx::Text(_)) => true,
-            Some(Ctx::Custom(_)) => self.node(id).role == Some(masonry::accesskit::Role::Label) && self.node(id).label.is_some(),
+            Some(Ctx::Custom(_)) => self.node(id).tag == Some("rich_text") && self.node(id).label.is_some(),
             _ => false,
         }
     }

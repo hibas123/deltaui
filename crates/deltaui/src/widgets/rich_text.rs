@@ -269,6 +269,7 @@ fn rich_text_sized(spans: impl IntoIterator<Item = impl Into<Span>>, scale: f32)
         },
     );
     with_tree(|t| {
+        t.set_tag(id, "rich_text");
         t.set_role(id, Role::Label);
         t.set_label(id, Some(plain));
         if has_links {
