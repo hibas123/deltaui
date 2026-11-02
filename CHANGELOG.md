@@ -15,10 +15,9 @@ changes.
 - Web: the host is rewritten (CPU canvas, WebGPU/WebGL2 as before).
 
 ### Added
-- Touch text selection on the new editor (long press, handles, toolbar); `text(..).selectable()`.
-
-### Not ported yet
+- Screen reader support from the node tree: AccessKit on the desktop and Android (TalkBack), the ARIA mirror on the web.
 - A draggable scroll bar in text areas.
+- Touch text selection on the new editor (long press, handles, toolbar); `text(..).selectable()`.
 
 ## 0.0.14 - 2026-11-01
 
