@@ -24,13 +24,33 @@ use crate::theme::theme;
 use crate::tree::*;
 use crate::view::View;
 
-/// Records a measurement for tooling (`DELTAUI_METRICS`), see the test suite.
+/// Records a measurement for `scripts/perf.py`: when `DELTAUI_PERF_JSON` names a file, one JSON
+/// line `{"name", "value", "unit"}` is appended to it (otherwise this does nothing). The name is
+/// prefixed with the running test's name, so equal labels in different tests stay apart.
 pub fn record_metric(name: &str, value: f64, unit: &str) {
-    if let Ok(path) = std::env::var("DELTAUI_METRICS") {
-        use std::io::Write;
-        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
-            let _ = writeln!(f, "{name}\t{value}\t{unit}");
-        }
+    use std::io::Write as _;
+    let Some(path) = std::env::var_os("DELTAUI_PERF_JSON") else {
+        return;
+    };
+    let escape = |s: &str| s.replace('\\', "\\\\").replace('"', "\\\"");
+    let thread = std::thread::current();
+    let test = thread.name().filter(|n| *n != "main").unwrap_or_default();
+    let name = if test.is_empty() {
+        escape(name)
+    } else {
+        format!("{}/{}", escape(test), escape(name))
+    };
+    let line = format!(
+        "{{\"name\":\"{name}\",\"value\":{value},\"unit\":\"{}\"}}\n",
+        escape(unit)
+    );
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+    {
+        // One write per line: parallel tests append to the same file.
+        let _ = file.write_all(line.as_bytes());
     }
 }
 

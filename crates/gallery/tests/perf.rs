@@ -234,13 +234,13 @@ fn big_list_scrollbar_drag() {
     per_step("scrollbar drag: move (3 per frame)", 150, |i| {
         h.mouse_move((x, rect.y0 + 8.0 + i as f64 * 1.5));
         if i % 3 == 2 {
-            h.animate(16);
+            h.pump();
         }
     });
     per_step("scrollbar drag: move + render (3 per frame)", 60, |i| {
         h.mouse_move((x, rect.y0 + 8.0 + 150.0 * 1.5 + i as f64));
         if i % 3 == 2 {
-            h.animate(16);
+            h.pump();
             h.render();
         }
     });

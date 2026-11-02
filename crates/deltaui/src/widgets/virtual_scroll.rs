@@ -38,6 +38,10 @@ struct State {
     avg: Cell<f64>,
     calibrated: Cell<bool>,
     measured: RefCell<BTreeMap<usize, f64>>,
+    /// Running sums of how much the measured rows differ from the average (index, sum up to and
+    /// including it), so that a row's top is a binary search; rebuilt when the measurements or
+    /// the average change.
+    prefix: RefCell<Option<(f64, Vec<(usize, f64)>)>>,
     built: RefCell<HashMap<usize, (Owner, NodeId)>>,
     pending: Cell<Option<Scroll>>,
     /// Called when a row has been built.
@@ -49,8 +53,23 @@ impl State {
     /// The offset of row `i`'s top.
     fn top(&self, i: usize) -> f64 {
         let avg = self.avg.get();
-        let m = self.measured.borrow();
-        let delta: f64 = m.range(..i).map(|(_, h)| h - avg).sum();
+        let mut cache = self.prefix.borrow_mut();
+        if cache.as_ref().is_none_or(|(a, _)| *a != avg) {
+            let mut sum = 0.0;
+            let m = self.measured.borrow();
+            let sums: Vec<(usize, f64)> = m
+                .iter()
+                .map(|(i, h)| {
+                    sum += h - avg;
+                    (*i, sum)
+                })
+                .collect();
+            *cache = Some((avg, sums));
+        }
+        let sums = &cache.as_ref().unwrap().1;
+        // The sum over the measured rows before `i`.
+        let before = sums.partition_point(|(k, _)| *k < i);
+        let delta = if before == 0 { 0.0 } else { sums[before - 1].1 };
         i as f64 * avg + delta
     }
 
@@ -166,6 +185,7 @@ pub(crate) fn virtual_list_ctl<V: View>(
         avg: Cell::new(fit.map(|f| f.1).unwrap_or(DEFAULT_ROW)),
         calibrated: Cell::new(false),
         measured: RefCell::default(),
+        prefix: RefCell::default(),
         built: RefCell::default(),
         pending: Cell::new(None),
         on_built: RefCell::default(),
@@ -218,6 +238,7 @@ fn sync<V: View>(state: &Rc<State>, parent: Option<Owner>, item: &dyn Fn(usize) 
     // Measure.
     {
         let mut m = state.measured.borrow_mut();
+        state.prefix.take();
         let mut any = false;
         for (i, h) in &built {
             let h = *h as f64;
@@ -341,5 +362,10 @@ fn sync<V: View>(state: &Rc<State>, parent: Option<Owner>, item: &dyn Fn(usize) 
 }
 
 fn m_drop_beyond(state: &State, len: usize) {
-    state.measured.borrow_mut().retain(|i, _| *i < len);
+    let mut m = state.measured.borrow_mut();
+    let before = m.len();
+    m.retain(|i, _| *i < len);
+    if m.len() != before {
+        state.prefix.take();
+    }
 }
