@@ -224,6 +224,22 @@ impl Tree {
                     let layout = t.layout_for(inner_w);
                     let at = Affine::translate((ix0 as f64, iy0 as f64));
                     match style.text_shadow {
+                        Some(shadow) if !crate::properties::blurred_shapes_supported() => {
+                            // Vello Hybrid rejects filter groups and with them the whole frame:
+                            // the glyphs again, spread around the offset with a weak alpha.
+                            let r = (shadow.blur / 2.0).clamp(0.0, 3.0) as f64;
+                            let (dx, dy) = (shadow.offset.0 as f64, shadow.offset.1 as f64);
+                            let weak = shadow.color.multiply_alpha(0.22);
+                            if r > 0.0 {
+                                for (ox, oy) in [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0), (-0.7, -0.7), (0.7, -0.7), (-0.7, 0.7), (0.7, 0.7)] {
+                                    let shift = Affine::translate((dx + ox * r, dy + oy * r));
+                                    render_text(&mut p, shift * at, layout, &[Brush::Solid(weak)], false);
+                                }
+                            }
+                            let core = if r > 0.0 { shadow.color.multiply_alpha(0.5) } else { shadow.color };
+                            render_text(&mut p, Affine::translate((dx, dy)) * at, layout, &[Brush::Solid(core)], false);
+                            render_text(&mut p, at, layout, &[Brush::Solid(color)], false);
+                        }
                         Some(shadow) => {
                             // The blur is the filter's standard deviation, which is half the radius.
                             let sigma = (shadow.blur / 2.0).max(0.0);

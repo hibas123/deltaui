@@ -11,6 +11,29 @@
 //! }
 //! ```
 //!
+//! # Gradle setup
+//!
+//! The Java side has to match the Rust side, and both fail only on a device:
+//!
+//! - **`androidx.games:games-activity:4.4.0`** (4.0.0 also works). `android-activity` 0.6 (which
+//!   winit uses) registers the native methods of that GameActivity generation; with `2.0.x` the
+//!   app aborts at start with `RegisterNatives failed for GameActivity`.
+//! - **`androidx.appcompat:appcompat`** and an activity theme that descends from
+//!   `Theme.AppCompat` (`Theme.AppCompat.DayNight.NoActionBar`). A platform theme such as
+//!   `android:Theme.Material.NoActionBar` throws `You need to use a Theme.AppCompat theme`.
+//! - **`android:windowLayoutInDisplayCutoutMode` = `shortEdges`** in the theme (a `values-v28`
+//!   resource folder, Android 9+). Without it the system letterboxes the camera cutout with a black
+//!   bar and [`safe_area`](crate::WindowHandle::safe_area)`().top` stays 0.
+//!
+//! `android/` in this repository (the gallery) is a complete working setup: `build.gradle.kts`,
+//! the manifest and `res/values*/themes.xml`.
+//!
+//! # Insets and the keyboard
+//!
+//! [`safe_area`](crate::WindowHandle::safe_area) contains the system bars, the cutout **and the
+//! soft keyboard**, and the window's root already pads its content by it. Do not pad a page by
+//! `safe_area().bottom` again: the keyboard would count twice.
+//!
 //! The Java side is an activity that extends `dev.hibas.deltaui.DeltauiActivity` (in
 //! `crates/deltaui/android/java`; add that folder to the Gradle `sourceSets`): it is a
 //! `GameActivity` that can also show the system's document pickers. Without it everything but

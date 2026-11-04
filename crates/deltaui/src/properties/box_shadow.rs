@@ -56,6 +56,11 @@ pub fn set_blurred_shapes_supported(supported: bool) {
     BLUR_SUPPORTED.store(supported, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// PATCH (deltaui): whether the renderer draws blurred shapes and filter groups.
+pub(crate) fn blurred_shapes_supported() -> bool {
+    BLUR_SUPPORTED.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// The complementary error function (Abramowitz & Stegun 7.1.26, error below 1.5e-7).
 fn erfc(x: f64) -> f64 {
     let t = 1.0 / (1.0 + 0.327_591_1 * x.abs());

@@ -626,7 +626,12 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
         let after = after.clone();
         let insert = insert.clone();
         Rc::new(move |ev: &KeyboardEvent| {
-            if ev.state != KeyState::Down || ed.borrow().editor.is_composing() {
+            if ev.state != KeyState::Down {
+                return false;
+            }
+            // While the keyboard composes a word only Enter in a single-line field gets through:
+            // the word is part of the text it submits.
+            if ed.borrow().editor.is_composing() && !(matches!(&ev.key, Key::Named(NamedKey::Enter)) && !ed.borrow().multiline) {
                 return false;
             }
             let shift = ev.modifiers.shift();

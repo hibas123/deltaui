@@ -298,7 +298,9 @@ impl WindowHandle {
         }
     }
 
-    /// The insets the system's bars and cutouts take (reactive).
+    /// The insets the system's bars and cutouts take (reactive). On Android this includes the soft
+    /// keyboard. The window's root already pads its content by these insets; padding a page by them
+    /// again counts them twice.
     pub fn safe_area(&self) -> Insets {
         self.safe_area.get()
     }

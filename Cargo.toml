@@ -4,7 +4,7 @@ members = ["crates/*"]
 exclude = ["reference"]
 
 [workspace.package]
-version = "0.0.17"
+version = "0.0.18"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 rust-version = "1.96"
@@ -13,8 +13,8 @@ keywords = ["gui", "reactive", "signals", "ui"]
 categories = ["gui"]
 
 [workspace.dependencies]
-deltaui_reactive = { path = "crates/reactive", version = "0.0.17" }
-deltaui_macros = { path = "crates/macros", version = "0.0.17" }
+deltaui_reactive = { path = "crates/reactive", version = "0.0.18" }
+deltaui_macros = { path = "crates/macros", version = "0.0.18" }
 slotmap = "1.0"
 # Dependencies (Vello, Parley, …) are far too slow without optimizations;
 # compile them optimized even in dev builds, keep our own crates debuggable.

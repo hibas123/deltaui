@@ -315,3 +315,20 @@ fn a_dynamic_keeps_its_grid_cell_when_it_rebuilds() {
     h.pump();
     assert_eq!(top(&h), 0.0, "the rebuilt layer moved out of its cell");
 }
+
+#[test]
+fn a_sized_async_image_keeps_its_size() {
+    let pixels = vec![255u8; 56 * 56 * 4];
+    let source = deltaui::ImageSource::from_rgba8(56, 56, pixels);
+    let mut h = Harness::with_size(300, 100, move || {
+        let source = source.clone();
+        row((
+            image_async(move || async move { Ok(source) }).style(|s| s.size(28.0, 28.0)),
+            text("label"),
+        ))
+    });
+    h.pump();
+    h.pump();
+    let label = h.rect_of(h.find_text("label").unwrap());
+    assert!(label.x0 < 40.0, "the label starts at {}, so the image took its pixel size", label.x0);
+}

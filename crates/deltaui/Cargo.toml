@@ -36,7 +36,7 @@ imaging_vello_hybrid = { package = "deltaui_imaging_vello_hybrid", version = "0.
 open = "5"
 
 [target.'cfg(not(any(target_arch = "wasm32", target_os = "android")))'.dependencies]
-winit = { package = "deltaui_winit", version = "0.30.13" }
+winit = { package = "deltaui_winit", version = "0.30.14" }
 copypasta = "0.10.2"
 rfd = "0.17"
 
@@ -56,7 +56,7 @@ accesskit_unix = "0.22"
 
 # Android: winit needs an activity implementation; `game-activity` gives a real soft keyboard (IME).
 [target.'cfg(target_os = "android")'.dependencies]
-winit = { package = "deltaui_winit", version = "0.30.13", features = ["android-game-activity"] }
+winit = { package = "deltaui_winit", version = "0.30.14", features = ["android-game-activity"] }
 jni = "0.21"
 # Screen reader (TalkBack) support: the adapter is part of accesskit_winit, behind this feature.
 accesskit_winit = { package = "deltaui_accesskit_winit", version = "0.32.2", default-features = false, features = ["accesskit_android", "rwh_06"] }

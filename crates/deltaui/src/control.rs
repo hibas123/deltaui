@@ -57,8 +57,12 @@ pub(crate) fn mirror(wrapper: NodeId, child: NodeId) {
         let st = t.style_of(child);
         let (w, h) = (st.width, st.height);
         let mut ws = t.style_of(wrapper).clone();
-        ws.width = matches!(w, Some(crate::layout::Dim::Stretch)).then_some(crate::layout::Dim::Stretch);
-        ws.height = matches!(h, Some(crate::layout::Dim::Stretch)).then_some(crate::layout::Dim::Stretch);
+        // A size the caller gave the wrapper (a fixed or relative one: `mirror` itself only ever
+        // writes `Stretch`) wins over the child's.
+        let own = |d: Option<crate::layout::Dim>| d.filter(|d| !matches!(d, crate::layout::Dim::Stretch));
+        let stretch = |d: Option<crate::layout::Dim>| matches!(d, Some(crate::layout::Dim::Stretch)).then_some(crate::layout::Dim::Stretch);
+        ws.width = own(ws.width).or(stretch(w));
+        ws.height = own(ws.height).or(stretch(h));
         t.set_style(wrapper, ws);
     });
 }

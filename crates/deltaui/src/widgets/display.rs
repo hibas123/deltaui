@@ -174,6 +174,10 @@ pub use crate::properties::ObjectFit as Fit;
 
 /// An image. The source can change reactively.
 ///
+/// Without a size in its style the image is as large as its pixels, one pixel per logical pixel
+/// (shrunk to the width on offer). Give it a size to draw it at another one; `fit` decides how it
+/// fills that box. This holds for [`image_async`] too.
+///
 /// ```ignore
 /// ui! {
 ///     image(move || photo.get(), fit: Fit::Cover, alt: "A mountain", style: { size: (160.0, 120.0) })

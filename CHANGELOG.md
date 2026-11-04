@@ -4,6 +4,16 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## 0.0.18 - 2026-11-04
+
+### Fixed
+- `text_shadow` / `text_glow` no longer blank the whole frame on the GPU renderer (Android): without filter groups the glyphs are drawn again around the offset.
+- A size given to a `dynamic` (and so to `image_async`) wins over the `fill_width` / `fill_height` of what it builds; `image_async(..).style(|s| s.size(28.0, 28.0))` is 28 px.
+- A single-line `text_input` submits on Enter while the soft keyboard is still composing a word. With `deltaui_winit` 0.30.14 the keyboard's Enter/Done key reaches the app as an Enter key press on Android.
+
+### Docs
+- Android: the required `games-activity` and AppCompat versions, the cutout theme item, and that `safe_area()` contains the keyboard and is already applied by the window root. `image` documents that a pixel is a logical pixel unless a size is given.
+
 ## 0.0.17 - 2026-11-04
 
 ### Added
