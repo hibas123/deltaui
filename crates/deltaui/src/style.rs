@@ -32,7 +32,20 @@ pub struct Style {
     pub(crate) height: Option<Dim>,
     pub(crate) gap: Option<Gap>,
     pub(crate) color: Option<ContentColor>,
+    pub(crate) opacity: Option<f32>,
+    pub(crate) translate: Option<(f64, f64)>,
+    pub(crate) scale: Option<(f64, f64)>,
+    pub(crate) rotate: Option<f64>,
+    pub(crate) text_shadow: Option<TextShadow>,
     pub(crate) variants: Vec<(Variant, Style)>,
+}
+
+/// A shadow behind the glyphs of a text; see [`Style::text_shadow`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct TextShadow {
+    pub(crate) offset: (f32, f32),
+    pub(crate) blur: f32,
+    pub(crate) color: Color,
 }
 
 /// Interaction states a style can react to.
@@ -48,6 +61,21 @@ pub enum Variant {
     Disabled,
 }
 
+
+/// A signal that fades to `target` whenever it changes, like [`tween`](crate::reactive::tween)
+/// for colors.
+///
+/// ```ignore
+/// let fill = animate_color(Duration::from_millis(200), Easing::EaseOut, move || if on.get() { accent } else { off });
+/// view.style(move |s| s.background(fill.get()))
+/// ```
+pub fn animate_color(
+    duration: std::time::Duration,
+    easing: deltaui_reactive::Easing,
+    target: impl Fn() -> Color + 'static,
+) -> deltaui_reactive::Signal<Color> {
+    deltaui_reactive::animate_with(duration, easing, target, |from, to, t| from.lerp_rect(*to, t as f32))
+}
 
 /// A color from red, green and blue (0–255).
 pub fn rgb(r: u8, g: u8, b: u8) -> Color {
@@ -183,7 +211,12 @@ impl Style {
             width,
             height,
             gap,
-            color
+            color,
+            opacity,
+            translate,
+            scale,
+            rotate,
+            text_shadow
         );
         for (variant, style) in &other.variants {
             match self.variants.iter_mut().find(|(v, _)| v == variant) {
@@ -199,6 +232,54 @@ impl Style {
                 None => self.variants.push((*variant, style.clone())),
             }
         }
+        self
+    }
+
+    /// A shadow that follows the shapes of the glyphs of this node's text: offset (`x`, `y`),
+    /// blur radius and color. Without an offset it is a glow, the way neon text looks. It is drawn
+    /// once and kept with the node's cached scene.
+    pub fn text_shadow(mut self, x: f64, y: f64, blur: f64, color: Color) -> Self {
+        self.text_shadow = Some(TextShadow { offset: (x as f32, y as f32), blur: blur as f32, color });
+        self
+    }
+
+    /// A glow around the glyphs of this node's text; shorthand for
+    /// [`text_shadow(0, 0, blur, color)`](Self::text_shadow).
+    pub fn text_glow(self, blur: f64, color: Color) -> Self {
+        self.text_shadow(0.0, 0.0, blur, color)
+    }
+
+    /// How opaque the node and everything in it is, 0 (invisible) to 1. Drawn as one layer, so
+    /// overlapping children don't show through each other. Changing it does not lay out again.
+    pub fn opacity(mut self, opacity: f32) -> Self {
+        self.opacity = Some(opacity.clamp(0.0, 1.0));
+        self
+    }
+
+    /// Moves the node and everything in it by (`x`, `y`) logical px from where layout put it,
+    /// without laying out again. Pointer hits follow the move; positions inside the moved node
+    /// are reported relative to its layout position, not the moved one.
+    pub fn translate(mut self, x: f64, y: f64) -> Self {
+        self.translate = Some((x, y));
+        self
+    }
+
+    /// Scales the node and everything in it around its center, without laying out again.
+    pub fn scale(mut self, factor: f64) -> Self {
+        self.scale = Some((factor, factor));
+        self
+    }
+
+    /// Scales the node around its center by different factors along x and y.
+    pub fn scale_xy(mut self, x: f64, y: f64) -> Self {
+        self.scale = Some((x, y));
+        self
+    }
+
+    /// Rotates the node and everything in it around its center by `radians` (clockwise),
+    /// without laying out again.
+    pub fn rotate(mut self, radians: f64) -> Self {
+        self.rotate = Some(radians);
         self
     }
 
@@ -341,6 +422,37 @@ impl Style {
         self.variants
             .iter()
             .any(|(v, s)| *v == Variant::Hovered && s.background.is_some())
+    }
+
+    /// Whether this style sets opacity or a transform.
+    pub(crate) fn has_layer(&self) -> bool {
+        self.opacity.is_some() || self.translate.is_some() || self.scale.is_some() || self.rotate.is_some()
+    }
+
+    /// The transform (about the center of `rect`) of `translate`, `scale` and `rotate`.
+    pub(crate) fn layer_transform(&self, rect: kurbo::Rect) -> Option<kurbo::Affine> {
+        if self.translate.is_none() && self.scale.is_none() && self.rotate.is_none() {
+            return None;
+        }
+        let c = rect.center();
+        let (tx, ty) = self.translate.unwrap_or((0.0, 0.0));
+        let (sx, sy) = self.scale.unwrap_or((1.0, 1.0));
+        Some(
+            kurbo::Affine::translate((c.x + tx, c.y + ty))
+                * kurbo::Affine::rotate(self.rotate.unwrap_or(0.0))
+                * kurbo::Affine::scale_non_uniform(sx, sy)
+                * kurbo::Affine::translate((-c.x, -c.y)),
+        )
+    }
+
+    /// This style with opacity and transform taken out (what the cached scene of a node holds).
+    pub(crate) fn without_layer(&self) -> Style {
+        let mut s = self.clone();
+        s.opacity = None;
+        s.translate = None;
+        s.scale = None;
+        s.rotate = None;
+        s
     }
 
     pub(crate) fn has_variants(&self) -> bool {

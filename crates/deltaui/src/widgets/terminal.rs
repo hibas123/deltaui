@@ -18,7 +18,7 @@ use crate::control::{dynamic, for_each};
 use crate::theme::{TerminalPalette, theme_with};
 use crate::view::{AnyView, Element, IntoText, TextSource, View, ViewExt};
 use crate::widgets::{
-    column, container, empty, rich_text, row, scroll, spacer, span, text, text_input,
+    chip, column, container, empty, rich_text, row, scroll, spacer, span, text, text_input, wrap,
 };
 
 /// What a line of a [`terminal`] is, which gives it its color.
@@ -113,7 +113,9 @@ pub fn terminal(lines: impl Fn() -> Vec<TerminalLine> + 'static) -> TerminalView
         lines: Rc::new(lines),
         title: None,
         prompt: "$".into(),
-        height: 200.0,
+        height: Some(200.0),
+        input: None,
+        suggestions: None,
         header: true,
         cursor: true,
         blink: Rc::new(|| true),
@@ -126,7 +128,10 @@ pub struct TerminalView {
     lines: Rc<dyn Fn() -> Vec<TerminalLine>>,
     title: Option<TextSource>,
     prompt: String,
-    height: f64,
+    /// `None`: the body fills the height the terminal is given.
+    height: Option<f64>,
+    input: Option<Signal<String>>,
+    suggestions: Option<Rc<dyn Fn(&str) -> Vec<String>>>,
     header: bool,
     cursor: bool,
     blink: Rc<dyn Fn() -> bool>,
@@ -148,7 +153,29 @@ impl TerminalView {
 
     /// Height of the scrolling body in px (default 200).
     pub fn height(mut self, px: f64) -> Self {
-        self.height = px;
+        self.height = Some(px);
+        self
+    }
+
+    /// The body takes the height the terminal is given (e.g. `.flex(1.0)` in a column or
+    /// `fill_height` in a page) instead of a fixed one.
+    pub fn height_fill(mut self) -> Self {
+        self.height = None;
+        self
+    }
+
+    /// The text of the input line (with [`on_submit`](Self::on_submit)), two-way: the app can read
+    /// what is being typed and set it, e.g. from a tappable suggestion. The terminal clears it
+    /// after a command is submitted. Without this the terminal keeps the text itself.
+    pub fn input(mut self, value: Signal<String>) -> Self {
+        self.input = Some(value);
+        self
+    }
+
+    /// Chips above the input line with `f(text typed so far)`; tapping one replaces the input
+    /// with it and keeps the focus in the field. Needs [`on_submit`](Self::on_submit).
+    pub fn suggestions(mut self, f: impl Fn(&str) -> Vec<String> + 'static) -> Self {
+        self.suggestions = Some(Rc::new(f));
         self
     }
 
@@ -262,6 +289,8 @@ impl View for TerminalView {
             title,
             prompt,
             height,
+            input,
+            suggestions,
             header,
             cursor,
             blink,
@@ -320,30 +349,69 @@ impl View for TerminalView {
         let body = column((list, tail))
             .style(|s| s.fill_width().gap(2.0).padding(crate::space(12.0)))
             .build();
-        parts.push(
-            scroll(body)
-                .follow_end()
-                .style(move |s| s.fill_width().height(height))
-                .into_any(),
-        );
+        let body = scroll(body).follow_end();
+        parts.push(match height {
+            Some(height) => body.style(move |s| s.fill_width().height(height)).into_any(),
+            None => body.style(|s| s.fill_width()).flex(1.0).into_any(),
+        });
 
         if let Some(submit) = on_submit {
-            let value = Signal::new(String::new());
+            let value = input.unwrap_or_else(|| Signal::new(String::new()));
+            let history = Rc::new(std::cell::RefCell::new(History::default()));
+            let field_cell = Rc::new(std::cell::Cell::new(None));
+            if let Some(suggest) = suggestions {
+                parts.push(separator());
+                parts.push(suggestion_row(value, suggest, field_cell.clone()));
+            }
             parts.push(separator());
+            let field = text_input(value)
+                .on_submit({
+                    let history = history.clone();
+                    move |command| {
+                        if !command.trim().is_empty() {
+                            history.borrow_mut().push(&command);
+                            submit(command);
+                        }
+                        history.borrow_mut().reset();
+                        value.set(String::new());
+                    }
+                })
+                .style(bare_input)
+                .flex(1.0)
+                .build();
+            let field_id = field.id;
+            field_cell.set(Some(field_id));
+            // Up and Down are not used by a single-line field, so they reach the app's key
+            // handlers; only act while this field has the focus.
+            crate::on_key(move |ev| {
+                use ui_events::keyboard::{Key, KeyState, NamedKey};
+                if ev.state != KeyState::Down {
+                    return false;
+                }
+                let up = match ev.key {
+                    Key::Named(NamedKey::ArrowUp) => true,
+                    Key::Named(NamedKey::ArrowDown) => false,
+                    _ => return false,
+                };
+                let focused = crate::window::current_win()
+                    .and_then(crate::focused_node)
+                    .is_some_and(|f| f == field_id);
+                if !focused {
+                    return false;
+                }
+                let typed = value.get_untracked();
+                let next = history.borrow_mut().step(up, &typed);
+                if let Some(text) = next {
+                    value.set(text);
+                }
+                true
+            });
             parts.push(
                 row((
                     dynamic(palette, move |p| {
                         rich_text([span(prompt.clone()).code().color(p.prompt)])
                     }),
-                    text_input(value)
-                        .on_submit(move |command| {
-                            if !command.trim().is_empty() {
-                                submit(command);
-                            }
-                            value.set(String::new());
-                        })
-                        .style(bare_input)
-                        .flex(1.0),
+                    field,
                 ))
                 .style(|s| {
                     s.fill_width()
@@ -357,6 +425,87 @@ impl View for TerminalView {
 
         column(parts).build()
     }
+}
+
+/// The commands that were submitted, for Up and Down on the input line.
+#[derive(Default)]
+struct History {
+    commands: Vec<String>,
+    /// Which command is shown (an index into `commands`); `None`: the line being typed.
+    at: Option<usize>,
+    /// What was typed before the first Up, to come back to with Down.
+    draft: String,
+}
+
+impl History {
+    fn push(&mut self, command: &str) {
+        if self.commands.last().map(String::as_str) != Some(command) {
+            self.commands.push(command.to_string());
+        }
+    }
+
+    fn reset(&mut self) {
+        self.at = None;
+        self.draft.clear();
+    }
+
+    /// The text to show after Up (`up`) or Down; `None` leaves the input as it is.
+    fn step(&mut self, up: bool, typed: &str) -> Option<String> {
+        if up {
+            let at = match self.at {
+                None if self.commands.is_empty() => return None,
+                None => {
+                    self.draft = typed.to_string();
+                    self.commands.len() - 1
+                }
+                Some(0) => 0,
+                Some(i) => i - 1,
+            };
+            self.at = Some(at);
+            Some(self.commands[at].clone())
+        } else {
+            match self.at {
+                None => None,
+                Some(i) if i + 1 < self.commands.len() => {
+                    self.at = Some(i + 1);
+                    Some(self.commands[i + 1].clone())
+                }
+                Some(_) => {
+                    self.at = None;
+                    Some(std::mem::take(&mut self.draft))
+                }
+            }
+        }
+    }
+}
+
+/// Tappable chips for what `suggest` offers for the current input.
+fn suggestion_row(
+    value: Signal<String>,
+    suggest: Rc<dyn Fn(&str) -> Vec<String>>,
+    field: Rc<std::cell::Cell<Option<crate::NodeId>>>,
+) -> AnyView {
+    dynamic(
+        move || suggest(&value.get()),
+        move |items| {
+            let chips: Vec<_> = items
+                .into_iter()
+                .map(|item| {
+                    let label = item.clone();
+                    let field = field.clone();
+                    chip(label).on_click(move || {
+                        value.set(item.clone());
+                        if let Some(id) = field.get() {
+                            crate::focus(id);
+                        }
+                    })
+                })
+                .collect();
+            wrap(chips)
+                .style(|s| s.fill_width().padding_xy(crate::space(12.0), crate::space(4.0)))
+        },
+    )
+    .into_any()
 }
 
 /// A line between the parts of the terminal.

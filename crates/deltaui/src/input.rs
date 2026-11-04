@@ -4,7 +4,7 @@
 
 use ui_events::keyboard::{Key, KeyState, NamedKey};
 use ui_events::keyboard::KeyboardEvent;
-use kurbo::{Point, Vec2};
+use kurbo::{Point, Rect, Vec2};
 use taffy::prelude::*;
 
 use crate::tree::*;
@@ -38,6 +38,14 @@ impl Tree {
         }
         let l = self.taffy.layout(id).unwrap();
         let (x0, y0) = (origin.x + l.location.x as f64, origin.y + l.location.y as f64);
+        // A moved, scaled or rotated node (and what is in it) is hit where it is drawn.
+        let (x, y) = match self.layer_transform_of(id, Rect::from_origin_size((x0, y0), (l.size.width as f64, l.size.height as f64))) {
+            Some(t) => {
+                let p = t.inverse() * Point::new(x, y);
+                (p.x, p.y)
+            }
+            None => (x, y),
+        };
         let inside = x >= x0 && x < x0 + l.size.width as f64 && y >= y0 && y < y0 + l.size.height as f64;
         if n.clip && !inside {
             return None;
@@ -402,8 +410,21 @@ impl Tree {
                 }
                 Phase::Move if self.touch_scroll.as_ref().is_some_and(|t| t.id == ev.id) => {
                     let mut ts = self.touch_scroll.take().unwrap();
+                    let cross_axis = !ts.moved && {
+                        // A drag along an axis the area can't scroll on belongs to whatever
+                        // gesture is around it (a pager that swipes between pages).
+                        let (dx, dy) = ((x - ts.start.0).abs(), (y - ts.start.1).abs());
+                        let (mx, my) = self.scroll_max(ts.area);
+                        if dx > dy { mx <= 0.5 } else { my <= 0.5 && !crate::widgets::touch::can_pull(ts.area) }
+                    };
                     if !ts.moved && (x - ts.start.0).hypot(y - ts.start.1) <= 10.0 {
+                        // Not decided yet: gestures around the area wait for it, or they would
+                        // start a drag that the scrolling then cancels.
                         self.touch_scroll = Some(ts);
+                        return calls;
+                    } else if cross_axis {
+                        let area = ts.area;
+                        calls.push(Box::new(move || crate::widgets::touch::pull_end(area)));
                     } else {
                         if !ts.moved {
                             // From now on the finger scrolls: what it pressed is let go.
@@ -497,12 +518,27 @@ impl Tree {
                         return calls;
                     }
                 }
-                // Observers (gestures) see the press and what follows.
+                // Observers (gestures) see the press and what follows. A scroll area blocks
+                // presses from what is above it, but not from gestures there (a pager around a
+                // list).
                 let owner_depth = chain.iter().position(|i| {
                     let n = self.node(*i);
                     n.h.click.is_some() || n.h.pointer.is_some()
                 });
-                for (depth, id) in chain.iter().enumerate() {
+                let mut observed = chain.clone();
+                let mut above = chain
+                    .last()
+                    .copied()
+                    .filter(|top| self.is_scroll_area(*top))
+                    .and_then(|top| self.node(top).parent);
+                while let Some(id) = above {
+                    observed.push(id);
+                    if self.node(id).block && !self.is_scroll_area(id) {
+                        break;
+                    }
+                    above = self.node(id).parent;
+                }
+                for (depth, id) in observed.iter().enumerate() {
                     if let Some(h) = self.node(*id).h.observe.clone() {
                         let mut p = mk(self, *id, Phase::Down);
                         p.owned = owner_depth.is_some_and(|d| d < depth);

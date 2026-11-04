@@ -417,6 +417,7 @@ impl WindowHandle {
 
     pub(crate) fn report_focus(&self, focused: bool) {
         self.focused.set_if_changed(focused);
+        crate::system::report_window_focus(self.key, focused);
     }
 
     pub(crate) fn report_position(&self, position: Option<Point>) {
@@ -639,4 +640,16 @@ pub fn window<V: View>(open: Signal<bool>, options: WindowOptions, content: impl
     // Needs the modal; ported with the overlays.
     let _ = (open, options, content);
     crate::widgets::empty()
+}
+
+/// Shows or hides the system's status and navigation bar (Android; nothing elsewhere). Hidden bars
+/// come back for a moment with a swipe from the screen edge. The window's
+/// [safe area](WindowHandle::safe_area) follows: it is 0 at an edge whose bar is hidden (a camera
+/// cutout still counts). Android drops the setting when the app goes to the background; deltaui
+/// applies it again when the app returns.
+pub fn set_system_bars_visible(status: bool, navigation: bool) {
+    #[cfg(target_os = "android")]
+    crate::android::set_system_bars_visible(status, navigation);
+    #[cfg(not(target_os = "android"))]
+    let _ = (status, navigation);
 }

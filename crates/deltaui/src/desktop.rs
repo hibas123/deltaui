@@ -448,6 +448,8 @@ impl ApplicationHandler<Wake> for Host {
         self.sync_wayland();
         #[cfg(target_os = "android")]
         {
+            crate::system::report_suspended(false);
+            crate::android::restore_system_bars();
             crate::android::refresh_system_settings();
             crate::android::register_incoming_callback();
             crate::android::deliver_incoming();
@@ -457,6 +459,8 @@ impl ApplicationHandler<Wake> for Host {
     fn suspended(&mut self, _: &ActiveEventLoop) {
         // Android may kill the process from here on, and takes the surface away.
         crate::persist::flush();
+        #[cfg(target_os = "android")]
+        crate::system::report_suspended(true);
         #[cfg(target_os = "android")]
         for w in &mut self.windows {
             w.backend = None;
@@ -631,6 +635,7 @@ impl ApplicationHandler<Wake> for Host {
                 // Something may have been shared to the app while it was in the background.
                 #[cfg(target_os = "android")]
                 if *f {
+                    crate::android::restore_system_bars();
                     crate::android::deliver_incoming();
                     self.pump(event_loop);
                 }
@@ -771,7 +776,14 @@ impl HostWindow {
                 attrs = attrs.with_position(winit::dpi::LogicalPosition::new(x, y));
             }
         }
+        #[cfg(target_os = "android")]
+        if self.transparent {
+            crate::android::set_window_transparent(true);
+        }
         let window = Arc::new(event_loop.create_window(attrs).expect("window"));
+        // The old adapter (from before a suspend on Android) has to go first: two of them on one
+        // view panic with "host already has an accessibility delegate".
+        self.access = None;
         self.access = Some(crate::access::Access::new(event_loop, &window, proxy.clone()));
         window.set_visible(true);
         crate::clipboard::backend::init(&window);

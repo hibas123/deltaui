@@ -544,8 +544,14 @@ impl Tree {
             || n.style.gap != style.gap
             || n.style.width != style.width
             || n.style.height != style.height;
+        // Opacity and transform are applied when the window scene is put together: changing
+        // them keeps the node's own cached scene.
+        let layer_only = n.style.without_layer() == style.without_layer();
         let node = self.node_mut(id);
         node.style = style;
+        if layer_only {
+            return;
+        }
         node.scene = None;
         if color_changed {
             self.invalidate_text_below(id);

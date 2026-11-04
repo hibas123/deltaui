@@ -15,6 +15,19 @@ struct Settings {
     /// Whether the host has told us the mode at all (some platforms never do).
     dark_known: Signal<bool>,
     font_scale: Signal<f64>,
+    app_state: Signal<AppState>,
+    /// Windows that currently have focus.
+    focused: RefCell<Vec<usize>>,
+}
+
+/// Whether the app is in front of the user.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum AppState {
+    /// One of the app's windows has focus (on Android: the activity is resumed).
+    #[default]
+    Foreground,
+    /// No window has focus (on Android: the activity is paused or stopped).
+    Background,
 }
 
 thread_local! {
@@ -30,6 +43,8 @@ fn with_settings<R>(f: impl FnOnce(&Settings) -> R) -> R {
                 dark: Signal::new(false),
                 dark_known: Signal::new(false),
                 font_scale: Signal::new(1.0),
+                app_state: Signal::new(AppState::Foreground),
+                focused: RefCell::new(Vec::new()),
             })
         });
         f(settings)
@@ -45,6 +60,60 @@ pub fn prefers_dark() -> Signal<bool> {
 /// Android this is "Font size" in the display settings.
 pub fn font_scale() -> Signal<f64> {
     with_settings(|s| s.font_scale)
+}
+
+/// Whether the app is in the foreground (reactive): one of its windows has focus, or on Android
+/// the activity is resumed. Use it to refresh data when the user comes back; see [`on_resume`].
+pub fn app_state() -> Signal<AppState> {
+    with_settings(|s| s.app_state)
+}
+
+/// Runs `f` every time the app comes back to the foreground (not for the initial start). Call it
+/// while building the app: it lives as long as the component that calls it.
+pub fn on_resume(f: impl Fn() + 'static) {
+    on_state(AppState::Foreground, f);
+}
+
+/// Runs `f` every time the app goes to the background; see [`on_resume`].
+pub fn on_pause(f: impl Fn() + 'static) {
+    on_state(AppState::Background, f);
+}
+
+fn on_state(target: AppState, f: impl Fn() + 'static) {
+    let state = app_state();
+    let first = std::cell::Cell::new(true);
+    Effect::new(move || {
+        let now = state.get();
+        if !first.replace(false) && now == target {
+            deltaui_reactive::untrack(&f);
+        }
+    });
+}
+
+/// A window gained or lost focus. The app is in the background when none has focus.
+pub(crate) fn report_window_focus(window: usize, focused: bool) {
+    with_settings(|s| {
+        let mut set = s.focused.borrow_mut();
+        set.retain(|w| *w != window);
+        if focused {
+            set.push(window);
+        }
+        let state = if set.is_empty() { AppState::Background } else { AppState::Foreground };
+        drop(set);
+        s.app_state.set_if_changed(state);
+    });
+}
+
+/// Android took the surface away (`suspended`) or gave it back (`resumed`); no focus event
+/// is guaranteed in between.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub(crate) fn report_suspended(suspended: bool) {
+    with_settings(|s| {
+        if suspended {
+            s.focused.borrow_mut().clear();
+        }
+        s.app_state.set_if_changed(if suspended { AppState::Background } else { AppState::Foreground });
+    });
 }
 
 #[cfg_attr(

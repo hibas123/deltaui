@@ -7,7 +7,7 @@ use std::sync::Arc;
 use deltaui_reactive::{Effect, Signal};
 use imaging::Painter;
 use kurbo::{Rect, Size};
-use peniko::{ImageAlphaType, ImageBrush, ImageData, ImageFormat};
+use peniko::{Color, ImageAlphaType, ImageBrush, ImageData, ImageFormat};
 
 
 use crate::tree::*;
@@ -180,7 +180,7 @@ pub use crate::properties::ObjectFit as Fit;
 /// }
 /// ```
 pub fn image(source: impl Fn() -> ImageSource + 'static) -> ImageView {
-    ImageView { source: Box::new(source), alt: None, fit: None }
+    ImageView { source: Box::new(source), alt: None, fit: None, tint: None }
 }
 
 /// An image; see [`image()`](crate::image()).
@@ -188,9 +188,23 @@ pub struct ImageView {
     source: Box<dyn Fn() -> ImageSource>,
     alt: Option<String>,
     fit: Option<Fit>,
+    tint: Option<Box<dyn Fn() -> Color>>,
 }
 
 impl ImageView {
+    /// Draws the image as a one-color shape: its transparency is kept, its colors are replaced
+    /// by `color` (monochrome icons that follow the color scheme).
+    pub fn tint(self, color: Color) -> Self {
+        self.tint_with(move || color)
+    }
+
+    /// Like [`tint`](Self::tint) with a color that follows signals. A changed color repaints the
+    /// image; the pixels are not decoded or uploaded again.
+    pub fn tint_with(mut self, color: impl Fn() -> Color + 'static) -> Self {
+        self.tint = Some(Box::new(color));
+        self
+    }
+
     /// Description for screen readers.
     pub fn alt(mut self, alt: impl Into<String>) -> Self {
         self.alt = Some(alt.into());
@@ -209,6 +223,11 @@ impl View for ImageView {
         let current = Rc::new(RefCell::new(None::<ImageSource>));
         let (measure_current, draw_current) = (current.clone(), current.clone());
         let fit = self.fit.unwrap_or_default();
+        let tint = self.tint.map(|f| {
+            let current = Rc::new(Cell::new(Color::TRANSPARENT));
+            (f, current)
+        });
+        let draw_tint = tint.as_ref().map(|(_, c)| c.clone());
         let id = custom_leaf(
             Some(Rc::new(move |max_w| {
                 // The natural size, shrunk to fit the width on offer.
@@ -225,12 +244,26 @@ impl View for ImageView {
                     let (iw, ih) = image.size();
                     let content = Rect::from_origin_size((0.0, 0.0), size);
                     let transform = fit.affine(content, Rect::new(0.0, 0.0, iw as f64, ih as f64));
-                    p.with_fill_clip(content, |p| {
-                        p.draw_image(image.brush(), transform);
+                    p.with_fill_clip(content, |p| match &draw_tint {
+                        None => p.draw_image(image.brush(), transform),
+                        Some(color) => {
+                            // The image and the color, kept where the image is opaque.
+                            p.with_group(imaging::GroupRef::new(), |p| {
+                                p.draw_image(image.brush(), transform);
+                                let keep_image = imaging::Composite::new(
+                                    peniko::BlendMode::new(peniko::Mix::Normal, peniko::Compose::SrcIn),
+                                    1.0,
+                                );
+                                p.fill(content, color.get()).composite(keep_image).draw();
+                            });
+                        }
                     });
                 }
             },
         );
+        if let Some((color, current)) = tint {
+            redraw_on(id, move || current.set(color()));
+        }
         let source = self.source;
         Effect::new(move || {
             let image = source();
@@ -286,6 +319,7 @@ where
         error: None,
         alt: None,
         fit: None,
+        tint: None,
     }
 }
 
@@ -302,9 +336,21 @@ pub struct AsyncImageView {
     error: Option<Box<dyn Fn(String) -> crate::view::AnyView>>,
     alt: Option<String>,
     fit: Option<Fit>,
+    tint: Option<Rc<dyn Fn() -> Color>>,
 }
 
 impl AsyncImageView {
+    /// Draws the image as a one-color shape; see [`ImageView::tint`].
+    pub fn tint(self, color: Color) -> Self {
+        self.tint_with(move || color)
+    }
+
+    /// Like [`tint`](Self::tint) with a color that follows signals; see [`ImageView::tint_with`].
+    pub fn tint_with(mut self, color: impl Fn() -> Color + 'static) -> Self {
+        self.tint = Some(Rc::new(color));
+        self
+    }
+
     /// Shown while loading (default: a spinner).
     pub fn placeholder<V: View>(mut self, view: impl Fn() -> V + 'static) -> Self {
         self.placeholder = Some(Box::new(move || view().into_any()));
@@ -341,7 +387,7 @@ impl View for AsyncImageView {
                 Err(e) => Loading::Failed(e.0),
             });
         });
-        let (placeholder, error, alt, fit) = (self.placeholder, self.error, self.alt, self.fit);
+        let (placeholder, error, alt, fit, tint) = (self.placeholder, self.error, self.alt, self.fit, self.tint);
         crate::control::dynamic(
             move || state.get(),
             move |loading| match loading {
@@ -356,6 +402,9 @@ impl View for AsyncImageView {
                     }
                     if let Some(fit) = fit {
                         view = view.fit(fit);
+                    }
+                    if let Some(tint) = tint.clone() {
+                        view = view.tint_with(move || tint());
                     }
                     // The box the caller sized is the image's box.
                     crate::view::ViewExt::style(view, |s| s.fill_width().fill_height()).into_any()

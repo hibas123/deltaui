@@ -64,18 +64,18 @@ pub use haptics::{haptic, Haptic};
 pub use i18n::{t, Plural, Tr};
 pub use incoming::{on_incoming, Incoming};
 pub use notifications::{cancel_notification, notifications_allowed, notify, request_notification_permission, Notification};
-pub use system::{follow_system_font_scale, follow_system_theme, font_scale, prefers_dark};
+pub use system::{app_state, on_pause, on_resume, AppState, follow_system_font_scale, follow_system_theme, font_scale, prefers_dark};
 pub use date::{Date, Time};
 pub use drag_out::{DragData, DragOut};
 pub use dialog::{set_file_dialog_mode, FileDialog, FileDialogMode};
 pub use router::{link_to, navigate, router, Route, Router};
 pub use files::{on_file_drop, DroppedFile};
-pub use window::{close_window, use_window, window, Insets, WindowHandle, WindowOptions};
+pub use window::{close_window, set_system_bars_visible, use_window, window, Insets, WindowHandle, WindowOptions};
 pub use shortcuts::{on_key, on_shortcut, Shortcut, ShortcutKey};
 pub use frames::{frames_painted, request_frame};
 pub use control::{dynamic, for_each, show, suspense, Dynamic, For, Show};
 pub use input::*;
-pub use style::{hex, rgb, rgba, Style, Variant};
+pub use style::{animate_color, hex, rgb, rgba, Style, Variant};
 pub use taffy;
 pub use taffy::NodeId;
 pub use text::*;
@@ -115,7 +115,7 @@ pub mod prelude {
     pub use crate::{Children, View, ViewExt, dynamic, for_each, show, suspense, ui};
     // Widgets
     pub use crate::{
-        Align, Icon, ImageSource, Justify, Track, badge, button, canvas, card, card_style, center,
+        Align, Icon, ImageSource, Justify, Track, auto_grid, badge, button, canvas, card, card_style, center,
         checkbox, checkbox_group, collapsible, column, container, cursor_area, divider, empty,
         grid, icon, image, multi_select, number_input, place, progress, radio_group, row, scroll,
         select, selectable_text, slider, spacer, spinner, split, switch, switcher, text, text_area,
@@ -182,7 +182,7 @@ pub mod prelude {
         Action, Easing, Effect, Memo, Owner, Resource, Signal, StoredValue, action, batch,
         debounced, effect, expect_context, interval, interval_while, memo, on_cleanup,
         provide_context, resource, signal, sleep, spawn_detached, spawn_in, spawn_local, timeout,
-        tween, untrack, use_context,
+        animate, tween, untrack, use_context,
     };
     pub use std::time::Duration;
 }

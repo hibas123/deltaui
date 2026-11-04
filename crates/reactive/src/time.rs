@@ -249,13 +249,70 @@ pub fn tween(
     easing: Easing,
     target: impl Fn() -> f64 + 'static,
 ) -> Signal<f64> {
+    animate(duration, easing, target)
+}
+
+/// Values an animation can pass through.
+pub trait Lerp: Clone + PartialEq + 'static {
+    /// The value `t` of the way (0–1, may overshoot) from `self` to `to`.
+    fn lerp(&self, to: &Self, t: f64) -> Self;
+}
+
+impl Lerp for f64 {
+    fn lerp(&self, to: &Self, t: f64) -> Self {
+        self + (to - self) * t
+    }
+}
+
+impl Lerp for f32 {
+    fn lerp(&self, to: &Self, t: f64) -> Self {
+        self + (to - self) * t as f32
+    }
+}
+
+impl<T: Lerp, const N: usize> Lerp for [T; N] {
+    fn lerp(&self, to: &Self, t: f64) -> Self {
+        std::array::from_fn(|i| self[i].lerp(&to[i], t))
+    }
+}
+
+impl<A: Lerp, B: Lerp> Lerp for (A, B) {
+    fn lerp(&self, to: &Self, t: f64) -> Self {
+        (self.0.lerp(&to.0, t), self.1.lerp(&to.1, t))
+    }
+}
+
+/// Like [`tween`] for any [`Lerp`] value: points, sizes, colors as `[f32; 4]`, ….
+///
+/// ```ignore
+/// let offset = animate(Duration::from_millis(250), Easing::EaseOut, move || if open.get() { (0.0, 0.0) } else { (320.0, 0.0) });
+/// page.style(move |s| { let (x, y) = offset.get(); s.translate(x, y) })
+/// ```
+pub fn animate<T: Lerp>(
+    duration: Duration,
+    easing: Easing,
+    target: impl Fn() -> T + 'static,
+) -> Signal<T> {
+    animate_with(duration, easing, target, |from, to, t| from.lerp(to, t))
+}
+
+/// Like [`animate`] with your own interpolation, for types that can't implement [`Lerp`] here
+/// (such as colors from another crate).
+pub fn animate_with<T: Clone + PartialEq + 'static>(
+    duration: Duration,
+    easing: Easing,
+    target: impl Fn() -> T + 'static,
+    lerp: impl Fn(&T, &T, f64) -> T + 'static,
+) -> Signal<T> {
     let value = Signal::new(untrack(&target));
+    let lerp = std::rc::Rc::new(lerp);
     Effect::new(move || {
         let to = target();
         let from = value.get_untracked();
         if from == to {
             return;
         }
+        let lerp = lerp.clone();
         // The task belongs to this effect: a new target cancels the running animation.
         spawn_local(async move {
             let start = Instant::now();
@@ -265,7 +322,7 @@ pub fn tween(
                     value.set(to);
                     break;
                 }
-                value.set(from + (to - from) * easing.apply(t));
+                value.set(lerp(&from, &to, easing.apply(t)));
                 sleep(Duration::from_millis(16)).await;
             }
         });

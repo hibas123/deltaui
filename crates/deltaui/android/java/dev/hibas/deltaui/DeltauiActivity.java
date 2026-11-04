@@ -291,6 +291,71 @@ public class DeltauiActivity extends GameActivity {
         });
     }
 
+    /**
+     * Shows or hides the status and navigation bar. Hidden bars reappear transiently with a
+     * swipe from the edge. Called from the native side (see android.rs).
+     */
+    @SuppressWarnings("deprecation")
+    public void deltauiSystemBarsVisible(final boolean status, final boolean navigation) {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                View decor = getWindow().getDecorView();
+                if (Build.VERSION.SDK_INT >= 30) {
+                    WindowInsetsController controller = decor.getWindowInsetsController();
+                    if (controller == null) {
+                        return;
+                    }
+                    controller.setSystemBarsBehavior(
+                            WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                    if (status) {
+                        controller.show(android.view.WindowInsets.Type.statusBars());
+                    } else {
+                        controller.hide(android.view.WindowInsets.Type.statusBars());
+                    }
+                    if (navigation) {
+                        controller.show(android.view.WindowInsets.Type.navigationBars());
+                    } else {
+                        controller.hide(android.view.WindowInsets.Type.navigationBars());
+                    }
+                } else {
+                    int flags = decor.getSystemUiVisibility();
+                    int hide = (status ? 0 : View.SYSTEM_UI_FLAG_FULLSCREEN)
+                            | (navigation ? 0 : View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                                    | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+                    int mask = View.SYSTEM_UI_FLAG_FULLSCREEN
+                            | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                            | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
+                    decor.setSystemUiVisibility((flags & ~mask) | hide);
+                }
+            }
+        });
+    }
+
+    /**
+     * Makes the activity's window translucent, so what is behind the app shows through where it
+     * draws with alpha below 1, and with {@code wallpaper} the system wallpaper is behind it.
+     * Called from the native side before the surface is created (see android.rs). For the
+     * wallpaper to show from the very first frame also set
+     * {@code android:windowShowWallpaper} and {@code android:windowIsTranslucent} in the
+     * activity's theme.
+     */
+    public void deltauiTransparent(final boolean transparent, final boolean wallpaper) {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (transparent) {
+                    getWindow().setFormat(android.graphics.PixelFormat.TRANSLUCENT);
+                }
+                if (wallpaper) {
+                    getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER);
+                } else {
+                    getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER);
+                }
+            }
+        });
+    }
+
     // --- Refresh rate
 
     /** Whether the app currently asks for the display's highest refresh rate. */

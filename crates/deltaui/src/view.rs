@@ -392,6 +392,13 @@ impl<V: View> ViewSeq for Vec<V> {
     }
 }
 
+/// No children: `column(())` is an empty stack.
+impl ViewSeq for () {
+    fn build_seq(self, _out: &mut Vec<Element>) {}
+
+    fn build_children(self, _out: &mut Vec<Child>) {}
+}
+
 macro_rules! impl_view_seq_tuple {
     ($($name:ident),+) => {
         impl<$($name: View),+> ViewSeq for ($($name,)+) {

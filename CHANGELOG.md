@@ -4,6 +4,27 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## 0.0.16 - 2026-11-04
+
+### Added
+- `Style::opacity`, `translate`, `scale`, `rotate`: a node (and what is in it) is faded, moved, scaled or rotated when the window scene is put together, without laying out again and without rebuilding its cached scene. Pointer hits follow the transform.
+- `animate` (any `Lerp` value: floats, tuples, arrays), `animate_with` and `animate_color`; `tween` is `animate` for `f64`.
+- `ImageView::tint` / `tint_with` (and the same on `image_async`): monochrome images in a color that follows signals.
+- `Style::text_shadow` and `text_glow`: a blurred copy of the glyphs behind the text.
+- `Track::AutoFill(min)` and `auto_grid(min_width, children)`: as many columns as fit; `GridView::item` flows children into the next free cell.
+- `app_state()`, `on_resume`, `on_pause` (`AppState`): the app comes back to or leaves the foreground (window focus on the desktop, activity lifecycle on Android).
+- `set_system_bars_visible(status, navigation)` hides the Android system bars (re-applied after a resume).
+- `android::with_activity` is public, and `android::jni` re-exports the `jni` crate deltaui uses.
+- `terminal`: `.input(signal)`, `.suggestions(..)` (tappable chips), `.height_fill()`, and Up/Down history on the input line.
+- `App::transparent` also makes the Android window translucent (wallpaper behind it); not tested on a device.
+- `impl ViewSeq for ()`: `column(())` is an empty stack.
+
+### Fixed
+- The placeholder of `text_input`, `text_area` and `search_field` was never painted.
+- A `zstack` sized its cell by the content, so a long `scroll` page inside it overflowed the window.
+- A drag that starts on a `scroll` area now reaches a gesture around it when the area can't scroll along that axis (a pager around a list); scroll areas no longer hide presses from gestures above them.
+- Android: coming back to the app after the activity was stopped crashed with "host already has an accessibility delegate".
+
 ## 0.0.15 - 2026-11-02
 
 ### Changed

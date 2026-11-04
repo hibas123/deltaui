@@ -302,6 +302,9 @@ pub enum Track {
     Percent(f64),
     /// Sized by content.
     Auto,
+    /// As many columns (or rows) of at least this many px as fit, sharing the space evenly (like
+    /// CSS `repeat(auto-fill, minmax(min, 1fr))`). Needs a grid of definite size.
+    AutoFill(f64),
 }
 
 impl Track {
@@ -311,6 +314,11 @@ impl Track {
             Track::Fr(f) => GridTemplateComponent::Single(fr(f as f32)),
             Track::Percent(p) => GridTemplateComponent::Single(percent((p / 100.0) as f32)),
             Track::Auto => GridTemplateComponent::Single(auto()),
+            Track::AutoFill(min) => GridTemplateComponent::Repeat(taffy::GridTemplateRepetition {
+                count: taffy::RepetitionCount::AutoFill,
+                tracks: vec![minmax(length(min as f32), fr(1.0))],
+                line_names: Vec::new(),
+            }),
         }
     }
 }
@@ -329,6 +337,23 @@ pub fn grid(columns: impl IntoIterator<Item = Track>, rows: impl IntoIterator<It
     GridView { columns: columns.into_iter().collect(), rows: rows.into_iter().collect(), cells: Vec::new() }
 }
 
+/// A grid that fits as many columns of at least `min_width` px as the width allows, shares the
+/// width between them and flows the children into it row by row. 12 items of 80 px in a 340 px
+/// container give 4 per row; at 260 px, 3.
+///
+/// ```ignore
+/// auto_grid(80.0, apps.iter().map(|a| app_icon(a)).collect::<Vec<_>>())
+/// ```
+pub fn auto_grid<C: ViewSeq>(min_width: f64, children: C) -> GridView {
+    let mut built = Vec::new();
+    children.build_seq(&mut built);
+    GridView {
+        columns: vec![Track::AutoFill(min_width)],
+        rows: Vec::new(),
+        cells: built.into_iter().map(|e| (None, e)).collect(),
+    }
+}
+
 /// A grid with `columns` equal columns and `rows` equal rows.
 pub fn uniform_grid(columns: usize, rows: usize) -> GridView {
     GridView { columns: vec![Track::Fr(1.0); columns], rows: vec![Track::Fr(1.0); rows], cells: Vec::new() }
@@ -338,7 +363,7 @@ pub fn uniform_grid(columns: usize, rows: usize) -> GridView {
 pub struct GridView {
     columns: Vec<Track>,
     rows: Vec<Track>,
-    cells: Vec<((u16, u16, u16, u16), Element)>,
+    cells: Vec<(Option<(u16, u16, u16, u16)>, Element)>,
 }
 
 impl GridView {
@@ -350,7 +375,14 @@ impl GridView {
     /// Places `child` spanning `width` columns and `height` rows.
     pub fn span(mut self, col: u16, row: u16, width: u16, height: u16, child: impl IntoChild) -> Self {
         let child = child.into_child().build();
-        self.cells.push(((col, row, width, height), child));
+        self.cells.push((Some((col, row, width, height)), child));
+        self
+    }
+
+    /// Adds `child` in the next free cell, row by row.
+    pub fn item(mut self, child: impl IntoChild) -> Self {
+        let child = child.into_child().build();
+        self.cells.push((None, child));
         self
     }
 }
@@ -369,7 +401,7 @@ impl View for GridView {
             });
             for (cell, e) in self.cells {
                 t.add_child(id, e.id);
-                t.set_spec(e.id, |s| s.cell = Some(cell));
+                t.set_spec(e.id, |s| s.cell = cell);
             }
             id
         });
@@ -396,8 +428,10 @@ pub fn zstack<C: ViewSeq>(children: C) -> Element {
     let id = with_tree(|t| {
         let id = t.new_box(TStyle {
             display: Display::Grid,
-            grid_template_columns: vec![GridTemplateComponent::Single(auto())],
-            grid_template_rows: vec![GridTemplateComponent::Single(auto())],
+            // `minmax(0, 1fr)` takes the container's size when it has one; an `auto` track
+            // would grow to the tallest child and push scroll areas out of the window.
+            grid_template_columns: vec![GridTemplateComponent::Single(minmax(length(0.0), fr(1.0)))],
+            grid_template_rows: vec![GridTemplateComponent::Single(minmax(length(0.0), fr(1.0)))],
             ..Default::default()
         });
         t.set_spec(id, |s| s.fill = true);

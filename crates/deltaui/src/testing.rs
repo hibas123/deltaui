@@ -628,6 +628,11 @@ impl Harness {
         with_tree(|t| t.scroll_max(id))
     }
 
+    /// How far a scroll area is scrolled, in x and y.
+    pub fn scroll_offset(&self, id: NodeId) -> (f64, f64) {
+        with_tree(|t| t.node(id).scroll)
+    }
+
     /// Visible SVG images, in tree order.
     pub fn svgs(&self) -> Vec<NodeId> {
         self.find_tag("svg").into_iter().filter(|n| with_tree(|t| t.visible(*n))).collect()

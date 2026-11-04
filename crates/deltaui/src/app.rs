@@ -40,7 +40,10 @@ impl App {
 
     /// Makes the window transparent: wherever the theme's `background` (and any other color)
     /// has an alpha below 1, what is behind the window shows through. Fixed when the window
-    /// is created. On the web the page behind the canvas shows through.
+    /// is created. On the web the page behind the canvas shows through. On Android the window
+    /// becomes translucent and shows the system wallpaper behind it (not tested on devices
+    /// yet: if the first frames are black, set `android:windowShowWallpaper` and
+    /// `android:windowIsTranslucent` in the activity's theme).
     ///
     /// ```ignore
     /// App::new("Glass").transparent(true).blur(true)

@@ -17,6 +17,8 @@
 //! [`FileDialog`](crate::FileDialog) works, and file dialogs use the built-in picker.
 
 pub use winit::platform::android::activity::AndroidApp;
+/// The `jni` crate deltaui is built with, so [`with_activity`] callbacks use the same version.
+pub use jni;
 
 /// The activity. A static: file reads and clipboard access also run on other threads.
 static APP: std::sync::Mutex<Option<AndroidApp>> = std::sync::Mutex::new(None);
@@ -37,7 +39,7 @@ pub(crate) fn system_insets(app: &AndroidApp) -> Option<(i32, i32, i32, i32)> {
 
     // Via `with_activity`: this runs on every event loop iteration, so the locals the
     // queries create must die with a frame, not pile up on the attached thread.
-    with_activity(app, |env, activity| {
+    with_app_activity(app, |env, activity| {
         let window = env
             .call_method(activity, "getWindow", "()Landroid/view/Window;", &[])?
             .l()?;
@@ -104,7 +106,7 @@ pub(crate) fn refresh_system_settings() {
     let Some(app) = app() else {
         return;
     };
-    let settings = with_activity(&app, |env, activity| {
+    let settings = with_app_activity(&app, |env, activity| {
         let resources = env
             .call_method(
                 activity,
@@ -137,12 +139,64 @@ pub(crate) fn set_system_bars_light(light: bool) {
     let Some(app) = app() else {
         return;
     };
-    with_activity(&app, |env, activity| {
+    with_app_activity(&app, |env, activity| {
         env.call_method(
             activity,
             "deltauiSystemBarsLight",
             "(Z)V",
             &[jni::objects::JValue::Bool(light.into())],
+        )?;
+        Ok(())
+    });
+}
+
+/// Makes the activity's window translucent (and shows the system wallpaper behind it) for a
+/// [transparent](crate::App::transparent) app. Has to run before the surface exists.
+pub(crate) fn set_window_transparent(transparent: bool) {
+    let Some(app) = app() else {
+        return;
+    };
+    with_app_activity(&app, |env, activity| {
+        env.call_method(
+            activity,
+            "deltauiTransparent",
+            "(ZZ)V",
+            &[
+                jni::objects::JValue::Bool(transparent.into()),
+                jni::objects::JValue::Bool(transparent.into()),
+            ],
+        )?;
+        Ok(())
+    });
+}
+
+/// What the app asked for, to apply it again after a resume.
+static BARS: std::sync::Mutex<Option<(bool, bool)>> = std::sync::Mutex::new(None);
+
+/// Applies the app's wish for the system bars again (Android resets it with the window).
+pub(crate) fn restore_system_bars() {
+    let wish = *BARS.lock().unwrap();
+    if let Some((status, navigation)) = wish {
+        set_system_bars_visible(status, navigation);
+    }
+}
+
+/// Shows or hides the status and navigation bars. Hidden bars come back transiently with an
+/// edge swipe.
+pub(crate) fn set_system_bars_visible(status: bool, navigation: bool) {
+    *BARS.lock().unwrap() = Some((status, navigation));
+    let Some(app) = app() else {
+        return;
+    };
+    with_app_activity(&app, |env, activity| {
+        env.call_method(
+            activity,
+            "deltauiSystemBarsVisible",
+            "(ZZ)V",
+            &[
+                jni::objects::JValue::Bool(status.into()),
+                jni::objects::JValue::Bool(navigation.into()),
+            ],
         )?;
         Ok(())
     });
@@ -154,7 +208,7 @@ pub(crate) fn set_high_refresh(high: bool) {
     let Some(app) = app() else {
         return;
     };
-    with_activity(&app, |env, activity| {
+    with_app_activity(&app, |env, activity| {
         env.call_method(
             activity,
             "deltauiHighRefresh",
@@ -168,7 +222,7 @@ pub(crate) fn set_high_refresh(high: bool) {
 /// Whether notifications may be shown; `None` if the activity isn't reachable.
 pub(crate) fn notifications_allowed() -> Option<bool> {
     let app = app()?;
-    with_activity(&app, |env, activity| {
+    with_app_activity(&app, |env, activity| {
         env.call_method(activity, "deltauiNotificationsAllowed", "()Z", &[])?
             .z()
     })
@@ -179,7 +233,7 @@ pub(crate) async fn ask_notifications() -> bool {
     let Some(app) = app() else {
         return false;
     };
-    let started = with_activity(&app, |env, activity| {
+    let started = with_app_activity(&app, |env, activity| {
         env.call_method(activity, "deltauiAskNotifications", "()V", &[])?;
         Ok(())
     });
@@ -188,7 +242,7 @@ pub(crate) async fn ask_notifications() -> bool {
     }
     loop {
         deltaui_reactive::sleep(std::time::Duration::from_millis(150)).await;
-        let answer = with_activity(&app, |env, activity| {
+        let answer = with_app_activity(&app, |env, activity| {
             let class = env.get_object_class(activity)?;
             env.call_static_method(&class, "deltauiTakeNotificationAnswer", "()I", &[])?
                 .i()
@@ -208,7 +262,7 @@ pub(crate) fn notify(id: i32, title: &str, body: &str) -> bool {
     let Some(app) = app() else {
         return false;
     };
-    with_activity(&app, |env, activity| {
+    with_app_activity(&app, |env, activity| {
         let title = env.new_string(title)?;
         let body = env.new_string(body)?;
         env.call_method(
@@ -231,7 +285,7 @@ pub(crate) fn cancel_notification(id: i32) {
     let Some(app) = app() else {
         return;
     };
-    with_activity(&app, |env, activity| {
+    with_app_activity(&app, |env, activity| {
         env.call_method(
             activity,
             "deltauiCancelNotification",
@@ -248,7 +302,7 @@ pub(crate) fn exclude_gesture_edge(right: bool, enable: bool) {
     let Some(app) = app() else {
         return;
     };
-    with_activity(&app, |env, activity| {
+    with_app_activity(&app, |env, activity| {
         env.call_method(
             activity,
             "deltauiExcludeEdge",
@@ -267,7 +321,7 @@ pub(crate) fn haptic(constant: i32) {
     let Some(app) = app() else {
         return;
     };
-    with_activity(&app, |env, activity| {
+    with_app_activity(&app, |env, activity| {
         let window = env
             .call_method(activity, "getWindow", "()Landroid/view/Window;", &[])?
             .l()?;
@@ -303,8 +357,19 @@ pub(crate) fn move_to_background(app: &AndroidApp) {
     }
 }
 
-/// Runs `f` with a JNI environment and the activity (the `Context`); JNI errors are cleared.
-fn with_activity<T>(
+/// Runs `f` with a JNI environment and the activity (the `Context`), for Android APIs deltaui
+/// doesn't wrap (PackageManager, battery, ...). `None` before [`init`], or when `f` fails; JNI
+/// errors and pending exceptions are cleared.
+///
+/// `f` runs inside a local reference frame, so objects it creates are freed afterwards and
+/// calling this in a loop doesn't leak. The result must be owned data, never a Java reference.
+pub fn with_activity<T>(
+    f: impl FnOnce(&mut jni::JNIEnv<'_>, &jni::objects::JObject<'_>) -> jni::errors::Result<T>,
+) -> Option<T> {
+    with_app_activity(&app()?, f)
+}
+
+fn with_app_activity<T>(
     app: &AndroidApp,
     f: impl FnOnce(&mut jni::JNIEnv<'_>, &jni::objects::JObject<'_>) -> jni::errors::Result<T>,
 ) -> Option<T> {
@@ -365,7 +430,7 @@ fn clipboard_manager<'a>(
 pub(crate) fn clipboard_write(app: &AndroidApp, text: &str) -> bool {
     use jni::objects::JValue;
 
-    with_activity(app, |env, activity| {
+    with_app_activity(app, |env, activity| {
         let manager = clipboard_manager(env, activity)?;
         let label = env.new_string("text")?;
         let content = env.new_string(text)?;
@@ -392,7 +457,7 @@ pub(crate) fn clipboard_write(app: &AndroidApp, text: &str) -> bool {
 pub(crate) fn clipboard_read(app: &AndroidApp) -> Option<String> {
     use jni::objects::{JString, JValue};
 
-    with_activity(app, |env, activity| {
+    with_app_activity(app, |env, activity| {
         let manager = clipboard_manager(env, activity)?;
         let clip = env
             .call_method(
@@ -541,7 +606,7 @@ pub(crate) async fn pick_documents(request: DocumentRequest) -> Result<Vec<Strin
     // Request codes must fit 16 bits.
     let id = 1000 + NEXT.fetch_add(1, Ordering::Relaxed) % 1000;
     let app = app().ok_or(())?;
-    with_activity(&app, |env, activity| {
+    with_app_activity(&app, |env, activity| {
         match &request {
             DocumentRequest::Open {
                 multiple,
@@ -609,7 +674,7 @@ pub(crate) fn register_incoming_callback() {
         return;
     };
     *DISPATCHER.lock().unwrap() = Some(deltaui_reactive::UiDispatcher::current());
-    with_activity(&app, |env, activity| {
+    with_app_activity(&app, |env, activity| {
         let mut class = env.get_object_class(activity)?;
         // The method belongs to `DeltauiActivity`; the app's activity extends it.
         loop {
@@ -641,7 +706,7 @@ pub(crate) fn deliver_incoming() {
     let Some(app) = app() else {
         return;
     };
-    let items: Vec<String> = with_activity(&app, |env, activity| {
+    let items: Vec<String> = with_app_activity(&app, |env, activity| {
         let class = env.get_object_class(activity)?;
         let answer = env
             .call_static_method(&class, "deltauiTakeIncoming", "()[Ljava/lang/String;", &[])?
@@ -677,7 +742,7 @@ pub(crate) fn deliver_incoming() {
 fn take_document_result(app: &AndroidApp) -> Option<(i32, Vec<String>)> {
     use jni::objects::{JObjectArray, JString};
 
-    with_activity(app, |env, activity| {
+    with_app_activity(app, |env, activity| {
         let class = env.get_object_class(activity)?;
         let answer = env
             .call_static_method(&class, "deltauiTakeResult", "()[Ljava/lang/String;", &[])?
@@ -708,7 +773,7 @@ pub(crate) fn uri_name(uri: &str) -> Option<String> {
     use jni::objects::{JString, JValue};
 
     let app = app()?;
-    with_activity(&app, |env, activity| {
+    with_app_activity(&app, |env, activity| {
         let uri = env.new_string(uri)?;
         let name = env
             .call_method(
@@ -727,7 +792,7 @@ pub(crate) fn uri_read(uri: &str) -> Result<Vec<u8>, String> {
     use jni::objects::{JByteArray, JValue};
 
     let app = app().ok_or("no activity")?;
-    with_activity(&app, |env, activity| {
+    with_app_activity(&app, |env, activity| {
         let uri = env.new_string(uri)?;
         let bytes = env
             .call_method(
@@ -749,7 +814,7 @@ pub(crate) fn uri_write(uri: &str, bytes: &[u8]) -> bool {
     let Some(app) = app() else {
         return false;
     };
-    with_activity(&app, |env, activity| {
+    with_app_activity(&app, |env, activity| {
         let uri = env.new_string(uri)?;
         let data = env.byte_array_from_slice(bytes)?;
         env.call_method(

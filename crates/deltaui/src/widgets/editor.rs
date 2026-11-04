@@ -326,7 +326,9 @@ impl Ed {
         let empty = self.editor.raw_text().is_empty() && !self.editor.is_composing();
         if empty && !self.placeholder.is_empty() {
             let style = TextStyle { size: self.applied_size, mono: self.mono, ..Default::default() };
-            let layout = shape(&self.placeholder, &style, 1.0);
+            let mut layout = shape(&self.placeholder, &style, 1.0);
+            // A shaped layout has no lines until it is broken.
+            layout.break_all_lines(if self.multiline { Some(size.width as f32) } else { None });
             render_text(p, Affine::IDENTITY, &layout, &[Brush::Solid(t.placeholder)], false);
         }
         if self.focused && !disabled {
