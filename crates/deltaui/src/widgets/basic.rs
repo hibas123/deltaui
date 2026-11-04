@@ -24,6 +24,11 @@ pub struct TextView {
     overflow: Overflow,
     selectable: bool,
     mono: bool,
+    family: Option<&'static str>,
+    italic: bool,
+    letter_spacing: f32,
+    line_height: Option<f32>,
+    features: Option<&'static str>,
 }
 
 /// A text label. Pass a closure for reactive text: `text(move || format!("{}", count.get()))`.
@@ -48,6 +53,11 @@ pub fn text(text: impl IntoText) -> TextView {
         overflow: Overflow::Visible,
         selectable: false,
         mono: false,
+        family: None,
+        italic: false,
+        letter_spacing: 0.0,
+        line_height: None,
+        features: None,
     }
 }
 
@@ -125,6 +135,39 @@ impl TextView {
         self.mono = true;
         self
     }
+
+    /// A font family by name, e.g. `"Orbitron"` after `App::font(ORBITRON)`. Falls back to the
+    /// default font where the family is missing. Not for [`selectable`](Self::selectable) text.
+    pub fn family(mut self, family: &'static str) -> Self {
+        self.family = Some(family);
+        self
+    }
+
+    /// Italic text (the font's italic face, or a slanted regular one).
+    pub fn italic(mut self) -> Self {
+        self.italic = true;
+        self
+    }
+
+    /// Extra space after every glyph, in logical px (tracking).
+    pub fn letter_spacing(mut self, px: f32) -> Self {
+        self.letter_spacing = px;
+        self
+    }
+
+    /// The height of a line as a multiple of the font size (e.g. `1.4`).
+    pub fn line_height(mut self, factor: f32) -> Self {
+        self.line_height = Some(factor);
+        self
+    }
+
+    /// OpenType features in CSS syntax: `"tnum"` for tabular digits (values that don't jitter),
+    /// `"zero"` for a slashed zero, `"tnum, zero"` for both. Only has an effect where the font has
+    /// them.
+    pub fn features(mut self, features: &'static str) -> Self {
+        self.features = Some(features);
+        self
+    }
 }
 
 impl View for TextView {
@@ -138,7 +181,11 @@ impl View for TextView {
             size: self.size.or(ts_base).unwrap_or(15.0),
             weight: self.weight.unwrap_or(400.0),
             mono: self.mono,
-            ..Default::default()
+            family: self.family,
+            italic: self.italic,
+            letter_spacing: self.letter_spacing,
+            line_height: self.line_height,
+            features: self.features,
         };
         let id_cell = Rc::new(std::cell::Cell::new(None));
         let id_for_update = id_cell.clone();
@@ -188,6 +235,16 @@ crate::view::forward!(TextView {
     fn mono();
     /// [`TextView::weight`](crate::widgets::TextView::weight).
     fn weight(weight: f32);
+    /// [`TextView::family`](crate::widgets::TextView::family).
+    fn family(family: &'static str);
+    /// [`TextView::italic`](crate::widgets::TextView::italic).
+    fn italic();
+    /// [`TextView::letter_spacing`](crate::widgets::TextView::letter_spacing).
+    fn letter_spacing(px: f32);
+    /// [`TextView::line_height`](crate::widgets::TextView::line_height).
+    fn line_height(factor: f32);
+    /// [`TextView::features`](crate::widgets::TextView::features).
+    fn features(features: &'static str);
 });
 
 // --- MARK: Button

@@ -259,3 +259,59 @@ fn text_glow_colors_pixels_outside_the_glyphs() {
         .count();
     assert!(glowed > 50, "only {glowed} pixels outside the text's box changed");
 }
+
+#[test]
+fn removing_a_pull_to_refresh_area_during_the_settle_does_not_panic() {
+    let page = signal(0);
+    let mut h = Harness::with_size(300, 300, move || {
+        dynamic(move || page.get(), move |p| {
+            if p == 0 {
+                scroll(column((
+                    button("Open").on_click(move || page.set(1)),
+                    container(text("filler")).style(|s| s.height(1000.0)),
+                )))
+                .pull_to_refresh(|| {}, || false)
+                .into_any()
+            } else {
+                text("Other page").into_any()
+            }
+        })
+    });
+    h.pump();
+    let at = h.center_of(h.find_text("Open").unwrap());
+    h.touch_down(1, at);
+    h.touch_up(1, at);
+    h.pump_settled();
+    // Let the settle animation tick a few times after the area is gone.
+    for _ in 0..8 {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        h.pump();
+    }
+    assert!(h.find_text("Other page").is_some());
+}
+
+#[test]
+fn a_dynamic_keeps_its_grid_cell_when_it_rebuilds() {
+    let mode = signal(0);
+    let mut h = Harness::with_size(300, 200, move || {
+        grid([Track::Percent(100.0)], [Track::Percent(100.0)])
+            .cell(
+                0,
+                0,
+                dynamic(move || mode.get(), |m| {
+                    canvas(move |_, _| {
+                        let _ = m;
+                    })
+                    .style(|s| s.fill_width().fill_height())
+                })
+                .style(|s| s.fill_width().fill_height()),
+            )
+            .cell(0, 0, text("on top"))
+    });
+    h.pump();
+    let top = |h: &Harness| h.rect_of(h.find_tag("canvas")[0]).y0;
+    assert_eq!(top(&h), 0.0);
+    mode.set(1);
+    h.pump();
+    assert_eq!(top(&h), 0.0, "the rebuilt layer moved out of its cell");
+}

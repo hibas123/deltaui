@@ -69,6 +69,12 @@ pub struct Theme {
     /// Size of normal text in px. [`font_small`](Self::font_small),
     /// [`font_xsmall`](Self::font_xsmall) and [`font_large`](Self::font_large) derive from it.
     pub font_size: f32,
+    /// Family of text without a family of its own (buttons, labels, inputs). `None`: leave the
+    /// default font as it is. The font has to be registered (`App::font`) or installed; a theme
+    /// change switches the family of the whole app.
+    pub font_family: Option<&'static str>,
+    /// Family of `.mono()` text, code and the terminal, like [`font_family`](Self::font_family).
+    pub mono_family: Option<&'static str>,
     /// Base unit for padding and gaps in px; 4 is the default density. Controls scale their
     /// padding with it, and [`space`](Self::space) converts a size written for the default.
     pub spacing: f64,
@@ -303,6 +309,8 @@ impl Theme {
             warning: hex(0xf59e0b),
             radius: 6.0,
             font_size: 15.0,
+            font_family: None,
+            mono_family: None,
             spacing: 4.0,
             shape: Shape::default(),
             shadows: Shadows::default(),
@@ -340,6 +348,8 @@ impl Theme {
             warning: hex(0xd97706),
             radius: 6.0,
             font_size: 15.0,
+            font_family: None,
+            mono_family: None,
             spacing: 4.0,
             shape: Shape::default(),
             shadows: Shadows::default(),
@@ -669,6 +679,12 @@ impl Theme {
         }
         out.push_str(&format!("    radius: {:?},\n", self.radius));
         out.push_str(&format!("    font_size: {:?},\n", self.font_size));
+        if let Some(f) = self.font_family {
+            out.push_str(&format!("    font_family: Some({f:?}),\n"));
+        }
+        if let Some(f) = self.mono_family {
+            out.push_str(&format!("    mono_family: Some({f:?}),\n"));
+        }
         out.push_str(&format!("    spacing: {:?},\n", self.spacing));
         // Shape and shadows are written only when set; the per-widget overrides are not.
         if self.shape != Shape::default() {
@@ -795,6 +811,17 @@ pub(crate) fn popup_item_style(s: Style, active: bool) -> Style {
 
 /// Switches the theme of the whole app.
 pub fn set_theme(theme: Theme) {
+    let old = theme_signal().get_untracked();
+    if old.font_family != theme.font_family
+        && let Some(name) = theme.font_family
+    {
+        crate::text::set_default_family(name);
+    }
+    if old.mono_family != theme.mono_family
+        && let Some(name) = theme.mono_family
+    {
+        crate::text::set_monospace_family(name);
+    }
     theme_signal().set_if_changed(theme);
 }
 

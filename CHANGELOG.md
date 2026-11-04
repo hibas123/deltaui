@@ -4,6 +4,17 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## 0.0.17 - 2026-11-04
+
+### Added
+- Fonts: `TextView::family`, `italic`, `letter_spacing`, `line_height` and `features` (OpenType, e.g. `"tnum, zero"`); `Span::family`, `letter_spacing`, `features`; `.family(..)` on `text_input` and `text_area` (typed text and placeholder).
+- `App::default_font(bytes)`, `set_default_family(name)` and `set_monospace_family(name)`: replace the font of text without a family, also at runtime (registered fonts are not added again). `Theme::font_family` / `mono_family` switch them with the theme.
+
+### Fixed
+- `pull_to_refresh`: removing the scroll area while it settles (a tap on a row that navigates away) no longer panics with "signal was disposed".
+- A `dynamic` directly in a grid cell keeps its cell when it rebuilds (the wrapper no longer loses the placement the parent gave it).
+- SVG text only loads the system fonts when it names a family that is not registered (no `/system/fonts` scan on Android for apps that register their fonts).
+
 ## 0.0.16 - 2026-11-04
 
 ### Added

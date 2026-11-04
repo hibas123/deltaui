@@ -79,6 +79,15 @@ impl App {
         self
     }
 
+    /// Adds a font (TTF/OTF/TTC bytes) and makes it the default one: text without a family of
+    /// its own (buttons, labels, text inputs and their placeholders) uses it instead of the
+    /// system's sans-serif font. It is also a glyph fallback, like [`font`](Self::font).
+    pub fn default_font(mut self, data: &'static [u8]) -> Self {
+        crate::text::mark_default(data);
+        self.fonts.push(data);
+        self
+    }
+
     /// Adds a monospace font (TTF/OTF/TTC bytes) and makes it the one `Span::code()`, code in
     /// `markdown` and the terminal widget use, instead of whatever the system (or, on the web,
     /// nothing) offers. It is also a glyph fallback, like [`font`](Self::font).

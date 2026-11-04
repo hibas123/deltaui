@@ -46,7 +46,14 @@ pub(crate) fn mirror(wrapper: NodeId, child: NodeId) {
             return;
         }
         let spec = t.spec_of(child).clone();
-        t.set_spec(wrapper, |s| *s = spec);
+        // Where the parent put the wrapper (a grid cell, a stack's alignment) is not the
+        // child's to take back when the content is rebuilt.
+        t.set_spec(wrapper, |s| {
+            let (cell, align) = (s.cell, s.align);
+            *s = spec;
+            s.cell = cell.or(s.cell);
+            s.align = s.align.or(align);
+        });
         let st = t.style_of(child);
         let (w, h) = (st.width, st.height);
         let mut ws = t.style_of(wrapper).clone();

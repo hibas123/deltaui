@@ -56,6 +56,9 @@ pub struct Span {
     underline: bool,
     strikethrough: bool,
     code: bool,
+    family: Option<&'static str>,
+    letter_spacing: f32,
+    features: Option<&'static str>,
     color: Option<Color>,
     size: Option<f32>,
     link: Option<Rc<dyn Fn()>>,
@@ -70,6 +73,9 @@ pub fn span(text: impl Into<String>) -> Span {
         underline: false,
         strikethrough: false,
         code: false,
+        family: None,
+        letter_spacing: 0.0,
+        features: None,
         color: None,
         size: None,
         link: None,
@@ -106,6 +112,24 @@ impl Span {
     /// with `App::monospace_font` (or `Harness::register_monospace_font`) to get one everywhere.
     pub fn code(mut self) -> Self {
         self.code = true;
+        self
+    }
+
+    /// A font family by name, see [`TextView::family`](crate::widgets::TextView::family).
+    pub fn family(mut self, family: &'static str) -> Self {
+        self.family = Some(family);
+        self
+    }
+
+    /// Extra space after every glyph, in logical px.
+    pub fn letter_spacing(mut self, px: f32) -> Self {
+        self.letter_spacing = px;
+        self
+    }
+
+    /// OpenType features in CSS syntax, see [`TextView::features`](crate::widgets::TextView::features).
+    pub fn features(mut self, features: &'static str) -> Self {
+        self.features = Some(features);
         self
     }
 
@@ -203,6 +227,15 @@ impl RichState {
                 }
                 if span.code {
                     builder.push(StyleProperty::from(GenericFamily::Monospace), range.clone());
+                }
+                if let (Some(family), false) = (span.family, span.code) {
+                    builder.push(StyleProperty::FontFamily(parley::FontFamily::named(family)), range.clone());
+                }
+                if span.letter_spacing != 0.0 {
+                    builder.push(StyleProperty::LetterSpacing(span.letter_spacing), range.clone());
+                }
+                if let Some(features) = span.features {
+                    builder.push(StyleProperty::FontFeatures(parley::FontFeatures::Source(features.into())), range.clone());
                 }
                 if let Some(size) = span.size {
                     builder.push(StyleProperty::FontSize(size), range.clone());

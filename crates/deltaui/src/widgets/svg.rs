@@ -85,7 +85,7 @@ impl std::fmt::Debug for SvgSource {
 thread_local! {
     static CACHE: RefCell<HashMap<(usize, usize), SvgSource>> = RefCell::new(HashMap::new());
     /// Fonts for text in SVGs, with the number of registered fonts it includes.
-    static FONTS: RefCell<Option<(usize, Arc<usvg::fontdb::Database>)>> = const { RefCell::new(None) };
+    static FONTS: RefCell<[Option<(usize, Arc<usvg::fontdb::Database>)>; 2]> = const { RefCell::new([None, None]) };
 }
 
 /// Parsing options; SVGs with text get a font database (system fonts on desktop, plus the
@@ -93,23 +93,57 @@ thread_local! {
 fn options(svg: &str) -> usvg::Options<'static> {
     let mut options = usvg::Options::default();
     if svg.contains("<text") {
-        options.fontdb = font_database();
+        // The system fonts (a scan of /system/fonts on Android) are only loaded when the SVG
+        // names a family the registered fonts don't have.
+        let own = font_database(false);
+        let covered = svg_families(svg).iter().all(|name| {
+            own.faces().any(|f| f.families.iter().any(|(n, _)| n.eq_ignore_ascii_case(name)))
+        });
+        options.fontdb = if covered && !svg_families(svg).is_empty() { own } else { font_database(true) };
     }
     options
 }
 
-fn font_database() -> Arc<usvg::fontdb::Database> {
+/// The family names written in `font-family` attributes and style declarations of `svg`
+/// (generic names such as `sans-serif` are left out).
+fn svg_families(svg: &str) -> Vec<String> {
+    let mut names = Vec::new();
+    let mut rest = svg;
+    while let Some(i) = rest.find("font-family") {
+        rest = &rest[i + "font-family".len()..];
+        let value = rest.trim_start_matches([' ', '=', ':']);
+        let Some(quote) = value.chars().next() else { break };
+        let (value, end): (&str, &[char]) = if quote == '"' || quote == '\'' {
+            (&value[1..], &['"', '\''][..])
+        } else {
+            (value, &[';', '"', '\'', '}'][..])
+        };
+        let value = &value[..value.find(end).unwrap_or(value.len())];
+        for name in value.split(',') {
+            let name = name.trim().trim_matches(['"', '\'', '&', ';']).trim();
+            let generic = matches!(name, "serif" | "sans-serif" | "monospace" | "cursive" | "fantasy" | "");
+            if !generic {
+                names.push(name.to_string());
+            }
+        }
+    }
+    names
+}
+
+fn font_database(system: bool) -> Arc<usvg::fontdb::Database> {
     let registered = crate::text::registered_fonts();
     FONTS.with(|fonts| {
         let mut fonts = fonts.borrow_mut();
-        if let Some((count, db)) = fonts.as_ref()
+        if let Some((count, db)) = fonts[system as usize].as_ref()
             && *count == registered.len()
         {
             return db.clone();
         }
         let mut db = usvg::fontdb::Database::new();
         #[cfg(not(target_arch = "wasm32"))]
-        db.load_system_fonts();
+        if system {
+            db.load_system_fonts();
+        }
         for data in &registered {
             db.load_font_data(data.to_vec());
         }
@@ -142,7 +176,7 @@ fn font_database() -> Arc<usvg::fontdb::Database> {
             }
         }
         let db = Arc::new(db);
-        *fonts = Some((registered.len(), db.clone()));
+        fonts[system as usize] = Some((registered.len(), db.clone()));
         db
     })
 }

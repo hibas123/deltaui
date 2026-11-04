@@ -44,6 +44,7 @@ pub(crate) struct EditorConfig {
     pub on_change: Option<Box<dyn Fn(&str)>>,
     pub font_size: Option<f32>,
     pub mono: bool,
+    pub family: Option<&'static str>,
     pub read_only: bool,
 }
 
@@ -59,6 +60,7 @@ impl EditorConfig {
             on_change: None,
             font_size: None,
             mono: false,
+            family: None,
             read_only: false,
         }
     }
@@ -92,6 +94,7 @@ struct Ed {
     explicit_size: Option<f32>,
     applied_size: f32,
     mono: bool,
+    family: Option<&'static str>,
 }
 
 impl Ed {
@@ -120,6 +123,7 @@ impl Ed {
             explicit_size: cfg.font_size,
             applied_size: size,
             mono: cfg.mono,
+            family: cfg.family,
         };
         editor.edit_styles().insert(StyleProperty::FontSize(size));
         ed.editor = editor;
@@ -132,6 +136,8 @@ impl Ed {
         styles.insert(StyleProperty::Brush(BrushIndex(0)));
         if self.mono {
             styles.insert(StyleProperty::FontFamily(parley::fontique::GenericFamily::Monospace.into()));
+        } else if let Some(family) = self.family {
+            styles.insert(StyleProperty::FontFamily(parley::FontFamily::named(family)));
         }
     }
 
@@ -325,7 +331,7 @@ impl Ed {
         let origin = Affine::translate((-self.scroll.0, -self.scroll.1));
         let empty = self.editor.raw_text().is_empty() && !self.editor.is_composing();
         if empty && !self.placeholder.is_empty() {
-            let style = TextStyle { size: self.applied_size, mono: self.mono, ..Default::default() };
+            let style = TextStyle { size: self.applied_size, mono: self.mono, family: self.family, ..Default::default() };
             let mut layout = shape(&self.placeholder, &style, 1.0);
             // A shaped layout has no lines until it is broken.
             layout.break_all_lines(if self.multiline { Some(size.width as f32) } else { None });

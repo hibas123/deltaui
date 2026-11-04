@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::sync::Arc;
 
 use crate::paint_util::BrushIndex;
-use parley::fontique::{Blob, FallbackKey, GenericFamily, Script};
+use parley::fontique::{self, Blob, FallbackKey, GenericFamily, Script};
 use parley::style::{FontWeight, StyleProperty};
 use parley::{FontContext, FontFamily, Layout, LayoutContext};
 use peniko::Color;
@@ -22,6 +22,10 @@ pub struct Fonts {
     pub(crate) lcx: LayoutContext<BrushIndex>,
     registered: Vec<&'static [u8]>,
     monospace: Vec<usize>,
+    /// Fonts that were marked to be the default (sans-serif / system UI) font.
+    default: Vec<usize>,
+    /// The families each registered font brought, so registering it again adds nothing.
+    families_of: std::collections::HashMap<usize, Vec<fontique::FamilyId>>,
 }
 
 thread_local! {
@@ -44,6 +48,35 @@ pub fn mark_monospace(data: &'static [u8]) {
     });
 }
 
+/// Marks `data` as the default font: when registered it also becomes the first family of the
+/// generic `sans-serif` and `system-ui`, which is what text without a family (buttons, labels,
+/// inputs and their placeholders) uses.
+pub fn mark_default(data: &'static [u8]) {
+    with_fonts(|f| {
+        let key = data.as_ptr() as usize;
+        if !f.default.contains(&key) {
+            f.default.push(key);
+        }
+    });
+}
+
+/// Makes the registered family `name` the default font of text without a family, replacing
+/// what was before (also at runtime: all text is shaped again). Does nothing if no registered
+/// or installed font has that family. Fonts are not registered again, so switching back and
+/// forth does not grow the font collection.
+pub fn set_default_family(name: &str) {
+    if with_fonts(|f| f.set_generic(&[GenericFamily::SansSerif, GenericFamily::SystemUi], name)) {
+        crate::tree::with_tree(|t| t.reshape_all());
+    }
+}
+
+/// Like [`set_default_family`] for the generic `monospace` (`.mono()` text, code, the terminal).
+pub fn set_monospace_family(name: &str) {
+    if with_fonts(|f| f.set_generic(&[GenericFamily::Monospace], name)) {
+        crate::tree::with_tree(|t| t.reshape_all());
+    }
+}
+
 /// Registers a font and adds its families to the fallback chains, so text in any font can use
 /// it for glyphs it lacks.
 pub fn register_font(data: &'static [u8]) {
@@ -63,20 +96,61 @@ impl Fonts {
             lcx: LayoutContext::new(),
             registered: Vec::new(),
             monospace: Vec::new(),
+            default: Vec::new(),
+            families_of: Default::default(),
         }
     }
 
+    /// Puts the family `name` first in the lists of `generics`; whether there is such a family.
+    fn set_generic(&mut self, generics: &[GenericFamily], name: &str) -> bool {
+        let Some(id) = self.fcx.collection.family_id(name) else { return false };
+        for generic in generics {
+            let rest: Vec<_> = self
+                .fcx
+                .collection
+                .generic_families(*generic)
+                .filter(|f| *f != id)
+                .collect();
+            self.fcx
+                .collection
+                .set_generic_families(*generic, std::iter::once(id).chain(rest));
+        }
+        // What was resolved before is stale now.
+        self.fcx.collection.register_fonts(Blob::new(Arc::new(Vec::<u8>::new())), None);
+        true
+    }
+
     fn register(&mut self, data: &'static [u8]) {
+        let key = data.as_ptr() as usize;
         if !self.registered.iter().any(|d| std::ptr::eq(*d, data)) {
             self.registered.push(data);
         }
-        let families: Vec<_> = self
-            .fcx
-            .collection
-            .register_fonts(Blob::new(Arc::new(data)), None)
-            .into_iter()
-            .map(|(family, _)| family)
-            .collect();
+        let known = self.families_of.contains_key(&key);
+        let families: Vec<_> = match self.families_of.get(&key) {
+            Some(known) => known.clone(),
+            None => {
+                let new: Vec<_> = self
+                    .fcx
+                    .collection
+                    .register_fonts(Blob::new(Arc::new(data)), None)
+                    .into_iter()
+                    .map(|(family, _)| family)
+                    .collect();
+                self.families_of.insert(key, new.clone());
+                new
+            }
+        };
+        if self.default.contains(&(data.as_ptr() as usize)) {
+            for generic in [GenericFamily::SansSerif, GenericFamily::SystemUi] {
+                let rest: Vec<_> = self
+                    .fcx
+                    .collection
+                    .generic_families(generic)
+                    .filter(|f| !families.contains(f))
+                    .collect();
+                self.fcx.collection.set_generic_families(generic, families.iter().copied().chain(rest));
+            }
+        }
         if self.monospace.contains(&(data.as_ptr() as usize)) {
             let rest: Vec<_> = self
                 .fcx
@@ -88,6 +162,10 @@ impl Fonts {
                 GenericFamily::Monospace,
                 families.iter().copied().chain(rest),
             );
+        }
+        if known {
+            self.fcx.collection.register_fonts(Blob::new(Arc::new(Vec::<u8>::new())), None);
+            return;
         }
         for script in SCRIPTS {
             self.fcx.collection.append_fallbacks(
@@ -109,11 +187,17 @@ pub struct TextStyle {
     pub italic: bool,
     pub mono: bool,
     pub family: Option<&'static str>,
+    /// Extra space after every glyph (px).
+    pub letter_spacing: f32,
+    /// A multiple of the font size; `None`: the font's own line height.
+    pub line_height: Option<f32>,
+    /// OpenType features in CSS syntax, e.g. `"tnum, zero"`.
+    pub features: Option<&'static str>,
 }
 
 impl Default for TextStyle {
     fn default() -> Self {
-        Self { size: 15.0, weight: 400.0, italic: false, mono: false, family: None }
+        Self { size: 15.0, weight: 400.0, italic: false, mono: false, family: None, letter_spacing: 0.0, line_height: None, features: None }
     }
 }
 
@@ -132,6 +216,15 @@ impl TextStyle {
             b.set(StyleProperty::FontFamily(GenericFamily::Monospace.into()));
         } else if let Some(f) = self.family {
             b.set(StyleProperty::FontFamily(FontFamily::named(f)));
+        }
+        if self.letter_spacing != 0.0 {
+            b.set(StyleProperty::LetterSpacing(self.letter_spacing));
+        }
+        if let Some(h) = self.line_height {
+            b.set(StyleProperty::LineHeight(parley::LineHeight::FontSizeRelative(h)));
+        }
+        if let Some(features) = self.features {
+            b.set(StyleProperty::FontFeatures(parley::FontFeatures::Source(features.into())));
         }
     }
 }

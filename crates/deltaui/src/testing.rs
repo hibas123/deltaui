@@ -326,6 +326,11 @@ impl Harness {
         self.pump();
     }
 
+    pub fn register_default_font(&mut self, data: &'static [u8]) {
+        crate::text::mark_default(data);
+        self.register_font(data);
+    }
+
     pub fn register_monospace_font(&mut self, data: &'static [u8]) {
         crate::text::mark_monospace(data);
         self.register_font(data);

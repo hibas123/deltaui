@@ -106,7 +106,15 @@ pub(crate) fn pull_end(area: NodeId) {
         return;
     }
     animating.set(true);
-    deltaui_reactive::interval_while(move || animating.get(), Duration::from_millis(16), move || {
+    // The settle animation belongs to whoever lifted the finger, not to the scroll area: the
+    // area (and its `animating` signal) may be gone by the next tick (a tap on a row that
+    // navigates away), so the loop is stopped by its own signal.
+    let running = Signal::new(true);
+    deltaui_reactive::interval_while(move || running.get(), Duration::from_millis(16), move || {
+        if animating.is_disposed() {
+            running.set(false);
+            return;
+        }
         let done = PULLS.with(|p| {
             let mut p = p.borrow_mut();
             let Some(pull) = p.get_mut(&area) else { return Some(0.0) };
@@ -126,16 +134,14 @@ pub(crate) fn pull_end(area: NodeId) {
                 None
             }
         });
-        match done {
-            Some(final_pull) => {
-                set_offset(area, final_pull);
-                // A refresh that is still running keeps the content resting; poll until it ends.
-                let still = PULLS.with(|p| p.borrow().get(&area).is_some_and(|x| x.triggered));
-                if !still {
-                    animating.set(false);
-                }
+        if let Some(final_pull) = done {
+            set_offset(area, final_pull);
+            // A refresh that is still running keeps the content resting; poll until it ends.
+            let still = PULLS.with(|p| p.borrow().get(&area).is_some_and(|x| x.triggered));
+            if !still {
+                animating.set(false);
+                running.set(false);
             }
-            None => {}
         }
     });
 }

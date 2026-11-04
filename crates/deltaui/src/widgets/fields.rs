@@ -85,6 +85,13 @@ impl TextInputView {
         self
     }
 
+    /// A font family by name for what is typed and the placeholder, see
+    /// [`TextView::family`](crate::widgets::TextView::family).
+    pub fn family(mut self, family: &'static str) -> Self {
+        self.cfg.family = Some(family);
+        self
+    }
+
     /// Font size in logical pixels.
     pub fn font_size(mut self, size: f32) -> Self {
         self.cfg.font_size = Some(size);
@@ -110,6 +117,8 @@ crate::view::forward!(TextInputView {
     fn on_change(f: impl Fn(&str) + 'static);
     /// [`TextInputView::mono`](crate::widgets::TextInputView::mono).
     fn mono();
+    /// [`TextInputView::family`](crate::widgets::TextInputView::family).
+    fn family(family: &'static str);
     /// [`TextInputView::font_size`](crate::widgets::TextInputView::font_size).
     fn font_size(size: f32);
     /// [`TextInputView::read_only`](crate::widgets::TextInputView::read_only).
@@ -161,6 +170,13 @@ impl TextAreaView {
         self
     }
 
+    /// A font family by name for what is typed and the placeholder, see
+    /// [`TextView::family`](crate::widgets::TextView::family).
+    pub fn family(mut self, family: &'static str) -> Self {
+        self.cfg.family = Some(family);
+        self
+    }
+
     /// Called after every edit by the user, with the new text.
     pub fn on_change(mut self, f: impl Fn(&str) + 'static) -> Self {
         self.cfg.on_change = Some(Box::new(f));
@@ -182,6 +198,8 @@ crate::view::forward!(TextAreaView {
     fn font_size(size: f32);
     /// [`TextAreaView::mono`](crate::widgets::TextAreaView::mono).
     fn mono();
+    /// [`TextAreaView::family`](crate::widgets::TextAreaView::family).
+    fn family(family: &'static str);
     /// [`TextAreaView::on_change`](crate::widgets::TextAreaView::on_change).
     fn on_change(f: impl Fn(&str) + 'static);
     /// [`TextAreaView::read_only`](crate::widgets::TextAreaView::read_only).
