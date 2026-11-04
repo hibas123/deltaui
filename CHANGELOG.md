@@ -4,6 +4,12 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## 0.0.19 - 2026-11-05
+
+### Fixed
+- `image(..).tint(..)` and `tint_with` draw correctly on the GPU renderer: the pixels are tinted once (cached per image and color) instead of with a `SrcIn` blend at paint time, which Vello Hybrid did not apply (a solid box).
+- Android: with `deltaui_winit` 0.30.15 `Destroy` ends the event loop, so `GameActivity.onDestroy` no longer blocks the main thread and the next start does not hang on the splash screen; a new activity in the same process starts a new event loop.
+
 ## 0.0.18 - 2026-11-04
 
 ### Fixed

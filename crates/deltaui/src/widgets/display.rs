@@ -149,6 +149,26 @@ impl ImageSource {
         &self.0
     }
 
+    /// The pixels as a one-color shape: the transparency is kept, the colors become `color`. Done
+    /// on the pixels, not with a blend mode at paint time (the GPU renderer ignores that).
+    fn tinted(&self, color: Color) -> ImageBrush {
+        let [r, g, b, a] = color.to_rgba8().to_u8_array();
+        let mut pixels = self.0.image.data.data().to_vec();
+        for px in pixels.chunks_exact_mut(4) {
+            px[0] = r;
+            px[1] = g;
+            px[2] = b;
+            px[3] = (u16::from(px[3]) * u16::from(a) / 255) as u8;
+        }
+        ImageBrush::new(ImageData {
+            data: peniko::Blob::new(Arc::new(pixels)),
+            format: ImageFormat::Rgba8,
+            alpha_type: ImageAlphaType::Alpha,
+            width: self.0.image.width,
+            height: self.0.image.height,
+        })
+    }
+
     /// Width and height in pixels.
     pub fn size(&self) -> (u32, u32) {
         (self.0.image.width, self.0.image.height)
@@ -232,6 +252,7 @@ impl View for ImageView {
             (f, current)
         });
         let draw_tint = tint.as_ref().map(|(_, c)| c.clone());
+        let tint_cache = RefCell::new(None::<((u64, [u8; 4]), ImageBrush)>);
         let id = custom_leaf(
             Some(Rc::new(move |max_w| {
                 // The natural size, shrunk to fit the width on offer.
@@ -251,15 +272,13 @@ impl View for ImageView {
                     p.with_fill_clip(content, |p| match &draw_tint {
                         None => p.draw_image(image.brush(), transform),
                         Some(color) => {
-                            // The image and the color, kept where the image is opaque.
-                            p.with_group(imaging::GroupRef::new(), |p| {
-                                p.draw_image(image.brush(), transform);
-                                let keep_image = imaging::Composite::new(
-                                    peniko::BlendMode::new(peniko::Mix::Normal, peniko::Compose::SrcIn),
-                                    1.0,
-                                );
-                                p.fill(content, color.get()).composite(keep_image).draw();
-                            });
+                            // Tinted pixels, made again only for another image or color.
+                            let key = (image.brush().image.data.id(), color.get().to_rgba8().to_u8_array());
+                            let mut cache = tint_cache.borrow_mut();
+                            if cache.as_ref().map(|(k, _)| *k) != Some(key) {
+                                *cache = Some((key, image.tinted(color.get())));
+                            }
+                            p.draw_image(&cache.as_ref().unwrap().1, transform);
                         }
                     });
                 }
