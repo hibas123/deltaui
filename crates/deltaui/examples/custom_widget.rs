@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use deltaui::kurbo::{RoundedRect, Size};
 use deltaui::prelude::*;
-use deltaui::{with_tree, Custom, Element};
+use deltaui::{Custom, Element, with_tree};
 
 /// A square color swatch that calls `on_click` when pressed.
 fn swatch(color: impl Fn() -> Color + 'static, on_click: impl Fn() + 'static) -> Element {

@@ -19,16 +19,19 @@ use std::hash::Hash;
 use std::pin::Pin;
 use std::rc::Rc;
 
-use deltaui_reactive::{Effect, Memo, Owner, Signal, spawn_in};
 use accesskit::Role;
+use deltaui_reactive::{Effect, Memo, Owner, Signal, spawn_in};
 use kurbo::Point;
 
 use crate::control::dynamic;
 use crate::theme::theme;
 use crate::view::{AnyView, Element, View, ViewExt};
-use crate::widgets::menu::{menu_layer, Menu, MenuAnchor};
-use crate::widgets::rows::{action_modifier, nav_target, MultiSelect, RowNav};
-use crate::widgets::{empty, icon_dynamic, interact, row, text, virtual_list_ctl, Icon, InteractAction, InteractFlags, InteractState, NavKey};
+use crate::widgets::menu::{Menu, MenuAnchor, menu_layer};
+use crate::widgets::rows::{MultiSelect, RowNav, action_modifier, nav_target};
+use crate::widgets::{
+    Icon, InteractAction, InteractFlags, InteractState, NavKey, empty, icon_dynamic, interact, row,
+    text, virtual_list_ctl,
+};
 
 /// Indentation per level.
 const INDENT: f64 = 16.0;
@@ -427,113 +430,118 @@ impl<T: Clone + Eq + Hash + 'static> View for TreeView<T> {
                         watch: true,
                         ..Default::default()
                     },
-                    InteractState { selected: Some(false), ..Default::default() },
+                    InteractState {
+                        selected: Some(false),
+                        ..Default::default()
+                    },
                     move |action| {
-                    if let InteractAction::Hover(over) = action {
-                        hovered.set(*over);
-                        return;
-                    }
-                    let Some(node) = node_at().filter(|n| !n.loading) else {
-                        return;
-                    };
-                    // Multi-selection: the modifier variants, mapped onto the plain ones.
-                    let (action, modifiers) = match action {
-                        InteractAction::ActivateWith(count, m) => {
-                            (InteractAction::Activate(*count), Some(*m))
+                        if let InteractAction::Hover(over) = action {
+                            hovered.set(*over);
+                            return;
                         }
-                        InteractAction::NavWith(key, m) => (InteractAction::Nav(*key), Some(*m)),
-                        other => (other.clone(), None),
-                    };
-                    if let (Some(multi), Some(m)) = (multi, modifiers) {
+                        let Some(node) = node_at().filter(|n| !n.loading) else {
+                            return;
+                        };
+                        // Multi-selection: the modifier variants, mapped onto the plain ones.
+                        let (action, modifiers) = match action {
+                            InteractAction::ActivateWith(count, m) => {
+                                (InteractAction::Activate(*count), Some(*m))
+                            }
+                            InteractAction::NavWith(key, m) => {
+                                (InteractAction::Nav(*key), Some(*m))
+                            }
+                            other => (other.clone(), None),
+                        };
+                        if let (Some(multi), Some(m)) = (multi, modifiers) {
+                            match &action {
+                                InteractAction::Activate(1) => {
+                                    multi.click(&items(), index, m);
+                                    selection.set(Some(node.item.clone()));
+                                    return;
+                                }
+                                InteractAction::Activate(0) if action_modifier(m) => {
+                                    multi.toggle(&node.item);
+                                    return;
+                                }
+                                InteractAction::Activate(_) => {
+                                    if !multi.selected.with_untracked(|s| s.contains(&node.item)) {
+                                        multi.only(&node.item, index);
+                                    }
+                                }
+                                InteractAction::Nav(key)
+                                    if !matches!(key, NavKey::Left | NavKey::Right)
+                                        && (m.shift() || action_modifier(m)) =>
+                                {
+                                    let all = items();
+                                    if let Some(target) = nav_target(*key, index, all.len()) {
+                                        multi.moved(&all, index, target, m);
+                                        selection.set(all.get(target).cloned());
+                                        nav_multi.focus(target);
+                                    }
+                                    return;
+                                }
+                                _ => {}
+                            }
+                        }
                         match &action {
-                            InteractAction::Activate(1) => {
-                                multi.click(&items(), index, m);
+                            InteractAction::SelectAll => {
+                                if let Some(multi) = multi {
+                                    multi.all(&items());
+                                }
+                            }
+                            InteractAction::Activate(count) => {
                                 selection.set(Some(node.item.clone()));
-                                return;
+                                if *count == 2 && node.has_children {
+                                    set_expanded(&node.item, !node.expanded);
+                                }
+                                if *count != 1
+                                    && let Some(f) = &on_activate
+                                {
+                                    (f.borrow_mut())(node.item);
+                                } else if *count == 0 && node.has_children {
+                                    set_expanded(&node.item, !node.expanded);
+                                }
                             }
-                            InteractAction::Activate(0) if action_modifier(m) => {
-                                multi.toggle(&node.item);
-                                return;
+                            InteractAction::Nav(NavKey::Right) => {
+                                if node.has_children && !node.expanded {
+                                    set_expanded(&node.item, true);
+                                } else if node.expanded {
+                                    go_to(index + 1);
+                                }
                             }
-                            InteractAction::Activate(_) => {
-                                if !multi.selected.with_untracked(|s| s.contains(&node.item)) {
+                            InteractAction::Nav(NavKey::Left) => {
+                                if node.expanded {
+                                    set_expanded(&node.item, false);
+                                } else if node.depth > 0 {
+                                    let parent = flat.with_untracked(|v| {
+                                        v[..index].iter().rposition(|n| n.depth < node.depth)
+                                    });
+                                    if let Some(parent) = parent {
+                                        go_to(parent);
+                                    }
+                                }
+                            }
+                            InteractAction::Nav(key) => {
+                                let len = flat.with_untracked(|v| v.len());
+                                if let Some(target) = nav_target(*key, index, len) {
+                                    go_to(target);
+                                }
+                            }
+                            InteractAction::ContextMenu { at, keyboard } => {
+                                if let Some(multi) = multi
+                                    && !multi.selected.with_untracked(|s| s.contains(&node.item))
+                                {
                                     multi.only(&node.item, index);
                                 }
-                            }
-                            InteractAction::Nav(key)
-                                if !matches!(key, NavKey::Left | NavKey::Right)
-                                    && (m.shift() || action_modifier(m)) =>
-                            {
-                                let all = items();
-                                if let Some(target) = nav_target(*key, index, all.len()) {
-                                    multi.moved(&all, index, target, m);
-                                    selection.set(all.get(target).cloned());
-                                    nav_multi.focus(target);
-                                }
-                                return;
+                                selection.set(Some(node.item.clone()));
+                                *menu_item.borrow_mut() = Some(node.item);
+                                menu_anchor.set(MenuAnchor::Point(*at));
+                                menu_focus_first.set(*keyboard);
+                                menu_open.set(false);
+                                menu_open.set(true);
                             }
                             _ => {}
                         }
-                    }
-                    match &action {
-                        InteractAction::SelectAll => {
-                            if let Some(multi) = multi {
-                                multi.all(&items());
-                            }
-                        }
-                        InteractAction::Activate(count) => {
-                            selection.set(Some(node.item.clone()));
-                            if *count == 2 && node.has_children {
-                                set_expanded(&node.item, !node.expanded);
-                            }
-                            if *count != 1
-                                && let Some(f) = &on_activate
-                            {
-                                (f.borrow_mut())(node.item);
-                            } else if *count == 0 && node.has_children {
-                                set_expanded(&node.item, !node.expanded);
-                            }
-                        }
-                        InteractAction::Nav(NavKey::Right) => {
-                            if node.has_children && !node.expanded {
-                                set_expanded(&node.item, true);
-                            } else if node.expanded {
-                                go_to(index + 1);
-                            }
-                        }
-                        InteractAction::Nav(NavKey::Left) => {
-                            if node.expanded {
-                                set_expanded(&node.item, false);
-                            } else if node.depth > 0 {
-                                let parent = flat.with_untracked(|v| {
-                                    v[..index].iter().rposition(|n| n.depth < node.depth)
-                                });
-                                if let Some(parent) = parent {
-                                    go_to(parent);
-                                }
-                            }
-                        }
-                        InteractAction::Nav(key) => {
-                            let len = flat.with_untracked(|v| v.len());
-                            if let Some(target) = nav_target(*key, index, len) {
-                                go_to(target);
-                            }
-                        }
-                        InteractAction::ContextMenu { at, keyboard } => {
-                            if let Some(multi) = multi
-                                && !multi.selected.with_untracked(|s| s.contains(&node.item))
-                            {
-                                multi.only(&node.item, index);
-                            }
-                            selection.set(Some(node.item.clone()));
-                            *menu_item.borrow_mut() = Some(node.item);
-                            menu_anchor.set(MenuAnchor::Point(*at));
-                            menu_focus_first.set(*keyboard);
-                            menu_open.set(false);
-                            menu_open.set(true);
-                        }
-                        _ => {}
-                    }
                     },
                 );
                 element.style(move |s| {
@@ -551,6 +559,12 @@ impl<T: Clone + Eq + Hash + 'static> View for TreeView<T> {
             None,
         );
         nav.set_ctl(list_ctl);
-        interact(list, Role::Tree, InteractFlags::default(), InteractState::default(), |_| {})
+        interact(
+            list,
+            Role::Tree,
+            InteractFlags::default(),
+            InteractState::default(),
+            |_| {},
+        )
     }
 }

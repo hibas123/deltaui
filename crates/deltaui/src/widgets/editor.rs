@@ -1,29 +1,29 @@
 //! The text editor: a Parley `PlainEditor` inside a node. Text fields, text areas and password
 //! fields are built on it.
 
+use deltaui_reactive::Instant;
 use std::cell::RefCell;
 use std::rc::Rc;
-use deltaui_reactive::Instant;
 use std::time::Duration;
 
-use deltaui_reactive::{Effect, Signal};
+use crate::paint_util::{BrushIndex, render_text};
 use accesskit::Role;
-use ui_events::keyboard::{Key, KeyState, NamedKey};
-use crate::paint_util::{render_text, BrushIndex};
-use ui_events::keyboard::KeyboardEvent;
+use deltaui_reactive::{Effect, Signal};
 use kurbo::{Affine, Point, Rect};
+use parley::PlainEditor;
 use parley::editing::PlainEditorDriver;
 use parley::style::StyleProperty;
-use parley::PlainEditor;
 use peniko::Brush;
-use taffy::prelude::*;
 use taffy::Style as TStyle;
+use taffy::prelude::*;
+use ui_events::keyboard::KeyboardEvent;
+use ui_events::keyboard::{Key, KeyState, NamedKey};
 
+use crate::text::{TextStyle, shape, with_fonts};
 use crate::theme::theme_peek;
 use crate::tree::*;
 use crate::view::{Element, TextSource};
 use crate::widgets::touch_selection::{self, End, Geo, Ops};
-use crate::text::{shape, with_fonts, TextStyle};
 
 const BULLET: &str = "•";
 const BULLET_LEN: usize = 3;
@@ -102,7 +102,9 @@ struct Ed {
 
 impl Ed {
     fn new(cfg: &EditorConfig) -> Self {
-        let size = cfg.font_size.unwrap_or_else(|| theme_peek(|t| t.font_base()));
+        let size = cfg
+            .font_size
+            .unwrap_or_else(|| theme_peek(|t| t.font_base()));
         let mut editor = PlainEditor::new(size);
         let mut ed = Self {
             editor: PlainEditor::new(size),
@@ -115,7 +117,13 @@ impl Ed {
             focused: false,
             placeholder: String::new(),
             dragging: false,
-            clicks: (Instant::now().checked_sub(Duration::from_secs(10)).unwrap_or_else(Instant::now), Point::ZERO, 0),
+            clicks: (
+                Instant::now()
+                    .checked_sub(Duration::from_secs(10))
+                    .unwrap_or_else(Instant::now),
+                Point::ZERO,
+                0,
+            ),
             touch_mode: false,
             drag_fixed: None,
             press_seq: 0,
@@ -138,17 +146,23 @@ impl Ed {
         let styles = self.editor.edit_styles();
         styles.insert(StyleProperty::Brush(BrushIndex(0)));
         if self.mono {
-            styles.insert(StyleProperty::FontFamily(parley::fontique::GenericFamily::Monospace.into()));
+            styles.insert(StyleProperty::FontFamily(
+                parley::fontique::GenericFamily::Monospace.into(),
+            ));
         } else if let Some(family) = self.family {
             styles.insert(StyleProperty::FontFamily(parley::FontFamily::named(family)));
         }
     }
 
     fn sync_size(&mut self) {
-        let size = self.explicit_size.unwrap_or_else(|| theme_peek(|t| t.font_base()));
+        let size = self
+            .explicit_size
+            .unwrap_or_else(|| theme_peek(|t| t.font_base()));
         if size != self.applied_size {
             self.applied_size = size;
-            self.editor.edit_styles().insert(StyleProperty::FontSize(size));
+            self.editor
+                .edit_styles()
+                .insert(StyleProperty::FontSize(size));
         }
     }
 
@@ -197,7 +211,11 @@ impl Ed {
         if self.read_only {
             return;
         }
-        let s = if self.multiline { s.replace("\r\n", "\n") } else { s.replace(['\n', '\r'], " ") };
+        let s = if self.multiline {
+            s.replace("\r\n", "\n")
+        } else {
+            s.replace(['\n', '\r'], " ")
+        };
         if s.is_empty() {
             return;
         }
@@ -231,12 +249,16 @@ impl Ed {
         if self.password {
             return None;
         }
-        self.editor.selected_text().filter(|t| !t.is_empty()).map(str::to_owned)
+        self.editor
+            .selected_text()
+            .filter(|t| !t.is_empty())
+            .map(str::to_owned)
     }
 
     fn prepare_layout(&mut self, width: Option<f32>) {
         self.sync_size();
-        self.editor.set_width(if self.multiline { width } else { None });
+        self.editor
+            .set_width(if self.multiline { width } else { None });
         with_fonts(|fo| {
             self.editor.layout(&mut fo.fcx, &mut fo.lcx);
         });
@@ -248,10 +270,19 @@ impl Ed {
 
     fn measure(&mut self, width: Option<f32>) -> (f32, f32) {
         // A field gives way when the room is short (0 is the minimum size).
-        let w = if self.multiline { width.unwrap_or(AREA_WIDTH) } else { width.map_or(NATURAL_WIDTH, |m| NATURAL_WIDTH.min(m)) };
+        let w = if self.multiline {
+            width.unwrap_or(AREA_WIDTH)
+        } else {
+            width.map_or(NATURAL_WIDTH, |m| NATURAL_WIDTH.min(m))
+        };
         self.prepare_layout(Some(w));
         let h = with_fonts(|fo| self.editor.layout(&mut fo.fcx, &mut fo.lcx).height());
-        let min = self.line_height() * if self.multiline && !self.read_only { AREA_LINES } else { 1.0 };
+        let min = self.line_height()
+            * if self.multiline && !self.read_only {
+                AREA_LINES
+            } else {
+                1.0
+            };
         (w, h.max(min))
     }
 
@@ -272,8 +303,18 @@ impl Ed {
             (at(first.x0, first.y1), at(last.x1, last.y1), false)
         };
         // A caret scrolled out of the field has no handle.
-        let inside = |p: Point| p.x >= origin.0 - 1.0 && p.x <= origin.0 + self.size.0 + 1.0 && p.y >= origin.1 - 1.0 && p.y <= origin.1 + self.size.1 + self.line_height() as f64 + 1.0;
-        (inside(start) && inside(end)).then_some(Geo { start, end, line_height: self.line_height() as f64, collapsed })
+        let inside = |p: Point| {
+            p.x >= origin.0 - 1.0
+                && p.x <= origin.0 + self.size.0 + 1.0
+                && p.y >= origin.1 - 1.0
+                && p.y <= origin.1 + self.size.1 + self.line_height() as f64 + 1.0
+        };
+        (inside(start) && inside(end)).then_some(Geo {
+            start,
+            end,
+            line_height: self.line_height() as f64,
+            collapsed,
+        })
     }
 
     /// The vertical scroll bar of a text area whose text is taller than it: (thumb start,
@@ -294,13 +335,16 @@ impl Ed {
 
     fn ensure_caret_visible(&mut self) {
         self.prepare_layout(Some(self.size.0 as f32));
-        let Some(c) = self.editor.cursor_geometry(1.5) else { return };
+        let Some(c) = self.editor.cursor_geometry(1.5) else {
+            return;
+        };
         let (w, h) = self.size;
         if w <= 0.0 || h <= 0.0 {
             return;
         }
         if !self.multiline {
-            let full = with_fonts(|fo| self.editor.layout(&mut fo.fcx, &mut fo.lcx).full_width()) as f64;
+            let full =
+                with_fonts(|fo| self.editor.layout(&mut fo.fcx, &mut fo.lcx).full_width()) as f64;
             if c.x1 - self.scroll.0 > w - 1.0 {
                 self.scroll.0 = c.x1 - w + 1.0;
             }
@@ -309,7 +353,8 @@ impl Ed {
             }
             self.scroll.0 = self.scroll.0.clamp(0.0, (full - w + 2.0).max(0.0));
         } else {
-            let total = with_fonts(|fo| self.editor.layout(&mut fo.fcx, &mut fo.lcx).height()) as f64;
+            let total =
+                with_fonts(|fo| self.editor.layout(&mut fo.fcx, &mut fo.lcx).height()) as f64;
             if c.y1 - self.scroll.1 > h {
                 self.scroll.1 = c.y1 - h;
             }
@@ -329,38 +374,69 @@ impl Ed {
             let l = self.editor.layout(&mut fo.fcx, &mut fo.lcx);
             (l.full_width() as f64, l.height() as f64)
         });
-        self.scroll.0 = self.scroll.0.clamp(0.0, (total.0 - size.width + 2.0).max(0.0));
+        self.scroll.0 = self
+            .scroll
+            .0
+            .clamp(0.0, (total.0 - size.width + 2.0).max(0.0));
         self.scroll.1 = self.scroll.1.clamp(0.0, (total.1 - size.height).max(0.0));
         let origin = Affine::translate((-self.scroll.0, -self.scroll.1));
         let empty = self.editor.raw_text().is_empty() && !self.editor.is_composing();
         if empty && !self.placeholder.is_empty() {
-            let style = TextStyle { size: self.applied_size, mono: self.mono, family: self.family, ..Default::default() };
+            let style = TextStyle {
+                size: self.applied_size,
+                mono: self.mono,
+                family: self.family,
+                ..Default::default()
+            };
             let mut layout = shape(&self.placeholder, &style, 1.0);
             // A shaped layout has no lines until it is broken.
-            layout.break_all_lines(if self.multiline { Some(size.width as f32) } else { None });
-            render_text(p, Affine::IDENTITY, &layout, &[Brush::Solid(t.placeholder)], false);
+            layout.break_all_lines(if self.multiline {
+                Some(size.width as f32)
+            } else {
+                None
+            });
+            render_text(
+                p,
+                Affine::IDENTITY,
+                &layout,
+                &[Brush::Solid(t.placeholder)],
+                false,
+            );
         }
         if self.focused && !disabled {
             let sel = t.accent.with_alpha(0.35);
             for (rect, _) in self.editor.selection_geometry().iter() {
-                p.fill(Rect::new(rect.x0, rect.y0, rect.x1, rect.y1) + origin.translation(), sel).draw();
+                p.fill(
+                    Rect::new(rect.x0, rect.y0, rect.x1, rect.y1) + origin.translation(),
+                    sel,
+                )
+                .draw();
             }
         }
         if let Some((y, len, _)) = self.bar() {
             let x = size.width;
-            p.fill(kurbo::RoundedRect::new(x - 7.0, y, x - 3.0, y + len, 2.0), t.text_disabled.with_alpha(0.55)).draw();
+            p.fill(
+                kurbo::RoundedRect::new(x - 7.0, y, x - 3.0, y + len, 2.0),
+                t.text_disabled.with_alpha(0.55),
+            )
+            .draw();
         }
         let color = if disabled { t.text_disabled } else { t.text };
-        let layout = with_fonts(|fo| {
+        with_fonts(|fo| {
             // The layout is borrowed from the editor, so it is drawn inside the closure.
             let l = self.editor.layout(&mut fo.fcx, &mut fo.lcx);
             render_text(p, origin, l, &[Brush::Solid(color)], false);
         });
-        let _ = layout;
-        if self.focused && self.caret_on && !disabled {
-            if let Some(c) = self.editor.cursor_geometry(1.5) {
-                p.fill(Rect::new(c.x0, c.y0, c.x1, c.y1) + origin.translation(), t.text).draw();
-            }
+        if self.focused
+            && self.caret_on
+            && !disabled
+            && let Some(c) = self.editor.cursor_geometry(1.5)
+        {
+            p.fill(
+                Rect::new(c.x0, c.y0, c.x1, c.y1) + origin.translation(),
+                t.text,
+            )
+            .draw();
         }
     }
 }
@@ -389,13 +465,18 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
     let leaf = with_tree(|t| {
         let leaf = t.new_custom(Custom {
             measure: Some(Rc::new(move |w| measure_ed.borrow_mut().measure(w))),
-            draw: Some(Rc::new(move |p, size, state| draw_ed.borrow_mut().draw(p, size, state.disabled))),
+            draw: Some(Rc::new(move |p, size, state| {
+                draw_ed.borrow_mut().draw(p, size, state.disabled)
+            })),
             inherit: false,
         });
         t.set_base(leaf, |s| {
             s.flex_grow = 1.0;
             s.flex_shrink = 1.0;
-            s.min_size = Size { width: length(0.0), height: length(0.0) };
+            s.min_size = Size {
+                width: length(0.0),
+                height: length(0.0),
+            };
         });
         t.set_clip(leaf, true);
         leaf
@@ -404,12 +485,23 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
         let w = t.new_box(TStyle {
             display: Display::Flex,
             flex_direction: FlexDirection::Row,
-            align_items: if multiline { AlignItems::STRETCH } else { AlignItems::CENTER },
+            align_items: if multiline {
+                AlignItems::STRETCH
+            } else {
+                AlignItems::CENTER
+            },
             ..Default::default()
         });
         t.add_child(w, leaf);
         t.set_focusable(w, true);
-        t.set_role(w, if password { Role::PasswordInput } else { Role::TextInput });
+        t.set_role(
+            w,
+            if password {
+                Role::PasswordInput
+            } else {
+                Role::TextInput
+            },
+        );
         let value_ed = ed.clone();
         t.set_value_fn(w, Rc::new(move || value_ed.borrow().text()));
         t.set_cursor(w, Cursor::Text);
@@ -452,22 +544,18 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
     }
 
     let focused = Signal::new(false);
-    deltaui_reactive::interval_while(
-        move || focused.get(),
-        Duration::from_millis(530),
-        {
-            let ed = ed.clone();
-            move || {
-                let on = {
-                    let mut e = ed.borrow_mut();
-                    e.caret_on = !e.caret_on;
-                    e.caret_on
-                };
-                let _ = on;
-                touch(leaf, false);
-            }
-        },
-    );
+    deltaui_reactive::interval_while(move || focused.get(), Duration::from_millis(530), {
+        let ed = ed.clone();
+        move || {
+            let on = {
+                let mut e = ed.borrow_mut();
+                e.caret_on = !e.caret_on;
+                e.caret_on
+            };
+            let _ = on;
+            touch(leaf, false);
+        }
+    });
 
     let on_submit = Rc::new(RefCell::new(cfg.on_submit));
     let on_cancel = Rc::new(RefCell::new(cfg.on_cancel));
@@ -503,8 +591,16 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
                     let r = e.editor.raw_selection().text_range();
                     let raw = e.editor.raw_text();
                     let at = r.start.min(raw.len());
-                    let from = raw[..at].char_indices().rev().nth(255).map_or(0, |(i, _)| i);
-                    if e.password { String::new() } else { raw[from..at].to_owned() }
+                    let from = raw[..at]
+                        .char_indices()
+                        .rev()
+                        .nth(255)
+                        .map_or(0, |(i, _)| i);
+                    if e.password {
+                        String::new()
+                    } else {
+                        raw[from..at].to_owned()
+                    }
                 };
                 crate::ime::set_context(&before);
             }
@@ -571,13 +667,19 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
             begin_drag: Rc::new(move |end| {
                 let mut e = begin_ed.borrow_mut();
                 let r = e.editor.raw_selection().text_range();
-                e.drag_fixed = (!r.is_empty()).then(|| if end == End::Start { r.end } else { r.start });
+                e.drag_fixed =
+                    (!r.is_empty()).then(|| if end == End::Start { r.end } else { r.start });
             }),
             drag: Rc::new(move |p: Point| {
                 {
                     let mut e = drag_ed.borrow_mut();
-                    let Some(o) = with_tree(|t| t.exists(leaf).then(|| t.rect_of(leaf))) else { return };
-                    let (px, py) = ((p.x - o.x0 + e.scroll.0) as f32, (p.y - o.y0 + e.scroll.1) as f32);
+                    let Some(o) = with_tree(|t| t.exists(leaf).then(|| t.rect_of(leaf))) else {
+                        return;
+                    };
+                    let (px, py) = (
+                        (p.x - o.x0 + e.scroll.0) as f32,
+                        (p.y - o.y0 + e.scroll.1) as f32,
+                    );
                     let w = e.size.0 as f32;
                     e.prepare_layout(Some(w));
                     let fixed = e.drag_fixed;
@@ -601,7 +703,9 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
         });
         let refresh_ed = ed.clone();
         let refresh: Rc<dyn Fn()> = Rc::new(move || {
-            let Some(origin) = with_tree(|t| t.exists(leaf).then(|| t.rect_of(leaf))) else { return };
+            let Some(origin) = with_tree(|t| t.exists(leaf).then(|| t.rect_of(leaf))) else {
+                return;
+            };
             let geo = refresh_ed.borrow_mut().touch_geo((origin.x0, origin.y0));
             ui.set(geo);
         });
@@ -635,11 +739,17 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
             }
             // While the keyboard composes a word only Enter in a single-line field gets through:
             // the word is part of the text it submits.
-            if ed.borrow().editor.is_composing() && !(matches!(&ev.key, Key::Named(NamedKey::Enter)) && !ed.borrow().multiline) {
+            if ed.borrow().editor.is_composing()
+                && !(matches!(&ev.key, Key::Named(NamedKey::Enter)) && !ed.borrow().multiline)
+            {
                 return false;
             }
             let shift = ev.modifiers.shift();
-            let action = if cfg!(target_os = "macos") { ev.modifiers.meta() } else { ev.modifiers.ctrl() };
+            let action = if cfg!(target_os = "macos") {
+                ev.modifiers.meta()
+            } else {
+                ev.modifiers.ctrl()
+            };
             let mut edited = false;
             let mut moved = true;
             {
@@ -671,7 +781,13 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
                         return true;
                     }
                     Key::Character(c) if action && c.eq_ignore_ascii_case("a") => {
-                        e.with_driver(|d| if shift { d.collapse_selection() } else { d.select_all() });
+                        e.with_driver(|d| {
+                            if shift {
+                                d.collapse_selection()
+                            } else {
+                                d.select_all()
+                            }
+                        });
                     }
                     Key::Named(NamedKey::ArrowLeft) => e.with_driver(|d| match (action, shift) {
                         (true, true) => d.select_word_left(),
@@ -685,8 +801,16 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
                         (false, true) => d.select_right(),
                         (false, false) => d.move_right(),
                     }),
-                    Key::Named(NamedKey::ArrowUp) if e.multiline => e.with_driver(|d| if shift { d.select_up() } else { d.move_up() }),
-                    Key::Named(NamedKey::ArrowDown) if e.multiline => e.with_driver(|d| if shift { d.select_down() } else { d.move_down() }),
+                    Key::Named(NamedKey::ArrowUp) if e.multiline => {
+                        e.with_driver(|d| if shift { d.select_up() } else { d.move_up() })
+                    }
+                    Key::Named(NamedKey::ArrowDown) if e.multiline => e.with_driver(|d| {
+                        if shift {
+                            d.select_down()
+                        } else {
+                            d.move_down()
+                        }
+                    }),
                     Key::Named(NamedKey::Home) => e.with_driver(|d| match (action, shift) {
                         (true, true) => d.select_to_text_start(),
                         (true, false) => d.move_to_text_start(),
@@ -704,7 +828,13 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
                         edited = true;
                     }
                     Key::Named(NamedKey::Backspace) if !e.read_only => {
-                        e.delete_with(|d| if action { d.backdelete_word() } else { d.backdelete() });
+                        e.delete_with(|d| {
+                            if action {
+                                d.backdelete_word()
+                            } else {
+                                d.backdelete()
+                            }
+                        });
                         edited = true;
                     }
                     Key::Named(NamedKey::Enter) => {
@@ -728,7 +858,12 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
                         }
                         return false;
                     }
-                    Key::Character(text) if !action && !ev.modifiers.alt() || matches!(&ev.key, Key::Character(_)) && ev.modifiers.alt() && ev.modifiers.ctrl() => {
+                    Key::Character(text)
+                        if !action && !ev.modifiers.alt()
+                            || matches!(&ev.key, Key::Character(_))
+                                && ev.modifiers.alt()
+                                && ev.modifiers.ctrl() =>
+                    {
                         let text = text.to_string();
                         e.insert(&text);
                         edited = true;
@@ -750,9 +885,18 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
             let mut state = ed.borrow_mut();
             let (px, py) = ((x + state.scroll.0) as f32, (y + state.scroll.1) as f32);
             match e.phase {
-                Phase::Down if e.button == 0 && !e.touch && x >= state.size.0 - 12.0 && state.bar().is_some() => {
+                Phase::Down
+                    if e.button == 0
+                        && !e.touch
+                        && x >= state.size.0 - 12.0
+                        && state.bar().is_some() =>
+                {
                     let (start, len, max) = state.bar().unwrap();
-                    let grab = if y >= start && y <= start + len { y - start } else { len / 2.0 };
+                    let grab = if y >= start && y <= start + len {
+                        y - start
+                    } else {
+                        len / 2.0
+                    };
                     state.bar_drag = Some(grab);
                     let track = (state.size.1 - len).max(1.0);
                     state.scroll.1 = ((y - grab) / track * max).clamp(0.0, max);
@@ -773,7 +917,13 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
                     let now = Instant::now();
                     let pos = Point::new(e.wx, e.wy);
                     let (last, last_pos, n) = state.clicks;
-                    let count = if now.duration_since(last) < MULTI_CLICK && (pos - last_pos).hypot() < 6.0 { n % 3 + 1 } else { 1 };
+                    let count = if now.duration_since(last) < MULTI_CLICK
+                        && (pos - last_pos).hypot() < 6.0
+                    {
+                        n % 3 + 1
+                    } else {
+                        1
+                    };
                     state.clicks = (now, pos, count);
                     state.dragging = !e.touch;
                     // Handles show once a tap is over, or a word is selected.
@@ -793,7 +943,10 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
                             }
                             {
                                 let mut e = ed.borrow_mut();
-                                if e.press_seq != seq || e.press_at.is_none() || e.editor.is_composing() {
+                                if e.press_seq != seq
+                                    || e.press_at.is_none()
+                                    || e.editor.is_composing()
+                                {
                                     return;
                                 }
                                 let (px, py) = (e.press_pos.0 as f32, e.press_pos.1 as f32);
@@ -839,7 +992,11 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
                         touch_ui.show_menu(true);
                     }
                 }
-                Phase::Move if state.press_at.is_some_and(|p| (p.0 - e.wx).hypot(p.1 - e.wy) > 8.0) => {
+                Phase::Move
+                    if state
+                        .press_at
+                        .is_some_and(|p| (p.0 - e.wx).hypot(p.1 - e.wy) > 8.0) =>
+                {
                     // A finger that moves is scrolling or dragging, not pressing and holding.
                     state.press_at = None;
                 }
@@ -853,7 +1010,11 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
                 Phase::Up | Phase::Cancel => {
                     state.dragging = false;
                     // A tap shows the caret's handle.
-                    if e.phase == Phase::Up && e.touch && state.press_at.is_some() && !state.touch_mode {
+                    if e.phase == Phase::Up
+                        && e.touch
+                        && state.press_at.is_some()
+                        && !state.touch_mode
+                    {
                         state.touch_mode = true;
                         state.press_at = None;
                         drop(state);
@@ -874,11 +1035,14 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
             let mut e = ed.borrow_mut();
             let before = e.scroll;
             if e.multiline {
-                let total = with_fonts(|fo| e.editor.layout(&mut fo.fcx, &mut fo.lcx).height()) as f64;
+                let total =
+                    with_fonts(|fo| e.editor.layout(&mut fo.fcx, &mut fo.lcx).height()) as f64;
                 e.scroll.1 = (e.scroll.1 + dy).clamp(0.0, (total - e.size.1).max(0.0));
             } else {
-                let full = with_fonts(|fo| e.editor.layout(&mut fo.fcx, &mut fo.lcx).full_width()) as f64;
-                e.scroll.0 = (e.scroll.0 + dx + if dx == 0.0 { dy } else { 0.0 }).clamp(0.0, (full - e.size.0 + 2.0).max(0.0));
+                let full =
+                    with_fonts(|fo| e.editor.layout(&mut fo.fcx, &mut fo.lcx).full_width()) as f64;
+                e.scroll.0 = (e.scroll.0 + dx + if dx == 0.0 { dy } else { 0.0 })
+                    .clamp(0.0, (full - e.size.0 + 2.0).max(0.0));
             }
             let moved = e.scroll != before;
             drop(e);
@@ -913,8 +1077,16 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
                     let r = e.editor.raw_selection().text_range();
                     let raw = e.editor.raw_text();
                     let at = r.start.min(raw.len());
-                    let from = raw[..at].char_indices().rev().nth(255).map_or(0, |(i, _)| i);
-                    if e.password { String::new() } else { raw[from..at].to_owned() }
+                    let from = raw[..at]
+                        .char_indices()
+                        .rev()
+                        .nth(255)
+                        .map_or(0, |(i, _)| i);
+                    if e.password {
+                        String::new()
+                    } else {
+                        raw[from..at].to_owned()
+                    }
                 };
                 crate::ime::set_context(&before);
                 crate::ime::set_active(true);

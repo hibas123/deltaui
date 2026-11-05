@@ -33,7 +33,9 @@ impl RowNav {
 
     /// Focuses row `index`, scrolling it into view.
     pub(crate) fn focus(&self, index: usize) {
-        let Some(ctl) = self.ctl.borrow().clone() else { return };
+        let Some(ctl) = self.ctl.borrow().clone() else {
+            return;
+        };
         match ctl.node_of(index) {
             Some(node) => {
                 crate::input::focus(node);
@@ -124,7 +126,12 @@ impl<T: Clone + PartialEq + 'static> MultiSelect<T> {
     }
 
     /// A click on row `index` with `modifiers`.
-    pub(crate) fn click(&self, items: &[T], index: usize, modifiers: ui_events::keyboard::Modifiers) {
+    pub(crate) fn click(
+        &self,
+        items: &[T],
+        index: usize,
+        modifiers: ui_events::keyboard::Modifiers,
+    ) {
         let Some(item) = items.get(index) else { return };
         let add = action_modifier(modifiers);
         match self.anchor.get_value() {
@@ -235,7 +242,7 @@ where
 
     use crate::theme::theme;
     use crate::view::{View, ViewExt};
-    use crate::widgets::{icon, interact, row, Icon, InteractAction, InteractFlags, InteractState};
+    use crate::widgets::{Icon, InteractAction, InteractFlags, InteractState, icon, interact, row};
 
     let key = Rc::new(key);
     let position_key = key.clone();
@@ -266,22 +273,27 @@ where
             let element = interact(
                 content,
                 Role::ListItem,
-                InteractFlags { focusable: true, nav_keys: true, modifiers: true, watch: true, ..Default::default() },
+                InteractFlags {
+                    focusable: true,
+                    nav_keys: true,
+                    modifiers: true,
+                    watch: true,
+                    ..Default::default()
+                },
                 InteractState::default(),
                 move |action| {
                     if let InteractAction::Hover(over) = action {
                         hovered.set(*over);
                         return;
                     }
-                    if let InteractAction::NavWith(nav, modifiers) = action {
-                        if modifiers.alt() {
-                            if let Some(from) = action_position(&action_key) {
-                                match nav {
-                                    NavKey::Up if from > 0 => move_item(from, from - 1),
-                                    NavKey::Down => move_item(from, from + 1),
-                                    _ => {}
-                                }
-                            }
+                    if let InteractAction::NavWith(nav, modifiers) = action
+                        && modifiers.alt()
+                        && let Some(from) = action_position(&action_key)
+                    {
+                        match nav {
+                            NavKey::Up if from > 0 => move_item(from, from - 1),
+                            NavKey::Down => move_item(from, from + 1),
+                            _ => {}
                         }
                     }
                 },
@@ -295,10 +307,7 @@ where
                         .padding_xy(8.0, 6.0)
                         .rounded()
                         .when(hovered.get(), |s| s.background(t.control_hover))
-                        .border(
-                            crate::theme::border_width(),
-                            peniko::Color::TRANSPARENT,
-                        )
+                        .border(crate::theme::border_width(), peniko::Color::TRANSPARENT)
                         .focused(|s| s.border_color(t.focus));
                     // Where the dragged row will land.
                     if over.get() {

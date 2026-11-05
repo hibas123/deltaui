@@ -144,6 +144,7 @@ pub(crate) fn take_requests() -> Vec<DragRequest> {
     REQUESTS.with(|r| std::mem::take(&mut *r.borrow_mut()))
 }
 
+#[allow(dead_code)]
 #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub(crate) fn has_requests() -> bool {
     REQUESTS.with(|r| !r.borrow().is_empty())

@@ -13,16 +13,19 @@
 //! that component's signals and contexts directly. On the web and on Android, where there are no
 //! OS windows, it is shown as a floating panel inside the app.
 
-#![cfg_attr(any(target_arch = "wasm32", target_os = "android"), allow(unused_imports, dead_code))]
+#![cfg_attr(
+    any(target_arch = "wasm32", target_os = "android"),
+    allow(unused_imports, dead_code)
+)]
 
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use deltaui_reactive::{on_cleanup, provide_context, untrack, use_context, Effect, Owner, Signal};
+use deltaui_reactive::{Effect, Owner, Signal, on_cleanup, provide_context, untrack, use_context};
 use kurbo::{Point, Size};
 
-use crate::tree::{with_tree, WinId};
+use crate::tree::WinId;
 use crate::view::{Element, IntoText, TextSource, View};
 
 /// Identifies a window across platforms: the window's id in the tree, or a number reserved
@@ -410,6 +413,7 @@ impl WindowHandle {
         self.scale.set_if_changed(scale);
     }
 
+    #[allow(dead_code)]
     /// Whether the insets differ from the ones before.
     pub(crate) fn report_safe_area(&self, insets: Insets) -> bool {
         let changed = self.safe_area.with_untracked(|old| *old != insets);
@@ -465,14 +469,16 @@ pub(crate) fn handle_of(key: WindowKey) -> Option<WindowHandle> {
 pub(crate) fn fit_width(window: Option<WindowHandle>, px: f64, margin: f64) -> f64 {
     let Some(window) = window else { return px };
     let bars = window.safe_area();
-    px.min(window.width() - bars.left - bars.right - 2.0 * margin).max(MIN_FIT)
+    px.min(window.width() - bars.left - bars.right - 2.0 * margin)
+        .max(MIN_FIT)
 }
 
 /// Like [`fit_width`], for a height.
 pub(crate) fn fit_height(window: Option<WindowHandle>, px: f64, margin: f64) -> f64 {
     let Some(window) = window else { return px };
     let bars = window.safe_area();
-    px.min(window.height() - bars.top - bars.bottom - 2.0 * margin).max(MIN_FIT)
+    px.min(window.height() - bars.top - bars.bottom - 2.0 * margin)
+        .max(MIN_FIT)
 }
 
 /// The least [`fit_width`] and [`fit_height`] go down to.
@@ -493,7 +499,12 @@ pub(crate) fn current_window_key() -> Option<WindowKey> {
 pub(crate) fn capture_window_context() -> impl Fn() + Clone {
     // A task started from an event handler has no context: the main window is the best guess.
     let ctx = use_context::<WindowContext>().or_else(|| {
-        HANDLES.with(|h| h.borrow().get(&MAIN_WINDOW).copied()).map(|handle| WindowContext { key: MAIN_WINDOW, handle })
+        HANDLES
+            .with(|h| h.borrow().get(&MAIN_WINDOW).copied())
+            .map(|handle| WindowContext {
+                key: MAIN_WINDOW,
+                handle,
+            })
     });
     move || {
         if let Some(ctx) = ctx.clone() {
@@ -526,14 +537,20 @@ pub(crate) fn build_root<V: View>(
                 display: Display::Flex,
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::STRETCH,
-                size: taffy::Size { width: percent(1.0), height: percent(1.0) },
+                size: taffy::Size {
+                    width: percent(1.0),
+                    height: percent(1.0),
+                },
                 ..Default::default()
             });
             t.add_child(root, content.id());
             t.set_base(content.id(), |s| {
                 s.flex_grow = 1.0;
                 s.flex_shrink = 1.0;
-                s.min_size = taffy::Size { width: length(0.0), height: length(0.0) };
+                s.min_size = taffy::Size {
+                    width: length(0.0),
+                    height: length(0.0),
+                };
             });
             root
         });
@@ -542,7 +559,12 @@ pub(crate) fn build_root<V: View>(
             with_tree(|t| {
                 if t.exists(root) {
                     t.set_base(root, move |s| {
-                        s.padding = taffy::Rect { left: length(b.left as f32), right: length(b.right as f32), top: length(b.top as f32), bottom: length(b.bottom as f32) };
+                        s.padding = taffy::Rect {
+                            left: length(b.left as f32),
+                            right: length(b.right as f32),
+                            top: length(b.top as f32),
+                            bottom: length(b.bottom as f32),
+                        };
                     });
                 }
             });
@@ -571,7 +593,11 @@ pub fn close_window() {
 /// A separate window, open while `open` is `true`. Place it anywhere in your view tree
 /// (it takes no space); its content shares the surrounding component's state.
 #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
-pub fn window<V: View>(open: Signal<bool>, options: WindowOptions, content: impl Fn() -> V + 'static) -> Element {
+pub fn window<V: View>(
+    open: Signal<bool>,
+    options: WindowOptions,
+    content: impl Fn() -> V + 'static,
+) -> Element {
     let parent = Owner::current();
     let options = Rc::new(options);
     let current: Rc<RefCell<Option<(WindowKey, Owner)>>> = Rc::default();
@@ -638,7 +664,11 @@ pub fn window<V: View>(open: Signal<bool>, options: WindowOptions, content: impl
 /// On the web and on Android there are no OS windows: the window is shown as a floating panel
 /// with a title bar and a close button (kept inside the app's window, and closed by Back).
 #[cfg(any(target_arch = "wasm32", target_os = "android"))]
-pub fn window<V: View>(open: Signal<bool>, options: WindowOptions, content: impl Fn() -> V + 'static) -> Element {
+pub fn window<V: View>(
+    open: Signal<bool>,
+    options: WindowOptions,
+    content: impl Fn() -> V + 'static,
+) -> Element {
     // Needs the modal; ported with the overlays.
     let _ = (open, options, content);
     crate::widgets::empty()

@@ -1,8 +1,8 @@
 //! Hovering an option of an open dropdown colors its label.
 
 use deltaui::prelude::*;
-use deltaui::testing::Harness;
 use deltaui::properties::ContentColor;
+use deltaui::testing::Harness;
 
 #[test]
 fn hovered_dropdown_option_gets_the_hover_color() {
@@ -12,7 +12,7 @@ fn hovered_dropdown_option_gets_the_hover_color() {
         Harness::new(move || dropdown(value, [(0usize, "Germany"), (1, "France"), (2, "Japan")]));
     h.click_text("Germany");
     let japan = h.find_text("Japan").unwrap();
-    let idle = h.inherited_property::<ContentColor>(japan);
+    let _idle = h.inherited_property::<ContentColor>(japan);
     h.hover(japan);
     let hovered = h.inherited_property::<ContentColor>(japan);
     assert_eq!(hovered, ContentColor::new(Theme::cybercore().accent));

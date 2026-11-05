@@ -65,10 +65,10 @@ pub use widget::{ConnectionDrop, ContextEvent, ContextTarget};
 
 use widget::{Btn, Ctx, Editor, EditorAction, Options, Press, ViewCommand};
 
-use crate::tree::*;
-use crate::widgets::controls::custom_leaf;
 use crate::theme::theme;
+use crate::tree::*;
 use crate::view::{Element, View};
+use crate::widgets::controls::custom_leaf;
 
 const HISTORY: usize = 100;
 
@@ -623,10 +623,17 @@ impl View for NodeEditorView {
         let initial = graph.commands.update_value(std::mem::take);
         let (height, fill_height) = (opts.height as f32, opts.fill_height);
         let description = opts.description.clone();
-        let editor = Rc::new(RefCell::new(Editor::new(graph.data.get_untracked(), graph.selection.get_untracked(), opts, initial)));
+        let editor = Rc::new(RefCell::new(Editor::new(
+            graph.data.get_untracked(),
+            graph.selection.get_untracked(),
+            opts,
+            initial,
+        )));
         let draw_editor = editor.clone();
         let id = custom_leaf(
-            Some(Rc::new(move |max_w| (max_w.unwrap_or(720.0).max(160.0), height))),
+            Some(Rc::new(move |max_w| {
+                (max_w.unwrap_or(720.0).max(160.0), height)
+            })),
             false,
             move |p, size, st| {
                 let mut e = draw_editor.borrow_mut();
@@ -642,7 +649,13 @@ impl View for NodeEditorView {
         }
         // The graph and the selection flow into the editor; the first run is the state it was
         // built with.
-        let redraw = move || with_tree(|t| if t.exists(id) { t.invalidate(id) });
+        let redraw = move || {
+            with_tree(|t| {
+                if t.exists(id) {
+                    t.invalidate(id)
+                }
+            })
+        };
         let mut first = true;
         let e = editor.clone();
         Effect::new(move || {
@@ -798,7 +811,13 @@ impl View for NodeEditorView {
         // After every layout: the editor learns its size and tells the app what it measured.
         let (e, d) = (editor.clone(), deliver.clone());
         let hook = add_layout_hook(Rc::new(move || {
-            let (w, h) = with_tree(|t| if t.exists(id) { t.size_of(id) } else { (0.0, 0.0) });
+            let (w, h) = with_tree(|t| {
+                if t.exists(id) {
+                    t.size_of(id)
+                } else {
+                    (0.0, 0.0)
+                }
+            });
             if w < 1.0 {
                 return false;
             }
@@ -818,7 +837,11 @@ impl View for NodeEditorView {
             let (e, d) = (editor.clone(), deliver.clone());
             Rc::new(move |ctx: Ctx| {
                 if ctx.relayout {
-                    with_tree(|t| if t.exists(id) { t.invalidate_layout(id) });
+                    with_tree(|t| {
+                        if t.exists(id) {
+                            t.invalidate_layout(id)
+                        }
+                    });
                 }
                 if ctx.focus {
                     crate::input::focus(id);
@@ -857,7 +880,11 @@ impl View for NodeEditorView {
             let e = editor.clone();
             move || {
                 if e.borrow().needs_relayout() {
-                    with_tree(|t| if t.exists(id) { t.invalidate_layout(id) });
+                    with_tree(|t| {
+                        if t.exists(id) {
+                            t.invalidate_layout(id)
+                        }
+                    });
                 }
             }
         };
@@ -868,9 +895,15 @@ impl View for NodeEditorView {
             t.set_role(id, accesskit::Role::Group);
             let (label, _) = editor.borrow().description();
             t.set_label(id, Some(Rc::from(label.as_str())));
-            let (pe, pe_handle, la, after_p) = (editor.clone(), handle.clone(), last_at.clone(), after.clone());
-            let clicks: Rc<std::cell::Cell<(deltaui_reactive::Instant, Point, u8)>> =
-                Rc::new(std::cell::Cell::new((deltaui_reactive::Instant::now(), Point::ZERO, 0)));
+            let (pe, pe_handle, la, after_p) = (
+                editor.clone(),
+                handle.clone(),
+                last_at.clone(),
+                after.clone(),
+            );
+            let clicks: Rc<std::cell::Cell<(deltaui_reactive::Instant, Point, u8)>> = Rc::new(
+                std::cell::Cell::new((deltaui_reactive::Instant::now(), Point::ZERO, 0)),
+            );
             let h = t.handlers_mut(id);
             h.pointer = Some(Rc::new(move |e: &Ptr| {
                 let at = Point::new(e.x, e.y);
@@ -883,16 +916,36 @@ impl View for NodeEditorView {
                     Phase::Down => {
                         let now = deltaui_reactive::Instant::now();
                         let (t0, p0, n0) = clicks.get();
-                        let count = if now.duration_since(t0).as_millis() < 450 && (at - p0).hypot() < 6.0 { n0 + 1 } else { 1 };
+                        let count = if now.duration_since(t0).as_millis() < 450
+                            && (at - p0).hypot() < 6.0
+                        {
+                            n0 + 1
+                        } else {
+                            1
+                        };
                         clicks.set((now, at, count));
                         let button = match e.button {
                             2 => Btn::Secondary,
                             1 => Btn::Auxiliary,
                             _ => Btn::Primary,
                         };
-                        ed.down(&mut ctx, &Press { at, window, button, touch: e.touch, count, mods: mods_of(e), id: e.id });
+                        ed.down(
+                            &mut ctx,
+                            &Press {
+                                at,
+                                window,
+                                button,
+                                touch: e.touch,
+                                count,
+                                mods: mods_of(e),
+                                id: e.id,
+                            },
+                        );
                     }
-                    Phase::Move => { let pr = e.button != 0 || ed.is_pressed(); ed.moved(&mut ctx, at, window, e.touch, e.id, pr) },
+                    Phase::Move => {
+                        let pr = e.button != 0 || ed.is_pressed();
+                        ed.moved(&mut ctx, at, window, e.touch, e.id, pr)
+                    }
                     Phase::Up => ed.up(&mut ctx, at, window, e.id),
                     Phase::Cancel => ed.cancelled(&mut ctx),
                 }
@@ -913,7 +966,10 @@ impl View for NodeEditorView {
             let (fe, fh) = (editor.clone(), handle.clone());
             h.focus = Some(Rc::new(move |focused| {
                 fe.borrow_mut().focus_changed(focused);
-                fh(Ctx { redraw: true, ..Ctx::default() });
+                fh(Ctx {
+                    redraw: true,
+                    ..Ctx::default()
+                });
             }));
             let (ke, kh, ka) = (editor.clone(), handle.clone(), after.clone());
             h.key = Some(Rc::new(move |k: &ui_events::keyboard::KeyboardEvent| {
@@ -927,7 +983,12 @@ impl View for NodeEditorView {
                 ka();
                 used
             }));
-            let (we, wh, wa, wla) = (editor.clone(), handle.clone(), after.clone(), last_at.clone());
+            let (we, wh, wa, wla) = (
+                editor.clone(),
+                handle.clone(),
+                after.clone(),
+                last_at.clone(),
+            );
             h.wheel = Some(Rc::new(move |dx, dy| {
                 let mut ctx = Ctx::default();
                 let mut ed = we.borrow_mut();
@@ -944,7 +1005,11 @@ impl View for NodeEditorView {
                 let mut ctx = Ctx::default();
                 let mut ed = ne.borrow_mut();
                 let (view, fits) = ed.view_marker();
-                let at = if cx == 0.0 && cy == 0.0 { nla.get() } else { Point::new(cx, cy) };
+                let at = if cx == 0.0 && cy == 0.0 {
+                    nla.get()
+                } else {
+                    Point::new(cx, cy)
+                };
                 ed.pinch_by(&mut ctx, at, scale);
                 ed.user_moved(view, fits);
                 drop(ed);

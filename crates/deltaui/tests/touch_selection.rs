@@ -1,8 +1,8 @@
 //! Selecting text with a finger: long press, handles and the toolbar.
 
+use deltaui::NodeId;
 use deltaui::prelude::*;
 use deltaui::testing::Harness;
-use deltaui::NodeId;
 use kurbo::{Point, Vec2};
 
 fn rect_of(h: &Harness, id: NodeId) -> kurbo::Rect {
@@ -11,10 +11,13 @@ fn rect_of(h: &Harness, id: NodeId) -> kurbo::Rect {
 
 /// The selection handles currently shown.
 fn handles(h: &Harness) -> Vec<NodeId> {
-    h.canvases().into_iter().filter(|id| {
-        let r = h.rect_of(*id);
-        (r.width() - 30.0).abs() < 0.5 && (r.height() - 36.0).abs() < 0.5
-    }).collect()
+    h.canvases()
+        .into_iter()
+        .filter(|id| {
+            let r = h.rect_of(*id);
+            (r.width() - 30.0).abs() < 0.5 && (r.height() - 36.0).abs() < 0.5
+        })
+        .collect()
 }
 
 /// Presses and holds on `at` for `ms`, then lifts.
@@ -71,7 +74,10 @@ fn copy_cut_paste_and_select_all_from_the_toolbar() {
     h.animate(32);
     assert_eq!(read_clipboard(&mut h).as_deref(), Some("brave"));
     assert_eq!(value.get_untracked(), "hello brave world");
-    assert!(h.find_text("Paste").is_none(), "the toolbar closes after copying");
+    assert!(
+        h.find_text("Paste").is_none(),
+        "the toolbar closes after copying"
+    );
 
     // Cut removes the word and keeps it on the clipboard.
     long_press(&mut h, at, 700);
@@ -107,7 +113,10 @@ fn a_drag_or_a_long_press_that_moves_does_not_start_a_selection() {
     h.touch_move(0, at + Vec2::new(30.0, 0.0));
     h.animate(700);
     h.touch_up(0, at + Vec2::new(30.0, 0.0));
-    assert!(handles(&h).is_empty() && h.find_text("Paste").is_none(), "no handles, no toolbar");
+    assert!(
+        handles(&h).is_empty() && h.find_text("Paste").is_none(),
+        "no handles, no toolbar"
+    );
 }
 
 #[test]

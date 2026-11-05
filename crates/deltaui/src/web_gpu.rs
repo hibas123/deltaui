@@ -12,10 +12,10 @@
 //! given to [`init`] report that, and the shell then draws on the CPU and starts over on a new
 //! canvas (see `web.rs`).
 
+use imaging::record::Scene;
 use imaging_vello_hybrid::VelloHybridRenderer;
 use imaging_wgpu::wgpu::{self, util::TextureBlitter};
 use imaging_wgpu::{TextureRenderer as _, TextureViewTarget};
-use imaging::record::Scene;
 use web_sys::HtmlCanvasElement;
 
 /// Which browser API to use, from the `gpu` URL parameter.

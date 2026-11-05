@@ -103,7 +103,9 @@ impl Fonts {
 
     /// Puts the family `name` first in the lists of `generics`; whether there is such a family.
     fn set_generic(&mut self, generics: &[GenericFamily], name: &str) -> bool {
-        let Some(id) = self.fcx.collection.family_id(name) else { return false };
+        let Some(id) = self.fcx.collection.family_id(name) else {
+            return false;
+        };
         for generic in generics {
             let rest: Vec<_> = self
                 .fcx
@@ -116,7 +118,9 @@ impl Fonts {
                 .set_generic_families(*generic, std::iter::once(id).chain(rest));
         }
         // What was resolved before is stale now.
-        self.fcx.collection.register_fonts(Blob::new(Arc::new(Vec::<u8>::new())), None);
+        self.fcx
+            .collection
+            .register_fonts(Blob::new(Arc::new(Vec::<u8>::new())), None);
         true
     }
 
@@ -148,7 +152,9 @@ impl Fonts {
                     .generic_families(generic)
                     .filter(|f| !families.contains(f))
                     .collect();
-                self.fcx.collection.set_generic_families(generic, families.iter().copied().chain(rest));
+                self.fcx
+                    .collection
+                    .set_generic_families(generic, families.iter().copied().chain(rest));
             }
         }
         if self.monospace.contains(&(data.as_ptr() as usize)) {
@@ -164,7 +170,9 @@ impl Fonts {
             );
         }
         if known {
-            self.fcx.collection.register_fonts(Blob::new(Arc::new(Vec::<u8>::new())), None);
+            self.fcx
+                .collection
+                .register_fonts(Blob::new(Arc::new(Vec::<u8>::new())), None);
             return;
         }
         for script in SCRIPTS {
@@ -175,7 +183,9 @@ impl Fonts {
         }
         // Registering an empty blob makes the context forget what it resolved before the
         // fallbacks existed.
-        self.fcx.collection.register_fonts(Blob::new(Arc::new(Vec::<u8>::new())), None);
+        self.fcx
+            .collection
+            .register_fonts(Blob::new(Arc::new(Vec::<u8>::new())), None);
     }
 }
 
@@ -197,7 +207,16 @@ pub struct TextStyle {
 
 impl Default for TextStyle {
     fn default() -> Self {
-        Self { size: 15.0, weight: 400.0, italic: false, mono: false, family: None, letter_spacing: 0.0, line_height: None, features: None }
+        Self {
+            size: 15.0,
+            weight: 400.0,
+            italic: false,
+            mono: false,
+            family: None,
+            letter_spacing: 0.0,
+            line_height: None,
+            features: None,
+        }
     }
 }
 
@@ -221,10 +240,14 @@ impl TextStyle {
             b.set(StyleProperty::LetterSpacing(self.letter_spacing));
         }
         if let Some(h) = self.line_height {
-            b.set(StyleProperty::LineHeight(parley::LineHeight::FontSizeRelative(h)));
+            b.set(StyleProperty::LineHeight(
+                parley::LineHeight::FontSizeRelative(h),
+            ));
         }
         if let Some(features) = self.features {
-            b.set(StyleProperty::FontFeatures(parley::FontFeatures::Source(features.into())));
+            b.set(StyleProperty::FontFeatures(parley::FontFeatures::Source(
+                features.into(),
+            )));
         }
     }
 }
@@ -282,7 +305,17 @@ pub struct TextLeaf {
 
 impl TextLeaf {
     pub fn new(text: String, style: TextStyle, color: Option<Color>, overflow: Overflow) -> Self {
-        Self { text, style, color, overflow, rule: None, layout: None, broken_at: None, last: None, cut: None }
+        Self {
+            text,
+            style,
+            color,
+            overflow,
+            rule: None,
+            layout: None,
+            broken_at: None,
+            last: None,
+            cut: None,
+        }
     }
 
     /// Drops the shaped layout (text or style changed).
@@ -305,10 +338,10 @@ impl TextLeaf {
     /// Size for a maximum width. Shapes once; line breaking is redone only for a new width.
     pub fn measure(&mut self, max_width: Option<f32>) -> (f32, f32) {
         let max_width = if self.wraps() { max_width } else { None };
-        if let Some((w, r)) = self.last {
-            if w == max_width {
-                return r;
-            }
+        if let Some((w, r)) = self.last
+            && w == max_width
+        {
+            return r;
         }
         let layout = self.shaped();
         layout.break_all_lines(max_width);
@@ -335,7 +368,7 @@ impl TextLeaf {
             }
         }
         let want = if self.wraps() { Some(width) } else { None };
-        let layout = self.shaped();
+        let _layout = self.shaped();
         if self.broken_at != Some(want) {
             let layout = self.layout.as_mut().unwrap();
             layout.break_all_lines(want);
@@ -361,7 +394,7 @@ impl TextLeaf {
             l.full_width() <= width
         };
         while lo < hi {
-            let mid = (lo + hi + 1) / 2;
+            let mid = (lo + hi).div_ceil(2);
             if fits(mid) {
                 lo = mid;
             } else {

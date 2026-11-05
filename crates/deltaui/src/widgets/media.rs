@@ -3,18 +3,19 @@
 use std::rc::Rc;
 use std::time::Duration;
 
-use deltaui_reactive::{interval_while, Signal, StoredValue};
+use crate::layout::UnitPoint;
 use accesskit::Role;
+use deltaui_reactive::{Signal, StoredValue, interval_while};
 use imaging::ClipRef;
 use kurbo::{Affine, Point, Rect, Shape, Size, Vec2};
-use crate::layout::UnitPoint;
 use peniko::Color;
 
 use crate::theme::theme;
 use crate::view::{AnyView, Element, View, ViewExt};
 use crate::widgets::ImageSource;
 use crate::widgets::{
-    button, canvas, column, container, empty, icon, interact, modal, place, row, zstack, Icon, InteractAction, InteractFlags, InteractState, NavKey,
+    Icon, InteractAction, InteractFlags, InteractState, NavKey, button, canvas, column, container,
+    empty, icon, interact, modal, place, row, zstack,
 };
 
 // --- MARK: Carousel
@@ -211,8 +212,15 @@ impl View for CarouselView {
         interact(
             stage.build(),
             Role::Group,
-            InteractFlags { focusable: true, nav_keys: true, ..InteractFlags::default() },
-            InteractState { label: Some(crate::i18n::ui("carousel").get()), ..InteractState::default() },
+            InteractFlags {
+                focusable: true,
+                nav_keys: true,
+                ..InteractFlags::default()
+            },
+            InteractState {
+                label: Some(crate::i18n::ui("carousel").get()),
+                ..InteractState::default()
+            },
             move |action| {
                 if let InteractAction::Nav(nav) = action {
                     let at = index.get_untracked() as isize;
@@ -226,7 +234,11 @@ impl View for CarouselView {
                 }
             },
         )
-        .style(|s| s.fill_width().border(crate::theme::border_width(), Color::TRANSPARENT).focused(|s| s.border_color(theme().focus)))
+        .style(|s| {
+            s.fill_width()
+                .border(crate::theme::border_width(), Color::TRANSPARENT)
+                .focused(|s| s.border_color(theme().focus))
+        })
         .build()
     }
 }

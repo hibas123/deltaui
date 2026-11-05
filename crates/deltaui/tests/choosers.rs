@@ -2,9 +2,9 @@
 
 use std::time::Duration;
 
+use deltaui::ImageSource;
 use deltaui::prelude::*;
 use deltaui::testing::Harness;
-use deltaui::ImageSource;
 
 fn snapshot(h: &mut Harness, name: &str) {
     let dir = std::env::var("SNAPSHOT_DIR")

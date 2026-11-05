@@ -3,7 +3,6 @@
 use crate::layout::Length;
 use peniko::color::{AlphaColor, Srgb};
 
-
 /// PATCH (deltaui): bracket marks at the top left and bottom right corners of a widget's box,
 /// like the corner decorations of Cybercore's cards and modals: an "L" of `thickness` whose
 /// arms are `length` long, painted over the border. They take no space. Invisible with the

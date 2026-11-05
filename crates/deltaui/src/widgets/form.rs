@@ -19,14 +19,14 @@
 
 use std::rc::Rc;
 
-use deltaui_reactive::{Effect, Memo, Signal, StoredValue};
 use accesskit::Role;
+use deltaui_reactive::{Effect, Memo, Signal, StoredValue};
 use taffy::NodeId;
 
 use crate::theme::theme;
 use crate::tree::with_tree;
 use crate::view::{Element, IntoText, TextSource, View, ViewExt};
-use crate::widgets::{column, interact, row, text, InteractAction, InteractFlags, InteractState};
+use crate::widgets::{InteractAction, InteractFlags, InteractState, column, interact, row, text};
 
 /// The result of a validation: `Err` holds the message shown under the field.
 pub type Validation = Result<(), String>;
@@ -201,7 +201,7 @@ impl<V: View> View for FieldView<V> {
         };
         let required = self.required;
         let label_name = text(self.label).style(|s| s.color(theme().text)).build();
-                let label = row((
+        let label = row((
             label_name,
             required.then(|| text("*").style(|s| s.color(theme().danger))),
         ))
@@ -217,7 +217,10 @@ impl<V: View> View for FieldView<V> {
         let input_wrapper = interact(
             input,
             Role::GenericContainer,
-            InteractFlags { watch: true, ..InteractFlags::default() },
+            InteractFlags {
+                watch: true,
+                ..InteractFlags::default()
+            },
             InteractState::default(),
             move |action| {
                 if let InteractAction::FocusWithin(focused) = action {
@@ -275,13 +278,19 @@ impl<V: View> View for FieldView<V> {
             )
         };
 
-        let group = column((label, input_wrapper.style(|s| s.fill_width()), below)).style(|s| s.gap(4.0).fill_width()).build();
+        let group = column((label, input_wrapper.style(|s| s.fill_width()), below))
+            .style(|s| s.gap(4.0).fill_width())
+            .build();
         let (group_id, label_text) = (group.id, label_text);
         Effect::new(move || {
             let description = error();
             crate::widgets::set_state(
                 group_id,
-                &InteractState { label: Some(label_text.clone()), description, ..InteractState::default() },
+                &InteractState {
+                    label: Some(label_text.clone()),
+                    description,
+                    ..InteractState::default()
+                },
             );
         });
         // Fields take the form's width (a style on the field can narrow it).
@@ -307,7 +316,10 @@ pub struct AccessibleName<V> {
 }
 
 pub(crate) fn accessible_name<V>(inner: V, name: impl IntoText) -> AccessibleName<V> {
-    AccessibleName { inner, name: name.into_text() }
+    AccessibleName {
+        inner,
+        name: name.into_text(),
+    }
 }
 
 impl<V: View> View for AccessibleName<V> {

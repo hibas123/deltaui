@@ -66,7 +66,11 @@ fn color_picker_area_hex_and_outside_changes() {
     // A swatch click sets the color; an outside change updates the hex field.
     color.set(rgb(10, 20, 30));
     h.pump();
-    let shown = h.inputs().into_iter().map(|id| h.input_text(id)).collect::<Vec<_>>();
+    let shown = h
+        .inputs()
+        .into_iter()
+        .map(|id| h.input_text(id))
+        .collect::<Vec<_>>();
     assert!(shown.iter().any(|t| t == "#0A141E"), "{shown:?}");
 }
 

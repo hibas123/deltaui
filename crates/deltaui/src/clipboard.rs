@@ -40,9 +40,7 @@ pub async fn read_text() -> Option<String> {
 #[cfg(target_os = "android")]
 pub(crate) mod backend {
     /// Text fields copy through a hook (Masonry's own clipboard does nothing here).
-    pub(crate) fn init(_: &winit::window::Window) {
-
-    }
+    pub(crate) fn init(_: &winit::window::Window) {}
     /// There is no Ctrl+V binding in Masonry that works here: paste is ours.
     pub(crate) fn handles_paste() -> bool {
         true
@@ -113,6 +111,7 @@ pub(crate) mod backend {
         }
     }
 
+    #[allow(dead_code)]
     /// Whether paste in text fields should read from us (Masonry's own clipboard is X11).
     pub(crate) fn handles_paste() -> bool {
         WAYLAND.with(|w| w.get())
@@ -123,6 +122,7 @@ pub(crate) mod backend {
         static FORWARDED: RefCell<Option<String>> = const { RefCell::new(None) };
     }
 
+    #[allow(dead_code)]
     /// Copy and cut in Masonry's text fields only reach the X11 clipboard. After such a key
     /// press, take what they put there and publish it on the Wayland clipboard too.
     pub(crate) fn forward_x11_to_wayland() {
@@ -146,6 +146,7 @@ pub(crate) mod backend {
         write(&text);
     }
 
+    #[allow(dead_code)]
     /// Other apps may have copied something since: the next copy is forwarded even if the
     /// text equals the last one.
     pub(crate) fn forget_forwarded() {

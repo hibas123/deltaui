@@ -3,13 +3,15 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use deltaui_reactive::Signal;
 use accesskit::Role;
+use deltaui_reactive::Signal;
 
 use crate::theme::theme;
 use crate::tree::with_tree;
 use crate::view::{Element, IntoChild, IntoText, TextSource, View, ViewExt};
-use crate::widgets::{column, icon_dynamic, interact, row, text, Icon, InteractAction, InteractFlags, InteractState};
+use crate::widgets::{
+    Icon, InteractAction, InteractFlags, InteractState, column, icon_dynamic, interact, row, text,
+};
 
 /// A titled section the user can expand and collapse by clicking its header. It starts
 /// open; use [`CollapsibleView::collapsed`] or bind it with [`CollapsibleView::open`].
@@ -22,7 +24,12 @@ use crate::widgets::{column, icon_dynamic, interact, row, text, Icon, InteractAc
 /// }
 /// ```
 pub fn collapsible(title: impl IntoText, child: impl IntoChild) -> CollapsibleView {
-    CollapsibleView { title: title.into_text(), initially_open: true, open: None, child: child.into_child().build() }
+    CollapsibleView {
+        title: title.into_text(),
+        initially_open: true,
+        open: None,
+        child: child.into_child().build(),
+    }
 }
 
 /// A collapsible section; see [`collapsible`].
@@ -49,7 +56,9 @@ impl CollapsibleView {
 
 impl View for CollapsibleView {
     fn build(self) -> Element {
-        let open = self.open.unwrap_or_else(|| Signal::new(self.initially_open));
+        let open = self
+            .open
+            .unwrap_or_else(|| Signal::new(self.initially_open));
         let body = self.child;
         let body_node = body.id;
         let applied = Rc::new(Cell::new(None::<bool>));
@@ -65,16 +74,32 @@ impl View for CollapsibleView {
         apply(open.get_untracked());
         deltaui_reactive::Effect::new(move || apply(open.get()));
         let header = row((
-            icon_dynamic(move || if open.get() { Icon::ChevronDown } else { Icon::ChevronRight }),
+            icon_dynamic(move || {
+                if open.get() {
+                    Icon::ChevronDown
+                } else {
+                    Icon::ChevronRight
+                }
+            }),
             text(self.title),
         ))
-        .style(|s| s.gap(crate::space(6.0)).padding_xy(crate::space(0.0), crate::space(4.0)))
+        .style(|s| {
+            s.gap(crate::space(6.0))
+                .padding_xy(crate::space(0.0), crate::space(4.0))
+        })
         .build();
         let header = interact(
             header,
             Role::Button,
-            InteractFlags { focusable: true, activate: true, ..Default::default() },
-            InteractState { expanded: Some(false), ..Default::default() },
+            InteractFlags {
+                focusable: true,
+                activate: true,
+                ..Default::default()
+            },
+            InteractState {
+                expanded: Some(false),
+                ..Default::default()
+            },
             move |a| {
                 if let InteractAction::Activate(_) = a {
                     open.update(|o| *o = !*o);
@@ -83,6 +108,8 @@ impl View for CollapsibleView {
         );
         with_tree(|t| t.set_cursor(header.id, crate::tree::Cursor::Pointer));
         let header = header.style(|s| s.rounded_small().focused(|s| s.border(1.5, theme().focus)));
-        column((header, body)).style(|s| s.gap(crate::space(6.0))).build()
+        column((header, body))
+            .style(|s| s.gap(crate::space(6.0)))
+            .build()
     }
 }

@@ -45,9 +45,9 @@
 //! `GameActivity` that can also show the system's document pickers. Without it everything but
 //! [`FileDialog`](crate::FileDialog) works, and file dialogs use the built-in picker.
 
-pub use winit::platform::android::activity::AndroidApp;
 /// The `jni` crate deltaui is built with, so [`with_activity`] callbacks use the same version.
 pub use jni;
+pub use winit::platform::android::activity::AndroidApp;
 
 /// The activity. A static: file reads and clipboard access also run on other threads.
 static APP: std::sync::Mutex<Option<AndroidApp>> = std::sync::Mutex::new(None);
@@ -233,7 +233,12 @@ pub fn set_cover_color(argb: u32) {
         return;
     };
     with_app_activity(&app, |env, activity| {
-        env.call_method(activity, "deltauiCoverColor", "(I)V", &[jni::objects::JValue::Int(argb as i32)])?;
+        env.call_method(
+            activity,
+            "deltauiCoverColor",
+            "(I)V",
+            &[jni::objects::JValue::Int(argb as i32)],
+        )?;
         Ok(())
     });
 }
@@ -572,9 +577,7 @@ pub(crate) fn set_ime_kind(kind: crate::ime::Kind) {
     use std::sync::atomic::{AtomicU8, Ordering};
 
     use crate::ime::Kind;
-    use winit::platform::android::activity::input::{
-        ImeOptions, InputType, TextInputAction,
-    };
+    use winit::platform::android::activity::input::{ImeOptions, InputType, TextInputAction};
 
     static CURRENT: AtomicU8 = AtomicU8::new(0);
     let code = match kind {
@@ -903,9 +906,16 @@ pub(crate) fn set_ime_context(before_caret: &str) {
 #[allow(dead_code)]
 pub(crate) fn log(msg: &str) {
     unsafe extern "C" {
-        fn __android_log_write(prio: i32, tag: *const std::ffi::c_char, text: *const std::ffi::c_char) -> i32;
+        fn __android_log_write(
+            prio: i32,
+            tag: *const std::ffi::c_char,
+            text: *const std::ffi::c_char,
+        ) -> i32;
     }
-    if let (Ok(tag), Ok(text)) = (std::ffi::CString::new("deltaui"), std::ffi::CString::new(msg)) {
+    if let (Ok(tag), Ok(text)) = (
+        std::ffi::CString::new("deltaui"),
+        std::ffi::CString::new(msg),
+    ) {
         unsafe {
             __android_log_write(4, tag.as_ptr(), text.as_ptr());
         }

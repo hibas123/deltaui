@@ -88,7 +88,9 @@ fn an_auto_height_table_stops_growing_at_max_rows() {
 }
 
 fn ellipsis_shown(h: &Harness) -> bool {
-    h.find_texts("Backend").into_iter().any(|id| h.is_ellipsized(id))
+    h.find_texts("Backend")
+        .into_iter()
+        .any(|id| h.is_ellipsized(id))
 }
 
 #[test]

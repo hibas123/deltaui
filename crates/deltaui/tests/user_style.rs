@@ -2,8 +2,8 @@
 //! win after the theme changes.
 
 use deltaui::peniko::Color;
-use deltaui::properties::Background;
 use deltaui::prelude::*;
+use deltaui::properties::Background;
 use deltaui::testing::Harness;
 use deltaui::{Theme, set_theme};
 

@@ -4,7 +4,9 @@ use deltaui::*;
 fn counter() -> impl View {
     let count = reactive::signal(0);
     column((
-        text(move || format!("Count: {}", count.get())).font_size(32.0).bold(),
+        text(move || format!("Count: {}", count.get()))
+            .font_size(32.0)
+            .bold(),
         row((
             button("−").on_click(move || count.update(|c| *c -= 1)),
             button("+").on_click(move || count.update(|c| *c += 1)),
@@ -95,12 +97,19 @@ fn modal_and_popover() {
     let trigger = std::rc::Rc::new(std::cell::Cell::new(None));
     let t2 = trigger.clone();
     let mut h = Harness::with_size(420, 300, move || {
-        let b = button("Menu").on_click(move || pop.update(|p| *p = !*p)).build();
+        let b = button("Menu")
+            .on_click(move || pop.update(|p| *p = !*p))
+            .build();
         t2.set(Some(b.id()));
         column((
             button("Open").on_click(move || open.set(true)),
             b,
-            modal(open, move || card(column((text("Hello modal"), button("Close").on_click(move || open.set(false)))))),
+            modal(open, move || {
+                card(column((
+                    text("Hello modal"),
+                    button("Close").on_click(move || open.set(false)),
+                )))
+            }),
             popover(pop, trigger_id(&t2), || card(text("Popover text"))),
         ))
         .style(|s| s.padding(16.0).gap(10.0))
@@ -129,10 +138,16 @@ fn menus_and_gestures() {
     let taps = reactive::Signal::new(0);
     let mut h = Harness::new(move || {
         column((
-            menu_button("File", move || menu().item("Open", move || picked.set("open".into())).separator().item("Quit", move || picked.set("quit".into()))),
+            menu_button("File", move || {
+                menu()
+                    .item("Open", move || picked.set("open".into()))
+                    .separator()
+                    .item("Quit", move || picked.set("quit".into()))
+            }),
             text("Tap me").on_tap(move |_| taps.update(|t| *t += 1)),
             text("Hover me").tooltip("Hint"),
-            text("Ctx").context_menu(move || menu().item("Copy", move || picked.set("copy".into()))),
+            text("Ctx")
+                .context_menu(move || menu().item("Copy", move || picked.set("copy".into()))),
         ))
     });
     h.click_text("File");
@@ -171,7 +186,9 @@ fn tabs_dialogs_toast() {
     let tab = Signal::new(0usize);
     let mut h = Harness::new(move || {
         column((
-            tabs(tab).tab(0usize, "One", || text("first body")).tab(1usize, "Two", || text("second body")),
+            tabs(tab)
+                .tab(0usize, "One", || text("first body"))
+                .tab(1usize, "Two", || text("second body")),
             button("Toast").on_click(|| toast("Saved!")),
             collapsible("More", text("hidden stuff")),
         ))
@@ -196,15 +213,29 @@ fn table_and_tree() {
         column((
             table(|| (0..200u32).collect::<Vec<_>>())
                 .column(table_column("Id", |i: &u32| text(format!("id {i}"))).sort_by_key(|i| *i))
-                .column(table_column("Double", |i: &u32| text(format!("x{}", i * 2))))
+                .column(table_column("Double", |i: &u32| {
+                    text(format!("x{}", i * 2))
+                }))
                 .selection(selected)
                 .max_rows(5),
-            tree(|| vec![1u32], |n: &u32| if *n < 3 { vec![n * 10, n * 10 + 1] } else { vec![] }, |n: &u32| text(format!("node {n}"))),
+            tree(
+                || vec![1u32],
+                |n: &u32| {
+                    if *n < 3 {
+                        vec![n * 10, n * 10 + 1]
+                    } else {
+                        vec![]
+                    }
+                },
+                |n: &u32| text(format!("node {n}")),
+            ),
             checkbox(open, "x"),
         ))
     });
-    assert!(h.find_text("id 0").is_some()); snapshot(&mut h, "table_tree0");
-    let n3 = h.find_text("id 3").unwrap(); h.click_text("id 3");
+    assert!(h.find_text("id 0").is_some());
+    snapshot(&mut h, "table_tree0");
+    let _n3 = h.find_text("id 3").unwrap();
+    h.click_text("id 3");
     assert_eq!(selected.get(), Some(3));
     h.click_text("Id");
     h.click_text("Id");
@@ -217,7 +248,12 @@ fn table_and_tree() {
 fn dropdown_picks() {
     use reactive::Signal;
     let v = Signal::new(1u8);
-    let mut h = Harness::new(move || column((dropdown(v, [(1u8, "One"), (2u8, "Two"), (3u8, "Three")]), text("below"))));
+    let mut h = Harness::new(move || {
+        column((
+            dropdown(v, [(1u8, "One"), (2u8, "Two"), (3u8, "Three")]),
+            text("below"),
+        ))
+    });
     h.click_text("One");
     assert!(h.find_text("Three").is_some());
     snapshot(&mut h, "dropdown");
@@ -239,7 +275,9 @@ fn bars() {
                 .labeled(Icon::Check, "Second action", || {})
                 .labeled(Icon::Check, "Third action", || {})
                 .labeled(Icon::Check, "Fourth action", || {}),
-            sidebar(page).item(0u8, Icon::Check, "Home").item(1u8, Icon::Close, "Other"),
+            sidebar(page)
+                .item(0u8, Icon::Check, "Home")
+                .item(1u8, Icon::Close, "Other"),
             status_bar((text("ready"), spacer(), text("UTF-8"))),
         ))
     });
@@ -248,7 +286,10 @@ fn bars() {
     h.click_text("Other");
     assert_eq!(page.get(), 1);
     assert!(h.find_text("First action").is_some());
-    assert!(h.find_text("Fourth action").is_none(), "overflowing items hide");
+    assert!(
+        h.find_text("Fourth action").is_none(),
+        "overflowing items hide"
+    );
     snapshot(&mut h, "bars");
 }
 
@@ -264,10 +305,15 @@ fn extras() {
         column((
             range_slider(lo, hi, 0.0..=100.0),
             wrap((chip("One"), chip("Two").on_remove(|| {}), chip("Three"))),
-            breadcrumbs(|| vec![(0, "Home".to_string()), (1, "Docs".to_string())], |_| {}),
+            breadcrumbs(
+                || vec![(0, "Home".to_string()), (1, "Docs".to_string())],
+                |_| {},
+            ),
             pagination(page, || 9),
             banner(BannerKind::Warning, "Careful").on_dismiss(|| {}),
-            accordion(open).section("First", || text("one body")).section("Second", || text("two body")),
+            accordion(open)
+                .section("First", || text("one body"))
+                .section("Second", || text("two body")),
             stepper(step, ["Cart", "Pay", "Done"]),
             tag_input(tags),
         ))
@@ -288,11 +334,23 @@ fn visuals() {
     let color = Signal::new(rgb(59, 130, 246));
     let mut h = Harness::with_size(480, 760, move || {
         column((
-            color_picker(color).alpha().swatches([rgb(239, 68, 68), rgb(34, 197, 94)]),
-            row((avatar("Ada Lovelace"), avatar_group(["Ada L", "Alan T", "Grace H", "Linus T"], 3), badged(button("Inbox")).count(|| 5), circular_progress(|| Some(0.6)).label())),
+            color_picker(color)
+                .alpha()
+                .swatches([rgb(239, 68, 68), rgb(34, 197, 94)]),
+            row((
+                avatar("Ada Lovelace"),
+                avatar_group(["Ada L", "Alan T", "Grace H", "Linus T"], 3),
+                badged(button("Inbox")).count(|| 5),
+                circular_progress(|| Some(0.6)).label(),
+            )),
             skeleton_text(2),
             segmented_progress(|| 2, 5),
-            timeline([TimelineItem::new("Order placed").time("09:12").kind(BannerKind::Success), TimelineItem::new("Shipped").detail("DHL")]),
+            timeline([
+                TimelineItem::new("Order placed")
+                    .time("09:12")
+                    .kind(BannerKind::Success),
+                TimelineItem::new("Shipped").detail("DHL"),
+            ]),
         ))
         .style(|s| s.gap(10.0))
     });
@@ -376,14 +434,30 @@ fn rich_text_and_markdown() {
 fn routing() {
     use deltaui::router::{self, Location, Route};
     #[derive(Clone, PartialEq)]
-    enum Page { Home, Keys }
+    enum Page {
+        Home,
+        Keys,
+    }
     impl Route for Page {
-        fn from_location(l: &Location) -> Self { if l.path() == "/keys" { Page::Keys } else { Page::Home } }
-        fn to_url(&self) -> String { match self { Page::Home => "/".into(), Page::Keys => "/keys".into() } }
+        fn from_location(l: &Location) -> Self {
+            if l.path() == "/keys" {
+                Page::Keys
+            } else {
+                Page::Home
+            }
+        }
+        fn to_url(&self) -> String {
+            match self {
+                Page::Home => "/".into(),
+                Page::Keys => "/keys".into(),
+            }
+        }
     }
     let r = router::router::<Page>();
     let mut h = Harness::with_size(300, 200, move || {
-        sidebar_routed(r).text_item(Page::Home, "Home").text_item(Page::Keys, "Keys")
+        sidebar_routed(r)
+            .text_item(Page::Home, "Home")
+            .text_item(Page::Keys, "Keys")
     });
     h.click_text("Keys");
     assert!(r.is_active(&Page::Keys));
@@ -403,7 +477,11 @@ fn builtin_file_picker() {
         button("Open").on_click(move || {
             let g = g.clone();
             reactive::spawn_local(async move {
-                *g.borrow_mut() = FileDialog::new().builtin().directory(env!("CARGO_MANIFEST_DIR")).pick_folder().await;
+                *g.borrow_mut() = FileDialog::new()
+                    .builtin()
+                    .directory(env!("CARGO_MANIFEST_DIR"))
+                    .pick_folder()
+                    .await;
             });
         })
     });

@@ -3,8 +3,8 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use deltaui_reactive::{Effect, Memo, Signal, StoredValue};
 use accesskit::Role;
+use deltaui_reactive::{Effect, Memo, Signal, StoredValue};
 use taffy::NodeId;
 
 use crate::control::dynamic;
@@ -12,7 +12,8 @@ use crate::theme::theme;
 use crate::tree::with_tree;
 use crate::view::{AnyView, Element, IntoText, TextSource, View, ViewExt};
 use crate::widgets::{
-    button, column, container, empty, interact, row, switcher, text, InteractAction, InteractFlags, InteractState, NavKey,
+    InteractAction, InteractFlags, InteractState, NavKey, button, column, container, empty,
+    interact, row, switcher, text,
 };
 
 /// The look of one tab: muted text that brightens on hover, plain text when selected, then the
@@ -145,8 +146,16 @@ impl<K: Clone + PartialEq + 'static> View for TabsView<K> {
             let element = interact(
                 label,
                 Role::Tab,
-                InteractFlags { focusable: true, activate: true, nav_keys: true, ..Default::default() },
-                InteractState { selected: Some(false), ..Default::default() },
+                InteractFlags {
+                    focusable: true,
+                    activate: true,
+                    nav_keys: true,
+                    ..Default::default()
+                },
+                InteractState {
+                    selected: Some(false),
+                    ..Default::default()
+                },
                 move |action| {
                     let target = match action {
                         InteractAction::Activate(_) => index,
@@ -157,10 +166,10 @@ impl<K: Clone + PartialEq + 'static> View for TabsView<K> {
                         _ => return,
                     };
                     selected.set(keys_action[target].clone());
-                    if !matches!(action, InteractAction::Activate(_)) {
-                        if let Some(id) = ids_action[target].get() {
-                            crate::input::focus(id);
-                        }
+                    if !matches!(action, InteractAction::Activate(_))
+                        && let Some(id) = ids_action[target].get()
+                    {
+                        crate::input::focus(id);
                     }
                 },
             );
@@ -194,13 +203,29 @@ impl<K: Clone + PartialEq + 'static> View for TabsView<K> {
         }
 
         let list = row(titles).style(strip_style).build();
-        let tab_list = interact(list, Role::TabList, InteractFlags::default(), InteractState::default(), |_| {});
+        let tab_list = interact(
+            list,
+            Role::TabList,
+            InteractFlags::default(),
+            InteractState::default(),
+            |_| {},
+        );
         let panel = switcher(
-            move || selected.with(|s| keys.iter().position(|k| k == s)).unwrap_or(0),
+            move || {
+                selected
+                    .with(|s| keys.iter().position(|k| k == s))
+                    .unwrap_or(0)
+            },
             panels,
         )
         .build();
-        let panel = interact(panel, Role::TabPanel, InteractFlags::default(), InteractState::default(), |_| {});
+        let panel = interact(
+            panel,
+            Role::TabPanel,
+            InteractFlags::default(),
+            InteractState::default(),
+            |_| {},
+        );
         column((
             // A strip that doesn't fit scrolls sideways instead of widening its container.
             column((
@@ -395,8 +420,16 @@ where
                 let element = interact(
                     label,
                     Role::Tab,
-                    InteractFlags { focusable: true, activate: true, nav_keys: true, ..Default::default() },
-                    InteractState { selected: Some(false), ..Default::default() },
+                    InteractFlags {
+                        focusable: true,
+                        activate: true,
+                        nav_keys: true,
+                        ..Default::default()
+                    },
+                    InteractState {
+                        selected: Some(false),
+                        ..Default::default()
+                    },
                     move |action| {
                         let keys = keys.get_untracked();
                         let Some(index) = keys.iter().position(|x| *x == select_key) else {
@@ -404,7 +437,9 @@ where
                         };
                         let target = match action {
                             InteractAction::Activate(_) => index,
-                            InteractAction::Nav(NavKey::Left) => (index + keys.len() - 1) % keys.len(),
+                            InteractAction::Nav(NavKey::Left) => {
+                                (index + keys.len() - 1) % keys.len()
+                            }
                             InteractAction::Nav(NavKey::Right) => (index + 1) % keys.len(),
                             InteractAction::Nav(NavKey::Home) => 0,
                             InteractAction::Nav(NavKey::End) => keys.len() - 1,
@@ -466,12 +501,11 @@ where
             deltaui_reactive::untrack(|| {
                 let open: Vec<K> = current_items.iter().map(|i| key(i)).collect();
                 opened.update(|v| v.retain(|(k, _)| open.contains(k)));
-                if let Some(k) = current {
-                    if !opened.with_untracked(|v| v.iter().any(|(x, _)| *x == k)) {
-                        if let Some(item) = current_items.iter().find(|i| key(i) == k) {
-                            opened.update(|v| v.push((k, item.clone())));
-                        }
-                    }
+                if let Some(k) = current
+                    && !opened.with_untracked(|v| v.iter().any(|(x, _)| *x == k))
+                    && let Some(item) = current_items.iter().find(|i| key(i) == k)
+                {
+                    opened.update(|v| v.push((k, item.clone())));
                 }
             });
         });
@@ -493,7 +527,9 @@ where
             },
         );
         let panel = interact(
-            column((panels,)).style(|s| s.fill_width().fill_height()).build(),
+            column((panels,))
+                .style(|s| s.fill_width().fill_height())
+                .build(),
             Role::TabPanel,
             InteractFlags::default(),
             InteractState::default(),

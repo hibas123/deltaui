@@ -98,7 +98,11 @@ pub(crate) fn report_window_focus(window: usize, focused: bool) {
         if focused {
             set.push(window);
         }
-        let state = if set.is_empty() { AppState::Background } else { AppState::Foreground };
+        let state = if set.is_empty() {
+            AppState::Background
+        } else {
+            AppState::Foreground
+        };
         drop(set);
         s.app_state.set_if_changed(state);
     });
@@ -112,7 +116,11 @@ pub(crate) fn report_suspended(suspended: bool) {
         if suspended {
             s.focused.borrow_mut().clear();
         }
-        s.app_state.set_if_changed(if suspended { AppState::Background } else { AppState::Foreground });
+        s.app_state.set_if_changed(if suspended {
+            AppState::Background
+        } else {
+            AppState::Foreground
+        });
     });
 }
 

@@ -12,15 +12,18 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use deltaui_reactive::{Signal, StoredValue};
 use accesskit::Role;
+use deltaui_reactive::{Signal, StoredValue};
 use taffy::NodeId;
 
 use crate::date::{Date, Time};
 use crate::theme::theme;
 use crate::view::{Element, View, ViewExt};
-use crate::widgets::overlay::{layer_view, OverlaySpec, Side};
-use crate::widgets::{button, column, icon, interact, row, text, Icon, InteractAction, InteractFlags, InteractState, NavKey};
+use crate::widgets::overlay::{OverlaySpec, Side, layer_view};
+use crate::widgets::{
+    Icon, InteractAction, InteractFlags, InteractState, NavKey, button, column, icon, interact,
+    row, text,
+};
 
 /// Hour and minute fields bound to `value`.
 ///
@@ -277,8 +280,16 @@ impl View for CalendarView {
                 column(weeks).style(|s| s.gap(2.0)).into_any()
             },
         );
-        let content = column((header, weekdays, grid)).style(|s| s.gap(6.0)).build();
-        interact(content, Role::Grid, InteractFlags::default(), InteractState::default(), |_| {})
+        let content = column((header, weekdays, grid))
+            .style(|s| s.gap(6.0))
+            .build();
+        interact(
+            content,
+            Role::Grid,
+            InteractFlags::default(),
+            InteractState::default(),
+            |_| {},
+        )
     }
 }
 
@@ -302,8 +313,16 @@ fn day_cell(
     let element = interact(
         content,
         Role::Cell,
-        InteractFlags { focusable: true, activate: enabled, nav_keys: true, ..InteractFlags::default() },
-        InteractState { label: Some(label), ..InteractState::default() },
+        InteractFlags {
+            focusable: true,
+            activate: enabled,
+            nav_keys: true,
+            ..InteractFlags::default()
+        },
+        InteractState {
+            label: Some(label),
+            ..InteractState::default()
+        },
         move |action| {
             let target = match action {
                 InteractAction::Activate(_) => {
@@ -437,8 +456,15 @@ impl View for DatePickerView {
         let widget = interact(
             content,
             Role::ComboBox,
-            InteractFlags { focusable: true, activate: true, ..InteractFlags::default() },
-            InteractState { has_popup: true, ..InteractState::default() },
+            InteractFlags {
+                focusable: true,
+                activate: true,
+                ..InteractFlags::default()
+            },
+            InteractState {
+                has_popup: true,
+                ..InteractState::default()
+            },
             move |action| {
                 if let InteractAction::Activate(_) = action {
                     open.update(|o| *o = !*o);
@@ -458,7 +484,9 @@ impl View for DatePickerView {
                 ..Default::default()
             },
             Rc::new(move || {
-                let mut cal = calendar(value).autofocus().on_pick(move |_| open.set(false));
+                let mut cal = calendar(value)
+                    .autofocus()
+                    .on_pick(move |_| open.set(false));
                 if let Some(min) = min {
                     cal = cal.min(min);
                 }
@@ -482,4 +510,3 @@ impl View for DatePickerView {
         widget.style(crate::widgets::menu::button_style).build()
     }
 }
-

@@ -5,12 +5,12 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
 
-use deltaui_reactive::{timeout, Signal, StoredValue};
+use deltaui_reactive::{Signal, StoredValue, timeout};
 
 use crate::theme::theme;
 use crate::tree::*;
-use crate::view::{bind, AnyView, Element, IntoText, TextSource, View, ViewExt};
-use crate::widgets::overlay::{layer_view, OverlaySpec, Side};
+use crate::view::{AnyView, Element, IntoText, TextSource, View, ViewExt, bind};
+use crate::widgets::overlay::{OverlaySpec, Side, layer_view};
 use crate::widgets::{container, text};
 
 /// How long the pointer has to rest before a tooltip shows.
@@ -54,30 +54,45 @@ pub struct Tooltip<V> {
 
 pub(crate) fn tooltip<V>(inner: V, label: impl IntoText) -> Tooltip<V> {
     let label = label.into_text();
-    let (content, description, has_content): (Rc<dyn Fn() -> AnyView>, _, Rc<dyn Fn() -> bool>) = match label {
-        TextSource::Static(s) => {
-            let shown = s.clone();
-            let any = !s.is_empty();
-            (Rc::new(move || text(shown.to_string()).font_small().into_any()), Some(TextSource::Static(s)), Rc::new(move || any))
-        }
-        TextSource::Dynamic(f) => {
-            let f: Rc<dyn Fn() -> String> = Rc::from(f);
-            let (shown, described, probe) = (f.clone(), f.clone(), f);
-            (
-                Rc::new(move || {
-                    let shown = shown.clone();
-                    text(move || shown()).font_small().into_any()
-                }),
-                Some(TextSource::Dynamic(Box::new(move || described()))),
-                Rc::new(move || !probe().is_empty()),
-            )
-        }
-    };
-    Tooltip { inner, content, description, has_content }
+    let (content, description, has_content): (Rc<dyn Fn() -> AnyView>, _, Rc<dyn Fn() -> bool>) =
+        match label {
+            TextSource::Static(s) => {
+                let shown = s.clone();
+                let any = !s.is_empty();
+                (
+                    Rc::new(move || text(shown.to_string()).font_small().into_any()),
+                    Some(TextSource::Static(s)),
+                    Rc::new(move || any),
+                )
+            }
+            TextSource::Dynamic(f) => {
+                let f: Rc<dyn Fn() -> String> = Rc::from(f);
+                let (shown, described, probe) = (f.clone(), f.clone(), f);
+                (
+                    Rc::new(move || {
+                        let shown = shown.clone();
+                        text(move || shown()).font_small().into_any()
+                    }),
+                    Some(TextSource::Dynamic(Box::new(move || described()))),
+                    Rc::new(move || !probe().is_empty()),
+                )
+            }
+        };
+    Tooltip {
+        inner,
+        content,
+        description,
+        has_content,
+    }
 }
 
 pub(crate) fn tooltip_view<V, T: View>(inner: V, content: impl Fn() -> T + 'static) -> Tooltip<V> {
-    Tooltip { inner, content: Rc::new(move || content().into_any()), description: None, has_content: Rc::new(|| true) }
+    Tooltip {
+        inner,
+        content: Rc::new(move || content().into_any()),
+        description: None,
+        has_content: Rc::new(|| true),
+    }
 }
 
 impl<V: View> View for Tooltip<V> {
@@ -87,7 +102,13 @@ impl<V: View> View for Tooltip<V> {
         match self.description {
             Some(TextSource::Static(s)) => with_tree(|t| t.set_label(node, Some(Rc::from(&*s)))),
             Some(TextSource::Dynamic(f)) => {
-                let initial = bind(f, move |d: String| with_tree(|t| t.exists(node).then(|| t.set_label(node, Some(Rc::from(d.as_str())))).unwrap_or(())));
+                let initial = bind(f, move |d: String| {
+                    with_tree(|t| {
+                        if t.exists(node) {
+                            t.set_label(node, Some(Rc::from(d.as_str())))
+                        }
+                    })
+                });
                 with_tree(|t| t.set_label(node, Some(Rc::from(initial.as_str()))));
             }
             None => {}
@@ -105,7 +126,8 @@ impl<V: View> View for Tooltip<V> {
             if open.is_disposed() {
                 return;
             }
-            let want = has_content() && ((hovered.get_value() && !pressed.get_value()) || keyboard_focus.get_value());
+            let want = has_content()
+                && ((hovered.get_value() && !pressed.get_value()) || keyboard_focus.get_value());
             let g = generation.update_value(|g| {
                 *g += 1;
                 *g
@@ -169,7 +191,12 @@ impl<V: View> View for Tooltip<V> {
         // The layer lives as long as this view; its placeholder element isn't needed.
         let _ = layer_view(
             open,
-            move || OverlaySpec { anchor: Some(node), placement: Some((Side::Below, 6.0, true)), passive: true, ..Default::default() },
+            move || OverlaySpec {
+                anchor: Some(node),
+                placement: Some((Side::Below, 6.0, true)),
+                passive: true,
+                ..Default::default()
+            },
             Rc::new(move || {
                 container(content())
                     .style(|s| {

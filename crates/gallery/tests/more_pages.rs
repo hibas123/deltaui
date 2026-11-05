@@ -52,7 +52,11 @@ fn more_widgets_tabs_loading_and_alerts() {
 fn dragging_the_list_scrollbar_lands_where_the_pointer_was_released() {
     let mut h = Harness::with_size(980, 680, gallery::app);
     h.click_text("Big lists");
-    let id = h.scrollers().into_iter().find(|id| h.scroll_max(*id).1 > 100_000.0).expect("the long list");
+    let id = h
+        .scrollers()
+        .into_iter()
+        .find(|id| h.scroll_max(*id).1 > 100_000.0)
+        .expect("the long list");
     let rect = {
         let w = h.widget(id);
         w.ctx()

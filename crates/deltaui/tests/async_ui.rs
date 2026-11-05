@@ -34,7 +34,6 @@ fn suspense_shows_fallback_until_loaded() {
 
 #[test]
 fn tweened_style_animates() {
-    use deltaui::properties::Dimensions;
     let mut ids = None;
     let mut h = Harness::new(|| {
         let open = signal(false);

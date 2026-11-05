@@ -11,9 +11,9 @@
 //! the gesture belongs to that child: dragging a slider inside a draggable card moves the
 //! slider, not the card.
 
+use deltaui_reactive::Instant;
 use std::cell::RefCell;
 use std::rc::Rc;
-use deltaui_reactive::Instant;
 use std::time::Duration;
 
 use kurbo::{Point, Vec2};
@@ -94,6 +94,7 @@ pub(crate) struct GestureFlags {
 struct Press {
     pointer: u64,
     start: Point,
+    #[allow(dead_code)]
     start_window: Point,
     last: Point,
     dragging: bool,
@@ -134,7 +135,15 @@ pub struct Gestures<V> {
 
 impl<V> Gestures<V> {
     pub(crate) fn new(inner: V) -> Self {
-        Self { inner, drag_through: false, press: None, tap: None, long_press: None, drag: None, pinch: None }
+        Self {
+            inner,
+            drag_through: false,
+            press: None,
+            tap: None,
+            long_press: None,
+            drag: None,
+            pinch: None,
+        }
     }
 
     /// Lets drags start on children that handle clicks themselves (buttons, rows, tabs).
@@ -232,7 +241,16 @@ impl<V: View> View for Gestures<V> {
                                 s.pinch_distance = Some(d);
                                 drop(s);
                                 if let (true, Some(p)) = (dragging, ended) {
-                                    call(&cells.3, DragEvent { phase: DragPhase::End, position: pos, window_position: win, delta: Vec2::ZERO, total: pos - p.start });
+                                    call(
+                                        &cells.3,
+                                        DragEvent {
+                                            phase: DragPhase::End,
+                                            position: pos,
+                                            window_position: win,
+                                            delta: Vec2::ZERO,
+                                            total: pos - p.start,
+                                        },
+                                    );
                                 }
                                 return true;
                             }
@@ -241,7 +259,16 @@ impl<V: View> View for Gestures<V> {
                         if s.press.is_none() {
                             s.next_id += 1;
                             let id = s.next_id;
-                            s.press = Some(Press { pointer: e.id, start: pos, start_window: win, last: pos, dragging: false, long_pressed: false, child_owned: e.owned, id });
+                            s.press = Some(Press {
+                                pointer: e.id,
+                                start: pos,
+                                start_window: win,
+                                last: pos,
+                                dragging: false,
+                                long_pressed: false,
+                                child_owned: e.owned,
+                                id,
+                            });
                             drop(s);
                             if flags.press {
                                 call(&cells.0, pos);
@@ -252,7 +279,9 @@ impl<V: View> View for Gestures<V> {
                                     let fire = {
                                         let mut s = state.borrow_mut();
                                         match &mut s.press {
-                                            Some(p) if p.id == id && !p.dragging && !p.long_pressed => {
+                                            Some(p)
+                                                if p.id == id && !p.dragging && !p.long_pressed =>
+                                            {
                                                 p.long_pressed = true;
                                                 Some(p.start)
                                             }
@@ -272,11 +301,19 @@ impl<V: View> View for Gestures<V> {
                         if let Some(t) = s.touches.iter_mut().find(|(id, _)| *id == e.id) {
                             t.1 = pos;
                         }
-                        if let (Some(last), Some((d, center))) = (s.pinch_distance, distance(&s.touches)) {
+                        if let (Some(last), Some((d, center))) =
+                            (s.pinch_distance, distance(&s.touches))
+                        {
                             s.pinch_distance = Some(d);
                             drop(s);
                             if last > 0.0 && d > 0.0 {
-                                call(&cells.4, PinchEvent { scale: d / last, center });
+                                call(
+                                    &cells.4,
+                                    PinchEvent {
+                                        scale: d / last,
+                                        center,
+                                    },
+                                );
                             }
                             return true;
                         }
@@ -300,10 +337,28 @@ impl<V: View> View for Gestures<V> {
                         drop(s);
                         if started {
                             crate::input::cancel_press();
-                            call(&cells.3, DragEvent { phase: DragPhase::Start, position: start, window_position: win, delta: Vec2::ZERO, total: Vec2::ZERO });
+                            call(
+                                &cells.3,
+                                DragEvent {
+                                    phase: DragPhase::Start,
+                                    position: start,
+                                    window_position: win,
+                                    delta: Vec2::ZERO,
+                                    total: Vec2::ZERO,
+                                },
+                            );
                         }
                         if dragging {
-                            call(&cells.3, DragEvent { phase: DragPhase::Move, position: pos, window_position: win, delta, total });
+                            call(
+                                &cells.3,
+                                DragEvent {
+                                    phase: DragPhase::Move,
+                                    position: pos,
+                                    window_position: win,
+                                    delta,
+                                    total,
+                                },
+                            );
                         }
                     }
                     Phase::Up | Phase::Cancel => {
@@ -312,20 +367,50 @@ impl<V: View> View for Gestures<V> {
                         if s.touches.len() < 2 {
                             s.pinch_distance = None;
                         }
-                        let Some(p) = s.press.take_if(|p| p.pointer == e.id) else { return false };
+                        let Some(p) = s.press.take_if(|p| p.pointer == e.id) else {
+                            return false;
+                        };
                         if p.dragging {
                             drop(s);
-                            let phase = if e.phase == Phase::Up { DragPhase::End } else { DragPhase::Cancel };
-                            call(&cells.3, DragEvent { phase, position: pos, window_position: win, delta: Vec2::ZERO, total: pos - p.start });
-                        } else if flags.tap && e.phase == Phase::Up && !p.long_pressed && !p.child_owned {
+                            let phase = if e.phase == Phase::Up {
+                                DragPhase::End
+                            } else {
+                                DragPhase::Cancel
+                            };
+                            call(
+                                &cells.3,
+                                DragEvent {
+                                    phase,
+                                    position: pos,
+                                    window_position: win,
+                                    delta: Vec2::ZERO,
+                                    total: pos - p.start,
+                                },
+                            );
+                        } else if flags.tap
+                            && e.phase == Phase::Up
+                            && !p.long_pressed
+                            && !p.child_owned
+                        {
                             let now = Instant::now();
                             let count = match s.last_tap {
-                                Some((t, at, n)) if now.duration_since(t) < MULTI_TAP && (at - win).hypot() < 6.0 => n.saturating_add(1),
+                                Some((t, at, n))
+                                    if now.duration_since(t) < MULTI_TAP
+                                        && (at - win).hypot() < 6.0 =>
+                                {
+                                    n.saturating_add(1)
+                                }
                                 _ => 1,
                             };
                             s.last_tap = Some((now, win, count));
                             drop(s);
-                            call(&cells.1, TapEvent { position: pos, count });
+                            call(
+                                &cells.1,
+                                TapEvent {
+                                    position: pos,
+                                    count,
+                                },
+                            );
                         }
                     }
                 }
@@ -335,7 +420,13 @@ impl<V: View> View for Gestures<V> {
         let pinch = flags.pinch.then(|| {
             let cells = cells.clone();
             Rc::new(move |scale: f64, x: f64, y: f64| {
-                call(&cells.4, PinchEvent { scale, center: Point::new(x, y) });
+                call(
+                    &cells.4,
+                    PinchEvent {
+                        scale,
+                        center: Point::new(x, y),
+                    },
+                );
                 true
             }) as Rc<dyn Fn(f64, f64, f64) -> bool>
         });

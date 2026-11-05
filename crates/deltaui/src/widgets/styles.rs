@@ -5,7 +5,7 @@ use crate::layout::Length;
 use peniko::Color;
 
 use crate::style::Style;
-use crate::theme::{theme_with, Theme};
+use crate::theme::{Theme, theme_with};
 
 fn sp(t: &Theme, px: f64) -> f64 {
     t.space(px)
@@ -32,10 +32,14 @@ pub(crate) fn button(s: Style) -> Style {
             .disabled(|s| s.background(t.control_disabled).border_color(t.border));
         // A hover background of the component keeps the label as it is.
         let mut themed = with_component(themed, &t.components.button);
-        if t.components.button.sets_hover_background() && t.components.button.variant_text_color(crate::Variant::Hovered).is_none() {
-            if let Some(c) = t.components.button.text_color() {
-                themed = themed.hovered(|s| s.color(c));
-            }
+        if t.components.button.sets_hover_background()
+            && t.components
+                .button
+                .variant_text_color(crate::Variant::Hovered)
+                .is_none()
+            && let Some(c) = t.components.button.text_color()
+        {
+            themed = themed.hovered(|s| s.color(c));
         }
         themed.merged(&s)
     })

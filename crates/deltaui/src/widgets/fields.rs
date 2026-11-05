@@ -3,16 +3,16 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use deltaui_reactive::Signal;
 use crate::layout::UnitPoint;
+use deltaui_reactive::Signal;
 
 use crate::theme::theme;
 use crate::view::ViewExt;
-use crate::widgets::{button, place, zstack, Icon};
+use crate::widgets::{Icon, button, place, zstack};
 
-use super::editor::{build_editor, EditorConfig};
+use super::editor::{EditorConfig, build_editor};
 use super::styles;
-use crate::view::{build_styled, BaseStyle, Element, IntoText, TextSource, View};
+use crate::view::{BaseStyle, Element, IntoText, TextSource, View, build_styled};
 
 macro_rules! field_view {
     ($name:ident) => {
@@ -51,7 +51,9 @@ pub struct TextInputView {
 /// text_input(name).placeholder("Your name").on_submit(move |n| greet(n))
 /// ```
 pub fn text_input(value: Signal<String>) -> TextInputView {
-    TextInputView { cfg: EditorConfig::new(value) }
+    TextInputView {
+        cfg: EditorConfig::new(value),
+    }
 }
 
 impl TextInputView {
@@ -224,7 +226,12 @@ crate::view::forward!(TextAreaView {
 /// }
 /// ```
 pub fn password_input(value: Signal<String>) -> PasswordInputView {
-    PasswordInputView { value, placeholder: None, on_submit: None, toggle: true }
+    PasswordInputView {
+        value,
+        placeholder: None,
+        on_submit: None,
+        toggle: true,
+    }
 }
 
 /// A password field; see [`password_input`].
@@ -280,7 +287,9 @@ impl View for PasswordInputView {
             move |reveal: bool| {
                 let mut cfg = EditorConfig::new(value);
                 cfg.password = !reveal;
-                cfg.placeholder = placeholder.clone().map(|p| TextSource::Dynamic(Box::new(move || p())));
+                cfg.placeholder = placeholder
+                    .clone()
+                    .map(|p| TextSource::Dynamic(Box::new(move || p())));
                 if let Some(f) = &on_submit {
                     let f = f.clone();
                     cfg.on_submit = Some(Box::new(move |text| (f.borrow_mut())(text)));

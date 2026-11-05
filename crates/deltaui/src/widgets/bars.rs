@@ -3,15 +3,18 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use deltaui_reactive::Signal;
 use accesskit::Role;
+use deltaui_reactive::Signal;
 use taffy::NodeId;
 
 use crate::theme::theme;
 use crate::tree::with_tree;
 use crate::view::{AnyView, Element, IntoText, TextSource, View, ViewExt};
-use crate::widgets::menu::{menu, menu_item, menu_layer, Menu, MenuAnchor};
-use crate::widgets::{column, icon, interact, row, text, vertical_divider, DropdownOption, Icon, InteractAction, InteractFlags, InteractState, NavKey};
+use crate::widgets::menu::{Menu, MenuAnchor, menu, menu_item, menu_layer};
+use crate::widgets::{
+    DropdownOption, Icon, InteractAction, InteractFlags, InteractState, NavKey, column, icon,
+    interact, row, text, vertical_divider,
+};
 
 fn flat_button(s: crate::Style) -> crate::Style {
     let t = theme();
@@ -21,10 +24,7 @@ fn flat_button(s: crate::Style) -> crate::Style {
         .border(0.0, peniko::Color::TRANSPARENT)
         .hovered(|s| s.background(t.control_hover))
         .pressed(|s| s.background(t.control_active))
-        .border(
-            crate::theme::border_width(),
-            peniko::Color::TRANSPARENT,
-        )
+        .border(crate::theme::border_width(), peniko::Color::TRANSPARENT)
         .focused(|s| s.border_color(t.focus))
 }
 
@@ -109,14 +109,26 @@ impl<T: Clone + PartialEq + 'static> View for SegmentedView<T> {
             let element = interact(
                 content,
                 Role::RadioButton,
-                InteractFlags { focusable: true, activate: true, nav_keys: true, ..Default::default() },
-                InteractState { checked: Some(false), ..Default::default() },
+                InteractFlags {
+                    focusable: true,
+                    activate: true,
+                    nav_keys: true,
+                    ..Default::default()
+                },
+                InteractState {
+                    checked: Some(false),
+                    ..Default::default()
+                },
                 move |action| {
                     let enabled = |i: usize| !options_action[i].disabled;
                     let target = match action {
                         InteractAction::Activate(_) => Some(index),
-                        InteractAction::Nav(NavKey::Left | NavKey::Up) => (1..count).map(|d| (index + count - d) % count).find(|&i| enabled(i)),
-                        InteractAction::Nav(NavKey::Right | NavKey::Down) => (1..count).map(|d| (index + d) % count).find(|&i| enabled(i)),
+                        InteractAction::Nav(NavKey::Left | NavKey::Up) => (1..count)
+                            .map(|d| (index + count - d) % count)
+                            .find(|&i| enabled(i)),
+                        InteractAction::Nav(NavKey::Right | NavKey::Down) => (1..count)
+                            .map(|d| (index + d) % count)
+                            .find(|&i| enabled(i)),
                         _ => None,
                     };
                     if let Some(target) = target.filter(|&i| enabled(i)) {
@@ -141,11 +153,8 @@ impl<T: Clone + PartialEq + 'static> View for SegmentedView<T> {
                     } else {
                         s.hovered(|s| s.background(t.control_hover))
                     };
-                    s.border(
-                        crate::theme::border_width(),
-                        peniko::Color::TRANSPARENT,
-                    )
-                    .focused(|s| s.border_color(t.focus))
+                    s.border(crate::theme::border_width(), peniko::Color::TRANSPARENT)
+                        .focused(|s| s.border_color(t.focus))
                 })
                 .disabled(move || disabled);
             segments.push(match self.tooltips.get(index) {
@@ -154,7 +163,13 @@ impl<T: Clone + PartialEq + 'static> View for SegmentedView<T> {
             });
         }
         let group = row(segments).style(|s| s.gap(crate::space(2.0))).build();
-        interact(group, Role::RadioGroup, InteractFlags::default(), InteractState::default(), |_| {})
+        interact(
+            group,
+            Role::RadioGroup,
+            InteractFlags::default(),
+            InteractState::default(),
+            |_| {},
+        )
     }
 }
 
@@ -394,11 +409,18 @@ impl View for ToolbarView {
         let bar_node = bar.id;
         with_tree(|t| {
             t.set_clip(bar_node, true);
-            let all: Vec<NodeId> = nodes.iter().copied().chain(std::iter::once(more_node)).collect();
+            let all: Vec<NodeId> = nodes
+                .iter()
+                .copied()
+                .chain(std::iter::once(more_node))
+                .collect();
             t.set_children(bar_node, &all);
             t.set_displayed(more_node, false);
             t.set_base(bar_node, |b| {
-                b.gap = taffy::Size { width: taffy::prelude::length(2.0), height: taffy::prelude::length(0.0) };
+                b.gap = taffy::Size {
+                    width: taffy::prelude::length(2.0),
+                    height: taffy::prelude::length(0.0),
+                };
                 b.align_items = taffy::AlignItems::CENTER;
                 b.min_size.width = taffy::prelude::length(0.0);
             });
@@ -417,11 +439,17 @@ impl View for ToolbarView {
                     return false;
                 }
                 // The room inside the bar's padding.
-                let pad = t.taffy.layout(bar_node).ok().map(|l| (l.padding.left + l.padding.right + l.border.left + l.border.right) as f64);
+                let pad = t.taffy.layout(bar_node).ok().map(|l| {
+                    (l.padding.left + l.padding.right + l.border.left + l.border.right) as f64
+                });
                 let width = t.size_of(bar_node).0 as f64 - pad.unwrap_or(0.0);
                 let gap = 2.0;
                 let mut widths = widths.borrow_mut();
-                let all: Vec<NodeId> = nodes.iter().copied().chain(std::iter::once(more_node)).collect();
+                let all: Vec<NodeId> = nodes
+                    .iter()
+                    .copied()
+                    .chain(std::iter::once(more_node))
+                    .collect();
                 for (i, n) in all.iter().enumerate() {
                     if t.displayed(*n) {
                         widths[i] = t.size_of(*n).0 as f64;
@@ -439,13 +467,20 @@ impl View for ToolbarView {
                     return changed;
                 }
                 let more_w = widths[count];
-                let fixed: f64 = (0..count).filter(|i| !flexible.contains(i)).map(|i| widths[i] + gap).sum();
+                let fixed: f64 = (0..count)
+                    .filter(|i| !flexible.contains(i))
+                    .map(|i| widths[i] + gap)
+                    .sum();
                 let mut visible_count = count;
                 if fixed > width {
                     let mut used = more_w;
                     visible_count = 0;
                     for i in 0..count {
-                        let w = if flexible.contains(&i) { 0.0 } else { widths[i] + gap };
+                        let w = if flexible.contains(&i) {
+                            0.0
+                        } else {
+                            widths[i] + gap
+                        };
                         if used + w > width {
                             break;
                         }
@@ -471,7 +506,13 @@ impl View for ToolbarView {
             })
         }));
         deltaui_reactive::on_cleanup(move || crate::tree::remove_layout_hook(hook));
-        interact(bar, Role::Toolbar, InteractFlags::default(), InteractState::default(), |_| {})
+        interact(
+            bar,
+            Role::Toolbar,
+            InteractFlags::default(),
+            InteractState::default(),
+            |_| {},
+        )
     }
 }
 
@@ -498,7 +539,13 @@ pub fn status_bar<C: crate::view::ViewSeq>(children: C) -> Element {
     let bar = row(children)
         .style(|s| s.gap(crate::space(12.0)).fill_width())
         .build();
-    interact(bar, Role::Status, InteractFlags::default(), InteractState::default(), |_| {})
+    interact(
+        bar,
+        Role::Status,
+        InteractFlags::default(),
+        InteractState::default(),
+        |_| {},
+    )
     .style(|s| {
         let t = theme();
         s.fill_width()
@@ -725,8 +772,17 @@ impl<K: Clone + PartialEq + 'static> View for SidebarView<K> {
                     let element = interact(
                         content,
                         Role::Link,
-                        InteractFlags { focusable: true, activate: true, nav_keys: true, ..Default::default() },
-                        InteractState { selected: Some(false), label: Some(label()), ..Default::default() },
+                        InteractFlags {
+                            focusable: true,
+                            activate: true,
+                            nav_keys: true,
+                            ..Default::default()
+                        },
+                        InteractState {
+                            selected: Some(false),
+                            label: Some(label()),
+                            ..Default::default()
+                        },
                         move |action| {
                             let ids = ids_action.borrow();
                             let Some(index) = ids.iter().position(|(k, _)| *k == item_key) else {
@@ -740,7 +796,9 @@ impl<K: Clone + PartialEq + 'static> View for SidebarView<K> {
                                     }
                                 }
                                 InteractAction::Nav(NavKey::Up) => {
-                                    if let Some((_, id)) = index.checked_sub(1).and_then(|i| ids.get(i)) {
+                                    if let Some((_, id)) =
+                                        index.checked_sub(1).and_then(|i| ids.get(i))
+                                    {
                                         crate::input::focus(*id);
                                     }
                                 }
@@ -761,10 +819,7 @@ impl<K: Clone + PartialEq + 'static> View for SidebarView<K> {
                             s.color(t.text_muted)
                                 .hovered(|s| s.background(t.control_hover))
                         }
-                        .border(
-                            crate::theme::border_width(),
-                            peniko::Color::TRANSPARENT,
-                        )
+                        .border(crate::theme::border_width(), peniko::Color::TRANSPARENT)
                         .focused(|s| s.border_color(t.focus))
                     });
                     children.push(
@@ -789,6 +844,12 @@ impl<K: Clone + PartialEq + 'static> View for SidebarView<K> {
         let list = column(children)
             .style(|s| s.gap(crate::space(2.0)).fill_width())
             .build();
-        interact(list, Role::Navigation, InteractFlags::default(), InteractState::default(), |_| {})
+        interact(
+            list,
+            Role::Navigation,
+            InteractFlags::default(),
+            InteractState::default(),
+            |_| {},
+        )
     }
 }

@@ -9,8 +9,8 @@ use imaging::Painter;
 use kurbo::{Affine, BezPath, Cap, Join, Rect, Stroke};
 
 use crate::tree::*;
+use crate::view::{Element, bind};
 use taffy::NodeId;
-use crate::view::{bind, Element};
 
 /// An icon: one of the built-in shapes or an SVG ([`Icon::svg`]).
 #[derive(Clone, Debug, PartialEq)]
@@ -151,7 +151,14 @@ fn draw_icon(painter: &mut Painter<'_>, icon: &Icon, size: kurbo::Size, state: P
     let color = state.color;
     let content = Rect::from_origin_size((0.0, 0.0), size);
     if let Icon::Svg(source) = icon {
-        crate::widgets::svg::paint_svg(painter, source, content, color, crate::widgets::svg::ColorMode::Icon, state.scale);
+        crate::widgets::svg::paint_svg(
+            painter,
+            source,
+            content,
+            color,
+            crate::widgets::svg::ColorMode::Icon,
+            state.scale,
+        );
         return;
     }
     let (path, filled) = icon.path();
@@ -165,7 +172,9 @@ fn draw_icon(painter: &mut Painter<'_>, icon: &Icon, size: kurbo::Size, state: P
     if filled {
         painter.fill(&path, color).draw();
     } else {
-        let stroke = Stroke::new(1.6 * scale).with_caps(Cap::Round).with_join(Join::Round);
+        let stroke = Stroke::new(1.6 * scale)
+            .with_caps(Cap::Round)
+            .with_join(Join::Round);
         painter.stroke(&path, &stroke, color).draw();
     }
 }
@@ -176,7 +185,9 @@ fn icon_node(icon: Icon, size: f64) -> (NodeId, Rc<RefCell<Icon>>) {
     let id = with_tree(|t| {
         let id = t.new_custom(Custom {
             measure: Some(Rc::new(move |_| (size as f32, size as f32))),
-            draw: Some(Rc::new(move |p, sz, state| draw_icon(p, &s.borrow(), sz, state))),
+            draw: Some(Rc::new(move |p, sz, state| {
+                draw_icon(p, &s.borrow(), sz, state)
+            })),
             inherit: false,
         });
         t.set_role(id, Role::Image);
@@ -236,11 +247,15 @@ pub fn icon_dynamic(f: impl Fn() -> Icon + 'static) -> Element {
     let node: Rc<std::cell::Cell<Option<NodeId>>> = Rc::default();
     let (c2, n2) = (cell.clone(), node.clone());
     let initial = bind(f, move |icon| {
-        if let (Some(shared), Some(id)) = (c2.borrow().as_ref(), n2.get()) {
-            if *shared.borrow() != icon {
-                *shared.borrow_mut() = icon;
-                with_tree(|t| t.exists(id).then(|| t.invalidate(id)).unwrap_or(()));
-            }
+        if let (Some(shared), Some(id)) = (c2.borrow().as_ref(), n2.get())
+            && *shared.borrow() != icon
+        {
+            *shared.borrow_mut() = icon;
+            with_tree(|t| {
+                if t.exists(id) {
+                    t.invalidate(id)
+                }
+            });
         }
     });
     let (id, shared) = icon_node(initial, 16.0);

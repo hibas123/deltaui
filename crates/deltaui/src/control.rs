@@ -7,7 +7,7 @@ use deltaui_reactive::{Effect, Memo, Owner};
 use taffy::prelude::*;
 
 use crate::tree::*;
-use crate::view::{bind, AnyView, Child, Element, View, ViewExt};
+use crate::view::{AnyView, Child, Element, View, ViewExt, bind};
 
 /// Creates a child owner of `parent` (or a root owner if there is none).
 fn child_owner(parent: Option<Owner>) -> Owner {
@@ -59,8 +59,11 @@ pub(crate) fn mirror(wrapper: NodeId, child: NodeId) {
         let mut ws = t.style_of(wrapper).clone();
         // A size the caller gave the wrapper (a fixed or relative one: `mirror` itself only ever
         // writes `Stretch`) wins over the child's.
-        let own = |d: Option<crate::layout::Dim>| d.filter(|d| !matches!(d, crate::layout::Dim::Stretch));
-        let stretch = |d: Option<crate::layout::Dim>| matches!(d, Some(crate::layout::Dim::Stretch)).then_some(crate::layout::Dim::Stretch);
+        let own =
+            |d: Option<crate::layout::Dim>| d.filter(|d| !matches!(d, crate::layout::Dim::Stretch));
+        let stretch = |d: Option<crate::layout::Dim>| {
+            matches!(d, Some(crate::layout::Dim::Stretch)).then_some(crate::layout::Dim::Stretch)
+        };
         ws.width = own(ws.width).or(stretch(w));
         ws.height = own(ws.height).or(stretch(h));
         t.set_style(wrapper, ws);
@@ -70,11 +73,18 @@ pub(crate) fn mirror(wrapper: NodeId, child: NodeId) {
 impl Fragment {
     pub(crate) fn new(initial: Vec<Element>) -> Self {
         let anchor = with_tree(|t| {
-            let id = t.new_box(taffy::Style { display: Display::None, ..Default::default() });
+            let id = t.new_box(taffy::Style {
+                display: Display::None,
+                ..Default::default()
+            });
             t.set_displayed(id, false);
             id
         });
-        Self { anchor, initial, wrapper: Rc::default() }
+        Self {
+            anchor,
+            initial,
+            wrapper: Rc::default(),
+        }
     }
 
     /// The wrapper standing in for the fragment where the parent isn't a row or column.
@@ -101,7 +111,9 @@ impl Fragment {
 
     /// The nodes to add to a row or column: the anchor, then what the fragment shows.
     pub(crate) fn nodes(&self) -> Vec<NodeId> {
-        std::iter::once(self.anchor).chain(self.initial.iter().map(|e| e.id)).collect()
+        std::iter::once(self.anchor)
+            .chain(self.initial.iter().map(|e| e.id))
+            .collect()
     }
 }
 
@@ -114,7 +126,9 @@ fn splice(anchor: NodeId, old: &[NodeId], new: &[NodeId]) {
         for o in old {
             t.remove_subtree(*o);
         }
-        let Some(parent) = t.parent(anchor) else { return };
+        let Some(parent) = t.parent(anchor) else {
+            return;
+        };
         let base = t.index_in_parent(anchor).unwrap() + 1;
         for (i, n) in new.iter().enumerate() {
             t.insert_child(parent, base + i, *n);
@@ -128,12 +142,18 @@ fn splice(anchor: NodeId, old: &[NodeId], new: &[NodeId]) {
 ///
 /// The rendered subtree gets its own owner, which is disposed when it is replaced.
 /// Reads inside `render` are not tracked.
-pub fn dynamic<S, V>(source: impl Fn() -> S + 'static, render: impl Fn(S) -> V + 'static) -> Dynamic<S, V>
+pub fn dynamic<S, V>(
+    source: impl Fn() -> S + 'static,
+    render: impl Fn(S) -> V + 'static,
+) -> Dynamic<S, V>
 where
     S: PartialEq + Clone + 'static,
     V: View,
 {
-    Dynamic { source: Box::new(source), render: Box::new(render) }
+    Dynamic {
+        source: Box::new(source),
+        render: Box::new(render),
+    }
 }
 
 /// A view that re-renders when its source changes; see [`dynamic`].
@@ -164,7 +184,12 @@ impl<S: PartialEq + Clone + 'static, V: View> View for Dynamic<S, V> {
         let anchor_cell: Rc<Cell<Option<NodeId>>> = Rc::default();
         let wrapper: Rc<Cell<Option<NodeId>>> = Rc::default();
         let shown: Rc<Cell<Option<NodeId>>> = Rc::default();
-        let (a, w, s, r) = (anchor_cell.clone(), wrapper.clone(), shown.clone(), render_branch.clone());
+        let (a, w, s, r) = (
+            anchor_cell.clone(),
+            wrapper.clone(),
+            shown.clone(),
+            render_branch.clone(),
+        );
         let initial = bind(
             move || source.get(),
             move |value| {
@@ -183,7 +208,11 @@ impl<S: PartialEq + Clone + 'static, V: View> View for Dynamic<S, V> {
         let fragment = Fragment::new(vec![first]);
         anchor_cell.set(Some(fragment.anchor));
         // The wrapper cell is shared so updates can keep the wrapper in step.
-        let frag = Fragment { anchor: fragment.anchor, initial: fragment.initial, wrapper };
+        let frag = Fragment {
+            anchor: fragment.anchor,
+            initial: fragment.initial,
+            wrapper,
+        };
         Child::Fragment(frag)
     }
 }
@@ -192,7 +221,11 @@ impl<S: PartialEq + Clone + 'static, V: View> View for Dynamic<S, V> {
 
 /// Renders `then` while `when` is true, otherwise the fallback (or nothing).
 pub fn show<V: View>(when: impl Fn() -> bool + 'static, then: impl Fn() -> V + 'static) -> Show {
-    Show { when: Box::new(when), then: Box::new(move || then().into_any()), fallback: None }
+    Show {
+        when: Box::new(when),
+        then: Box::new(move || then().into_any()),
+        fallback: None,
+    }
 }
 
 /// Conditional rendering; see [`show`].
@@ -386,13 +419,17 @@ impl<T: 'static, K: Eq + Hash + Clone + 'static, V: View> For<T, K, V> {
             if ops.is_empty() {
                 return;
             }
-            let Some(anchor) = anchor_for_update.get() else { return };
+            let Some(anchor) = anchor_for_update.get() else {
+                return;
+            };
             // Removed ids in order of the ops: remember which node sat at each removed index.
             with_tree(|t| {
                 if !t.exists(anchor) {
                     return;
                 }
-                let Some(parent) = t.parent(anchor) else { return };
+                let Some(parent) = t.parent(anchor) else {
+                    return;
+                };
                 let base = t.index_in_parent(anchor).unwrap() + 1;
                 for op in ops {
                     match op {
@@ -418,7 +455,10 @@ impl<T: 'static, K: Eq + Hash + Clone + 'static, V: View> For<T, K, V> {
 /// Shows `fallback` until every [`resource`](deltaui_reactive::resource) created inside
 /// `content` has loaded for the first time. Later reloads keep showing the content
 /// (use `resource.loading()` for inline indicators).
-pub fn suspense<F: View, V: View>(fallback: impl FnOnce() -> F, content: impl FnOnce() -> V) -> Element {
+pub fn suspense<F: View, V: View>(
+    fallback: impl FnOnce() -> F,
+    content: impl FnOnce() -> V,
+) -> Element {
     let owner = Owner::new();
     let (ctx, content) = owner.with(|| {
         let ctx = deltaui_reactive::SuspenseContext::provide();

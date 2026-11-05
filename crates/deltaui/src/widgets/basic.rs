@@ -2,15 +2,15 @@
 
 use std::rc::Rc;
 
-use deltaui_reactive::Signal;
 use accesskit::Role;
-use taffy::prelude::*;
+use deltaui_reactive::Signal;
 use taffy::Style as TStyle;
+use taffy::prelude::*;
 
 use crate::control::Fragment;
 use crate::text::{Overflow, TextStyle};
 use crate::tree::*;
-use crate::view::{bind, build_styled, BaseStyle, Child, Element, IntoText, TextSource, View, ViewSeq};
+use crate::view::{BaseStyle, Child, Element, IntoText, TextSource, View, ViewSeq, build_styled};
 
 // --- MARK: Text
 
@@ -173,7 +173,9 @@ impl TextView {
 impl View for TextView {
     fn build(self) -> Element {
         if self.selectable {
-            let size = self.size.or(self.themed_size.map(|rule| crate::theme_peek(rule)));
+            let size = self
+                .size
+                .or(self.themed_size.map(|rule| crate::theme_peek(rule)));
             return crate::widgets::display::selectable_with(self.text, size, self.mono);
         }
         let ts_base = self.themed_size.map(|rule| crate::theme_peek(rule));
@@ -270,7 +272,11 @@ pub struct ButtonView {
 /// button("Save").on_click(save).disabled(move || !dirty.get())
 /// ```
 pub fn button(child: impl crate::view::IntoChild) -> ButtonView {
-    ButtonView { child: child.into_child().build(), on_click: None, label: None }
+    ButtonView {
+        child: child.into_child().build(),
+        on_click: None,
+        label: None,
+    }
 }
 
 impl ButtonView {
@@ -312,7 +318,13 @@ impl View for ButtonView {
             id
         });
         if let Some(label) = self.label {
-            let l = label.bind(move |text| with_tree(|t| t.exists(id).then(|| t.set_label(id, Some(Rc::from(&*text)))).unwrap_or(())));
+            let l = label.bind(move |text| {
+                with_tree(|t| {
+                    if t.exists(id) {
+                        t.set_label(id, Some(Rc::from(&*text)))
+                    }
+                })
+            });
             with_tree(|t| t.set_label(id, Some(Rc::from(&*l))));
         }
         let mut on_click = self.on_click;
@@ -425,7 +437,12 @@ pub struct StackView<C> {
 ///     .style(|s| s.gap(8.0).padding(16.0))
 /// ```
 pub fn column<C: ViewSeq>(children: C) -> StackView<C> {
-    StackView { direction: FlexDirection::Column, align: Align::Start, justify: Justify::Start, children }
+    StackView {
+        direction: FlexDirection::Column,
+        align: Align::Start,
+        justify: Justify::Start,
+        children,
+    }
 }
 
 /// Children laid out horizontally.
@@ -452,7 +469,12 @@ pub fn column<C: ViewSeq>(children: C) -> StackView<C> {
 /// the page area next to a sidebar, needs `.flex(1.0)`; without it a `scroll` or `column` there
 /// gets the width of its widest child.
 pub fn row<C: ViewSeq>(children: C) -> StackView<C> {
-    StackView { direction: FlexDirection::Row, align: Align::Center, justify: Justify::Start, children }
+    StackView {
+        direction: FlexDirection::Row,
+        align: Align::Center,
+        justify: Justify::Start,
+        children,
+    }
 }
 
 impl<C> StackView<C> {

@@ -1,6 +1,6 @@
+use crate::layout::Length;
 use imaging::{BlurredRoundedRect, Composite, Painter};
 use kurbo::{Affine, BezPath, Insets, Point, Rect, RoundedRect, Shape as _};
-use crate::layout::Length;
 use peniko::color::{AlphaColor, Srgb};
 
 // TODO - This is a first implementation of box shadows. A full version would need
@@ -10,7 +10,6 @@ use peniko::color::{AlphaColor, Srgb};
 // - Spread radius: CSS shadow can change size without changing the blur level using
 // a "spread radius" value. We should implement it and add a `spread_radius` value.
 // - Corner radius: Right now take our widget's corner radii, and average them to draw a shadow with a single corner radius. Ideally we'd like to match individual values.
-
 
 /// The drop shadow of a widget.
 ///
@@ -66,7 +65,8 @@ fn erfc(x: f64) -> f64 {
     let t = 1.0 / (1.0 + 0.327_591_1 * x.abs());
     let poly = t
         * (0.254_829_592
-            + t * (-0.284_496_736 + t * (1.421_413_741 + t * (-1.453_152_027 + t * 1.061_405_429))));
+            + t * (-0.284_496_736
+                + t * (1.421_413_741 + t * (-1.453_152_027 + t * 1.061_405_429))));
     let y = poly * (-x * x).exp();
     if x >= 0.0 { y } else { 2.0 - y }
 }
@@ -138,7 +138,8 @@ impl BoxShadow {
                     let outer = reach - 2.0 * reach * i as f64 / layers as f64;
                     let middle = reach - 2.0 * reach * (i as f64 + 0.5) / layers as f64;
                     // Opacity wanted in this band: 0.5 * erfc(distance / (sigma * sqrt 2)).
-                    let wanted = base_alpha * 0.5 * erfc(middle / (sigma * std::f64::consts::SQRT_2));
+                    let wanted =
+                        base_alpha * 0.5 * erfc(middle / (sigma * std::f64::consts::SQRT_2));
                     let layer_alpha = if covered < 1.0 {
                         ((wanted - covered) / (1.0 - covered)).clamp(0.0, 1.0)
                     } else {

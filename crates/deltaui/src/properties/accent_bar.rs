@@ -3,7 +3,6 @@
 use crate::layout::Length;
 use peniko::color::{AlphaColor, Srgb};
 
-
 /// PATCH (deltaui): a bar along the left edge of a widget's box, drawn over its border and
 /// following the rounding of its left corners (CSS `border-left: 3px solid`, but only painted:
 /// it takes no space, so pair it with padding). Invisible with the default values.

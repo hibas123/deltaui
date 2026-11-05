@@ -2,7 +2,11 @@ use deltaui::prelude::*;
 use deltaui::testing::Harness;
 
 fn first_row(h: &Harness) -> usize {
-    h.all_texts().iter().filter_map(|t| t.strip_prefix("Row ")?.parse().ok()).min().unwrap()
+    h.all_texts()
+        .iter()
+        .filter_map(|t| t.strip_prefix("Row ")?.parse().ok())
+        .min()
+        .unwrap()
 }
 
 #[test]

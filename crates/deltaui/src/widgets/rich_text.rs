@@ -19,19 +19,19 @@ use std::cell::RefCell;
 use std::ops::Range;
 use std::rc::Rc;
 
+use crate::paint_util::{BrushIndex, render_text};
 use accesskit::Role;
-use crate::paint_util::{render_text, BrushIndex};
 use kurbo::{Affine, Point};
 use parley::style::{FontStyle, FontWeight, GenericFamily, StyleProperty};
 use parley::{Cluster, Layout};
 use peniko::{Brush, Color};
 
-use crate::text::{with_fonts, Fonts};
+use crate::text::{Fonts, with_fonts};
 use crate::theme::{theme, theme_peek};
 use crate::tree::*;
 use crate::view::{Element, View, ViewExt};
 use crate::widgets::controls::custom_leaf;
-use crate::widgets::{interact, row, column, text, InteractAction, InteractFlags, InteractState};
+use crate::widgets::{InteractAction, InteractFlags, InteractState, column, interact, row, text};
 
 /// Opens `url` in the default browser (desktop) or a new tab (web).
 pub fn open_url(url: &str) {
@@ -187,14 +187,22 @@ impl RichState {
         for span in spans {
             let start = text.len();
             text.push_str(&span.text);
-            if let Some(color) = span.color {
-                if !colors.contains(&color) {
-                    colors.push(color);
-                }
+            if let Some(color) = span.color
+                && !colors.contains(&color)
+            {
+                colors.push(color);
             }
             ranges.push((start..text.len(), span));
         }
-        Self { text, spans: ranges, colors, scale, layout: Layout::new(), built_for: None, pressed_link: None }
+        Self {
+            text,
+            spans: ranges,
+            colors,
+            scale,
+            layout: Layout::new(),
+            built_for: None,
+            pressed_link: None,
+        }
     }
 
     fn build(&mut self, max_advance: Option<f32>) {
@@ -202,13 +210,21 @@ impl RichState {
         if self.built_for == Some((max_advance, size)) {
             return;
         }
-        let Self { text, spans, colors, layout, .. } = self;
+        let Self {
+            text,
+            spans,
+            colors,
+            layout,
+            ..
+        } = self;
         let text: &str = text.as_str();
         with_fonts(|f| {
             let Fonts { fcx, lcx, .. } = f;
             let mut builder = lcx.ranged_builder(fcx, text, 1.0, true);
             builder.push_default(StyleProperty::FontSize(size));
-            builder.push_default(StyleProperty::LineHeight(parley::style::LineHeight::FontSizeRelative(1.35)));
+            builder.push_default(StyleProperty::LineHeight(
+                parley::style::LineHeight::FontSizeRelative(1.35),
+            ));
             builder.push_default(StyleProperty::from(GenericFamily::SystemUi));
             builder.push_default(StyleProperty::Brush(BrushIndex(0)));
             for (range, span) in spans.iter() {
@@ -229,13 +245,22 @@ impl RichState {
                     builder.push(StyleProperty::from(GenericFamily::Monospace), range.clone());
                 }
                 if let (Some(family), false) = (span.family, span.code) {
-                    builder.push(StyleProperty::FontFamily(parley::FontFamily::named(family)), range.clone());
+                    builder.push(
+                        StyleProperty::FontFamily(parley::FontFamily::named(family)),
+                        range.clone(),
+                    );
                 }
                 if span.letter_spacing != 0.0 {
-                    builder.push(StyleProperty::LetterSpacing(span.letter_spacing), range.clone());
+                    builder.push(
+                        StyleProperty::LetterSpacing(span.letter_spacing),
+                        range.clone(),
+                    );
                 }
                 if let Some(features) = span.features {
-                    builder.push(StyleProperty::FontFeatures(parley::FontFeatures::Source(features.into())), range.clone());
+                    builder.push(
+                        StyleProperty::FontFeatures(parley::FontFeatures::Source(features.into())),
+                        range.clone(),
+                    );
                 }
                 if let Some(size) = span.size {
                     builder.push(StyleProperty::FontSize(size), range.clone());
@@ -262,7 +287,9 @@ impl RichState {
         }
         let (cluster, _) = Cluster::from_point(&self.layout, pos.x as f32, pos.y as f32)?;
         let byte = cluster.text_range().start;
-        self.spans.iter().position(|(range, span)| span.link.is_some() && range.contains(&byte))
+        self.spans
+            .iter()
+            .position(|(range, span)| span.link.is_some() && range.contains(&byte))
     }
 }
 
@@ -280,7 +307,11 @@ pub fn rich_text(spans: impl IntoIterator<Item = impl Into<Span>>) -> Element {
 
 fn rich_text_sized(spans: impl IntoIterator<Item = impl Into<Span>>, scale: f32) -> Element {
     let spans: Vec<Span> = spans.into_iter().map(Into::into).collect();
-    let plain: Rc<str> = spans.iter().map(|s| s.text.as_str()).collect::<String>().into();
+    let plain: Rc<str> = spans
+        .iter()
+        .map(|s| s.text.as_str())
+        .collect::<String>()
+        .into();
     let links: Vec<Option<Rc<dyn Fn()>>> = spans.iter().map(|s| s.link.clone()).collect();
     let has_links = links.iter().any(Option::is_some);
     let state = Rc::new(RefCell::new(RichState::new(spans, scale)));
@@ -320,10 +351,10 @@ fn rich_text_sized(spans: impl IntoIterator<Item = impl Into<Span>>, scale: f32)
                             let mut s = state.borrow_mut();
                             s.pressed_link.take().filter(|i| s.link_at(pos) == Some(*i))
                         };
-                        if let Some(i) = hit {
-                            if let Some(Some(f)) = links.get(i) {
-                                f();
-                            }
+                        if let Some(i) = hit
+                            && let Some(Some(f)) = links.get(i)
+                        {
+                            f();
                         }
                         hit.is_some()
                     }
@@ -350,7 +381,11 @@ pub fn link(label: impl Into<String>, on_click: impl Fn() + 'static) -> Element 
     let element = interact(
         content,
         Role::Link,
-        InteractFlags { focusable: true, activate: true, ..InteractFlags::default() },
+        InteractFlags {
+            focusable: true,
+            activate: true,
+            ..InteractFlags::default()
+        },
         InteractState::default(),
         move |action| {
             if let InteractAction::Activate(_) = action {

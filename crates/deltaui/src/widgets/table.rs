@@ -14,19 +14,19 @@ use std::cell::{Cell, RefCell};
 use std::cmp::Ordering;
 use std::rc::Rc;
 
-use deltaui_reactive::{Memo, Signal};
 use accesskit::Role;
+use deltaui_reactive::{Memo, Signal};
 use kurbo::Point;
 
 use crate::control::dynamic;
 use crate::style::Style;
 use crate::theme::theme;
 use crate::view::{AnyView, Element, IntoText, TextSource, View, ViewExt};
-use crate::widgets::menu::{menu_layer, Menu, MenuAnchor};
-use crate::widgets::rows::{action_modifier, nav_target, MultiSelect, RowNav};
+use crate::widgets::menu::{Menu, MenuAnchor, menu_layer};
+use crate::widgets::rows::{MultiSelect, RowNav, action_modifier, nav_target};
 use crate::widgets::{
-    column, container, cursor_area, divider, empty, icon_dynamic, interact, row, scroll, text, virtual_list_ctl, DragPhase, Icon, InteractAction,
-    InteractFlags, InteractState,
+    DragPhase, Icon, InteractAction, InteractFlags, InteractState, column, container, cursor_area,
+    divider, empty, icon_dynamic, interact, row, scroll, text, virtual_list_ctl,
 };
 
 /// Width of the gap between columns, which is also the resize handle in the header.
@@ -286,7 +286,11 @@ impl<T: Clone + PartialEq + 'static> View for TableView<T> {
             let element = interact(
                 content,
                 Role::ColumnHeader,
-                InteractFlags { focusable: sortable, activate: sortable, ..Default::default() },
+                InteractFlags {
+                    focusable: sortable,
+                    activate: sortable,
+                    ..Default::default()
+                },
                 InteractState::default(),
                 move |action| {
                     if let InteractAction::Activate(_) = action {
@@ -314,7 +318,14 @@ impl<T: Clone + PartialEq + 'static> View for TableView<T> {
             }
         }
         let header = row(header).style(|s| s.fill_width()).build();
-        let header = interact(header, Role::Row, InteractFlags::default(), InteractState::default(), |_| {}).style(|s| s.fill_width());
+        let header = interact(
+            header,
+            Role::Row,
+            InteractFlags::default(),
+            InteractState::default(),
+            |_| {},
+        )
+        .style(|s| s.fill_width());
 
         // --- Rows
         let nav = Rc::new(RowNav::default());
@@ -398,82 +409,86 @@ impl<T: Clone + PartialEq + 'static> View for TableView<T> {
                         watch: true,
                         ..Default::default()
                     },
-                    InteractState { selected: Some(false), ..Default::default() },
+                    InteractState {
+                        selected: Some(false),
+                        ..Default::default()
+                    },
                     move |action| {
-                    if let InteractAction::Hover(over) = action {
-                        hovered.set(*over);
-                        return;
-                    }
-                    let Some(item) = item_at() else { return };
-                    match action {
-                        InteractAction::Activate(count) => {
-                            selection.set(Some(item.clone()));
-                            if (*count != 1 || tap_activates)
-                                && let Some(f) = &on_activate
-                            {
-                                (f.borrow_mut())(item);
-                            }
+                        if let InteractAction::Hover(over) = action {
+                            hovered.set(*over);
+                            return;
                         }
-                        InteractAction::Nav(key) => {
-                            let len = sorted.with_untracked(|v| v.len());
-                            if let Some(target) = nav_target(*key, index, len) {
-                                selection.set(sorted.with_untracked(|v| v.get(target).cloned()));
-                                nav.focus(target);
-                            }
-                        }
-                        InteractAction::ActivateWith(count, modifiers) => {
-                            let Some(multi) = multi else { return };
-                            let items = sorted.with_untracked(|v| v.clone());
-                            match count {
-                                1 if tap_activates => {
-                                    multi.toggle(&item);
-                                    if let Some(f) = &on_activate {
-                                        (f.borrow_mut())(item.clone());
-                                    }
-                                }
-                                1 => multi.click(&items, index, *modifiers),
-                                0 if action_modifier(*modifiers) => multi.toggle(&item),
-                                _ => {
-                                    if !multi.selected.with_untracked(|s| s.contains(&item)) {
-                                        multi.only(&item, index);
-                                    }
-                                    if let Some(f) = &on_activate {
-                                        (f.borrow_mut())(item.clone());
-                                    }
+                        let Some(item) = item_at() else { return };
+                        match action {
+                            InteractAction::Activate(count) => {
+                                selection.set(Some(item.clone()));
+                                if (*count != 1 || tap_activates)
+                                    && let Some(f) = &on_activate
+                                {
+                                    (f.borrow_mut())(item);
                                 }
                             }
-                            selection.set(Some(item));
-                        }
-                        InteractAction::NavWith(key, modifiers) => {
-                            let Some(multi) = multi else { return };
-                            let items = sorted.with_untracked(|v| v.clone());
-                            if let Some(target) = nav_target(*key, index, items.len()) {
-                                multi.moved(&items, index, target, *modifiers);
-                                selection.set(items.get(target).cloned());
-                                nav.focus(target);
+                            InteractAction::Nav(key) => {
+                                let len = sorted.with_untracked(|v| v.len());
+                                if let Some(target) = nav_target(*key, index, len) {
+                                    selection
+                                        .set(sorted.with_untracked(|v| v.get(target).cloned()));
+                                    nav.focus(target);
+                                }
                             }
-                        }
-                        InteractAction::SelectAll => {
-                            if let Some(multi) = multi {
-                                multi.all(&sorted.with_untracked(|v| v.clone()));
+                            InteractAction::ActivateWith(count, modifiers) => {
+                                let Some(multi) = multi else { return };
+                                let items = sorted.with_untracked(|v| v.clone());
+                                match count {
+                                    1 if tap_activates => {
+                                        multi.toggle(&item);
+                                        if let Some(f) = &on_activate {
+                                            (f.borrow_mut())(item.clone());
+                                        }
+                                    }
+                                    1 => multi.click(&items, index, *modifiers),
+                                    0 if action_modifier(*modifiers) => multi.toggle(&item),
+                                    _ => {
+                                        if !multi.selected.with_untracked(|s| s.contains(&item)) {
+                                            multi.only(&item, index);
+                                        }
+                                        if let Some(f) = &on_activate {
+                                            (f.borrow_mut())(item.clone());
+                                        }
+                                    }
+                                }
+                                selection.set(Some(item));
                             }
-                        }
-                        InteractAction::ContextMenu { at, keyboard } => {
-                            // Right-clicking into a multi-selection keeps it.
-                            if let Some(multi) = multi
-                                && !multi.selected.with_untracked(|s| s.contains(&item))
-                            {
-                                multi.only(&item, index);
+                            InteractAction::NavWith(key, modifiers) => {
+                                let Some(multi) = multi else { return };
+                                let items = sorted.with_untracked(|v| v.clone());
+                                if let Some(target) = nav_target(*key, index, items.len()) {
+                                    multi.moved(&items, index, target, *modifiers);
+                                    selection.set(items.get(target).cloned());
+                                    nav.focus(target);
+                                }
                             }
-                            selection.set(Some(item.clone()));
-                            *menu_item.borrow_mut() = Some(item);
-                            menu_anchor.set(MenuAnchor::Point(*at));
-                            menu_focus_first.set(*keyboard);
-                            menu_open.set(false);
-                            menu_open.set(true);
+                            InteractAction::SelectAll => {
+                                if let Some(multi) = multi {
+                                    multi.all(&sorted.with_untracked(|v| v.clone()));
+                                }
+                            }
+                            InteractAction::ContextMenu { at, keyboard } => {
+                                // Right-clicking into a multi-selection keeps it.
+                                if let Some(multi) = multi
+                                    && !multi.selected.with_untracked(|s| s.contains(&item))
+                                {
+                                    multi.only(&item, index);
+                                }
+                                selection.set(Some(item.clone()));
+                                *menu_item.borrow_mut() = Some(item);
+                                menu_anchor.set(MenuAnchor::Point(*at));
+                                menu_focus_first.set(*keyboard);
+                                menu_open.set(false);
+                                menu_open.set(true);
+                            }
+                            _ => {}
                         }
-                        _ => {}
-                    }
                     },
                 );
                 element.style(move |s| {
@@ -504,13 +519,33 @@ impl<T: Clone + PartialEq + 'static> View for TableView<T> {
         let table = table.build();
         if self.scroll_x {
             // The table fills the viewport at least: flexible columns share what is left over.
-            crate::tree::with_tree(|t| t.set_base(table.id, |b| b.min_size.width = taffy::prelude::percent(1.0)));
+            crate::tree::with_tree(|t| {
+                t.set_base(table.id, |b| {
+                    b.min_size.width = taffy::prelude::percent(1.0)
+                })
+            });
         }
         // Content wider than the table scrolls instead of being cut off.
-        let table = if self.scroll_x { scroll(table).horizontal().build() } else { table };
-        interact(table, Role::Table, InteractFlags::default(), InteractState::default(), |_| {})
-            .style(move |s| if fits { s.fill_width() } else { s.fill_width().fill_height() })
-            .build()
+        let table = if self.scroll_x {
+            scroll(table).horizontal().build()
+        } else {
+            table
+        };
+        interact(
+            table,
+            Role::Table,
+            InteractFlags::default(),
+            InteractState::default(),
+            |_| {},
+        )
+        .style(move |s| {
+            if fits {
+                s.fill_width()
+            } else {
+                s.fill_width().fill_height()
+            }
+        })
+        .build()
     }
 }
 

@@ -2,8 +2,8 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use deltaui_reactive::Effect;
 use crate::layout::{Dim, UnitPoint};
+use deltaui_reactive::Effect;
 use taffy::NodeId;
 
 use crate::style::Style;
@@ -24,7 +24,9 @@ pub fn bind<T: 'static>(compute: impl Fn() -> T + 'static, update: impl Fn(T) + 
             update(value);
         }
     });
-    initial.take().expect("effect runs synchronously on creation")
+    initial
+        .take()
+        .expect("effect runs synchronously on creation")
 }
 
 /// A built node plus its place in a parent. Layout hints (`flex`, alignment) live on the
@@ -125,13 +127,16 @@ pub(crate) fn apply_style(element: Element, base: Option<BaseStyle>) -> Element 
     // A widget that styles its own node and is styled again from outside (the widget's look,
     // then the user's) keeps each in a layer of its own, so neither undoes the other.
     let slot = with_tree(|t| t.add_style_layer(id));
-    let initial = bind(move || base(Style::default()), move |style: Style| {
-        with_tree(|t| {
-            if t.exists(id) {
-                t.set_style_layer(id, slot, style)
-            }
-        })
-    });
+    let initial = bind(
+        move || base(Style::default()),
+        move |style: Style| {
+            with_tree(|t| {
+                if t.exists(id) {
+                    t.set_style_layer(id, slot, style)
+                }
+            })
+        },
+    );
     with_tree(|t| t.set_style_layer(id, slot, initial));
     element
 }
@@ -191,24 +196,38 @@ impl View for AnyView {
 pub trait ViewExt: View + Sized {
     /// Sets the style. If the closure reads signals, the style updates when they change.
     fn style(self, f: impl Fn(Style) -> Style + 'static) -> Styled<Self> {
-        Styled { inner: self, style: Rc::new(f) }
+        Styled {
+            inner: self,
+            style: Rc::new(f),
+        }
     }
 
     /// Lets the view grow inside a row/column with the given flex factor.
     fn flex(self, factor: f64) -> Flexed<Self> {
-        Flexed { inner: self, factor, equal: false }
+        Flexed {
+            inner: self,
+            factor,
+            equal: false,
+        }
     }
 
     /// Like [`flex`](Self::flex), but the share is taken from a zero basis (CSS `flex: n 1 0`):
     /// children with the same factor get the same size whatever their content, so the buttons
     /// of two rows line up in columns.
     fn flex_equal(self, factor: f64) -> Flexed<Self> {
-        Flexed { inner: self, factor, equal: true }
+        Flexed {
+            inner: self,
+            factor,
+            equal: true,
+        }
     }
 
     /// Disables the view (and all its children) while `f` returns `true`.
     fn disabled(self, f: impl Fn() -> bool + 'static) -> Disabled<Self> {
-        Disabled { inner: self, disabled: Box::new(f) }
+        Disabled {
+            inner: self,
+            disabled: Box::new(f),
+        }
     }
 
     /// Where this view sits inside an overlay ([`zstack`](crate::zstack)).
@@ -264,7 +283,10 @@ pub trait ViewExt: View + Sized {
     }
 
     /// Accepts payloads of type `T` dropped on this view.
-    fn drop_target<T: Clone + 'static>(self, on_drop: impl Fn(T) + 'static) -> crate::DropTarget<Self, T> {
+    fn drop_target<T: Clone + 'static>(
+        self,
+        on_drop: impl Fn(T) + 'static,
+    ) -> crate::DropTarget<Self, T> {
         crate::widgets::drop_target(self, on_drop)
     }
 
@@ -370,7 +392,13 @@ impl<V: View> View for Disabled<V> {
     fn build(self) -> Element {
         let element = self.inner.build();
         let id = element.id;
-        let initial = bind(self.disabled, move |disabled| with_tree(|t| t.exists(id).then(|| t.set_disabled(id, disabled)).unwrap_or(())));
+        let initial = bind(self.disabled, move |disabled| {
+            with_tree(|t| {
+                if t.exists(id) {
+                    t.set_disabled(id, disabled)
+                }
+            })
+        });
         with_tree(|t| t.set_disabled(id, initial));
         element
     }
@@ -466,7 +494,8 @@ impl Children {
 
     /// Adds one view.
     pub fn view(mut self, view: impl View) -> Self {
-        self.0.push(Box::new(move |out| out.push(view.build_child())));
+        self.0
+            .push(Box::new(move |out| out.push(view.build_child())));
         self
     }
 
@@ -523,7 +552,9 @@ impl View for OneChild {
         match built.len() {
             0 => View::build(None::<Element>),
             1 => built.remove(0),
-            n => panic!("this widget takes exactly one child, but {n} were given; wrap them in a row or column"),
+            n => panic!(
+                "this widget takes exactly one child, but {n} were given; wrap them in a row or column"
+            ),
         }
     }
 }

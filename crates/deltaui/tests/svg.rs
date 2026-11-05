@@ -1,8 +1,8 @@
 //! SVG icons and images: the vector renderer is checked against resvg's reference output.
 
+use deltaui::SvgSource;
 use deltaui::prelude::*;
 use deltaui::testing::Harness;
-use deltaui::SvgSource;
 use resvg::{tiny_skia, usvg};
 
 const SIZE: u32 = 96;

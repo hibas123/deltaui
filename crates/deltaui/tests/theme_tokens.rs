@@ -1,8 +1,8 @@
 //! Theme tokens beyond colors: unset values are derived, components override widgets.
 
+use deltaui::properties::{BorderWidth, BoxShadow, CornerRadius};
 use deltaui::testing::Harness;
 use deltaui::*;
-use deltaui::properties::{BorderWidth, BoxShadow, CornerRadius};
 
 #[test]
 fn unset_tokens_derive_from_the_rest() {
@@ -77,7 +77,10 @@ fn cybercore_with_recolors_every_component() {
         .filter(|p| p[3] > 0 && p[0] < 80 && p[1] > 100 && p[2] > 100 && p[2] > p[0] + 60)
         .count();
     assert_eq!(cyan_pixels, 0, "cyan pixels left with an amber accent");
-    let amber_pixels = img.pixels().filter(|p| p[0] > 150 && p[1] > 80 && p[2] < 60).count();
+    let amber_pixels = img
+        .pixels()
+        .filter(|p| p[0] > 150 && p[1] > 80 && p[2] < 60)
+        .count();
     assert!(amber_pixels > 0);
     set_theme(Theme::dark());
 }

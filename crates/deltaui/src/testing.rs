@@ -8,16 +8,16 @@
 //! h.render().save("counter.png")?;
 //! ```
 
-use deltaui_reactive::{has_blocking_work, has_pending_work, run_tasks, Owner};
+use deltaui_reactive::{Owner, has_blocking_work, has_pending_work, run_tasks};
 use image::RgbaImage;
+use imaging::ImageRenderer as _;
+use imaging::Painter;
+use imaging::record::Scene;
+use imaging_vello_cpu::VelloCpuRenderer;
+use kurbo::{Point, Rect};
+use taffy::NodeId;
 use ui_events::keyboard::{Code, Key, KeyState, Location, NamedKey};
 use ui_events::keyboard::{KeyboardEvent, Modifiers};
-use imaging::record::Scene;
-use imaging::Painter;
-use kurbo::{Point, Rect};
-use imaging_vello_cpu::VelloCpuRenderer;
-use imaging::ImageRenderer as _;
-use taffy::NodeId;
 
 use crate::input::{self, Mods, PointerEvent};
 use crate::theme::theme;
@@ -83,12 +83,32 @@ impl Harness {
         crate::persist::use_memory_backend();
         crate::app::init_headless();
         let owner = Owner::new_root();
-        let (element, handle) = owner.with(|| crate::window::build_root(crate::window::MAIN_WINDOW, (width as f64, height as f64), false, view));
+        let (element, handle) = owner.with(|| {
+            crate::window::build_root(
+                crate::window::MAIN_WINDOW,
+                (width as f64, height as f64),
+                false,
+                view,
+            )
+        });
         let bg = crate::theme::theme_peek(|t| t.background);
         let win = with_tree(|t| t.new_window(element.id(), (width as f32, height as f32), 1.0, bg));
         crate::window::register(crate::window::MAIN_WINDOW, win);
         let _ = handle;
-        let mut h = Self { win, owner, mouse: Point::ZERO, size: (width, height), renderer: None, mods: Mods::default(), last_click: Vec::new(), in_double: false, key: crate::window::MAIN_WINDOW, title: "main".into(), others: Vec::new(), exited: false };
+        let mut h = Self {
+            win,
+            owner,
+            mouse: Point::ZERO,
+            size: (width, height),
+            renderer: None,
+            mods: Mods::default(),
+            last_click: Vec::new(),
+            in_double: false,
+            key: crate::window::MAIN_WINDOW,
+            title: "main".into(),
+            others: Vec::new(),
+            exited: false,
+        };
         h.pump();
         h
     }
@@ -117,11 +137,19 @@ impl Harness {
         use crate::window::WindowOp;
         for op in crate::window::take_ops() {
             match op {
-                WindowOp::Open { key, title, size, root, .. } => {
+                WindowOp::Open {
+                    key,
+                    title,
+                    size,
+                    root,
+                    ..
+                } => {
                     let bg = crate::theme::theme_peek(|t| t.background);
-                    let win = with_tree(|t| t.new_window(root, (size.0 as f32, size.1 as f32), 1.0, bg));
+                    let win =
+                        with_tree(|t| t.new_window(root, (size.0 as f32, size.1 as f32), 1.0, bg));
                     crate::window::register(key, win);
-                    self.others.push((key, title, win, (size.0 as u32, size.1 as u32)));
+                    self.others
+                        .push((key, title, win, (size.0 as u32, size.1 as u32)));
                 }
                 WindowOp::Close(key) => {
                     if key == crate::window::MAIN_WINDOW {
@@ -130,7 +158,11 @@ impl Harness {
                     }
                     if key == self.key {
                         // The active window closes: the main one takes over.
-                        if let Some(i) = self.others.iter().position(|w| w.0 == crate::window::MAIN_WINDOW) {
+                        if let Some(i) = self
+                            .others
+                            .iter()
+                            .position(|w| w.0 == crate::window::MAIN_WINDOW)
+                        {
                             self.activate(i);
                         }
                     }
@@ -141,7 +173,11 @@ impl Harness {
                     }
                 }
                 WindowOp::SetSize(key, size) => {
-                    let win = if key == self.key { Some(self.win) } else { self.others.iter().find(|w| w.0 == key).map(|w| w.2) };
+                    let win = if key == self.key {
+                        Some(self.win)
+                    } else {
+                        self.others.iter().find(|w| w.0 == key).map(|w| w.2)
+                    };
                     if let Some(win) = win {
                         with_tree(|t| t.resize(win, (size.width as f32, size.height as f32), 1.0));
                         if key == self.key {
@@ -179,7 +215,12 @@ impl Harness {
     /// Makes `others[i]` the active window (the active one goes to `others`).
     fn activate(&mut self, i: usize) {
         let (key, title, win, size) = self.others.remove(i);
-        let old = (self.key, std::mem::replace(&mut self.title, title), self.win, self.size);
+        let old = (
+            self.key,
+            std::mem::replace(&mut self.title, title),
+            self.win,
+            self.size,
+        );
         self.key = key;
         self.win = win;
         self.size = size;
@@ -202,7 +243,9 @@ impl Harness {
 
     /// Titles of all open windows, the active one first.
     pub fn window_titles(&self) -> Vec<String> {
-        std::iter::once(self.title.clone()).chain(self.others.iter().map(|w| w.1.clone())).collect()
+        std::iter::once(self.title.clone())
+            .chain(self.others.iter().map(|w| w.1.clone()))
+            .collect()
     }
 
     /// Makes the window with `title` the target of input, inspection and rendering.
@@ -212,7 +255,16 @@ impl Harness {
         if self.title == title {
             return;
         }
-        let i = self.others.iter().position(|w| w.1 == title).unwrap_or_else(|| panic!("no window titled {title:?}; open: {:?}", self.window_titles()));
+        let i = self
+            .others
+            .iter()
+            .position(|w| w.1 == title)
+            .unwrap_or_else(|| {
+                panic!(
+                    "no window titled {title:?}; open: {:?}",
+                    self.window_titles()
+                )
+            });
         self.activate(i);
         self.pump();
     }
@@ -246,14 +298,20 @@ impl Harness {
 
     /// Simulates files from the OS being dropped onto the active window.
     pub fn drop_files(&mut self, paths: impl IntoIterator<Item = impl Into<std::path::PathBuf>>) {
-        let files = paths.into_iter().map(|p| crate::files::DroppedFile::from_path(p.into())).collect();
+        let files = paths
+            .into_iter()
+            .map(|p| crate::files::DroppedFile::from_path(p.into()))
+            .collect();
         crate::files::deliver(self.key, files);
         self.pump();
     }
 
     /// Drags that `drag_out` views asked the OS to start since the last call.
     pub fn take_drag_outs(&mut self) -> Vec<crate::DragData> {
-        crate::drag_out::take_requests().into_iter().map(|r| r.data).collect()
+        crate::drag_out::take_requests()
+            .into_iter()
+            .map(|r| r.data)
+            .collect()
     }
 
     /// Simulates the end of an OS drag (`dropped`: another app accepted it).
@@ -309,14 +367,21 @@ impl Harness {
     /// Like [`pump`](Self::pump), but keeps going until `condition` holds (for async work
     /// that finishes on other threads). Panics after `timeout`.
     #[track_caller]
-    pub fn pump_until(&mut self, timeout: std::time::Duration, mut condition: impl FnMut(&mut Self) -> bool) {
+    pub fn pump_until(
+        &mut self,
+        timeout: std::time::Duration,
+        mut condition: impl FnMut(&mut Self) -> bool,
+    ) {
         let start = std::time::Instant::now();
         loop {
             self.pump();
             if condition(self) {
                 return;
             }
-            assert!(start.elapsed() < timeout, "condition not met within {timeout:?}");
+            assert!(
+                start.elapsed() < timeout,
+                "condition not met within {timeout:?}"
+            );
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
     }
@@ -339,7 +404,19 @@ impl Harness {
     // --- MARK: Pointer
 
     fn pointer(&mut self, phase: Phase, pos: Point, button: u8, touch: bool, id: u64) {
-        input::pointer(self.win, PointerEvent { phase, x: pos.x, y: pos.y, button, touch, id, mods: self.mods, time_ns: 0 });
+        input::pointer(
+            self.win,
+            PointerEvent {
+                phase,
+                x: pos.x,
+                y: pos.y,
+                button,
+                touch,
+                id,
+                mods: self.mods,
+                time_ns: 0,
+            },
+        );
         self.pump();
     }
 
@@ -378,7 +455,12 @@ impl Harness {
 
     pub fn click_with(&mut self, id: NodeId, modifiers: Modifiers) {
         let saved = self.mods;
-        self.mods = Mods { shift: modifiers.shift(), ctrl: modifiers.ctrl(), alt: modifiers.alt(), meta: modifiers.meta() };
+        self.mods = Mods {
+            shift: modifiers.shift(),
+            ctrl: modifiers.ctrl(),
+            alt: modifiers.alt(),
+            meta: modifiers.meta(),
+        };
         self.click(id);
         self.mods = saved;
     }
@@ -394,7 +476,8 @@ impl Harness {
                 }
             }
         }
-        self.last_click.retain(|(t, _)| t.elapsed() < std::time::Duration::from_millis(480));
+        self.last_click
+            .retain(|(t, _)| t.elapsed() < std::time::Duration::from_millis(480));
         self.last_click.push((std::time::Instant::now(), pos));
     }
 
@@ -437,7 +520,10 @@ impl Harness {
         self.mouse_down();
         for i in 1..=steps.max(1) {
             let f = i as f64 / steps.max(1) as f64;
-            self.mouse_move(Point::new(from.x + (to.x - from.x) * f, from.y + (to.y - from.y) * f));
+            self.mouse_move(Point::new(
+                from.x + (to.x - from.x) * f,
+                from.y + (to.y - from.y) * f,
+            ));
         }
         self.mouse_up();
     }
@@ -474,7 +560,15 @@ impl Harness {
     }
 
     fn key_event(&self, key: Key, modifiers: Modifiers) -> KeyboardEvent {
-        KeyboardEvent { state: KeyState::Down, key, code: Code::Unidentified, location: Location::Standard, modifiers, repeat: false, is_composing: false }
+        KeyboardEvent {
+            state: KeyState::Down,
+            key,
+            code: Code::Unidentified,
+            location: Location::Standard,
+            modifiers,
+            repeat: false,
+            is_composing: false,
+        }
     }
 
     pub fn press_key(&mut self, key: NamedKey) {
@@ -511,7 +605,9 @@ impl Harness {
             match command {
                 "click" => self.click_text(arg),
                 "hover" => {
-                    let id = self.find_text(arg).unwrap_or_else(|| panic!("no node shows {arg:?}"));
+                    let id = self
+                        .find_text(arg)
+                        .unwrap_or_else(|| panic!("no node shows {arg:?}"));
                     self.hover(id);
                 }
                 "input" => {
@@ -545,7 +641,12 @@ impl Harness {
 
     /// Every visible node showing exactly `label`, in tree order.
     pub fn find_texts(&self, label: &str) -> Vec<NodeId> {
-        with_tree(|t| t.window_nodes(self.win).into_iter().filter(|n| t.visible(*n) && t.is_text(*n) && t.text_of(*n) == label).collect())
+        with_tree(|t| {
+            t.window_nodes(self.win)
+                .into_iter()
+                .filter(|n| t.visible(*n) && t.is_text(*n) && t.text_of(*n) == label)
+                .collect()
+        })
     }
 
     /// The layout style of a node, for debugging.
@@ -560,7 +661,23 @@ impl Harness {
             let mut cur = Some(id);
             while let Some(i) = cur {
                 let n = t.node(i);
-                out += &format!("\n  {:?} hot={} role={:?} color={:?} hovered_color={:?} hovered_bg={:?}", i, n.hot, n.role, n.style.color.map(|c| c.color.to_rgba8()), n.style.variants.iter().find(|(v, _)| *v == crate::style::Variant::Hovered).and_then(|(_, s)| s.color.map(|c| c.color.to_rgba8())), n.style.variants.iter().find(|(v, _)| *v == crate::style::Variant::Hovered).map(|(_, s)| s.background.is_some()));
+                out += &format!(
+                    "\n  {:?} hot={} role={:?} color={:?} hovered_color={:?} hovered_bg={:?}",
+                    i,
+                    n.hot,
+                    n.role,
+                    n.style.color.map(|c| c.color.to_rgba8()),
+                    n.style
+                        .variants
+                        .iter()
+                        .find(|(v, _)| *v == crate::style::Variant::Hovered)
+                        .and_then(|(_, s)| s.color.map(|c| c.color.to_rgba8())),
+                    n.style
+                        .variants
+                        .iter()
+                        .find(|(v, _)| *v == crate::style::Variant::Hovered)
+                        .map(|(_, s)| s.background.is_some())
+                );
                 cur = n.parent;
             }
             out
@@ -594,18 +711,31 @@ impl Harness {
     /// Clicks the first node showing `label` (as text or as accessible label).
     #[track_caller]
     pub fn click_text(&mut self, label: &str) {
-        let id = self.find_text(label).or_else(|| self.find_label(label)).unwrap_or_else(|| panic!("no node shows {label:?}"));
+        let id = self
+            .find_text(label)
+            .or_else(|| self.find_label(label))
+            .unwrap_or_else(|| panic!("no node shows {label:?}"));
         self.click(id);
     }
 
     /// Visible nodes with this accessibility role, in tree order.
     pub fn find_role(&self, role: accesskit::Role) -> Vec<NodeId> {
-        with_tree(|t| t.window_nodes(self.win).into_iter().filter(|n| t.visible(*n) && t.role_of(*n) == Some(role)).collect())
+        with_tree(|t| {
+            t.window_nodes(self.win)
+                .into_iter()
+                .filter(|n| t.visible(*n) && t.role_of(*n) == Some(role))
+                .collect()
+        })
     }
 
     /// Visible nodes made interactive by the toolkit (buttons, rows, tabs…), in tree order.
     pub fn interactives(&self) -> Vec<NodeId> {
-        with_tree(|t| t.window_nodes(self.win).into_iter().filter(|n| t.visible(*n) && t.is_interactive(*n)).collect())
+        with_tree(|t| {
+            t.window_nodes(self.win)
+                .into_iter()
+                .filter(|n| t.visible(*n) && t.is_interactive(*n))
+                .collect()
+        })
     }
 
     /// Every node of the window and its layers, in tree order.
@@ -615,17 +745,31 @@ impl Harness {
 
     /// Visible self-drawn leaves (canvases, color areas, charts…), in tree order.
     pub fn canvases(&self) -> Vec<NodeId> {
-        self.find_tag("canvas").into_iter().chain(self.find_tag("rich_text")).filter(|n| with_tree(|t| t.visible(*n))).collect()
+        self.find_tag("canvas")
+            .into_iter()
+            .chain(self.find_tag("rich_text"))
+            .filter(|n| with_tree(|t| t.visible(*n)))
+            .collect()
     }
 
     /// Visible nodes that show this mouse cursor, in tree order.
     pub fn find_cursor(&self, cursor: Cursor) -> Vec<NodeId> {
-        with_tree(|t| t.window_nodes(self.win).into_iter().filter(|n| t.visible(*n) && t.cursor_of(*n) == cursor).collect())
+        with_tree(|t| {
+            t.window_nodes(self.win)
+                .into_iter()
+                .filter(|n| t.visible(*n) && t.cursor_of(*n) == cursor)
+                .collect()
+        })
     }
 
     /// Visible scroll areas, in tree order.
     pub fn scrollers(&self) -> Vec<NodeId> {
-        with_tree(|t| t.window_nodes(self.win).into_iter().filter(|n| t.visible(*n) && t.is_scroll_area(*n)).collect())
+        with_tree(|t| {
+            t.window_nodes(self.win)
+                .into_iter()
+                .filter(|n| t.visible(*n) && t.is_scroll_area(*n))
+                .collect()
+        })
     }
 
     /// How far a scroll area can scroll, in x and y.
@@ -640,12 +784,18 @@ impl Harness {
 
     /// Visible SVG images, in tree order.
     pub fn svgs(&self) -> Vec<NodeId> {
-        self.find_tag("svg").into_iter().filter(|n| with_tree(|t| t.visible(*n))).collect()
+        self.find_tag("svg")
+            .into_iter()
+            .filter(|n| with_tree(|t| t.visible(*n)))
+            .collect()
     }
 
     /// Visible icons, in tree order.
     pub fn icons(&self) -> Vec<NodeId> {
-        self.find_tag("icon").into_iter().filter(|n| with_tree(|t| t.visible(*n))).collect()
+        self.find_tag("icon")
+            .into_iter()
+            .filter(|n| with_tree(|t| t.visible(*n)))
+            .collect()
     }
 
     /// Visible text inputs (single or multi-line, and password fields), in tree order.
@@ -654,7 +804,13 @@ impl Harness {
         with_tree(|t| {
             t.window_nodes(self.win)
                 .into_iter()
-                .filter(|n| t.visible(*n) && matches!(t.role_of(*n), Some(Role::TextInput | Role::PasswordInput | Role::MultilineTextInput)))
+                .filter(|n| {
+                    t.visible(*n)
+                        && matches!(
+                            t.role_of(*n),
+                            Some(Role::TextInput | Role::PasswordInput | Role::MultilineTextInput)
+                        )
+                })
                 .collect()
         })
     }
@@ -693,7 +849,12 @@ impl Harness {
     }
 
     pub fn scroll_wheel_with(&mut self, dx: f64, dy: f64, modifiers: Modifiers) {
-        let m = Mods { shift: modifiers.shift(), ctrl: modifiers.ctrl(), alt: modifiers.alt(), meta: modifiers.meta() };
+        let m = Mods {
+            shift: modifiers.shift(),
+            ctrl: modifiers.ctrl(),
+            alt: modifiers.alt(),
+            meta: modifiers.meta(),
+        };
         let before = with_tree(|t| std::mem::replace(&mut t.mods, m));
         self.scroll_wheel(dx, dy);
         with_tree(|t| t.mods = before);
@@ -713,12 +874,24 @@ impl Harness {
 
     /// All text below `id`, in order.
     pub fn texts(&self, id: NodeId) -> Vec<String> {
-        with_tree(|t| t.walk(id).into_iter().filter(|n| t.is_text(*n) && t.visible(*n)).map(|n| t.text_of(n)).collect())
+        with_tree(|t| {
+            t.walk(id)
+                .into_iter()
+                .filter(|n| t.is_text(*n) && t.visible(*n))
+                .map(|n| t.text_of(n))
+                .collect()
+        })
     }
 
     /// All texts in the window, in tree order.
     pub fn all_texts(&self) -> Vec<String> {
-        with_tree(|t| t.window_nodes(self.win).into_iter().filter(|n| t.is_text(*n) && t.visible(*n)).map(|n| t.text_of(n)).collect())
+        with_tree(|t| {
+            t.window_nodes(self.win)
+                .into_iter()
+                .filter(|n| t.is_text(*n) && t.visible(*n))
+                .map(|n| t.text_of(n))
+                .collect()
+        })
     }
 
     /// The base layer's root followed by overlay layers (modals, popovers).
@@ -747,8 +920,12 @@ impl Harness {
         let (w, h) = self.size;
         let scene = with_tree(|t| t.frame(self.win));
         let mut scene: Scene = scene;
-        let renderer = self.renderer.get_or_insert_with(|| VelloCpuRenderer::new(1, 1));
-        let image = renderer.render_source(&mut scene, w.max(1), h.max(1)).expect("rendering failed");
+        let renderer = self
+            .renderer
+            .get_or_insert_with(|| VelloCpuRenderer::new(1, 1));
+        let image = renderer
+            .render_source(&mut scene, w.max(1), h.max(1))
+            .expect("rendering failed");
         let _ = (Painter::new(&mut Scene::new()), theme());
         RgbaImage::from_vec(image.width, image.height, image.data).expect("invalid image")
     }
@@ -772,8 +949,17 @@ fn widget_info(t: &Tree, id: NodeId) -> WidgetInfo {
         rect: t.rect_of(id),
         stashed: !t.visible(id),
         scroll: t.is_scroll_area(id),
-        children: t.children(id).to_vec().into_iter().map(|c| widget_info(t, c)).collect(),
-        text: if t.is_text(id) { t.text_of(id) } else { t.value_of(id).unwrap_or_default() },
+        children: t
+            .children(id)
+            .to_vec()
+            .into_iter()
+            .map(|c| widget_info(t, c))
+            .collect(),
+        text: if t.is_text(id) {
+            t.text_of(id)
+        } else {
+            t.value_of(id).unwrap_or_default()
+        },
     }
 }
 

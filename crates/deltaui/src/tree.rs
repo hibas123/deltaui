@@ -4,13 +4,13 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use imaging::record::Scene;
-use imaging::Painter;
-use kurbo::{Point, Size as KSize};
 use crate::layout::Dim;
+use imaging::Painter;
+use imaging::record::Scene;
+use kurbo::{Point, Size as KSize};
 use peniko::Color;
-use taffy::prelude::*;
 use taffy::Style as TStyle;
+use taffy::prelude::*;
 
 use crate::style::{Style, Variant};
 use crate::text::{Overflow, TextLeaf, TextStyle};
@@ -42,6 +42,7 @@ pub struct Custom {
     pub inherit: bool,
 }
 
+#[allow(clippy::large_enum_variant)]
 pub(crate) enum Ctx {
     Text(TextLeaf),
     Custom(Custom),
@@ -342,7 +343,10 @@ impl Tree {
 
     pub fn exists(&self, id: NodeId) -> bool {
         // (A slot is reused for a new node: the id must be the same one, not just its index.)
-        self.nodes.get(ix(id)).is_some_and(|n| n.as_ref().is_some_and(|n| n.id == id)) && self.taffy.style(id).is_ok()
+        self.nodes
+            .get(ix(id))
+            .is_some_and(|n| n.as_ref().is_some_and(|n| n.id == id))
+            && self.taffy.style(id).is_ok()
     }
 
     fn register(&mut self, id: NodeId, base: TStyle) -> NodeId {
@@ -394,7 +398,13 @@ impl Tree {
         self.register(id, base)
     }
 
-    pub fn new_text(&mut self, text: String, style: TextStyle, color: Option<Color>, overflow: Overflow) -> NodeId {
+    pub fn new_text(
+        &mut self,
+        text: String,
+        style: TextStyle,
+        color: Option<Color>,
+        overflow: Overflow,
+    ) -> NodeId {
         let leaf = TextLeaf::new(text, style, color, overflow);
         let mut base = TStyle::default();
         if matches!(overflow, Overflow::Clip | Overflow::Ellipsis) {
@@ -402,13 +412,22 @@ impl Tree {
             // What is cut off must not widen the scroll extent of the page around it.
             base.overflow.x = taffy::Overflow::Clip;
         }
-        let id = self.taffy.new_leaf_with_context(base.clone(), Ctx::Text(leaf)).unwrap();
+        let id = self
+            .taffy
+            .new_leaf_with_context(base.clone(), Ctx::Text(leaf))
+            .unwrap();
         self.register(id, base)
     }
 
     pub fn new_custom(&mut self, custom: Custom) -> NodeId {
-        let base = TStyle { flex_shrink: 0.0, ..Default::default() };
-        let id = self.taffy.new_leaf_with_context(base.clone(), Ctx::Custom(custom)).unwrap();
+        let base = TStyle {
+            flex_shrink: 0.0,
+            ..Default::default()
+        };
+        let id = self
+            .taffy
+            .new_leaf_with_context(base.clone(), Ctx::Custom(custom))
+            .unwrap();
         self.register(id, base)
     }
 
@@ -429,9 +448,14 @@ impl Tree {
 
     /// Inserts a detached `child` into `parent` at `index`.
     pub fn insert_child(&mut self, parent: NodeId, index: usize, child: NodeId) {
-        debug_assert!(self.node(child).parent.is_none(), "child already has a parent");
+        debug_assert!(
+            self.node(child).parent.is_none(),
+            "child already has a parent"
+        );
         let index = index.min(self.node(parent).children.len());
-        self.taffy.insert_child_at_index(parent, index, child).unwrap();
+        self.taffy
+            .insert_child_at_index(parent, index, child)
+            .unwrap();
         self.node_mut(parent).children.insert(index, child);
         self.node_mut(child).parent = Some(parent);
         self.node_mut(parent).scene = None;
@@ -468,7 +492,9 @@ impl Tree {
 
     /// Moves a child to another index of the same parent.
     pub fn move_child(&mut self, id: NodeId, to: usize) {
-        let Some(p) = self.node(id).parent else { return };
+        let Some(p) = self.node(id).parent else {
+            return;
+        };
         let _ = self.taffy.remove_child(p, id);
         self.node_mut(p).children.retain(|c| *c != id);
         let to = to.min(self.node(p).children.len());
@@ -529,7 +555,9 @@ impl Tree {
                 n.style_layers.resize(slot + 1, Style::default());
             }
             n.style_layers[slot] = style;
-            n.style_layers.iter().fold(Style::default(), |acc, l| acc.merged(l))
+            n.style_layers
+                .iter()
+                .fold(Style::default(), |acc, l| acc.merged(l))
         };
         self.set_style(id, merged);
     }
@@ -617,14 +645,25 @@ impl Tree {
         }
         if let Some(b) = st.border_width {
             let w = len(b.width.get());
-            s.border = taffy::Rect { left: w, right: w, top: w, bottom: w };
+            s.border = taffy::Rect {
+                left: w,
+                right: w,
+                top: w,
+                bottom: w,
+            };
         }
         if let Some(g) = st.gap {
             let v = len(g.gap.get());
-            s.gap = taffy::Size { width: v, height: v };
+            s.gap = taffy::Size {
+                width: v,
+                height: v,
+            };
         } else if n.stack {
             let v = length(self.stack_gap);
-            s.gap = taffy::Size { width: v, height: v };
+            s.gap = taffy::Size {
+                width: v,
+                height: v,
+            };
         }
         // What the parent lays out with decides what "stretch" means.
         let (pdisp, pdir) = match n.parent {
@@ -636,7 +675,11 @@ impl Tree {
         };
         let main_is_x = matches!(pdir, FlexDirection::Row | FlexDirection::RowReverse);
         let mut blocked = false;
-        let fill = if n.spec.fill { Some(Dim::Stretch) } else { None };
+        let fill = if n.spec.fill {
+            Some(Dim::Stretch)
+        } else {
+            None
+        };
         for (is_x, dim) in [(true, st.width.or(fill)), (false, st.height.or(fill))] {
             let Some(dim) = dim else { continue };
             let v = match dim {
@@ -645,7 +688,10 @@ impl Tree {
                     length(l.get() as f32)
                 }
                 Dim::Ratio(r) => percent(r as f32),
-                Dim::Stretch if n.parent.is_none() && (if is_x { s.size.width } else { s.size.height }) != auto() => {
+                Dim::Stretch
+                    if n.parent.is_none()
+                        && (if is_x { s.size.width } else { s.size.height }) != auto() =>
+                {
                     // A window's root has the window's size already.
                     if is_x { s.size.width } else { s.size.height }
                 }
@@ -691,12 +737,28 @@ impl Tree {
         }
         // A stack with a growing child fills the parent's cross axis (as the old Masonry flex
         // did): otherwise the child has nothing to grow into.
-        if pdisp == Display::Flex && n.parent.is_some() && s.display == Display::Flex && s.align_self.is_none() {
-            let self_main_is_x = matches!(s.flex_direction, FlexDirection::Row | FlexDirection::RowReverse);
-            let own = if self_main_is_x { s.size.width } else { s.size.height };
+        if pdisp == Display::Flex
+            && n.parent.is_some()
+            && s.display == Display::Flex
+            && s.align_self.is_none()
+        {
+            let self_main_is_x = matches!(
+                s.flex_direction,
+                FlexDirection::Row | FlexDirection::RowReverse
+            );
+            let own = if self_main_is_x {
+                s.size.width
+            } else {
+                s.size.height
+            };
             if self_main_is_x != main_is_x
                 && own == auto()
-                && n.children.iter().any(|c| self.taffy.style(*c).map(|cs| cs.flex_grow > 0.0 && cs.display != Display::None).unwrap_or(false))
+                && n.children.iter().any(|c| {
+                    self.taffy
+                        .style(*c)
+                        .map(|cs| cs.flex_grow > 0.0 && cs.display != Display::None)
+                        .unwrap_or(false)
+                })
             {
                 s.align_self = Some(AlignItems::STRETCH);
             }
@@ -725,12 +787,26 @@ impl Tree {
             };
             // A fill (stretch) dimension takes the whole cell; the rest is placed.
             let stretches = |d: Option<Dim>| sp.fill || matches!(d, Some(Dim::Stretch));
-            s.justify_self = Some(if stretches(st.width) { AlignItems::STRETCH } else { al(ax) });
-            s.align_self = Some(if stretches(st.height) { AlignItems::STRETCH } else { al(ay) });
+            s.justify_self = Some(if stretches(st.width) {
+                AlignItems::STRETCH
+            } else {
+                al(ax)
+            });
+            s.align_self = Some(if stretches(st.height) {
+                AlignItems::STRETCH
+            } else {
+                al(ay)
+            });
         }
         if let Some((c, r, cs, rs)) = sp.cell {
-            s.grid_column = Line { start: line(c as i16 + 1), end: taffy::style_helpers::span(cs) };
-            s.grid_row = Line { start: line(r as i16 + 1), end: taffy::style_helpers::span(rs) };
+            s.grid_column = Line {
+                start: line(c as i16 + 1),
+                end: taffy::style_helpers::span(cs),
+            };
+            s.grid_row = Line {
+                start: line(r as i16 + 1),
+                end: taffy::style_helpers::span(rs),
+            };
         }
         if !n.shown {
             s.display = Display::None;
@@ -774,7 +850,13 @@ impl Tree {
         }
         if self.stack_gap != stack_gap {
             self.stack_gap = stack_gap;
-            let ids: Vec<NodeId> = self.nodes.iter().flatten().filter(|n| n.stack).map(|n| n.id).collect();
+            let ids: Vec<NodeId> = self
+                .nodes
+                .iter()
+                .flatten()
+                .filter(|n| n.stack)
+                .map(|n| n.id)
+                .collect();
             for id in ids {
                 self.compose(id);
             }
@@ -810,8 +892,16 @@ impl Tree {
         self.node_mut(id).clip = true;
         self.set_base(id, |b| {
             b.overflow = taffy::Point {
-                x: if x { taffy::Overflow::Scroll } else { taffy::Overflow::Hidden },
-                y: if y { taffy::Overflow::Scroll } else { taffy::Overflow::Hidden },
+                x: if x {
+                    taffy::Overflow::Scroll
+                } else {
+                    taffy::Overflow::Hidden
+                },
+                y: if y {
+                    taffy::Overflow::Scroll
+                } else {
+                    taffy::Overflow::Hidden
+                },
             };
             b.scrollbar_width = 0.0;
         });
@@ -851,7 +941,15 @@ impl Tree {
     }
 
     pub fn is_scroll_area(&self, id: NodeId) -> bool {
-        self.node(id).clip && self.taffy.style(id).map(|s| s.overflow.x == taffy::Overflow::Scroll || s.overflow.y == taffy::Overflow::Scroll).unwrap_or(false)
+        self.node(id).clip
+            && self
+                .taffy
+                .style(id)
+                .map(|s| {
+                    s.overflow.x == taffy::Overflow::Scroll
+                        || s.overflow.y == taffy::Overflow::Scroll
+                })
+                .unwrap_or(false)
     }
 
     pub fn role_of(&self, id: NodeId) -> Option<accesskit::Role> {
@@ -988,11 +1086,11 @@ impl Tree {
     }
 
     pub fn set_text_color(&mut self, id: NodeId, color: Option<Color>) {
-        if let Some(Ctx::Text(leaf)) = self.taffy.get_node_context_mut(id) {
-            if leaf.color != color {
-                leaf.color = color; // no relayout: color is not part of the shaped layout
-                self.node_mut(id).scene = None;
-            }
+        if let Some(Ctx::Text(leaf)) = self.taffy.get_node_context_mut(id)
+            && leaf.color != color
+        {
+            leaf.color = color; // no relayout: color is not part of the shaped layout
+            self.node_mut(id).scene = None;
         }
     }
 
@@ -1009,7 +1107,11 @@ impl Tree {
         }
         let cut = matches!(overflow, Overflow::Clip | Overflow::Ellipsis);
         let min = if cut { length(0.0) } else { auto() };
-        let ox = if cut { taffy::Overflow::Clip } else { taffy::Overflow::Visible };
+        let ox = if cut {
+            taffy::Overflow::Clip
+        } else {
+            taffy::Overflow::Visible
+        };
         self.set_base(id, |b| {
             b.min_size.width = min;
             b.overflow.x = ox;
@@ -1029,7 +1131,9 @@ impl Tree {
         match self.taffy.get_node_context(id) {
             Some(Ctx::Text(t)) => t.text.clone(),
             // Rich text: its plain text is the label.
-            Some(Ctx::Custom(_)) if self.node(id).tag == Some("rich_text") => self.node(id).label.as_deref().unwrap_or("").to_string(),
+            Some(Ctx::Custom(_)) if self.node(id).tag == Some("rich_text") => {
+                self.node(id).label.as_deref().unwrap_or("").to_string()
+            }
             _ => String::new(),
         }
     }
@@ -1037,7 +1141,9 @@ impl Tree {
     pub fn is_text(&self, id: NodeId) -> bool {
         match self.taffy.get_node_context(id) {
             Some(Ctx::Text(_)) => true,
-            Some(Ctx::Custom(_)) => self.node(id).tag == Some("rich_text") && self.node(id).label.is_some(),
+            Some(Ctx::Custom(_)) => {
+                self.node(id).tag == Some("rich_text") && self.node(id).label.is_some()
+            }
             _ => false,
         }
     }
@@ -1046,7 +1152,10 @@ impl Tree {
     /// changed).
     pub(crate) fn invalidate_text_below(&mut self, id: NodeId) {
         for d in self.descendants(id) {
-            if matches!(self.taffy.get_node_context(d), Some(Ctx::Text(_)) | Some(Ctx::Custom(_))) {
+            if matches!(
+                self.taffy.get_node_context(d),
+                Some(Ctx::Text(_)) | Some(Ctx::Custom(_))
+            ) {
                 self.node_mut(d).scene = None;
             }
         }
@@ -1054,7 +1163,13 @@ impl Tree {
 
     // ---- Windows
 
-    pub fn new_window(&mut self, root: NodeId, size: (f32, f32), scale: f64, background: Color) -> WinId {
+    pub fn new_window(
+        &mut self,
+        root: NodeId,
+        size: (f32, f32),
+        scale: f64,
+        background: Color,
+    ) -> WinId {
         let win = Win {
             root,
             layers: Vec::new(),
@@ -1068,7 +1183,12 @@ impl Tree {
             focused: None,
             cursor: Cursor::Default,
         };
-        self.set_base(root, |b| b.size = taffy::Size { width: length(size.0), height: length(size.1) });
+        self.set_base(root, |b| {
+            b.size = taffy::Size {
+                width: length(size.0),
+                height: length(size.1),
+            }
+        });
         if let Some(i) = self.wins.iter().position(|w| w.is_none()) {
             self.wins[i] = Some(win);
             i
@@ -1112,7 +1232,12 @@ impl Tree {
         let size = self.win(win).size;
         let old = self.win(win).root;
         self.win_mut(win).root = root;
-        self.set_base(root, |b| b.size = taffy::Size { width: length(size.0), height: length(size.1) });
+        self.set_base(root, |b| {
+            b.size = taffy::Size {
+                width: length(size.0),
+                height: length(size.1),
+            }
+        });
         if old != root {
             self.remove_subtree(old);
         }
@@ -1126,7 +1251,12 @@ impl Tree {
         if changed {
             let root = w.root;
             let layers: Vec<_> = w.layers.iter().map(|l| l.root).collect();
-            self.set_base(root, |b| b.size = taffy::Size { width: length(size.0), height: length(size.1) });
+            self.set_base(root, |b| {
+                b.size = taffy::Size {
+                    width: length(size.0),
+                    height: length(size.1),
+                }
+            });
             for l in layers {
                 let _ = self.taffy.mark_dirty(l);
             }
@@ -1146,7 +1276,10 @@ impl Tree {
         while let Some(p) = self.node(id).parent {
             id = p;
         }
-        self.wins.iter().position(|w| w.as_ref().is_some_and(|w| w.root == id || w.layers.iter().any(|l| l.root == id)))
+        self.wins.iter().position(|w| {
+            w.as_ref()
+                .is_some_and(|w| w.root == id || w.layers.iter().any(|l| l.root == id))
+        })
     }
 
     // ---- Layers (popups, dialogs, tooltips)
@@ -1156,13 +1289,28 @@ impl Tree {
         self.add_layer_with(win, root, pos, LayerBehavior::default());
     }
 
-    pub fn add_layer_with(&mut self, win: WinId, root: NodeId, pos: (f32, f32), behavior: LayerBehavior) {
-        self.win_mut(win).layers.push(Layer { root, pos, behavior });
+    pub fn add_layer_with(
+        &mut self,
+        win: WinId,
+        root: NodeId,
+        pos: (f32, f32),
+        behavior: LayerBehavior,
+    ) {
+        self.win_mut(win).layers.push(Layer {
+            root,
+            pos,
+            behavior,
+        });
         self.dirty = true;
     }
 
     /// Whether `id` is inside the layer's root or one of its kept nodes.
-    pub(crate) fn inside_layer(&self, layer_root: NodeId, keep: &[NodeId], id: Option<NodeId>) -> bool {
+    pub(crate) fn inside_layer(
+        &self,
+        layer_root: NodeId,
+        keep: &[NodeId],
+        id: Option<NodeId>,
+    ) -> bool {
         let mut cur = id;
         while let Some(i) = cur {
             if i == layer_root || keep.contains(&i) {
@@ -1199,7 +1347,11 @@ impl Tree {
     pub fn layout(&mut self, win: WinId) -> bool {
         let (size, root, layers) = {
             let w = self.win(win);
-            (w.size, w.root, w.layers.iter().map(|l| l.root).collect::<Vec<_>>())
+            (
+                w.size,
+                w.root,
+                w.layers.iter().map(|l| l.root).collect::<Vec<_>>(),
+            )
         };
         let mut did = false;
         let follow: Vec<(NodeId, bool)> = self
@@ -1220,21 +1372,34 @@ impl Tree {
             self.taffy
                 .compute_layout_with_measure(
                     r,
-                    taffy::Size { width: AvailableSpace::Definite(size.0), height: AvailableSpace::Definite(size.1) },
+                    taffy::Size {
+                        width: AvailableSpace::Definite(size.0),
+                        height: AvailableSpace::Definite(size.1),
+                    },
                     |inputs, _id, ctx, style| {
-                        taffy::compute_leaf_layout(inputs, style, |_, _| 0.0, |known, avail| {
-                            let max_w = known.width.or(match avail.width {
-                                AvailableSpace::Definite(w) => Some(w),
-                                AvailableSpace::MinContent => Some(0.0),
-                                AvailableSpace::MaxContent => None,
-                            });
-                            let (w, h) = match ctx {
-                                Some(Ctx::Text(t)) => t.measure(max_w),
-                                Some(Ctx::Custom(c)) => c.measure.as_ref().map(|m| m(max_w)).unwrap_or((0.0, 0.0)),
-                                None => (0.0, 0.0),
-                            };
-                            taffy::Size { width: known.width.unwrap_or(w), height: known.height.unwrap_or(h) }
-                        })
+                        taffy::compute_leaf_layout(
+                            inputs,
+                            style,
+                            |_, _| 0.0,
+                            |known, avail| {
+                                let max_w = known.width.or(match avail.width {
+                                    AvailableSpace::Definite(w) => Some(w),
+                                    AvailableSpace::MinContent => Some(0.0),
+                                    AvailableSpace::MaxContent => None,
+                                });
+                                let (w, h) = match ctx {
+                                    Some(Ctx::Text(t)) => t.measure(max_w),
+                                    Some(Ctx::Custom(c)) => {
+                                        c.measure.as_ref().map(|m| m(max_w)).unwrap_or((0.0, 0.0))
+                                    }
+                                    None => (0.0, 0.0),
+                                };
+                                taffy::Size {
+                                    width: known.width.unwrap_or(w),
+                                    height: known.height.unwrap_or(h),
+                                }
+                            },
+                        )
                     },
                 )
                 .unwrap();
@@ -1257,8 +1422,20 @@ impl Tree {
         while let Some(area) = cur {
             if self.is_scroll_area(area) {
                 let (a, r) = (self.rect_of(area), self.rect_of(id));
-                let dy = if r.y1 > a.y1 { (r.y1 - a.y1).min(r.y0 - a.y0).max(0.0) } else if r.y0 < a.y0 { r.y0 - a.y0 } else { 0.0 };
-                let dx = if r.x1 > a.x1 { (r.x1 - a.x1).min(r.x0 - a.x0).max(0.0) } else if r.x0 < a.x0 { r.x0 - a.x0 } else { 0.0 };
+                let dy = if r.y1 > a.y1 {
+                    (r.y1 - a.y1).min(r.y0 - a.y0).max(0.0)
+                } else if r.y0 < a.y0 {
+                    r.y0 - a.y0
+                } else {
+                    0.0
+                };
+                let dx = if r.x1 > a.x1 {
+                    (r.x1 - a.x1).min(r.x0 - a.x0).max(0.0)
+                } else if r.x0 < a.x0 {
+                    r.x0 - a.x0
+                } else {
+                    0.0
+                };
                 if dx != 0.0 || dy != 0.0 {
                     self.scroll_by(area, dx, dy);
                 }
@@ -1275,11 +1452,15 @@ impl Tree {
         }
         let top = *chain.last().unwrap();
         let (mut x, mut y) = (0.0, 0.0);
-        if let Some(w) = self.wins.iter().flatten().find(|w| w.root == top || w.layers.iter().any(|l| l.root == top)) {
-            if let Some(l) = w.layers.iter().find(|l| l.root == top) {
-                x += l.pos.0 as f64;
-                y += l.pos.1 as f64;
-            }
+        if let Some(w) = self
+            .wins
+            .iter()
+            .flatten()
+            .find(|w| w.root == top || w.layers.iter().any(|l| l.root == top))
+            && let Some(l) = w.layers.iter().find(|l| l.root == top)
+        {
+            x += l.pos.0 as f64;
+            y += l.pos.1 as f64;
         }
         for (i, n) in chain.iter().rev().enumerate() {
             let l = self.taffy.layout(*n).unwrap();
@@ -1312,7 +1493,10 @@ impl Tree {
     /// Size of the content of a scroll area.
     pub fn content_size(&self, id: NodeId) -> (f32, f32) {
         let l = self.taffy.layout(id).unwrap();
-        (l.scrollable_overflow_rect.right - l.scrollable_overflow_rect.left, l.scrollable_overflow_rect.bottom - l.scrollable_overflow_rect.top)
+        (
+            l.scrollable_overflow_rect.right - l.scrollable_overflow_rect.left,
+            l.scrollable_overflow_rect.bottom - l.scrollable_overflow_rect.top,
+        )
     }
 
     // ---- Scrolling
@@ -1402,15 +1586,22 @@ impl Tree {
     }
 
     pub fn find_text_in(&self, win: WinId, s: &str) -> Option<NodeId> {
-        self.window_nodes(win).into_iter().find(|id| self.visible(*id) && self.is_text(*id) && self.text_of(*id) == s)
+        self.window_nodes(win)
+            .into_iter()
+            .find(|id| self.visible(*id) && self.is_text(*id) && self.text_of(*id) == s)
     }
 
     pub fn find_label_in(&self, win: WinId, s: &str) -> Option<NodeId> {
-        self.window_nodes(win).into_iter().find(|id| self.visible(*id) && self.node(*id).label.as_deref() == Some(s))
+        self.window_nodes(win)
+            .into_iter()
+            .find(|id| self.visible(*id) && self.node(*id).label.as_deref() == Some(s))
     }
 
     pub fn find_tag_in(&self, win: WinId, tag: &str) -> Vec<NodeId> {
-        self.window_nodes(win).into_iter().filter(|id| self.node(*id).tag == Some(tag)).collect()
+        self.window_nodes(win)
+            .into_iter()
+            .filter(|id| self.node(*id).tag == Some(tag))
+            .collect()
     }
 
     pub fn tag_of(&self, id: NodeId) -> Option<&'static str> {

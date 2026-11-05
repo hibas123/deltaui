@@ -40,13 +40,18 @@ fn a_short_content_keeps_its_height_and_a_long_one_is_capped() {
 #[test]
 fn ellipsized_text_does_not_widen_the_scroll_extent() {
     use std::{cell::Cell, rc::Rc};
-    let long = "A very long notification title that goes on and on and on and on and on and on and on";
+    let long =
+        "A very long notification title that goes on and on and on and on and on and on and on";
     let id = Rc::new(Cell::new(None));
     let id2 = id.clone();
     let mut h = Harness::with_size(360, 400, move || {
         let s = scroll(
             column((
-                row((text("ic"), column((text(long).ellipsis(),)).flex(1.0), button(text("X")))),
+                row((
+                    text("ic"),
+                    column((text(long).ellipsis(),)).flex(1.0),
+                    button(text("X")),
+                )),
                 text("second"),
             ))
             .style(|s| s.fill_width()),
@@ -79,5 +84,8 @@ fn flex_equal_gives_equal_widths() {
     h.pump();
     let ids = ids.borrow();
     let w: Vec<f64> = ids.iter().map(|i| h.rect_of(*i).width()).collect();
-    assert!((w[0] - w[1]).abs() < 0.5 && (w[1] - w[2]).abs() < 0.5, "{w:?}");
+    assert!(
+        (w[0] - w[1]).abs() < 0.5 && (w[1] - w[2]).abs() < 0.5,
+        "{w:?}"
+    );
 }

@@ -1,8 +1,8 @@
 //! The card widget takes its look from the theme, and its own style on top.
 
 use deltaui::prelude::*;
-use deltaui::testing::Harness;
 use deltaui::properties::{Background, CornerMarks, Padding};
+use deltaui::testing::Harness;
 
 #[test]
 fn card_follows_the_theme_and_its_own_style() {

@@ -1,3 +1,4 @@
+#![cfg(feature = "schema-form")]
 //! A form from a JSON Schema.
 
 use deltaui::prelude::*;

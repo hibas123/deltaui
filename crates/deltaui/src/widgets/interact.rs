@@ -4,15 +4,15 @@
 //! It reports what happens to a node and its subtree as [`InteractAction`]s; the views decide
 //! what that means. The node keeps its own style.
 
+use deltaui_reactive::Instant;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use deltaui_reactive::Instant;
 use std::time::Duration;
 
 use accesskit::Role;
-use ui_events::keyboard::{Key, KeyState, NamedKey};
-use ui_events::keyboard::Modifiers;
 use kurbo::Point;
+use ui_events::keyboard::Modifiers;
+use ui_events::keyboard::{Key, KeyState, NamedKey};
 
 use crate::tree::*;
 use crate::view::Element;
@@ -228,7 +228,8 @@ pub(crate) fn interact(
         let h = t.handlers_mut(node);
 
         if flags.activate {
-            let (send, last_press, long_fired) = (send.clone(), last_press.clone(), long_fired.clone());
+            let (send, last_press, long_fired) =
+                (send.clone(), last_press.clone(), long_fired.clone());
             let prev = h.click.take();
             h.click = Some(Rc::new(move || {
                 if long_fired.replace(false) {
@@ -252,7 +253,13 @@ pub(crate) fn interact(
 
         // Presses: modifiers, click count, the long press.
         if flags.activate || flags.context_menu || flags.watch {
-            let (send, last_press, clicks, long_fired, press_id) = (send.clone(), last_press.clone(), clicks.clone(), long_fired.clone(), press_id.clone());
+            let (send, last_press, clicks, long_fired, press_id) = (
+                send.clone(),
+                last_press.clone(),
+                clicks.clone(),
+                long_fired.clone(),
+                press_id.clone(),
+            );
             let prev = h.observe.take();
             h.observe = Some(Rc::new(move |e: &Ptr| {
                 if let Some(p) = &prev {
@@ -263,7 +270,12 @@ pub(crate) fn interact(
                         let now = Instant::now();
                         let at = Point::new(e.wx, e.wy);
                         let count = match clicks.get() {
-                            Some((t, p, n)) if now.duration_since(t) < MULTI_CLICK && (p - at).hypot() < 6.0 => n.saturating_add(1),
+                            Some((t, p, n))
+                                if now.duration_since(t) < MULTI_CLICK
+                                    && (p - at).hypot() < 6.0 =>
+                            {
+                                n.saturating_add(1)
+                            }
                             _ => 1,
                         };
                         clicks.set(Some((now, at, count)));
@@ -275,20 +287,27 @@ pub(crate) fn interact(
                         if flags.context_menu && e.touch {
                             let id = press_id.get().wrapping_add(1);
                             press_id.set(id);
-                            let (send, long_fired, press_id) = (send.clone(), long_fired.clone(), press_id.clone());
+                            let (send, long_fired, press_id) =
+                                (send.clone(), long_fired.clone(), press_id.clone());
                             deltaui_reactive::timeout(LONG_PRESS, move || {
                                 if press_id.get() == id {
                                     long_fired.set(true);
                                     crate::input::cancel_press();
                                     crate::haptics::haptic(crate::haptics::Haptic::LongPress);
-                                    send(InteractAction::ContextMenu { at, keyboard: false });
+                                    send(InteractAction::ContextMenu {
+                                        at,
+                                        keyboard: false,
+                                    });
                                 }
                             });
                         }
                     }
                     Phase::Move if e.touch => {
                         // A finger that moved is scrolling, not pressing.
-                        if (Point::new(e.x, e.y) - Point::new(0.0, 0.0)).hypot().is_nan() {
+                        if (Point::new(e.x, e.y) - Point::new(0.0, 0.0))
+                            .hypot()
+                            .is_nan()
+                        {
                             return false;
                         }
                     }
@@ -301,7 +320,12 @@ pub(crate) fn interact(
 
         if flags.context_menu {
             let send = send.clone();
-            h.secondary = Some(Rc::new(move |at: Point| send(InteractAction::ContextMenu { at, keyboard: false })));
+            h.secondary = Some(Rc::new(move |at: Point| {
+                send(InteractAction::ContextMenu {
+                    at,
+                    keyboard: false,
+                })
+            }));
         }
 
         if flags.watch || flags.focus_on_hover {
@@ -340,14 +364,19 @@ pub(crate) fn interact(
             }));
         }
 
-        if flags.nav_keys || flags.escape || flags.type_ahead || flags.context_menu || flags.modifiers {
+        if flags.nav_keys
+            || flags.escape
+            || flags.type_ahead
+            || flags.context_menu
+            || flags.modifiers
+        {
             let send = send.clone();
             let prev = h.key.take();
             h.key = Some(Rc::new(move |k: &ui_events::keyboard::KeyboardEvent| {
-                if let Some(p) = &prev {
-                    if p(k) {
-                        return true;
-                    }
+                if let Some(p) = &prev
+                    && p(k)
+                {
+                    return true;
                 }
                 if k.state != KeyState::Down {
                     return false;
@@ -363,28 +392,36 @@ pub(crate) fn interact(
                     send(InteractAction::Escape);
                     return true;
                 }
-                let action_mod = if cfg!(target_os = "macos") { m.meta() } else { m.ctrl() };
-                if flags.modifiers && action_mod && matches!(&k.key, Key::Character(c) if c.eq_ignore_ascii_case("a")) {
+                let action_mod = if cfg!(target_os = "macos") {
+                    m.meta()
+                } else {
+                    m.ctrl()
+                };
+                if flags.modifiers
+                    && action_mod
+                    && matches!(&k.key, Key::Character(c) if c.eq_ignore_ascii_case("a"))
+                {
                     send(InteractAction::SelectAll);
                     return true;
                 }
-                if flags.type_ahead && !action_mod && !m.alt() {
-                    if let Key::Character(text) = &k.key {
-                        if text != " " {
-                            send(InteractAction::Typed(text.to_string()));
-                            return true;
-                        }
-                    }
+                if flags.type_ahead
+                    && !action_mod
+                    && !m.alt()
+                    && let Key::Character(text) = &k.key
+                    && text != " "
+                {
+                    send(InteractAction::Typed(text.to_string()));
+                    return true;
                 }
-                if flags.nav_keys {
-                    if let Some(nav) = nav_key(&k.key) {
-                        if flags.modifiers {
-                            send(InteractAction::NavWith(nav, *m));
-                        } else {
-                            send(InteractAction::Nav(nav));
-                        }
-                        return true;
+                if flags.nav_keys
+                    && let Some(nav) = nav_key(&k.key)
+                {
+                    if flags.modifiers {
+                        send(InteractAction::NavWith(nav, *m));
+                    } else {
+                        send(InteractAction::Nav(nav));
                     }
+                    return true;
                 }
                 false
             }));

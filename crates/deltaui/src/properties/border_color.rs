@@ -1,7 +1,6 @@
 use peniko::BrushRef;
 use peniko::color::{AlphaColor, Srgb};
 
-
 /// The color of a widget's border.
 #[expect(missing_docs, reason = "field names are self-descriptive")]
 #[derive(Clone, Copy, Debug, PartialEq)]

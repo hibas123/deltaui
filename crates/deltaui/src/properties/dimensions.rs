@@ -1,9 +1,6 @@
 use kurbo::Axis;
 
-use crate::{
-    layout::{Dim, Length},
-};
-
+use crate::layout::{Dim, Length};
 
 /// The size of the widget, including borders and padding.
 ///

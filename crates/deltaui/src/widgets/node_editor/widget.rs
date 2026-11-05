@@ -7,19 +7,24 @@ use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 
-use ui_events::keyboard::{Key, NamedKey};
-use crate::paint_util::{render_text, BrushIndex};
-use ui_events::keyboard::Modifiers;
+use crate::paint_util::{BrushIndex, render_text};
 use imaging::Painter;
-use kurbo::{Affine, BezPath, Circle, CubicBez, Line, ParamCurve, ParamCurveExtrema, Point, Rect, RoundedRect, RoundedRectRadii, Size, Stroke, Vec2};
+use kurbo::{
+    Affine, BezPath, Circle, CubicBez, Line, ParamCurve, ParamCurveExtrema, Point, Rect,
+    RoundedRect, RoundedRectRadii, Size, Stroke, Vec2,
+};
 use parley::style::{FontWeight, GenericFamily, StyleProperty};
 use parley::{FontContext, Layout, LayoutContext};
 use peniko::{Brush, Color};
+use ui_events::keyboard::Modifiers;
+use ui_events::keyboard::{Key, NamedKey};
 
 use super::model::{
-    connection_curve, grid_step, snap, BorderStyle, Connection, GraphData, Minimap, Node as GraphNode, NodeId, PortRef, PortSide, Selection, Viewport, BODY_TOP, HEADER_HEIGHT, LINE_HEIGHT, MAX_ZOOM, MIN_ZOOM, PORT_RADIUS,
+    BODY_TOP, BorderStyle, Connection, GraphData, HEADER_HEIGHT, LINE_HEIGHT, MAX_ZOOM, MIN_ZOOM,
+    Minimap, Node as GraphNode, NodeId, PORT_RADIUS, PortRef, PortSide, Selection, Viewport,
+    connection_curve, grid_step, snap,
 };
-use crate::theme::{theme, Theme};
+use crate::theme::{Theme, theme};
 use crate::tree::Cursor;
 
 /// What the interaction code asks of its host (the stand-in for Masonry's event context): the
@@ -48,9 +53,10 @@ impl Ctx {
     fn request_anim_frame(&mut self) {
         self.anim = true;
     }
-    fn submit_action<A>(&mut self, a: EditorAction) {
+    fn submit_action(&mut self, a: EditorAction) {
         self.actions.push(a);
     }
+    #[allow(dead_code)]
     fn scale_factor(&self) -> f64 {
         1.0
     }
@@ -620,7 +626,11 @@ impl Editor {
     }
 
     /// A key press or release; whether it was used.
-    pub(crate) fn key_event(&mut self, ctx: &mut Ctx, key: &ui_events::keyboard::KeyboardEvent) -> bool {
+    pub(crate) fn key_event(
+        &mut self,
+        ctx: &mut Ctx,
+        key: &ui_events::keyboard::KeyboardEvent,
+    ) -> bool {
         use ui_events::keyboard::KeyState;
         if key.key == Key::Character(" ".into()) {
             let down = key.state == KeyState::Down;
@@ -647,7 +657,7 @@ impl Editor {
     fn select(&mut self, ctx: &mut Ctx, selection: Selection) {
         if self.selection != selection {
             self.selection = selection.clone();
-            ctx.submit_action::<EditorAction>(EditorAction::Select(selection));
+            ctx.submit_action(EditorAction::Select(selection));
             ctx.request_paint_only();
         }
     }
@@ -665,7 +675,7 @@ impl Editor {
         match event.button {
             Btn::Secondary => {
                 let target = self.select_for_context(ctx, hit);
-                ctx.submit_action::<EditorAction>(EditorAction::Context(ContextEvent {
+                ctx.submit_action(EditorAction::Context(ContextEvent {
                     position: g,
                     window_position: self.last_window_pos,
                     target,
@@ -725,9 +735,9 @@ impl Editor {
                 }
                 let selected = next.has_node(id);
                 self.select(ctx, next);
-                ctx.submit_action::<EditorAction>(EditorAction::Click(id));
+                ctx.submit_action(EditorAction::Click(id));
                 if event.count == 2 {
-                    ctx.submit_action::<EditorAction>(EditorAction::Activate(id));
+                    ctx.submit_action(EditorAction::Activate(id));
                     return;
                 }
                 if selected && !self.opts.read_only {
@@ -822,7 +832,15 @@ impl Editor {
     }
 
     /// The pointer moved (`pressed`: a button is down).
-    pub(crate) fn moved(&mut self, ctx: &mut Ctx, at: Point, window: Point, touch: bool, id: u64, pressed: bool) {
+    pub(crate) fn moved(
+        &mut self,
+        ctx: &mut Ctx,
+        at: Point,
+        window: Point,
+        touch: bool,
+        id: u64,
+        pressed: bool,
+    ) {
         self.last_window_pos = window;
 
         // Two fingers: pinch and pan.
@@ -840,7 +858,7 @@ impl Editor {
                 ctx.request_paint_only();
             }
             self.pinch = Some((distance, center));
-            
+
             return;
         }
 
@@ -946,7 +964,7 @@ impl Editor {
                         .iter()
                         .filter_map(|(id, _)| self.graph.node(*id).map(|n| (*id, n.pos)))
                         .collect();
-                    ctx.submit_action::<EditorAction>(EditorAction::Move(positions));
+                    ctx.submit_action(EditorAction::Move(positions));
                 }
             }
             Mode::Connect {
@@ -962,14 +980,14 @@ impl Editor {
                         (e.from == from && e.to == to) || (e.to == from && e.from == to)
                     });
                     if !same {
-                        ctx.submit_action::<EditorAction>(EditorAction::Connect {
+                        ctx.submit_action(EditorAction::Connect {
                             from,
                             to,
                             replacing,
                         });
                     }
                 } else if moved {
-                    ctx.submit_action::<EditorAction>(EditorAction::Dropped {
+                    ctx.submit_action(EditorAction::Dropped {
                         drop: ConnectionDrop {
                             from,
                             position: self.to_graph(at),
@@ -980,7 +998,7 @@ impl Editor {
                 }
             }
             Mode::Marquee { .. } => {
-                ctx.submit_action::<EditorAction>(EditorAction::Select(self.selection.clone()));
+                ctx.submit_action(EditorAction::Select(self.selection.clone()));
             }
             Mode::Idle | Mode::Pan | Mode::Minimap => {}
         }
@@ -1025,7 +1043,7 @@ impl Editor {
         match key {
             Key::Named(NamedKey::Delete | NamedKey::Backspace) => {
                 if !self.opts.read_only && !selected.is_empty() {
-                    ctx.submit_action::<EditorAction>(EditorAction::Delete(selected));
+                    ctx.submit_action(EditorAction::Delete(selected));
                 }
             }
             Key::Named(NamedKey::Escape) => {
@@ -1064,7 +1082,7 @@ impl Editor {
                         positions.push((*id, node.pos));
                     }
                 }
-                ctx.submit_action::<EditorAction>(EditorAction::Move(positions));
+                ctx.submit_action(EditorAction::Move(positions));
                 ctx.request_paint_only();
             }
             Key::Character(c) if action && c.eq_ignore_ascii_case("a") => {
@@ -1083,14 +1101,14 @@ impl Editor {
                 } else {
                     EditorAction::Undo
                 };
-                ctx.submit_action::<EditorAction>(a);
+                ctx.submit_action(a);
             }
             Key::Character(c) if action && c.eq_ignore_ascii_case("y") => {
-                ctx.submit_action::<EditorAction>(EditorAction::Redo);
+                ctx.submit_action(EditorAction::Redo);
             }
             Key::Character(c) if action && c.eq_ignore_ascii_case("d") => {
                 if !self.opts.read_only && !selected.nodes.is_empty() {
-                    ctx.submit_action::<EditorAction>(EditorAction::Duplicate);
+                    ctx.submit_action(EditorAction::Duplicate);
                 }
             }
             Key::Character(c) if !action && c.eq_ignore_ascii_case("f") => {
@@ -1974,7 +1992,7 @@ impl Editor {
             self.long_press = None;
             self.mode = Mode::Idle;
             crate::haptics::haptic(crate::haptics::Haptic::LongPress);
-            ctx.submit_action::<EditorAction>(EditorAction::Context(event));
+            ctx.submit_action(EditorAction::Context(event));
             ctx.request_paint_only();
         } else {
             ctx.request_anim_frame();
@@ -2073,6 +2091,7 @@ impl Editor {
         }
     }
 
+    #[allow(dead_code)]
     pub(crate) fn cursor(&self) -> Cursor {
         match (&self.mode, self.hover) {
             (Mode::Pan, _) => Cursor::Grabbing,
@@ -2107,7 +2126,9 @@ impl Editor {
             .filter_map(|id| self.graph.node(*id))
             .map(|n| n.title.as_str())
             .collect();
-        (label, (!names.is_empty()).then(|| format!("Selected: {}", names.join(", "))))
+        (
+            label,
+            (!names.is_empty()).then(|| format!("Selected: {}", names.join(", "))),
+        )
     }
-
 }

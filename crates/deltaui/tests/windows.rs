@@ -1,8 +1,8 @@
 //! Multiple windows.
 
 use deltaui::prelude::*;
-use deltaui::testing::Harness;
 use deltaui::properties::Background;
+use deltaui::testing::Harness;
 
 #[test]
 fn open_share_state_and_close() {
@@ -169,10 +169,7 @@ fn window_handle_reports_size_focus_and_applies_changes() {
     assert_eq!(win.position(), None);
     win.set_position(10.0, 20.0);
     h.pump();
-    assert_eq!(
-        win.position(),
-        Some(deltaui::kurbo::Point::new(10.0, 20.0))
-    );
+    assert_eq!(win.position(), Some(deltaui::kurbo::Point::new(10.0, 20.0)));
 }
 
 #[test]

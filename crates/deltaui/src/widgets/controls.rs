@@ -3,20 +3,21 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use deltaui_reactive::{untrack, Effect, Signal};
 use accesskit::Role;
+use deltaui_reactive::{Effect, Signal, untrack};
 use kurbo::{Arc as KArc, BezPath, Circle, Point, Rect, RoundedRect, Size as KSize, Stroke};
 use peniko::Color;
-use taffy::prelude::*;
 use taffy::Style as TStyle;
+use taffy::prelude::*;
 
-use crate::haptics::{haptic, Haptic};
+use crate::haptics::{Haptic, haptic};
 use crate::style::Style;
 use crate::theme::{theme, theme_peek};
 use crate::tree::*;
-use crate::view::{apply_style, bind, BaseStyle, Element, IntoText, TextSource, View, ViewExt};
-use crate::widgets::basic::{column, row, text, Align};
+use crate::view::{BaseStyle, Element, IntoText, TextSource, View, ViewExt, apply_style, bind};
+use crate::widgets::basic::{Align, column, row, text};
 
+#[allow(dead_code)]
 /// A view made of a finished node and the look to apply to it.
 pub(crate) struct Skin {
     pub(crate) element: Element,
@@ -42,7 +43,11 @@ pub(crate) fn custom_leaf(
     draw: impl Fn(&mut imaging::Painter<'_>, KSize, PaintState) + 'static,
 ) -> NodeId {
     with_tree(|t| {
-        let id = t.new_custom(Custom { measure, draw: Some(Rc::new(draw)), inherit });
+        let id = t.new_custom(Custom {
+            measure,
+            draw: Some(Rc::new(draw)),
+            inherit,
+        });
         t.set_tag(id, "canvas");
         id
     })
@@ -73,7 +78,11 @@ thread_local! {
 
 /// Whether anything visible redraws every frame (an idle app must not).
 pub(crate) fn animating() -> bool {
-    ANIMATED.with(|a| a.borrow().iter().any(|id| with_tree(|t| t.exists(*id) && t.visible(*id))))
+    ANIMATED.with(|a| {
+        a.borrow()
+            .iter()
+            .any(|id| with_tree(|t| t.exists(*id) && t.visible(*id)))
+    })
 }
 
 /// Redraws `id` every frame while it is visible (spinners, indeterminate bars); a hidden one
@@ -93,7 +102,10 @@ pub(crate) fn animate(id: NodeId) {
             Some(v)
         });
         match visible {
-            Some(v) => deltaui_reactive::timeout(Duration::from_millis(if v { 16 } else { 250 }), move || step(id)),
+            Some(v) => deltaui_reactive::timeout(
+                Duration::from_millis(if v { 16 } else { 250 }),
+                move || step(id),
+            ),
             None => ANIMATED.with(|a| {
                 a.borrow_mut().remove(&id);
             }),
@@ -119,7 +131,8 @@ pub(crate) fn dim(c: Color, disabled: bool) -> Color {
 
 pub(crate) fn focus_ring(p: &mut imaging::Painter<'_>, shape: RoundedRect, state: PaintState) {
     if state.focused {
-        p.stroke(&shape, &Stroke::new(2.0), theme_peek(|t| t.focus)).draw();
+        p.stroke(shape, &Stroke::new(2.0), theme_peek(|t| t.focus))
+            .draw();
     }
 }
 
@@ -153,7 +166,12 @@ pub struct CheckboxView {
 /// checkbox(subscribed, "Send me the newsletter")
 /// ```
 pub fn checkbox(checked: Signal<bool>, label: impl IntoText) -> CheckboxView {
-    CheckboxView { checked, label: label.into_text(), indeterminate: None, on_toggle: None }
+    CheckboxView {
+        checked,
+        label: label.into_text(),
+        indeterminate: None,
+        on_toggle: None,
+    }
 }
 
 /// A checkbox for a group of checkboxes (select all): checked when all of `items` are checked,
@@ -173,7 +191,10 @@ pub fn checkbox(checked: Signal<bool>, label: impl IntoText) -> CheckboxView {
 ///
 /// For groups that change (a list of to-dos) use [`CheckboxView::indeterminate`] and
 /// [`CheckboxView::on_toggle`] with a signal of your own.
-pub fn checkbox_group(items: impl IntoIterator<Item = Signal<bool>>, label: impl IntoText) -> CheckboxView {
+pub fn checkbox_group(
+    items: impl IntoIterator<Item = Signal<bool>>,
+    label: impl IntoText,
+) -> CheckboxView {
     let items: Vec<Signal<bool>> = items.into_iter().collect();
     let all = {
         let items = items.clone();
@@ -187,9 +208,11 @@ pub fn checkbox_group(items: impl IntoIterator<Item = Signal<bool>>, label: impl
     // The group's box follows its items...
     deltaui_reactive::effect(move || checked.set_if_changed(all()));
     // ...and its clicks set them all.
-    checkbox(checked, label).indeterminate(move || some() && !checked.get()).on_toggle(move |value| {
-        deltaui_reactive::batch(|| items.iter().for_each(|i| i.set(value)));
-    })
+    checkbox(checked, label)
+        .indeterminate(move || some() && !checked.get())
+        .on_toggle(move |value| {
+            deltaui_reactive::batch(|| items.iter().for_each(|i| i.set(value)));
+        })
 }
 
 /// A list of checkboxes over a dynamic list of options, with the chosen ones in a set: "these
@@ -206,7 +229,9 @@ pub fn multi_select<T: Ord + Clone + 'static>(
                 let checked = Signal::new(selected.with_untracked(|s| s.contains(&value)));
                 // The box follows the set (changed from outside)...
                 let v = value.clone();
-                deltaui_reactive::effect(move || checked.set_if_changed(selected.with(|s| s.contains(&v))));
+                deltaui_reactive::effect(move || {
+                    checked.set_if_changed(selected.with(|s| s.contains(&v)))
+                });
                 // ...and clicks edit it.
                 checkbox(checked, label).on_toggle(move |on| {
                     selected.update(|s| {
@@ -266,13 +291,39 @@ impl View for CheckboxView {
                         path.line_to((7.8, 12.8));
                         path.line_to((13.5, 5.8));
                     }
-                    p.stroke(&path, &Stroke::new(2.0).with_caps(kurbo::Cap::Round).with_join(kurbo::Join::Round), mark).draw();
+                    p.stroke(
+                        &path,
+                        &Stroke::new(2.0)
+                            .with_caps(kurbo::Cap::Round)
+                            .with_join(kurbo::Join::Round),
+                        mark,
+                    )
+                    .draw();
                 } else {
-                    let bg = if state.hovered { t.control_hover } else { t.control };
+                    let bg = if state.hovered {
+                        t.control_hover
+                    } else {
+                        t.control
+                    };
                     p.fill(r, dim(bg, state.disabled)).draw();
-                    p.stroke(&r, &Stroke::new(1.0), if state.hovered { t.border_hover } else { t.border }).draw();
+                    p.stroke(
+                        r,
+                        &Stroke::new(1.0),
+                        if state.hovered {
+                            t.border_hover
+                        } else {
+                            t.border
+                        },
+                    )
+                    .draw();
                 }
-                focus_ring(p, r.rect().inflate(2.0, 2.0).to_rounded_rect(t.radius * 0.4 + 2.0), state);
+                focus_ring(
+                    p,
+                    r.rect()
+                        .inflate(2.0, 2.0)
+                        .to_rounded_rect(t.radius * 0.4 + 2.0),
+                    state,
+                );
             })
         };
         {
@@ -288,7 +339,10 @@ impl View for CheckboxView {
                 display: Display::Flex,
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::CENTER,
-                gap: Size { width: length(8.0), height: length(0.0) },
+                gap: Size {
+                    width: length(8.0),
+                    height: length(0.0),
+                },
                 ..Default::default()
             });
             t.add_child(id, bx);
@@ -296,7 +350,19 @@ impl View for CheckboxView {
             t.set_focusable(id, true);
             t.set_role(id, Role::CheckBox);
             let (value_checked, value_mixed) = (checked, mixed.clone());
-            t.set_value_fn(id, Rc::new(move || if value_mixed() { "[-]" } else if value_checked.get_untracked() { "[X]" } else { "[ ]" }.to_string()));
+            t.set_value_fn(
+                id,
+                Rc::new(move || {
+                    if value_mixed() {
+                        "[-]"
+                    } else if value_checked.get_untracked() {
+                        "[X]"
+                    } else {
+                        "[ ]"
+                    }
+                    .to_string()
+                }),
+            );
             t.set_cursor(id, Cursor::Pointer);
             id
         });
@@ -307,7 +373,11 @@ impl View for CheckboxView {
                 id,
                 Rc::new(move || {
                     haptic(Haptic::Toggle);
-                    let new = if untrack(|| mixed_click()) { true } else { !checked.get_untracked() };
+                    let new = if untrack(|| mixed_click()) {
+                        true
+                    } else {
+                        !checked.get_untracked()
+                    };
                     checked.set(new);
                     if let Some(f) = &on_toggle {
                         f(new);
@@ -351,15 +421,36 @@ impl View for SwitchView {
             let t = theme_peek(|t| t.clone());
             let is_on = on.get_untracked();
             let track = RoundedRect::from_origin_size(Point::ZERO, size, size.height / 2.0);
-            let color = if is_on { if state.hovered { t.accent_hover } else { t.accent } } else if state.hovered { t.control_hover } else { t.control_active };
+            let color = if is_on {
+                if state.hovered {
+                    t.accent_hover
+                } else {
+                    t.accent
+                }
+            } else if state.hovered {
+                t.control_hover
+            } else {
+                t.control_active
+            };
             p.fill(track, dim(color, state.disabled)).draw();
             if !is_on {
-                p.stroke(&track, &Stroke::new(1.0), t.border).draw();
+                p.stroke(track, &Stroke::new(1.0), t.border).draw();
             }
             let x = if is_on { size.width - 11.0 } else { 11.0 };
             let knob = if is_on { t.on_accent } else { t.text };
-            p.fill(Circle::new((x, size.height / 2.0), 7.0), dim(knob, state.disabled)).draw();
-            focus_ring(p, track.rect().inflate(2.0, 2.0).to_rounded_rect(size.height / 2.0 + 2.0), state);
+            p.fill(
+                Circle::new((x, size.height / 2.0), 7.0),
+                dim(knob, state.disabled),
+            )
+            .draw();
+            focus_ring(
+                p,
+                track
+                    .rect()
+                    .inflate(2.0, 2.0)
+                    .to_rounded_rect(size.height / 2.0 + 2.0),
+                state,
+            );
         });
         redraw_on(id, move || {
             on.get();
@@ -393,7 +484,11 @@ pub fn radio_group<T: PartialEq + Clone + 'static>(
     selected: Signal<T>,
     options: impl IntoIterator<Item = (T, &'static str)>,
 ) -> RadioGroupView<T> {
-    RadioGroupView { selected, options: options.into_iter().collect(), horizontal: false }
+    RadioGroupView {
+        selected,
+        options: options.into_iter().collect(),
+        horizontal: false,
+    }
 }
 
 /// A group of radio buttons; see [`radio_group`].
@@ -426,15 +521,34 @@ impl<T: PartialEq + Clone + 'static> View for RadioGroupView<T> {
                         let t = theme_peek(|t| t.clone());
                         let c = Point::new(size.width / 2.0, size.height / 2.0);
                         let on = untrack(&is);
-                        let bg = if state.hovered { t.control_hover } else { t.control };
+                        let bg = if state.hovered {
+                            t.control_hover
+                        } else {
+                            t.control
+                        };
                         if on {
-                            p.fill(Circle::new(c, 9.0), dim(t.accent, state.disabled)).draw();
-                            p.fill(Circle::new(c, 3.5), dim(t.on_accent, state.disabled)).draw();
+                            p.fill(Circle::new(c, 9.0), dim(t.accent, state.disabled))
+                                .draw();
+                            p.fill(Circle::new(c, 3.5), dim(t.on_accent, state.disabled))
+                                .draw();
                         } else {
                             p.fill(Circle::new(c, 9.0), dim(bg, state.disabled)).draw();
-                            p.stroke(&Circle::new(c, 8.5), &Stroke::new(1.0), if state.hovered { t.border_hover } else { t.border }).draw();
+                            p.stroke(
+                                Circle::new(c, 8.5),
+                                &Stroke::new(1.0),
+                                if state.hovered {
+                                    t.border_hover
+                                } else {
+                                    t.border
+                                },
+                            )
+                            .draw();
                         }
-                        focus_ring(p, RoundedRect::new(c.x - 11.0, c.y - 11.0, c.x + 11.0, c.y + 11.0, 11.0), state);
+                        focus_ring(
+                            p,
+                            RoundedRect::new(c.x - 11.0, c.y - 11.0, c.x + 11.0, c.y + 11.0, 11.0),
+                            state,
+                        );
                     })
                 };
                 redraw_on(dot, {
@@ -449,7 +563,10 @@ impl<T: PartialEq + Clone + 'static> View for RadioGroupView<T> {
                         display: Display::Flex,
                         flex_direction: FlexDirection::Row,
                         align_items: AlignItems::CENTER,
-                        gap: Size { width: length(8.0), height: length(0.0) },
+                        gap: Size {
+                            width: length(8.0),
+                            height: length(0.0),
+                        },
                         ..Default::default()
                     });
                     t.add_child(id, dot);
@@ -469,7 +586,11 @@ impl<T: PartialEq + Clone + 'static> View for RadioGroupView<T> {
                 Element::new(id)
             })
             .collect();
-        let group = if self.horizontal { row(items).style(|s| s.gap(16.0)).build() } else { column(items).style(|s| s.gap(6.0)).build() };
+        let group = if self.horizontal {
+            row(items).style(|s| s.gap(16.0)).build()
+        } else {
+            column(items).style(|s| s.gap(6.0)).build()
+        };
         let _ = Align::Start;
         group
     }
@@ -493,7 +614,12 @@ pub struct SliderView {
 /// }
 /// ```
 pub fn slider(value: Signal<f64>, range: std::ops::RangeInclusive<f64>) -> SliderView {
-    SliderView { value, min: *range.start(), max: *range.end(), step: None }
+    SliderView {
+        value,
+        min: *range.start(),
+        max: *range.end(),
+        step: None,
+    }
 }
 
 impl SliderView {
@@ -508,22 +634,57 @@ const THUMB: f64 = 8.0;
 
 impl View for SliderView {
     fn build(self) -> Element {
-        let SliderView { value, min, max, step } = self;
+        let SliderView {
+            value,
+            min,
+            max,
+            step,
+        } = self;
         let span = (max - min).max(f64::EPSILON);
-        let id = custom_leaf(Some(Rc::new(|w| (w.unwrap_or(160.0).max(60.0), 22.0))), false, move |p, size, state| {
-            let t = theme_peek(|t| t.clone());
-            let frac = ((value.get_untracked() - min) / span).clamp(0.0, 1.0);
-            let (x0, x1) = (THUMB, size.width - THUMB);
-            let x = x0 + (x1 - x0) * frac;
-            let cy = size.height / 2.0;
-            let track = RoundedRect::new(x0, cy - 2.0, x1, cy + 2.0, 2.0);
-            p.fill(track, dim(t.control_active, state.disabled)).draw();
-            p.fill(RoundedRect::new(x0, cy - 2.0, x, cy + 2.0, 2.0), dim(t.accent, state.disabled)).draw();
-            let thumb = Circle::new((x, cy), THUMB);
-            p.fill(thumb, dim(if state.pressed { t.accent_active } else { t.accent }, state.disabled)).draw();
-            p.stroke(&thumb, &Stroke::new(2.0), dim(t.on_accent, state.disabled)).draw();
-            focus_ring(p, RoundedRect::new(x - THUMB - 3.0, cy - THUMB - 3.0, x + THUMB + 3.0, cy + THUMB + 3.0, THUMB + 3.0), state);
-        });
+        let id = custom_leaf(
+            Some(Rc::new(|w| (w.unwrap_or(160.0).max(60.0), 22.0))),
+            false,
+            move |p, size, state| {
+                let t = theme_peek(|t| t.clone());
+                let frac = ((value.get_untracked() - min) / span).clamp(0.0, 1.0);
+                let (x0, x1) = (THUMB, size.width - THUMB);
+                let x = x0 + (x1 - x0) * frac;
+                let cy = size.height / 2.0;
+                let track = RoundedRect::new(x0, cy - 2.0, x1, cy + 2.0, 2.0);
+                p.fill(track, dim(t.control_active, state.disabled)).draw();
+                p.fill(
+                    RoundedRect::new(x0, cy - 2.0, x, cy + 2.0, 2.0),
+                    dim(t.accent, state.disabled),
+                )
+                .draw();
+                let thumb = Circle::new((x, cy), THUMB);
+                p.fill(
+                    thumb,
+                    dim(
+                        if state.pressed {
+                            t.accent_active
+                        } else {
+                            t.accent
+                        },
+                        state.disabled,
+                    ),
+                )
+                .draw();
+                p.stroke(thumb, &Stroke::new(2.0), dim(t.on_accent, state.disabled))
+                    .draw();
+                focus_ring(
+                    p,
+                    RoundedRect::new(
+                        x - THUMB - 3.0,
+                        cy - THUMB - 3.0,
+                        x + THUMB + 3.0,
+                        cy + THUMB + 3.0,
+                        THUMB + 3.0,
+                    ),
+                    state,
+                );
+            },
+        );
         redraw_on(id, move || {
             value.get();
         });
@@ -546,7 +707,9 @@ impl View for SliderView {
                 let set = set.clone();
                 let width = width.clone();
                 h.pointer = Some(Rc::new(move |e: &Ptr| {
-                    if matches!(e.phase, Phase::Down | Phase::Move) && (e.phase == Phase::Down || e.button == 0) {
+                    if matches!(e.phase, Phase::Down | Phase::Move)
+                        && (e.phase == Phase::Down || e.button == 0)
+                    {
                         let w = with_tree(|t| t.size_of(id).0 as f64);
                         width.set(w);
                         let frac = ((e.x - THUMB) / (w - 2.0 * THUMB).max(1.0)).clamp(0.0, 1.0);
@@ -589,28 +752,41 @@ pub fn progress(value: impl Fn() -> Option<f64> + 'static) -> Element {
     const HEIGHT: f32 = 20.0;
     let value = Rc::new(value);
     let v = value.clone();
-    let canvas = custom_leaf(Some(Rc::new(|w| (w.unwrap_or(160.0).max(40.0), HEIGHT))), false, move |p, size, state| {
-        let t = theme_peek(|t| t.clone());
-        let r = size.height / 2.0;
-        p.fill(RoundedRect::from_origin_size(Point::ZERO, size, r), dim(t.control_active, state.disabled)).draw();
-        match untrack(|| v()) {
-            Some(f) => {
-                let w = size.width * f.clamp(0.0, 1.0);
-                if w > 0.0 {
-                    p.fill(RoundedRect::new(0.0, 0.0, w, size.height, r.min(w / 2.0)), t.accent).draw();
+    let canvas = custom_leaf(
+        Some(Rc::new(|w| (w.unwrap_or(160.0).max(40.0), HEIGHT))),
+        false,
+        move |p, size, state| {
+            let t = theme_peek(|t| t.clone());
+            let r = size.height / 2.0;
+            p.fill(
+                RoundedRect::from_origin_size(Point::ZERO, size, r),
+                dim(t.control_active, state.disabled),
+            )
+            .draw();
+            match untrack(|| v()) {
+                Some(f) => {
+                    let w = size.width * f.clamp(0.0, 1.0);
+                    if w > 0.0 {
+                        p.fill(
+                            RoundedRect::new(0.0, 0.0, w, size.height, r.min(w / 2.0)),
+                            t.accent,
+                        )
+                        .draw();
+                    }
+                }
+                None => {
+                    let phase = (secs() * 0.9).fract();
+                    let seg = size.width * 0.35;
+                    let x = -seg + (size.width + seg) * phase;
+                    let (a, b) = (x.max(0.0), (x + seg).min(size.width));
+                    if b > a {
+                        p.fill(RoundedRect::new(a, 0.0, b, size.height, r), t.accent)
+                            .draw();
+                    }
                 }
             }
-            None => {
-                let phase = (secs() * 0.9).fract();
-                let seg = size.width * 0.35;
-                let x = -seg + (size.width + seg) * phase;
-                let (a, b) = (x.max(0.0), (x + seg).min(size.width));
-                if b > a {
-                    p.fill(RoundedRect::new(a, 0.0, b, size.height, r), t.accent).draw();
-                }
-            }
-        }
-    });
+        },
+    );
     redraw_on(canvas, {
         let value = value.clone();
         move || {
@@ -622,12 +798,22 @@ pub fn progress(value: impl Fn() -> Option<f64> + 'static) -> Element {
     // second inside a box as wide as the fill.
     let percent_text = {
         let value = value.clone();
-        move || value().map(|f| format!("{}%", (f.clamp(0.0, 1.0) * 100.0).round() as i32)).unwrap_or_default()
+        move || {
+            value()
+                .map(|f| format!("{}%", (f.clamp(0.0, 1.0) * 100.0).round() as i32))
+                .unwrap_or_default()
+        }
     };
     // All layers share the one cell of a grid, so they lie on top of each other.
     let cell = |mut style: TStyle| {
-        style.grid_row = taffy::Line { start: taffy::style_helpers::line(1), end: taffy::style_helpers::span(1) };
-        style.grid_column = taffy::Line { start: taffy::style_helpers::line(1), end: taffy::style_helpers::span(1) };
+        style.grid_row = taffy::Line {
+            start: taffy::style_helpers::line(1),
+            end: taffy::style_helpers::span(1),
+        };
+        style.grid_column = taffy::Line {
+            start: taffy::style_helpers::line(1),
+            end: taffy::style_helpers::span(1),
+        };
         style
     };
     let centered = |t: &mut Tree, label: NodeId| {
@@ -651,8 +837,14 @@ pub fn progress(value: impl Fn() -> Option<f64> + 'static) -> Element {
             ..Default::default()
         });
         t.set_base(canvas, move |b| {
-            b.grid_row = taffy::Line { start: taffy::style_helpers::line(1), end: taffy::style_helpers::span(1) };
-            b.grid_column = taffy::Line { start: taffy::style_helpers::line(1), end: taffy::style_helpers::span(1) };
+            b.grid_row = taffy::Line {
+                start: taffy::style_helpers::line(1),
+                end: taffy::style_helpers::span(1),
+            };
+            b.grid_column = taffy::Line {
+                start: taffy::style_helpers::line(1),
+                end: taffy::style_helpers::span(1),
+            };
         });
         t.add_child(root, canvas);
         let track_label = centered(t, on_track.id);
@@ -660,7 +852,10 @@ pub fn progress(value: impl Fn() -> Option<f64> + 'static) -> Element {
         // The fill's box clips the second label to the fill.
         let clip = t.new_box(cell(TStyle {
             justify_self: Some(AlignItems::START),
-            size: Size { width: percent(0.0), height: auto() },
+            size: Size {
+                width: percent(0.0),
+                height: auto(),
+            },
             ..Default::default()
         }));
         t.set_clip(clip, true);
@@ -722,7 +917,12 @@ pub fn progress(value: impl Fn() -> Option<f64> + 'static) -> Element {
     }
     with_tree(|t| t.set_role(root, Role::ProgressIndicator));
     let el = Element::new(root);
-    apply_style(el, Some(Rc::new(|s| theme_peek(|t| t.components.progress.clone()).merged(&s))))
+    apply_style(
+        el,
+        Some(Rc::new(|s| {
+            theme_peek(|t| t.components.progress.clone()).merged(&s)
+        })),
+    )
 }
 
 /// A spinning arc for work of unknown length.
@@ -731,10 +931,16 @@ pub fn spinner() -> Element {
         let t = theme_peek(|t| t.clone());
         let c = Point::new(size.width / 2.0, size.height / 2.0);
         let r = size.width / 2.0 - 2.0;
-        p.stroke(&Circle::new(c, r), &Stroke::new(3.0), t.control_active).draw();
+        p.stroke(Circle::new(c, r), &Stroke::new(3.0), t.control_active)
+            .draw();
         let start = secs() * 5.0;
         let arc = KArc::new(c, (r, r), start, std::f64::consts::PI * 1.1, 0.0);
-        p.stroke(&arc, &Stroke::new(3.0).with_caps(kurbo::Cap::Round), t.accent).draw();
+        p.stroke(
+            arc,
+            &Stroke::new(3.0).with_caps(kurbo::Cap::Round),
+            t.accent,
+        )
+        .draw();
     });
     animate(id);
     with_tree(|t| t.set_role(id, Role::ProgressIndicator));
@@ -756,20 +962,40 @@ pub fn vertical_divider() -> Element {
 fn line(horizontal: bool) -> Element {
     let id = with_tree(|t| {
         t.new_box(TStyle {
-            size: if horizontal { Size { width: auto(), height: length(1.0) } } else { Size { width: length(1.0), height: auto() } },
+            size: if horizontal {
+                Size {
+                    width: auto(),
+                    height: length(1.0),
+                }
+            } else {
+                Size {
+                    width: length(1.0),
+                    height: auto(),
+                }
+            },
             align_self: Some(AlignSelf::STRETCH),
             flex_shrink: 0.0,
             ..Default::default()
         })
     });
-    apply_style(Element::new(id), Some(Rc::new(|s: Style| Style::default().background(theme().border).merged(&s))))
+    apply_style(
+        Element::new(id),
+        Some(Rc::new(|s: Style| {
+            Style::default().background(theme().border).merged(&s)
+        })),
+    )
 }
 
 /// A small pill with a short text: counts, statuses.
 pub fn badge(label: impl IntoText) -> Element {
     let t = text(label).font_xsmall().bold().build();
     let id = with_tree(|tr| {
-        let id = tr.new_box(TStyle { display: Display::Flex, align_items: AlignItems::CENTER, justify_content: JustifyContent::CENTER, ..Default::default() });
+        let id = tr.new_box(TStyle {
+            display: Display::Flex,
+            align_items: AlignItems::CENTER,
+            justify_content: JustifyContent::CENTER,
+            ..Default::default()
+        });
         tr.add_child(id, t.id);
         id
     });

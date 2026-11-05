@@ -3,13 +3,17 @@
 use std::collections::HashSet;
 
 use deltaui::prelude::*;
-use deltaui::{terminal, Element};
-use deltaui::{app_state, on_pause, on_resume, AppState};
+use deltaui::terminal;
 use deltaui::testing::Harness;
+use deltaui::{AppState, app_state, on_pause, on_resume};
 
 fn distinct_colors(h: &mut Harness) -> usize {
     h.pump();
-    h.render().pixels().map(|p| p.0).collect::<HashSet<_>>().len()
+    h.render()
+        .pixels()
+        .map(|p| p.0)
+        .collect::<HashSet<_>>()
+        .len()
 }
 
 #[test]
@@ -17,8 +21,13 @@ fn an_empty_text_input_paints_its_placeholder() {
     let with = distinct_colors(&mut Harness::with_size(300, 60, || {
         text_input(signal(String::new())).placeholder("Search apps")
     }));
-    let without = distinct_colors(&mut Harness::with_size(300, 60, || text_input(signal(String::new()))));
-    assert!(with > without, "{with} colors with a placeholder, {without} without");
+    let without = distinct_colors(&mut Harness::with_size(300, 60, || {
+        text_input(signal(String::new()))
+    }));
+    assert!(
+        with > without,
+        "{with} colors with a placeholder, {without} without"
+    );
 }
 
 #[test]
@@ -26,8 +35,13 @@ fn an_empty_text_area_paints_its_placeholder() {
     let with = distinct_colors(&mut Harness::with_size(300, 120, || {
         text_area(signal(String::new())).placeholder("Notes")
     }));
-    let without = distinct_colors(&mut Harness::with_size(300, 120, || text_area(signal(String::new()))));
-    assert!(with > without, "{with} colors with a placeholder, {without} without");
+    let without = distinct_colors(&mut Harness::with_size(300, 120, || {
+        text_area(signal(String::new()))
+    }));
+    assert!(
+        with > without,
+        "{with} colors with a placeholder, {without} without"
+    );
 }
 
 #[test]
@@ -37,8 +51,12 @@ fn a_zstack_gives_a_long_page_the_size_of_the_window() {
             spacer(),
             column((
                 text("header"),
-                scroll(column((0..100).map(|i| text(format!("row {i}"))).collect::<Vec<_>>()))
-                    .style(|s| s.fill_height()),
+                scroll(column(
+                    (0..100)
+                        .map(|i| text(format!("row {i}")))
+                        .collect::<Vec<_>>(),
+                ))
+                .style(|s| s.fill_height()),
             ))
             .style(|s| s.fill_height()),
         ))
@@ -60,8 +78,14 @@ fn app_state_follows_window_focus_and_on_resume_fires_on_return() {
     let paused = std::rc::Rc::new(std::cell::Cell::new(0));
     let (r, p) = (resumed.clone(), paused.clone());
     let mut h = Harness::with_size(100, 100, move || {
-        on_resume({ let r = r.clone(); move || r.set(r.get() + 1) });
-        on_pause({ let p = p.clone(); move || p.set(p.get() + 1) });
+        on_resume({
+            let r = r.clone();
+            move || r.set(r.get() + 1)
+        });
+        on_pause({
+            let p = p.clone();
+            move || p.set(p.get() + 1)
+        });
         spacer()
     });
     h.set_window_focus(true);
@@ -79,8 +103,13 @@ fn app_state_follows_window_focus_and_on_resume_fires_on_return() {
 
 fn per_row(width: u32) -> usize {
     let h = Harness::with_size(width, 400, || {
-        auto_grid(80.0, (0..12).map(|i| text(format!("item{i}")).style(|s| s.fill_width())).collect::<Vec<_>>())
-            .style(|s| s.gap(0.0))
+        auto_grid(
+            80.0,
+            (0..12)
+                .map(|i| text(format!("item{i}")).style(|s| s.fill_width()))
+                .collect::<Vec<_>>(),
+        )
+        .style(|s| s.gap(0.0))
     });
     let first_y = h.rect_of(h.find_text("item0").unwrap()).y0;
     (0..12)
@@ -103,7 +132,13 @@ fn terminal_input_signal_suggestions_and_history() {
         terminal(Vec::new)
             .height_fill()
             .input(input)
-            .suggestions(|typed| ["help", "history"].iter().filter(|c| c.starts_with(typed)).map(|c| c.to_string()).collect())
+            .suggestions(|typed| {
+                ["help", "history"]
+                    .iter()
+                    .filter(|c| c.starts_with(typed))
+                    .map(|c| c.to_string())
+                    .collect()
+            })
             .on_submit(move |c| sub.borrow_mut().push(c))
             .style(|s| s.fill_height())
     });
@@ -112,7 +147,10 @@ fn terminal_input_signal_suggestions_and_history() {
     h.click(h.find_text("help").unwrap());
     h.pump();
     assert_eq!(input.get_untracked(), "help");
-    assert!(h.find_text("history").is_none(), "suggestions follow the input");
+    assert!(
+        h.find_text("history").is_none(),
+        "suggestions follow the input"
+    );
     h.press_key(deltaui::NamedKey::Enter);
     h.pump();
     assert_eq!(*submitted.borrow(), ["help"]);
@@ -129,8 +167,12 @@ fn drag_over_a_list(touch: bool, to: (f64, f64)) -> (usize, f64) {
     let events = std::rc::Rc::new(std::cell::Cell::new(0));
     let counter = events.clone();
     let mut h = Harness::with_size(300, 300, move || {
-        container(scroll(column((0..100).map(|i| text(format!("row {i}"))).collect::<Vec<_>>())))
-            .on_drag(move |_| counter.set(counter.get() + 1))
+        container(scroll(column(
+            (0..100)
+                .map(|i| text(format!("row {i}")))
+                .collect::<Vec<_>>(),
+        )))
+        .on_drag(move |_| counter.set(counter.get() + 1))
     });
     h.pump();
     let list = h.scrollers()[0];
@@ -139,7 +181,10 @@ fn drag_over_a_list(touch: bool, to: (f64, f64)) -> (usize, f64) {
         h.touch_down(1, from);
         for i in 1..=8 {
             let f = i as f64 / 8.0;
-            h.touch_move(1, (from.0 + (to.0 - from.0) * f, from.1 + (to.1 - from.1) * f));
+            h.touch_move(
+                1,
+                (from.0 + (to.0 - from.0) * f, from.1 + (to.1 - from.1) * f),
+            );
         }
         h.touch_up(1, to);
     } else {
@@ -153,7 +198,10 @@ fn drag_over_a_list(touch: bool, to: (f64, f64)) -> (usize, f64) {
 fn a_drag_across_a_scroll_area_reaches_the_gesture_around_it() {
     for touch in [false, true] {
         let (events, scrolled) = drag_over_a_list(touch, (40.0, 100.0));
-        assert!(events > 0, "touch={touch}: the horizontal drag was swallowed");
+        assert!(
+            events > 0,
+            "touch={touch}: the horizontal drag was swallowed"
+        );
         assert_eq!(scrolled, 0.0);
     }
     // Along the scroll axis a finger scrolls the list and the page does not move.
@@ -187,7 +235,10 @@ fn translate_and_opacity_move_and_fade_a_node_without_layout() {
     assert_ne!(pixel(&mut h, 20, 50), at_start, "and gone from the old one");
     alpha.set(0.5);
     let faded = pixel(&mut h, 120, 50);
-    assert!(faded[0] > 90 && faded[0] < 200, "half transparent over the background: {faded:?}");
+    assert!(
+        faded[0] > 90 && faded[0] < 200,
+        "half transparent over the background: {faded:?}"
+    );
     // Idle: no frames are painted.
     h.pump();
     let before = deltaui::frames_painted();
@@ -199,7 +250,12 @@ fn translate_and_opacity_move_and_fade_a_node_without_layout() {
 fn a_translated_button_is_clicked_where_it_is_drawn() {
     let clicks = signal(0);
     let mut h = Harness::with_size(300, 100, move || {
-        row((button("Go").on_click(move || clicks.update(|c| *c += 1)).style(|s| s.translate(150.0, 0.0)), spacer()))
+        row((
+            button("Go")
+                .on_click(move || clicks.update(|c| *c += 1))
+                .style(|s| s.translate(150.0, 0.0)),
+            spacer(),
+        ))
     });
     h.pump();
     let at = h.rect_of(h.find_text("Go").unwrap()).center();
@@ -215,21 +271,39 @@ fn a_tinted_image_keeps_its_shape_and_takes_the_color() {
     let mut pixels = Vec::new();
     for _y in 0..20 {
         for x in 0..20 {
-            pixels.extend_from_slice(if x < 10 { &[255, 0, 0, 255] } else { &[0, 0, 0, 0] });
+            pixels.extend_from_slice(if x < 10 {
+                &[255, 0, 0, 255]
+            } else {
+                &[0, 0, 0, 0]
+            });
         }
     }
     let tint = signal(deltaui::rgb(0, 255, 255));
     let source = ImageSource::from_rgba8(20, 20, pixels);
     let mut h = Harness::with_size(20, 20, move || {
-        image(move || source.clone()).fit(Fit::Stretch).tint_with(move || tint.get())
+        image(move || source.clone())
+            .fit(Fit::Stretch)
+            .tint_with(move || tint.get())
     });
     let inside = pixel(&mut h, 4, 10);
-    assert_eq!((inside[0], inside[1], inside[2]), (0, 255, 255), "the opaque part is cyan");
+    assert_eq!(
+        (inside[0], inside[1], inside[2]),
+        (0, 255, 255),
+        "the opaque part is cyan"
+    );
     let outside = pixel(&mut h, 15, 10);
-    assert_ne!((outside[1], outside[2]), (255, 255), "the transparent part stays background");
+    assert_ne!(
+        (outside[1], outside[2]),
+        (255, 255),
+        "the transparent part stays background"
+    );
     tint.set(deltaui::rgb(255, 0, 255));
     let changed = pixel(&mut h, 4, 10);
-    assert_eq!((changed[0], changed[1], changed[2]), (255, 0, 255), "a new color repaints");
+    assert_eq!(
+        (changed[0], changed[1], changed[2]),
+        (255, 0, 255),
+        "a new color repaints"
+    );
 }
 
 #[test]
@@ -238,7 +312,11 @@ fn text_glow_colors_pixels_outside_the_glyphs() {
         move || {
             container(text("HELLO").style(move |s| {
                 let s = s.color(deltaui::rgb(255, 255, 255));
-                if glow { s.text_glow(8.0, deltaui::rgb(0, 255, 255)) } else { s }
+                if glow {
+                    s.text_glow(8.0, deltaui::rgb(0, 255, 255))
+                } else {
+                    s
+                }
             }))
             .style(|s| s.padding(20.0))
         }
@@ -257,25 +335,31 @@ fn text_glow_colors_pixels_outside_the_glyphs() {
         .enumerate_pixels()
         .filter(|(x, y, p)| outside(*x, *y) && *p != without.get_pixel(*x, *y))
         .count();
-    assert!(glowed > 50, "only {glowed} pixels outside the text's box changed");
+    assert!(
+        glowed > 50,
+        "only {glowed} pixels outside the text's box changed"
+    );
 }
 
 #[test]
 fn removing_a_pull_to_refresh_area_during_the_settle_does_not_panic() {
     let page = signal(0);
     let mut h = Harness::with_size(300, 300, move || {
-        dynamic(move || page.get(), move |p| {
-            if p == 0 {
-                scroll(column((
-                    button("Open").on_click(move || page.set(1)),
-                    container(text("filler")).style(|s| s.height(1000.0)),
-                )))
-                .pull_to_refresh(|| {}, || false)
-                .into_any()
-            } else {
-                text("Other page").into_any()
-            }
-        })
+        dynamic(
+            move || page.get(),
+            move |p| {
+                if p == 0 {
+                    scroll(column((
+                        button("Open").on_click(move || page.set(1)),
+                        container(text("filler")).style(|s| s.height(1000.0)),
+                    )))
+                    .pull_to_refresh(|| {}, || false)
+                    .into_any()
+                } else {
+                    text("Other page").into_any()
+                }
+            },
+        )
     });
     h.pump();
     let at = h.center_of(h.find_text("Open").unwrap());
@@ -298,12 +382,15 @@ fn a_dynamic_keeps_its_grid_cell_when_it_rebuilds() {
             .cell(
                 0,
                 0,
-                dynamic(move || mode.get(), |m| {
-                    canvas(move |_, _| {
-                        let _ = m;
-                    })
-                    .style(|s| s.fill_width().fill_height())
-                })
+                dynamic(
+                    move || mode.get(),
+                    |m| {
+                        canvas(move |_, _| {
+                            let _ = m;
+                        })
+                        .style(|s| s.fill_width().fill_height())
+                    },
+                )
                 .style(|s| s.fill_width().fill_height()),
             )
             .cell(0, 0, text("on top"))
@@ -330,5 +417,9 @@ fn a_sized_async_image_keeps_its_size() {
     h.pump();
     h.pump();
     let label = h.rect_of(h.find_text("label").unwrap());
-    assert!(label.x0 < 40.0, "the label starts at {}, so the image took its pixel size", label.x0);
+    assert!(
+        label.x0 < 40.0,
+        "the label starts at {}, so the image took its pixel size",
+        label.x0
+    );
 }

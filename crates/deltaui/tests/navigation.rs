@@ -339,9 +339,7 @@ fn calendar_and_date_picker() {
     // Time input follows its signal both ways.
     time.set(Time::new(14, 5));
     h.pump();
-    let field = |h: &Harness, i: usize| {
-        h.input_text(h.inputs()[i])
-    };
+    let field = |h: &Harness, i: usize| h.input_text(h.inputs()[i]);
     assert_eq!((field(&h, 0), field(&h, 1)), ("14".into(), "05".into()));
     // Typing and the step buttons write back.
 }

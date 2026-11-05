@@ -4,17 +4,22 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use crate::paint_util::{BrushIndex, render_text};
 use accesskit::Role;
-use ui_events::keyboard::{Key, KeyState, NamedKey};
-use crate::paint_util::{render_text, BrushIndex};
 use imaging::Painter;
-use kurbo::{Affine, Arc, BezPath, Cap, Circle, Join, Point, Rect, RoundedRect, RoundedRectRadii, Size, Stroke, Vec2};
+use kurbo::{
+    Affine, Arc, BezPath, Cap, Circle, Join, Point, Rect, RoundedRect, RoundedRectRadii, Size,
+    Stroke, Vec2,
+};
 use parley::Layout;
 use peniko::{Brush, Color};
+use ui_events::keyboard::{Key, KeyState, NamedKey};
 
-use super::model::{self, bars, extent, line_points, slice_at, slices, Axis, Bar, ChartData, Plot, Slice};
-use crate::text::{shape, TextStyle};
-use crate::theme::{theme, theme_peek, Theme};
+use super::model::{
+    self, Axis, Bar, ChartData, Plot, Slice, bars, extent, line_points, slice_at, slices,
+};
+use crate::text::{TextStyle, shape};
+use crate::theme::{Theme, theme, theme_peek};
 use crate::tree::*;
 use crate::view::Element;
 use crate::widgets::controls::custom_leaf;
@@ -165,15 +170,28 @@ struct Label {
 }
 
 fn label(text: &str, size_rule: fn(&Theme) -> f32) -> Label {
-    let size = theme_peek(|t| size_rule(t));
-    let mut layout = shape(text, &TextStyle { size, ..Default::default() }, 1.0);
+    let size = theme_peek(size_rule);
+    let mut layout = shape(
+        text,
+        &TextStyle {
+            size,
+            ..Default::default()
+        },
+        1.0,
+    );
     layout.break_all_lines(None);
     let s = Size::new(layout.full_width() as f64, layout.height() as f64);
     Label { layout, size: s }
 }
 
 fn draw_label(p: &mut Painter<'_>, l: &Label, at: Point, color: Color) {
-    render_text(p, Affine::translate((at.x, at.y)), &l.layout, &[Brush::Solid(color)], false);
+    render_text(
+        p,
+        Affine::translate((at.x, at.y)),
+        &l.layout,
+        &[Brush::Solid(color)],
+        false,
+    );
 }
 
 /// The state of one chart node.
@@ -223,7 +241,8 @@ impl ChartState {
         self.infos.clear();
         if matches!(spec.kind, Kind::Bars { .. } | Kind::Lines { .. }) {
             for tick in self.axis.ticks() {
-                self.y_labels.push(label(&(spec.format)(tick), Theme::font_xsmall));
+                self.y_labels
+                    .push(label(&(spec.format)(tick), Theme::font_xsmall));
             }
             for i in 0..spec.positions() {
                 let text = spec.data.x_labels.get(i).cloned().unwrap_or_default();
@@ -245,7 +264,9 @@ impl ChartState {
         match self.spec.kind {
             Kind::Bars { .. } | Kind::Lines { .. } => {
                 let plot = self.plot?;
-                (point.x >= plot.rect.x0 && point.x <= plot.rect.x1).then(|| plot.category_at(point.x)).flatten()
+                (point.x >= plot.rect.x0 && point.x <= plot.rect.x1)
+                    .then(|| plot.category_at(point.x))
+                    .flatten()
             }
             Kind::Donut => {
                 let (center, inner, outer) = self.ring?;
@@ -260,7 +281,13 @@ impl ChartState {
     fn donut_values(&self) -> Vec<f64> {
         let first = self.spec.data.series.first();
         (0..self.spec.positions())
-            .map(|i| if self.spec.visible.contains(&i) { first.map_or(0.0, |s| s.value(i).max(0.0)) } else { 0.0 })
+            .map(|i| {
+                if self.spec.visible.contains(&i) {
+                    first.map_or(0.0, |s| s.value(i).max(0.0))
+                } else {
+                    0.0
+                }
+            })
             .collect()
     }
 
@@ -276,7 +303,9 @@ impl ChartState {
             None => count as isize - 1,
         };
         let shown = |i: isize| {
-            i >= 0 && (i as usize) < count && (self.spec.kind != Kind::Donut || self.spec.visible.contains(&(i as usize)))
+            i >= 0
+                && (i as usize) < count
+                && (self.spec.kind != Kind::Donut || self.spec.visible.contains(&(i as usize)))
         };
         while next >= 0 && (next as usize) < count && !shown(next) {
             next += delta.signum();
@@ -297,15 +326,27 @@ impl ChartState {
         }
         match self.spec.kind {
             Kind::Bars { .. } | Kind::Lines { .. } => {
-                let gutter = self.y_labels.iter().map(|l| l.size.width).fold(0.0, f64::max);
-                let x_height = self.x_labels.iter().map(|l| l.size.height).fold(0.0, f64::max);
+                let gutter = self
+                    .y_labels
+                    .iter()
+                    .map(|l| l.size.width)
+                    .fold(0.0, f64::max);
+                let x_height = self
+                    .x_labels
+                    .iter()
+                    .map(|l| l.size.height)
+                    .fold(0.0, f64::max);
                 let rect = Rect::new(
                     PAD + gutter + 6.0,
                     PAD,
                     (size.width - PAD).max(PAD + gutter + 7.0),
                     (size.height - PAD - x_height - 6.0).max(PAD + 1.0),
                 );
-                self.plot = Some(Plot { rect, axis: self.axis, categories: self.spec.positions() });
+                self.plot = Some(Plot {
+                    rect,
+                    axis: self.axis,
+                    categories: self.spec.positions(),
+                });
             }
             Kind::Donut => {
                 let side = size.width.min(size.height);
@@ -315,7 +356,12 @@ impl ChartState {
             }
             Kind::Spark { .. } => {
                 self.plot = Some(Plot {
-                    rect: Rect::new(3.0, 3.0, (size.width - 3.0).max(4.0), (size.height - 3.0).max(4.0)),
+                    rect: Rect::new(
+                        3.0,
+                        3.0,
+                        (size.width - 3.0).max(4.0),
+                        (size.height - 3.0).max(4.0),
+                    ),
                     axis: self.axis,
                     categories: self.spec.positions(),
                 });
@@ -361,7 +407,10 @@ impl ChartState {
                     // The total shows in the hole when nothing is hovered, else the slice.
                     let i = self.hover.unwrap_or(self.infos.len().saturating_sub(1));
                     if let Some(l) = self.infos.get(i) {
-                        let at = Point::new(center.x - l.size.width / 2.0, center.y - l.size.height / 2.0);
+                        let at = Point::new(
+                            center.x - l.size.width / 2.0,
+                            center.y - l.size.height / 2.0,
+                        );
                         draw_label(painter, l, at, muted);
                     }
                 }
@@ -370,14 +419,22 @@ impl ChartState {
         if let Some(rect) = self.info_rect {
             let bubble = RoundedRect::from_rect(rect.inflate(8.0, 5.0), 6.0);
             painter.fill(bubble, t.surface).draw();
-            painter.stroke(bubble, &Stroke::new(1.0), t.border_hover).draw();
+            painter
+                .stroke(bubble, &Stroke::new(1.0), t.border_hover)
+                .draw();
             if let Some(l) = self.hover.and_then(|h| self.infos.get(h)) {
                 draw_label(painter, l, Point::new(rect.x0, rect.y0), t.text);
             }
         }
         if focused {
             let outline = Rect::from_origin_size(Point::ZERO, size).inset(-1.0);
-            painter.stroke(RoundedRect::from_rect(outline, 4.0), &Stroke::new(2.0), t.focus).draw();
+            painter
+                .stroke(
+                    RoundedRect::from_rect(outline, 4.0),
+                    &Stroke::new(2.0),
+                    t.focus,
+                )
+                .draw();
         }
     }
 
@@ -385,12 +442,19 @@ impl ChartState {
     /// previous one are left out).
     fn paint_axes(&self, painter: &mut Painter<'_>, plot: &Plot, size: Size, muted: Color) {
         for (l, tick) in self.y_labels.iter().zip(self.axis.ticks()) {
-            let y = (plot.y(tick) - l.size.height / 2.0).clamp(0.0, (size.height - l.size.height).max(0.0));
-            draw_label(painter, l, Point::new(plot.rect.x0 - 6.0 - l.size.width, y), muted);
+            let y = (plot.y(tick) - l.size.height / 2.0)
+                .clamp(0.0, (size.height - l.size.height).max(0.0));
+            draw_label(
+                painter,
+                l,
+                Point::new(plot.rect.x0 - 6.0 - l.size.width, y),
+                muted,
+            );
         }
         let mut next_free = f64::NEG_INFINITY;
         for (i, l) in self.x_labels.iter().enumerate() {
-            let x0 = (plot.point_x(i) - l.size.width / 2.0).clamp(0.0, (size.width - l.size.width).max(0.0));
+            let x0 = (plot.point_x(i) - l.size.width / 2.0)
+                .clamp(0.0, (size.width - l.size.width).max(0.0));
             if x0 >= next_free {
                 next_free = x0 + l.size.width + 6.0;
                 draw_label(painter, l, Point::new(x0, plot.rect.y1 + 6.0), muted);
@@ -404,7 +468,11 @@ impl ChartState {
         let Some(l) = self.infos.get(h) else { return };
         let x = plot.point_x(h);
         let right = x + 14.0 + l.size.width + PAD <= size.width;
-        let x0 = if right { x + 14.0 } else { x - 14.0 - l.size.width };
+        let x0 = if right {
+            x + 14.0
+        } else {
+            x - 14.0 - l.size.width
+        };
         let at = Point::new(x0.max(PAD), plot.rect.y0 + 4.0);
         self.info_rect = Some(Rect::from_origin_size(at, l.size));
     }
@@ -414,7 +482,11 @@ impl ChartState {
         for tick in self.axis.ticks() {
             let y = plot.y(tick).round() + 0.5;
             let line = kurbo::Line::new((plot.rect.x0, y), (plot.rect.x1, y));
-            let color = if tick == 0.0 { t.border_hover } else { t.border.with_alpha(0.6) };
+            let color = if tick == 0.0 {
+                t.border_hover
+            } else {
+                t.border.with_alpha(0.6)
+            };
             painter.stroke(line, &Stroke::new(1.0), color).draw();
         }
     }
@@ -427,20 +499,36 @@ impl ChartState {
             return;
         }
         let r = 4.0f64.min(rect.width() / 2.0).min(rect.height());
-        let up = bar.rect.y0 < self.plot.map_or(0.0, |p| p.y(0.0)) - 0.001 || bar.rect.y1 <= self.plot.map_or(0.0, |p| p.y(0.0)) + 0.001;
+        let up = bar.rect.y0 < self.plot.map_or(0.0, |p| p.y(0.0)) - 0.001
+            || bar.rect.y1 <= self.plot.map_or(0.0, |p| p.y(0.0)) + 0.001;
         let radii = match (bar.top, up) {
             (true, true) => RoundedRectRadii::new(r, r, 0.0, 0.0),
             (true, false) => RoundedRectRadii::new(0.0, 0.0, r, r),
             _ => RoundedRectRadii::from_single_radius(0.0),
         };
-        painter.fill(RoundedRect::from_rect(rect, radii), color).draw();
+        painter
+            .fill(RoundedRect::from_rect(rect, radii), color)
+            .draw();
     }
 
-    fn paint_lines(&self, painter: &mut Painter<'_>, plot: &Plot, area: bool, markers: bool, t: &Theme) {
+    fn paint_lines(
+        &self,
+        painter: &mut Painter<'_>,
+        plot: &Plot,
+        area: bool,
+        markers: bool,
+        t: &Theme,
+    ) {
         let spark = matches!(self.spec.kind, Kind::Spark { .. });
-        let shown: Vec<usize> = if spark { vec![0] } else { self.spec.visible.clone() };
+        let shown: Vec<usize> = if spark {
+            vec![0]
+        } else {
+            self.spec.visible.clone()
+        };
         for &s in &shown {
-            let Some(series) = self.spec.data.series.get(s) else { continue };
+            let Some(series) = self.spec.data.series.get(s) else {
+                continue;
+            };
             let color = self.spec.color_of(s);
             let points = line_points(plot, series);
             if points.is_empty() {
@@ -463,7 +551,15 @@ impl ChartState {
                 painter.fill(&fill, color.with_alpha(0.18)).draw();
             }
             let width = if spark { 1.5 } else { 2.0 };
-            painter.stroke(&line, &Stroke::new(width).with_join(Join::Round).with_caps(Cap::Round), color).draw();
+            painter
+                .stroke(
+                    &line,
+                    &Stroke::new(width)
+                        .with_join(Join::Round)
+                        .with_caps(Cap::Round),
+                    color,
+                )
+                .draw();
             let single = points.len() == 1;
             if spark {
                 let last = points[points.len() - 1];
@@ -482,25 +578,35 @@ impl ChartState {
         if let (Some(h), false) = (self.hover, spark) {
             let x = plot.point_x(h);
             let line = kurbo::Line::new((x, plot.rect.y0), (x, plot.rect.y1));
-            painter.stroke(line, &Stroke::new(1.0), t.text_muted.with_alpha(0.5)).draw();
+            painter
+                .stroke(line, &Stroke::new(1.0), t.text_muted.with_alpha(0.5))
+                .draw();
             // Redraw the markers of all series at the crosshair, on top of it.
             for &s in &shown {
                 if let Some(series) = self.spec.data.series.get(s) {
                     let at = Point::new(x, plot.y(series.value(h)));
                     painter.fill(Circle::new(at, 6.0), t.surface).draw();
-                    painter.fill(Circle::new(at, 4.0), self.spec.color_of(s)).draw();
+                    painter
+                        .fill(Circle::new(at, 4.0), self.spec.color_of(s))
+                        .draw();
                 }
             }
         }
     }
 
     fn paint_donut(&self, painter: &mut Painter<'_>) {
-        let Some((center, inner, outer)) = self.ring else { return };
+        let Some((center, inner, outer)) = self.ring else {
+            return;
+        };
         let values = self.donut_values();
         let parts: Vec<Slice> = slices(&values);
         // The gap between slices only exists between two or more of them.
         let shown = parts.iter().filter(|s| s.sweep > 0.0).count();
-        let gap = if shown > 1 { 2.0 / ((inner + outer) / 2.0) } else { 0.0 };
+        let gap = if shown > 1 {
+            2.0 / ((inner + outer) / 2.0)
+        } else {
+            0.0
+        };
         for (i, slice) in parts.iter().enumerate() {
             if slice.sweep <= 0.0 {
                 continue;
@@ -508,10 +614,26 @@ impl ChartState {
             let grow = if self.hover == Some(i) { 3.0 } else { 0.0 };
             let radius = (inner + outer) / 2.0 + grow / 2.0;
             let thickness = outer - inner + grow;
-            let (start, sweep) = if gap > 0.0 && slice.sweep > gap * 2.0 { (slice.start + gap / 2.0, slice.sweep - gap) } else { (slice.start, slice.sweep) };
-            let arc = Arc::new(center, Vec2::splat(radius), start - std::f64::consts::FRAC_PI_2, sweep, 0.0);
+            let (start, sweep) = if gap > 0.0 && slice.sweep > gap * 2.0 {
+                (slice.start + gap / 2.0, slice.sweep - gap)
+            } else {
+                (slice.start, slice.sweep)
+            };
+            let arc = Arc::new(
+                center,
+                Vec2::splat(radius),
+                start - std::f64::consts::FRAC_PI_2,
+                sweep,
+                0.0,
+            );
             // A single slice is the full ring.
-            painter.stroke(arc, &Stroke::new(thickness).with_caps(Cap::Butt), self.spec.color_of(i)).draw();
+            painter
+                .stroke(
+                    arc,
+                    &Stroke::new(thickness).with_caps(Cap::Butt),
+                    self.spec.color_of(i),
+                )
+                .draw();
         }
     }
 }
@@ -535,7 +657,11 @@ pub(crate) fn chart_node(spec: Spec) -> Element {
             (w, height)
         })),
         true,
-        move |p, size, st| draw_state.borrow_mut().paint(p, size, st.color, st.focused && interactive),
+        move |p, size, st| {
+            draw_state
+                .borrow_mut()
+                .paint(p, size, st.color, st.focused && interactive)
+        },
     );
     with_tree(|t| {
         t.set_role(id, Role::Image);

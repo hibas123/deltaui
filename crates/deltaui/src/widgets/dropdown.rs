@@ -15,16 +15,19 @@
 use std::rc::Rc;
 use std::time::Duration;
 
-use deltaui_reactive::{timeout, untrack, Memo, Signal, StoredValue};
 use accesskit::Role;
-use ui_events::keyboard::NamedKey;
+use deltaui_reactive::{Memo, Signal, StoredValue, timeout, untrack};
 use taffy::NodeId;
+use ui_events::keyboard::NamedKey;
 
 use crate::theme::theme;
 use crate::view::{Element, View, ViewExt};
-use crate::widgets::overlay::{layer_view, OverlaySpec, Side};
-use crate::widgets::rows::{nav_target, RowNav};
-use crate::widgets::{column, icon, icon_dynamic, interact, row, text, virtual_list_ctl, Icon, InteractAction, InteractFlags, InteractState, NavKey};
+use crate::widgets::overlay::{OverlaySpec, Side, layer_view};
+use crate::widgets::rows::{RowNav, nav_target};
+use crate::widgets::{
+    Icon, InteractAction, InteractFlags, InteractState, NavKey, column, icon, icon_dynamic,
+    interact, row, text, virtual_list_ctl,
+};
 
 /// Height of a row in the lists.
 const ROW: f64 = 32.0;
@@ -303,8 +306,18 @@ impl<T: Clone + PartialEq + 'static> View for DropdownView<T> {
         let element = interact(
             content,
             Role::ComboBox,
-            InteractFlags { focusable: true, activate: true, nav_keys: true, type_ahead: true, ..Default::default() },
-            InteractState { expanded: Some(false), has_popup: true, ..Default::default() },
+            InteractFlags {
+                focusable: true,
+                activate: true,
+                nav_keys: true,
+                type_ahead: true,
+                ..Default::default()
+            },
+            InteractState {
+                expanded: Some(false),
+                has_popup: true,
+                ..Default::default()
+            },
             move |action| {
                 let snapshot = options.get_untracked();
                 let current = untrack(current);
@@ -398,8 +411,18 @@ fn option_list<T: Clone + PartialEq + 'static>(
             let element = interact(
                 content,
                 Role::ListBoxOption,
-                InteractFlags { focusable: true, activate: true, nav_keys: true, focus_on_hover: true, type_ahead: true, ..Default::default() },
-                InteractState { selected: Some(Some(index) == current), ..Default::default() },
+                InteractFlags {
+                    focusable: true,
+                    activate: true,
+                    nav_keys: true,
+                    focus_on_hover: true,
+                    type_ahead: true,
+                    ..Default::default()
+                },
+                InteractState {
+                    selected: Some(Some(index) == current),
+                    ..Default::default()
+                },
                 move |action| match action {
                     InteractAction::Focus(f) => focused.set(*f),
                     InteractAction::Activate(_) if !options[index].disabled => {
@@ -435,9 +458,15 @@ fn option_list<T: Clone + PartialEq + 'static>(
     nav.focus(current.unwrap_or(0));
     let height = count.min(VISIBLE_ROWS) as f64 * ROW;
     let list = list.style(move |s| s.height(height).fill_width()).build();
-    interact(column((list,)).style(|s| s.fill_width()).build(), Role::ListBox, InteractFlags::default(), InteractState::default(), |_| {})
-        .style(list_style)
-        .build()
+    interact(
+        column((list,)).style(|s| s.fill_width()).build(),
+        Role::ListBox,
+        InteractFlags::default(),
+        InteractState::default(),
+        |_| {},
+    )
+    .style(list_style)
+    .build()
 }
 
 // --- MARK: Combobox
@@ -579,8 +608,14 @@ impl View for ComboboxView {
         let wrapper = interact(
             field,
             Role::GenericContainer,
-            InteractFlags { watch: true, ..Default::default() },
-            InteractState { has_popup: true, ..Default::default() },
+            InteractFlags {
+                watch: true,
+                ..Default::default()
+            },
+            InteractState {
+                has_popup: true,
+                ..Default::default()
+            },
             move |action| {
                 if let InteractAction::FocusWithin(f) = action {
                     focused.update_value(|v| *v = *f);
@@ -665,7 +700,7 @@ fn suggestion_list(
         true
     });
 
-    let nav_rows = nav.clone();
+    let _nav_rows = nav.clone();
     let (list, list_ctl) = virtual_list_ctl(
         move || items.with(|i| i.len()),
         move |index| {
@@ -675,7 +710,11 @@ fn suggestion_list(
             let element = interact(
                 content,
                 Role::ListBoxOption,
-                InteractFlags { activate: true, watch: true, ..Default::default() },
+                InteractFlags {
+                    activate: true,
+                    watch: true,
+                    ..Default::default()
+                },
                 InteractState::default(),
                 move |action| match action {
                     InteractAction::Activate(_) => accept(index),
@@ -699,9 +738,15 @@ fn suggestion_list(
             s.height(rows as f64 * ROW).fill_width()
         })
         .build();
-    interact(list, Role::ListBox, InteractFlags::default(), InteractState::default(), |_| {})
-        .style(list_style)
-        .build()
+    interact(
+        list,
+        Role::ListBox,
+        InteractFlags::default(),
+        InteractState::default(),
+        |_| {},
+    )
+    .style(list_style)
+    .build()
 }
 
 #[cfg(test)]

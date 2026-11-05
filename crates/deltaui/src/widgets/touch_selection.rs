@@ -8,17 +8,16 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use deltaui_reactive::{effect, spawn_local, untrack, Effect, Owner, Signal};
 use accesskit::Role;
+use deltaui_reactive::{Effect, Owner, Signal, effect, spawn_local, untrack};
 use kurbo::{BezPath, Circle, Point, Rect};
-use taffy::prelude::*;
 
 use crate::theme::theme;
 use crate::tree::*;
-use crate::view::{Element, View};
+use crate::view::Element;
 use crate::widgets::controls::{custom_leaf, fixed};
-use crate::widgets::interact::{interact, InteractAction, InteractFlags, InteractState};
-use crate::widgets::overlay::{layer_view, Follow, OverlaySpec, Side};
+use crate::widgets::interact::{InteractAction, InteractFlags, InteractState, interact};
+use crate::widgets::overlay::{Follow, OverlaySpec, Side, layer_view};
 use crate::widgets::{container, text, wrap};
 
 const HANDLE_W: f64 = 30.0;
@@ -75,6 +74,7 @@ impl TouchUi {
         self.menu.set_if_changed(on);
     }
 
+    #[allow(dead_code)]
     pub(crate) fn toggle_menu(&self) {
         self.menu.set(!untrack(|| self.menu.get()));
     }
@@ -82,7 +82,10 @@ impl TouchUi {
 
 /// Creates the layers of a field; they show while the state says so.
 pub(crate) fn attach(ops: Ops) -> TouchUi {
-    let ui = TouchUi { geo: Signal::new(None), menu: Signal::new(false) };
+    let ui = TouchUi {
+        geo: Signal::new(None),
+        menu: Signal::new(false),
+    };
     let (geo, menu) = (ui.geo, ui.menu);
     let open_start = Signal::new(false);
     let open_end = Signal::new(false);
@@ -116,7 +119,11 @@ pub(crate) fn attach(ops: Ops) -> TouchUi {
         });
     }
 
-    let layer = |open: Signal<bool>, slot: usize, side: Side, gap: f64, content: Rc<dyn Fn() -> Element>| {
+    let layer = |open: Signal<bool>,
+                 slot: usize,
+                 side: Side,
+                 gap: f64,
+                 content: Rc<dyn Fn() -> Element>| {
         let follow = follows[slot].clone();
         let _ = layer_view(
             open,
@@ -124,7 +131,11 @@ pub(crate) fn attach(ops: Ops) -> TouchUi {
                 if let Some(g) = untrack(|| geo.get()) {
                     follow.set(anchors(g)[slot]);
                 }
-                OverlaySpec { follow: Some(follow.clone()), placement: Some((side, gap, true)), ..Default::default() }
+                OverlaySpec {
+                    follow: Some(follow.clone()),
+                    placement: Some((side, gap, true)),
+                    ..Default::default()
+                }
             },
             content,
         );
@@ -137,27 +148,43 @@ pub(crate) fn attach(ops: Ops) -> TouchUi {
     layer(open_start, 0, Side::Below, 0.0, handle(End::Start));
     layer(open_end, 1, Side::Below, 0.0, handle(End::End));
     let range_ops = ops.clone();
-    layer(open_range, 2, Side::Above, 10.0, Rc::new(move || toolbar(&range_ops, true)));
+    layer(
+        open_range,
+        2,
+        Side::Above,
+        10.0,
+        Rc::new(move || toolbar(&range_ops, true)),
+    );
     let caret_ops = ops;
-    layer(open_caret, 3, Side::Above, 10.0, Rc::new(move || toolbar(&caret_ops, false)));
+    layer(
+        open_caret,
+        3,
+        Side::Above,
+        10.0,
+        Rc::new(move || toolbar(&caret_ops, false)),
+    );
     ui
 }
 
 /// A drop shape under one end of the selection that can be dragged.
 fn handle_view(end: End, geo: Signal<Option<Geo>>, menu: Signal<bool>, ops: Ops) -> Element {
-    let node = custom_leaf(fixed(HANDLE_W as f32, HANDLE_H as f32), false, |p, size, _| {
-        let color = theme().accent;
-        let cx = size.width / 2.0;
-        let circle = Circle::new(Point::new(cx, 6.0 + HANDLE_R), HANDLE_R);
-        // The tip points at the selection's end.
-        let mut tip = BezPath::new();
-        tip.move_to(Point::new(cx, 0.0));
-        tip.line_to(Point::new(cx - HANDLE_R * 0.8, 6.0 + HANDLE_R * 0.4));
-        tip.line_to(Point::new(cx + HANDLE_R * 0.8, 6.0 + HANDLE_R * 0.4));
-        tip.close_path();
-        p.fill(tip, color).draw();
-        p.fill(circle, color).draw();
-    });
+    let node = custom_leaf(
+        fixed(HANDLE_W as f32, HANDLE_H as f32),
+        false,
+        |p, size, _| {
+            let color = theme().accent;
+            let cx = size.width / 2.0;
+            let circle = Circle::new(Point::new(cx, 6.0 + HANDLE_R), HANDLE_R);
+            // The tip points at the selection's end.
+            let mut tip = BezPath::new();
+            tip.move_to(Point::new(cx, 0.0));
+            tip.line_to(Point::new(cx - HANDLE_R * 0.8, 6.0 + HANDLE_R * 0.4));
+            tip.line_to(Point::new(cx + HANDLE_R * 0.8, 6.0 + HANDLE_R * 0.4));
+            tip.close_path();
+            p.fill(tip, color).draw();
+            p.fill(circle, color).draw();
+        },
+    );
     let grab = Rc::new(Cell::new((0.0, 0.0)));
     let pressed_at: Rc<Cell<(f64, f64)>> = Rc::default();
     let moved = Rc::new(Cell::new(false));
@@ -209,11 +236,20 @@ fn handle_view(end: End, geo: Signal<Option<Geo>>, menu: Signal<bool>, ops: Ops)
 /// A toolbar button. It doesn't take focus, so the text field keeps it.
 fn item(label: String, on_activate: impl Fn() + 'static) -> Element {
     let content = container(text(label));
-    with_tree(|t| t.set_style(content.id(), crate::Style::default().padding_xy(crate::space(14.0), crate::space(10.0))));
+    with_tree(|t| {
+        t.set_style(
+            content.id(),
+            crate::Style::default().padding_xy(crate::space(14.0), crate::space(10.0)),
+        )
+    });
     interact(
         content,
         Role::Button,
-        InteractFlags { activate: true, keep_focus: true, ..InteractFlags::default() },
+        InteractFlags {
+            activate: true,
+            keep_focus: true,
+            ..InteractFlags::default()
+        },
         InteractState::default(),
         move |a| {
             if matches!(a, InteractAction::Activate(_)) {

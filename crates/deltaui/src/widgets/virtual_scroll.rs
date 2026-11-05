@@ -9,8 +9,8 @@ use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
 use deltaui_reactive::{Effect, Memo, Owner};
-use taffy::prelude::*;
 use taffy::Style as TStyle;
+use taffy::prelude::*;
 
 use crate::tree::*;
 use crate::view::{Element, View};
@@ -74,7 +74,11 @@ impl State {
     }
 
     fn height_of(&self, i: usize) -> f64 {
-        self.measured.borrow().get(&i).copied().unwrap_or(self.avg.get())
+        self.measured
+            .borrow()
+            .get(&i)
+            .copied()
+            .unwrap_or(self.avg.get())
     }
 
     /// The row containing offset `y`.
@@ -128,6 +132,7 @@ impl VirtualCtl {
         *self.0.on_built.borrow_mut() = Some(Rc::new(f));
     }
 
+    #[allow(dead_code)]
     pub(crate) fn viewport(&self) -> NodeId {
         self.0.viewport
     }
@@ -141,13 +146,21 @@ impl VirtualCtl {
 ///     virtual_list(move || rows.len(), move |i| text(move || rows.get(i).name.get()))
 /// }
 /// ```
-pub fn virtual_list<V: View>(len: impl Fn() -> usize + 'static, item: impl Fn(usize) -> V + 'static) -> Element {
+pub fn virtual_list<V: View>(
+    len: impl Fn() -> usize + 'static,
+    item: impl Fn(usize) -> V + 'static,
+) -> Element {
     virtual_list_ctl(len, item, None).0
 }
 
+#[allow(dead_code)]
 /// [`virtual_list`] that, with `fit` = (most rows, guess for a row's height), is as tall as
 /// its first rows instead of a constant.
-pub(crate) fn virtual_list_fit<V: View>(len: impl Fn() -> usize + 'static, item: impl Fn(usize) -> V + 'static, fit: Option<(usize, f64)>) -> Element {
+pub(crate) fn virtual_list_fit<V: View>(
+    len: impl Fn() -> usize + 'static,
+    item: impl Fn(usize) -> V + 'static,
+    fit: Option<(usize, f64)>,
+) -> Element {
     virtual_list_ctl(len, item, fit).0
 }
 
@@ -171,7 +184,10 @@ pub(crate) fn virtual_list_ctl<V: View>(
             align_items: AlignItems::STRETCH,
             align_self: Some(AlignItems::STRETCH),
             flex_grow: if fit.is_some() { 0.0 } else { 1.0 },
-            min_size: taffy::Size { width: length(0.0), height: length(0.0) },
+            min_size: taffy::Size {
+                width: length(0.0),
+                height: length(0.0),
+            },
             ..Default::default()
         });
         t.add_child(viewport, content);
@@ -227,11 +243,18 @@ fn sync<V: View>(state: &Rc<State>, parent: Option<Owner>, item: &dyn Fn(usize) 
         }
         let (_, vh) = t.size_of(viewport);
         let (_, sy) = t.scroll_offset(viewport);
-        let built: Vec<(usize, f32)> = state.built.borrow().iter().map(|(i, (_, n))| (*i, t.size_of(*n).1)).collect();
+        let built: Vec<(usize, f32)> = state
+            .built
+            .borrow()
+            .iter()
+            .map(|(i, (_, n))| (*i, t.size_of(*n).1))
+            .collect();
         let content_h = t.size_of(content).1;
         Some((vh as f64, sy, built, content_h as f64))
     });
-    let Some((vh, sy, built, content_h)) = info else { return false };
+    let Some((vh, sy, built, content_h)) = info else {
+        return false;
+    };
     let mut changed = false;
     let len = state.len.get_untracked();
 
@@ -282,27 +305,25 @@ fn sync<V: View>(state: &Rc<State>, parent: Option<Owner>, item: &dyn Fn(usize) 
 
     // A requested scroll waits until the content has its final height.
     let mut sy = sy;
-    if !changed {
-        if let Some(req) = state.pending.take() {
-            let target = match req {
-                Scroll::To(i) => state.top(i.min(len.saturating_sub(1))),
-                Scroll::IntoView(i) => {
-                    let i = i.min(len.saturating_sub(1));
-                    let (a, b) = (state.top(i), state.top(i) + state.height_of(i));
-                    if a < sy {
-                        a
-                    } else if b > sy + vh {
-                        b - vh
-                    } else {
-                        sy
-                    }
+    if !changed && let Some(req) = state.pending.take() {
+        let target = match req {
+            Scroll::To(i) => state.top(i.min(len.saturating_sub(1))),
+            Scroll::IntoView(i) => {
+                let i = i.min(len.saturating_sub(1));
+                let (a, b) = (state.top(i), state.top(i) + state.height_of(i));
+                if a < sy {
+                    a
+                } else if b > sy + vh {
+                    b - vh
+                } else {
+                    sy
                 }
-            };
-            if (target - sy).abs() > 0.1 {
-                with_tree(|t| t.scroll_to(viewport, 0.0, target));
-                sy = with_tree(|t| t.scroll_offset(viewport).1);
-                changed = true;
             }
+        };
+        if (target - sy).abs() > 0.1 {
+            with_tree(|t| t.scroll_to(viewport, 0.0, target));
+            sy = with_tree(|t| t.scroll_offset(viewport).1);
+            changed = true;
         }
     }
 
@@ -315,7 +336,13 @@ fn sync<V: View>(state: &Rc<State>, parent: Option<Owner>, item: &dyn Fn(usize) 
         hi = hi.min(len);
         (lo, hi)
     };
-    let stale: Vec<usize> = state.built.borrow().keys().copied().filter(|i| *i < lo || *i >= hi).collect();
+    let stale: Vec<usize> = state
+        .built
+        .borrow()
+        .keys()
+        .copied()
+        .filter(|i| *i < lo || *i >= hi)
+        .collect();
     for i in stale {
         if let Some((owner, node)) = state.built.borrow_mut().remove(&i) {
             owner.dispose();
@@ -345,14 +372,27 @@ fn sync<V: View>(state: &Rc<State>, parent: Option<Owner>, item: &dyn Fn(usize) 
         changed = true;
     }
     // Position the rows.
-    let rows: Vec<(usize, NodeId)> = state.built.borrow().iter().map(|(i, (_, n))| (*i, *n)).collect();
+    let rows: Vec<(usize, NodeId)> = state
+        .built
+        .borrow()
+        .iter()
+        .map(|(i, (_, n))| (*i, *n))
+        .collect();
     with_tree(|t| {
         for (i, node) in rows {
             let y = state.top(i) as f32;
-            if t.exists(node) && !(t.base_of(node).position == Position::Absolute && t.base_of(node).inset.top == length(y)) {
+            if t.exists(node)
+                && !(t.base_of(node).position == Position::Absolute
+                    && t.base_of(node).inset.top == length(y))
+            {
                 t.set_base(node, move |s| {
                     s.position = Position::Absolute;
-                    s.inset = taffy::Rect { left: length(0.0), right: length(0.0), top: length(y), bottom: auto() };
+                    s.inset = taffy::Rect {
+                        left: length(0.0),
+                        right: length(0.0),
+                        top: length(y),
+                        bottom: auto(),
+                    };
                 });
                 changed = true;
             }

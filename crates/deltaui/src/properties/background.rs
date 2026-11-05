@@ -1,10 +1,9 @@
+use crate::properties::types::Gradient;
 use kurbo::Rect;
 use peniko::color::{AlphaColor, Srgb};
-use crate::properties::types::Gradient;
 
 // TODO - Replace "Background" with "BackgroundColor" and move the gradient case
 // to BackgroundImage to match CSS spec.
-
 
 /// The background color/gradient of a widget.
 #[expect(missing_docs, reason = "field names are self-descriptive")]

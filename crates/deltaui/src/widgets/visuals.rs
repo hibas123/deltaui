@@ -4,18 +4,19 @@
 use std::f64::consts::{PI, TAU};
 use std::rc::Rc;
 
-use deltaui_reactive::{untrack, Effect, Signal};
+use crate::layout::UnitPoint;
+use deltaui_reactive::{Effect, Signal, untrack};
 use imaging::ClipRef;
 use imaging::Painter;
 use kurbo::{Arc, Cap, Circle, Point, Rect, RoundedRect, Shape, Size, Stroke, Vec2};
-use crate::layout::UnitPoint;
 use peniko::{Color, Gradient};
 
 use crate::theme::theme;
 use crate::view::{AnyView, Element, View, ViewExt};
 use crate::widgets::controls::{animate, custom_leaf, secs};
 use crate::widgets::{
-    canvas, center, column, container, empty, icon_sized, place, row, spinner, text, text_input, wrap, zstack, Align, BannerKind, Icon, ImageSource,
+    Align, BannerKind, Icon, ImageSource, canvas, center, column, container, empty, icon_sized,
+    place, row, spinner, text, text_input, wrap, zstack,
 };
 
 // --- MARK: Color helpers
@@ -468,7 +469,14 @@ impl View for SkeletonView {
     fn build(self) -> Element {
         let (width, height, radius, circle) = (self.width, self.height, self.radius, self.circle);
         let id = custom_leaf(
-            Some(Rc::new(move |max_w| (width.map(|w| w as f32).unwrap_or_else(|| max_w.unwrap_or(120.0)), height as f32))),
+            Some(Rc::new(move |max_w| {
+                (
+                    width
+                        .map(|w| w as f32)
+                        .unwrap_or_else(|| max_w.unwrap_or(120.0)),
+                    height as f32,
+                )
+            })),
             false,
             move |p, size, _| {
                 let t = crate::theme::theme_peek(|t| t.clone());
@@ -476,9 +484,20 @@ impl View for SkeletonView {
                 let pulse = 0.5 - 0.5 * (secs() / 1.6 * TAU).cos();
                 let color = t.border.with_alpha(0.45 + 0.4 * pulse as f32);
                 if circle {
-                    p.fill(Circle::new((size.width / 2.0, size.height / 2.0), size.width.min(size.height) / 2.0), color).draw();
+                    p.fill(
+                        Circle::new(
+                            (size.width / 2.0, size.height / 2.0),
+                            size.width.min(size.height) / 2.0,
+                        ),
+                        color,
+                    )
+                    .draw();
                 } else {
-                    p.fill(RoundedRect::from_origin_size(Point::ZERO, size, radius), color).draw();
+                    p.fill(
+                        RoundedRect::from_origin_size(Point::ZERO, size, radius),
+                        color,
+                    )
+                    .draw();
                 }
             },
         );
@@ -603,8 +622,7 @@ impl View for AvatarView {
                     p.push_clip(ClipRef::fill(circle.to_path(0.1)));
                     p.draw_image(
                         image.brush(),
-                        kurbo::Affine::translate(offset)
-                            * kurbo::Affine::scale(scale),
+                        kurbo::Affine::translate(offset) * kurbo::Affine::scale(scale),
                     );
                     p.pop_clip();
                 })

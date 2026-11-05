@@ -1,7 +1,6 @@
-use kurbo::{Axis, Insets, Point, Rect, RoundedRect, Size, Vec2};
 use crate::layout::Length;
 use crate::properties::CornerRadius;
-
+use kurbo::{Axis, Insets, Point, Rect, RoundedRect, Size, Vec2};
 
 /// The width of a widget's border.
 #[expect(missing_docs, reason = "field names are self-descriptive")]

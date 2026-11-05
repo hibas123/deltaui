@@ -21,17 +21,20 @@ mod widget;
 
 use std::rc::Rc;
 
-use deltaui_reactive::{Memo, Signal};
 use accesskit::Role;
+use deltaui_reactive::{Memo, Signal};
 
 pub use model::{ChartData, Series, format_compact, series, zero_fill};
 
-use widget::{chart_node, Kind, Spec};
+use widget::{Kind, Spec, chart_node};
 
 use crate::control::dynamic;
 use crate::theme::theme;
 use crate::view::{Element, View, ViewExt};
-use crate::widgets::{column, container, empty, interact, row, text, wrap, InteractAction, InteractFlags, InteractState};
+use crate::widgets::{
+    InteractAction, InteractFlags, InteractState, column, container, empty, interact, row, text,
+    wrap,
+};
 
 type Format = Rc<dyn Fn(f64) -> String>;
 
@@ -216,7 +219,9 @@ impl View for ChartView {
 
 fn chart_element(spec: Spec) -> Element {
     // The marks are drawn in theme colors: the node redraws when the theme changes.
-    chart_node(spec).style(|s| s.color(theme().text_muted).fill_width()).build()
+    chart_node(spec)
+        .style(|s| s.color(theme().text_muted).fill_width())
+        .build()
 }
 
 /// A legend entry: a swatch and the name; a click hides or shows the series.
@@ -257,10 +262,20 @@ fn legend_item(
     let element = interact(
         content,
         Role::CheckBox,
-        InteractFlags { focusable: true, activate: true, ..InteractFlags::default() },
-        InteractState { checked: Some(state()), label: Some(accessible_name), ..InteractState::default() },
+        InteractFlags {
+            focusable: true,
+            activate: true,
+            ..InteractFlags::default()
+        },
+        InteractState {
+            checked: Some(state()),
+            label: Some(accessible_name),
+            ..InteractState::default()
+        },
         move |action| {
-            let InteractAction::Activate(_) = action else { return };
+            let InteractAction::Activate(_) = action else {
+                return;
+            };
             hidden.update(|hidden| match hidden.iter().position(|n| *n == name) {
                 Some(i) => {
                     hidden.remove(i);
@@ -270,7 +285,11 @@ fn legend_item(
         },
     );
     element
-        .style(|s| s.radius(4.0).hovered(|s| s.background(theme().control_hover)).focused(|s| s.border_color(theme().focus)))
+        .style(|s| {
+            s.radius(4.0)
+                .hovered(|s| s.background(theme().control_hover))
+                .focused(|s| s.border_color(theme().focus))
+        })
         .build()
 }
 
@@ -344,7 +363,9 @@ impl View for SparklineView {
                     height,
                     fill_width: false,
                 };
-                chart_node(spec).style(move |s| s.size(width, height)).build()
+                chart_node(spec)
+                    .style(move |s| s.size(width, height))
+                    .build()
             },
         )
         .build()

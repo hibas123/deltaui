@@ -11,15 +11,18 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Duration;
 
-use deltaui_reactive::{batch, timeout, Owner, Signal};
 use accesskit::Role;
+use deltaui_reactive::{Owner, Signal, batch, timeout};
 
 use crate::control::for_each;
 use crate::theme::theme;
 use crate::tree::WinId;
 use crate::view::{Element, View, ViewExt};
-use crate::widgets::overlay::{layer_view, OverlaySpec, Side};
-use crate::widgets::{button, container, empty, icon, interact, row, text, Icon, InteractAction, InteractFlags, InteractState};
+use crate::widgets::overlay::{OverlaySpec, Side, layer_view};
+use crate::widgets::{
+    Icon, InteractAction, InteractFlags, InteractState, button, container, empty, icon, interact,
+    row, text,
+};
 
 /// How long a toast stays by default.
 const DEFAULT_DURATION: Duration = Duration::from_secs(4);
@@ -51,7 +54,12 @@ pub struct Toast {
 impl Toast {
     /// An informational toast.
     pub fn new(message: impl Into<String>) -> Self {
-        Self { message: message.into(), kind: ToastKind::Info, action: None, duration: Some(DEFAULT_DURATION) }
+        Self {
+            message: message.into(),
+            kind: ToastKind::Info,
+            action: None,
+            duration: Some(DEFAULT_DURATION),
+        }
     }
 
     /// A success toast.
@@ -66,7 +74,9 @@ impl Toast {
 
     /// An error toast. Errors stay longer (8 s).
     pub fn error(message: impl Into<String>) -> Self {
-        Self::new(message).kind(ToastKind::Error).duration(Duration::from_secs(8))
+        Self::new(message)
+            .kind(ToastKind::Error)
+            .duration(Duration::from_secs(8))
     }
 
     /// Sets the kind.
@@ -168,7 +178,10 @@ pub fn show_toast(toast: impl Into<Toast>) -> ToastHandle {
         n.get()
     });
     let duration = toast.duration;
-    let entry = Rc::new(ToastEntry { toast: RefCell::new(toast), hovered: Cell::new(false) });
+    let entry = Rc::new(ToastEntry {
+        toast: RefCell::new(toast),
+        hovered: Cell::new(false),
+    });
     host.toasts.update(|list| {
         list.push((id, entry.clone()));
         let excess = list.len().saturating_sub(MAX_SHOWN);
@@ -177,7 +190,10 @@ pub fn show_toast(toast: impl Into<Toast>) -> ToastHandle {
     if let Some(duration) = duration {
         schedule_close(host, id, entry, duration);
     }
-    ToastHandle { toasts: host.toasts, id }
+    ToastHandle {
+        toasts: host.toasts,
+        id,
+    }
 }
 
 fn close(toasts: Signal<Vec<Entry>>, id: u64) {
@@ -208,7 +224,10 @@ fn create_host(win: Option<WinId>) -> Host {
         let open = Signal::new(true);
         let _ = layer_view(
             open,
-            || OverlaySpec { placement: Some((Side::WindowBottom, 0.0, true)), ..Default::default() },
+            || OverlaySpec {
+                placement: Some((Side::WindowBottom, 0.0, true)),
+                ..Default::default()
+            },
             Rc::new(move || {
                 let list = for_each(
                     move || toasts.get(),
@@ -217,7 +236,13 @@ fn create_host(win: Option<WinId>) -> Host {
                 )
                 .style(|s| s.gap(crate::space(8.0)))
                 .build();
-                interact(list, Role::Status, InteractFlags::default(), InteractState::default(), |_| {})
+                interact(
+                    list,
+                    Role::Status,
+                    InteractFlags::default(),
+                    InteractState::default(),
+                    |_| {},
+                )
             }),
         );
         toasts
@@ -272,7 +297,10 @@ fn toast_view(host: Host, id: u64, entry: Rc<ToastEntry>) -> Element {
     let element = interact(
         content,
         Role::GenericContainer,
-        InteractFlags { watch: true, ..Default::default() },
+        InteractFlags {
+            watch: true,
+            ..Default::default()
+        },
         InteractState::default(),
         move |action| {
             if let InteractAction::Hover(h) = action {
@@ -286,14 +314,19 @@ fn toast_view(host: Host, id: u64, entry: Rc<ToastEntry>) -> Element {
     element
         .style(move |s| {
             let t = theme();
-            s.padding_each(crate::space(10.0), crate::space(10.0), crate::space(10.0), crate::space(12.0))
-                .width(crate::window::fit_width(window, 360.0, 12.0))
-                .background(t.surface)
-                // The border is the toast's own color.
-                .border(crate::theme::border_width(), accent())
-                .rounded_large()
-                .shadow_of(crate::theme::shadow_medium())
-                .color(t.text)
+            s.padding_each(
+                crate::space(10.0),
+                crate::space(10.0),
+                crate::space(10.0),
+                crate::space(12.0),
+            )
+            .width(crate::window::fit_width(window, 360.0, 12.0))
+            .background(t.surface)
+            // The border is the toast's own color.
+            .border(crate::theme::border_width(), accent())
+            .rounded_large()
+            .shadow_of(crate::theme::shadow_medium())
+            .color(t.text)
         })
         .build()
 }

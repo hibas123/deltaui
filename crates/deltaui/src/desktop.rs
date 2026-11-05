@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use deltaui_reactive::{run_tasks, set_wake_handler, Owner};
+use deltaui_reactive::{Owner, run_tasks, set_wake_handler};
 use imaging::record::Scene;
 use kurbo::Affine;
 use ui_events_winit::{WindowEventReducer, WindowEventTranslation};
@@ -90,7 +90,10 @@ struct Host {
     wake: Arc<AtomicBool>,
     proxy: EventLoopProxy<Wake>,
     /// Files dragged in and out on Wayland, which winit doesn't do.
-    #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
+    #[cfg(all(
+        unix,
+        not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+    ))]
     wayland: Option<crate::wayland_dnd::WaylandDnd>,
     /// Files dropped by the system (not Wayland), delivered once the event is over.
     dropped: Vec<(WindowKey, std::path::PathBuf)>,
@@ -140,7 +143,8 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
             crate::android::set_system_bars_light(!crate::theme::theme().is_dark);
         });
     });
-    let (element, handle) = owner.with(|| window::build_root(window::MAIN_WINDOW, size, false, root));
+    let (element, handle) =
+        owner.with(|| window::build_root(window::MAIN_WINDOW, size, false, root));
     let bg = crate::theme::theme_peek(|t| t.background);
     let win = with_tree(|t| t.new_window(element.id(), (size.0 as f32, size.1 as f32), 1.0, bg));
     window::register(window::MAIN_WINDOW, win);
@@ -180,7 +184,10 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
         mods: Mods::default(),
         wake,
         proxy: host_proxy,
-        #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
+        #[cfg(all(
+            unix,
+            not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+        ))]
         wayland: None,
         dropped: Vec::new(),
         #[cfg(target_os = "android")]
@@ -216,8 +223,14 @@ fn touch_time() -> u64 {
     0
 }
 
+#[allow(dead_code)]
 fn mods_from(m: &ui_events::keyboard::Modifiers) -> Mods {
-    Mods { shift: m.shift(), ctrl: m.ctrl(), alt: m.alt(), meta: m.meta() }
+    Mods {
+        shift: m.shift(),
+        ctrl: m.ctrl(),
+        alt: m.alt(),
+        meta: m.meta(),
+    }
 }
 
 /// Turns the Back key into Escape; whether it was a press of Back.
@@ -239,11 +252,27 @@ fn translate_back(event: &mut WindowEvent) -> bool {
 /// Tells the main window how much the system's bars cover (read from the activity).
 #[cfg(target_os = "android")]
 fn report_android_insets(host: &Host) {
-    let Some(app) = crate::android::app() else { return };
-    let Some((left, top, right, bottom)) = crate::android::system_insets(&app) else { return };
-    let Some(w) = host.windows.iter().find(|w| w.key == window::MAIN_WINDOW) else { return };
-    let scale = w.window.as_ref().map(|w| w.scale_factor()).unwrap_or(1.0).max(0.1);
-    let insets = window::Insets { top: top as f64 / scale, left: left as f64 / scale, right: right as f64 / scale, bottom: bottom as f64 / scale };
+    let Some(app) = crate::android::app() else {
+        return;
+    };
+    let Some((left, top, right, bottom)) = crate::android::system_insets(&app) else {
+        return;
+    };
+    let Some(w) = host.windows.iter().find(|w| w.key == window::MAIN_WINDOW) else {
+        return;
+    };
+    let scale = w
+        .window
+        .as_ref()
+        .map(|w| w.scale_factor())
+        .unwrap_or(1.0)
+        .max(0.1);
+    let insets = window::Insets {
+        top: top as f64 / scale,
+        left: left as f64 / scale,
+        right: right as f64 / scale,
+        bottom: bottom as f64 / scale,
+    };
     if let Some(h) = w.handle {
         if h.report_safe_area(insets) {
             with_tree(|t| t.dirty = true);
@@ -261,15 +290,35 @@ impl Host {
     fn apply_ops(&mut self, event_loop: &ActiveEventLoop) {
         for op in window::take_ops() {
             match op {
-                WindowOp::Open { key, title, size, min_size, max_size, position, maximized, resizable, transparent, blur, root } => {
+                WindowOp::Open {
+                    key,
+                    title,
+                    size,
+                    min_size,
+                    max_size,
+                    position,
+                    maximized,
+                    resizable,
+                    transparent,
+                    blur,
+                    root,
+                } => {
                     let bg = crate::theme::theme_peek(|t| t.background);
-                    let win = with_tree(|t| t.new_window(root, (size.0 as f32, size.1 as f32), 1.0, bg));
+                    let win =
+                        with_tree(|t| t.new_window(root, (size.0 as f32, size.1 as f32), 1.0, bg));
                     window::register(key, win);
                     let mut hw = HostWindow {
                         win,
                         key,
                         handle: window::handle_of(key),
-                        options: Some(WindowOptionsLite { min_size, max_size, position, maximized, resizable, blur }),
+                        options: Some(WindowOptionsLite {
+                            min_size,
+                            max_size,
+                            position,
+                            maximized,
+                            resizable,
+                            blur,
+                        }),
                         winit_id: None,
                         window: None,
                         backend: None,
@@ -283,7 +332,10 @@ impl Host {
                     };
                     hw.create(event_loop, &self.proxy);
                     self.windows.push(hw);
-                    #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
+                    #[cfg(all(
+                        unix,
+                        not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+                    ))]
                     self.sync_wayland();
                 }
                 WindowOp::Close(key) => {
@@ -297,10 +349,26 @@ impl Host {
                 }
                 other => {
                     let key = match &other {
-                        WindowOp::SetTitle(k, _) | WindowOp::SetSize(k, _) | WindowOp::SetMinSize(k, _) | WindowOp::SetMaxSize(k, _) | WindowOp::SetPosition(k, _) | WindowOp::SetMaximized(k, _) | WindowOp::Minimize(k) | WindowOp::Focus(k) | WindowOp::SetResizable(k, _) | WindowOp::SetBlur(k, _) => *k,
+                        WindowOp::SetTitle(k, _)
+                        | WindowOp::SetSize(k, _)
+                        | WindowOp::SetMinSize(k, _)
+                        | WindowOp::SetMaxSize(k, _)
+                        | WindowOp::SetPosition(k, _)
+                        | WindowOp::SetMaximized(k, _)
+                        | WindowOp::Minimize(k)
+                        | WindowOp::Focus(k)
+                        | WindowOp::SetResizable(k, _)
+                        | WindowOp::SetBlur(k, _) => *k,
                         _ => continue,
                     };
-                    let Some(w) = self.windows.iter().find(|w| w.key == key).and_then(|w| w.window.clone()) else { continue };
+                    let Some(w) = self
+                        .windows
+                        .iter()
+                        .find(|w| w.key == key)
+                        .and_then(|w| w.window.clone())
+                    else {
+                        continue;
+                    };
                     let logical = |s: kurbo::Size| LogicalSize::new(s.width, s.height);
                     match other {
                         WindowOp::SetTitle(_, t) => w.set_title(&t),
@@ -309,7 +377,9 @@ impl Host {
                         }
                         WindowOp::SetMinSize(_, s) => w.set_min_inner_size(s.map(logical)),
                         WindowOp::SetMaxSize(_, s) => w.set_max_inner_size(s.map(logical)),
-                        WindowOp::SetPosition(_, p) => w.set_outer_position(winit::dpi::LogicalPosition::new(p.x, p.y)),
+                        WindowOp::SetPosition(_, p) => {
+                            w.set_outer_position(winit::dpi::LogicalPosition::new(p.x, p.y))
+                        }
                         WindowOp::SetMaximized(_, m) => w.set_maximized(m),
                         WindowOp::Minimize(_) => w.set_minimized(true),
                         WindowOp::Focus(_) => w.focus_window(),
@@ -323,12 +393,15 @@ impl Host {
     }
 
     /// Tells the Wayland helper about the windows (it is created with the first one).
-    #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
+    #[cfg(all(
+        unix,
+        not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+    ))]
     fn sync_wayland(&mut self) {
-        if self.wayland.is_none() {
-            if let Some(w) = self.windows.iter().find_map(|w| w.window.clone()) {
-                self.wayland = crate::wayland_dnd::WaylandDnd::new(&w);
-            }
+        if self.wayland.is_none()
+            && let Some(w) = self.windows.iter().find_map(|w| w.window.clone())
+        {
+            self.wayland = crate::wayland_dnd::WaylandDnd::new(&w);
         }
         if let Some(wayland) = &mut self.wayland {
             wayland.forget_windows();
@@ -345,7 +418,10 @@ impl Host {
         for request in crate::drag_out::take_requests() {
             #[allow(unused_mut)]
             let mut started = false;
-            #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
+            #[cfg(all(
+                unix,
+                not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+            ))]
             if let Some(wayland) = &mut self.wayland {
                 started = wayland.start_drag(request.window, &request.data);
             }
@@ -376,7 +452,13 @@ impl Host {
             with_tree(|t| t.dirty = false);
         }
         for w in &mut self.windows {
-            let c = with_tree(|t| if t.window_alive(w.win) { t.cursor(w.win) } else { Cursor::Default });
+            let c = with_tree(|t| {
+                if t.window_alive(w.win) {
+                    t.cursor(w.win)
+                } else {
+                    Cursor::Default
+                }
+            });
             if c != w.cursor {
                 w.cursor = c;
                 if let Some(win) = &w.window {
@@ -387,7 +469,9 @@ impl Host {
     }
 
     fn redraw(&mut self, index: usize) {
-        let Some(window) = self.windows[index].window.clone() else { return };
+        let Some(window) = self.windows[index].window.clone() else {
+            return;
+        };
         let phys = window.inner_size();
         if phys.width == 0 || phys.height == 0 {
             return;
@@ -395,10 +479,26 @@ impl Host {
         let win = self.windows[index].win;
         let scale = window.scale_factor();
         let t0 = Instant::now();
-        with_tree(|t| t.resize(win, ((phys.width as f64 / scale) as f32, (phys.height as f64 / scale) as f32), scale));
+        with_tree(|t| {
+            t.resize(
+                win,
+                (
+                    (phys.width as f64 / scale) as f32,
+                    (phys.height as f64 / scale) as f32,
+                ),
+                scale,
+            )
+        });
         crate::tree::settle(win);
         let mut scene = with_tree(|t| {
-            t.resize(win, ((phys.width as f64 / scale) as f32, (phys.height as f64 / scale) as f32), scale);
+            t.resize(
+                win,
+                (
+                    (phys.width as f64 / scale) as f32,
+                    (phys.height as f64 / scale) as f32,
+                ),
+                scale,
+            );
             let logical = t.frame(win);
             t.dirty = false;
             if scale == 1.0 {
@@ -440,7 +540,15 @@ impl Host {
                     ms(s.gap_sum),
                     s.gap_max.as_secs_f64() * 1000.0
                 );
-                *s = Stats { on: true, frames: 0, scene: Duration::ZERO, render: Duration::ZERO, gap_max: Duration::ZERO, gap_sum: Duration::ZERO, since: Instant::now() };
+                *s = Stats {
+                    on: true,
+                    frames: 0,
+                    scene: Duration::ZERO,
+                    render: Duration::ZERO,
+                    gap_max: Duration::ZERO,
+                    gap_sum: Duration::ZERO,
+                    since: Instant::now(),
+                };
             }
         }
         let title = window.title();
@@ -458,7 +566,10 @@ impl ApplicationHandler<Wake> for Host {
         for w in &mut self.windows {
             w.create(event_loop, &self.proxy);
         }
-        #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
+        #[cfg(all(
+            unix,
+            not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+        ))]
         self.sync_wayland();
         #[cfg(target_os = "android")]
         {
@@ -487,7 +598,10 @@ impl ApplicationHandler<Wake> for Host {
     fn exiting(&mut self, _: &ActiveEventLoop) {
         crate::persist::flush();
         // The Wayland helper has proxies on winit's connection: they must go while it is alive.
-        #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
+        #[cfg(all(
+            unix,
+            not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+        ))]
         {
             self.wayland = None;
         }
@@ -496,22 +610,28 @@ impl ApplicationHandler<Wake> for Host {
     }
 
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: Wake) {
-        if let Wake::Access(window_id, msg) = event {
-            if let Some(i) = self.index_of(window_id) {
-                let win = self.windows[i].win;
-                match msg {
-                    crate::access::Msg::InitialTree => {
-                        settle(win);
-                        let title = self.windows[i].window.as_ref().map(|w| w.title()).unwrap_or_default();
-                        if let Some(a) = &mut self.windows[i].access {
-                            a.update_if_active(|| with_tree(|t| crate::a11y::tree_update(t, win, &title)));
-                        }
+        if let Wake::Access(window_id, msg) = event
+            && let Some(i) = self.index_of(window_id)
+        {
+            let win = self.windows[i].win;
+            match msg {
+                crate::access::Msg::InitialTree => {
+                    settle(win);
+                    let title = self.windows[i]
+                        .window
+                        .as_ref()
+                        .map(|w| w.title())
+                        .unwrap_or_default();
+                    if let Some(a) = &mut self.windows[i].access {
+                        a.update_if_active(|| {
+                            with_tree(|t| crate::a11y::tree_update(t, win, &title))
+                        });
                     }
-                    crate::access::Msg::Action(req) => {
-                        crate::a11y::do_action(win, &req);
-                    }
-                    crate::access::Msg::Deactivated => {}
                 }
+                crate::access::Msg::Action(req) => {
+                    crate::a11y::do_action(win, &req);
+                }
+                crate::access::Msg::Deactivated => {}
             }
         }
         self.pump(event_loop);
@@ -529,12 +649,19 @@ impl ApplicationHandler<Wake> for Host {
                 }
             }
         }
-        #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
+        #[cfg(all(
+            unix,
+            not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+        ))]
         if let Some(wayland) = &mut self.wayland {
             for event in wayland.poll() {
                 match event {
-                    crate::wayland_dnd::DndEvent::Hover(key, hovering) => crate::files::hover(key, hovering),
-                    crate::wayland_dnd::DndEvent::DragOutEnded(dropped) => crate::drag_out::finished(dropped),
+                    crate::wayland_dnd::DndEvent::Hover(key, hovering) => {
+                        crate::files::hover(key, hovering)
+                    }
+                    crate::wayland_dnd::DndEvent::DragOutEnded(dropped) => {
+                        crate::drag_out::finished(dropped)
+                    }
                 }
             }
         }
@@ -563,8 +690,12 @@ impl ApplicationHandler<Wake> for Host {
             }
             if let Some(deadline) = self.refresh.deadline() {
                 match event_loop.control_flow() {
-                    ControlFlow::Wait => event_loop.set_control_flow(ControlFlow::WaitUntil(deadline)),
-                    ControlFlow::WaitUntil(until) if until > deadline => event_loop.set_control_flow(ControlFlow::WaitUntil(deadline)),
+                    ControlFlow::Wait => {
+                        event_loop.set_control_flow(ControlFlow::WaitUntil(deadline))
+                    }
+                    ControlFlow::WaitUntil(until) if until > deadline => {
+                        event_loop.set_control_flow(ControlFlow::WaitUntil(deadline))
+                    }
                     _ => {}
                 }
             } else if let ControlFlow::WaitUntil(until) = event_loop.control_flow()
@@ -576,10 +707,21 @@ impl ApplicationHandler<Wake> for Host {
         let _ = &self.owner;
     }
 
-    fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WinitId, #[allow(unused_mut)] mut event: WindowEvent) {
-        let Some(index) = self.index_of(id) else { return };
+    fn window_event(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        id: WinitId,
+        #[allow(unused_mut)] mut event: WindowEvent,
+    ) {
+        let Some(index) = self.index_of(id) else {
+            return;
+        };
         let win = self.windows[index].win;
-        let scale = self.windows[index].window.as_ref().map(|w| w.scale_factor()).unwrap_or(1.0);
+        let scale = self.windows[index]
+            .window
+            .as_ref()
+            .map(|w| w.scale_factor())
+            .unwrap_or(1.0);
         {
             let hw = &mut self.windows[index];
             if let (Some(a), Some(w)) = (&mut hw.access, &hw.window) {
@@ -666,7 +808,10 @@ impl ApplicationHandler<Wake> for Host {
             }
             WindowEvent::Moved(p) => {
                 if let Some(h) = self.windows[index].handle {
-                    h.report_position(Some(kurbo::Point::new(p.x as f64 / scale, p.y as f64 / scale)));
+                    h.report_position(Some(kurbo::Point::new(
+                        p.x as f64 / scale,
+                        p.y as f64 / scale,
+                    )));
                 }
             }
             WindowEvent::RedrawRequested => {
@@ -679,7 +824,9 @@ impl ApplicationHandler<Wake> for Host {
                 return;
             }
             WindowEvent::Resized(size) => {
-                self.windows[index].backend.as_mut().map(|b| b.resize((size.width, size.height)));
+                if let Some(b) = self.windows[index].backend.as_mut() {
+                    b.resize((size.width, size.height))
+                }
                 let logical = (size.width as f64 / scale, size.height as f64 / scale);
                 with_tree(|t| t.resize(win, (logical.0 as f32, logical.1 as f32), scale));
                 if let Some(h) = self.windows[index].handle {
@@ -691,14 +838,21 @@ impl ApplicationHandler<Wake> for Host {
                 return;
             }
             WindowEvent::HoveredFile(_) => crate::files::hover(self.windows[index].key, true),
-            WindowEvent::HoveredFileCancelled => crate::files::hover(self.windows[index].key, false),
+            WindowEvent::HoveredFileCancelled => {
+                crate::files::hover(self.windows[index].key, false)
+            }
             WindowEvent::DroppedFile(path) => {
                 let key = self.windows[index].key;
                 self.dropped.push((key, path.clone()));
             }
             WindowEvent::ModifiersChanged(m) => {
                 let s = m.state();
-                self.mods = Mods { shift: s.shift_key(), ctrl: s.control_key(), alt: s.alt_key(), meta: s.super_key() };
+                self.mods = Mods {
+                    shift: s.shift_key(),
+                    ctrl: s.control_key(),
+                    alt: s.alt_key(),
+                    meta: s.super_key(),
+                };
                 input::set_mods(self.mods);
             }
             _ => {}
@@ -711,17 +865,21 @@ impl ApplicationHandler<Wake> for Host {
             Some(WindowEventTranslation::Pointer(p)) => {
                 use ui_events::pointer::PointerEvent as P;
                 let mods = self.mods;
-                let to_ev = |phase: Phase, button: u8, state: &ui_events::pointer::PointerState, info: &ui_events::pointer::PointerInfo| {
+                let to_ev = |phase: Phase,
+                             button: u8,
+                             state: &ui_events::pointer::PointerState,
+                             info: &ui_events::pointer::PointerInfo| {
                     PointerEvent {
-                    phase,
-                    x: state.position.x / scale,
-                    y: state.position.y / scale,
-                    button,
-                    touch: matches!(info.pointer_type, ui_events::pointer::PointerType::Touch),
-                    id: info.pointer_id.map(|i| i.get_inner().get()).unwrap_or(1),
-                    mods,
-                    time_ns: touch_time(),
-                }};
+                        phase,
+                        x: state.position.x / scale,
+                        y: state.position.y / scale,
+                        button,
+                        touch: matches!(info.pointer_type, ui_events::pointer::PointerType::Touch),
+                        id: info.pointer_id.map(|i| i.get_inner().get()).unwrap_or(1),
+                        mods,
+                        time_ns: touch_time(),
+                    }
+                };
                 let btn = |b: Option<ui_events::pointer::PointerButton>| match b {
                     None | Some(ui_events::pointer::PointerButton::Primary) => 0u8,
                     Some(ui_events::pointer::PointerButton::Auxiliary) => 1,
@@ -729,14 +887,44 @@ impl ApplicationHandler<Wake> for Host {
                     Some(_) => 3,
                 };
                 match p {
-                    P::Down(b) => input::pointer(win, to_ev(Phase::Down, btn(b.button), &b.state, &b.pointer)),
-                    P::Up(b) => input::pointer(win, to_ev(Phase::Up, btn(b.button), &b.state, &b.pointer)),
-                    P::Move(u) => input::pointer(win, to_ev(Phase::Move, 0, &u.current, &u.pointer)),
+                    P::Down(b) => {
+                        input::pointer(win, to_ev(Phase::Down, btn(b.button), &b.state, &b.pointer))
+                    }
+                    P::Up(b) => {
+                        input::pointer(win, to_ev(Phase::Up, btn(b.button), &b.state, &b.pointer))
+                    }
+                    P::Move(u) => {
+                        input::pointer(win, to_ev(Phase::Move, 0, &u.current, &u.pointer))
+                    }
                     P::Cancel(info) => {
-                        let ev = PointerEvent { phase: Phase::Cancel, x: 0.0, y: 0.0, button: 0, touch: matches!(info.pointer_type, ui_events::pointer::PointerType::Touch), id: info.pointer_id.map(|i| i.get_inner().get()).unwrap_or(1), mods, time_ns: 0 };
+                        let ev = PointerEvent {
+                            phase: Phase::Cancel,
+                            x: 0.0,
+                            y: 0.0,
+                            button: 0,
+                            touch: matches!(
+                                info.pointer_type,
+                                ui_events::pointer::PointerType::Touch
+                            ),
+                            id: info.pointer_id.map(|i| i.get_inner().get()).unwrap_or(1),
+                            mods,
+                            time_ns: 0,
+                        };
                         input::pointer(win, ev)
                     }
-                    P::Leave(_) => input::pointer(win, PointerEvent { phase: Phase::Move, x: -1.0, y: -1.0, button: 0, touch: false, id: 1, mods, time_ns: 0 }),
+                    P::Leave(_) => input::pointer(
+                        win,
+                        PointerEvent {
+                            phase: Phase::Move,
+                            x: -1.0,
+                            y: -1.0,
+                            button: 0,
+                            touch: false,
+                            id: 1,
+                            mods,
+                            time_ns: 0,
+                        },
+                    ),
                     P::Gesture(g) => {
                         // A touchpad pinch zooms what is under the pointer.
                         if let ui_events::pointer::PointerGesture::Pinch(delta) = g.gesture {
@@ -748,8 +936,12 @@ impl ApplicationHandler<Wake> for Host {
                         use ui_events::ScrollDelta;
                         let (x, y) = (s.state.position.x / scale, s.state.position.y / scale);
                         let (dx, dy) = match s.delta {
-                            ScrollDelta::LineDelta(x, y) => (-(x as f64) * 48.0, -(y as f64) * 48.0),
-                            ScrollDelta::PageDelta(x, y) => (-(x as f64) * 400.0, -(y as f64) * 400.0),
+                            ScrollDelta::LineDelta(x, y) => {
+                                (-(x as f64) * 48.0, -(y as f64) * 48.0)
+                            }
+                            ScrollDelta::PageDelta(x, y) => {
+                                (-(x as f64) * 400.0, -(y as f64) * 400.0)
+                            }
                             ScrollDelta::PixelDelta(p) => (-p.x / scale, -p.y / scale),
                         };
                         input::wheel(win, x, y, dx, dy);
@@ -782,7 +974,10 @@ impl HostWindow {
             // Shown once the screen reader adapter is attached.
             .with_visible(false);
         if let Some(o) = &self.options {
-            attrs = attrs.with_resizable(o.resizable).with_maximized(o.maximized).with_blur(o.blur);
+            attrs = attrs
+                .with_resizable(o.resizable)
+                .with_maximized(o.maximized)
+                .with_blur(o.blur);
             if let Some((w, h)) = o.min_size {
                 attrs = attrs.with_min_inner_size(LogicalSize::new(w, h));
             }
@@ -801,7 +996,11 @@ impl HostWindow {
         // The old adapter (from before a suspend on Android) has to go first: two of them on one
         // view panic with "host already has an accessibility delegate".
         self.access = None;
-        self.access = Some(crate::access::Access::new(event_loop, &window, proxy.clone()));
+        self.access = Some(crate::access::Access::new(
+            event_loop,
+            &window,
+            proxy.clone(),
+        ));
         window.set_visible(true);
         crate::clipboard::backend::init(&window);
         window.set_ime_allowed(true);

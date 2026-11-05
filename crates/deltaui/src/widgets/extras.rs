@@ -4,17 +4,20 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use deltaui_reactive::{Signal, StoredValue};
 use accesskit::Role;
+use deltaui_reactive::{Signal, StoredValue};
+use kurbo::{RoundedRect, Stroke};
 use ui_events::keyboard::{Key, KeyState, NamedKey};
-use kurbo::{Circle, Point, RoundedRect, Size as KSize, Stroke};
 
 use crate::theme::{theme, theme_peek};
 use crate::tree::*;
 use crate::view::{AnyView, Element, IntoText, View, ViewExt, ViewSeq};
-use crate::widgets::controls::{custom_leaf, dim, focus_ring, redraw_on};
-use crate::widgets::menu::{menu, menu_layer, MenuAnchor};
-use crate::widgets::{link, button, column, container, icon, icon_sized, interact, row, text, text_input, Icon, InteractAction, InteractFlags, InteractState};
+use crate::widgets::controls::{custom_leaf, dim, redraw_on};
+use crate::widgets::menu::{MenuAnchor, menu, menu_layer};
+use crate::widgets::{
+    Icon, InteractAction, InteractFlags, InteractState, button, column, container, icon,
+    icon_sized, interact, link, row, text, text_input,
+};
 
 // --- MARK: Range slider
 
@@ -28,8 +31,17 @@ const THUMB: f64 = 8.0;
 ///     range_slider(low, high, 0.0..=100.0, step: 5.0)
 /// }
 /// ```
-pub fn range_slider(low: Signal<f64>, high: Signal<f64>, range: std::ops::RangeInclusive<f64>) -> RangeSliderView {
-    RangeSliderView { low, high, range, step: 0.0 }
+pub fn range_slider(
+    low: Signal<f64>,
+    high: Signal<f64>,
+    range: std::ops::RangeInclusive<f64>,
+) -> RangeSliderView {
+    RangeSliderView {
+        low,
+        high,
+        range,
+        step: 0.0,
+    }
 }
 
 /// A range slider; see [`range_slider`].
@@ -56,27 +68,43 @@ impl View for RangeSliderView {
         // The thumb arrow keys move (0: low, 1: high).
         let active = Rc::new(Cell::new(0usize));
         let draw_active = active.clone();
-        let id = custom_leaf(Some(Rc::new(|w| (w.unwrap_or(240.0).clamp(80.0, 240.0), (THUMB * 2.0 + 8.0) as f32))), false, move |p, size, state| {
-            let t = theme_peek(|t| t.clone());
-            let x_of = |v: f64| THUMB + ((v - min) / span).clamp(0.0, 1.0) * (size.width - 2.0 * THUMB);
-            let (xl, xh) = (x_of(low.get_untracked()), x_of(high.get_untracked()));
-            let y = size.height / 2.0;
-            let track = |x0: f64, x1: f64| RoundedRect::new(x0, y - 2.0, x1, y + 2.0, 2.0);
-            p.fill(track(THUMB, size.width - THUMB), dim(t.control_active, state.disabled)).draw();
-            p.fill(track(xl, xh), dim(t.accent, state.disabled)).draw();
-            let corner = t.radius_pill().min(THUMB);
-            let knob = |x: f64, grow: f64| {
-                let r = THUMB + grow;
-                RoundedRect::new(x - r, y - r, x + r, y + r, (corner + grow).max(0.0))
-            };
-            for (i, x) in [xl, xh].into_iter().enumerate() {
-                p.fill(knob(x, 0.0), dim(t.accent, state.disabled)).draw();
-                p.fill(knob(x, -3.0), dim(t.on_accent, state.disabled)).draw();
-                if state.focused && i == draw_active.get() {
-                    p.stroke(&knob(x, 2.5), &Stroke::new(2.0), t.focus).draw();
+        let id = custom_leaf(
+            Some(Rc::new(|w| {
+                (
+                    w.unwrap_or(240.0).clamp(80.0, 240.0),
+                    (THUMB * 2.0 + 8.0) as f32,
+                )
+            })),
+            false,
+            move |p, size, state| {
+                let t = theme_peek(|t| t.clone());
+                let x_of = |v: f64| {
+                    THUMB + ((v - min) / span).clamp(0.0, 1.0) * (size.width - 2.0 * THUMB)
+                };
+                let (xl, xh) = (x_of(low.get_untracked()), x_of(high.get_untracked()));
+                let y = size.height / 2.0;
+                let track = |x0: f64, x1: f64| RoundedRect::new(x0, y - 2.0, x1, y + 2.0, 2.0);
+                p.fill(
+                    track(THUMB, size.width - THUMB),
+                    dim(t.control_active, state.disabled),
+                )
+                .draw();
+                p.fill(track(xl, xh), dim(t.accent, state.disabled)).draw();
+                let corner = t.radius_pill().min(THUMB);
+                let knob = |x: f64, grow: f64| {
+                    let r = THUMB + grow;
+                    RoundedRect::new(x - r, y - r, x + r, y + r, (corner + grow).max(0.0))
+                };
+                for (i, x) in [xl, xh].into_iter().enumerate() {
+                    p.fill(knob(x, 0.0), dim(t.accent, state.disabled)).draw();
+                    p.fill(knob(x, -3.0), dim(t.on_accent, state.disabled))
+                        .draw();
+                    if state.focused && i == draw_active.get() {
+                        p.stroke(knob(x, 2.5), &Stroke::new(2.0), t.focus).draw();
+                    }
                 }
-            }
-        });
+            },
+        );
         redraw_on(id, move || {
             low.get();
             high.get();
@@ -119,11 +147,21 @@ impl View for RangeSliderView {
                     }
                     if e.phase == Phase::Down || (e.phase == Phase::Move && dragging.get()) {
                         let w = with_tree(|t| t.size_of(id).0 as f64);
-                        let x_of = |v: f64| THUMB + ((v - min) / span).clamp(0.0, 1.0) * (w - 2.0 * THUMB);
+                        let x_of =
+                            |v: f64| THUMB + ((v - min) / span).clamp(0.0, 1.0) * (w - 2.0 * THUMB);
                         if e.phase == Phase::Down {
                             // The nearer thumb (the high one if they overlap and we're right of it).
-                            let (dl, dh) = ((e.x - x_of(low.get_untracked())).abs(), (e.x - x_of(high.get_untracked())).abs());
-                            active.set(if dh < dl || (dh == dl && e.x > x_of(high.get_untracked())) { 1 } else { 0 });
+                            let (dl, dh) = (
+                                (e.x - x_of(low.get_untracked())).abs(),
+                                (e.x - x_of(high.get_untracked())).abs(),
+                            );
+                            active.set(
+                                if dh < dl || (dh == dl && e.x > x_of(high.get_untracked())) {
+                                    1
+                                } else {
+                                    0
+                                },
+                            );
                         }
                         let frac = ((e.x - THUMB) / (w - 2.0 * THUMB).max(1.0)).clamp(0.0, 1.0);
                         set_active(min + span * frac);
@@ -137,7 +175,11 @@ impl View for RangeSliderView {
                 if k.state != KeyState::Down {
                     return false;
                 }
-                let current = if active_key.get() == 0 { low.get_untracked() } else { high.get_untracked() };
+                let current = if active_key.get() == 0 {
+                    low.get_untracked()
+                } else {
+                    high.get_untracked()
+                };
                 let v = match &k.key {
                     Key::Named(NamedKey::ArrowLeft | NamedKey::ArrowDown) => current - step_by,
                     Key::Named(NamedKey::ArrowRight | NamedKey::ArrowUp) => current + step_by,
@@ -197,7 +239,10 @@ impl<C: ViewSeq> View for WrapView<C> {
                 b.flex_wrap = taffy::FlexWrap::Wrap;
                 b.align_items = taffy::AlignItems::CENTER;
                 b.align_content = taffy::AlignContent::START;
-                b.gap = taffy::Size { width: taffy::prelude::length(gap as f32), height: taffy::prelude::length(gap as f32) };
+                b.gap = taffy::Size {
+                    width: taffy::prelude::length(gap as f32),
+                    height: taffy::prelude::length(gap as f32),
+                };
                 b.min_size.width = taffy::prelude::length(0.0);
                 b.max_size.width = taffy::prelude::percent(1.0);
             });
@@ -292,8 +337,16 @@ impl View for ChipView {
         let on_click = self.on_click;
         let element = interact(
             content,
-            if clickable { Role::Button } else { Role::GenericContainer },
-            InteractFlags { focusable: clickable, activate: clickable, ..Default::default() },
+            if clickable {
+                Role::Button
+            } else {
+                Role::GenericContainer
+            },
+            InteractFlags {
+                focusable: clickable,
+                activate: clickable,
+                ..Default::default()
+            },
             InteractState::default(),
             move |action| {
                 if let (InteractAction::Activate(_), Some(f)) = (action, &on_click) {
@@ -305,9 +358,17 @@ impl View for ChipView {
             .style(move |s| {
                 let t = theme();
                 let on = selected.as_ref().is_some_and(|f| f());
-                let s = s.padding_xy(10.0, 3.0).radius(crate::theme::radius_pill()).border(crate::theme::border_width(), t.border);
-                let s = if on { s.background(t.accent.with_alpha(0.25)) } else { s.background(t.control) };
-                s.when(clickable, |s| s.hovered(|s| s.background(t.control_hover))).focused(|s| s.border_color(t.focus))
+                let s = s
+                    .padding_xy(10.0, 3.0)
+                    .radius(crate::theme::radius_pill())
+                    .border(crate::theme::border_width(), t.border);
+                let s = if on {
+                    s.background(t.accent.with_alpha(0.25))
+                } else {
+                    s.background(t.control)
+                };
+                s.when(clickable, |s| s.hovered(|s| s.background(t.control_hover)))
+                    .focused(|s| s.border_color(t.focus))
             })
             .build()
     }
@@ -430,7 +491,10 @@ fn build_tag_input(tags: Signal<Vec<String>>, suggestions: Option<TagSuggestions
         interact(
             element,
             Role::GenericContainer,
-            InteractFlags { watch: true, ..Default::default() },
+            InteractFlags {
+                watch: true,
+                ..Default::default()
+            },
             InteractState::default(),
             move |action| {
                 if let InteractAction::FocusWithin(f) = action {
@@ -507,9 +571,7 @@ pub fn breadcrumbs<K: Clone + 'static>(
                         parts.push(text(label).bold().into_any());
                     } else {
                         let on_select = on_select.clone();
-                        parts.push(
-                            link(label, move || on_select(key.clone())).into_any(),
-                        );
+                        parts.push(link(label, move || on_select(key.clone())).into_any());
                     }
                 }
                 let crumbs = row(parts).style(|s| s.gap(4.0)).build();
@@ -517,7 +579,10 @@ pub fn breadcrumbs<K: Clone + 'static>(
                     crumbs,
                     Role::Navigation,
                     InteractFlags::default(),
-                    InteractState { label: Some(crate::i18n::ui("breadcrumbs").get()), ..Default::default() },
+                    InteractState {
+                        label: Some(crate::i18n::ui("breadcrumbs").get()),
+                        ..Default::default()
+                    },
                     |_| {},
                 )
                 .into_any()
@@ -781,7 +846,13 @@ impl View for BannerView {
         } else {
             Role::Status
         };
-        interact(content, role, InteractFlags::default(), InteractState::default(), |_| {})
+        interact(
+            content,
+            role,
+            InteractFlags::default(),
+            InteractState::default(),
+            |_| {},
+        )
     }
 }
 
@@ -860,8 +931,15 @@ impl View for AccordionView {
             let widget = interact(
                 header,
                 Role::Button,
-                InteractFlags { focusable: true, activate: true, ..Default::default() },
-                InteractState { expanded: Some(false), ..Default::default() },
+                InteractFlags {
+                    focusable: true,
+                    activate: true,
+                    ..Default::default()
+                },
+                InteractState {
+                    expanded: Some(false),
+                    ..Default::default()
+                },
                 move |action| {
                     if let InteractAction::Activate(_) = action {
                         open.update(|o| *o = if *o == Some(index) { None } else { Some(index) });
@@ -879,10 +957,7 @@ impl View for AccordionView {
                             .padding_xy(8.0, 10.0)
                             .rounded()
                             .hovered(|s| s.background(t.control_hover))
-                            .border(
-                                crate::theme::border_width(),
-                                peniko::Color::TRANSPARENT,
-                            )
+                            .border(crate::theme::border_width(), peniko::Color::TRANSPARENT)
                             .focused(|s| s.border_color(t.focus))
                     })
                     .into_any(),
@@ -927,12 +1002,11 @@ pub fn stepper(
                 container(crate::widgets::empty())
                     .style(move |s| {
                         let t = theme();
-                        s.height(2.0)
-                            .background(if current.get() >= index {
-                                t.accent
-                            } else {
-                                t.border
-                            })
+                        s.height(2.0).background(if current.get() >= index {
+                            t.accent
+                        } else {
+                            t.border
+                        })
                     })
                     .flex(1.0)
                     .into_any(),
@@ -972,13 +1046,16 @@ pub fn stepper(
         let element = interact(
             step,
             Role::ListItem,
-            InteractFlags { activate: true, ..Default::default() },
+            InteractFlags {
+                activate: true,
+                ..Default::default()
+            },
             InteractState::default(),
             move |action| {
-                if let InteractAction::Activate(_) = action {
-                    if index < current.get_untracked() {
-                        current.set(index);
-                    }
+                if let InteractAction::Activate(_) = action
+                    && index < current.get_untracked()
+                {
+                    current.set(index);
                 }
             },
         );
@@ -986,7 +1063,13 @@ pub fn stepper(
     }
     let _ = count;
     let list = row(parts).style(|s| s.gap(8.0).fill_width()).build();
-    interact(list, Role::List, InteractFlags::default(), InteractState::default(), |_| {})
-        .style(|s| s.fill_width())
-        .build()
+    interact(
+        list,
+        Role::List,
+        InteractFlags::default(),
+        InteractState::default(),
+        |_| {},
+    )
+    .style(|s| s.fill_width())
+    .build()
 }

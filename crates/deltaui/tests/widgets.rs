@@ -170,7 +170,6 @@ fn canvas_redraws_on_signal_change() {
 
 #[test]
 fn a_group_checkbox_shows_the_box_state_and_sets_everything() {
-
     let mut items = None;
     let mut h = Harness::with_size(400, 300, || {
         let boxes = [signal(false), signal(false), signal(false)];
@@ -228,7 +227,6 @@ fn a_group_checkbox_shows_the_box_state_and_sets_everything() {
 
 #[test]
 fn the_box_state_can_be_driven_by_any_condition() {
-
     let mut mixed = None;
     let mut h = Harness::with_size(300, 200, || {
         let on = signal(true);

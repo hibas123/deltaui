@@ -3,11 +3,11 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use deltaui::ui_events::keyboard::Modifiers;
-use deltaui::ui_events::keyboard::NamedKey;
 use deltaui::kurbo::Point;
 use deltaui::prelude::*;
 use deltaui::testing::Harness;
+use deltaui::ui_events::keyboard::Modifiers;
+use deltaui::ui_events::keyboard::NamedKey;
 
 fn snapshot(h: &mut Harness, name: &str) {
     let dir = std::env::var("SNAPSHOT_DIR")

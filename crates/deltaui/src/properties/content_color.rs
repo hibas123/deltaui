@@ -1,4 +1,3 @@
-
 use peniko::color::{AlphaColor, Srgb};
 
 /// The color of a widget's content, often text and text decorations.
@@ -46,5 +45,4 @@ impl Default for ContentColor {
     }
 }
 
-impl ContentColor {
-}
+impl ContentColor {}

@@ -2,10 +2,11 @@
 //! appended with the right translation. Off-screen nodes are skipped.
 
 use crate::paint_util::{
-    paint_accent_bar, paint_background, paint_border, paint_box_shadow, paint_corner_marks, render_text,
+    paint_accent_bar, paint_background, paint_border, paint_box_shadow, paint_corner_marks,
+    render_text,
 };
-use imaging::record::Scene;
 use imaging::Painter;
+use imaging::record::Scene;
 use kurbo::{Affine, Rect, Size as KSize, Vec2};
 use peniko::{Brush, Color};
 use taffy::prelude::*;
@@ -13,7 +14,12 @@ use taffy::prelude::*;
 use crate::style::{Style, Variant};
 use crate::tree::*;
 
-const VARIANT_ORDER: [Variant; 4] = [Variant::Hovered, Variant::Focused, Variant::Pressed, Variant::Disabled];
+const VARIANT_ORDER: [Variant; 4] = [
+    Variant::Hovered,
+    Variant::Focused,
+    Variant::Pressed,
+    Variant::Disabled,
+];
 
 impl Tree {
     /// The style of a node with the variants of its current state laid over it.
@@ -26,10 +32,10 @@ impl Tree {
         let mut s = n.style.clone();
         s.variants.clear();
         for v in VARIANT_ORDER {
-            if v.active_in(n, disabled) {
-                if let Some((_, over)) = n.style.variants.iter().find(|(x, _)| *x == v) {
-                    s = s.merged(over);
-                }
+            if v.active_in(n, disabled)
+                && let Some((_, over)) = n.style.variants.iter().find(|(x, _)| *x == v)
+            {
+                s = s.merged(over);
             }
         }
         s
@@ -61,10 +67,15 @@ impl Tree {
             if !n.style.variants.is_empty() {
                 let disabled = self.is_disabled(i);
                 for v in VARIANT_ORDER {
-                    if v.active_in(n, disabled) {
-                        if let Some(c) = n.style.variants.iter().find(|(x, _)| *x == v).and_then(|(_, s)| s.color) {
-                            color = Some(c.color);
-                        }
+                    if v.active_in(n, disabled)
+                        && let Some(c) = n
+                            .style
+                            .variants
+                            .iter()
+                            .find(|(x, _)| *x == v)
+                            .and_then(|(_, s)| s.color)
+                    {
+                        color = Some(c.color);
                     }
                 }
             }
@@ -89,9 +100,20 @@ impl Tree {
         let clip = Rect::new(0.0, 0.0, w as f64, h as f64);
         let root = self.win(win).root;
         self.paint(root, Vec2::ZERO, clip, Affine::IDENTITY, &mut out);
-        let layers: Vec<_> = self.win(win).layers.iter().map(|l| (l.root, l.pos)).collect();
+        let layers: Vec<_> = self
+            .win(win)
+            .layers
+            .iter()
+            .map(|l| (l.root, l.pos))
+            .collect();
         for (root, pos) in layers {
-            self.paint(root, Vec2::new(pos.0 as f64, pos.1 as f64), clip, Affine::IDENTITY, &mut out);
+            self.paint(
+                root,
+                Vec2::new(pos.0 as f64, pos.1 as f64),
+                clip,
+                Affine::IDENTITY,
+                &mut out,
+            );
         }
         out
     }
@@ -104,7 +126,10 @@ impl Tree {
         }
         let l = *self.taffy.layout(id).unwrap();
         let abs = Rect::from_origin_size(
-            (origin.x + l.location.x as f64, origin.y + l.location.y as f64),
+            (
+                origin.x + l.location.x as f64,
+                origin.y + l.location.y as f64,
+            ),
             (l.size.width as f64, l.size.height as f64),
         );
         let (opacity, own) = self.layer_of(id, abs);
@@ -114,8 +139,16 @@ impl Tree {
             None => (xf, clip),
         };
         let transformed = xf != Affine::IDENTITY;
-        let glow = if self.node(id).style.shadow.is_some() || self.node(id).style.text_shadow.is_some() { 60.0 } else { 0.0 };
-        let visible = abs.x1 + glow > clip.x0 && abs.x0 - glow < clip.x1 && abs.y1 + glow > clip.y0 && abs.y0 - glow < clip.y1;
+        let glow =
+            if self.node(id).style.shadow.is_some() || self.node(id).style.text_shadow.is_some() {
+                60.0
+            } else {
+                0.0
+            };
+        let visible = abs.x1 + glow > clip.x0
+            && abs.x0 - glow < clip.x1
+            && abs.y1 + glow > clip.y0
+            && abs.y0 - glow < clip.y1;
         let clips = self.node(id).clip;
         if !visible {
             self.stats.culled += 1;
@@ -125,7 +158,10 @@ impl Tree {
         }
         let layered = opacity < 1.0;
         if layered {
-            Painter::new(&mut *out).push_group(imaging::GroupRef::new().with_composite(imaging::Composite::new(Default::default(), opacity)));
+            Painter::new(&mut *out).push_group(
+                imaging::GroupRef::new()
+                    .with_composite(imaging::Composite::new(Default::default(), opacity)),
+            );
         }
         let child_clip = if clips {
             if transformed {
@@ -133,7 +169,12 @@ impl Tree {
             } else {
                 Painter::new(&mut *out).push_fill_clip(abs);
             }
-            Rect::new(abs.x0.max(clip.x0), abs.y0.max(clip.y0), abs.x1.min(clip.x1), abs.y1.min(clip.y1))
+            Rect::new(
+                abs.x0.max(clip.x0),
+                abs.y0.max(clip.y0),
+                abs.x1.min(clip.x1),
+                abs.y1.min(clip.y1),
+            )
         } else {
             clip
         };
@@ -150,7 +191,16 @@ impl Tree {
             self.paint(c, child_origin, child_clip, xf, out);
         }
         if clips {
-            if visible && self.taffy.style(id).map(|s| s.overflow.y == taffy::Overflow::Scroll || s.overflow.x == taffy::Overflow::Scroll).unwrap_or(false) {
+            if visible
+                && self
+                    .taffy
+                    .style(id)
+                    .map(|s| {
+                        s.overflow.y == taffy::Overflow::Scroll
+                            || s.overflow.x == taffy::Overflow::Scroll
+                    })
+                    .unwrap_or(false)
+            {
                 self.paint_scrollbars(id, abs, xf, out);
             }
             Painter::new(&mut *out).pop_clip();
@@ -170,14 +220,24 @@ impl Tree {
             let total = view + my;
             let len = (view * view / total).max(24.0).min(view);
             let y = abs.y0 + (view - len) * (sy / my);
-            p.fill(kurbo::RoundedRect::new(abs.x1 - 7.0, y, abs.x1 - 3.0, y + len, 2.0), thumb).transform(xf).draw();
+            p.fill(
+                kurbo::RoundedRect::new(abs.x1 - 7.0, y, abs.x1 - 3.0, y + len, 2.0),
+                thumb,
+            )
+            .transform(xf)
+            .draw();
         }
         if mx > 0.5 {
             let view = abs.width();
             let total = view + mx;
             let len = (view * view / total).max(24.0).min(view);
             let x = abs.x0 + (view - len) * (sx / mx);
-            p.fill(kurbo::RoundedRect::new(x, abs.y1 - 7.0, x + len, abs.y1 - 3.0, 2.0), thumb).transform(xf).draw();
+            p.fill(
+                kurbo::RoundedRect::new(x, abs.y1 - 7.0, x + len, abs.y1 - 3.0, 2.0),
+                thumb,
+            )
+            .transform(xf)
+            .draw();
         }
     }
 
@@ -189,10 +249,21 @@ impl Tree {
         let style = self.resolved_style(id);
         let inherited = self.inherited_color(id);
         let inherits = matches!(self.taffy.get_node_context(id), Some(Ctx::Custom(c)) if c.inherit);
-        let state_of = if inherits { self.node(id).parent.unwrap_or(id) } else { id };
+        let state_of = if inherits {
+            self.node(id).parent.unwrap_or(id)
+        } else {
+            id
+        };
         let state = {
             let n = self.node(state_of);
-            PaintState { hovered: n.hot, pressed: n.active, focused: n.focus_within && !n.focus_hidden, disabled: self.is_disabled(state_of), color: inherited, scale: self.window_of(id).map_or(1.0, |w| self.window_scale(w)) }
+            PaintState {
+                hovered: n.hot,
+                pressed: n.active,
+                focused: n.focus_within && !n.focus_hidden,
+                disabled: self.is_disabled(state_of),
+                color: inherited,
+                scale: self.window_of(id).map_or(1.0, |w| self.window_scale(w)),
+            }
         };
         let mut scene = Scene::new();
         {
@@ -216,7 +287,10 @@ impl Tree {
                 paint_corner_marks(&mut p.as_dyn(), bbox, marks);
             }
             let lay = *self.taffy.layout(id).unwrap();
-            let (ix0, iy0) = (lay.border.left + lay.padding.left, lay.border.top + lay.padding.top);
+            let (ix0, iy0) = (
+                lay.border.left + lay.padding.left,
+                lay.border.top + lay.padding.top,
+            );
             let inner_w = (size.0 - ix0 - lay.border.right - lay.padding.right).max(0.0);
             match self.taffy.get_node_context_mut(id) {
                 Some(Ctx::Text(t)) => {
@@ -231,13 +305,38 @@ impl Tree {
                             let (dx, dy) = (shadow.offset.0 as f64, shadow.offset.1 as f64);
                             let weak = shadow.color.multiply_alpha(0.22);
                             if r > 0.0 {
-                                for (ox, oy) in [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0), (-0.7, -0.7), (0.7, -0.7), (-0.7, 0.7), (0.7, 0.7)] {
+                                for (ox, oy) in [
+                                    (-1.0, 0.0),
+                                    (1.0, 0.0),
+                                    (0.0, -1.0),
+                                    (0.0, 1.0),
+                                    (-0.7, -0.7),
+                                    (0.7, -0.7),
+                                    (-0.7, 0.7),
+                                    (0.7, 0.7),
+                                ] {
                                     let shift = Affine::translate((dx + ox * r, dy + oy * r));
-                                    render_text(&mut p, shift * at, layout, &[Brush::Solid(weak)], false);
+                                    render_text(
+                                        &mut p,
+                                        shift * at,
+                                        layout,
+                                        &[Brush::Solid(weak)],
+                                        false,
+                                    );
                                 }
                             }
-                            let core = if r > 0.0 { shadow.color.multiply_alpha(0.5) } else { shadow.color };
-                            render_text(&mut p, Affine::translate((dx, dy)) * at, layout, &[Brush::Solid(core)], false);
+                            let core = if r > 0.0 {
+                                shadow.color.multiply_alpha(0.5)
+                            } else {
+                                shadow.color
+                            };
+                            render_text(
+                                &mut p,
+                                Affine::translate((dx, dy)) * at,
+                                layout,
+                                &[Brush::Solid(core)],
+                                false,
+                            );
                             render_text(&mut p, at, layout, &[Brush::Solid(color)], false);
                         }
                         Some(shadow) => {
@@ -259,7 +358,11 @@ impl Tree {
                 }
                 Some(Ctx::Custom(c)) => {
                     if let Some(draw) = c.draw.clone() {
-                        draw(&mut p.as_dyn(), KSize::new(size.0 as f64, size.1 as f64), state);
+                        draw(
+                            &mut p.as_dyn(),
+                            KSize::new(size.0 as f64, size.1 as f64),
+                            state,
+                        );
                     }
                 }
                 None => {}

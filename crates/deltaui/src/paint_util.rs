@@ -8,7 +8,9 @@ use peniko::{Brush, Fill};
 use smallvec::SmallVec;
 
 use crate::layout::Length;
-use crate::properties::{AccentBar, Background, BorderColor, BorderWidth, BoxShadow, CornerMarks, CornerRadius};
+use crate::properties::{
+    AccentBar, Background, BorderColor, BorderWidth, BoxShadow, CornerMarks, CornerRadius,
+};
 
 /// The Parley [`Brush`] used within Masonry.
 ///
@@ -18,7 +20,6 @@ use crate::properties::{AccentBar, Background, BorderColor, BorderWidth, BoxShad
 /// [`Brush`]: parley::Brush
 #[derive(Clone, PartialEq, Default, Debug)]
 pub struct BrushIndex(pub usize);
-
 
 /// A function that renders laid out glyphs through imaging's [`Painter`].
 ///

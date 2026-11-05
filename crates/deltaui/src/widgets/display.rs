@@ -9,7 +9,6 @@ use imaging::Painter;
 use kurbo::{Rect, Size};
 use peniko::{Color, ImageAlphaType, ImageBrush, ImageData, ImageFormat};
 
-
 use crate::tree::*;
 use crate::view::{Element, IntoText, View, ViewExt};
 use crate::widgets::controls::{custom_leaf, redraw_on};
@@ -26,7 +25,11 @@ pub fn selectable_text(text: impl IntoText) -> Element {
 }
 
 /// Selectable text at a given size (`None`: the theme's), optionally monospace.
-pub(crate) fn selectable_with(source: crate::view::TextSource, size: Option<f32>, mono: bool) -> Element {
+pub(crate) fn selectable_with(
+    source: crate::view::TextSource,
+    size: Option<f32>,
+    mono: bool,
+) -> Element {
     let value = Signal::new(source.get());
     if let crate::view::TextSource::Dynamic(f) = source {
         Effect::new(move || {
@@ -154,7 +157,7 @@ impl ImageSource {
     fn tinted(&self, color: Color) -> ImageBrush {
         let [r, g, b, a] = color.to_rgba8().to_u8_array();
         let mut pixels = self.0.image.data.data().to_vec();
-        for px in pixels.chunks_exact_mut(4) {
+        for px in pixels.as_chunks_mut::<4>().0 {
             px[0] = r;
             px[1] = g;
             px[2] = b;
@@ -204,7 +207,12 @@ pub use crate::properties::ObjectFit as Fit;
 /// }
 /// ```
 pub fn image(source: impl Fn() -> ImageSource + 'static) -> ImageView {
-    ImageView { source: Box::new(source), alt: None, fit: None, tint: None }
+    ImageView {
+        source: Box::new(source),
+        alt: None,
+        fit: None,
+        tint: None,
+    }
 }
 
 /// An image; see [`image()`](crate::image()).
@@ -256,7 +264,11 @@ impl View for ImageView {
         let id = custom_leaf(
             Some(Rc::new(move |max_w| {
                 // The natural size, shrunk to fit the width on offer.
-                let (w, h) = measure_current.borrow().as_ref().map(|i| i.size()).unwrap_or((0, 0));
+                let (w, h) = measure_current
+                    .borrow()
+                    .as_ref()
+                    .map(|i| i.size())
+                    .unwrap_or((0, 0));
                 let (w, h) = (w as f32, h as f32);
                 match max_w {
                     Some(m) if w > m && w > 0.0 => (m, h * m / w),
@@ -273,7 +285,10 @@ impl View for ImageView {
                         None => p.draw_image(image.brush(), transform),
                         Some(color) => {
                             // Tinted pixels, made again only for another image or color.
-                            let key = (image.brush().image.data.id(), color.get().to_rgba8().to_u8_array());
+                            let key = (
+                                image.brush().image.data.id(),
+                                color.get().to_rgba8().to_u8_array(),
+                            );
                             let mut cache = tint_cache.borrow_mut();
                             if cache.as_ref().map(|(k, _)| *k) != Some(key) {
                                 *cache = Some((key, image.tinted(color.get())));
@@ -410,7 +425,8 @@ impl View for AsyncImageView {
                 Err(e) => Loading::Failed(e.0),
             });
         });
-        let (placeholder, error, alt, fit, tint) = (self.placeholder, self.error, self.alt, self.fit, self.tint);
+        let (placeholder, error, alt, fit, tint) =
+            (self.placeholder, self.error, self.alt, self.fit, self.tint);
         crate::control::dynamic(
             move || state.get(),
             move |loading| match loading {

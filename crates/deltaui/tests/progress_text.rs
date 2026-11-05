@@ -1,8 +1,8 @@
 //! The percentage text of a progress bar changes color where the fill ends.
 
 use deltaui::prelude::*;
-use deltaui::testing::Harness;
 use deltaui::properties::ContentColor;
+use deltaui::testing::Harness;
 
 fn near(pixel: &image::Rgba<u8>, color: Color) -> bool {
     let c = color.to_rgba8();

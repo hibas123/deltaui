@@ -1,6 +1,5 @@
-use kurbo::{Axis, Insets, Point, Size, Vec2};
 use crate::layout::Length;
-
+use kurbo::{Axis, Insets, Point, Size, Vec2};
 
 /// The width of padding between a widget's border and its contents.
 #[derive(Default, Clone, Copy, Debug, PartialEq)]

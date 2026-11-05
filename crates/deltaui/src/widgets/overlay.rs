@@ -4,10 +4,10 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use deltaui_reactive::{untrack, Effect, Owner, Signal};
+use deltaui_reactive::{Effect, Owner, Signal, untrack};
 use kurbo::{Point, Rect, Size as KSize};
-use taffy::prelude::*;
 use taffy::Style as TStyle;
+use taffy::prelude::*;
 
 use crate::style::Style;
 use crate::tree::*;
@@ -53,7 +53,12 @@ const EDGE: f64 = 4.0;
 
 impl Placement {
     pub(crate) fn new(anchor: Rect, side: Side) -> Self {
-        Self { anchor, side, gap: 4.0, center: false }
+        Self {
+            anchor,
+            side,
+            gap: 4.0,
+            center: false,
+        }
     }
 
     /// The content's origin for a window of size `win`; content never leaves the window.
@@ -76,20 +81,37 @@ impl Placement {
         let (x, y) = match self.side {
             Side::Below => {
                 let below = fits_below || !fits_above;
-                (horizontal(self.center), if below { a.y1 + gap } else { a.y0 - gap - h })
+                (
+                    horizontal(self.center),
+                    if below { a.y1 + gap } else { a.y0 - gap - h },
+                )
             }
             Side::Above => {
                 let above = fits_above || !fits_below;
-                (horizontal(self.center), if above { a.y0 - gap - h } else { a.y1 + gap })
+                (
+                    horizontal(self.center),
+                    if above { a.y0 - gap - h } else { a.y1 + gap },
+                )
             }
             Side::Right => {
-                let x = if fits_right || !fits_left { a.x1 + gap } else { a.x0 - gap - w };
-                let y = if a.y0 + h <= win.height - EDGE { a.y0 } else { a.y1 - h };
+                let x = if fits_right || !fits_left {
+                    a.x1 + gap
+                } else {
+                    a.x0 - gap - w
+                };
+                let y = if a.y0 + h <= win.height - EDGE {
+                    a.y0
+                } else {
+                    a.y1 - h
+                };
                 (x, y)
             }
             Side::WindowBottom => ((win.width - w) / 2.0, win.height - 4.0 * EDGE - h),
         };
-        Point::new(x.clamp(EDGE, (win.width - EDGE - w).max(EDGE)), y.clamp(EDGE, (win.height - EDGE - h).max(EDGE)))
+        Point::new(
+            x.clamp(EDGE, (win.width - EDGE - w).max(EDGE)),
+            y.clamp(EDGE, (win.height - EDGE - h).max(EDGE)),
+        )
     }
 }
 
@@ -102,14 +124,14 @@ pub(crate) struct Follow {
 
 impl Follow {
     pub(crate) fn set(&self, at: Rect) {
-        if self.at.replace(at) != at {
-            if let Some(c) = self.content.get() {
-                with_tree(|t| {
-                    if t.exists(c) {
-                        t.invalidate_layout(c);
-                    }
-                });
-            }
+        if self.at.replace(at) != at
+            && let Some(c) = self.content.get()
+        {
+            with_tree(|t| {
+                if t.exists(c) {
+                    t.invalidate_layout(c);
+                }
+            });
         }
     }
 }
@@ -146,6 +168,7 @@ pub(crate) struct OverlaySpec {
 /// A shown overlay: its root and the node focused before it opened.
 pub(crate) struct Overlay {
     pub root: NodeId,
+    #[allow(dead_code)]
     pub content: NodeId,
     win: WinId,
     previous_focus: Option<NodeId>,
@@ -154,7 +177,12 @@ pub(crate) struct Overlay {
 }
 
 /// Shows `content` in a layer of `win`. `dismiss` is called when the user closes it.
-pub(crate) fn open_overlay(win: WinId, content: Element, spec: &OverlaySpec, dismiss: Rc<dyn Fn()>) -> Overlay {
+pub(crate) fn open_overlay(
+    win: WinId,
+    content: Element,
+    spec: &OverlaySpec,
+    dismiss: Rc<dyn Fn()>,
+) -> Overlay {
     let scrim = crate::theme::theme_peek(|t| t.scrim_color());
     let content = content.id();
     let (root, previous_focus) = with_tree(|t| {
@@ -163,10 +191,26 @@ pub(crate) fn open_overlay(win: WinId, content: Element, spec: &OverlaySpec, dis
         let root = t.new_box(TStyle {
             display: Display::Flex,
             flex_direction: FlexDirection::Row,
-            align_items: if bottom { AlignItems::FLEX_END } else { AlignItems::CENTER },
-            padding: if bottom { taffy::Rect { left: length(12.0), right: length(12.0), top: length(0.0), bottom: length(12.0) } } else { taffy::Rect::zero() },
+            align_items: if bottom {
+                AlignItems::FLEX_END
+            } else {
+                AlignItems::CENTER
+            },
+            padding: if bottom {
+                taffy::Rect {
+                    left: length(12.0),
+                    right: length(12.0),
+                    top: length(0.0),
+                    bottom: length(12.0),
+                }
+            } else {
+                taffy::Rect::zero()
+            },
             justify_content: JustifyContent::CENTER,
-            size: Size { width: percent(1.0), height: percent(1.0) },
+            size: Size {
+                width: percent(1.0),
+                height: percent(1.0),
+            },
             ..Default::default()
         });
         if scrimmed {
@@ -182,15 +226,40 @@ pub(crate) fn open_overlay(win: WinId, content: Element, spec: &OverlaySpec, dis
             t.set_base(content, move |s| {
                 s.position = Position::Absolute;
                 s.inset = match edge {
-                    Edge::Left => taffy::Rect { left: length(0.0), right: auto(), top: length(0.0), bottom: length(0.0) },
-                    Edge::Right => taffy::Rect { left: auto(), right: length(0.0), top: length(0.0), bottom: length(0.0) },
-                    Edge::Bottom => taffy::Rect { left: length(0.0), right: length(0.0), top: auto(), bottom: length(0.0) },
+                    Edge::Left => taffy::Rect {
+                        left: length(0.0),
+                        right: auto(),
+                        top: length(0.0),
+                        bottom: length(0.0),
+                    },
+                    Edge::Right => taffy::Rect {
+                        left: auto(),
+                        right: length(0.0),
+                        top: length(0.0),
+                        bottom: length(0.0),
+                    },
+                    Edge::Bottom => taffy::Rect {
+                        left: length(0.0),
+                        right: length(0.0),
+                        top: auto(),
+                        bottom: length(0.0),
+                    },
                 };
             });
-        } else if (spec.anchor.is_some() || spec.placement.is_some() || spec.at_point.is_some() || spec.follow.is_some()) && !bottom {
+        } else if (spec.anchor.is_some()
+            || spec.placement.is_some()
+            || spec.at_point.is_some()
+            || spec.follow.is_some())
+            && !bottom
+        {
             t.set_base(content, |s| {
                 s.position = Position::Absolute;
-                s.inset = taffy::Rect { left: length(0.0), top: length(0.0), right: auto(), bottom: auto() };
+                s.inset = taffy::Rect {
+                    left: length(0.0),
+                    top: length(0.0),
+                    right: auto(),
+                    bottom: auto(),
+                };
             });
         }
         let behavior = LayerBehavior {
@@ -218,14 +287,16 @@ pub(crate) fn open_overlay(win: WinId, content: Element, spec: &OverlaySpec, dis
     if let Some(f) = &spec.follow {
         f.content.set(Some(content));
     }
-    if (spec.anchor.is_some() || spec.at_point.is_some() || spec.follow.is_some()) && spec.edge.is_none() {
-        if spec.match_anchor_width {
-            if let Some(anchor) = spec.anchor {
-                with_tree(|t| {
-                    let w = t.rect_of(anchor).width() as f32;
-                    t.set_base(content, move |s| s.min_size.width = length(w));
-                });
-            }
+    if (spec.anchor.is_some() || spec.at_point.is_some() || spec.follow.is_some())
+        && spec.edge.is_none()
+    {
+        if spec.match_anchor_width
+            && let Some(anchor) = spec.anchor
+        {
+            with_tree(|t| {
+                let w = t.rect_of(anchor).width() as f32;
+                t.set_base(content, move |s| s.min_size.width = length(w));
+            });
         }
         let (anchor, placement) = (spec.anchor, spec.placement);
         let (at_fixed, follow) = (spec.at_point, spec.follow.clone());
@@ -236,7 +307,10 @@ pub(crate) fn open_overlay(win: WinId, content: Element, spec: &OverlaySpec, dis
                     return false;
                 }
                 let mut changed = false;
-                let at = follow.as_ref().map(|f| f.at.get()).or(at_fixed.map(|(x, y)| Rect::new(x, y, x, y)));
+                let at = follow
+                    .as_ref()
+                    .map(|f| f.at.get())
+                    .or(at_fixed.map(|(x, y)| Rect::new(x, y, x, y)));
                 let a = match (at, anchor) {
                     (Some(r), _) => r,
                     (None, Some(anchor)) if t.exists(anchor) => {
@@ -253,12 +327,24 @@ pub(crate) fn open_overlay(win: WinId, content: Element, spec: &OverlaySpec, dis
                 };
                 let size = t.size_of(content);
                 let win_size = t.window_size(win);
-                let (side, gap, center) = if at.is_some() { placement.unwrap_or((Side::Below, 0.0, false)) } else { placement.unwrap_or((Side::Below, 4.0, false)) };
+                let (side, gap, center) = if at.is_some() {
+                    placement.unwrap_or((Side::Below, 0.0, false))
+                } else {
+                    placement.unwrap_or((Side::Below, 4.0, false))
+                };
                 let mut p = Placement::new(a, side);
                 p.gap = gap;
                 p.center = center;
-                let o = p.origin(KSize::new(size.0 as f64, size.1 as f64), KSize::new(win_size.0 as f64, win_size.1 as f64));
-                let want = taffy::Rect { left: length(o.x as f32), top: length(o.y as f32), right: auto(), bottom: auto() };
+                let o = p.origin(
+                    KSize::new(size.0 as f64, size.1 as f64),
+                    KSize::new(win_size.0 as f64, win_size.1 as f64),
+                );
+                let want = taffy::Rect {
+                    left: length(o.x as f32),
+                    top: length(o.y as f32),
+                    right: auto(),
+                    bottom: auto(),
+                };
                 if t.base_of(content).inset != want {
                     t.set_base(content, move |s| s.inset = want);
                     changed = true;
@@ -282,7 +368,14 @@ pub(crate) fn open_overlay(win: WinId, content: Element, spec: &OverlaySpec, dis
         }
         None => {}
     }
-    Overlay { root, content, win, previous_focus, group: spec.group.clone(), hook }
+    Overlay {
+        root,
+        content,
+        win,
+        previous_focus,
+        group: spec.group.clone(),
+        hook,
+    }
 }
 
 /// Removes an overlay; focus that was inside goes back to where it came from.
@@ -294,12 +387,18 @@ pub(crate) fn close_overlay(o: &Overlay) {
         if !t.exists(o.root) {
             return None;
         }
-        let inside = t.focused(o.win).is_some_and(|f| t.descendants(o.root).contains(&f));
+        let inside = t
+            .focused(o.win)
+            .is_some_and(|f| t.descendants(o.root).contains(&f));
         t.remove_layer(o.root);
         if let Some(g) = &o.group {
             g.borrow_mut().retain(|r| *r != o.root);
         }
-        if inside { o.previous_focus.filter(|p| t.exists(*p)) } else { None }
+        if inside {
+            o.previous_focus.filter(|p| t.exists(*p))
+        } else {
+            None
+        }
     });
     if let Some(p) = restore {
         // Later: the overlay's owner may be in the middle of being disposed, and focus
@@ -311,12 +410,17 @@ pub(crate) fn close_overlay(o: &Overlay) {
 }
 
 /// Shared logic: show `content` in a layer while `open` is true.
-pub(crate) fn layer_view(open: Signal<bool>, spec: impl Fn() -> OverlaySpec + 'static, content: Rc<dyn Fn() -> Element>) -> Element {
+pub(crate) fn layer_view(
+    open: Signal<bool>,
+    spec: impl Fn() -> OverlaySpec + 'static,
+    content: Rc<dyn Fn() -> Element>,
+) -> Element {
     let parent = Owner::current();
     let win_of = crate::window::capture_window_context();
     let _ = win_of;
     let win = crate::window::current_win_lazy();
-    let current: Rc<RefCell<Option<(Owner, Rc<RefCell<Option<Overlay>>>, Rc<Cell<bool>>)>>> = Rc::default();
+    let current: Rc<RefCell<Option<(Owner, Rc<RefCell<Option<Overlay>>>, Rc<Cell<bool>>)>>> =
+        Rc::default();
     let spec = Rc::new(spec);
     let close = {
         let current = current.clone();
@@ -375,7 +479,11 @@ pub(crate) fn layer_view(open: Signal<bool>, spec: impl Fn() -> OverlaySpec + 's
 ///     })
 /// }
 /// ```
-pub fn drawer<V: View>(open: Signal<bool>, edge: Edge, content: impl Fn() -> V + 'static) -> DrawerView {
+pub fn drawer<V: View>(
+    open: Signal<bool>,
+    edge: Edge,
+    content: impl Fn() -> V + 'static,
+) -> DrawerView {
     let content: Rc<dyn Fn() -> Element> = Rc::new(move || {
         let inset = crate::window::safe_area_now();
         let window = crate::window::current_window_handle();
@@ -383,15 +491,25 @@ pub fn drawer<V: View>(open: Signal<bool>, edge: Edge, content: impl Fn() -> V +
             let t = crate::theme::theme();
             let pad = crate::space(16.0);
             // Docked to a screen edge: keep clear of the system bars.
-            s.padding_each(pad + inset.top, pad + inset.right, pad + inset.bottom, pad + inset.left)
-                .background(t.surface)
-                .color(t.text)
-                // 300 px, but a strip of 56 px stays free to tap outside, in a narrow window too.
-                .width(crate::window::fit_width(window, 300.0, 28.0))
+            s.padding_each(
+                pad + inset.top,
+                pad + inset.right,
+                pad + inset.bottom,
+                pad + inset.left,
+            )
+            .background(t.surface)
+            .color(t.text)
+            // 300 px, but a strip of 56 px stays free to tap outside, in a narrow window too.
+            .width(crate::window::fit_width(window, 300.0, 28.0))
         })
         .build()
     });
-    DrawerView { open, edge, content, swipe_open: false }
+    DrawerView {
+        open,
+        edge,
+        content,
+        swipe_open: false,
+    }
 }
 
 /// A drawer; see [`drawer`].
@@ -417,7 +535,9 @@ impl View for DrawerView {
             #[cfg(target_os = "android")]
             {
                 crate::android::exclude_gesture_edge(edge == Edge::Right, true);
-                deltaui_reactive::on_cleanup(move || crate::android::exclude_gesture_edge(edge == Edge::Right, false));
+                deltaui_reactive::on_cleanup(move || {
+                    crate::android::exclude_gesture_edge(edge == Edge::Right, false)
+                });
             }
             crate::edge_swipe::on_edge_swipe(edge, move || {
                 if open.get_untracked() {
@@ -429,7 +549,13 @@ impl View for DrawerView {
         }
         layer_view(
             open,
-            move || OverlaySpec { edge: Some(edge), dismiss_outside: false, escape: true, focus: true, ..Default::default() },
+            move || OverlaySpec {
+                edge: Some(edge),
+                dismiss_outside: false,
+                escape: true,
+                focus: true,
+                ..Default::default()
+            },
             Rc::new(move || content()),
         )
     }
@@ -453,7 +579,12 @@ impl View for DrawerView {
 pub fn modal<V: View>(open: Signal<bool>, content: impl Fn() -> V + 'static) -> Element {
     layer_view(
         open,
-        || OverlaySpec { modal: true, escape: true, focus: true, ..Default::default() },
+        || OverlaySpec {
+            modal: true,
+            escape: true,
+            focus: true,
+            ..Default::default()
+        },
         Rc::new(move || content().build()),
     )
 }
@@ -472,7 +603,11 @@ pub fn modal<V: View>(open: Signal<bool>, content: impl Fn() -> V + 'static) -> 
 ///     }
 /// }
 /// ```
-pub fn popover<V: View>(open: Signal<bool>, anchor: NodeId, content: impl Fn() -> V + 'static) -> Element {
+pub fn popover<V: View>(
+    open: Signal<bool>,
+    anchor: NodeId,
+    content: impl Fn() -> V + 'static,
+) -> Element {
     layer_view(
         open,
         move || OverlaySpec {
@@ -490,7 +625,6 @@ pub fn popover<V: View>(open: Signal<bool>, anchor: NodeId, content: impl Fn() -
 fn win_root_guard(_t: &Tree, root: NodeId) -> NodeId {
     root
 }
-
 
 /// The slide of a drawer: in when it opens, and with a finger when it is dragged away.
 mod slide {
@@ -566,7 +700,10 @@ mod slide {
             let last_tick = Cell::new(Instant::now());
             move || {
                 let now = Instant::now();
-                let dt = now.duration_since(last_tick.replace(now)).as_secs_f64().min(0.05);
+                let dt = now
+                    .duration_since(last_tick.replace(now))
+                    .as_secs_f64()
+                    .min(0.05);
                 let mut st = tick_state.borrow_mut();
                 let alive = with_tree(|t| t.exists(content));
                 if !alive {
@@ -583,11 +720,19 @@ mod slide {
                     Mode::Opening(p) => {
                         let p = (p + dt / SLIDE).min(1.0);
                         st.hidden = 1.0 - p * (2.0 - p);
-                        st.mode = if p >= 1.0 { Mode::Idle } else { Mode::Opening(p) };
+                        st.mode = if p >= 1.0 {
+                            Mode::Idle
+                        } else {
+                            Mode::Opening(p)
+                        };
                     }
                     Mode::Settle(target) => {
                         let step = dt / SLIDE;
-                        st.hidden = if target > st.hidden { (st.hidden + step).min(target) } else { (st.hidden - step).max(target) };
+                        st.hidden = if target > st.hidden {
+                            (st.hidden + step).min(target)
+                        } else {
+                            (st.hidden - step).max(target)
+                        };
                         if (st.hidden - target).abs() < f64::EPSILON {
                             st.mode = Mode::Idle;
                             if target >= 1.0 {
@@ -654,7 +799,8 @@ mod slide {
                             let now = Instant::now();
                             let dt = now.duration_since(st.last.2).as_secs_f64();
                             if dt > 0.0 {
-                                let speed = ((at.0 - st.last.0) * dir.0 + (at.1 - st.last.1) * dir.1) / dt;
+                                let speed =
+                                    ((at.0 - st.last.0) * dir.0 + (at.1 - st.last.1) * dir.1) / dt;
                                 st.velocity = st.velocity * 0.4 + speed * 0.6;
                             }
                             st.last = (at.0, at.1, now);
@@ -668,8 +814,13 @@ mod slide {
                         if st.active {
                             st.active = false;
                             // A flick needs a few frames of movement to count (not a jump between two events).
-                            let v = if st.since.elapsed().as_secs_f64() > 0.04 { st.velocity } else { 0.0 };
-                            let away = e.phase == Phase::Up && (v > 600.0 || (st.hidden > 0.5 && v > -600.0));
+                            let v = if st.since.elapsed().as_secs_f64() > 0.04 {
+                                st.velocity
+                            } else {
+                                0.0
+                            };
+                            let away = e.phase == Phase::Up
+                                && (v > 600.0 || (st.hidden > 0.5 && v > -600.0));
                             st.mode = Mode::Settle(if away { 1.0 } else { 0.0 });
                             drop(st);
                             kick(running);

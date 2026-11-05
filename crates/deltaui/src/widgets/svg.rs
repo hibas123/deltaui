@@ -26,8 +26,8 @@ use peniko::{
 use resvg::{tiny_skia, usvg};
 
 use crate::tree::*;
+use crate::view::{Element, bind};
 use taffy::NodeId;
-use crate::view::{bind, Element};
 
 /// `currentColor` is replaced by this color before parsing, then recognized when drawing.
 const CURRENT: (u8, u8, u8) = (1, 2, 3);
@@ -97,9 +97,14 @@ fn options(svg: &str) -> usvg::Options<'static> {
         // names a family the registered fonts don't have.
         let own = font_database(false);
         let covered = svg_families(svg).iter().all(|name| {
-            own.faces().any(|f| f.families.iter().any(|(n, _)| n.eq_ignore_ascii_case(name)))
+            own.faces()
+                .any(|f| f.families.iter().any(|(n, _)| n.eq_ignore_ascii_case(name)))
         });
-        options.fontdb = if covered && !svg_families(svg).is_empty() { own } else { font_database(true) };
+        options.fontdb = if covered && !svg_families(svg).is_empty() {
+            own
+        } else {
+            font_database(true)
+        };
     }
     options
 }
@@ -112,7 +117,9 @@ fn svg_families(svg: &str) -> Vec<String> {
     while let Some(i) = rest.find("font-family") {
         rest = &rest[i + "font-family".len()..];
         let value = rest.trim_start_matches([' ', '=', ':']);
-        let Some(quote) = value.chars().next() else { break };
+        let Some(quote) = value.chars().next() else {
+            break;
+        };
         let (value, end): (&str, &[char]) = if quote == '"' || quote == '\'' {
             (&value[1..], &['"', '\''][..])
         } else {
@@ -121,7 +128,10 @@ fn svg_families(svg: &str) -> Vec<String> {
         let value = &value[..value.find(end).unwrap_or(value.len())];
         for name in value.split(',') {
             let name = name.trim().trim_matches(['"', '\'', '&', ';']).trim();
-            let generic = matches!(name, "serif" | "sans-serif" | "monospace" | "cursive" | "fantasy" | "");
+            let generic = matches!(
+                name,
+                "serif" | "sans-serif" | "monospace" | "cursive" | "fantasy" | ""
+            );
             if !generic {
                 names.push(name.to_string());
             }
@@ -432,9 +442,10 @@ fn draw_group(painter: &mut Painter<'_>, group: &usvg::Group, base: Affine, colo
     }
     let opacity = group.opacity().get();
     if opacity < 1.0 {
-        painter.push_group(imaging::GroupRef::new().with_composite(
-            imaging::Composite::new(Default::default(), opacity),
-        ));
+        painter.push_group(
+            imaging::GroupRef::new()
+                .with_composite(imaging::Composite::new(Default::default(), opacity)),
+        );
     }
     for node in group.children() {
         match node {
@@ -591,7 +602,14 @@ fn svg_node(source: SvgSource, alt: Option<String>) -> (NodeId, Rc<RefCell<SvgSo
                 (size.width as f32, size.height as f32)
             })),
             draw: Some(Rc::new(move |p, size, state| {
-                paint_svg(p, &s.borrow(), Rect::from_origin_size((0.0, 0.0), size), state.color, ColorMode::Original, state.scale)
+                paint_svg(
+                    p,
+                    &s.borrow(),
+                    Rect::from_origin_size((0.0, 0.0), size),
+                    state.color,
+                    ColorMode::Original,
+                    state.scale,
+                )
             })),
             inherit: false,
         });
@@ -616,7 +634,11 @@ fn svg_node(source: SvgSource, alt: Option<String>) -> (NodeId, Rc<RefCell<SvgSo
 /// }
 /// ```
 pub fn svg(source: impl Into<SvgSource>) -> SvgView {
-    SvgView { source: SourceKind::Static(source.into()), alt: None, scale_to: None }
+    SvgView {
+        source: SourceKind::Static(source.into()),
+        alt: None,
+        scale_to: None,
+    }
 }
 
 /// An SVG that follows `f` (e.g. switching between two images).
@@ -625,7 +647,11 @@ pub fn svg(source: impl Into<SvgSource>) -> SvgView {
 /// svg_dynamic(move || if dark.get() { LOGO_DARK.into() } else { LOGO_LIGHT.into() })
 /// ```
 pub fn svg_dynamic(f: impl Fn() -> SvgSource + 'static) -> SvgView {
-    SvgView { source: SourceKind::Dynamic(Box::new(f)), alt: None, scale_to: None }
+    SvgView {
+        source: SourceKind::Dynamic(Box::new(f)),
+        alt: None,
+        scale_to: None,
+    }
 }
 
 enum SourceKind {
@@ -699,7 +725,9 @@ impl crate::view::View for SvgView {
                     ScaleAxis::Height => Size::new(px * natural.width / natural.height, px),
                 };
                 use crate::view::ViewExt;
-                element.style(move |s| s.size(size.width, size.height)).build()
+                element
+                    .style(move |s| s.size(size.width, size.height))
+                    .build()
             }
             _ => element,
         }

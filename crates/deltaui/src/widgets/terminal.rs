@@ -351,7 +351,9 @@ impl View for TerminalView {
             .build();
         let body = scroll(body).follow_end();
         parts.push(match height {
-            Some(height) => body.style(move |s| s.fill_width().height(height)).into_any(),
+            Some(height) => body
+                .style(move |s| s.fill_width().height(height))
+                .into_any(),
             None => body.style(|s| s.fill_width()).flex(1.0).into_any(),
         });
 
@@ -501,8 +503,10 @@ fn suggestion_row(
                     })
                 })
                 .collect();
-            wrap(chips)
-                .style(|s| s.fill_width().padding_xy(crate::space(12.0), crate::space(4.0)))
+            wrap(chips).style(|s| {
+                s.fill_width()
+                    .padding_xy(crate::space(12.0), crate::space(4.0))
+            })
         },
     )
     .into_any()

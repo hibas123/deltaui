@@ -170,8 +170,15 @@ fn long_text_scrolls_inside_the_fields() {
 
 #[test]
 fn text_area_scroll_bar_can_be_dragged() {
-    let value = signal((0..60).map(|i| format!("line {i}")).collect::<Vec<_>>().join("\n"));
-    let mut h = Harness::with_size(300, 200, move || column((text_area(value),)).style(|s| s.padding(16.0)));
+    let value = signal(
+        (0..60)
+            .map(|i| format!("line {i}"))
+            .collect::<Vec<_>>()
+            .join("\n"),
+    );
+    let mut h = Harness::with_size(300, 200, move || {
+        column((text_area(value),)).style(|s| s.padding(16.0))
+    });
     let area = h.inputs()[0];
     let r = h.rect_of(area);
     let before = h.render();
@@ -195,14 +202,21 @@ fn search_field_autofocus_and_escape_on_empty() {
         let query = signal(String::new());
         let closed = signal(0u32);
         state = Some((query, closed));
-        column((search_field(query).autofocus().on_close(move || closed.update(|n| *n += 1)),)).style(|s| s.padding(16.0))
+        column((search_field(query)
+            .autofocus()
+            .on_close(move || closed.update(|n| *n += 1)),))
+        .style(|s| s.padding(16.0))
     });
     h.pump_settled();
     let (query, closed) = state.unwrap();
     assert!(h.focused().is_some(), "autofocus");
     h.type_text("ab");
     h.press_key(NamedKey::Escape);
-    assert_eq!((query.get(), closed.get()), (String::new(), 0), "first Escape clears");
+    assert_eq!(
+        (query.get(), closed.get()),
+        (String::new(), 0),
+        "first Escape clears"
+    );
     h.press_key(NamedKey::Escape);
     assert_eq!(closed.get(), 1, "second Escape closes");
 }

@@ -6,9 +6,22 @@ use deltaui::*;
 fn charts_render_and_hover() {
     let mut h = Harness::with_size(520, 640, || {
         column((
-            bar_chart(|| ChartData::new(["Mon", "Tue", "Wed"]).series(series("in", [3.0, 5.0, 2.0])).series(series("out", [1.0, 2.0, 4.0]))).stacked(),
-            line_chart(|| ChartData::new(["a", "b", "c", "d"]).series(series("x", [1.0, 4.0, 2.0, 5.0]))).area(),
-            row((donut_chart(|| ChartData::new(["Rust", "Go", "C"]).series(series("share", [5.0, 3.0, 2.0]))), sparkline(|| vec![1.0, 3.0, 2.0, 5.0]))),
+            bar_chart(|| {
+                ChartData::new(["Mon", "Tue", "Wed"])
+                    .series(series("in", [3.0, 5.0, 2.0]))
+                    .series(series("out", [1.0, 2.0, 4.0]))
+            })
+            .stacked(),
+            line_chart(|| {
+                ChartData::new(["a", "b", "c", "d"]).series(series("x", [1.0, 4.0, 2.0, 5.0]))
+            })
+            .area(),
+            row((
+                donut_chart(|| {
+                    ChartData::new(["Rust", "Go", "C"]).series(series("share", [5.0, 3.0, 2.0]))
+                }),
+                sparkline(|| vec![1.0, 3.0, 2.0, 5.0]),
+            )),
         ))
         .style(|s| s.gap(10.0))
     });

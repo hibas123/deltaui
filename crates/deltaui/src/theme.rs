@@ -8,10 +8,10 @@
 use std::cell::RefCell;
 use std::sync::Arc;
 
-use deltaui_reactive::{Owner, Signal};
 use crate::layout::Length;
-use peniko::Color;
 use crate::properties::*;
+use deltaui_reactive::{Owner, Signal};
+use peniko::Color;
 
 use crate::style::Style;
 
@@ -724,7 +724,6 @@ impl Default for Theme {
     }
 }
 
-
 // --- MARK: Global state
 
 thread_local! {
@@ -851,4 +850,3 @@ pub fn update_theme(f: impl FnOnce(&mut Theme)) {
     f(&mut theme);
     set_theme(theme);
 }
-

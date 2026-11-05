@@ -120,7 +120,10 @@ fn everything_fits_a_phone_window() {
     // The name field (its hint is drawn inside the field, not a text of its own).
     for id in h.inputs() {
         let r = rect_of(&h, id);
-        assert!(r.x0 >= 0.0 && r.x1 <= 360.0, "a text field is outside the window: {r:?}");
+        assert!(
+            r.x0 >= 0.0 && r.x1 <= 360.0,
+            "a text field is outside the window: {r:?}"
+        );
     }
     assert!(!h.inputs().is_empty());
     // The wide layout's columns are folded into the rows.
@@ -227,9 +230,5 @@ fn a_short_window_gives_the_list_the_space() {
     h.resize(360, 780);
     h.pump();
     assert!(shown(&h, "Home") && shown(&h, "Show hidden files"));
-    assert_eq!(
-        h.inputs(),
-        field,
-        "not rebuilt"
-    );
+    assert_eq!(h.inputs(), field, "not rebuilt");
 }

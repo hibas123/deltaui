@@ -1,4 +1,3 @@
-
 use crate::layout::Length;
 
 /// The distance between two adjacent widgets in a [`Flex`](crate::widgets::Flex) or
@@ -46,5 +45,4 @@ impl Gap {
     pub const fn new(gap: Length) -> Self {
         Self { gap }
     }
-
 }

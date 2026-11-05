@@ -24,8 +24,14 @@ mod platform {
     pub(crate) struct Access(accesskit_winit::Adapter);
 
     impl Access {
-        pub(crate) fn new<T: From<accesskit_winit::Event> + Send + 'static>(event_loop: &ActiveEventLoop, window: &Window, proxy: EventLoopProxy<T>) -> Self {
-            Access(accesskit_winit::Adapter::with_event_loop_proxy(event_loop, window, proxy))
+        pub(crate) fn new<T: From<accesskit_winit::Event> + Send + 'static>(
+            event_loop: &ActiveEventLoop,
+            window: &Window,
+            proxy: EventLoopProxy<T>,
+        ) -> Self {
+            Access(accesskit_winit::Adapter::with_event_loop_proxy(
+                event_loop, window, proxy,
+            ))
         }
 
         pub(crate) fn update_if_active(&mut self, f: impl FnOnce() -> TreeUpdate) {
@@ -50,8 +56,8 @@ mod platform {
 #[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
 mod platform {
     use super::*;
-    use accesskit_unix::Adapter;
     use accesskit::{ActionHandler, ActivationHandler, DeactivationHandler, Rect};
+    use accesskit_unix::Adapter;
 
     struct Handlers<T: From<(WindowId, Msg)> + Send + 'static> {
         window: WindowId,
@@ -86,8 +92,15 @@ mod platform {
     pub(crate) struct Access(Adapter);
 
     impl Access {
-        pub(crate) fn new<T: From<(WindowId, Msg)> + Send + 'static>(_: &ActiveEventLoop, window: &Window, proxy: EventLoopProxy<T>) -> Self {
-            let h = || Handlers { window: window.id(), proxy: proxy.clone() };
+        pub(crate) fn new<T: From<(WindowId, Msg)> + Send + 'static>(
+            _: &ActiveEventLoop,
+            window: &Window,
+            proxy: EventLoopProxy<T>,
+        ) -> Self {
+            let h = || Handlers {
+                window: window.id(),
+                proxy: proxy.clone(),
+            };
             Access(Adapter::new(h(), h(), h()))
         }
 

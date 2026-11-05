@@ -3,7 +3,9 @@ use deltaui::*;
 fn counter() -> impl View {
     let count = reactive::signal(0);
     column((
-        text(move || format!("Count: {}", count.get())).font_size(32.0).bold(),
+        text(move || format!("Count: {}", count.get()))
+            .font_size(32.0)
+            .bold(),
         row((
             button("−").on_click(move || count.update(|c| *c -= 1)),
             button("+").on_click(move || count.update(|c| *c += 1)),

@@ -113,8 +113,7 @@ fn toasts_show_stack_and_expire() {
     // Toasts sit at the bottom center, newest last.
     let saved = h.find_text("Saved").unwrap();
     let error = h.find_text("Couldn't reach the server").unwrap();
-    let y =
-        |h: &Harness, id| (h.widget(id).ctx().window_transform() * kurbo::Point::ORIGIN).y;
+    let y = |h: &Harness, id| (h.widget(id).ctx().window_transform() * kurbo::Point::ORIGIN).y;
     assert!(y(&h, saved) < y(&h, error));
     assert!(y(&h, error) > 200.0);
 

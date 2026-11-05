@@ -213,10 +213,7 @@ fn tree_expands_navigates_and_activates() {
             .window_transform()
             .transform_rect_bbox(w.ctx().border_box())
     };
-    h.mouse_move(kurbo::Point::new(
-        docs_row.x0 - 12.0,
-        docs_row.center().y,
-    ));
+    h.mouse_move(kurbo::Point::new(docs_row.x0 - 12.0, docs_row.center().y));
     h.mouse_down();
     h.mouse_up();
     assert!(h.find_text("a.txt").is_some());
@@ -261,7 +258,11 @@ fn tree_expands_navigates_and_activates() {
 #[test]
 fn long_tables_have_a_draggable_scrollbar() {
     let (mut h, _) = files_table(500);
-    let list = h.scrollers().into_iter().find(|id| h.scroll_max(*id).1 > 1000.0).expect("a long scroll area");
+    let list = h
+        .scrollers()
+        .into_iter()
+        .find(|id| h.scroll_max(*id).1 > 1000.0)
+        .expect("a long scroll area");
     let rect = {
         let w = h.widget(list);
         w.ctx()
@@ -460,7 +461,11 @@ fn wheel_over_a_table_scrolls_the_table_before_the_page() {
 #[test]
 fn scrollbar_thumb_follows_the_wheel() {
     let (mut h, _) = files_table(500);
-    let list = h.scrollers().into_iter().find(|id| h.scroll_max(*id).1 > 1000.0).expect("a long scroll area");
+    let list = h
+        .scrollers()
+        .into_iter()
+        .find(|id| h.scroll_max(*id).1 > 1000.0)
+        .expect("a long scroll area");
     let rect = {
         let w = h.widget(list);
         w.ctx()

@@ -4,12 +4,12 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use crate::layout::UnitPoint;
-use taffy::prelude::*;
 use taffy::Style as TStyle;
+use taffy::prelude::*;
 
 use crate::theme::theme_with;
 use crate::tree::*;
-use crate::view::{bind, build_styled, BaseStyle, Element, IntoChild, View, ViewSeq};
+use crate::view::{BaseStyle, Element, IntoChild, View, ViewSeq, bind, build_styled};
 
 fn column_box() -> TStyle {
     TStyle {
@@ -67,7 +67,9 @@ pub fn container(child: impl IntoChild) -> Element {
 /// card(column((text("Title").bold(), text("Some content"))))
 /// ```
 pub fn card(child: impl IntoChild) -> CardView {
-    CardView { child: child.into_child().build() }
+    CardView {
+        child: child.into_child().build(),
+    }
 }
 
 /// A card; see [`card`].
@@ -242,7 +244,11 @@ impl ScrollView {
     /// Pulling the content down with a finger at the top calls `on_refresh`. A spinner shows
     /// until `refreshing` returns `false` again: `on_refresh` starts the work and makes
     /// `refreshing` true (an `action` or `resource` that is loading, or a signal you set).
-    pub fn pull_to_refresh(mut self, on_refresh: impl Fn() + 'static, refreshing: impl Fn() -> bool + 'static) -> Self {
+    pub fn pull_to_refresh(
+        mut self,
+        on_refresh: impl Fn() + 'static,
+        refreshing: impl Fn() -> bool + 'static,
+    ) -> Self {
         self.refresh = Some((Rc::new(on_refresh), Box::new(refreshing)));
         self
     }
@@ -255,15 +261,33 @@ impl View for ScrollView {
         let id = with_tree(|t| {
             let base = TStyle {
                 display: Display::Flex,
-                flex_direction: if horizontal && !both { FlexDirection::Row } else { FlexDirection::Column },
-                align_items: if both { AlignItems::START } else { AlignItems::STRETCH },
+                flex_direction: if horizontal && !both {
+                    FlexDirection::Row
+                } else {
+                    FlexDirection::Column
+                },
+                align_items: if both {
+                    AlignItems::START
+                } else {
+                    AlignItems::STRETCH
+                },
                 flex_grow: if self.max_height.is_some() { 0.0 } else { 1.0 },
                 // A scroll area fills the parent across, too (the page next to a sidebar).
-                align_self: if self.max_height.is_some() { None } else { Some(AlignItems::STRETCH) },
-                min_size: taffy::Size { width: if horizontal { auto() } else { length(0.0) }, height: length(0.0) },
+                align_self: if self.max_height.is_some() {
+                    None
+                } else {
+                    Some(AlignItems::STRETCH)
+                },
+                min_size: taffy::Size {
+                    width: if horizontal { auto() } else { length(0.0) },
+                    height: length(0.0),
+                },
                 max_size: taffy::Size {
                     width: auto(),
-                    height: self.max_height.map(|m| length(m as f32)).unwrap_or_else(auto),
+                    height: self
+                        .max_height
+                        .map(|m| length(m as f32))
+                        .unwrap_or_else(auto),
                 },
                 ..Default::default()
             };
@@ -333,8 +357,15 @@ impl Track {
 ///         .span(0, 1, 2, 1, button("Save"))
 /// }
 /// ```
-pub fn grid(columns: impl IntoIterator<Item = Track>, rows: impl IntoIterator<Item = Track>) -> GridView {
-    GridView { columns: columns.into_iter().collect(), rows: rows.into_iter().collect(), cells: Vec::new() }
+pub fn grid(
+    columns: impl IntoIterator<Item = Track>,
+    rows: impl IntoIterator<Item = Track>,
+) -> GridView {
+    GridView {
+        columns: columns.into_iter().collect(),
+        rows: rows.into_iter().collect(),
+        cells: Vec::new(),
+    }
 }
 
 /// A grid that fits as many columns of at least `min_width` px as the width allows, shares the
@@ -356,7 +387,11 @@ pub fn auto_grid<C: ViewSeq>(min_width: f64, children: C) -> GridView {
 
 /// A grid with `columns` equal columns and `rows` equal rows.
 pub fn uniform_grid(columns: usize, rows: usize) -> GridView {
-    GridView { columns: vec![Track::Fr(1.0); columns], rows: vec![Track::Fr(1.0); rows], cells: Vec::new() }
+    GridView {
+        columns: vec![Track::Fr(1.0); columns],
+        rows: vec![Track::Fr(1.0); rows],
+        cells: Vec::new(),
+    }
 }
 
 /// A grid; see [`grid`] and [`uniform_grid`].
@@ -373,7 +408,14 @@ impl GridView {
     }
 
     /// Places `child` spanning `width` columns and `height` rows.
-    pub fn span(mut self, col: u16, row: u16, width: u16, height: u16, child: impl IntoChild) -> Self {
+    pub fn span(
+        mut self,
+        col: u16,
+        row: u16,
+        width: u16,
+        height: u16,
+        child: impl IntoChild,
+    ) -> Self {
         let child = child.into_child().build();
         self.cells.push((Some((col, row, width, height)), child));
         self
@@ -430,7 +472,10 @@ pub fn zstack<C: ViewSeq>(children: C) -> Element {
             display: Display::Grid,
             // `minmax(0, 1fr)` takes the container's size when it has one; an `auto` track
             // would grow to the tallest child and push scroll areas out of the window.
-            grid_template_columns: vec![GridTemplateComponent::Single(minmax(length(0.0), fr(1.0)))],
+            grid_template_columns: vec![GridTemplateComponent::Single(minmax(
+                length(0.0),
+                fr(1.0),
+            ))],
             grid_template_rows: vec![GridTemplateComponent::Single(minmax(length(0.0), fr(1.0)))],
             ..Default::default()
         });
@@ -459,7 +504,12 @@ pub fn zstack<C: ViewSeq>(children: C) -> Element {
 /// }
 /// ```
 pub fn split(first: impl View, second: impl View) -> SplitView {
-    SplitView { first: first.build(), second: second.build(), vertical: false, fraction: 0.5 }
+    SplitView {
+        first: first.build(),
+        second: second.build(),
+        vertical: false,
+        fraction: 0.5,
+    }
 }
 
 /// Two resizable panes; see [`split`].
@@ -492,13 +542,27 @@ impl View for SplitView {
         let (divider, root) = with_tree(|t| {
             let root = t.new_box(TStyle {
                 display: Display::Flex,
-                flex_direction: if vertical { FlexDirection::Column } else { FlexDirection::Row },
+                flex_direction: if vertical {
+                    FlexDirection::Column
+                } else {
+                    FlexDirection::Row
+                },
                 align_items: AlignItems::STRETCH,
                 ..Default::default()
             });
             t.set_spec(root, |s| s.fill = true);
-            let divider = t.new_box(TStyle { flex_shrink: 0.0, ..Default::default() });
-            t.set_cursor(divider, if vertical { Cursor::ResizeV } else { Cursor::ResizeH });
+            let divider = t.new_box(TStyle {
+                flex_shrink: 0.0,
+                ..Default::default()
+            });
+            t.set_cursor(
+                divider,
+                if vertical {
+                    Cursor::ResizeV
+                } else {
+                    Cursor::ResizeH
+                },
+            );
             t.add_child(root, a);
             t.add_child(root, divider);
             t.add_child(root, b);
@@ -506,8 +570,14 @@ impl View for SplitView {
                 t.set_base(n, |b| {
                     b.flex_basis = length(0.0);
                     b.flex_shrink = 1.0;
-                    b.min_size = taffy::Size { width: length(0.0), height: length(0.0) };
-                    b.overflow = taffy::Point { x: taffy::Overflow::Hidden, y: taffy::Overflow::Hidden };
+                    b.min_size = taffy::Size {
+                        width: length(0.0),
+                        height: length(0.0),
+                    };
+                    b.overflow = taffy::Point {
+                        x: taffy::Overflow::Hidden,
+                        y: taffy::Overflow::Hidden,
+                    };
                 });
                 t.set_spec(n, |s| s.flex = Some(f * 100.0));
             }
@@ -515,7 +585,11 @@ impl View for SplitView {
         });
         let style = move |s: crate::Style| {
             theme_with(|t| {
-                let s = if vertical { s.height(6.0) } else { s.width(6.0) };
+                let s = if vertical {
+                    s.height(6.0)
+                } else {
+                    s.width(6.0)
+                };
                 s.background(t.border).hovered(|s| s.background(t.accent))
             })
         };
@@ -527,7 +601,11 @@ impl View for SplitView {
                 if p.phase == Phase::Move || p.phase == Phase::Down {
                     with_tree(|t| {
                         let r = t.rect_of(root);
-                        let f = if vertical { (p.wy - r.y0) / r.height() } else { (p.wx - r.x0) / r.width() };
+                        let f = if vertical {
+                            (p.wy - r.y0) / r.height()
+                        } else {
+                            (p.wx - r.x0) / r.width()
+                        };
                         let f = f.clamp(0.05, 0.95);
                         frac2.set(f);
                         t.set_spec(a, |s| s.flex = Some(f * 100.0));
@@ -570,17 +648,17 @@ pub fn switcher<C: ViewSeq>(active: impl Fn() -> usize + 'static, children: C) -
                     t.set_displayed(*id, i == active);
                 }
             }
-            if t.exists(root) {
-                if let Some(a) = ids2.get(active) {
-                    let sp = t.spec_of(*a).clone();
-                    let st = t.style_of(*a);
-                    let (w, h) = (st.width, st.height);
-                    t.set_spec(root, |s| *s = sp);
-                    let mut rs = t.style_of(root).clone();
-                    rs.width = w;
-                    rs.height = h;
-                    t.set_style(root, rs);
-                }
+            if t.exists(root)
+                && let Some(a) = ids2.get(active)
+            {
+                let sp = t.spec_of(*a).clone();
+                let st = t.style_of(*a);
+                let (w, h) = (st.width, st.height);
+                t.set_spec(root, |s| *s = sp);
+                let mut rs = t.style_of(root).clone();
+                rs.width = w;
+                rs.height = h;
+                t.set_style(root, rs);
             }
         });
     };

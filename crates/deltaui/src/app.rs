@@ -112,7 +112,8 @@ impl App {
         // `DELTAUI_SCREENSHOT=out.png cargo run --example todo --features testing`
         #[cfg(all(feature = "testing", not(target_arch = "wasm32")))]
         if let Ok(path) = std::env::var("DELTAUI_SCREENSHOT") {
-            let mut harness = crate::testing::Harness::with_size(self.size.0 as u32, self.size.1 as u32, root);
+            let mut harness =
+                crate::testing::Harness::with_size(self.size.0 as u32, self.size.1 as u32, root);
             if let Ok(script) = std::env::var("DELTAUI_SCRIPT") {
                 harness.run_script(&script);
             }

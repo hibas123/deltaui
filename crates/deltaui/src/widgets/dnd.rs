@@ -16,11 +16,11 @@ use std::any::{Any, TypeId};
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use deltaui_reactive::{batch, on_cleanup, Owner, Signal};
+use deltaui_reactive::{Owner, Signal, batch, on_cleanup};
 use kurbo::{Point, Vec2};
 use taffy::NodeId;
 
-use crate::tree::{with_tree, WinId};
+use crate::tree::{WinId, with_tree};
 use crate::view::{AnyView, Element, View, ViewExt};
 use crate::widgets::{DragEvent, DragPhase};
 
@@ -51,7 +51,10 @@ thread_local! {
 }
 
 fn dragging_signal() -> Signal<bool> {
-    DRAGGING.with(|d| *d.borrow_mut().get_or_insert_with(|| Owner::new_root().with(|| Signal::new(false))))
+    DRAGGING.with(|d| {
+        *d.borrow_mut()
+            .get_or_insert_with(|| Owner::new_root().with(|| Signal::new(false)))
+    })
 }
 
 /// `true` while an in-app drag is in progress (e.g. to reveal drop zones).
@@ -90,7 +93,13 @@ fn set_hovered(hovered: Option<&Rc<Target>>) {
     });
 }
 
-fn start(win: Option<WinId>, payload: Payload, type_id: TypeId, preview: Option<Rc<dyn Fn() -> AnyView>>, at: Point) {
+fn start(
+    win: Option<WinId>,
+    payload: Payload,
+    type_id: TypeId,
+    preview: Option<Rc<dyn Fn() -> AnyView>>,
+    at: Point,
+) {
     let preview = preview.and_then(|make| {
         let win = win?;
         let owner = Owner::new_root();
@@ -99,7 +108,14 @@ fn start(win: Option<WinId>, payload: Payload, type_id: TypeId, preview: Option<
         with_tree(|t| t.add_layer(win, element.id, (p.x as f32, p.y as f32)));
         Some((owner, element.id))
     });
-    DRAG.with(|d| *d.borrow_mut() = Some(ActiveDrag { payload, type_id, win, preview }));
+    DRAG.with(|d| {
+        *d.borrow_mut() = Some(ActiveDrag {
+            payload,
+            type_id,
+            win,
+            preview,
+        })
+    });
     dragging_signal().set(true);
 }
 
@@ -168,7 +184,13 @@ impl<V: View, T: 'static> View for Draggable<V, T> {
         crate::widgets::Gestures::new(self.inner)
             .drag_through()
             .on_drag(move |d: DragEvent| match d.phase {
-                DragPhase::Start => start(win(), Rc::new(payload()), TypeId::of::<T>(), preview.clone(), d.window_position),
+                DragPhase::Start => start(
+                    win(),
+                    Rc::new(payload()),
+                    TypeId::of::<T>(),
+                    preview.clone(),
+                    d.window_position,
+                ),
                 DragPhase::Move => moved(d.window_position),
                 DragPhase::End => finish(Some(d.window_position)),
                 DragPhase::Cancel => finish(None),

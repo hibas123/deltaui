@@ -6,12 +6,12 @@
 
 use std::cell::{Cell, RefCell};
 
-use deltaui_reactive::{run_tasks, set_wake_handler, Owner};
-use imaging_vello_cpu::VelloCpuRenderer;
-use ui_events::keyboard::{Key, NamedKey};
-use imaging::record::Scene;
+use deltaui_reactive::{Owner, run_tasks, set_wake_handler};
 use imaging::ImageRenderer as _;
+use imaging::record::Scene;
+use imaging_vello_cpu::VelloCpuRenderer;
 use kurbo::Affine;
+use ui_events::keyboard::{Key, NamedKey};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::{Clamped, JsCast};
 use web_sys::{
@@ -84,15 +84,26 @@ fn window_() -> web_sys::Window {
 }
 
 fn style(element: &HtmlElement, css: &str) {
-    element.set_attribute("style", css).expect("failed to set style");
+    element
+        .set_attribute("style", css)
+        .expect("failed to set style");
 }
 
-fn listen<E: JsCast + 'static>(target: &web_sys::EventTarget, event: &str, passive: bool, mut f: impl FnMut(E) + 'static) {
+fn listen<E: JsCast + 'static>(
+    target: &web_sys::EventTarget,
+    event: &str,
+    passive: bool,
+    mut f: impl FnMut(E) + 'static,
+) {
     let closure = Closure::<dyn FnMut(Event)>::new(move |e: Event| f(e.unchecked_into::<E>()));
     let options = web_sys::AddEventListenerOptions::new();
     options.set_passive(passive);
     target
-        .add_event_listener_with_callback_and_add_event_listener_options(event, closure.as_ref().unchecked_ref(), &options)
+        .add_event_listener_with_callback_and_add_event_listener_options(
+            event,
+            closure.as_ref().unchecked_ref(),
+            &options,
+        )
         .expect("failed to add event listener");
     // Listeners live as long as the page.
     closure.forget();
@@ -105,7 +116,9 @@ fn js_err(err: JsValue) -> Error {
 pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Error> {
     console_error_panic_hook::set_once();
     crate::persist::set_app_id(&app.title);
-    let document = window_().document().ok_or_else(|| Error::new("no document"))?;
+    let document = window_()
+        .document()
+        .ok_or_else(|| Error::new("no document"))?;
     document.set_title(&app.title);
 
     let container: HtmlElement = match &app.mount {
@@ -121,17 +134,28 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
             body
         }
     };
-    let canvas: HtmlCanvasElement = document.create_element("canvas").map_err(js_err)?.unchecked_into();
-    style(&canvas, "display:block;width:100%;height:100%;touch-action:none;outline:none;user-select:none;-webkit-user-select:none;");
+    let canvas: HtmlCanvasElement = document
+        .create_element("canvas")
+        .map_err(js_err)?
+        .unchecked_into();
+    style(
+        &canvas,
+        "display:block;width:100%;height:100%;touch-action:none;outline:none;user-select:none;-webkit-user-select:none;",
+    );
     if app.blur {
         let _ = canvas.style().set_property("backdrop-filter", "blur(20px)");
-        let _ = canvas.style().set_property("-webkit-backdrop-filter", "blur(20px)");
+        let _ = canvas
+            .style()
+            .set_property("-webkit-backdrop-filter", "blur(20px)");
     }
     canvas.set_tab_index(-1);
     container.append_child(&canvas).map_err(js_err)?;
 
     // Off-screen text field for keyboard, IME and paste.
-    let input: HtmlTextAreaElement = document.create_element("textarea").map_err(js_err)?.unchecked_into();
+    let input: HtmlTextAreaElement = document
+        .create_element("textarea")
+        .map_err(js_err)?
+        .unchecked_into();
     style(
         &input,
         "position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;border:0;padding:0;resize:none;\
@@ -173,16 +197,43 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
     let scale = window_().device_pixel_ratio();
     let size = css_size(&canvas, scale);
     let logical = (f64::from(size.0) / scale, f64::from(size.1) / scale);
-    let (element, handle) = owner.with(|| window::build_root(window::MAIN_WINDOW, logical, false, root));
+    let (element, handle) =
+        owner.with(|| window::build_root(window::MAIN_WINDOW, logical, false, root));
     let bg = crate::theme::theme_peek(|t| t.background);
-    let win = with_tree(|t| t.new_window(element.id(), (logical.0 as f32, logical.1 as f32), scale, bg));
+    let win = with_tree(|t| {
+        t.new_window(
+            element.id(),
+            (logical.0 as f32, logical.1 as f32),
+            scale,
+            bg,
+        )
+    });
     window::register(window::MAIN_WINDOW, win);
     handle.report_resized(kurbo::Size::new(logical.0, logical.1), scale);
     canvas.set_width(size.0);
     canvas.set_height(size.1);
 
     SHELL.with(|s| {
-        *s.borrow_mut() = Some(Shell { win, handle, canvas: canvas.clone(), context, input: input.clone(), renderer: None, scale, size, cursor: Cursor::Default, a11y: A11yMirror::new(&document, &container), a11y_enabled: false, scene_ms: 0.0, #[cfg(feature = "web-gpu")] gpu: None, #[cfg(feature = "web-gpu")] gpu_canvas: None, needs_paint: true, _owner: owner });
+        *s.borrow_mut() = Some(Shell {
+            win,
+            handle,
+            canvas: canvas.clone(),
+            context,
+            input: input.clone(),
+            renderer: None,
+            scale,
+            size,
+            cursor: Cursor::Default,
+            a11y: A11yMirror::new(&document, &container),
+            a11y_enabled: false,
+            scene_ms: 0.0,
+            #[cfg(feature = "web-gpu")]
+            gpu: None,
+            #[cfg(feature = "web-gpu")]
+            gpu_canvas: None,
+            needs_paint: true,
+            _owner: owner,
+        });
     });
     #[cfg(feature = "web-gpu")]
     start_gpu();
@@ -195,7 +246,10 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
 
 fn css_size(canvas: &HtmlCanvasElement, scale: f64) -> (u32, u32) {
     let rect = canvas.get_bounding_client_rect();
-    (((rect.width() * scale).round() as u32).max(1), ((rect.height() * scale).round() as u32).max(1))
+    (
+        ((rect.width() * scale).round() as u32).max(1),
+        ((rect.height() * scale).round() as u32).max(1),
+    )
 }
 
 // --- Scheduling
@@ -209,7 +263,8 @@ fn schedule_tick() {
         TICK_SCHEDULED.with(|t| t.set(false));
         with_shell(Shell::pump);
     });
-    let _ = window_().set_timeout_with_callback_and_timeout_and_arguments_0(callback.unchecked_ref(), 0);
+    let _ = window_()
+        .set_timeout_with_callback_and_timeout_and_arguments_0(callback.unchecked_ref(), 0);
 }
 
 thread_local! {
@@ -243,12 +298,26 @@ fn start_gpu() {
     if choice == Choice::Off {
         return;
     }
-    let Some((canvas, size)) = with_shell(|s| (s.canvas.clone(), s.size)) else { return };
-    let Some(document) = window_().document() else { return };
-    let Some(container) = canvas.parent_element().and_then(|p| p.dyn_into::<HtmlElement>().ok()) else { return };
-    let Ok(element) = document.create_element("canvas") else { return };
+    let Some((canvas, size)) = with_shell(|s| (s.canvas.clone(), s.size)) else {
+        return;
+    };
+    let Some(document) = window_().document() else {
+        return;
+    };
+    let Some(container) = canvas
+        .parent_element()
+        .and_then(|p| p.dyn_into::<HtmlElement>().ok())
+    else {
+        return;
+    };
+    let Ok(element) = document.create_element("canvas") else {
+        return;
+    };
     let gpu_canvas: HtmlCanvasElement = element.unchecked_into();
-    style(&gpu_canvas, "position:absolute;left:0;top:0;display:block;width:100%;height:100%;pointer-events:none;");
+    style(
+        &gpu_canvas,
+        "position:absolute;left:0;top:0;display:block;width:100%;height:100%;pointer-events:none;",
+    );
     gpu_canvas.set_width(size.0.max(1));
     gpu_canvas.set_height(size.1.max(1));
     // The (still empty, so transparent) 2D canvas stays on top for the input.
@@ -272,7 +341,9 @@ fn start_gpu() {
         let on_lost = move |reason: String| gpu_lost(generation, &reason);
         match web_gpu::init(gpu_canvas.clone(), choice, size.0, size.1, on_lost).await {
             Ok(gpu) if GPU_GENERATION.with(Cell::get) == generation => {
-                web_sys::console::log_1(&format!("deltaui: GPU rendering on {}", gpu.backend).into());
+                web_sys::console::log_1(
+                    &format!("deltaui: GPU rendering on {}", gpu.backend).into(),
+                );
                 // Vello Hybrid can't draw a blurred rounded rectangle (box shadows) and rejects the
                 // whole frame: shadows draw an approximation while the GPU renders.
                 crate::properties::set_blurred_shapes_supported(false);
@@ -290,7 +361,9 @@ fn start_gpu() {
             // Lost again, or replaced, while it was starting.
             Ok(_) => gpu_canvas.remove(),
             Err(err) => {
-                web_sys::console::warn_1(&format!("deltaui: no GPU rendering ({err}), using the CPU").into());
+                web_sys::console::warn_1(
+                    &format!("deltaui: no GPU rendering ({err}), using the CPU").into(),
+                );
                 gpu_canvas.remove();
                 // A first start that fails means there is no GPU to use; a restart may be too
                 // early, so it is tried again later.
@@ -312,7 +385,9 @@ fn gpu_lost(generation: u64, reason: &str) {
     let reason = reason.to_owned();
     let done = SHELL.with(|s| {
         // Not while the shell is busy (a loss reported from inside a frame is handled there).
-        let Ok(mut shell) = s.try_borrow_mut() else { return false };
+        let Ok(mut shell) = s.try_borrow_mut() else {
+            return false;
+        };
         if let Some(shell) = shell.as_mut() {
             shell.drop_gpu(&reason);
         }
@@ -323,7 +398,9 @@ fn gpu_lost(generation: u64, reason: &str) {
         request_frame();
     } else {
         let again = Closure::once_into_js(move || gpu_lost(generation, &reason));
-        window_().set_timeout_with_callback_and_timeout_and_arguments_0(again.unchecked_ref(), 0).ok();
+        window_()
+            .set_timeout_with_callback_and_timeout_and_arguments_0(again.unchecked_ref(), 0)
+            .ok();
     }
 }
 
@@ -351,7 +428,9 @@ fn schedule_gpu_restart() {
         GPU_RESTART_PENDING.with(|p| p.set(false));
         start_gpu();
     });
-    window_().set_timeout_with_callback_and_timeout_and_arguments_0(restart.unchecked_ref(), delay).ok();
+    window_()
+        .set_timeout_with_callback_and_timeout_and_arguments_0(restart.unchecked_ref(), delay)
+        .ok();
 }
 
 fn css_cursor(c: Cursor) -> &'static str {
@@ -406,7 +485,10 @@ impl Shell {
         let cursor = with_tree(|t| t.cursor(self.win));
         if cursor != self.cursor {
             self.cursor = cursor;
-            let _ = self.canvas.style().set_property("cursor", css_cursor(cursor));
+            let _ = self
+                .canvas
+                .style()
+                .set_property("cursor", css_cursor(cursor));
         }
         // The hidden field follows keyboard focus, so virtual keyboards come up.
         if input::focused_node(self.win).is_some() {
@@ -425,7 +507,8 @@ impl Shell {
             self.needs_paint = true;
             let logical = (f64::from(size.0) / scale, f64::from(size.1) / scale);
             with_tree(|t| t.resize(self.win, (logical.0 as f32, logical.1 as f32), scale));
-            self.handle.report_resized(kurbo::Size::new(logical.0, logical.1), scale);
+            self.handle
+                .report_resized(kurbo::Size::new(logical.0, logical.1), scale);
         }
     }
 
@@ -466,9 +549,21 @@ impl Shell {
         crate::tree::settle(self.win);
         if self.a11y_enabled {
             if let Some(a11y) = self.a11y.as_mut() {
-                let update = with_tree(|t| crate::a11y::tree_update(t, self.win, &self.canvas.owner_document().map(|d| d.title()).unwrap_or_default()));
+                let update = with_tree(|t| {
+                    crate::a11y::tree_update(
+                        t,
+                        self.win,
+                        &self
+                            .canvas
+                            .owner_document()
+                            .map(|d| d.title())
+                            .unwrap_or_default(),
+                    )
+                });
                 let focused = a11y.update(update);
-                if self.input.get_attribute("aria-activedescendant").as_deref() != Some(focused.as_str()) {
+                if self.input.get_attribute("aria-activedescendant").as_deref()
+                    != Some(focused.as_str())
+                {
                     let _ = self.input.set_attribute("aria-activedescendant", &focused);
                 }
             }
@@ -507,9 +602,15 @@ impl Shell {
                 }
             }
         }
-        let renderer = self.renderer.get_or_insert_with(|| VelloCpuRenderer::new(1, 1));
+        let renderer = self
+            .renderer
+            .get_or_insert_with(|| VelloCpuRenderer::new(1, 1));
         match renderer.render_source(&mut scene, w, h) {
-            Ok(image) => match web_sys::ImageData::new_with_u8_clamped_array_and_sh(Clamped(&image.data), image.width, image.height) {
+            Ok(image) => match web_sys::ImageData::new_with_u8_clamped_array_and_sh(
+                Clamped(&image.data),
+                image.width,
+                image.height,
+            ) {
                 Ok(data) => {
                     let _ = self.context.put_image_data(&data, 0.0, 0.0);
                 }
@@ -543,7 +644,10 @@ fn enable_a11y() {
 
 /// Screen readers activate mirrored elements with a click; forward it to the node.
 fn install_a11y_listener() {
-    let Some(container) = with_shell(|s| s.a11y.as_ref().map(|a| a.container().clone())).flatten() else { return };
+    let Some(container) = with_shell(|s| s.a11y.as_ref().map(|a| a.container().clone())).flatten()
+    else {
+        return;
+    };
     let target: &web_sys::EventTarget = container.as_ref();
     // Focus (keyboard, screen reader cursor) and click on the placeholder button turn it on.
     for event in ["focusin", "click"] {
@@ -559,13 +663,25 @@ fn install_a11y_listener() {
         });
     }
     listen::<Event>(target, "click", false, |e| {
-        let Some(element) = e.target().and_then(|t| t.dyn_into::<web_sys::Element>().ok()) else { return };
-        let Some(node) = crate::web_a11y::node_id_of(&element.id()) else { return };
+        let Some(element) = e
+            .target()
+            .and_then(|t| t.dyn_into::<web_sys::Element>().ok())
+        else {
+            return;
+        };
+        let Some(node) = crate::web_a11y::node_id_of(&element.id()) else {
+            return;
+        };
         e.prevent_default();
         with_shell(|shell| {
             crate::a11y::do_action(
                 shell.win,
-                &accesskit::ActionRequest { action: accesskit::Action::Click, target_tree: accesskit::TreeId::ROOT, target_node: node, data: None },
+                &accesskit::ActionRequest {
+                    action: accesskit::Action::Click,
+                    target_tree: accesskit::TreeId::ROOT,
+                    target_node: node,
+                    data: None,
+                },
             );
             shell.pump();
             request_frame();
@@ -576,7 +692,12 @@ fn install_a11y_listener() {
 // --- Listeners
 
 fn mods_of(e: &web_sys::MouseEvent) -> Mods {
-    Mods { shift: e.shift_key(), ctrl: e.ctrl_key(), alt: e.alt_key(), meta: e.meta_key() }
+    Mods {
+        shift: e.shift_key(),
+        ctrl: e.ctrl_key(),
+        alt: e.alt_key(),
+        meta: e.meta_key(),
+    }
 }
 
 /// Keys that belong to the browser: page zoom, reload and the developer tools.
@@ -611,7 +732,8 @@ fn install_drag_out(canvas: &HtmlCanvasElement) {
             let parts = js_sys::Array::of1(&array);
             let options = web_sys::BlobPropertyBag::new();
             options.set_type(mime);
-            if let Ok(blob) = web_sys::Blob::new_with_u8_array_sequence_and_options(&parts, &options)
+            if let Ok(blob) =
+                web_sys::Blob::new_with_u8_array_sequence_and_options(&parts, &options)
                 && let Ok(url) = web_sys::Url::create_object_url_with_blob(&blob)
             {
                 let _ = dt.set_data("DownloadURL", &format!("{mime}:{name}:{url}"));
@@ -626,7 +748,9 @@ fn install_drag_out(canvas: &HtmlCanvasElement) {
     let canvas_end = canvas.clone();
     listen::<web_sys::DragEvent>(target, "dragend", true, move |e| {
         let _ = canvas_end.remove_attribute("draggable");
-        let dropped = e.data_transfer().is_some_and(|dt| dt.drop_effect() != "none");
+        let dropped = e
+            .data_transfer()
+            .is_some_and(|dt| dt.drop_effect() != "none");
         crate::drag_out::disarm(Some(dropped));
         with_shell(Shell::pump);
     });
@@ -657,12 +781,21 @@ fn drag_image(label: &str) -> Option<web_sys::Element> {
 
 fn install_listeners(canvas: &HtmlCanvasElement, input: &HtmlTextAreaElement) {
     let canvas_target: &web_sys::EventTarget = canvas.as_ref();
-    for name in ["pointerdown", "pointermove", "pointerup", "pointercancel", "pointerleave"] {
+    for name in [
+        "pointerdown",
+        "pointermove",
+        "pointerup",
+        "pointercancel",
+        "pointerleave",
+    ] {
         let canvas_ref = canvas.clone();
         let input_ref = input.clone();
         listen::<web_sys::PointerEvent>(canvas_target, name, name != "pointerdown", move |e| {
             let rect = canvas_ref.get_bounding_client_rect();
-            let (x, y) = (f64::from(e.client_x()) - rect.left(), f64::from(e.client_y()) - rect.top());
+            let (x, y) = (
+                f64::from(e.client_x()) - rect.left(),
+                f64::from(e.client_y()) - rect.top(),
+            );
             let kind = e.type_();
             let phase = match kind.as_str() {
                 "pointerdown" => Phase::Down,
@@ -681,7 +814,11 @@ fn install_listeners(canvas: &HtmlCanvasElement, input: &HtmlTextAreaElement) {
                 phase,
                 x: if leave { -1.0 } else { x },
                 y: if leave { -1.0 } else { y },
-                button: if matches!(phase, Phase::Down | Phase::Up) { button } else { 0 },
+                button: if matches!(phase, Phase::Down | Phase::Up) {
+                    button
+                } else {
+                    0
+                },
                 touch: e.pointer_type() == "touch",
                 id: e.pointer_id().max(1) as u64,
                 mods: mods_of(&e),
@@ -715,7 +852,10 @@ fn install_listeners(canvas: &HtmlCanvasElement, input: &HtmlTextAreaElement) {
     let canvas_ref = canvas.clone();
     listen::<web_sys::WheelEvent>(canvas_target, "wheel", false, move |e| {
         let rect = canvas_ref.get_bounding_client_rect();
-        let (x, y) = (f64::from(e.client_x()) - rect.left(), f64::from(e.client_y()) - rect.top());
+        let (x, y) = (
+            f64::from(e.client_x()) - rect.left(),
+            f64::from(e.client_y()) - rect.top(),
+        );
         let unit = match e.delta_mode() {
             1 => 48.0,
             2 => 400.0,
@@ -769,31 +909,42 @@ fn install_listeners(canvas: &HtmlCanvasElement, input: &HtmlTextAreaElement) {
 
     let input_target: &web_sys::EventTarget = input.as_ref();
     for up in [false, true] {
-        listen::<WebKeyboardEvent>(input_target, if up { "keyup" } else { "keydown" }, false, move |e| {
-            if e.is_composing() || e.key() == "Process" || e.key_code() == 229 {
-                return; // Delivered through composition/input events.
-            }
-            let event = if up { ui_events_web::keyboard::from_web_keyup_event(&e) } else { ui_events_web::keyboard::from_web_keydown_event(&e) };
-            if !up {
-                let action_mod = event.modifiers.ctrl() || event.modifiers.meta();
-                if let Key::Character(c) = &event.key
-                    && action_mod
-                    && c.eq_ignore_ascii_case("v")
-                {
-                    return; // Let the browser fire a `paste` event.
+        listen::<WebKeyboardEvent>(
+            input_target,
+            if up { "keyup" } else { "keydown" },
+            false,
+            move |e| {
+                if e.is_composing() || e.key() == "Process" || e.key_code() == 229 {
+                    return; // Delivered through composition/input events.
                 }
-                // The browser's own keys (zoom, reload, the developer tools) are left to it.
-                if !is_browser_key(&event) {
-                    e.prevent_default();
+                let event = if up {
+                    ui_events_web::keyboard::from_web_keyup_event(&e)
+                } else {
+                    ui_events_web::keyboard::from_web_keydown_event(&e)
+                };
+                if !up {
+                    let action_mod = event.modifiers.ctrl() || event.modifiers.meta();
+                    if let Key::Character(c) = &event.key
+                        && action_mod
+                        && c.eq_ignore_ascii_case("v")
+                    {
+                        return; // Let the browser fire a `paste` event.
+                    }
+                    // The browser's own keys (zoom, reload, the developer tools) are left to it.
+                    if !is_browser_key(&event) {
+                        e.prevent_default();
+                    }
                 }
-            }
-            with_shell(|shell| {
-                input::key(shell.win, &event);
-                shell.pump();
-            });
-        });
+                with_shell(|shell| {
+                    input::key(shell.win, &event);
+                    shell.pump();
+                });
+            },
+        );
     }
-    listen::<CompositionEvent>(input_target, "compositionstart", true, |_| COMPOSING.with(|c| c.set(true)));
+    listen::<CompositionEvent>(input_target, "compositionstart", true, |_| {
+        COMPOSING.with(|c| c.set(true))
+    });
     listen::<CompositionEvent>(input_target, "compositionupdate", true, |e| {
         let text = e.data().unwrap_or_default();
         let len = text.len();
@@ -832,7 +983,10 @@ fn install_listeners(canvas: &HtmlCanvasElement, input: &HtmlTextAreaElement) {
     });
     listen::<web_sys::ClipboardEvent>(input_target, "paste", false, |e| {
         e.prevent_default();
-        let text = e.clipboard_data().and_then(|d| d.get_data("text").ok()).unwrap_or_default();
+        let text = e
+            .clipboard_data()
+            .and_then(|d| d.get_data("text").ok())
+            .unwrap_or_default();
         with_shell(|shell| {
             input::commit_text(shell.win, &text);
             shell.pump();

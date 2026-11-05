@@ -1,0 +1,28 @@
+#!/bin/sh
+# Runs the checks of CI (.woodpecker/ci.yaml) before a commit, so they are resolved before they
+# reach the pipeline: formatting and clippy. DELTAUI_HOOK_TESTS=1 also runs the headless tests.
+# `git commit --no-verify` skips the hook.
+cd "$(git rev-parse --show-toplevel)" || exit 1
+
+OURS="-p deltaui -p deltaui_reactive -p deltaui_macros -p gallery"
+out=$(mktemp)
+trap 'rm -f "$out"' EXIT
+
+run() {
+    name=$1
+    shift
+    echo "pre-commit: $name" >&2
+    if ! "$@" >"$out" 2>&1; then
+        tail -n 60 "$out" >&2
+        echo "commit rejected: $name failed" >&2
+        exit 1
+    fi
+}
+
+run "cargo fmt --check (fix: cargo fmt --all)" cargo fmt --all --check
+# shellcheck disable=SC2086
+run "cargo clippy" cargo clippy --locked --no-deps $OURS --all-targets --features deltaui/testing -- -D warnings -A clippy::cargo_common_metadata
+if [ -n "$DELTAUI_HOOK_TESTS" ]; then
+    # shellcheck disable=SC2086
+    run "cargo test" cargo test --locked --no-fail-fast $OURS --features deltaui/testing
+fi

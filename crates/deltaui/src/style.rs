@@ -1,9 +1,9 @@
 use crate::layout::{Dim, Length};
-use peniko::Color;
 use crate::properties::{
     AccentBar, Background, BorderColor, BorderWidth, BoxShadow, ContentColor, CornerMarks,
     CornerRadius, Dimensions, Gap, Padding,
 };
+use peniko::Color;
 
 /// Typed visual properties of a widget. Built with chained setters:
 ///
@@ -61,7 +61,6 @@ pub enum Variant {
     Disabled,
 }
 
-
 /// A signal that fades to `target` whenever it changes, like [`tween`](crate::reactive::tween)
 /// for colors.
 ///
@@ -74,7 +73,9 @@ pub fn animate_color(
     easing: deltaui_reactive::Easing,
     target: impl Fn() -> Color + 'static,
 ) -> deltaui_reactive::Signal<Color> {
-    deltaui_reactive::animate_with(duration, easing, target, |from, to, t| from.lerp_rect(*to, t as f32))
+    deltaui_reactive::animate_with(duration, easing, target, |from, to, t| {
+        from.lerp_rect(*to, t as f32)
+    })
 }
 
 /// A color from red, green and blue (0–255).
@@ -224,7 +225,10 @@ impl Style {
                     // A fill of its own in a state replaces the label color made for the
                     // fill below (a theme's dark hover text on its bright hover fill).
                     let mut below = std::mem::take(mine);
-                    if matches!(variant, Variant::Hovered | Variant::Pressed) && style.background.is_some() && style.color.is_none() {
+                    if matches!(variant, Variant::Hovered | Variant::Pressed)
+                        && style.background.is_some()
+                        && style.color.is_none()
+                    {
                         below.color = None;
                     }
                     *mine = below.merged(style);
@@ -239,7 +243,11 @@ impl Style {
     /// blur radius and color. Without an offset it is a glow, the way neon text looks. It is drawn
     /// once and kept with the node's cached scene.
     pub fn text_shadow(mut self, x: f64, y: f64, blur: f64, color: Color) -> Self {
-        self.text_shadow = Some(TextShadow { offset: (x as f32, y as f32), blur: blur as f32, color });
+        self.text_shadow = Some(TextShadow {
+            offset: (x as f32, y as f32),
+            blur: blur as f32,
+            color,
+        });
         self
     }
 
@@ -426,7 +434,10 @@ impl Style {
 
     /// Whether this style sets opacity or a transform.
     pub(crate) fn has_layer(&self) -> bool {
-        self.opacity.is_some() || self.translate.is_some() || self.scale.is_some() || self.rotate.is_some()
+        self.opacity.is_some()
+            || self.translate.is_some()
+            || self.scale.is_some()
+            || self.rotate.is_some()
     }
 
     /// The transform (about the center of `rect`) of `translate`, `scale` and `rotate`.
@@ -455,10 +466,12 @@ impl Style {
         s
     }
 
+    #[allow(dead_code)]
     pub(crate) fn has_variants(&self) -> bool {
         !self.variants.is_empty()
     }
 
+    #[allow(dead_code)]
     fn dimensions(&self) -> Option<Dimensions> {
         if self.width.is_none() && self.height.is_none() {
             return None;

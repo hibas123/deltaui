@@ -23,7 +23,10 @@ fn center_of(h: &Harness, id: deltaui::NodeId) -> (f64, f64, f64) {
 
 /// The long list of the "Big lists" page.
 fn big_list(h: &Harness) -> deltaui::NodeId {
-    h.scrollers().into_iter().find(|id| h.scroll_max(*id).1 > 100_000.0).expect("the long list")
+    h.scrollers()
+        .into_iter()
+        .find(|id| h.scroll_max(*id).1 > 100_000.0)
+        .expect("the long list")
 }
 
 #[test]
@@ -191,7 +194,6 @@ fn virtual_list_long_scroll() {
             },
         );
     }
-
 }
 
 #[test]

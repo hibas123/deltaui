@@ -428,8 +428,7 @@ fn menus_without_icons_or_marks_have_no_leading_column() {
         };
         h.right_click(target);
         let copy = h.find_text("Copy").unwrap();
-        let menu_x =
-            (h.widget(copy).ctx().window_transform() * kurbo::Point::ORIGIN).x - pointer_x;
+        let menu_x = (h.widget(copy).ctx().window_transform() * kurbo::Point::ORIGIN).x - pointer_x;
         let icons = h.icons().len();
         h.press_key(NamedKey::Escape);
         (menu_x, icons)

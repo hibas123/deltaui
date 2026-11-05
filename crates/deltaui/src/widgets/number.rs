@@ -3,12 +3,15 @@
 use std::fmt::Display;
 use std::str::FromStr;
 
-use deltaui_reactive::{untrack, Effect, Signal};
 use accesskit::Role;
+use deltaui_reactive::{Effect, Signal, untrack};
 
 use crate::theme::theme;
 use crate::view::{Element, View, ViewExt};
-use crate::widgets::{button, interact, row, text_input, DropdownOption, DropdownView, InteractAction, InteractFlags, InteractState};
+use crate::widgets::{
+    DropdownOption, DropdownView, InteractAction, InteractFlags, InteractState, button, interact,
+    row, text_input,
+};
 
 /// A number type [`number_input`] can step through.
 pub trait Steppable: Copy + PartialOrd + Display + FromStr + 'static {
@@ -52,8 +55,16 @@ float_steppable!(f32, f64);
 ///     number_input(price, 0.0..=1000.0, step: 0.5)
 /// }
 /// ```
-pub fn number_input<T: Steppable>(value: Signal<T>, range: std::ops::RangeInclusive<T>) -> NumberInputView<T> {
-    NumberInputView { value, step: T::min_step(), min: *range.start(), max: *range.end() }
+pub fn number_input<T: Steppable>(
+    value: Signal<T>,
+    range: std::ops::RangeInclusive<T>,
+) -> NumberInputView<T> {
+    NumberInputView {
+        value,
+        step: T::min_step(),
+        min: *range.start(),
+        max: *range.end(),
+    }
 }
 
 /// A numeric input; see [`number_input`].
@@ -74,8 +85,21 @@ impl<T> NumberInputView<T> {
 
 impl<T: Steppable> View for NumberInputView<T> {
     fn build(self) -> Element {
-        let Self { value, step, min, max } = self;
-        let clamp = move |v: T| if v < min { min } else if v > max { max } else { v };
+        let Self {
+            value,
+            step,
+            min,
+            max,
+        } = self;
+        let clamp = move |v: T| {
+            if v < min {
+                min
+            } else if v > max {
+                max
+            } else {
+                v
+            }
+        };
         let shown = Signal::new(value.get_untracked().to_string());
         // The field follows the value, unless it already holds an equal number.
         Effect::new(move || {
@@ -88,10 +112,11 @@ impl<T: Steppable> View for NumberInputView<T> {
         });
         // The value follows what is typed, as long as it is a number in range.
         Effect::new(move || {
-            if let Some(v) = shown.with(|s| s.trim().parse::<T>().ok()) {
-                if v >= min && v <= max {
-                    untrack(|| value.set_if_changed(v));
-                }
+            if let Some(v) = shown.with(|s| s.trim().parse::<T>().ok())
+                && v >= min
+                && v <= max
+            {
+                untrack(|| value.set_if_changed(v));
             }
         });
         let field = text_input(shown)
@@ -101,11 +126,17 @@ impl<T: Steppable> View for NumberInputView<T> {
         let field = interact(
             field.build(),
             Role::SpinButton,
-            InteractFlags { watch: true, ..Default::default() },
+            InteractFlags {
+                watch: true,
+                ..Default::default()
+            },
             InteractState::default(),
             move |action| {
                 if let InteractAction::FocusWithin(false) = action {
-                    let v = shown.with(|s| s.trim().parse::<T>().ok()).map(clamp).unwrap_or_else(|| value.get_untracked());
+                    let v = shown
+                        .with(|s| s.trim().parse::<T>().ok())
+                        .map(clamp)
+                        .unwrap_or_else(|| value.get_untracked());
                     value.set_if_changed(v);
                     shown.set(v.to_string());
                 }
@@ -120,7 +151,13 @@ impl<T: Steppable> View for NumberInputView<T> {
                 .label(crate::i18n::ui(label))
                 .style(|s| s.padding(6.0).color(theme().text))
         };
-        row((stepper("−", "decrease", false), field, stepper("+", "increase", true))).style(|s| s.gap(4.0)).build()
+        row((
+            stepper("−", "decrease", false),
+            field,
+            stepper("+", "increase", true),
+        ))
+        .style(|s| s.gap(4.0))
+        .build()
     }
 }
 
@@ -132,8 +169,17 @@ impl<T: Steppable> View for NumberInputView<T> {
 ///     select(choice, ["Red", "Green", "Blue"])
 /// }
 /// ```
-pub fn select(selected: Signal<usize>, options: impl IntoIterator<Item = impl Into<String>>) -> SelectView {
-    crate::widgets::dropdown(selected, options.into_iter().enumerate().map(|(i, label)| DropdownOption::new(i, label)))
+pub fn select(
+    selected: Signal<usize>,
+    options: impl IntoIterator<Item = impl Into<String>>,
+) -> SelectView {
+    crate::widgets::dropdown(
+        selected,
+        options
+            .into_iter()
+            .enumerate()
+            .map(|(i, label)| DropdownOption::new(i, label)),
+    )
 }
 
 /// A dropdown over indices; see [`select`].

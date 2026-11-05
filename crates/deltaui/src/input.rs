@@ -1,11 +1,10 @@
 //! Input: hit testing, pointer routing with capture, hover/press/focus state, keyboard
 //! traversal. Handlers never run while the tree is borrowed: routing collects them first.
 
-
-use ui_events::keyboard::{Key, KeyState, NamedKey};
-use ui_events::keyboard::KeyboardEvent;
 use kurbo::{Point, Rect, Vec2};
 use taffy::prelude::*;
+use ui_events::keyboard::KeyboardEvent;
+use ui_events::keyboard::{Key, KeyState, NamedKey};
 
 use crate::tree::*;
 
@@ -28,7 +27,14 @@ fn run(calls: Vec<Call>) {
 
 impl Tree {
     fn interactive(n: &Node) -> bool {
-        n.h.any() || n.block || n.focusable || n.cursor != Cursor::Default || n.style.variants.iter().any(|(v, _)| *v == crate::style::Variant::Hovered)
+        n.h.any()
+            || n.block
+            || n.focusable
+            || n.cursor != Cursor::Default
+            || n.style
+                .variants
+                .iter()
+                .any(|(v, _)| *v == crate::style::Variant::Hovered)
     }
 
     fn hit_in(&self, id: NodeId, origin: Vec2, x: f64, y: f64, any: bool) -> Option<NodeId> {
@@ -37,16 +43,23 @@ impl Tree {
             return None;
         }
         let l = self.taffy.layout(id).unwrap();
-        let (x0, y0) = (origin.x + l.location.x as f64, origin.y + l.location.y as f64);
+        let (x0, y0) = (
+            origin.x + l.location.x as f64,
+            origin.y + l.location.y as f64,
+        );
         // A moved, scaled or rotated node (and what is in it) is hit where it is drawn.
-        let (x, y) = match self.layer_transform_of(id, Rect::from_origin_size((x0, y0), (l.size.width as f64, l.size.height as f64))) {
+        let (x, y) = match self.layer_transform_of(
+            id,
+            Rect::from_origin_size((x0, y0), (l.size.width as f64, l.size.height as f64)),
+        ) {
             Some(t) => {
                 let p = t.inverse() * Point::new(x, y);
                 (p.x, p.y)
             }
             None => (x, y),
         };
-        let inside = x >= x0 && x < x0 + l.size.width as f64 && y >= y0 && y < y0 + l.size.height as f64;
+        let inside =
+            x >= x0 && x < x0 + l.size.width as f64 && y >= y0 && y < y0 + l.size.height as f64;
         if n.clip && !inside {
             return None;
         }
@@ -72,7 +85,9 @@ impl Tree {
     fn hit_with(&self, win: WinId, x: f64, y: f64, any: bool) -> Option<NodeId> {
         let w = self.win(win);
         for l in w.layers.iter().rev() {
-            if let Some(h) = self.hit_in(l.root, Vec2::new(l.pos.0 as f64, l.pos.1 as f64), x, y, any) {
+            if let Some(h) =
+                self.hit_in(l.root, Vec2::new(l.pos.0 as f64, l.pos.1 as f64), x, y, any)
+            {
                 return Some(h);
             }
         }
@@ -125,7 +140,11 @@ impl Tree {
                 calls.push(Box::new(move || h(true)));
             }
         }
-        let cursor = b.iter().map(|i| self.node(*i).cursor).find(|c| *c != Cursor::Default).unwrap_or(Cursor::Default);
+        let cursor = b
+            .iter()
+            .map(|i| self.node(*i).cursor)
+            .find(|c| *c != Cursor::Default)
+            .unwrap_or(Cursor::Default);
         let w = self.win_mut(win);
         w.hovered = new;
         w.cursor = cursor;
@@ -216,7 +235,10 @@ impl Tree {
         let all = self.descendants(id);
         let mut sink = Vec::new();
         for win in 0..self.wins.len() {
-            if self.wins[win].as_ref().is_some_and(|w| w.focused.is_some_and(|f| all.contains(&f))) {
+            if self.wins[win]
+                .as_ref()
+                .is_some_and(|w| w.focused.is_some_and(|f| all.contains(&f)))
+            {
                 self.set_focus_inner(win, None, &mut sink);
             }
         }
@@ -287,25 +309,42 @@ impl Tree {
     /// and where along the thumb it was grabbed.
     fn bar_hit(&self, hit: Option<NodeId>, x: f64, y: f64) -> Option<(NodeId, bool, f64)> {
         for id in self.chain(hit) {
-            let Ok(s) = self.taffy.style(id) else { continue };
-            let (sx, sy) = (s.overflow.x == taffy::Overflow::Scroll, s.overflow.y == taffy::Overflow::Scroll);
+            let Ok(s) = self.taffy.style(id) else {
+                continue;
+            };
+            let (sx, sy) = (
+                s.overflow.x == taffy::Overflow::Scroll,
+                s.overflow.y == taffy::Overflow::Scroll,
+            );
             if !(sx || sy) || !self.node(id).clip {
                 continue;
             }
             let r = self.rect_of(id);
-            if sy && x >= r.x1 - Self::BAR_ZONE && x <= r.x1 {
-                if let Some((_, len, start, _)) = self.bar_geometry(id, true) {
-                    let rel = y - r.y0;
-                    let grab = if rel >= start && rel <= start + len { rel - start } else { len / 2.0 };
-                    return Some((id, true, grab));
-                }
+            if sy
+                && x >= r.x1 - Self::BAR_ZONE
+                && x <= r.x1
+                && let Some((_, len, start, _)) = self.bar_geometry(id, true)
+            {
+                let rel = y - r.y0;
+                let grab = if rel >= start && rel <= start + len {
+                    rel - start
+                } else {
+                    len / 2.0
+                };
+                return Some((id, true, grab));
             }
-            if sx && y >= r.y1 - Self::BAR_ZONE && y <= r.y1 {
-                if let Some((_, len, start, _)) = self.bar_geometry(id, false) {
-                    let rel = x - r.x0;
-                    let grab = if rel >= start && rel <= start + len { rel - start } else { len / 2.0 };
-                    return Some((id, false, grab));
-                }
+            if sx
+                && y >= r.y1 - Self::BAR_ZONE
+                && y <= r.y1
+                && let Some((_, len, start, _)) = self.bar_geometry(id, false)
+            {
+                let rel = x - r.x0;
+                let grab = if rel >= start && rel <= start + len {
+                    rel - start
+                } else {
+                    len / 2.0
+                };
+                return Some((id, false, grab));
             }
         }
         None
@@ -348,12 +387,16 @@ impl Tree {
 
     /// Moves the dragged thumb to the pointer.
     fn drag_bar(&mut self, x: f64, y: f64) {
-        let Some((id, vertical, grab)) = self.bar_drag else { return };
+        let Some((id, vertical, grab)) = self.bar_drag else {
+            return;
+        };
         if !self.exists(id) {
             self.bar_drag = None;
             return;
         }
-        let Some((view, len, _, max)) = self.bar_geometry(id, vertical) else { return };
+        let Some((view, len, _, max)) = self.bar_geometry(id, vertical) else {
+            return;
+        };
         let r = self.rect_of(id);
         let pos = if vertical { y - r.y0 } else { x - r.x0 } - grab;
         let track = (view - len).max(1.0);
@@ -404,7 +447,14 @@ impl Tree {
                         calls.push(Box::new(move || crate::widgets::touch::pull_end(area)));
                     }
                     if let Some(area) = self.touch_scroll_area(hit) {
-                        self.touch_scroll = Some(TouchScroll { id: ev.id, area, start: (x, y), last: (x, y), moved: false, samples: Vec::new() });
+                        self.touch_scroll = Some(TouchScroll {
+                            id: ev.id,
+                            area,
+                            start: (x, y),
+                            last: (x, y),
+                            moved: false,
+                            samples: Vec::new(),
+                        });
                         crate::widgets::touch::pull_begin(area);
                     }
                 }
@@ -415,7 +465,11 @@ impl Tree {
                         // gesture is around it (a pager that swipes between pages).
                         let (dx, dy) = ((x - ts.start.0).abs(), (y - ts.start.1).abs());
                         let (mx, my) = self.scroll_max(ts.area);
-                        if dx > dy { mx <= 0.5 } else { my <= 0.5 && !crate::widgets::touch::can_pull(ts.area) }
+                        if dx > dy {
+                            mx <= 0.5
+                        } else {
+                            my <= 0.5 && !crate::widgets::touch::can_pull(ts.area)
+                        }
                     };
                     if !ts.moved && (x - ts.start.0).hypot(y - ts.start.1) <= 10.0 {
                         // Not decided yet: gestures around the area wait for it, or they would
@@ -428,7 +482,13 @@ impl Tree {
                     } else {
                         if !ts.moved {
                             // From now on the finger scrolls: what it pressed is let go.
-                            calls.extend(self.route_pointer(win, PointerEvent { phase: Phase::Cancel, ..ev }));
+                            calls.extend(self.route_pointer(
+                                win,
+                                PointerEvent {
+                                    phase: Phase::Cancel,
+                                    ..ev
+                                },
+                            ));
                             ts.moved = true;
                         }
                         let (dx, dy) = (x - ts.last.0, y - ts.last.1);
@@ -442,19 +502,27 @@ impl Tree {
                         return calls;
                     }
                 }
-                Phase::Up | Phase::Cancel if self.touch_scroll.as_ref().is_some_and(|t| t.id == ev.id) => {
+                Phase::Up | Phase::Cancel
+                    if self.touch_scroll.as_ref().is_some_and(|t| t.id == ev.id) =>
+                {
                     let ts = self.touch_scroll.take().unwrap();
                     let area = ts.area;
                     let moved = ts.moved;
                     let now = event_secs(&ev);
-                    let recent: Vec<_> = ts.samples.iter().filter(|(t, ..)| now - *t < 0.1).collect();
+                    let recent: Vec<_> =
+                        ts.samples.iter().filter(|(t, ..)| now - *t < 0.1).collect();
                     calls.push(Box::new(move || crate::widgets::touch::pull_end(area)));
                     if moved {
                         if ev.phase == Phase::Up && recent.len() >= 2 {
                             // Without the platform's times a burst looks instant: count at least 50 ms.
                             let span = (recent.last().unwrap().0 - recent[0].0).max(0.05);
-                            let (sx, sy) = recent[1..].iter().fold((0.0, 0.0), |a, (_, dx, dy)| (a.0 + dx, a.1 + dy));
-                            let v = ((sx / span).clamp(-4000.0, 4000.0), (sy / span).clamp(-4000.0, 4000.0));
+                            let (sx, sy) = recent[1..]
+                                .iter()
+                                .fold((0.0, 0.0), |a, (_, dx, dy)| (a.0 + dx, a.1 + dy));
+                            let v = (
+                                (sx / span).clamp(-4000.0, 4000.0),
+                                (sy / span).clamp(-4000.0, 4000.0),
+                            );
                             calls.push(Box::new(move || crate::widgets::touch::fling(area, v)));
                         }
                         return calls;
@@ -492,7 +560,11 @@ impl Tree {
                 for l in self.win(win).layers.iter().rev() {
                     let b = &l.behavior;
                     if let Some(f) = &b.dismiss_outside {
-                        let in_group = b.group.as_ref().is_some_and(|g| g.borrow().iter().any(|g| self.exists(*g) && self.inside_layer(*g, &[], hit)));
+                        let in_group = b.group.as_ref().is_some_and(|g| {
+                            g.borrow()
+                                .iter()
+                                .any(|g| self.exists(*g) && self.inside_layer(*g, &[], hit))
+                        });
                         if !self.inside_layer(l.root, &b.keep, hit) && !in_group {
                             dismissed.push(f.clone());
                         }
@@ -512,12 +584,14 @@ impl Tree {
                 if let Some(i) = chain.iter().position(|i| self.node(*i).block) {
                     chain.truncate(i + 1);
                 }
-                if ev.button == 2 {
-                    if let Some(h) = chain.iter().find_map(|i| self.node(*i).h.secondary.clone().map(|h| (*i, h))) {
-                        let p = Point::new(x, y);
-                        calls.push(Box::new(move || (h.1)(p)));
-                        return calls;
-                    }
+                if ev.button == 2
+                    && let Some(h) = chain
+                        .iter()
+                        .find_map(|i| self.node(*i).h.secondary.clone().map(|h| (*i, h)))
+                {
+                    let p = Point::new(x, y);
+                    calls.push(Box::new(move || (h.1)(p)));
+                    return calls;
                 }
                 // Observers (gestures) see the press and what follows. A scroll area blocks
                 // presses from what is above it, but not from gestures there (a pager around a
@@ -554,16 +628,19 @@ impl Tree {
                     let target = self.focus_target(hit);
                     self.set_focus_inner(win, target, &mut calls);
                     // A tap on a button doesn't leave a focus ring on it (text fields keep theirs).
-                    if ev.touch {
-                        if let Some(t) = target.filter(|t| self.node(*t).h.text.is_none()) {
-                            for id in self.chain(Some(t)) {
-                                self.node_mut(id).focus_hidden = true;
-                                self.state_changed(id);
-                            }
+                    if ev.touch
+                        && let Some(t) = target.filter(|t| self.node(*t).h.text.is_none())
+                    {
+                        for id in self.chain(Some(t)) {
+                            self.node_mut(id).focus_hidden = true;
+                            self.state_changed(id);
                         }
                     }
                 }
-                let click_target = chain.iter().copied().find(|i| self.node(*i).h.click.is_some() && !self.is_disabled(*i));
+                let click_target = chain
+                    .iter()
+                    .copied()
+                    .find(|i| self.node(*i).h.click.is_some() && !self.is_disabled(*i));
                 self.set_active(win, click_target.or(hit));
                 self.win_mut(win).captured = None;
                 self.press_target = if ev.button == 0 { click_target } else { None };
@@ -585,23 +662,24 @@ impl Tree {
             }
             Phase::Move => {
                 for (id, pid) in self.win(win).observing.clone() {
-                    if pid == ev.id && self.exists(id) {
-                        if let Some(h) = self.node(id).h.observe.clone() {
-                            let p = mk(self, id, Phase::Move);
-                            calls.push(Box::new(move || {
-                                h(&p);
-                            }));
-                        }
+                    if pid == ev.id
+                        && self.exists(id)
+                        && let Some(h) = self.node(id).h.observe.clone()
+                    {
+                        let p = mk(self, id, Phase::Move);
+                        calls.push(Box::new(move || {
+                            h(&p);
+                        }));
                     }
                 }
                 if let Some((cap, _)) = self.win(win).captured {
-                    if self.exists(cap) {
-                        if let Some(h) = self.node(cap).h.pointer.clone() {
-                            let p = mk(self, cap, Phase::Move);
-                            calls.push(Box::new(move || {
-                                h(&p);
-                            }));
-                        }
+                    if self.exists(cap)
+                        && let Some(h) = self.node(cap).h.pointer.clone()
+                    {
+                        let p = mk(self, cap, Phase::Move);
+                        calls.push(Box::new(move || {
+                            h(&p);
+                        }));
                     }
                     return calls;
                 }
@@ -618,38 +696,39 @@ impl Tree {
             }
             Phase::Up | Phase::Cancel => {
                 for (id, pid) in self.win(win).observing.clone() {
-                    if pid == ev.id && self.exists(id) {
-                        if let Some(h) = self.node(id).h.observe.clone() {
-                            let p = mk(self, id, ev.phase);
-                            calls.push(Box::new(move || {
-                                h(&p);
-                            }));
-                        }
+                    if pid == ev.id
+                        && self.exists(id)
+                        && let Some(h) = self.node(id).h.observe.clone()
+                    {
+                        let p = mk(self, id, ev.phase);
+                        calls.push(Box::new(move || {
+                            h(&p);
+                        }));
                     }
                 }
                 self.win_mut(win).observing.retain(|(_, pid)| *pid != ev.id);
                 let captured = self.win_mut(win).captured.take();
-                if let Some((cap, _)) = captured {
-                    if self.exists(cap) {
-                        if let Some(h) = self.node(cap).h.pointer.clone() {
-                            let p = mk(self, cap, ev.phase);
-                            calls.push(Box::new(move || {
-                                h(&p);
-                            }));
-                        }
-                    }
+                if let Some((cap, _)) = captured
+                    && self.exists(cap)
+                    && let Some(h) = self.node(cap).h.pointer.clone()
+                {
+                    let p = mk(self, cap, ev.phase);
+                    calls.push(Box::new(move || {
+                        h(&p);
+                    }));
                 }
                 let target = self.press_target.take();
                 self.set_active(win, None);
                 self.set_hot(win, if ev.touch { None } else { hit }, &mut calls);
-                if ev.phase == Phase::Up {
-                    if let Some(t) = target {
-                        let chain = self.chain(hit);
-                        if chain.contains(&t) && self.exists(t) {
-                            if let Some(h) = self.node(t).h.click.clone() {
-                                calls.push(Box::new(move || h()));
-                            }
-                        }
+                if ev.phase == Phase::Up
+                    && let Some(t) = target
+                {
+                    let chain = self.chain(hit);
+                    if chain.contains(&t)
+                        && self.exists(t)
+                        && let Some(h) = self.node(t).h.click.clone()
+                    {
+                        calls.push(Box::new(move || h()));
                     }
                 }
             }
@@ -658,14 +737,28 @@ impl Tree {
     }
 
     /// Scrolls the nearest scroll area under the pointer, or calls the nearest wheel handler.
-    pub(crate) fn route_wheel(&mut self, win: WinId, x: f64, y: f64, dx: f64, dy: f64, calls: &mut Vec<Call>) -> bool {
+    pub(crate) fn route_wheel(
+        &mut self,
+        win: WinId,
+        x: f64,
+        y: f64,
+        dx: f64,
+        dy: f64,
+        calls: &mut Vec<Call>,
+    ) -> bool {
         // Layers are tried from the top: a layer that has nothing to scroll under the pointer
         // (a tooltip, a toast, a popup's empty margin) lets the wheel through to what is below,
         // unless it blocks the pointer (a modal's scrim).
         let w = self.win(win);
         let mut starts: Vec<(Option<NodeId>, bool)> = Vec::new();
         for l in w.layers.iter().rev() {
-            let hit = self.hit_in(l.root, Vec2::new(l.pos.0 as f64, l.pos.1 as f64), x, y, true);
+            let hit = self.hit_in(
+                l.root,
+                Vec2::new(l.pos.0 as f64, l.pos.1 as f64),
+                x,
+                y,
+                true,
+            );
             let blocks = hit.is_some() && self.node(l.root).block;
             starts.push((hit, blocks));
         }
@@ -681,7 +774,15 @@ impl Tree {
         false
     }
 
-    fn wheel_from(&mut self, start: Option<NodeId>, x: f64, y: f64, dx: f64, dy: f64, calls: &mut Vec<Call>) -> bool {
+    fn wheel_from(
+        &mut self,
+        start: Option<NodeId>,
+        x: f64,
+        y: f64,
+        dx: f64,
+        dy: f64,
+        calls: &mut Vec<Call>,
+    ) -> bool {
         let mut cur = start;
         // Ctrl + wheel zooms where something listens for pinches.
         if self.mods.ctrl || self.mods.meta {
@@ -707,14 +808,23 @@ impl Tree {
                 return true;
             }
             let s = self.taffy.style(id).unwrap();
-            let (sx, sy) = (s.overflow.x == taffy::Overflow::Scroll, s.overflow.y == taffy::Overflow::Scroll);
+            let (sx, sy) = (
+                s.overflow.x == taffy::Overflow::Scroll,
+                s.overflow.y == taffy::Overflow::Scroll,
+            );
             if sx || sy {
                 let (mx, my) = self.scroll_max(id);
                 let cur_s = self.node(id).scroll;
-                let wants_y = sy && my > 0.0 && ((dy > 0.0 && cur_s.1 < my) || (dy < 0.0 && cur_s.1 > 0.0));
-                let wants_x = sx && mx > 0.0 && ((dx > 0.0 && cur_s.0 < mx) || (dx < 0.0 && cur_s.0 > 0.0));
+                let wants_y =
+                    sy && my > 0.0 && ((dy > 0.0 && cur_s.1 < my) || (dy < 0.0 && cur_s.1 > 0.0));
+                let wants_x =
+                    sx && mx > 0.0 && ((dx > 0.0 && cur_s.0 < mx) || (dx < 0.0 && cur_s.0 > 0.0));
                 if wants_y || wants_x {
-                    return self.scroll_by(id, if sx { dx } else { 0.0 }, if sy { dy } else { 0.0 });
+                    return self.scroll_by(
+                        id,
+                        if sx { dx } else { 0.0 },
+                        if sy { dy } else { 0.0 },
+                    );
                 }
             }
             cur = self.node(id).parent;
@@ -725,7 +835,10 @@ impl Tree {
     pub(crate) fn route_key(&mut self, win: WinId, ev: &KeyboardEvent) -> Vec<Call> {
         let mut calls: Vec<Call> = Vec::new();
         let w = self.win(win);
-        let start = w.focused.or_else(|| w.layers.last().map(|l| l.root)).unwrap_or(w.root);
+        let start = w
+            .focused
+            .or_else(|| w.layers.last().map(|l| l.root))
+            .unwrap_or(w.root);
         for id in self.chain(Some(start)) {
             if self.is_disabled(id) {
                 continue;
@@ -752,7 +865,10 @@ impl Tree {
         if order.is_empty() {
             return calls;
         }
-        let cur = self.win(win).focused.and_then(|f| order.iter().position(|i| *i == f));
+        let cur = self
+            .win(win)
+            .focused
+            .and_then(|f| order.iter().position(|i| *i == f));
         let next = match (cur, backwards) {
             (Some(i), false) => order[(i + 1) % order.len()],
             (Some(i), true) => order[(i + order.len() - 1) % order.len()],
@@ -797,7 +913,13 @@ fn event_secs(ev: &PointerEvent) -> f64 {
 
 /// Routes a pointer event; returns whether anything may need a redraw.
 pub fn pointer(win: WinId, ev: PointerEvent) {
-    let calls = with_tree(|t| if t.window_alive(win) { t.route_pointer(win, ev) } else { Vec::new() });
+    let calls = with_tree(|t| {
+        if t.window_alive(win) {
+            t.route_pointer(win, ev)
+        } else {
+            Vec::new()
+        }
+    });
     let previous = DISPATCHING.with(|d| d.replace(Some(win)));
     run(calls);
     DISPATCHING.with(|d| d.set(previous));
@@ -806,7 +928,8 @@ pub fn pointer(win: WinId, ev: PointerEvent) {
 /// Scrolls or calls a wheel handler; returns whether something handled it.
 pub fn wheel(win: WinId, x: f64, y: f64, dx: f64, dy: f64) -> bool {
     let mut calls = Vec::new();
-    let handled = with_tree(|t| t.window_alive(win) && t.route_wheel(win, x, y, dx, dy, &mut calls));
+    let handled =
+        with_tree(|t| t.window_alive(win) && t.route_wheel(win, x, y, dx, dy, &mut calls));
     run(calls);
     handled
 }
@@ -826,23 +949,40 @@ pub fn key(win: WinId, ev: &KeyboardEvent) -> bool {
         }
     });
     with_tree(|t| {
-        t.mods = Mods { shift: ev.modifiers.shift(), ctrl: ev.modifiers.ctrl(), alt: ev.modifiers.alt(), meta: ev.modifiers.meta() };
+        t.mods = Mods {
+            shift: ev.modifiers.shift(),
+            ctrl: ev.modifiers.ctrl(),
+            alt: ev.modifiers.alt(),
+            meta: ev.modifiers.meta(),
+        };
     });
     if ev.state != KeyState::Down {
         // Key-up events go to handlers too (rare), but never trigger defaults.
-        let calls = with_tree(|t| if t.window_alive(win) { t.route_key(win, ev) } else { Vec::new() });
+        let calls = with_tree(|t| {
+            if t.window_alive(win) {
+                t.route_key(win, ev)
+            } else {
+                Vec::new()
+            }
+        });
         KEY_CONSUMED.with(|c| c.set(false));
         run(calls);
         return KEY_CONSUMED.with(|c| c.replace(false));
     }
     // Popups driven from a text field see navigation keys first.
-    if let Key::Named(named) = &ev.key {
-        if crate::shortcuts::captured(*named, ev.modifiers) {
-            return true;
-        }
+    if let Key::Named(named) = &ev.key
+        && crate::shortcuts::captured(*named, ev.modifiers)
+    {
+        return true;
     }
     KEY_CONSUMED.with(|c| c.set(false));
-    let calls = with_tree(|t| if t.window_alive(win) { t.route_key(win, ev) } else { Vec::new() });
+    let calls = with_tree(|t| {
+        if t.window_alive(win) {
+            t.route_key(win, ev)
+        } else {
+            Vec::new()
+        }
+    });
     run(calls);
     if KEY_CONSUMED.with(|c| c.replace(false)) {
         return true;
@@ -852,7 +992,11 @@ pub fn key(win: WinId, ev: &KeyboardEvent) -> bool {
             if !t.window_alive(win) {
                 return None;
             }
-            t.win(win).layers.iter().rev().find_map(|l| l.behavior.on_escape.clone())
+            t.win(win)
+                .layers
+                .iter()
+                .rev()
+                .find_map(|l| l.behavior.on_escape.clone())
         });
         if let Some(f) = escape {
             f();
@@ -867,7 +1011,13 @@ pub fn key(win: WinId, ev: &KeyboardEvent) -> bool {
     }
     match &ev.key {
         Key::Named(NamedKey::Tab) if !ev.modifiers.ctrl() && !ev.modifiers.alt() => {
-            let calls = with_tree(|t| if t.window_alive(win) { t.focus_next(win, ev.modifiers.shift()) } else { Vec::new() });
+            let calls = with_tree(|t| {
+                if t.window_alive(win) {
+                    t.focus_next(win, ev.modifiers.shift())
+                } else {
+                    Vec::new()
+                }
+            });
             run(calls);
             true
         }
@@ -931,7 +1081,9 @@ pub fn focus(id: NodeId) -> bool {
         if !t.exists(id) {
             return false;
         }
-        let Some(win) = t.window_of(id) else { return false };
+        let Some(win) = t.window_of(id) else {
+            return false;
+        };
         match t.first_focusable(id) {
             Some(target) => {
                 t.set_focus_inner(win, Some(target), &mut calls);
@@ -957,7 +1109,13 @@ pub fn blur(win: WinId) {
 
 /// The focused node of a window.
 pub fn focused_node(win: WinId) -> Option<NodeId> {
-    with_tree(|t| if t.window_alive(win) { t.focused(win) } else { None })
+    with_tree(|t| {
+        if t.window_alive(win) {
+            t.focused(win)
+        } else {
+            None
+        }
+    })
 }
 
 /// Text from the input method (a committed composition, a paste by the system) for the focused

@@ -26,7 +26,7 @@ use taffy::NodeId;
 
 use crate::theme::theme;
 use crate::view::{Element, View, ViewExt};
-use crate::widgets::overlay::{layer_view, OverlaySpec};
+use crate::widgets::overlay::{OverlaySpec, layer_view};
 use crate::widgets::{button, column, row, spacer, text, text_input};
 
 struct Pending<R> {
@@ -98,7 +98,13 @@ pub(crate) fn show<R: Clone + 'static>(
         let focus_root = focus.clone();
         let _ = layer_view(
             open,
-            move || OverlaySpec { modal: true, escape: true, focus: true, focus_node: focus_root.get().map(Some), ..Default::default() },
+            move || OverlaySpec {
+                modal: true,
+                escape: true,
+                focus: true,
+                focus_node: focus_root.get().map(Some),
+                ..Default::default()
+            },
             Rc::new(move || match content.borrow_mut().take() {
                 Some(content) => content(finish.clone(), &focus),
                 None => crate::widgets::empty(),
