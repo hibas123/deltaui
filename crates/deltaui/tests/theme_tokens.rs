@@ -55,3 +55,29 @@ fn cybercore_restyles_widgets_and_light_resets_them() {
     assert_eq!(h.property::<BoxShadow>(id), BoxShadow::default());
     set_theme(Theme::dark());
 }
+
+#[test]
+fn cybercore_with_recolors_every_component() {
+    let amber = hex(0xffb000);
+    let mut h = Harness::new(|| {
+        column((
+            button("Run"),
+            text_input(reactive::signal(String::from("abc"))),
+            checkbox(reactive::signal(true), "on"),
+            scroll(column((text("a"), text("b")))).style(|s| s.height(40.0)),
+        ))
+        .style(|s| s.padding(16.0).gap(8.0))
+    });
+    set_theme(Theme::cybercore_with(amber));
+    h.pump();
+    let img = h.render();
+    // Cyan has a high green and blue and a low red; amber has the opposite.
+    let cyan_pixels = img
+        .pixels()
+        .filter(|p| p[3] > 0 && p[0] < 80 && p[1] > 100 && p[2] > 100 && p[2] > p[0] + 60)
+        .count();
+    assert_eq!(cyan_pixels, 0, "cyan pixels left with an amber accent");
+    let amber_pixels = img.pixels().filter(|p| p[0] > 150 && p[1] > 80 && p[2] < 60).count();
+    assert!(amber_pixels > 0);
+    set_theme(Theme::dark());
+}

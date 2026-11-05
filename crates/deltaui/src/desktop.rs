@@ -403,6 +403,9 @@ impl Host {
         if let Some(backend) = self.windows[index].backend.as_mut() {
             if let Err(e) = backend.render(&window, &mut scene, phys.width, phys.height) {
                 eprintln!("deltaui: render failed: {e}");
+            } else {
+                #[cfg(target_os = "android")]
+                crate::android::frame_presented();
             }
         }
         let render_time = t1.elapsed();
@@ -449,6 +452,7 @@ impl ApplicationHandler<Wake> for Host {
         #[cfg(target_os = "android")]
         {
             crate::system::report_suspended(false);
+            crate::android::arm_cover();
             crate::android::restore_system_bars();
             crate::android::refresh_system_settings();
             crate::android::register_incoming_callback();

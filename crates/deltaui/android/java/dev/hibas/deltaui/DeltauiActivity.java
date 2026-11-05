@@ -361,10 +361,65 @@ public class DeltauiActivity extends GameActivity {
     /** Whether the app currently asks for the display's highest refresh rate. */
     private volatile boolean wantHighRefresh;
 
+    // --- Cover while the surface is empty
+
+    /** Opaque view over the content while the surface has no frame; null when not shown. */
+    private View cover;
+    private int coverColor = android.graphics.Color.BLACK;
+    private final android.os.Handler coverHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable removeCover = new Runnable() {
+        @Override
+        public void run() {
+            if (cover != null) {
+                ((android.view.ViewGroup) cover.getParent()).removeView(cover);
+                cover = null;
+            }
+        }
+    };
+
+    /**
+     * The color of the cover shown while the surface has no frame (default black). Android
+     * destroys the surface in the background; without a cover the empty surface is a hole that
+     * shows the wallpaper until the first frame is drawn after coming back.
+     */
+    public void deltauiCoverColor(final int color) {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                coverColor = color;
+                if (cover != null) {
+                    cover.setBackgroundColor(color);
+                }
+            }
+        });
+    }
+
+    /** Called by the native side once a frame was presented on the current surface. */
+    public void deltauiFirstFramePresented() {
+        // One more display frame, so the buffer is on screen when the cover goes.
+        coverHandler.postDelayed(removeCover, 32);
+    }
+
+    @Override
+    public void surfaceDestroyed(SurfaceHolder holder) {
+        super.surfaceDestroyed(holder);
+        coverHandler.removeCallbacks(removeCover);
+        if (cover == null) {
+            cover = new View(this);
+            cover.setBackgroundColor(coverColor);
+            addContentView(cover, new android.view.ViewGroup.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+    }
+
     @Override
     public void surfaceCreated(SurfaceHolder holder) {
         super.surfaceCreated(holder);
         applyFrameRate(holder.getSurface());
+        // Fallback if the native side never reports a frame (it failed to render).
+        coverHandler.removeCallbacks(removeCover);
+        coverHandler.postDelayed(removeCover, 700);
     }
 
     @Override

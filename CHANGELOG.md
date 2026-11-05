@@ -4,6 +4,14 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## 0.0.20 - 2026-11-05
+
+### Added
+- `Theme::cybercore_with(accent)`: the Cybercore theme with another neon accent; hover and pressed shades derive from it.
+
+### Fixed
+- Android: `DeltauiActivity` covers the surface with an opaque view while Android has destroyed it (app in the background) until the first frame after returning is presented, so a launcher no longer flashes the wallpaper. `android::set_cover_color` sets the cover color (default black).
+
 ## 0.0.19 - 2026-11-05
 
 ### Fixed

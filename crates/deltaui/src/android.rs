@@ -24,6 +24,12 @@
 //! - **`android:windowLayoutInDisplayCutoutMode` = `shortEdges`** in the theme (a `values-v28`
 //!   resource folder, Android 9+). Without it the system letterboxes the camera cutout with a black
 //!   bar and [`safe_area`](crate::WindowHandle::safe_area)`().top` stays 0.
+//! - **No window animations and no translucent window** (`windowIsTranslucent` and
+//!   `windowShowWallpaper` false) unless the app is [transparent](crate::App::transparent).
+//!
+//! While the app is in the background Android destroys the surface; `DeltauiActivity` covers it
+//! with an opaque view (black, or [`set_cover_color`]) until the first frame after returning is
+//! presented, so the wallpaper does not flash through.
 //!
 //! `android/` in this repository (the gallery) is a complete working setup: `build.gradle.kts`,
 //! the manifest and `res/values*/themes.xml`.
@@ -197,6 +203,41 @@ pub(crate) fn set_window_transparent(transparent: bool) {
 static BARS: std::sync::Mutex<Option<(bool, bool)>> = std::sync::Mutex::new(None);
 
 /// Applies the app's wish for the system bars again (Android resets it with the window).
+static COVER_PENDING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The surface was (re)created: the next presented frame lifts the activity's cover.
+pub(crate) fn arm_cover() {
+    COVER_PENDING.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Called after every presented frame; the first one after [`arm_cover`] tells the activity it
+/// can remove the cover it put over the empty surface.
+pub(crate) fn frame_presented() {
+    if !COVER_PENDING.swap(false, std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
+    let Some(app) = app() else {
+        return;
+    };
+    with_app_activity(&app, |env, activity| {
+        env.call_method(activity, "deltauiFirstFramePresented", "()V", &[])?;
+        Ok(())
+    });
+}
+
+/// The color (`0xAARRGGBB`) of the cover that hides the empty surface while the app is in the
+/// background and until its first frame after returning. Default black. The activity puts the
+/// cover up when Android destroys the surface, so the wallpaper does not flash through.
+pub fn set_cover_color(argb: u32) {
+    let Some(app) = app() else {
+        return;
+    };
+    with_app_activity(&app, |env, activity| {
+        env.call_method(activity, "deltauiCoverColor", "(I)V", &[jni::objects::JValue::Int(argb as i32)])?;
+        Ok(())
+    });
+}
+
 pub(crate) fn restore_system_bars() {
     let wish = *BARS.lock().unwrap();
     if let Some((status, navigation)) = wish {

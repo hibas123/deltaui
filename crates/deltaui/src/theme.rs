@@ -15,6 +15,17 @@ use crate::properties::*;
 
 use crate::style::Style;
 
+/// `a` moved `t` (0–1) of the way to `b`, in sRGB; alpha is kept from `a`.
+fn mix(a: Color, b: Color, t: f32) -> Color {
+    let (x, y) = (a.components, b.components);
+    Color::new([
+        x[0] + (y[0] - x[0]) * t,
+        x[1] + (y[1] - x[1]) * t,
+        x[2] + (y[2] - x[2]) * t,
+        x[3],
+    ])
+}
+
 /// Design tokens. Start from [`Theme::dark`] or [`Theme::light`] and adjust fields.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Theme {
@@ -366,7 +377,16 @@ impl Theme {
     /// It is also the example of a theme that sets only what differs: the palette, a few
     /// shape tokens and the glow, with everything else left to [`Default`].
     pub fn cybercore() -> Self {
-        let cyan = hex(0x00f0ff);
+        Self::cybercore_with(hex(0x00f0ff))
+    }
+
+    /// [`cybercore`](Self::cybercore) with another neon accent (amber, magenta, green, …): the
+    /// outlines, glow, focus, scroll bar, tabs, popups, cards and dialogs all take the color,
+    /// and the hover and pressed shades are derived from it.
+    pub fn cybercore_with(accent: Color) -> Self {
+        let cyan = accent;
+        let black = hex(0x000000);
+        let shade = mix(cyan, black, 0.2);
         let glow = |blur: f64, alpha: f32| Shadow::glow(blur, cyan.with_alpha(alpha));
         Self {
             is_dark: true,
@@ -374,10 +394,10 @@ impl Theme {
             surface: hex(0x12141d),
             // Cybercore buttons are transparent with a neon outline; the fill is a faint tint.
             control: hex(0x12141d),
-            control_hover: hex(0x0f2a33),
-            control_active: hex(0x005d6a),
+            control_hover: mix(hex(0x0d0e14), cyan, 0.15),
+            control_active: mix(cyan, black, 0.6),
             control_disabled: hex(0x0d0e14),
-            border: hex(0x00c4cc),
+            border: shade,
             border_hover: cyan,
             border_input: hex(0x2a2d3a),
             input_background: hex(0x181a25),
@@ -386,8 +406,8 @@ impl Theme {
             text_disabled: hex(0x5c647a),
             placeholder: hex(0x5c647a),
             accent: cyan,
-            accent_hover: hex(0x54d1db),
-            accent_active: hex(0x00c4cc),
+            accent_hover: mix(cyan, hex(0xffffff), 0.25),
+            accent_active: shade,
             on_accent: hex(0x0d0e14),
             focus: cyan,
             danger: hex(0xff2a6d),
@@ -440,7 +460,7 @@ impl Theme {
                         .shadow_of(hot)
                 })
                 .focused(|s| s.shadow_of(hot))
-                .pressed(|s| s.background(hex(0x00c4cc)).color(dark));
+                .pressed(|s| s.background(shade).color(dark));
             // Inputs sit on `--color-bg-tertiary` and light up when focused.
             // Inputs are borderless and sharp-cornered: a field on a darker ground with the 3 px
             // bar of `.cyber-input` (cyan) or `.cyber-select` (magenta) at its left, painted over
