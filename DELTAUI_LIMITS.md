@@ -1,755 +1,566 @@
-# deltaui limits found while building the Cyberpunk Launcher
+# deltaui: open limits and features found while building the Cyberpunk Launcher
 
 Handover document: each item can be given to someone as a self-contained fix/feature task.
+Everything that deltaui fixed or added since 0.0.15 (L1–L27 of the earlier version of this file:
+placeholder, opacity/transform, glow, lifecycle, JNI access, system bars, fonts, safe area,
+`cybercore_with`, destroy/cover/transparent-window fixes, ...) has been removed; this file only
+lists what is still open or new.
 
-- **Checked against:** `deltaui` 0.0.15, then re-checked against **0.0.16**, **0.0.17** and **0.0.18** (crates.io source,
-  `rust-version = 1.96`), headless harness (`testing` feature) on Linux. Nothing here was
-  verified on an Android device yet.
-- **File references** are relative to the crate root (`deltaui-0.0.15/` unless noted).
-- **Upstream column** (0.0.16, 0.0.17, 0.0.18): `FIXED (used)` = solved upstream and the launcher now uses it, with the
-  workaround removed. `FIXED` = solved upstream, not needed here. `OPEN` = still reproduces or
-  is still missing in 0.0.16. Open items are the ones to hand over now.
-- **Status legend:** `VERIFIED` = reproduced or proven by a compile error/test in this repo.
-  `SOURCE` = read in the source, not run. `UNVERIFIED` = risk that needs a spike first.
-- **Priority** is relative to the launcher plan: P1 blocks a planned feature or needs a hack,
-  P2 is a workaround with a cost, P3 is polish.
+- **Checked against:** `deltaui` **0.0.22** (crates.io source) and on a OnePlus 9 Pro
+  (LE2123, Android 14, 1440x3216, camera hole top left). The Pixel (camera hole centered) was
+  only tested by the user. Items marked VERIFIED were reproduced on the device or in the
+  headless harness.
+- **File references** are relative to the launcher repo, except in "Not a limit" at the end, which
+  names files of the `deltaui` crate itself.
+- **Type:** `Bug` = broken behavior, `Feature` = missing capability, `Extract` = code the launcher
+  wrote that is generic and would be better maintained in deltaui (or a companion crate).
+- **Priority** is relative to the launcher: P1 blocks a feature or needs a hack, P2 is a
+  workaround with a cost, P3 is polish.
 
-| ID | Title | Type | Priority | Status (0.0.15) | Upstream |
-|----|-------|------|----------|--------|--------|
-| L1 | Text input placeholder is not painted | Bug | P1 | VERIFIED | FIXED (repro passes) |
-| L2 | No per-node opacity / transform (value `tween` exists) | Feature | P2 | SOURCE | FIXED (used: glitch shift) |
-| L3 | Images cannot be tinted | Feature | P1 | SOURCE | ADDED, broken on the GPU (L21); not used |
-| L4 | No text glow / text shadow | Feature | P2 | SOURCE | FIXED (used: `text_glow`) |
-| L5 | No wrapping / auto-fill layout | Feature | P2 | SOURCE | FIXED (`auto_grid`) |
-| L6 | No public app lifecycle hooks (resume / pause / focus) | Feature | P1 | SOURCE | FIXED (used: `on_resume`, `app_state`) |
-| L7 | No public JNI / activity access on Android | Feature | P2 | SOURCE | FIXED (used: `with_activity`, `jni`) |
-| L8 | No API to hide the system bars (immersive mode) | Feature | P2 | SOURCE | FIXED (used, device untested) |
-| L9 | `ViewSeq` is not implemented for `()` | Ergonomics | P3 | VERIFIED | FIXED |
-| L10 | Gesture conflicts for swipe navigation | Risk | P2 | UNVERIFIED | FIXED (used, test swipes over the log) |
-| L11 | Transparent window / wallpaper on Android | Risk | P3 | UNVERIFIED | ADDED (not used, device untested) |
-| L12 | `Theme::cybercore()` cannot be recolored | Feature | P2 | VERIFIED | OPEN (0.0.18) |
-| L13 | `terminal` widget: no input signal, completion or history | Feature | P3 | SOURCE | FIXED (not adopted) |
-| L14 | `zstack` sizes its cell by content (long pages overflow) | Bug | P2 | VERIFIED | FIXED (used: `zstack`) |
-| L15 | `dynamic` in a grid cell loses the cell on rebuild | Bug | P2 | VERIFIED (app) | FIXED 0.0.17 (workaround removed) |
-| L16 | `dynamic` wrapper grows in a row | Bug | P3 | VERIFIED (app) | FIXED 0.0.18 (a size on the wrapper wins) |
-| L17 | Font support minimal: family per text, default font, inputs, typography (F1–F9) | Feature | P1 | SOURCE | FIXED 0.0.17 (used) |
-| L18 | `pull_to_refresh` panics after its area is removed | Bug (crash) | P1 | VERIFIED | FIXED 0.0.17 (pull-to-refresh back) |
-| L19 | Android setup (games-activity version, AppCompat theme) undocumented | Docs | P1 | VERIFIED (device) | DOCUMENTED 0.0.18 (edge to edge still missing) |
-| L20 | `text_glow` makes the GPU renderer drop every frame (black screen) | Bug | P1 | VERIFIED (device) | FIXED 0.0.18 (workaround removed) |
-| L21 | `tint`/`tint_with` draw a solid box on the GPU renderer | Bug | P1 | VERIFIED (device) | FIXED 0.0.19 (code: tint applied to the pixels; not device-tested) |
-| L22 | Soft keyboard Enter/Done does not submit (`TextAction` dropped) | Bug | P1 | VERIFIED (device) | FIXED 0.0.18 (workaround removed) |
-| L23 | `image` / `image_async` lays out at its pixel size as logical px and ignores the box size | Bug | P2 | VERIFIED (device) | FIXED 0.0.18 (verified in the harness) |
-| L24 | Android: `safe_area()` includes the keyboard and the root already pads by it; the window needs a theme item to draw into the camera cutout; both undocumented | Docs | P2 | VERIFIED (device) | DOCUMENTED 0.0.18 |
-| L25 | Android: `MainEvent::Destroy` is ignored, the event loop never exits, so `GameActivity.onDestroy` blocks the main thread and the app hangs on the splash at the next start | Bug | P1 | VERIFIED (device) | FIXED 0.0.19 (verified on device) |
-| L26 | Android: the surface is destroyed in the background and comes back empty, so the wallpaper flashes when the app returns; the app cannot tell when the first frame is on screen | Bug / API | P2 | VERIFIED (device) | FIXED 0.0.20 (cover in `DeltauiActivity`; workaround removed; device test pending) |
-| L27 | Android: a translucent window is never cleared between frames, so everything drawn with alpha stacks on the previous frame and the screen gets darker | Bug | P1 | VERIFIED (device) | FIXED 0.0.21 (device test pending) |
+| ID | Title | Type | Priority | Status |
+|----|-------|------|----------|--------|
+| L29 | Screen geometry: camera cutouts and rounded corners as an API | Extract | P2 | VERIFIED (device) |
+| L30 | Typed Java calls from Rust, and a build-time signature check | Extract | P2 | VERIFIED (used in all `src/*.rs`) |
+| L31 | A permission helper: check, request, react to the answer | Extract | P2 | VERIFIED (device: calendar, phone state, notifications) |
+| L32 | Show the last frame as the cover while the surface is gone | Extract | P3 | VERIFIED (device) |
+| L33 | An "external event becomes a signal" bridge from any thread / from Java | Extract | P2 | VERIFIED (`src/bridge.rs`) |
+| L34 | Android status values (battery, network, Wi-Fi/SIM signal, storage, RAM) | Extract | P3 | VERIFIED (Wi-Fi on device; SIM path only the no-SIM branch) |
+| L35 | Notification listener and media session access | Extract | P3 | VERIFIED (device) |
+| L36 | Fuzzy, accent-folding text matching for lists | Extract | P3 | VERIFIED (unit tests) |
+| L40 | App icon to a one-color silhouette (themed icon) on the Java side | Extract | P3 | VERIFIED (device) |
 
 ---
 
-## L1 — Text input placeholder is not painted
+## L29 — Screen geometry: camera cutouts and rounded corners as an API
 
-> **0.0.16:** Fixed in 0.0.16: the placeholder is shaped and broken into lines (`widgets/editor.rs:329`); `tests/deltaui_repro.rs` passes, so the repro is no longer `#[ignore]`d.
+**Type:** extract · **Priority:** P2 · **Status:** VERIFIED (OnePlus 9 Pro)
 
-**Type:** bug · **Priority:** P1 · **Status:** VERIFIED
+**What it should do.** Give apps that draw edge to edge the shapes they need to lay out around a
+phone's physical features, next to `Window::safe_area()`:
 
-**Problem.** `text_input(..).placeholder(..)` and `search_field(..).placeholder(..)` render nothing
-while the field is empty. It happens with the default theme and with `Theme::cybercore()`, so it is
-not a contrast issue.
+```rust
+let w = deltaui::window();                 // sketch
+w.cutouts()       // Vec<Rect> in logical px: each camera hole / notch / sensor housing
+w.corner_radii()  // CornerRadii { top_left, top_right, bottom_right, bottom_left } in logical px
+```
 
-**Repro.** `cargo test --test deltaui_repro -- --ignored` in this repo
-(`tests/deltaui_repro.rs`). It renders each field with and without a placeholder and compares
-the number of distinct colors; they are identical (13 vs 13 for `text_input`, default theme).
-The launcher screenshot also lacks the `SEARCH//APPS` hint.
+plus the pure helpers a top bar needs: how far a rounded corner reaches into the screen at a given
+height, and the free stretches of a bar left over by the cutouts.
 
-**Where to look.**
-- Drawing: `src/widgets/editor.rs:327-331` (`if empty && !self.placeholder.is_empty()` → `shape` +
-  `render_text` with `t.placeholder`). The code looks right, so suspect the order of events:
-  the placeholder is set after build via `ph.bind(..)` + `touch(leaf, false)` at `editor.rs:408-416`
-  and may be drawn from a cached scene that is not invalidated, or `render_text` at
-  `Affine::IDENTITY` lands outside the clip (`set_clip(w, true)` at `editor.rs:404`).
-- The headless harness might differ from a real window. Confirm in a real window
-  (`cargo run --example inputs`) before deciding where the fix belongs.
+**Why in deltaui.** `safe_area()` is a single inset. It cannot say that a camera sits in the *middle*
+of the top edge (the status line can use both sides of it) or in a corner, and it says nothing about
+the rounded display corners that clip content near the corners. Every edge-to-edge app (status bars,
+HUDs, games, launchers) hits this, and the Android calls are version dependent (API 28 for
+`DisplayCutout`, API 31 for `RoundedCorner`), which is exactly what a UI library should hide.
 
-**Acceptance.** The ignored test passes (remove `#[ignore]`), and a placeholder is visible in a
-real window on desktop and on Android.
+**Today (launcher).** Java, in `MainActivity.java`:
 
-**Workaround in the launcher.** None needed yet; the search hint would be drawn by hand.
+```java
+public String[] launcherCutouts() {            // left, top, right, bottom in px per cutout
+    ArrayList<String> out = new ArrayList<String>();
+    if (android.os.Build.VERSION.SDK_INT >= 28) {
+        android.view.WindowInsets insets = getWindow().getDecorView().getRootWindowInsets();
+        android.view.DisplayCutout cutout = insets == null ? null : insets.getDisplayCutout();
+        if (cutout != null) {
+            for (android.graphics.Rect r : cutout.getBoundingRects()) {
+                out.add(String.valueOf(r.left));  out.add(String.valueOf(r.top));
+                out.add(String.valueOf(r.right)); out.add(String.valueOf(r.bottom));
+            }
+        }
+    }
+    return out.toArray(new String[0]);
+}
 
----
+public String[] launcherCorners() {            // radii in px, 0 = square (or before Android 12)
+    int left = 0, right = 0;
+    if (android.os.Build.VERSION.SDK_INT >= 31) {
+        android.view.WindowInsets insets = getWindow().getDecorView().getRootWindowInsets();
+        if (insets != null) {
+            android.view.RoundedCorner l = insets.getRoundedCorner(android.view.RoundedCorner.POSITION_TOP_LEFT);
+            android.view.RoundedCorner r = insets.getRoundedCorner(android.view.RoundedCorner.POSITION_TOP_RIGHT);
+            if (l != null) left = l.getRadius();
+            if (r != null) right = r.getRadius();
+        }
+    }
+    return new String[] { String.valueOf(left), String.valueOf(right) };
+}
+```
 
-## L2 — No per-node opacity / transform (value animation exists)
+Rust, in `src/cutout.rs` (pure, unit tested; this is the part that would move as is):
 
-> **0.0.16:** Fixed in 0.0.16: `Style::opacity`, `translate`, `scale`, `rotate` (layer only, no layout). Used for the page jump during the glitch (`src/ui.rs`, `bg::glitch_shift`).
+```rust
+/// The stretches of `[left_edge, width - right_edge]` that the cutouts leave free (with `AROUND`
+/// of air next to them), left to right, without the ones too narrow to use.
+pub fn free_segments(width: f64, cuts: &[(f64, f64)], (left_edge, right_edge): (f64, f64)) -> Vec<(f64, f64)> {
+    let mut out = Vec::new();
+    let mut from = left_edge;
+    for &(l, r) in cuts {
+        out.push((from, l - AROUND));
+        from = from.max(r + AROUND);
+    }
+    out.push((from, width - right_edge));
+    out.retain(|(a, b)| b - a >= MIN_WIDTH);
+    out
+}
 
-**Type:** feature · **Priority:** P2 · **Status:** SOURCE
+/// How far a corner of `radius` rounds into the screen at `y` from the top (same unit).
+pub fn corner_inset(radius: f64, y: f64) -> f64 {
+    if radius <= 0.0 || y >= radius { return 0.0; }
+    let dy = radius - y.max(0.0);
+    radius - (radius * radius - dy * dy).sqrt()
+}
+```
 
-**Correction.** An earlier version of this file said deltaui has no animation API. That was wrong:
-`tween(duration, Easing, target)` returns an animated `Signal<f64>` (`deltaui_reactive`
-`src/time.rs:247`, in the prelude, used by `examples/canvas.rs`). It stops its task when the
-value arrives, so an idle UI does not redraw. What is missing:
+**Gotchas that the API should absorb (found on the device).**
 
-**Problem.** `Style` has no `opacity`, `translate`, `scale` or `rotate` (`src/style.rs`; the only
-opacity hits are in the box-shadow and SVG code). Page slides and fades therefore have to animate
-layout properties (re-layout on every frame) or be drawn by hand in a `canvas`. `custom_leaf`, the
-primitive for custom nodes, is `pub(crate)` (`src/widgets/controls.rs:39`).
-Also: `tween` only animates `f64` and steps on a 16 ms `sleep`, not on the frame clock.
+1. **The reported cutout can be a loose box.** The OnePlus 9 Pro reports `Rect(0, 0 - 220, 128)`
+   for a round hole whose lens is a circle at the *bottom* of that box, with wide empty margins left
+   and right and none at the bottom (`dumpsys display`: `cutoutSpec={M -720,0 L -720,128 L -500,128 L -500,0 Z}`,
+   so even `DisplayCutout.getCutoutPath()` is that rectangle). A Pixel reports a tight box. The
+   launcher guesses the lens for boxes touching the top edge: a circle ending at the box's bottom
+   with 70% of its height (the user confirmed that centers a status line on the real lens):
 
-**Proposal.**
-1. Style properties `opacity(f32)`, `translate(x, y)`, `scale(f)` applied as a layer/transform on
-   the node's cached scene, without re-layout.
-2. `tween` generic over `Lerp` types (`Color`, `Point`, ...) and driven by the frame clock
-   (`request_frame`).
+   ```rust
+   // src/cutout.rs: the line the top bar centers on
+   if top <= 0.5 { bottom - (bottom - top) * LENS_OF_BOX / 2.0 } else { (top + bottom) / 2.0 }
+   ```
 
-**Acceptance.** An example slides a page in with `translate` + `opacity` and a harness test checks
-the node's drawn position at the start and end; `frames_painted()` stays constant when idle.
+   deltaui could do this estimate itself, or at least document it. The launcher has a terminal toggle
+   (`cutout on`) that draws the reported boxes in red, which was the only way to see this.
 
-**Workaround (used).** The launcher draws its glitch transition as a `canvas` overlay driven by
-`tween`, and switches pages without sliding.
+2. **A layer next to the cutout must be pinned to the top left of the `zstack`.** `zstack` centers
+   its children, and a layer that lies completely outside the padded area is not painted, so a bar
+   in the safe-area strip needs `align_self(UnitPoint::TOP_LEFT)`, a height of `safe.top + 24`, and
+   `translate(-safe.left, -safe.top)` (the root pads its content by the safe area). Without the
+   pin, the row was centered in a layer taller than the strip and sat ~20 px off the camera.
+   A documented `overlay_top()` / "edge-to-edge layer" helper would remove this trial and error.
 
----
-
-## L3 — Images cannot be tinted
-
-> **0.0.16:** Fixed in 0.0.16: `ImageView::tint` / `tint_with` and the same on `image_async`. Themed icons are now tinted in Rust (`src/icons.rs`); the per-color rebuild is gone.
-
-**Type:** feature · **Priority:** P1 · **Status:** SOURCE
-
-**Problem.** The launcher wants monochrome neon icons. `image(..)` draws the bitmap as is
-(`src/widgets/display.rs:182-240`: `p.draw_image(image.brush(), transform)`); there is no tint,
-color filter or alpha-mask mode. SVGs already work (`currentColor` takes the text color,
-`src/widgets/svg.rs:4`).
-
-**Proposal.** `ImageView::tint(Color)` / `ImageView::mask(true)`: use the image's alpha (or
-luminance) as a mask and fill with the tint color; `Signal`-driven so the color scheme can change
-without reloading icons. Same for `AsyncImageView`.
-
-**Acceptance.** A test renders a two-color PNG with `tint(cyan)` and finds only cyan (with alpha)
-pixels; changing the tint signal repaints without decoding again.
-
-**Workaround.** Convert the pixels in the app before `ImageSource::from_rgba8` (that function is
-public, `display.rs:59`). That costs a conversion per icon and a reload when the color scheme
-changes.
-
----
-
-## L4 — No text glow / text shadow
-
-> **0.0.16:** Fixed in 0.0.16: `Style::text_shadow` / `text_glow`. Used for titles (`chrome::neon`). The clock keeps its SVG glow because of L17.
-
-**Type:** feature · **Priority:** P2 · **Status:** SOURCE
-
-**Problem.** `Shadow::glow` and `Style::shadow_of` only apply to boxes
-(`src/theme.rs:182-217`, `src/properties/box_shadow.rs`). Neon text (the clock, headings) cannot
-glow; the glow follows the box edge, not the glyph shapes.
-
-**Proposal.** `TextView::glow(blur, color)` or a style property `text_shadow`, drawn as a blurred
-copy of the glyph run below the text. Respect `request_frame` budget: render once, cache in the
-node scene.
-
-**Acceptance.** Screenshot test: text with `glow(6.0, cyan)` has non-background pixels outside the
-glyph bounding box.
-
-**Workaround.** Draw the text two or three times with growing alpha (offsets of 1–2 px) in a
-`zstack`. Looks rough and costs more nodes.
-
----
-
-## L5 — No wrapping / auto-fill layout
-
-> **0.0.16:** Fixed in 0.0.16: `auto_grid(min_width, ..)` and `Track::AutoFill`. Not needed by the current layout.
-
-**Type:** feature · **Priority:** P2 · **Status:** SOURCE
-
-**Problem.** `Style` has no flex-wrap, and `grid(..)`/`uniform_grid(..)` need a fixed number of
-columns and rows (`src/widgets/layout.rs:328-392`). Responsive grids (dock, tablet, landscape)
-have to chunk the data by hand.
-
-**Proposal.** `wrap_row(children)` / `Style::wrap()` mapping to Taffy `flex-wrap`, and
-`Track::AutoFill(min_width)` for `grid` (Taffy supports `repeat(auto-fill, minmax(..))`).
-
-**Acceptance.** A harness test: 12 items of 80 px in a 340 px wide container produce 4 per row;
-resizing the harness to 260 px gives 3 per row.
-
-**Workaround (used today).** `src/ui.rs` splits the list with `chunks(COLUMNS)` into rows of fixed
-width and pads the last row with `spacer()`.
+**Acceptance.** `window().cutouts()` and `corner_radii()` return logical px on Android >= 12
+(empty / zero before, and on desktop); a headless harness setter for both (the harness has no
+safe-area setter today, so the launcher tests the layout through functions that take explicit
+rects).
 
 ---
 
-## L6 — No public app lifecycle hooks
+## L30 — Typed Java calls from Rust, and a build-time signature check
 
-> **0.0.16:** Fixed in 0.0.16: `app_state()`, `on_resume`, `on_pause`. The Java `onResume` hook is gone; timers (clock, HUD, animated grid) pause in the background (`ui::every_while_visible`).
+**Type:** extract · **Priority:** P2 · **Status:** VERIFIED
 
-**Type:** feature · **Priority:** P1 · **Status:** SOURCE
+**What it should do.** `deltaui::android::with_activity` hands out a `JNIEnv` and the activity;
+every call then needs a method name, a hand-written JNI descriptor and manual conversion. Add typed
+shortcuts for the shapes that cover almost all calls, and a check that the descriptors exist.
 
-**Problem.** A launcher must refresh when it returns to the foreground (and when apps are
-installed/removed). deltaui handles `resumed`/`suspended` internally (`src/desktop.rs:443-457`)
-but exposes no `on_resume`, `on_pause` or `on_focus` for apps. Public system signals are only
-`prefers_dark()` and `font_scale()` (`src/system.rs`), and `on_incoming` (`src/incoming.rs:43`)
-covers shared data from other apps.
+**Why in deltaui.** The launcher has about 25 such calls. Each one repeats ten lines of boilerplate, and a
+typo in a descriptor is only found as a crash at runtime. The helpers are generic, and the check
+turns that class of crash into a build failure.
 
-**Note (not a limit).** Receiving something from Java is possible: `UiDispatcher::dispatch`
-and `RemoteSetter` are public in `deltaui_reactive` (`src/executor.rs:212-240`), so a native
-method can post work to the UI thread safely.
+**Today (launcher).** The repeated shape, from `src/sys.rs`:
 
-**Proposal.**
-- `fn app_state() -> Signal<AppState>` with `Foreground | Background`, plus `on_resume(f)`.
-- Android: set from the activity's `onResume`/`onPause` (GameActivity already forwards them to
-  winit).
+```rust
+pub fn calendar_granted() -> bool {
+    with_activity(|env, activity| env.call_method(activity, "launcherHasCalendar", "()Z", &[])?.z())
+        .unwrap_or(false)
+}
 
-**Acceptance.** An example prints a line on each foreground/background change on desktop (focus)
-and on Android (activity lifecycle).
+pub fn info() -> SysInfo {
+    with_activity(|env, activity| {
+        let a = env
+            .call_method(activity, "launcherSystemInfo", "()[Ljava/lang/String;", &[])?
+            .l()?;
+        strings(env, a)          // JObjectArray -> Vec<String>, in src/apps.rs
+    })
+    .and_then(|v| SysInfo::parse(&v))
+    .unwrap_or_default()
+}
+```
 
-**Workaround.** The Java activity overrides `onResume`/registers a `BroadcastReceiver` for
-`PACKAGE_ADDED/REMOVED` and calls an exported native function that uses `UiDispatcher`.
-Fallback: poll via JNI on an `interval`, which wakes the app and costs power.
+Sketch of the typed API:
 
----
+```rust
+use deltaui::android::activity;
+let granted: bool         = activity().call_bool("launcherHasCalendar", ())?;
+let rows:    Vec<String>  = activity().call_strings("launcherSystemInfo", ())?;
+let png:     Vec<u8>      = activity().call_bytes("launcherIcon", (pkg, 96))?;   // args: &str, i32, bool, ...
+activity().call_void("launcherRequestCalendar", ())?;
+```
 
-## L7 — No public JNI / activity access on Android
+The descriptor is derived from the argument and return types. Returning flat `String[]` records
+(`kind, slot, level, detail, name, ...`) and parsing them in Rust (`Signals::parse`,
+`chunks_exact(5)`) is the pattern that kept the Java side simple; `call_strings` plus
+`chunks_exact` documents it.
 
-> **0.0.16:** Fixed in 0.0.16: `deltaui::android::with_activity` and `deltaui::android::jni`. The launcher uses both and has no own `jni` dependency any more.
+**The signature check.** `scripts/check_jni.py` greps every `call_method(activity, "name", "sig")`
+and `Java_..._nativeX` in `src/*.rs`, runs `javap -s -p` on the compiled activity and compares:
 
-**Type:** feature · **Priority:** P2 · **Status:** SOURCE
+```python
+rust = "".join(open(p).read() for p in glob.glob("src/*.rs"))
+wanted = set(re.findall(r'call_method\(\s*activity,\s*"(\w+)",\s*"([^"]+)"', rust))
+...
+for name, sig in sorted(wanted):
+    ok = java.get(name) == sig            # java: method name -> descriptor from javap
+    print("OK  " if ok else "FAIL", name, sig, "" if ok else f"(java has: {java.get(name)})")
+```
 
-**Problem.** Apps built on deltaui need Android APIs (PackageManager, battery, calendar, ...).
-`android::app()` and `with_activity` are private (`src/android.rs:306-333`, `pub(crate)`), so
-every app copies the local-reference-frame handling, which is easy to get wrong (the comment at
-`android.rs:319-324` explains the leak that the frame prevents). The app also has to keep its own
-`AndroidApp` clone (`src/apps.rs` in this repo does).
+It runs in CI after the APK build. As a `cargo xtask` (or a `deltaui-android` build step) it would
+protect every deltaui Android app; with typed calls the descriptor is generated and the only thing
+left to check is that the method exists.
 
-**Proposal.** Make it public and documented:
-`pub fn deltaui::android::with_activity<T>(f: impl FnOnce(&mut JNIEnv, &JObject) -> Result<T>) -> Option<T>`
-and re-export the `jni` crate version deltaui uses, so versions cannot drift.
-
-**Acceptance.** `src/apps.rs` in this repo drops its own `with_activity` and uses the public one.
-
----
-
-## L8 — No API to hide the system bars
-
-> **0.0.16:** Fixed in 0.0.16: `set_system_bars_visible(status, navigation)`, re-applied after resume. Used; the Java code for it is gone. Not tested on a device yet.
-
-**Type:** feature · **Priority:** P2 · **Status:** SOURCE
-
-**Problem.** The launcher hides the status bar and draws its own HUD line. deltaui only toggles
-the bar icon color (`deltauiSystemBarsLight`, `src/android.rs:136-150`) and reads the insets
-(`android.rs:41-103`) so content stays clear of the bars. There is no `hide`/`show`/`immersive`
-API.
-
-**Proposal.** `window::set_system_bars_visible(status: bool, navigation: bool)` implemented with
-`WindowInsetsController.hide(..)` and `BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE`; the existing inset
-reader then reports 0 automatically.
-
-**Workaround.** Call `WindowInsetsController` from `MainActivity.java` in `onCreate`/`onResume`.
-
----
-
-## L9 — `ViewSeq` is not implemented for `()`
-
-> **0.0.16:** Fixed in 0.0.16: `impl ViewSeq for ()`.
-
-**Type:** ergonomics · **Priority:** P3 · **Status:** VERIFIED
-
-`column(())` fails with "the trait `ViewSeq` is not implemented for `()`" (`src/view.rs:385-397`
-only implements `Vec<V>` and tuples of 2+, plus one-element tuples via the macro). An empty
-stack therefore needs `spacer()` or `column(Vec::<Element>::new())`.
-
-**Proposal.** `impl ViewSeq for ()`. **Acceptance.** `column(())` compiles and lays out to zero size.
+**Acceptance.** A typed call to a missing or differently typed Java method fails `cargo xtask
+check-jni` (or compiles with a clear message), not at runtime.
 
 ---
 
-## L10 — Gesture conflicts for swipe navigation (spike needed)
+## L31 — A permission helper: check, request, react to the answer
 
-> **0.0.16:** Fixed in 0.0.16: a drag across the axis a scroll area can't scroll reaches the gestures around it (`input.rs`). `tests/ui.rs` now swipes right over the terminal log.
+**Type:** extract · **Priority:** P2 · **Status:** VERIFIED (device: calendar, phone state, notification access)
 
-**Type:** risk · **Priority:** P2 · **Status:** UNVERIFIED
+**What it should do.**
 
-The plan uses: swipe up = drawer, swipe left = terminal page, swipe down = notifications, long
-press = app menu, with scroll lists inside the pages. Open questions to answer by spike:
-- Does `on_drag` on a container around a `scroll(..)` receive vertical drags when the list is at
-  its end, or does the scroll always win? (`src/widgets/gesture.rs:9-12` says a child that handles
-  the pointer itself owns the gesture.)
-- Is there a pager (`carousel`, `src/widgets/media.rs:38`) usable for the 3 pages with a vertical
-  scroll inside?
-- Edge swipes (`src/edge_swipe.rs`, 24 px zone) can collide with Android's own back gesture;
-  check how `Edge` interacts with gesture navigation.
+```rust
+use deltaui::android::permission::{Permission, granted, request};
+let phone = Signal::new(granted(Permission::ReadPhoneState));   // current state
+request(Permission::ReadPhoneState, move |ok| phone.set(ok));   // system dialog, answer arrives here
+```
 
-**Partial result (headless harness, `tests/ui.rs`).** A drag on a container that wraps the page
-is delivered when it starts on an empty area, so swipe up / left / right navigation works there.
-**Verified conflict:** a horizontal drag that starts on the terminal's `scroll(..)` log is *not*
-delivered to the page container (it works from the header or an empty area): a scroll area
-swallows every drag that starts on it, whatever the axis. The launcher's "swipe right = back" in
-the terminal therefore only works from the header (`tests/ui.rs`,
-`swipe_left_opens_terminal_and_right_returns`). Proposal: let a scroll area pass drags on its
-cross axis (and an end-of-list overscroll on its main axis) up to the parent gesture, or add
-axis-locking to `on_drag`. The drawer deliberately has no downward swipe because its list owns
-vertical drags. Still open:
-real touch input on Android, drags that start on buttons or the list, and the gesture-navigation
-edge.
+with the answer also delivered when the activity comes back (`on_resume`), and a `Special` kind for
+the permissions that are not runtime dialogs (notification-listener access opens a settings screen
+and has no result callback; the launcher polls on resume).
 
-**Deliverable of the spike.** A small example on Android with the three pages and a scrolling list,
-and a list of the conflicts found, each turned into its own item here.
+**Why in deltaui.** Every app that reads calendar, phone state, location, contacts, media or the
+camera does the same dance, in Java and Rust on both sides. The launcher has it three times
+(calendar, phone state, notification access) with the same shape: a `has` method, a `request`
+method, a manifest entry, a UI that shows "GRANT" while it is missing and re-reads when the user
+comes back. The result must also reach the UI as a signal, or the "GRANT" row stays.
 
----
+**Today (launcher).** Java (`MainActivity.java`), identical for READ_CALENDAR and READ_PHONE_STATE:
 
-## L11 — Transparent window / wallpaper on Android (spike needed)
+```java
+public boolean launcherHasPhone() {
+    return checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE)
+            == PackageManager.PERMISSION_GRANTED;
+}
 
-> **0.0.16:** Added in 0.0.16: `App::transparent` makes the Android window translucent with the wallpaper behind it (upstream says: not tested on devices). Not used: a wallpaper background would make the window translucent in every mode, which costs compositing (battery).
+/** Shows the system permission dialog for the phone state (the SIMs' signal and network). */
+public void launcherRequestPhone() {
+    requestPermissions(new String[] { android.Manifest.permission.READ_PHONE_STATE }, 8);
+}
+```
 
-> **Device test (0.0.20):** `App::transparent` alone shows black on Android. Three more things were needed: (1) the theme's `background` must have alpha 0, because every frame starts with a fill of the window with it; (2) the `SurfaceView`'s own format has to be translucent (`getHolder().setFormat(PixelFormat.TRANSLUCENT)`), the window format is not enough; (3) `windowBackground` transparent in the activity theme. With these the launcher shows the wallpaper (the `wall` background). `DeltauiActivity` could do (2) in `deltauiTransparent`, and `App::transparent` could clear to transparent instead of the theme color.
+Rust (`src/sys.rs`), and the UI that asks (`src/cutout.rs`, `src/ui.rs`):
 
-**Type:** risk · **Priority:** P3 · **Status:** UNVERIFIED
+```rust
+pub fn request_phone() {
+    with_activity(|env, activity| { env.call_method(activity, "launcherRequestPhone", "()V", &[])?; Ok(()) });
+}
 
-`App::transparent(true)` is documented for desktop (`src/app.rs:41-60`); there is no Android
-mention. The plan offers "grid" and "own picture" backgrounds (drawn by the app, so not
-affected), but a system-wallpaper option would need a transparent surface. Check whether
-`windowShowWallpaper` plus a transparent GameActivity surface works with the wgpu/softbuffer
-backend; otherwise document it as unsupported.
+// top bar: the SIMs need the permission, so the bar offers it instead of showing nothing
+if !s.phone_access {
+    items.push(
+        button(row((icon(BARS[0], true), label("?"))).align(Align::Center).style(|s| s.gap(3.0)))
+            .label("Allow phone state for the SIM signal")
+            .on_click(crate::sys::request_phone)
+            .build(),
+    );
+}
+```
 
----
+A real user report showed why the answer must be a signal and the state must be visible: on a Pixel
+the signal group of the top bar was simply empty until the permission was granted, and nothing said
+why.
 
-## L12 — `Theme::cybercore()` cannot be recolored
-
-> **0.0.17:** Still open in 0.0.17.
-
-> **0.0.16:** Still open in 0.0.16 (`src/theme.rs` unchanged).
-
-> **0.0.18:** Still open in 0.0.18 (`theme.rs` unchanged).
-
-**Type:** feature · **Priority:** P2 · **Status:** VERIFIED (used in `src/scheme.rs`)
-
-**Problem.** The launcher offers four color schemes (cyan, magenta, amber, green). `cybercore()`
-(`src/theme.rs:358-488`) takes no argument and bakes the cyan accent into 14 component styles
-(button, text input, scroll bar, tabs, popup, cards, dialogs, ...). Replacing only the palette
-fields (`accent`, `border`, ...) leaves buttons, inputs and popups cyan, because the component
-styles hold the color value, not a reference to `theme.accent`.
-
-**Proposal.** Either `Theme::cybercore_with(accent: Color)` (plus optional second color for
-danger/terminal), or make the component styles read the palette lazily (a `Style` color slot
-that means "theme accent"), so a changed `accent` flows through. The second option also helps
-every other theme.
-
-**Acceptance.** `Theme { accent: amber, ..Theme::cybercore() }` renders amber buttons, inputs,
-popups and cards in a screenshot test, with no cyan pixels left.
-
-**Workaround (used).** `src/scheme.rs` copies the component overrides of `cybercore()` and
-re-applies them with the scheme's accent. It must be kept in sync by hand when deltaui changes.
+**Acceptance.** One call requests the permission and the app gets the answer as a signal on every
+path (dialog, settings screen, back from another app); the manifest entry is the only other step.
 
 ---
 
-## L13 — `terminal` widget cannot do completion or history
+## L32 — Show the last frame as the cover while the surface is gone
 
-> **0.0.16:** Fixed in 0.0.16: `TerminalView::input`, `suggestions`, `height_fill` and Up/Down history. The launcher keeps its own terminal (styled log, persisted history); switching is possible later.
+**Type:** extract · **Priority:** P3 · **Status:** VERIFIED (device)
 
-**Type:** feature · **Priority:** P3 · **Status:** SOURCE (`src/widgets/terminal.rs`)
+**What it should do.** `DeltauiActivity` (0.0.20) covers the empty surface with a plain view while
+another app is in front and the first frame after returning is still being drawn. Let it paint the
+*last frame* on that cover (opt in, `App::cover_last_frame(true)`) so the closing animation of the
+app being left shows the app, not a flat color.
 
-**Problem.** `terminal(lines).on_submit(..)` owns its input line: the app gets only the submitted
-text. There is no input signal, so it cannot offer completions, history (up/down) or set the
-text (e.g. from a tappable suggestion), and its height is a fixed 200 px by default
-(`.height(px)`).
+**Why in deltaui.** The cover already lives in `DeltauiActivity`; this only fills it with a bitmap.
+It needs `PixelCopy` of the `SurfaceView` in `onPause` and nothing app specific, but the launcher
+had to subclass the activity and reach into `content`'s children to do it (the cover is "the last
+child of the content", found by class).
 
-**Proposal.** `TerminalView::input(Signal<String>)` (two-way), `.height_fill()`, and an optional
-`.suggestions(Fn(&str) -> Vec<String>)` rendered as tappable chips.
+**Today (launcher).**
 
-**Workaround (used).** `src/term_ui.rs` builds the terminal from `scroll` (+ `follow_end`),
-`text_input` and `button` chips; it focuses the input again with `deltaui::focus`.
+```java
+private android.graphics.Bitmap lastFrame;
 
----
+@Override
+protected void onPause() { snapshotSurface(); super.onPause(); }
 
-## L14 — `zstack` sizes its cell by content (long content overflows the window)
+private void snapshotSurface() {
+    if (android.os.Build.VERSION.SDK_INT < 24 || mSurfaceView == null
+            || !mSurfaceView.getHolder().getSurface().isValid()) return;
+    int w = mSurfaceView.getWidth(), h = mSurfaceView.getHeight();
+    if (w <= 0 || h <= 0) return;
+    final android.graphics.Bitmap bitmap = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888);
+    android.view.PixelCopy.request(mSurfaceView, bitmap, result -> {
+        if (result == android.view.PixelCopy.SUCCESS) lastFrame = bitmap;
+    }, handler);
+}
 
-> **0.0.16:** Fixed in 0.0.16: `zstack` no longer sizes by content. The launcher uses `zstack` again; the drawer scroll test passes.
+@Override
+public void surfaceDestroyed(android.view.SurfaceHolder holder) {
+    super.surfaceDestroyed(holder);    // adds the cover as the last child of the content
+    android.view.ViewGroup content = findViewById(android.R.id.content);
+    android.view.View top = content.getChildAt(content.getChildCount() - 1);
+    if (lastFrame != null && top != null && top.getClass() == android.view.View.class) {
+        top.setBackground(new android.graphics.drawable.BitmapDrawable(getResources(), lastFrame));
+    }
+}
+```
 
-**Type:** bug / missing option · **Priority:** P2 · **Status:** VERIFIED (`tests/ui.rs`,
-`drawer_groups_by_letter_and_rail_jumps`)
-
-**Problem.** `zstack` is a grid with one `auto` track (`src/widgets/layout.rs:393-413`). The track
-grows to the largest child's content, so a page containing a `scroll(..)` with a long list is
-laid out at its full content height instead of the window's: the list does not scroll, and its
-rail/footer end up below the screen. A background layer plus a page in a `zstack` is the obvious
-way to build any themed screen, so this bites quickly.
-
-**Proposal.** Size the zstack's track like a definite container (`minmax(0, 1fr)` or 100 %), so
-children with `fill_height` take the container's size and scroll areas inside can scroll.
-
-**Acceptance.** `zstack((canvas_bg, column((header, scroll(long_list)))))` in a 420x420 window
-gives `scroll_max(list).1 > 0` and the list's bottom edge at 420.
-
-**Workaround (used).** `grid([Track::Percent(100.0)], [Track::Percent(100.0)])` with the three
-layers placed in the same cell (`src/ui.rs`).
-
----
-
-## L15 — A `dynamic` directly in a grid cell drops out of the cell when it rebuilds
-
-> **0.0.17:** Fixed in 0.0.17: a rebuilt `dynamic` keeps the cell and alignment its parent gave it (`control.rs:49`). The background sits directly in the `zstack` again; `background_stays_in_place_after_mode_switch` passes.
-
-> **0.0.16:** Still open in 0.0.16: removing the container fails `background_stays_in_place_after_mode_switch` (with `grid` and with `zstack`).
-
-**Type:** bug · **Priority:** P2 · **Status:** VERIFIED in the app (`tests/ui.rs`,
-`background_stays_in_place_after_mode_switch`); no minimal repro yet
-
-**Problem.** The launcher stacks three layers in one cell of
-`grid([Track::Percent(100.0)], [Track::Percent(100.0)])` (L14 workaround). The first layer was
-`dynamic(mode, |m| match m { .. canvas .. })` with `.style(|s| s.fill_width().fill_height())`.
-After the mode changed (`bg anim`), the dynamic node had the rect `y0 = 860, height = 0` in a
-420x860 window: it was laid out in an implicit row below the grid, so the background vanished.
-Before the rebuild it was at `(0,0)-(420,860)`. A minimal grid + styled `dynamic` + canvas
-did **not** reproduce it, so the trigger is something in the
-fuller setup (three cells, persisted signal as source, `interval` inside the branch, theme
-changes).
-
-**Expected.** A node keeps its `grid-row`/`grid-column` placement across rebuilds of its content.
-
-**Acceptance.** In this repo, remove the `container(..)` around `crate::bg::background` in
-`src/ui.rs` and run `background_stays_in_place_after_mode_switch`: it must still pass.
-
-**Workaround (used).** Wrap the `dynamic` in a `container(..)` with fill size and place the
-container in the cell.
+**Acceptance.** With the option on, leaving the app and coming back (or returning via the recents
+animation) shows the previous frame until the first new one is drawn; off by default.
 
 ---
 
-## L16 — A view built by `dynamic` takes extra width in a row
+## L33 — An "external event becomes a signal" bridge from any thread / from Java
 
-> **0.0.17:** 0.0.17: still no minimal repro (a `dynamic` around a 28 px `center` in a row stays 28 px). The launcher has no `dynamic` around icons any more, so it cannot tell whether the app case is fixed.
+**Type:** extract · **Priority:** P2 · **Status:** VERIFIED (`src/bridge.rs`, used for package and notification changes)
 
-> **0.0.16:** Still open in 0.0.16 (drawer label at x=156 without the size). The launcher no longer needs a `dynamic` around icons (L3), so the workaround is gone with it.
+**What it should do.** A tiny, documented helper to turn events that arrive on other threads (a Java
+`BroadcastReceiver`, a `NotificationListenerService`, a worker thread) into a `Signal<u32>` tick the
+UI can depend on; plus the JNI entry point for the "Java calls Rust" half.
 
-> **0.0.18:** Fixed in 0.0.18: a fixed or relative size given to a `dynamic`'s wrapper wins over its child's (`control.rs:60`); before, only `Stretch` was mirrored. The harness probe for L23 (an `image_async` sized 28 px in a row) now leaves the label at 28 + gap.
+**Why in deltaui.** `RemoteSetter` and `UiDispatcher` exist, but the glue is left to each app and it
+has two traps: there can be several UI instances (the headless tests create many side by side), and
+an event may arrive before the UI exists or after it is gone. The launcher's version handles both:
 
-**Type:** bug / surprising default · **Priority:** P3 · **Status:** VERIFIED in the app (drawer
-rows); minimal repro does not trigger it
+```rust
+struct Channel {
+    count: AtomicU32,
+    setters: Mutex<Vec<RemoteSetter<u32>>>,
+}
+impl Channel {
+    fn install(&self, tick: Signal<u32>) { self.setters.lock().unwrap().push(tick.remote_setter()); }
+    fn fire(&self) {
+        let n = self.count.fetch_add(1, Ordering::Relaxed) + 1;
+        // Setting a signal that no longer exists is ignored.
+        for setter in self.setters.lock().unwrap().iter() { setter.set(n); }
+    }
+}
+static PACKAGES: Channel = Channel::new();
+pub fn notify_packages_changed() { PACKAGES.fire(); }   // any thread; ignored until the UI exists
 
-**Problem.** `crate::icons::app_icon` returns `dynamic(|| theme().accent, |_| <28x28 icon>)`. In
-a drawer row `row((icon, text(label), spacer().flex(1.0), text(">")))` the dynamic node was laid
-out 125 px wide and as tall as the row, so the label sat in the middle of the row. The child
-inside has a fixed size; the dynamic wrapper itself grew like a flex item.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_hibas_cyberpunklauncher_MainActivity_nativePackagesChanged(
+    _env: deltaui::android::jni::JNIEnv, _class: deltaui::android::jni::objects::JClass) {
+    notify_packages_changed();
+}
+```
 
-**Expected.** A `dynamic` is as large as its content unless it is given `flex` or a size.
+Sketch:
 
-**Workaround (used).** `.style(move |s| s.size(size, size))` on the `dynamic` itself.
+```rust
+let apps_changed: Signal<u32> = deltaui::external_signal("packages");   // UI thread: gets a tick
+deltaui::emit("packages");                                              // any thread, no-op if no UI
+```
 
----
+with a one-line Java counterpart (`DeltauiBridge.emit("packages")`) so the app does not need its own
+`no_mangle` JNI function and the activity's package name in a symbol. The `NotifService` shows the
+other caveat that the helper must cover: the service can run before the Rust library is loaded, so
+the native call is guarded:
 
-## L17 — Font support is minimal (family, default font, inputs, typography)
+```java
+private static void changed() {
+    try { MainActivity.notifyNotificationsChanged(); }
+    catch (UnsatisfiedLinkError e) { /* Rust not loaded yet: it reads the list when it starts */ }
+}
+```
 
-> **0.0.17:** Fixed in 0.0.17, all of F1-F9: `TextView::family`, `italic`, `letter_spacing`, `line_height`, `features`; `App::default_font`, `set_default_family`, `set_monospace_family`; `Theme::font_family` / `mono_family`; `family` on `text_input`/`search_field`; SVG text loads the system fonts only for families the registered fonts lack. The launcher puts the font set into the theme, draws the clock as text with `.family(..)` + `text_glow`, tracks captions and uses `tnum, zero` for HUD values. No font gap is left for this app.
-
-> **0.0.16:** Still open in 0.0.16 (`src/text.rs` unchanged).
-
-**Type:** feature · **Priority:** P1 (for themed apps) · **Status:** SOURCE, checked against
-0.0.16 (`src/text.rs`, `src/widgets/basic.rs:54-130`, `src/widgets/fields.rs`, `src/app.rs:70-90`,
-`src/theme.rs`)
-
-**What exists.** `App::font(bytes)` / `register_font` add a font as a glyph fallback;
-`App::monospace_font` / `mark_monospace` make a font the generic `monospace`. A `text` can be
-`.mono()`, `.bold()`, `.weight(w)` (works with variable fonts) and sized. `TextStyle` already has
-`family: Option<&'static str>` and `italic`, but nothing public sets them on a `text`.
-
-**What a themed app (this launcher) needs and is missing.** Each item is independent.
-
-| # | Missing | Why it matters here | Proposal |
-|---|---------|---------------------|----------|
-| F1 | Font family per text | A display face for the clock and headings, a mono face for data | `TextView::family(&'static str)`; same on `span(..)` |
-| F2 | Replace the default (sans) font | Buttons, labels and placeholders without `.mono()` use the system font, which clashes with the theme | `App::default_font(bytes)` / `set_default_family(name)`, setting the generic sans-serif like `monospace_font` does |
-| F3 | Fonts in the theme | A scheme should bring its fonts; switching the theme should switch them | `Theme { font_family, mono_family, display_family }`, used by all widgets |
-| F4 | Font of text inputs | Typed text in `text_input` / `search_field` and their placeholder are always the default family; a terminal prompt should be mono | `.mono()` and `.family(..)` on the input widgets (or via F3) |
-| F5 | Switching fonts at runtime | The launcher has 3 font sets. It works only by registering the marked font again, which relies on undocumented ordering and adds the faces to the collection again on every switch | `set_monospace_family(name)` / `set_default_family(name)` for registered fonts, with one reshape |
-| F6 | Letter spacing (tracking) | HUD labels (`// SYS_MONITOR`, `PWR`) are typically tracked out | `TextView::letter_spacing(px)` (parley has `LetterSpacing`) |
-| F7 | OpenType features | Tabular digits (`tnum`) keep values from jittering in proportional faces; slashed zero (`zero`) | `TextView::features(&[("tnum", 1)])` |
-| F8 | Line height, italic | Dense terminal output; emphasis | `TextView::line_height(f32)`, `TextView::italic()` |
-| F9 | SVG `<text>` loads all system fonts | The workaround below calls `fontdb.load_system_fonts()` once (`widgets/svg.rs`), which scans `/system/fonts` on Android at startup | Use only the registered fonts when the SVG names a registered family, or make it opt-in |
-
-**Acceptance.** F1: `text("19:34").family("Orbitron")` renders in Orbitron after
-`register_font(ORBITRON)`. F2/F4: after `set_default_family("Share Tech Mono")`, a `button("OK")`
-and a `text_input` show their text (typed and placeholder) in that face. F5: switching the
-monospace family twice leaves the collection with each face once. F6/F7: a glyph run shows the
-spacing / the `tnum` digits.
-
-**Workaround (used).** All launcher text is `.mono()`; the font sets swap the monospace font at
-runtime by marking and registering it again (`src/fonts.rs`). The clock is SVG
-`<text font-family="Orbitron">`, which resolves registered fonts. Typed input text and
-placeholders stay in the system font (F4).
+**Acceptance.** `emit` from a non-UI thread (and from Java before the library is loaded) updates a
+signal once the UI exists, without a panic, and works for several UI instances in one process.
 
 ---
 
-## L18 — `pull_to_refresh` panics when its scroll area is removed during the settle animation
+## L34 — Android status values (battery, network, Wi-Fi/SIM signal, storage, RAM)
 
-> **0.0.17:** Fixed in 0.0.17: the settle animation stops itself when the area's signal is disposed (`touch.rs:109`). The drawer has `pull_to_refresh` again; `launching_from_drawer_does_not_crash` passes.
+**Type:** extract (companion crate, e.g. `deltaui-android-sys`) · **Priority:** P3 · **Status:** VERIFIED
 
-> **0.0.16:** Still open in 0.0.16 (`src/widgets/touch.rs` unchanged): putting `pull_to_refresh` back fails `launching_from_drawer_does_not_crash`.
+**What it should do.** Typed, signal-friendly readers for the values every dashboard, launcher or
+status widget shows, with the version handling and the permission fallbacks done once:
 
-**Type:** bug (crash) · **Priority:** P1 · **Status:** VERIFIED (`tests/ui.rs`,
-`launching_from_drawer_does_not_crash`, with `.pull_to_refresh(..)` put back in
-`src/drawer.rs`)
+```rust
+let s = deltaui_android_sys::status();   // battery %, charging, network (WIFI/MOBILE/VPN/OFFLINE), storage, RAM
+let sig = deltaui_android_sys::signals(); // wifi: Option<{ level 0-4, dbm }>, sims: Vec<{ slot, level, generation, operator }>, phone_access: bool
+```
 
-**Problem.** Every finger lift on a scroll area with `pull_to_refresh` starts
-`interval_while(animating, 16 ms, ..)` (`src/widgets/touch.rs:92-140`). The interval is not
-owned by the scroll area. When the area goes away right after the lift — the typical case: a tap
-on a list row navigates to another page — the next tick calls `animating.set(false)` on the
-disposed signal and panics with "signal was disposed" (`touch.rs:135`). In the launcher this
-meant: tap an app in the drawer → the launcher crashes.
+**Why a companion crate and not the core.** These need manifest permissions
+(`ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE`, `READ_PHONE_STATE`), so they should not be forced on
+every deltaui app. They are also fiddly enough that every app gets them slightly wrong: the code
+below holds the lessons.
 
-**Repro.** `scroll(list).pull_to_refresh(..)` in a page that a row's `on_tap` replaces; in the
-harness: `touch_down` on a row, `touch_up`, the tap switches the page, `animate(100)`.
+**Today (launcher).** `launcherSignals()` in `MainActivity.java` returns flat records of five
+strings (`kind, slot, level, detail, name`), parsed by `Signals::parse` in `src/sys.rs`. The
+non-obvious parts:
 
-**Expected.** The animation stops when the area is disposed (own it by the area's scope, or
-check `PULLS` / use `try_set`), and there is no animation at all when nothing was pulled.
+```java
+// Wi-Fi: level 0-4 from the RSSI, only while a non-VPN Wi-Fi network exists
+int rssi = wm.getConnectionInfo().getRssi();
+if (rssi > -127) record(out, "wifi", 0, WifiManager.calculateSignalLevel(rssi, 5), String.valueOf(rssi), "");
 
-**Workaround (used).** No `pull_to_refresh` in the drawer.
+// Per SIM (needs READ_PHONE_STATE), including dual SIM
+TelephonyManager tm = base.createForSubscriptionId(info.getSubscriptionId());
+int level = ss != null ? ss.getLevel() : 0;                    // SignalStrength, API 28
+int type = tm.getDataNetworkType();
+if (type == TelephonyManager.NETWORK_TYPE_UNKNOWN) type = tm.getVoiceNetworkType();
+String gen = generation(type);                                 // NR->5G, LTE->4G, HSPA/UMTS->3G, EDGE/GPRS/GSM->2G
+// 5G in non-standalone mode reports LTE as the network type; a 5G signal next to it gives it away.
+if (ss != null && Build.VERSION.SDK_INT >= 29)
+    for (CellSignalStrength c : ss.getCellSignalStrengths())
+        if (c instanceof CellSignalStrengthNr && c.getDbm() != Integer.MAX_VALUE) gen = "5G";
+```
 
----
+```rust
+// src/sys.rs: what the UI works with (no JNI types)
+pub struct Signals { pub wifi: Option<WifiLink>, pub sims: Vec<Sim>, pub phone_access: bool }
+pub struct Sim { pub slot: u8, pub level: u8, pub generation: String, pub operator: String }
+```
 
-## L19 — The Android setup's required versions and theme are not documented
+What is **not** available to apps, and worth stating in the docs of such a crate (the launcher tried
+a CPU row first): `/proc/stat` and `/proc/loadavg` are blocked since Android 8 (EACCES), GPU sysfs
+(`kgsl`, `/sys/kernel/gpu`) is denied, `HardwarePropertiesManager.getCpuUsages` is restricted;
+`PowerManager.getThermalHeadroom` (API 30) and the API 36 `SystemHealthManager.getCpuHeadroom` only
+estimate headroom. Only cpufreq files are readable.
 
-> **0.0.17:** Still open in 0.0.17 (no mention of the `games-activity` version or the AppCompat theme in the crate).
+**Not verified.** The SIM branch (the OnePlus has no SIM) and the NSA-5G heuristic are untested on a
+real SIM; the user's Pixel has SIMs.
 
-> **0.0.18:** Documented in 0.0.18 (`android.rs`, "Gradle setup"): `games-activity:4.4.0`, an AppCompat theme, `windowLayoutInDisplayCutoutMode=shortEdges`, and a pointer to the gallery's `android/` project. Still not mentioned: making the activity edge to edge (`WindowCompat.setDecorFitsSystemWindows(window, false)`), which the launcher needed so the surface covers the status bar area, and `adjustNothing`.
-
-**Type:** docs · **Priority:** P1 (crash on first start) · **Status:** VERIFIED on a Pixel
-(Android 17), two crashes in a row
-
-**Problem.** An app extends `DeltauiActivity` (a `GameActivity`), but deltaui does not say
-(a) which `androidx.games:games-activity` version its Rust side (`android-activity` 0.6.1, via
-winit) is built against, nor (b) that the activity's theme must descend from `Theme.AppCompat`.
-Both fail only on a device, at start:
-- a platform theme (`android:Theme.Material.NoActionBar`) throws
-  `IllegalStateException: You need to use a Theme.AppCompat theme` in `GameActivity.onCreate`;
-- `games-activity:2.0.2` aborts with `RegisterNatives failed for GameActivity` (the C glue
-  registers the 4.x native methods). `android-activity` 0.6.x needs **4.4.0** (or 4.0.0).
-
-**Proposal.** A "Gradle setup" section in the crate docs / `android.rs` with the exact
-`games-activity` and `appcompat` versions, the AppCompat theme, and a minimal
-`build.gradle.kts` + manifest; ideally a template project, and a startup check that logs a clear
-error when the Java side's version doesn't match.
-
-Insets and the cutout: see L24 (the window root already pads by the safe area, which includes
-the keyboard; the cutout needs `windowLayoutInDisplayCutoutMode`). The launcher also uses
-`adjustNothing` (so the window is not resized for the keyboard on top of the root's padding) and
-`setDecorFitsSystemWindows(false)` (edge to edge). An earlier note here blamed the collapsed
-terminal on the window resize; the device showed the cause was the page's own extra inset (L24).
-
-**Workaround (used).** `games-activity:4.4.0`, `Theme.AppCompat.NoActionBar`, `adjustNothing`,
-`setDecorFitsSystemWindows(false)` in `MainActivity.onCreate`, cutout mode `shortEdges`;
-`scripts/check_gameactivity.py` (run in CI) checks the APK's GameActivity natives against the
-`.so` so a mismatch fails the build instead of the phone.
+**Acceptance.** `signals()` returns Wi-Fi level/dBm, one entry per active SIM, and `phone_access:
+false` (not an error) while the permission is missing; a fake implementation for desktop/tests.
 
 ---
 
-## L20 — `text_glow` / `text_shadow` blacks out the whole screen on the GPU renderer
+## L35 — Notification listener and media session access
 
-> **0.0.18:** Fixed in 0.0.18: without filter support (the GPU renderer) a text shadow is drawn as the glyphs again, spread around the offset with a weak alpha (`paint.rs:227`), instead of failing the frame. `chrome::glow` applies `text_glow` on every renderer again. Still missing: a public way to ask which renderer runs; `blurred_shapes_supported()` is `pub(crate)`.
+**Type:** extract (companion crate) · **Priority:** P3 · **Status:** VERIFIED (device)
 
-**Type:** bug · **Priority:** P1 (nothing is drawn) · **Status:** VERIFIED on a Pixel 10
-(Tensor G5), 0.0.17
+**What it should do.** A `NotificationListenerService` that reports every change to Rust (via the
+L33 bridge) and exposes the active notifications and the current media session ("now playing",
+play/pause/next/previous), including the one-time access grant (settings screen, no result callback).
 
-**Problem.** `paint.rs:225-240` draws a text with `text_shadow` (and so `text_glow`) inside a
-group with `imaging::Filter::DropShadow`. The GPU backend, Vello Hybrid
-(`deltaui_imaging_vello_hybrid`), does not support filters and fails the whole frame
-(`Error::UnsupportedFilter` → `RenderUnsupportedError::Filter`); `desktop.rs:404` only prints
-"render failed" to stderr, so the window stays black. The headless harness renders on the CPU,
-where the filter works, so tests don't see it. Box shadows already handle this
-(`set_blurred_shapes_supported(false)` on the GPU and an approximation), text shadows don't.
+**Why a companion crate.** It needs a service and a manifest entry, plus the special access the user
+grants in the system settings; any dashboard, launcher or lock-screen style app wants exactly this.
+The pieces are generic and small:
 
-**Expected.** Text shadows work on every backend: on the GPU an approximation (e.g. the text
-drawn a few times, offset and faded, the way box shadows are stacked), or at least they are
-skipped instead of failing the frame. More generally, one unsupported operation should not
-drop the whole frame.
+```java
+public class NotifService extends NotificationListenerService {
+    static volatile NotifService instance;      // null while the system has not bound it (or access is off)
+    @Override public void onListenerConnected()    { instance = this; changed(); }
+    @Override public void onListenerDisconnected() { instance = null; changed(); }
+    @Override public void onNotificationPosted(StatusBarNotification sbn)  { changed(); }
+    @Override public void onNotificationRemoved(StatusBarNotification sbn) { changed(); }
+}
+```
 
-**Acceptance.** A window with `text("x").style(|s| s.text_glow(8.0, color))` shows the text with
-the GPU renderer (`DELTAUI_RENDERER` unset) on Android and desktop.
+```java
+// The playing session, else the first with metadata. The same access that lists notifications
+// lets the app read the media sessions (MediaSessionManager.getActiveSessions(component)).
+MediaSessionManager m = getSystemService(MediaSessionManager.class);
+for (MediaController c : m.getActiveSessions(notifComponent())) {
+    PlaybackState st = c.getPlaybackState();
+    if (st != null && st.getState() == PlaybackState.STATE_PLAYING) return c;
+    if (first == null && c.getMetadata() != null) first = c;
+}
+// controls: play, pause, toggle, next, prev  ->  c.getTransportControls().play() / .skipToNext() / ...
+```
 
-**Workaround (used).** `chrome::glow` applies `text_glow` only with `DELTAUI_RENDERER=cpu`
-(`adb shell am start -n dev.hibas.cyberpunklauncher/.MainActivity --es renderer cpu`); on the GPU
-the neon texts have their color but no glow. Also wanted: a public way to ask which renderer
-runs (or whether blurred shapes / filters are supported), instead of reading the env var.
+Rust side is a record parser (`src/notif.rs`: seven strings per notification, `key, package, app
+label, title, text, post time, clearable`; media is `package, app label, title, artist, playing`).
 
----
-
-## L21 — Tinted images (`tint` / `tint_with`) draw a solid box on the GPU renderer
-
-> **0.0.19:** Fixed in code (`widgets/display.rs`): the tint is applied to the pixels (cached per image and color) instead of a `SrcIn` group. Not tested on the device here; the launcher still draws icons as SVG masks.
-
-> **0.0.18:** Still open in 0.0.18: `widgets/display.rs` only got documentation, the tint still uses a `SrcIn` composite. The launcher draws app icons as an SVG mask with `currentColor` (`src/icons.rs`), so it doesn't need `tint`.
-
-**Type:** bug · **Priority:** P1 · **Status:** VERIFIED on a Pixel 10 (0.0.17), cause from source
-
-**Problem.** `widgets/display.rs:247-259` tints an image by drawing it in a group and then
-filling the whole box with the color using `Compose::SrcIn`. On the GPU renderer (Vello
-Hybrid) the drawer's themed icons showed as filled accent-colored bars, i.e. the fill was drawn
-without the `SrcIn` composite. On the CPU (headless tests) the tint is correct.
-
-**Expected.** The same picture on both renderers; or tint in the image upload (multiply the
-pixels by the color once) instead of a composite at paint time, which also costs less.
-
-**Acceptance.** `image(..).tint(accent)` of a PNG with a transparent background shows only the
-shape in the accent color with the GPU renderer.
-
-**Workaround (used).** The activity tints the icon pixels itself and returns a ready PNG;
-the icon is fetched again when the accent changes (`src/icons.rs`).
+**Acceptance.** `notifications()` / `media()` as signals that update on change, and
+`media_control(Action::Next)`; `access_granted()` and `request_access()` open the settings screen.
 
 ---
 
-## L22 — The soft keyboard's Enter / Done does not submit a text input on Android
+## L36 — Fuzzy, accent-folding text matching for lists
 
-> **0.0.18:** Fixed in 0.0.18: `deltaui_winit` 0.30.14 delivers `InputEvent::TextAction` as an Enter key press (`platform_impl/android/mod.rs:592`), and the editor lets Enter through in a single-line field while a word is being composed, so the word is part of the submitted text (`widgets/editor.rs:629`). The activity's `onEditorAction` workaround is gone (it would now run the line twice); the terminal keeps its RUN button. Not yet confirmed on the device.
+**Type:** extract · **Priority:** P3 · **Status:** VERIFIED (unit tests in `src/apps.rs`)
 
-**Type:** bug · **Priority:** P1 · **Status:** VERIFIED on a Pixel 10 (0.0.17), cause from source
+**What it should do.** `deltaui::text::fold("Über") == "uber"` (case, accents, `ß -> ss`, ...) and a
+ranked matcher usable by any filterable list or `search_field`:
 
-**Problem.** A single-line `text_input` asks the keyboard for the action `Done`
-(`android.rs:526`, `set_ime_kind`). The keyboard's Enter key then sends an *editor action*,
-which `android-activity` delivers as `InputEvent::TextAction`. `deltaui_winit`'s Android event
-loop handles `MotionEvent`, `KeyEvent` and `TextEvent` and drops everything else
-(`deltaui_winit/src/platform_impl/android/mod.rs:592`), so `on_submit` never runs. A typed
-newline doesn't help either: single-line inputs turn it into a space (`widgets/editor.rs:197`).
+```rust
+deltaui::text::match_score("Play TV", "ptv")   // Some(300+...): letters in order, gaps allowed
+deltaui::text::match_score("Signal", "sigmal") // Some(600): one wrong letter, for longer queries
+deltaui::text::match_score("Signal", "xyz")    // None
+```
 
-**Expected.** The keyboard's Enter / Done / Go / Search on a single-line input calls
-`on_submit` (map `TextAction` to an Enter key press, or call the submit directly).
+**Why in deltaui.** `search_field` has `on_search`, but every app writes its own matching, and the
+common first version (`contains`) fails real users: umlauts (`Ä` sorting and searching with `A`),
+typos and "initials" searches. A good default takes about 60 lines and no dependencies:
 
-**Acceptance.** On a device, typing in a `text_input(..).on_submit(f)` and pressing the
-keyboard's Enter key calls `f`.
+```rust
+/// How well `query` matches `label`, lower is better; `None` if it doesn't. Both are folded
+/// (case, accents). In order of quality: a prefix of the name, the start of a word, anywhere in
+/// the name, the letters in order with gaps (`ptv` finds `Play TV`), and, for longer queries,
+/// one wrong or swapped letter (`sigmal`, `signla`).
+pub fn match_score(label: &str, query: &str) -> Option<u32> {
+    let (hay, q): (Vec<char>, Vec<char>) = (fold(label).chars().collect(), fold(query.trim()).chars().collect());
+    ...
+    // Exact substring: the earlier and the more word-like, the better.
+    if let Some(pos) = (0..=hay.len() - q.len()).find(|&i| hay[i..i + q.len()] == q[..]) {
+        let word_start = pos == 0 || !hay[pos - 1].is_alphanumeric();
+        return Some(match (pos, word_start) { (0, _) => 0, (_, true) => 100 + pos as u32, _ => 200 + pos as u32 });
+    }
+    // letters in order, gaps allowed: 300 + gaps * 4 + first; one typo (len >= 4): 600 + pos
+}
+```
 
-**More findings (OnePlus 9 Pro, Android 14, 0.0.17).**
-- The editor ignores every key while an IME composition is active
-  (`widgets/editor.rs`, `if ev.state != KeyState::Down || ed.borrow().editor.is_composing()`), and
-  Gboard keeps the word being typed in composition until space. So even a real Enter key press
-  does nothing while the user is in the middle of a word.
-- An Enter injected from Java with `GameActivity.onKeyDown(KEYCODE_ENTER, ..)` did not reach
-  deltaui's `on_key` on this device either (a log in the root handler never fired), so mapping the
-  action to a key press from the activity does not work; the workaround below uses a signal.
+and the grouping/sorting half of the same need: the drawer files `Ä`, `Ö`, `Ü` under `A`, `O`,
+`U` and digits/symbols under `#` using the same `fold`. With `ICU` on Android a locale-aware collator
+would be better still; `fold` is the dependency-free fallback.
 
-**Workaround (used, replaces the key press above).** `MainActivity.onEditorAction` finishes the
-composing text (reflection on `GameActivity.InputEnabledSurfaceView.mInputConnection`), then 80 ms
-later calls `nativeEditorAction`; the terminal runs `st.input` on that signal.
-A RUN button in the terminal does the same.
-
----
-
-## L23 — `image` / `image_async` take their pixel size as logical size and ignore the box
-
-> **0.0.18:** Fixed in 0.0.18 for the box: a size in the style of `image` / `image_async` now wins (see L16), verified in the harness (a 112 px image sized 28 px). Without a size the image is still one pixel per logical px, now documented (`widgets/display.rs:177`). The launcher keeps the SVG mask for icons because of L21.
-
-**Problem.** `ImageView` measures as the image's pixel size (`src/widgets/display.rs`, the
-`measure` closure of `custom_leaf`), in logical px. An icon PNG decoded at 56 px for a 28 px slot
-makes the row grow and the label move (a 56 px image beside a 28 px style size laid out about 4×
-too big on a density-3.5 phone); a PNG at the right logical size is blurry because it is drawn at
-1 px per logical px and then upscaled. Putting `.style(|s| s.size(28.0, 28.0))` on the
-`image_async` (which wraps the image in a `dynamic`) did not constrain it. There is no `min_size`
-/ `max_size` in `Style` to clamp it, and no way to ask for a decode at the window scale.
-
-**Proposal.** Treat an image's pixels as device px (divide by the window scale) or let an explicit
-style size win, and let `ImageSource` be decoded for a target size. A way to read the window scale
-for loading (`WindowHandle::scale_factor` is not public outside the crate) would help too.
-
-**Workaround (used).** The themed icon PNG is wrapped in an SVG with a 24×24 viewBox (a mask with
-`currentColor`, `src/icons.rs`), which has a fixed logical size and is drawn at screen resolution,
-inside a `center(dynamic(..))` box of the icon size (a bare `dynamic` stretches the row).
+**Acceptance.** `fold`, `match_score` and `filter_ranked(items, query, |i| label)` in `deltaui`
+(feature `text` is fine); `search_field(..).matcher(...)` optional.
 
 ---
 
-## L24 — Android: the safe area contains the keyboard, the root pads by it, and the cutout needs a theme item
+## L40 — App icon to a one-color silhouette (themed icon) on the Java side
 
-> **0.0.18:** Documented in 0.0.18: `WindowHandle::safe_area` says it includes the keyboard on Android and that the root already pads by it (`window.rs:301`), and `android.rs` has an "Insets and the keyboard" section and the cutout theme item.
+**Type:** extract (companion crate, with L35/L34) · **Priority:** P3 · **Status:** VERIFIED (device)
 
-**Problem.** (1) `system_insets` (`src/android.rs`) adds `ime` to bars and cutout, and the window
-root pads its content by `safe_area` (`src/window.rs`). A page that also pads itself by
-`safe_area().bottom` (the natural reading of the docs) counts the keyboard twice: the launcher's
-terminal collapsed to almost nothing when the keyboard opened. (2) With the default theme Android
-letterboxes the camera cutout: a black bar at the top (the surface is 3088 px high on a 3216 px
-display) and `safe_area().top` is 0. It only goes away with
-`android:windowLayoutInDisplayCutoutMode` = `shortEdges` in the activity theme (API 27+), which
-also makes `safe_area().top` the cutout height. Neither is in the Android setup notes (L19).
+**What it should do.** Given a package name, return a PNG of its launcher icon reduced to a single
+color, so a themed UI can draw every app in its accent color: the system's *themed icon*
+(`AdaptiveIconDrawable.getMonochrome()`, Android 13+) when the app has one, else the foreground
+layer, flattened to alpha-only.
 
-**Proposal.** Document that the root already applies the safe area and that it contains the
-keyboard (or expose bars and keyboard height separately), and add the theme item to the
-documented setup / template theme.
+**Why in deltaui.** The icon APIs are awkward and each app gets edge cases wrong. The launcher
+learned three that are not documented anywhere obvious:
 
-**Workaround (used).** The terminal's input row adds no inset of its own (`src/term_ui.rs`);
-`values-v27/styles.xml` sets the cutout mode.
+```java
+// Adaptive layers are 108dp with only the middle 72dp visible: draw them 1.5x so the
+// visible part fills the bitmap.
+int q = size / 4;
+layer.setBounds(-q, -q, size + q, size + q);
+layer.draw(canvas);
+if (isBlank(bmp) && layer instanceof InsetDrawable) {
+    // Some apps (Drive) wrap the vector in an InsetDrawable that draws nothing here while the
+    // vector itself draws fine. The wrapper only insets it (about 96 of the 108dp), so the inner
+    // drawable gets that share of the 1.5x size.
+    Drawable inner = ((InsetDrawable) layer).getDrawable();
+    ...
+}
+silhouette(bmp, argb, shapeOnly);   // every pixel gets argb's color, only the alpha keeps the picture
+```
 
+and the step after it: a themed layer or a sparse foreground keeps its alpha (the shape), but a
+*mostly filled* picture (a logo on a colored tile) would become a solid blob, so there the alpha
+follows how far each pixel's brightness is from the average (`silhouette`, `MainActivity.java`).
+The launcher also keeps a hand-drawn glyph catalog for the apps whose icons look wrong as a
+silhouette (`src/glyphs.rs`, about 300 package names; `glyphs` in the terminal shows them all), which is the app-specific part that
+stays out of deltaui.
 
-## L25 — Android: `Destroy` is ignored, `android_main` never returns, the next start hangs
-
-> **0.0.19:** Fixed: `deltaui_winit` 0.30.15 exits the event loop on `Destroy`. Verified on the device: after a destroy the same process runs `android_main` again and the launcher comes up; the workaround is removed.
-
-**Problem.** `deltaui_winit` (`platform_impl/android/mod.rs`, `MainEvent::Destroy`) only logs
-"TODO: forward onDestroy notification to application" and keeps the loop running. The native
-glue's `android_app_free` (called from `GameActivity.onDestroy` on the **main thread**) waits for
-`android_main` to return. Android destroys background activities while keeping the process, so the
-main thread blocks for good: logcat shows "Activity destroy timeout", the old process stays alive
-and every later start of the app hangs on the splash screen (Android logo) until the process is
-killed.
-
-**Repro.** Start the app, send it to the background until Android destroys the activity (or force
-it, e.g. `adb shell cmd locale set-app-locales <pkg> --locales en-US`, a configuration change the
-manifest does not handle), then start it again: it stays on the splash.
-
-**Proposal.** On `Destroy`, exit the event loop (`event_loop.exit()`) so `android_main` returns,
-and make a second `android_main` in the same process work (or document that it must not).
-
-**Workaround (was used, removed with 0.0.19).** `MainActivity.onDestroy` killed the process before
-calling `super`, so the next start was a clean one.
-
-
-## L26 — Android: the surface is torn down in the background, and returning shows the wallpaper until the first frame
-
-**Problem.** When another app is in front, Android stops the activity and destroys the
-`SurfaceView`'s surface (`GameActivity.surfaceDestroyed`). On the way back the window is shown
-first and the surface is created a few frames later; until the first frame is drawn into it, a
-`SurfaceView` without a buffer is a transparent hole, so what is behind shows through: the system
-wallpaper, plus the system's home transition. For a launcher this is a visible flash every time
-an app is closed. The window background (`windowBackground`) does not help, since the surface
-hole is cut out of it.
-
-What deltaui could do about it:
-
-1. **Keep the last frame / do not tear down on stop.** Hold on to the previous contents (or a
-   solid color) and keep presenting them until the new surface has its first frame, instead of
-   leaving the hole empty.
-2. **Cover the surface in `DeltauiActivity`.** Show an opaque view over the content from
-   `surfaceDestroyed` and remove it once the first frame after `surfaceCreated` was presented.
-   The window background color (or a `App` option) would be the cover color.
-3. **Expose "first frame presented".** Today the app can only poll `frames_painted()`, which
-   counts frames the host drew, not frames that reached a live surface, and has no Java-side
-   callback. An `on_first_frame` hook (or a `DeltauiActivity` method called after the first
-   present on a new surface) would make the cover exact.
-4. **Document the theme.** A theme without window animations and with `windowIsTranslucent=false`
-   / `windowShowWallpaper=false` belongs in the Gradle setup docs (see L19, L24).
-
-**Fixed in 0.0.20.** `DeltauiActivity` shows an opaque cover from `surfaceDestroyed` and removes
-it when the native side reports a presented frame (`deltauiFirstFramePresented`), with a 700 ms
-fallback; `deltauiCoverColor` sets its color. The launcher's own workaround (a cover view in
-`MainActivity`, polling `frames_painted()` from Rust) was removed. The launcher's theme still
-**Still open after 0.0.20:** the cover is plain black, and the first frame after coming back takes
-about 340 ms, often longer than the closing animation of the app being left, so the closing app
-slides away over black. The launcher works around it in `MainActivity`: `onPause` takes a
-`PixelCopy` of the `SurfaceView`, and `surfaceDestroyed` (after `super`) sets it as the
-background of the cover. deltaui could do this itself (a `deltauiCoverSnapshot` option in
-`DeltauiActivity`), and ideally make the first frame faster. The launcher's theme still
-sets `windowAnimationStyle` to no animations, `windowIsTranslucent=false` and
-`windowShowWallpaper=false`.
-
-## L27 — A transparent window (`App::transparent`) is not cleared between frames
-
-**Problem.** With `App::transparent(true)` and a theme `background` of alpha 0 (and the surface
-format translucent, see L11), the first frame looks right: the wallpaper shows through. Every
-following frame is painted on top of the previous one: the surface is not cleared, and the
-window fill (`paint.rs`: `fill_rect(window, background)`) is a normal source-over fill, which with
-a transparent color does nothing. Everything with alpha (a 35 % scrim, the 0.82 panels, glitch bars)
-stacks up, the picture gets darker with each redraw until it is black, and old glitch bars stay.
-Opaque drawing is not affected, which is why it was never seen.
-
-**Device.** OnePlus, GPU renderer. In the launcher the `wall` background (scrim at alpha 0.35 over
-the wallpaper) halves in brightness within seconds (screenshot size 2.2 MB → 1.5 MB in 20 s).
-
-**Tried in the app (no effect).** Painting the scrim with `Compose::Copy` as a fill composite, a group
-with `Compose::Clear`, a group with `Compose::Copy`.
-
-**Proposal.** Clear the render target to transparent at the start of every frame when the window is
-transparent (the load op of the target texture, or a `Clear` fill before the window fill), on the
-GPU and the CPU path.
-
----
+**Acceptance.** `deltaui_android_sys::app_icon_mono(package, size_px, rgb)` returns a PNG (or `None`)
+with the same result as the launcher's; plus `app_icon(package, size_px)` for the colored icon.
 
 ---
 
