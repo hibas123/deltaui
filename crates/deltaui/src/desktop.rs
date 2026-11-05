@@ -205,6 +205,17 @@ fn winit_cursor(c: Cursor) -> CursorIcon {
     }
 }
 
+/// The platform's time of the touch being handled (Android's `MotionEvent` time), 0 if unknown.
+fn touch_time() -> u64 {
+    #[cfg(target_os = "android")]
+    {
+        use winit::platform::android::last_touch_time;
+        return last_touch_time().max(0) as u64;
+    }
+    #[cfg(not(target_os = "android"))]
+    0
+}
+
 fn mods_from(m: &ui_events::keyboard::Modifiers) -> Mods {
     Mods { shift: m.shift(), ctrl: m.ctrl(), alt: m.alt(), meta: m.meta() }
 }
@@ -709,6 +720,7 @@ impl ApplicationHandler<Wake> for Host {
                     touch: matches!(info.pointer_type, ui_events::pointer::PointerType::Touch),
                     id: info.pointer_id.map(|i| i.get_inner().get()).unwrap_or(1),
                     mods,
+                    time_ns: touch_time(),
                 }};
                 let btn = |b: Option<ui_events::pointer::PointerButton>| match b {
                     None | Some(ui_events::pointer::PointerButton::Primary) => 0u8,
@@ -721,10 +733,10 @@ impl ApplicationHandler<Wake> for Host {
                     P::Up(b) => input::pointer(win, to_ev(Phase::Up, btn(b.button), &b.state, &b.pointer)),
                     P::Move(u) => input::pointer(win, to_ev(Phase::Move, 0, &u.current, &u.pointer)),
                     P::Cancel(info) => {
-                        let ev = PointerEvent { phase: Phase::Cancel, x: 0.0, y: 0.0, button: 0, touch: matches!(info.pointer_type, ui_events::pointer::PointerType::Touch), id: info.pointer_id.map(|i| i.get_inner().get()).unwrap_or(1), mods };
+                        let ev = PointerEvent { phase: Phase::Cancel, x: 0.0, y: 0.0, button: 0, touch: matches!(info.pointer_type, ui_events::pointer::PointerType::Touch), id: info.pointer_id.map(|i| i.get_inner().get()).unwrap_or(1), mods, time_ns: 0 };
                         input::pointer(win, ev)
                     }
-                    P::Leave(_) => input::pointer(win, PointerEvent { phase: Phase::Move, x: -1.0, y: -1.0, button: 0, touch: false, id: 1, mods }),
+                    P::Leave(_) => input::pointer(win, PointerEvent { phase: Phase::Move, x: -1.0, y: -1.0, button: 0, touch: false, id: 1, mods, time_ns: 0 }),
                     P::Gesture(g) => {
                         // A touchpad pinch zooms what is under the pointer.
                         if let ui_events::pointer::PointerGesture::Pinch(delta) = g.gesture {

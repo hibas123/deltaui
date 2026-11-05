@@ -4,6 +4,23 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## 0.0.23
+
+### Fixed (Android scrolling)
+
+- Flings use the real time of the touch (`PointerEvent::time_ns`: Android's `MotionEvent` time, the
+  DOM event's time stamp on the web) instead of the time the event is handled at. Events arrive in
+  bursts, which made slow drags fling at full speed. Without a platform time the span counts for at
+  least 50 ms. Needs `deltaui_winit` 0.30.16 (`platform::android::last_touch_time`).
+
+### Added
+- `ViewExt::flex_equal(factor)`: like `flex`, but from a zero basis (CSS `flex: n 1 0`), so children with the same factor get equal sizes whatever their content.
+- `deltaui::focus_when_mounted(id, tries)` (was crate-private) and `autofocus()` on `text_input` and `search_field`.
+- `search_field(..).on_close(f)`: Escape (Back on Android) calls `f` when the query is already empty; the first Escape still clears a query.
+
+### Fixed
+- A text with `clip()` or `ellipsis()` no longer widens the scroll extent of the page around it by its uncut width (a long notification title made a vertical page scroll sideways).
+
 ## 0.0.22 - 2026-11-05
 
 ### Fixed

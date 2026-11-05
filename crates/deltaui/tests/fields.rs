@@ -187,3 +187,22 @@ fn text_area_scroll_bar_can_be_dragged() {
     // The text was not selected by the drag.
     assert_eq!(value.get_untracked().lines().count(), 60);
 }
+
+#[test]
+fn search_field_autofocus_and_escape_on_empty() {
+    let mut state = None;
+    let mut h = Harness::with_size(320, 120, || {
+        let query = signal(String::new());
+        let closed = signal(0u32);
+        state = Some((query, closed));
+        column((search_field(query).autofocus().on_close(move || closed.update(|n| *n += 1)),)).style(|s| s.padding(16.0))
+    });
+    h.pump_settled();
+    let (query, closed) = state.unwrap();
+    assert!(h.focused().is_some(), "autofocus");
+    h.type_text("ab");
+    h.press_key(NamedKey::Escape);
+    assert_eq!((query.get(), closed.get()), (String::new(), 0), "first Escape clears");
+    h.press_key(NamedKey::Escape);
+    assert_eq!(closed.get(), 1, "second Escape closes");
+}

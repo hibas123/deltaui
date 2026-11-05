@@ -196,7 +196,14 @@ pub trait ViewExt: View + Sized {
 
     /// Lets the view grow inside a row/column with the given flex factor.
     fn flex(self, factor: f64) -> Flexed<Self> {
-        Flexed { inner: self, factor }
+        Flexed { inner: self, factor, equal: false }
+    }
+
+    /// Like [`flex`](Self::flex), but the share is taken from a zero basis (CSS `flex: n 1 0`):
+    /// children with the same factor get the same size whatever their content, so the buttons
+    /// of two rows line up in columns.
+    fn flex_equal(self, factor: f64) -> Flexed<Self> {
+        Flexed { inner: self, factor, equal: true }
     }
 
     /// Disables the view (and all its children) while `f` returns `true`.
@@ -337,13 +344,19 @@ impl<V: View> View for Aligned<V> {
 pub struct Flexed<V> {
     inner: V,
     factor: f64,
+    equal: bool,
 }
 
 impl<V: View> View for Flexed<V> {
     fn build(self) -> Element {
         let element = self.inner.build();
-        let f = self.factor;
-        with_tree(|t| t.set_spec(element.id, |s| s.flex = Some(f)));
+        let (f, equal) = (self.factor, self.equal);
+        with_tree(|t| {
+            t.set_spec(element.id, |s| {
+                s.flex = Some(f);
+                s.flex_equal = equal;
+            })
+        });
         element
     }
 }

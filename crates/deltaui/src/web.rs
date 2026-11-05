@@ -685,6 +685,7 @@ fn install_listeners(canvas: &HtmlCanvasElement, input: &HtmlTextAreaElement) {
                 touch: e.pointer_type() == "touch",
                 id: e.pointer_id().max(1) as u64,
                 mods: mods_of(&e),
+                time_ns: (e.time_stamp() * 1e6) as u64,
             };
             with_shell(|shell| {
                 input::pointer(shell.win, ev);

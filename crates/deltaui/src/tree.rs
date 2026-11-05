@@ -52,6 +52,8 @@ pub(crate) enum Ctx {
 pub struct Spec {
     /// Flex factor in a row or column.
     pub flex: Option<f64>,
+    /// With `flex`: the share starts from a zero basis, so equal factors give equal sizes.
+    pub flex_equal: bool,
     /// Alignment inside a grid or overlay (`zstack`), 0 to 1 on both axes.
     pub align: Option<(f32, f32)>,
     /// A grid cell: column, row, column span, row span.
@@ -219,7 +221,7 @@ pub(crate) struct TouchScroll {
     pub last: (f64, f64),
     pub moved: bool,
     /// Recent movement for a flick: (time, dx, dy).
-    pub samples: Vec<(deltaui_reactive::Instant, f64, f64)>,
+    pub samples: Vec<(f64, f64, f64)>,
 }
 
 /// Counters, for tests and benchmarks.
@@ -397,6 +399,8 @@ impl Tree {
         let mut base = TStyle::default();
         if matches!(overflow, Overflow::Clip | Overflow::Ellipsis) {
             base.min_size.width = length(0.0);
+            // What is cut off must not widen the scroll extent of the page around it.
+            base.overflow.x = taffy::Overflow::Clip;
         }
         let id = self.taffy.new_leaf_with_context(base.clone(), Ctx::Text(leaf)).unwrap();
         self.register(id, base)
@@ -700,6 +704,9 @@ impl Tree {
         let sp = &n.spec;
         if let Some(f) = sp.flex {
             s.flex_grow = f as f32;
+            if sp.flex_equal {
+                s.flex_basis = length(0.0);
+            }
             if main_is_x {
                 s.min_size.width = length(0.0);
             } else {
@@ -1000,8 +1007,13 @@ impl Tree {
         } else {
             return;
         }
-        let min = if matches!(overflow, Overflow::Clip | Overflow::Ellipsis) { length(0.0) } else { auto() };
-        self.set_base(id, |b| b.min_size.width = min);
+        let cut = matches!(overflow, Overflow::Clip | Overflow::Ellipsis);
+        let min = if cut { length(0.0) } else { auto() };
+        let ox = if cut { taffy::Overflow::Clip } else { taffy::Overflow::Visible };
+        self.set_base(id, |b| {
+            b.min_size.width = min;
+            b.overflow.x = ox;
+        });
         self.taffy.mark_dirty(id).unwrap();
         self.node_mut(id).scene = None;
     }

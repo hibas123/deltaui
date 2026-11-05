@@ -339,7 +339,7 @@ impl Harness {
     // --- MARK: Pointer
 
     fn pointer(&mut self, phase: Phase, pos: Point, button: u8, touch: bool, id: u64) {
-        input::pointer(self.win, PointerEvent { phase, x: pos.x, y: pos.y, button, touch, id, mods: self.mods });
+        input::pointer(self.win, PointerEvent { phase, x: pos.x, y: pos.y, button, touch, id, mods: self.mods, time_ns: 0 });
         self.pump();
     }
 

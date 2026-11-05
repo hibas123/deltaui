@@ -767,7 +767,7 @@ checksum = "be1e0bca6c3637f992fc1cc7cbc52a78c1ef6db076dbf1059c4323d6a2048376"
 
 [[package]]
 name = "deltaui"
-version = "0.0.22"
+version = "0.0.23"
 dependencies = [
  "accesskit",
  "accesskit_unix",
@@ -855,7 +855,7 @@ dependencies = [
 
 [[package]]
 name = "deltaui_macros"
-version = "0.0.22"
+version = "0.0.23"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -864,7 +864,7 @@ dependencies = [
 
 [[package]]
 name = "deltaui_reactive"
-version = "0.0.22"
+version = "0.0.23"
 dependencies = [
  "indexmap",
  "js-sys",
@@ -933,9 +933,9 @@ dependencies = [
 
 [[package]]
 name = "deltaui_winit"
-version = "0.30.15"
+version = "0.30.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "49622affbd0dd6007903a8087f3dd67a3f07c25cb2f102eacfd6c0125cf283be"
+checksum = "4b70cfc7c5f89225c1f3f8533215f546fb996ecd118ae82a38cefdb9d1f80b3c"
 dependencies = [
  "ahash",
  "android-activity",
@@ -1366,7 +1366,7 @@ dependencies = [
 
 [[package]]
 name = "gallery"
-version = "0.0.22"
+version = "0.0.23"
 dependencies = [
  "deltaui",
  "web-sys",

@@ -103,6 +103,12 @@ impl TextInputView {
         self.cfg.read_only = true;
         self
     }
+
+    /// Takes the focus when the field is shown (on Android the soft keyboard opens with it).
+    pub fn autofocus(mut self) -> Self {
+        self.cfg.autofocus = true;
+        self
+    }
 }
 field_view!(TextInputView);
 
@@ -123,6 +129,8 @@ crate::view::forward!(TextInputView {
     fn font_size(size: f32);
     /// [`TextInputView::read_only`](crate::widgets::TextInputView::read_only).
     fn read_only();
+    /// [`TextInputView::autofocus`](crate::widgets::TextInputView::autofocus).
+    fn autofocus();
 });
 
 // --- MARK: Text area
@@ -337,6 +345,8 @@ pub fn search_field(query: Signal<String>) -> SearchFieldView {
         query,
         placeholder: crate::view::IntoText::into_text(crate::i18n::ui("search")),
         on_search: None,
+        on_close: None,
+        autofocus: false,
         delay: std::time::Duration::from_millis(250),
     }
 }
@@ -346,6 +356,8 @@ pub struct SearchFieldView {
     query: Signal<String>,
     placeholder: crate::view::TextSource,
     on_search: Option<Rc<dyn Fn(String)>>,
+    on_close: Option<Box<dyn FnMut()>>,
+    autofocus: bool,
     delay: std::time::Duration,
 }
 
@@ -359,6 +371,19 @@ impl SearchFieldView {
     /// Called with the query once typing pauses, and right away on Enter or clearing.
     pub fn on_search(mut self, f: impl Fn(String) + 'static) -> Self {
         self.on_search = Some(Rc::new(f));
+        self
+    }
+
+    /// Called on Escape (Back on Android) when the field is already empty. The first Escape
+    /// clears a query as before; without this the empty field still consumes the key.
+    pub fn on_close(mut self, f: impl FnMut() + 'static) -> Self {
+        self.on_close = Some(Box::new(f));
+        self
+    }
+
+    /// Takes the focus when the field is shown.
+    pub fn autofocus(mut self) -> Self {
+        self.autofocus = true;
         self
     }
 
@@ -396,14 +421,24 @@ impl View for SearchFieldView {
             });
         }
         let (submit, clear) = (report.clone(), report);
-        let input = crate::widgets::text_input(query)
+        let mut on_close = self.on_close;
+        let mut input = crate::widgets::text_input(query)
             .placeholder(self.placeholder)
             .on_submit(move |text| submit(text))
             .on_cancel(move || {
+                if let Some(close) = on_close.as_mut()
+                    && query.get_untracked().is_empty()
+                {
+                    close();
+                    return;
+                }
                 query.set(String::new());
                 clear(String::new());
-            })
-            .style(|s| s.fill_width().padding_each(6.0, 32.0, 6.0, 32.0));
+            });
+        if self.autofocus {
+            input = input.autofocus();
+        }
+        let input = input.style(|s| s.fill_width().padding_each(6.0, 32.0, 6.0, 32.0));
         let clear_button = crate::control::show(
             move || query.with(|q| !q.is_empty()),
             move || {

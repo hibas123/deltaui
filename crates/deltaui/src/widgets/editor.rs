@@ -46,6 +46,8 @@ pub(crate) struct EditorConfig {
     pub mono: bool,
     pub family: Option<&'static str>,
     pub read_only: bool,
+    /// Takes the focus once it is mounted.
+    pub autofocus: bool,
 }
 
 impl EditorConfig {
@@ -62,6 +64,7 @@ impl EditorConfig {
             mono: false,
             family: None,
             read_only: false,
+            autofocus: false,
         }
     }
 }
@@ -377,6 +380,7 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
     let value = cfg.value;
     let multiline = cfg.multiline;
     let password = cfg.password;
+    let autofocus = cfg.autofocus;
     let ed = Rc::new(RefCell::new(Ed::new(&cfg)));
     ed.borrow_mut().set_text(&value.get_untracked());
 
@@ -952,5 +956,8 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
         h.preedit = Some(preedit);
     });
 
+    if autofocus {
+        crate::input::focus_when_mounted(wrapper, 8);
+    }
     Element::new(wrapper)
 }

@@ -433,7 +433,7 @@ impl Tree {
                         }
                         let (dx, dy) = (x - ts.last.0, y - ts.last.1);
                         ts.last = (x, y);
-                        ts.samples.push((deltaui_reactive::Instant::now(), dx, dy));
+                        ts.samples.push((event_secs(&ev), dx, dy));
                         if ts.samples.len() > 6 {
                             ts.samples.remove(0);
                         }
@@ -446,12 +446,13 @@ impl Tree {
                     let ts = self.touch_scroll.take().unwrap();
                     let area = ts.area;
                     let moved = ts.moved;
-                    let now = deltaui_reactive::Instant::now();
-                    let recent: Vec<_> = ts.samples.iter().filter(|(t, ..)| now.duration_since(*t).as_millis() < 100).collect();
+                    let now = event_secs(&ev);
+                    let recent: Vec<_> = ts.samples.iter().filter(|(t, ..)| now - *t < 0.1).collect();
                     calls.push(Box::new(move || crate::widgets::touch::pull_end(area)));
                     if moved {
                         if ev.phase == Phase::Up && recent.len() >= 2 {
-                            let span = recent.last().unwrap().0.duration_since(recent[0].0).as_secs_f64().max(0.016);
+                            // Without the platform's times a burst looks instant: count at least 50 ms.
+                            let span = (recent.last().unwrap().0 - recent[0].0).max(0.05);
                             let (sx, sy) = recent[1..].iter().fold((0.0, 0.0), |a, (_, dx, dy)| (a.0 + dx, a.1 + dy));
                             let v = ((sx / span).clamp(-4000.0, 4000.0), (sy / span).clamp(-4000.0, 4000.0));
                             calls.push(Box::new(move || crate::widgets::touch::fling(area, v)));
@@ -777,6 +778,21 @@ pub struct PointerEvent {
     pub touch: bool,
     pub id: u64,
     pub mods: Mods,
+    /// When the finger was really there (ns, any steady clock), or 0 when the platform does not say.
+    /// Events arrive in bursts, so the time they are handled at is no measure of speed.
+    pub time_ns: u64,
+}
+
+/// The time of a pointer event in seconds: the platform's, or the time it is handled at.
+fn event_secs(ev: &PointerEvent) -> f64 {
+    thread_local! {
+        static EPOCH: deltaui_reactive::Instant = deltaui_reactive::Instant::now();
+    }
+    if ev.time_ns != 0 {
+        ev.time_ns as f64 / 1e9
+    } else {
+        EPOCH.with(|e| e.elapsed().as_secs_f64())
+    }
 }
 
 /// Routes a pointer event; returns whether anything may need a redraw.
@@ -896,6 +912,16 @@ pub(crate) fn dispatching_window() -> Option<WinId> {
 thread_local! {
     /// Set while Enter/Space calls a click handler: the click count is 0 then.
     pub(crate) static KEYBOARD_ACTIVATION: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Focuses `id` as soon as it is part of a window. A page built by `dynamic` is mounted a moment
+/// after the build returns, so [`focus`] would fail there; this retries up to `tries` times.
+pub fn focus_when_mounted(id: NodeId, tries: u32) {
+    deltaui_reactive::spawn_local(async move {
+        if !focus(id) && tries > 0 {
+            focus_when_mounted(id, tries - 1);
+        }
+    });
 }
 
 /// Focuses `id` (or the first focusable node inside it).
