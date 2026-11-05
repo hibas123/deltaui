@@ -621,7 +621,8 @@ impl ApplicationHandler<Wake> for Host {
                 use winit::event::Ime;
                 match ime {
                     Ime::Commit(s) => {
-                        input::preedit(win, "", None);
+                        // The field ends its own composition when it takes the text. Clearing it
+                        // first would hand the keyboard the old text while the new is on its way.
                         input::commit_text(win, s);
                     }
                     Ime::Preedit(s, cursor) => {

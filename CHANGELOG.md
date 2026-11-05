@@ -4,6 +4,11 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## 0.0.22 - 2026-11-05
+
+### Fixed
+- Android: characters typed quickly on the soft keyboard were skipped. Committing text first cleared the composition, which handed the keyboard the field's old text and overwrote what it had typed meanwhile; the field now ends its composition itself when it takes the text.
+
 ## 0.0.21 - 2026-11-05
 
 ### Fixed
