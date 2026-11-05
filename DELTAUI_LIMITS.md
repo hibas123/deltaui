@@ -27,7 +27,7 @@ Handover document: each item can be given to someone as a self-contained fix/fea
 | L9 | `ViewSeq` is not implemented for `()` | Ergonomics | P3 | VERIFIED | FIXED |
 | L10 | Gesture conflicts for swipe navigation | Risk | P2 | UNVERIFIED | FIXED (used, test swipes over the log) |
 | L11 | Transparent window / wallpaper on Android | Risk | P3 | UNVERIFIED | ADDED (not used, device untested) |
-| L12 | `Theme::cybercore()` cannot be recolored | Feature | P2 | VERIFIED | FIXED in the repo (`Theme::cybercore_with`, 0.0.20) |
+| L12 | `Theme::cybercore()` cannot be recolored | Feature | P2 | VERIFIED | OPEN (0.0.18) |
 | L13 | `terminal` widget: no input signal, completion or history | Feature | P3 | SOURCE | FIXED (not adopted) |
 | L14 | `zstack` sizes its cell by content (long pages overflow) | Bug | P2 | VERIFIED | FIXED (used: `zstack`) |
 | L15 | `dynamic` in a grid cell loses the cell on rebuild | Bug | P2 | VERIFIED (app) | FIXED 0.0.17 (workaround removed) |
@@ -41,7 +41,8 @@ Handover document: each item can be given to someone as a self-contained fix/fea
 | L23 | `image` / `image_async` lays out at its pixel size as logical px and ignores the box size | Bug | P2 | VERIFIED (device) | FIXED 0.0.18 (verified in the harness) |
 | L24 | Android: `safe_area()` includes the keyboard and the root already pads by it; the window needs a theme item to draw into the camera cutout; both undocumented | Docs | P2 | VERIFIED (device) | DOCUMENTED 0.0.18 |
 | L25 | Android: `MainEvent::Destroy` is ignored, the event loop never exits, so `GameActivity.onDestroy` blocks the main thread and the app hangs on the splash at the next start | Bug | P1 | VERIFIED (device) | FIXED 0.0.19 (verified on device) |
-| L26 | Android: the surface is destroyed in the background and comes back empty, so the wallpaper flashes when the app returns; the app cannot tell when the first frame is on screen | Bug / API | P2 | VERIFIED (code; device test pending) | FIXED in the repo (0.0.20; installed on a device, flash not yet checked) |
+| L26 | Android: the surface is destroyed in the background and comes back empty, so the wallpaper flashes when the app returns; the app cannot tell when the first frame is on screen | Bug / API | P2 | VERIFIED (device) | FIXED 0.0.20 (cover in `DeltauiActivity`; workaround removed; device test pending) |
+| L27 | Android: a translucent window is never cleared between frames, so everything drawn with alpha stacks on the previous frame and the screen gets darker | Bug | P1 | VERIFIED (device) | FIXED 0.0.21 (device test pending) |
 
 ---
 
@@ -295,6 +296,8 @@ and a list of the conflicts found, each turned into its own item here.
 
 > **0.0.16:** Added in 0.0.16: `App::transparent` makes the Android window translucent with the wallpaper behind it (upstream says: not tested on devices). Not used: a wallpaper background would make the window translucent in every mode, which costs compositing (battery).
 
+> **Device test (0.0.20):** `App::transparent` alone shows black on Android. Three more things were needed: (1) the theme's `background` must have alpha 0, because every frame starts with a fill of the window with it; (2) the `SurfaceView`'s own format has to be translucent (`getHolder().setFormat(PixelFormat.TRANSLUCENT)`), the window format is not enough; (3) `windowBackground` transparent in the activity theme. With these the launcher shows the wallpaper (the `wall` background). `DeltauiActivity` could do (2) in `deltauiTransparent`, and `App::transparent` could clear to transparent instead of the theme color.
+
 **Type:** risk · **Priority:** P3 · **Status:** UNVERIFIED
 
 `App::transparent(true)` is documented for desktop (`src/app.rs:41-60`); there is no Android
@@ -312,8 +315,6 @@ backend; otherwise document it as unsupported.
 > **0.0.16:** Still open in 0.0.16 (`src/theme.rs` unchanged).
 
 > **0.0.18:** Still open in 0.0.18 (`theme.rs` unchanged).
-
-> **0.0.20:** `Theme::cybercore_with(accent)` recolors every component; hover/pressed shades derive from the accent. `cybercore()` is `cybercore_with(cyan)`, with slightly different derived shades. The launcher can drop its copy in `src/scheme.rs`.
 
 **Type:** feature · **Priority:** P2 · **Status:** VERIFIED (used in `src/scheme.rs`)
 
@@ -715,20 +716,40 @@ What deltaui could do about it:
 4. **Document the theme.** A theme without window animations and with `windowIsTranslucent=false`
    / `windowShowWallpaper=false` belongs in the Gradle setup docs (see L19, L24).
 
-**Fixed in 0.0.20 (device test pending).** `DeltauiActivity` overrides `surfaceDestroyed`: it adds an
-opaque cover (black, `android::set_cover_color(argb)` to change it). The host arms the cover in
-`resumed` and, after the first successfully presented frame (`desktop.rs`, `android::frame_presented`), calls
-`deltauiFirstFramePresented()`, which removes the cover 32 ms later; a 700 ms timeout after
-`surfaceCreated` removes it in any case. Option 4 is documented in the Gradle setup. The launcher can drop its own
-`surfaceCreated`/`surfaceDestroyed`/`reveal_after_first_frame` code once it uses this version.
+**Fixed in 0.0.20.** `DeltauiActivity` shows an opaque cover from `surfaceDestroyed` and removes
+it when the native side reports a presented frame (`deltauiFirstFramePresented`), with a 700 ms
+fallback; `deltauiCoverColor` sets its color. The launcher's own workaround (a cover view in
+`MainActivity`, polling `frames_painted()` from Rust) was removed. The launcher's theme still
+**Still open after 0.0.20:** the cover is plain black, and the first frame after coming back takes
+about 340 ms, often longer than the closing animation of the app being left, so the closing app
+slides away over black. The launcher works around it in `MainActivity`: `onPause` takes a
+`PixelCopy` of the `SurfaceView`, and `surfaceDestroyed` (after `super`) sets it as the
+background of the cover. deltaui could do this itself (a `deltauiCoverSnapshot` option in
+`DeltauiActivity`), and ideally make the first frame faster. The launcher's theme still
+sets `windowAnimationStyle` to no animations, `windowIsTranslucent=false` and
+`windowShowWallpaper=false`.
 
-**Workaround (launcher, until then).** `MainActivity` overrides `surfaceCreated` / `surfaceDestroyed`: it adds
-a black view over the content on `surfaceDestroyed`. Rust (`ui::reveal_after_first_frame`) records
-`frames_painted()` in `on_resume`, polls every 16 ms, and when it has increased calls
-`MainActivity.launcherReveal()`, which removes the cover 32 ms later; a 700 ms timeout after
-`surfaceCreated` removes it in any case. `windowAnimationStyle` has no activity/task animations.
-The poll can be early (a frame painted before the new surface exists), which is why the
-timeout and the `surfaceAlive` check exist.
+## L27 — A transparent window (`App::transparent`) is not cleared between frames
+
+**Problem.** With `App::transparent(true)` and a theme `background` of alpha 0 (and the surface
+format translucent, see L11), the first frame looks right: the wallpaper shows through. Every
+following frame is painted on top of the previous one: the surface is not cleared, and the
+window fill (`paint.rs`: `fill_rect(window, background)`) is a normal source-over fill, which with
+a transparent color does nothing. Everything with alpha (a 35 % scrim, the 0.82 panels, glitch bars)
+stacks up, the picture gets darker with each redraw until it is black, and old glitch bars stay.
+Opaque drawing is not affected, which is why it was never seen.
+
+**Device.** OnePlus, GPU renderer. In the launcher the `wall` background (scrim at alpha 0.35 over
+the wallpaper) halves in brightness within seconds (screenshot size 2.2 MB → 1.5 MB in 20 s).
+
+**Tried in the app (no effect).** Painting the scrim with `Compose::Copy` as a fill composite, a group
+with `Compose::Clear`, a group with `Compose::Copy`.
+
+**Proposal.** Clear the render target to transparent at the start of every frame when the window is
+transparent (the load op of the target texture, or a `Clear` fill before the window fill), on the
+GPU and the CPU path.
+
+---
 
 ---
 

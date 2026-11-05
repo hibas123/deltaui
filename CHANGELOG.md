@@ -4,6 +4,11 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## 0.0.21 - 2026-11-05
+
+### Fixed
+- A transparent window (`App::transparent`) is cleared before every frame on the GPU renderer; before, anything drawn with alpha stacked on the previous frame and the screen got darker with each redraw.
+
 ## 0.0.20 - 2026-11-05
 
 ### Added

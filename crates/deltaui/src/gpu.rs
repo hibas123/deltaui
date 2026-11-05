@@ -13,6 +13,9 @@ pub(crate) struct Gpu {
     device: wgpu::Device,
     queue: wgpu::Queue,
     target_view: wgpu::TextureView,
+    /// The window is transparent: the target has to be cleared before every frame, or whatever
+    /// is drawn with alpha stacks on the previous frame.
+    transparent: bool,
     blitter: wgpu::util::TextureBlitter,
     renderer: imaging_vello_hybrid::VelloHybridRenderer,
     pub(crate) adapter_name: String,
@@ -84,7 +87,7 @@ impl Gpu {
         let target_view = make_target(&device, config.width, config.height);
         let blitter = wgpu::util::TextureBlitter::new(&device, format);
         let renderer = imaging_vello_hybrid::VelloHybridRenderer::new(device.clone(), queue.clone());
-        Some(Self { surface, config, adapter_name: adapter.get_info().name, device, queue, target_view, blitter, renderer })
+        Some(Self { surface, config, adapter_name: adapter.get_info().name, device, queue, target_view, transparent, blitter, renderer })
     }
 
     pub(crate) fn resize(&mut self, size: (u32, u32)) {
@@ -102,6 +105,23 @@ impl Gpu {
                 return Ok(());
             }
         };
+        if self.transparent {
+            let mut enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("clear") });
+            drop(enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("clear"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &self.target_view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            }));
+            self.queue.submit([enc.finish()]);
+        }
         self.renderer
             .render_source_into_texture(scene, TextureViewTarget::new(&self.target_view, w, h))
             .map_err(|e| format!("{e:?}"))?;
