@@ -4,6 +4,16 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## 0.0.24 - 2026-11-07
+
+### Changed (Android startup: first frame about 480 ms -> 240 ms on a OnePlus 9)
+- The window-independent GPU setup (instance, adapter, device, renderer) starts on a thread in `android::init`, while winit and the activity start up.
+- The renderer's pipelines are created with a `wgpu::PipelineCache` that is kept in the app's internal data directory (`<key>.bin`, Vulkan only; a stale or damaged file is ignored). Creating the renderer takes about 15 ms instead of 165 ms after the first run. On other platforms the cache is used when `DELTAUI_CACHE_DIR` is set. Needs `deltaui_imaging_vello_hybrid` 0.0.4 and `deltaui_vello_hybrid` 0.0.9 (`new_with_pipeline_cache`); these also bring the strip cache of 0.0.8.
+- Android logs the start phases with the time since `android::init` (`adb logcat -s deltaui | grep startup`).
+
+### Fixed
+- The Android build of 0.0.23's source on `main` missed an import (`with_tree` in `window.rs`); the published 0.0.23 was not affected.
+
 ## 0.0.23
 
 ### Fixed (Android scrolling)

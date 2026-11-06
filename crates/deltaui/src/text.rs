@@ -91,8 +91,13 @@ pub fn registered_fonts() -> Vec<&'static [u8]> {
 
 impl Fonts {
     fn new() -> Self {
+        #[cfg(target_os = "android")]
+        crate::android::mark("fonts: scan begin");
+        let fcx = FontContext::new();
+        #[cfg(target_os = "android")]
+        crate::android::mark("fonts: scan end");
         Self {
-            fcx: FontContext::new(),
+            fcx,
             lcx: LayoutContext::new(),
             registered: Vec::new(),
             monospace: Vec::new(),

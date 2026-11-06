@@ -43,6 +43,143 @@ fn make_target(device: &wgpu::Device, w: u32, h: u32) -> wgpu::TextureView {
     t.create_view(&wgpu::TextureViewDescriptor::default())
 }
 
+/// The part of the GPU setup that does not need the window: instance, adapter, device and the
+/// renderer with its pipelines. About 300 ms on a phone, so Android builds it on a thread from
+/// `android::init` on, while winit and the activity start up (see [`prewarm`]).
+pub(crate) struct Warm {
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    instance: wgpu::Instance,
+    adapter: wgpu::Adapter,
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    renderer: imaging_vello_hybrid::VelloHybridRenderer,
+}
+
+impl Warm {
+    /// `surface`: the window's surface, when it exists already (it picks the adapter).
+    fn create(instance: wgpu::Instance, surface: Option<&wgpu::Surface<'static>>) -> Option<Self> {
+        let adapter = pollster::block_on(wgpu::util::initialize_adapter_from_env_or_default(
+            &instance, surface,
+        ))
+        .ok()?;
+        #[cfg(target_os = "android")]
+        crate::android::mark("gpu: adapter");
+        let wanted = wgpu::Features::CLEAR_TEXTURE | wgpu::Features::PIPELINE_CACHE;
+        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+            label: None,
+            required_features: adapter.features() & wanted,
+            required_limits: wgpu::Limits::default(),
+            memory_hints: wgpu::MemoryHints::default(),
+            trace: wgpu::Trace::Off,
+            experimental_features: wgpu::ExperimentalFeatures::disabled(),
+        }))
+        .ok()?;
+        #[cfg(target_os = "android")]
+        crate::android::mark("gpu: device");
+        let cache = PipelineCacheFile::open(&adapter, &device);
+        let renderer = imaging_vello_hybrid::VelloHybridRenderer::new_with_pipeline_cache(
+            device.clone(),
+            queue.clone(),
+            cache.as_ref().map(|c| &c.cache),
+        );
+        #[cfg(target_os = "android")]
+        crate::android::mark("gpu: renderer");
+        if let Some(cache) = cache {
+            cache.save();
+        }
+        Some(Self {
+            instance,
+            adapter,
+            device,
+            queue,
+            renderer,
+        })
+    }
+}
+
+/// The driver's compiled pipelines, kept in a file between runs (Vulkan only): creating the
+/// renderer's pipelines is the longest step of the startup on a phone.
+struct PipelineCacheFile {
+    cache: wgpu::PipelineCache,
+    path: std::path::PathBuf,
+    loaded: Option<Vec<u8>>,
+}
+
+impl PipelineCacheFile {
+    fn open(adapter: &wgpu::Adapter, device: &wgpu::Device) -> Option<Self> {
+        if !device.features().contains(wgpu::Features::PIPELINE_CACHE) {
+            return None;
+        }
+        let key = wgpu::util::pipeline_cache_key(&adapter.get_info())?;
+        #[cfg(target_os = "android")]
+        let dir = crate::android::app()?.internal_data_path()?;
+        #[cfg(not(target_os = "android"))]
+        let dir = std::env::var_os("DELTAUI_CACHE_DIR").map(std::path::PathBuf::from)?;
+        let path = dir.join(format!("{key}.bin"));
+        let loaded = std::fs::read(&path).ok();
+        // SAFETY: the data was written by `save` from `PipelineCache::get_data`, and wgpu checks
+        // that it belongs to this adapter and driver; with `fallback` a bad file is ignored.
+        let cache = unsafe {
+            device.create_pipeline_cache(&wgpu::PipelineCacheDescriptor {
+                label: Some("deltaui"),
+                data: loaded.as_deref(),
+                fallback: true,
+            })
+        };
+        Some(Self {
+            cache,
+            path,
+            loaded,
+        })
+    }
+
+    /// Writes the cache if it grew, through a temporary file so a crash leaves no half file.
+    fn save(self) {
+        let Some(data) = self.cache.get_data() else {
+            return;
+        };
+        if self.loaded.as_deref() == Some(data.as_slice()) {
+            return;
+        }
+        let tmp = self.path.with_extension("tmp");
+        if std::fs::write(&tmp, &data).is_ok() {
+            let _ = std::fs::rename(&tmp, &self.path);
+        }
+    }
+}
+
+fn new_instance() -> wgpu::Instance {
+    let mut flags = wgpu::InstanceFlags::from_build_config();
+    flags.remove(wgpu::InstanceFlags::DEBUG | wgpu::InstanceFlags::VALIDATION);
+    wgpu::Instance::new(&wgpu::InstanceDescriptor {
+        backends: wgpu::Backends::from_env().unwrap_or_default(),
+        flags: flags.with_env(),
+        ..Default::default()
+    })
+}
+
+#[cfg(target_os = "android")]
+static PREWARM: std::sync::Mutex<Option<std::thread::JoinHandle<Option<Warm>>>> =
+    std::sync::Mutex::new(None);
+
+/// Starts building the window-independent GPU state on a thread (Android; see [`Warm`]).
+#[cfg(target_os = "android")]
+pub(crate) fn prewarm() {
+    if std::env::var("DELTAUI_RENDERER").as_deref() == Ok("cpu") {
+        return;
+    }
+    let handle = std::thread::Builder::new()
+        .name("deltaui-gpu-warmup".into())
+        .spawn(|| {
+            let instance = new_instance();
+            crate::android::mark("gpu: instance");
+            Warm::create(instance, None)
+        });
+    if let Ok(handle) = handle {
+        *PREWARM.lock().unwrap() = Some(handle);
+    }
+}
+
 impl Gpu {
     pub(crate) fn new(
         window: Arc<Window>,
@@ -50,28 +187,34 @@ impl Gpu {
         vsync: bool,
         transparent: bool,
     ) -> Option<Self> {
-        let mut flags = wgpu::InstanceFlags::from_build_config();
-        flags.remove(wgpu::InstanceFlags::DEBUG | wgpu::InstanceFlags::VALIDATION);
-        let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
-            backends: wgpu::Backends::from_env().unwrap_or_default(),
-            flags: flags.with_env(),
-            ..Default::default()
-        });
+        // The prewarmed instance has to be the one that makes the surface.
+        #[cfg(target_os = "android")]
+        let prewarmed = PREWARM.lock().unwrap().take();
+        #[cfg(target_os = "android")]
+        let (instance, mut warm) = match prewarmed.and_then(|h| h.join().ok().flatten()) {
+            Some(w) => (w.instance.clone(), Some(w)),
+            None => (new_instance(), None),
+        };
+        #[cfg(not(target_os = "android"))]
+        let (instance, mut warm): (wgpu::Instance, Option<Warm>) = (new_instance(), None);
+        #[cfg(target_os = "android")]
+        crate::android::mark("gpu: warm state ready");
         let surface = instance.create_surface(window).ok()?;
-        let adapter = pollster::block_on(wgpu::util::initialize_adapter_from_env_or_default(
-            &instance,
-            Some(&surface),
-        ))
-        .ok()?;
-        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-            label: None,
-            required_features: adapter.features() & wgpu::Features::CLEAR_TEXTURE,
-            required_limits: wgpu::Limits::default(),
-            memory_hints: wgpu::MemoryHints::default(),
-            trace: wgpu::Trace::Off,
-            experimental_features: wgpu::ExperimentalFeatures::disabled(),
-        }))
-        .ok()?;
+        if let Some(w) = &warm
+            && !w.adapter.is_surface_supported(&surface)
+        {
+            warm = None;
+        }
+        let Warm {
+            adapter,
+            device,
+            queue,
+            renderer,
+            ..
+        } = match warm {
+            Some(w) => w,
+            None => Warm::create(instance, Some(&surface))?,
+        };
         let caps = surface.get_capabilities(&adapter);
         let format = caps.formats.iter().copied().find(|f| {
             matches!(
@@ -111,8 +254,8 @@ impl Gpu {
         surface.configure(&device, &config);
         let target_view = make_target(&device, config.width, config.height);
         let blitter = wgpu::util::TextureBlitter::new(&device, format);
-        let renderer =
-            imaging_vello_hybrid::VelloHybridRenderer::new(device.clone(), queue.clone());
+        #[cfg(target_os = "android")]
+        crate::android::mark("gpu: surface configured");
         Some(Self {
             surface,
             config,
@@ -140,6 +283,10 @@ impl Gpu {
         w: u32,
         h: u32,
     ) -> Result<(), String> {
+        #[cfg(target_os = "android")]
+        if crate::android::cover_pending() {
+            crate::android::mark("render: begin");
+        }
         let frame = match self.surface.get_current_texture() {
             Ok(f) => f,
             Err(_) => {
@@ -147,6 +294,10 @@ impl Gpu {
                 return Ok(());
             }
         };
+        #[cfg(target_os = "android")]
+        if crate::android::cover_pending() {
+            crate::android::mark("render: frame acquired");
+        }
         if self.transparent {
             let mut enc = self
                 .device
@@ -174,6 +325,10 @@ impl Gpu {
         self.renderer
             .render_source_into_texture(scene, TextureViewTarget::new(&self.target_view, w, h))
             .map_err(|e| format!("{e:?}"))?;
+        #[cfg(target_os = "android")]
+        if crate::android::cover_pending() {
+            crate::android::mark("render: vello done");
+        }
         let mut enc = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
@@ -188,6 +343,10 @@ impl Gpu {
                 .create_view(&wgpu::TextureViewDescriptor::default()),
         );
         self.queue.submit([enc.finish()]);
+        #[cfg(target_os = "android")]
+        if crate::android::cover_pending() {
+            crate::android::mark("render: blit done");
+        }
         window.pre_present_notify();
         frame.present();
         let _ = self.device.poll(wgpu::PollType::Poll);

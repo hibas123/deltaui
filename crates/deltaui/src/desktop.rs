@@ -510,6 +510,10 @@ impl Host {
             }
         });
         let scene_time = t0.elapsed();
+        #[cfg(target_os = "android")]
+        if crate::android::cover_pending() {
+            crate::android::mark("frame: scene built");
+        }
         let t1 = Instant::now();
         if let Some(backend) = self.windows[index].backend.as_mut() {
             if let Err(e) = backend.render(&window, &mut scene, phys.width, phys.height) {
@@ -563,6 +567,8 @@ impl Host {
 
 impl ApplicationHandler<Wake> for Host {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        #[cfg(target_os = "android")]
+        crate::android::mark("resumed");
         for w in &mut self.windows {
             w.create(event_loop, &self.proxy);
         }
@@ -579,6 +585,7 @@ impl ApplicationHandler<Wake> for Host {
             crate::android::refresh_system_settings();
             crate::android::register_incoming_callback();
             crate::android::deliver_incoming();
+            crate::android::mark("resumed done");
         }
     }
 
@@ -992,7 +999,11 @@ impl HostWindow {
         if self.transparent {
             crate::android::set_window_transparent(true);
         }
+        #[cfg(target_os = "android")]
+        crate::android::mark("window: create begin");
         let window = Arc::new(event_loop.create_window(attrs).expect("window"));
+        #[cfg(target_os = "android")]
+        crate::android::mark("window: created");
         // The old adapter (from before a suspend on Android) has to go first: two of them on one
         // view panic with "host already has an accessibility delegate".
         self.access = None;
@@ -1001,12 +1012,16 @@ impl HostWindow {
             &window,
             proxy.clone(),
         ));
+        #[cfg(target_os = "android")]
+        crate::android::mark("window: a11y attached");
         window.set_visible(true);
         crate::clipboard::backend::init(&window);
         window.set_ime_allowed(true);
         let phys: PhysicalSize<u32> = window.inner_size();
         let scale = window.scale_factor();
         self.backend = Backend::new(window.clone(), (phys.width, phys.height), self.transparent);
+        #[cfg(target_os = "android")]
+        crate::android::mark("window: backend ready");
         self.winit_id = Some(window.id());
         let logical = (phys.width as f64 / scale, phys.height as f64 / scale);
         with_tree(|t| t.resize(self.win, (logical.0 as f32, logical.1 as f32), scale));

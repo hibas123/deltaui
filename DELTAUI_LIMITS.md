@@ -1,12 +1,14 @@
 # deltaui: open limits and features found while building the Cyberpunk Launcher
 
 Handover document: each item can be given to someone as a self-contained fix/feature task.
-Everything that deltaui fixed or added since 0.0.15 (L1–L27 of the earlier version of this file:
+Everything that deltaui fixed or added since 0.0.15 (L1–L27 of the earlier version of this file, and
+L28, L37, L38, L39 with 0.0.23: ellipsis scroll extent, `search_field().on_close()`/`autofocus()`,
+`flex_equal`:
 placeholder, opacity/transform, glow, lifecycle, JNI access, system bars, fonts, safe area,
 `cybercore_with`, destroy/cover/transparent-window fixes, ...) has been removed; this file only
 lists what is still open or new.
 
-- **Checked against:** `deltaui` **0.0.22** (crates.io source) and on a OnePlus 9 Pro
+- **Checked against:** `deltaui` **0.0.23** (crates.io source) and on a OnePlus 9 Pro
   (LE2123, Android 14, 1440x3216, camera hole top left). The Pixel (camera hole centered) was
   only tested by the user. Items marked VERIFIED were reproduced on the device or in the
   headless harness.
@@ -27,6 +29,10 @@ lists what is still open or new.
 | L34 | Android status values (battery, network, Wi-Fi/SIM signal, storage, RAM) | Extract | P3 | VERIFIED (Wi-Fi on device; SIM path only the no-SIM branch) |
 | L35 | Notification listener and media session access | Extract | P3 | VERIFIED (device) |
 | L36 | Fuzzy, accent-folding text matching for lists | Extract | P3 | VERIFIED (unit tests) |
+| L41 | A public way to press a button without taking the focus (`keep_focus`) | Feature | P1 | VERIFIED (code path; device test pending) |
+| L42 | A "new intent" / Home-pressed event for the launcher activity | Feature | P1 | VERIFIED (own JNI bridge) |
+| L43 | Startup: background work for the first frame (lazy fonts, async JNI, icon preload) | Feature | P2 | OPEN |
+| L44 | Ranked search results in a grouped (letter-header) list | Extract | P3 | VERIFIED (unit tests) |
 | L40 | App icon to a one-color silhouette (themed icon) on the Java side | Extract | P3 | VERIFIED (device) |
 
 ---
@@ -521,6 +527,95 @@ would be better still; `fold` is the dependency-free fallback.
 
 **Acceptance.** `fold`, `match_score` and `filter_ranked(items, query, |i| label)` in `deltaui`
 (feature `text` is fine); `search_field(..).matcher(...)` optional.
+
+---
+
+## L41 — A public way to press a button without taking the focus
+
+**Type:** feature · **Priority:** P1 · **Status:** the launcher uses `with_tree(|t| t.set_keep_focus(id, true))`
+
+**Problem.** In the terminal the RUN button sits next to a text field. A tap on a button moves the
+focus to the button, the field loses it, the keyboard closes, the layout shifts (the input bar
+moves down) and the tap, which was released on the new layout, no longer lands on the button:
+the user has to tap twice and sees the screen jump. Every "send" / "search" / "toolbar acting
+on a text field" button has this.
+
+**Today.** `Tree::set_keep_focus` exists (used by `InteractFlags::keep_focus` and touch selection)
+and is reachable as `deltaui::with_tree(...)`, but only through the raw tree. Helper in
+`src/term_ui.rs` (`keep_focus`).
+
+**Wanted.** `button(..).keep_focus()` (or `View::keep_focus()` for any interactive view), documented
+next to `on_click`. Also worth considering: the pointer press should not be lost when the layout
+changes between press and release (a click whose target moved should still count if the press
+began on it).
+
+---
+
+## L42 — A "new intent" / Home-pressed event for the launcher activity
+
+**Type:** feature · **Priority:** P1 · **Status:** VERIFIED (own bridge)
+
+**Problem.** With `launchMode="singleTask"`, pressing Home while the launcher is already running
+reaches the activity as `onNewIntent` with `CATEGORY_HOME`. A launcher has to react (go back to
+its home page, close the drawer, drop the keyboard) and deltaui exposes neither `onNewIntent`
+nor any equivalent: only `on_resume`, which also fires after coming back from other apps, where
+the page should be kept.
+
+**Today.** `MainActivity.onNewIntent` calls a native method; `src/bridge.rs` turns it into a signal.
+
+**Also:** destroying the focused text field (the page changes) does not hide the keyboard; the launcher hides it from `onNewIntent` with `InputMethodManager`. deltaui should hide the IME when the focused field goes away and nothing else takes the focus.
+
+**Wanted.** `deltaui::on_new_intent(|intent: &IntentInfo| ...)` with at least the action, the
+categories and the extras, plus a convenience `deltaui::on_home_pressed(f)`. Same for
+`onUserLeaveHint`.
+
+---
+
+## L43 — Startup: background work for the first frame
+
+**Type:** feature · **Priority:** P2 · **Status:** OPEN (the launcher works around the first two)
+
+What the launcher found to cost time before the first frame, and what deltaui could offer:
+
+1. **Registering fonts parses them on the UI thread.** `register_font` takes the raw bytes and the
+   launcher registered six (two of them variable fonts). Now only the active set is registered.
+   Wanted: lazy registration by family name (`register_font_lazy(family, bytes_fn)`), or parsing off
+   the UI thread.
+2. **JNI calls block the UI thread.** `PackageManager.queryIntentActivities` plus labels for 100+
+   apps takes a few hundred ms. The launcher now shows a saved list and reads the real one on a
+   thread. Wanted: a first-class "run this JNI call off-thread, deliver the result as a signal"
+   helper (`deltaui::android::spawn_jni(|env, activity| ..) -> Signal<Option<T>>`). Today each
+   app writes this with `std::thread` + `remote_setter`.
+3. **`spawn_local` runs on the UI thread.** The icon preload (one task per app) competes with the
+   first frames; there is no "idle" or low-priority executor. Wanted: `spawn_idle` (runs when no
+   frame is due) and a way to start after the first frame (`on_first_frame`).
+4. **No startup trace.** Done (uncommitted): on Android deltaui logs every phase with the time since
+   `android::init` to logcat (`adb logcat -s deltaui | grep startup`): `init`, `resumed`, window,
+   `gpu: instance/adapter/device/renderer`, `frame: scene built`, `render: ...`, `frame: presented`.
+   Measured on the OnePlus 9 Pro (launcher, cold start): `init` -> first presented frame was
+   ~480 ms: 85 ms before `resumed`, ~270 ms GPU setup (instance 20, adapter 25, device 60-95,
+   `VelloHybridRenderer::new` ~150: shader modules and pipelines), ~95 ms for the first vello
+   render. The font scan is only ~4 ms. The GPU setup now starts on a thread in `android::init`
+   and overlaps winit/activity start (-80 to -100 ms), and the renderer's pipelines come from a
+   `wgpu::PipelineCache` file in the app's data directory (0.0.24: `VelloHybridRenderer::new_with_pipeline_cache`,
+   renderer creation 165 -> 15 ms): the first frame is now ~240 ms. What is left is the first
+   frame's CPU work (~90 ms) and the time before `resumed` (~85 ms).
+5. **Release profile.** deltaui's own docs could recommend `lto = "fat"`, `codegen-units = 1` for
+   apps (the launcher now does).
+
+---
+
+## L44 — Ranked search results in a grouped list
+
+**Type:** extract · **Priority:** P3 · **Status:** VERIFIED (unit tests)
+
+**Problem.** The drawer groups apps by letter with a jump rail. A search ranks results (prefix,
+word start, substring, fuzzy), but grouping puts them back in alphabetical order, so the best
+match was not on top. The launcher now shows one flat list without letter headers and rail while
+a query is active (`RANKED` in `src/drawer.rs`).
+
+**Wanted.** A list widget that does this switch itself (`grouped_list(items, key, rank)`), and the
+matcher from L36 as `deltaui::fuzzy::rank(query, items)`.
 
 ---
 

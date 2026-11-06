@@ -532,7 +532,7 @@ pub(crate) fn build_root<V: View>(
     #[cfg(target_os = "android")]
     let content = {
         use taffy::prelude::*;
-        let root = with_tree(|t| {
+        let root = crate::tree::with_tree(|t| {
             let root = t.new_box(taffy::Style {
                 display: Display::Flex,
                 flex_direction: FlexDirection::Column,
@@ -556,7 +556,7 @@ pub(crate) fn build_root<V: View>(
         });
         deltaui_reactive::Effect::new(move || {
             let b = handle.safe_area();
-            with_tree(|t| {
+            crate::tree::with_tree(|t| {
                 if t.exists(root) {
                     t.set_base(root, move |s| {
                         s.padding = taffy::Rect {

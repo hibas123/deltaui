@@ -767,7 +767,7 @@ checksum = "be1e0bca6c3637f992fc1cc7cbc52a78c1ef6db076dbf1059c4323d6a2048376"
 
 [[package]]
 name = "deltaui"
-version = "0.0.23"
+version = "0.0.24"
 dependencies = [
  "accesskit",
  "accesskit_unix",
@@ -839,9 +839,9 @@ dependencies = [
 
 [[package]]
 name = "deltaui_imaging_vello_hybrid"
-version = "0.0.2"
+version = "0.0.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ffd406be25c01d931ae3f6fcc62beb309d9bc715798f3f9edf1845a25be10780"
+checksum = "1b3d92422df8a1bc90b7027709493b7b161d9d08844b84b08329eff8a141d775"
 dependencies = [
  "deltaui_vello_common",
  "deltaui_vello_cpu",
@@ -855,7 +855,7 @@ dependencies = [
 
 [[package]]
 name = "deltaui_macros"
-version = "0.0.23"
+version = "0.0.24"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -864,7 +864,7 @@ dependencies = [
 
 [[package]]
 name = "deltaui_reactive"
-version = "0.0.23"
+version = "0.0.24"
 dependencies = [
  "indexmap",
  "js-sys",
@@ -887,9 +887,9 @@ dependencies = [
 
 [[package]]
 name = "deltaui_vello_common"
-version = "0.0.7"
+version = "0.0.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "50c8f694327a9cebbaf9109cfa315489eb3899965542e5be2afbbce33ca585a8"
+checksum = "4c51b39ba7d4e96fa4b9b0549f8982b5bba105baf4dce11abff64f352f6936da"
 dependencies = [
  "bytemuck",
  "fearless_simd",
@@ -905,9 +905,9 @@ dependencies = [
 
 [[package]]
 name = "deltaui_vello_cpu"
-version = "0.0.7"
+version = "0.0.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0d798355b6043f56fcb2557c1bb55b4fc535d45d213e251d7df8bba5e7d95ba5"
+checksum = "bfb67ee7f262a6f1edbbb1d33dc9861fd665aaa706aa2b2d0dd84814e97de198"
 dependencies = [
  "bytemuck",
  "deltaui_vello_common",
@@ -917,9 +917,9 @@ dependencies = [
 
 [[package]]
 name = "deltaui_vello_hybrid"
-version = "0.0.7"
+version = "0.0.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e6dbadf2c47907c06aedd29d079bc97b1bd18d124d0b5651eb830bb7d983b5ef"
+checksum = "773d359796f76b9d5d8801bef83cc6610518d4f1a2f5f781f851626afd5d3299"
 dependencies = [
  "bytemuck",
  "deltaui_vello_common",
@@ -1366,7 +1366,7 @@ dependencies = [
 
 [[package]]
 name = "gallery"
-version = "0.0.23"
+version = "0.0.24"
 dependencies = [
  "deltaui",
  "web-sys",

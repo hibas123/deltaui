@@ -54,7 +54,22 @@ static APP: std::sync::Mutex<Option<AndroidApp>> = std::sync::Mutex::new(None);
 
 /// Hands the activity to deltaui. Call this first in `android_main`, before `App::run`.
 pub fn init(app: AndroidApp) {
+    START.get_or_init(std::time::Instant::now);
     *APP.lock().unwrap() = Some(app);
+    mark("init");
+    crate::gpu::prewarm();
+}
+
+static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+
+/// Logs a startup phase with the time since [`init`] (logcat tag `deltaui`, `startup ...`).
+pub(crate) fn mark(phase: &str) {
+    if let Some(start) = START.get() {
+        log(&format!(
+            "startup {:>6.1} ms  {phase}",
+            start.elapsed().as_secs_f64() * 1000.0
+        ));
+    }
 }
 
 pub(crate) fn app() -> Option<AndroidApp> {
@@ -205,6 +220,10 @@ static BARS: std::sync::Mutex<Option<(bool, bool)>> = std::sync::Mutex::new(None
 /// Applies the app's wish for the system bars again (Android resets it with the window).
 static COVER_PENDING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+pub(crate) fn cover_pending() -> bool {
+    COVER_PENDING.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// The surface was (re)created: the next presented frame lifts the activity's cover.
 pub(crate) fn arm_cover() {
     COVER_PENDING.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -216,6 +235,7 @@ pub(crate) fn frame_presented() {
     if !COVER_PENDING.swap(false, std::sync::atomic::Ordering::Relaxed) {
         return;
     }
+    mark("frame: presented");
     let Some(app) = app() else {
         return;
     };
