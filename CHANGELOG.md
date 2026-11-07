@@ -4,6 +4,14 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## 0.0.25 - 2026-11-07
+
+### Changed (Android startup: first frame about 245 ms -> 145 ms after `android::init`)
+- The GPU setup tries Vulkan alone first (instance 15 ms instead of 33-55, adapter search under 1 ms instead of 20-50: the GLES/EGL setup is skipped); if there is no Vulkan adapter that can draw to the window, everything wgpu has is tried as before.
+- Android asks wgpu for small blocks of device memory (`MemoryHints::MemoryUsage`, 8-64 MB instead of 128-256 MB). On Adreno the cost of a `vkAllocateMemory` grows with its size (54 ms for one default-sized block), and the first frame spent about 100 ms in such allocations across two threads: the first render dropped from about 78 to about 40 ms. `DELTAUI_MEMORY_HINTS=perf|usage|A-B` (MiB) overrides it on any platform.
+- Android creates the vello image atlas at 2048x2048 (16 MB) instead of 4096x4096 (64 MB), in proportionally more layers (same total capacity): the first frame is about 20 ms earlier (164 -> 143 ms, 6 cold starts each; 1024 and 512 gave no more). An image larger than a layer is shrunk (box filter) and drawn with a compensated paint transform instead of panicking inside vello (that was already so for images over 4096). `DELTAUI_ATLAS_SIZE` overrides the size. Needs `deltaui_imaging_vello_hybrid` 0.0.5 (`VelloHybridRenderer::new_with_options`).
+- `DeltauiActivity` covers the empty surface of a cold start from `onCreate` until the first frame is presented, so nothing but the app's own background shows in between. The color is the theme's background, kept from the last run (`set_cover_color` still wins); the first start ever has no cover (nothing is known about the app yet). A transparent theme background gives a transparent cover, so a wallpaper-showing app keeps showing its wallpaper.
+
 ## 0.0.24 - 2026-11-07
 
 ### Changed (Android startup: first frame about 480 ms -> 240 ms on a OnePlus 9)

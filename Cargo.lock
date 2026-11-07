@@ -767,7 +767,7 @@ checksum = "be1e0bca6c3637f992fc1cc7cbc52a78c1ef6db076dbf1059c4323d6a2048376"
 
 [[package]]
 name = "deltaui"
-version = "0.0.24"
+version = "0.0.25"
 dependencies = [
  "accesskit",
  "accesskit_unix",
@@ -839,9 +839,9 @@ dependencies = [
 
 [[package]]
 name = "deltaui_imaging_vello_hybrid"
-version = "0.0.4"
+version = "0.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1b3d92422df8a1bc90b7027709493b7b161d9d08844b84b08329eff8a141d775"
+checksum = "f064fb409c558a510636fae377cf687aa7c4aa1bb7129c804a2a5c2e0e34ca96"
 dependencies = [
  "deltaui_vello_common",
  "deltaui_vello_cpu",
@@ -855,7 +855,7 @@ dependencies = [
 
 [[package]]
 name = "deltaui_macros"
-version = "0.0.24"
+version = "0.0.25"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -864,7 +864,7 @@ dependencies = [
 
 [[package]]
 name = "deltaui_reactive"
-version = "0.0.24"
+version = "0.0.25"
 dependencies = [
  "indexmap",
  "js-sys",
@@ -1366,7 +1366,7 @@ dependencies = [
 
 [[package]]
 name = "gallery"
-version = "0.0.24"
+version = "0.0.25"
 dependencies = [
  "deltaui",
  "web-sys",

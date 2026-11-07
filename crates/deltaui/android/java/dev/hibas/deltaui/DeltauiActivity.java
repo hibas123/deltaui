@@ -58,6 +58,17 @@ public class DeltauiActivity extends GameActivity {
         // Before the native side starts (it reads its settings from the environment).
         applyEnvExtras(getIntent());
         super.onCreate(savedInstanceState);
+        // The empty surface of a cold start shows the wallpaper (or black) until the first frame
+        // is ready: cover it, in the color the app asked for last time.
+        // Only when a color was remembered: the first start ever has nothing to say what the
+        // app looks like (black over a transparent app would hide its wallpaper).
+        android.content.SharedPreferences prefs = getSharedPreferences("deltaui", MODE_PRIVATE);
+        if (prefs.contains("cover_color")) {
+            coverColor = prefs.getInt("cover_color", coverColor);
+            showCover();
+            // Fallback if the surface never gets a frame.
+            coverHandler.postDelayed(removeCover, 3000);
+        }
         // After a restart of the process the system hands us the original intent again.
         if (savedInstanceState == null) {
             collectIncoming(getIntent());
@@ -390,6 +401,8 @@ public class DeltauiActivity extends GameActivity {
                 if (cover != null) {
                     cover.setBackgroundColor(color);
                 }
+                // The next cold start covers its empty surface with it right away.
+                getSharedPreferences("deltaui", MODE_PRIVATE).edit().putInt("cover_color", color).apply();
             }
         });
     }
@@ -404,6 +417,11 @@ public class DeltauiActivity extends GameActivity {
     public void surfaceDestroyed(SurfaceHolder holder) {
         super.surfaceDestroyed(holder);
         coverHandler.removeCallbacks(removeCover);
+        showCover();
+    }
+
+    /** Puts the cover over the content, if it is not there yet. */
+    private void showCover() {
         if (cover == null) {
             cover = new View(this);
             cover.setBackgroundColor(coverColor);

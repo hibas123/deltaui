@@ -69,7 +69,7 @@ impl Warm {
             label: None,
             required_features: adapter.features() & wanted,
             required_limits: wgpu::Limits::default(),
-            memory_hints: wgpu::MemoryHints::default(),
+            memory_hints: memory_hints(),
             trace: wgpu::Trace::Off,
             experimental_features: wgpu::ExperimentalFeatures::disabled(),
         }))
@@ -77,10 +77,11 @@ impl Warm {
         #[cfg(target_os = "android")]
         crate::android::mark("gpu: device");
         let cache = PipelineCacheFile::open(&adapter, &device);
-        let renderer = imaging_vello_hybrid::VelloHybridRenderer::new_with_pipeline_cache(
+        let renderer = imaging_vello_hybrid::VelloHybridRenderer::new_with_options(
             device.clone(),
             queue.clone(),
             cache.as_ref().map(|c| &c.cache),
+            atlas_size(),
         );
         #[cfg(target_os = "android")]
         crate::android::mark("gpu: renderer");
@@ -148,11 +149,48 @@ impl PipelineCacheFile {
     }
 }
 
-fn new_instance() -> wgpu::Instance {
+/// The backends wgpu picks without a hint (or the ones the environment asks for).
+fn all_backends() -> wgpu::Backends {
+    wgpu::Backends::from_env().unwrap_or_default()
+}
+
+/// Side length of an image atlas layer. vello's default is 4096, a 64 MB texture that is created
+/// before the first frame. Android uses 2048 (16 MB, about 20 ms faster to the first frame; a larger image is
+/// shrunk to fit by the renderer). `DELTAUI_ATLAS_SIZE` overrides it.
+fn atlas_size() -> Option<u32> {
+    match std::env::var("DELTAUI_ATLAS_SIZE") {
+        Ok(v) => v.parse().ok(),
+        Err(_) if cfg!(target_os = "android") => Some(2048),
+        Err(_) => None,
+    }
+}
+
+/// How wgpu sizes the blocks of device memory it sub-allocates from. The default asks the driver
+/// for blocks of 128-256 MB; on a phone (Adreno, Vulkan) the cost of an allocation grows with its
+/// size (54 ms for one such block, about 40 ms of the start in all), so Android uses small blocks
+/// (8-64 MB) unless `DELTAUI_MEMORY_HINTS` says otherwise: `perf`, `usage`, or `A-B` (MiB).
+fn memory_hints() -> wgpu::MemoryHints {
+    let mb = 1024 * 1024;
+    match std::env::var("DELTAUI_MEMORY_HINTS").as_deref() {
+        Ok("perf") => wgpu::MemoryHints::Performance,
+        Ok("usage") => wgpu::MemoryHints::MemoryUsage,
+        Ok(v) if v.contains('-') => {
+            let (a, b) = v.split_once('-').unwrap();
+            wgpu::MemoryHints::Manual {
+                suballocated_device_memory_block_size: a.parse::<u64>().unwrap_or(8) * mb
+                    ..b.parse::<u64>().unwrap_or(64) * mb,
+            }
+        }
+        _ if cfg!(target_os = "android") => wgpu::MemoryHints::MemoryUsage,
+        _ => wgpu::MemoryHints::default(),
+    }
+}
+
+fn new_instance(backends: wgpu::Backends) -> wgpu::Instance {
     let mut flags = wgpu::InstanceFlags::from_build_config();
     flags.remove(wgpu::InstanceFlags::DEBUG | wgpu::InstanceFlags::VALIDATION);
     wgpu::Instance::new(&wgpu::InstanceDescriptor {
-        backends: wgpu::Backends::from_env().unwrap_or_default(),
+        backends,
         flags: flags.with_env(),
         ..Default::default()
     })
@@ -171,9 +209,13 @@ pub(crate) fn prewarm() {
     let handle = std::thread::Builder::new()
         .name("deltaui-gpu-warmup".into())
         .spawn(|| {
-            let instance = new_instance();
+            // Only Vulkan first: setting up the GLES backend as well (EGL) costs 20-50 ms in the
+            // instance and the adapter search, and nothing uses it on a phone with Vulkan.
+            let vulkan = wgpu::Backends::from_env().unwrap_or(wgpu::Backends::VULKAN);
+            let instance = new_instance(vulkan);
             crate::android::mark("gpu: instance");
             Warm::create(instance, None)
+                .or_else(|| Warm::create(new_instance(all_backends()), None))
         });
     if let Ok(handle) = handle {
         *PREWARM.lock().unwrap() = Some(handle);
@@ -187,18 +229,39 @@ impl Gpu {
         vsync: bool,
         transparent: bool,
     ) -> Option<Self> {
-        // The prewarmed instance has to be the one that makes the surface.
+        // The prewarmed instance (Vulkan only) has to be the one that makes the surface.
         #[cfg(target_os = "android")]
-        let prewarmed = PREWARM.lock().unwrap().take();
-        #[cfg(target_os = "android")]
-        let (instance, mut warm) = match prewarmed.and_then(|h| h.join().ok().flatten()) {
-            Some(w) => (w.instance.clone(), Some(w)),
-            None => (new_instance(), None),
-        };
-        #[cfg(not(target_os = "android"))]
-        let (instance, mut warm): (wgpu::Instance, Option<Warm>) = (new_instance(), None);
-        #[cfg(target_os = "android")]
-        crate::android::mark("gpu: warm state ready");
+        {
+            let prewarmed = PREWARM.lock().unwrap().take();
+            if let Some(w) = prewarmed.and_then(|h| h.join().ok().flatten()) {
+                crate::android::mark("gpu: warm state ready");
+                let instance = w.instance.clone();
+                if let Some(gpu) =
+                    Self::with_instance(window.clone(), size, vsync, transparent, instance, Some(w))
+                {
+                    return Some(gpu);
+                }
+                // Vulkan can't draw to this window: try everything wgpu has (GLES).
+            }
+        }
+        Self::with_instance(
+            window,
+            size,
+            vsync,
+            transparent,
+            new_instance(all_backends()),
+            None,
+        )
+    }
+
+    fn with_instance(
+        window: Arc<Window>,
+        size: (u32, u32),
+        vsync: bool,
+        transparent: bool,
+        instance: wgpu::Instance,
+        mut warm: Option<Warm>,
+    ) -> Option<Self> {
         let surface = instance.create_surface(window).ok()?;
         if let Some(w) = &warm
             && !w.adapter.is_surface_supported(&surface)

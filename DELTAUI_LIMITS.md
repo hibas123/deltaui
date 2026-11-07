@@ -3,7 +3,8 @@
 Handover document: each item can be given to someone as a self-contained fix/feature task.
 Everything that deltaui fixed or added since 0.0.15 (L1–L27 of the earlier version of this file, and
 L28, L37, L38, L39 with 0.0.23: ellipsis scroll extent, `search_field().on_close()`/`autofocus()`,
-`flex_equal`; the startup trace of L43 with 0.0.24; and earlier: placeholder, opacity/transform, glow, lifecycle, JNI access, system bars, fonts, safe area,
+`flex_equal`; the startup trace and the GPU pipeline cache with 0.0.24:
+placeholder, opacity/transform, glow, lifecycle, JNI access, system bars, fonts, safe area,
 `cybercore_with`, destroy/cover/transparent-window fixes, ...) has been removed; this file only
 lists what is still open or new.
 
@@ -588,12 +589,23 @@ What the launcher found to cost time before the first frame, and what deltaui co
 3. **`spawn_local` runs on the UI thread.** The icon preload (one task per app) competes with the
    first frames; there is no "idle" or low-priority executor. Wanted: `spawn_idle` (runs when no
    frame is due) and a way to start after the first frame (`on_first_frame`).
-   Measured on the OnePlus 9 Pro (dev build, `am start -W`, release code): 221 ms to the displayed
-   activity before the app list cache worked, about 176 ms after; the launcher's own view building
-   went from 48 ms (36 ms of it the PackageManager call) to 14 ms. The rest (process start,
-   Java `onCreate`, Vulkan/GL setup, first surface) is outside the launcher: about 70 ms from
-   process start to `android_main`, and about 60 ms from the built view to the first frame.
-4. **Release profile.** deltaui's own docs could recommend `lto = "fat"`, `codegen-units = 1` for
+4. **The first frame itself.** Measured with simpleperf on the OnePlus 9 Pro (Adreno, `kgsl`): the
+   first render was not vello's CPU work, it was **GPU memory allocation**. About 55 ms of the main
+   thread's first render and about 50 ms of the GPU thread's setup were `vkAllocateMemory` ->
+   `ioctl_kgsl_sharedmem_alloc`, and the cost grows with the size of the allocation (a block of the
+   default 128-256 MB: 54 ms; 4-64 MB: 5-17 ms). 0.0.25 uses `MemoryHints::MemoryUsage` on Android
+   (first frame ~170 ms after `init`, was ~210 ms). What is left is also allocation, in proportion to
+   the memory vello creates up front: the 4096x4096 image atlas (64 MB, `AtlasConfig`), the two slot
+   textures and the alpha/paint/gradient textures, all sized by `max_texture_dimension_2d` (8192),
+   plus the 18 MB render target and the swapchain. Wanted: a smaller or lazily created atlas
+   (`RenderSettings::atlas_config` from `imaging_vello_hybrid`), and a lower texture limit when
+   the screen allows it. To profile again: add `<profileable android:shell="true"/>` to the
+   manifest, build with `CARGO_PROFILE_RELEASE_STRIP=false CARGO_PROFILE_RELEASE_DEBUG=line-tables-only`
+   (keep a copy of the unstripped `.so`: gradle strips it in place), `app_profiler.py` from the NDK's
+   `simpleperf`, then resolve the addresses of `report-sample --show-callchain` with
+   `llvm-symbolizer` (simpleperf cannot match a Rust `.so` without a build id; DWARF unwinding
+   stops at wgpu's `create_texture`).
+5. **Release profile.** deltaui's own docs could recommend `lto = "fat"`, `codegen-units = 1` for
    apps (the launcher now does).
 
 ---

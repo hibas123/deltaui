@@ -140,7 +140,11 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
     #[cfg(target_os = "android")]
     owner.with(|| {
         deltaui_reactive::Effect::new(|| {
-            crate::android::set_system_bars_light(!crate::theme::theme().is_dark);
+            let theme = crate::theme::theme();
+            crate::android::set_system_bars_light(!theme.is_dark);
+            // What covers the empty surface of the next cold start (unless the app chose one).
+            let [r, g, b, a] = theme.background.to_rgba8().to_u8_array();
+            crate::android::set_default_cover_color(u32::from_be_bytes([a, r, g, b]));
         });
     });
     let (element, handle) =

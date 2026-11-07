@@ -28,7 +28,7 @@
 //!   `windowShowWallpaper` false) unless the app is [transparent](crate::App::transparent).
 //!
 //! While the app is in the background Android destroys the surface; `DeltauiActivity` covers it
-//! with an opaque view (black, or [`set_cover_color`]) until the first frame after returning is
+//! with an opaque view (the theme background, or [`set_cover_color`]) until the first frame after returning is
 //! presented, so the wallpaper does not flash through.
 //!
 //! `android/` in this repository (the gallery) is a complete working setup: `build.gradle.kts`,
@@ -249,6 +249,22 @@ pub(crate) fn frame_presented() {
 /// background and until its first frame after returning. Default black. The activity puts the
 /// cover up when Android destroys the surface, so the wallpaper does not flash through.
 pub fn set_cover_color(argb: u32) {
+    COVER_COLOR_CHOSEN.store(true, std::sync::atomic::Ordering::Relaxed);
+    apply_cover_color(argb);
+}
+
+/// Set by [`set_cover_color`]: the app's choice wins over the theme's background.
+static COVER_COLOR_CHOSEN: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// The theme's background as the cover color, as long as the app did not choose one.
+pub(crate) fn set_default_cover_color(argb: u32) {
+    if !COVER_COLOR_CHOSEN.load(std::sync::atomic::Ordering::Relaxed) {
+        apply_cover_color(argb);
+    }
+}
+
+fn apply_cover_color(argb: u32) {
     let Some(app) = app() else {
         return;
     };
