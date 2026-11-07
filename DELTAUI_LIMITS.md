@@ -3,12 +3,11 @@
 Handover document: each item can be given to someone as a self-contained fix/feature task.
 Everything that deltaui fixed or added since 0.0.15 (L1–L27 of the earlier version of this file, and
 L28, L37, L38, L39 with 0.0.23: ellipsis scroll extent, `search_field().on_close()`/`autofocus()`,
-`flex_equal`:
-placeholder, opacity/transform, glow, lifecycle, JNI access, system bars, fonts, safe area,
+`flex_equal`; the startup trace of L43 with 0.0.24; and earlier: placeholder, opacity/transform, glow, lifecycle, JNI access, system bars, fonts, safe area,
 `cybercore_with`, destroy/cover/transparent-window fixes, ...) has been removed; this file only
 lists what is still open or new.
 
-- **Checked against:** `deltaui` **0.0.23** (crates.io source) and on a OnePlus 9 Pro
+- **Checked against:** `deltaui` **0.0.24** (crates.io source) and on a OnePlus 9 Pro
   (LE2123, Android 14, 1440x3216, camera hole top left). The Pixel (camera hole centered) was
   only tested by the user. Items marked VERIFIED were reproduced on the device or in the
   headless harness.
@@ -589,18 +588,12 @@ What the launcher found to cost time before the first frame, and what deltaui co
 3. **`spawn_local` runs on the UI thread.** The icon preload (one task per app) competes with the
    first frames; there is no "idle" or low-priority executor. Wanted: `spawn_idle` (runs when no
    frame is due) and a way to start after the first frame (`on_first_frame`).
-4. **No startup trace.** Done (uncommitted): on Android deltaui logs every phase with the time since
-   `android::init` to logcat (`adb logcat -s deltaui | grep startup`): `init`, `resumed`, window,
-   `gpu: instance/adapter/device/renderer`, `frame: scene built`, `render: ...`, `frame: presented`.
-   Measured on the OnePlus 9 Pro (launcher, cold start): `init` -> first presented frame was
-   ~480 ms: 85 ms before `resumed`, ~270 ms GPU setup (instance 20, adapter 25, device 60-95,
-   `VelloHybridRenderer::new` ~150: shader modules and pipelines), ~95 ms for the first vello
-   render. The font scan is only ~4 ms. The GPU setup now starts on a thread in `android::init`
-   and overlaps winit/activity start (-80 to -100 ms), and the renderer's pipelines come from a
-   `wgpu::PipelineCache` file in the app's data directory (0.0.24: `VelloHybridRenderer::new_with_pipeline_cache`,
-   renderer creation 165 -> 15 ms): the first frame is now ~240 ms. What is left is the first
-   frame's CPU work (~90 ms) and the time before `resumed` (~85 ms).
-5. **Release profile.** deltaui's own docs could recommend `lto = "fat"`, `codegen-units = 1` for
+   Measured on the OnePlus 9 Pro (dev build, `am start -W`, release code): 221 ms to the displayed
+   activity before the app list cache worked, about 176 ms after; the launcher's own view building
+   went from 48 ms (36 ms of it the PackageManager call) to 14 ms. The rest (process start,
+   Java `onCreate`, Vulkan/GL setup, first surface) is outside the launcher: about 70 ms from
+   process start to `android_main`, and about 60 ms from the built view to the first frame.
+4. **Release profile.** deltaui's own docs could recommend `lto = "fat"`, `codegen-units = 1` for
    apps (the launcher now does).
 
 ---
