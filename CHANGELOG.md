@@ -4,6 +4,11 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## 0.0.27 - 2026-11-13
+
+### Fixed
+- `markdown`: a long list item did not wrap and ran out of its box. The text next to the bullet was `flex(1)`, whose basis is the full text width, and a flex item does not shrink. It now uses `flex_equal(1)` (zero basis) and the item row fills the width.
+
 ## 0.0.26 - 2026-11-13
 
 ### Fixed

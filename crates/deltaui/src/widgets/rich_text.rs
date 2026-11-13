@@ -559,10 +559,17 @@ pub fn markdown(source: &str) -> Element {
                     None => "•".to_string(),
                 })
                 .style(|s| s.color(theme().text_muted)),
-                rich_text(spans).flex(1.0),
+                // `flex_equal`: starts from a zero basis. With `flex` the basis is the text's full
+                // width and a flex item does not shrink, so a long list item never wrapped.
+                rich_text(spans).flex_equal(1.0),
             ))
             .align(crate::widgets::Align::Start)
-            .style(move |s| s.gap(8.0).padding_each(0.0, 0.0, 0.0, depth as f64 * 16.0))
+            // `fill_width`: the text next to the bullet is `flex(1)` and only wraps in a bounded row.
+            .style(move |s| {
+                s.gap(8.0)
+                    .padding_each(0.0, 0.0, 0.0, depth as f64 * 16.0)
+                    .fill_width()
+            })
             .into_any(),
             Block::Quote(spans) => crate::widgets::container(rich_text(spans))
                 .style(|s| {
