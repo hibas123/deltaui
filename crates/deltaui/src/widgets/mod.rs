@@ -92,7 +92,10 @@ pub use node_editor::{
     PortSide, ROW_HEIGHT, Selection, Viewport, node_editor, type_color,
 };
 pub use number::{NumberInputView, SelectView, Steppable, number_input, select};
-pub use rich_text::{Span, link, markdown, open_url, rich_text, span};
+pub use rich_text::{
+    SelectionGroup, Span, link, markdown, open_url, rich_text, selectable_markdown,
+    selectable_rich_text, span,
+};
 pub use rows::{move_item, reorderable_list};
 #[cfg(feature = "schema-form")]
 pub use schema_form::{

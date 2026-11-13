@@ -360,7 +360,7 @@ impl Tree {
                     return Some(id);
                 }
             }
-            if self.node(id).h.pointer.is_some() {
+            if self.node(id).h.pointer.is_some() && !self.node(id).touch_scroll_through {
                 return None;
             }
         }

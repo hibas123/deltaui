@@ -177,6 +177,9 @@ pub(crate) struct Node {
     pub(crate) block: bool,
     /// Pressing it leaves the keyboard focus where it is (toolbars acting on a text field).
     pub(crate) keep_focus: bool,
+    /// A finger that drags over this node scrolls the area around it, although the node has a
+    /// pointer handler (text that can be selected: a press-and-hold selects, a drag scrolls).
+    pub(crate) touch_scroll_through: bool,
     pub(crate) disabled: bool,
     // interaction state (hover/press/focus "within")
     pub(crate) hot: bool,
@@ -372,6 +375,7 @@ impl Tree {
             cursor: Cursor::Default,
             block: false,
             keep_focus: false,
+            touch_scroll_through: false,
             disabled: false,
             hot: false,
             active: false,
@@ -966,6 +970,10 @@ impl Tree {
 
     pub fn set_cursor(&mut self, id: NodeId, cursor: Cursor) {
         self.node_mut(id).cursor = cursor;
+    }
+
+    pub fn set_touch_scroll_through(&mut self, id: NodeId, through: bool) {
+        self.node_mut(id).touch_scroll_through = through;
     }
 
     pub fn set_keep_focus(&mut self, id: NodeId, keep: bool) {

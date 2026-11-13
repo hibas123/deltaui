@@ -181,8 +181,9 @@ pub mod prelude {
     pub use crate::{carousel, image_viewer, lightbox};
     // Dialogs, links, rich text
     pub use crate::{
-        Route, alert, confirm, dialog_style, dialog_title_style, link, link_to, markdown, navigate,
-        open_url, prompt, rich_text, router, span,
+        Route, SelectionGroup, alert, confirm, dialog_style, dialog_title_style, link, link_to,
+        markdown, navigate, open_url, prompt, rich_text, router, selectable_markdown,
+        selectable_rich_text, span,
     };
     // Bars and navigation
     pub use crate::{segmented, sidebar, sidebar_routed, status_bar, toolbar};

@@ -15,15 +15,16 @@
 //! markdown("# Notes\n\nSome **bold** text, `code` and a [link](https://example.com).\n\n- one\n- two")
 //! ```
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::ops::Range;
 use std::rc::Rc;
+use std::time::Duration;
 
 use crate::paint_util::{BrushIndex, render_text};
 use accesskit::Role;
-use kurbo::{Affine, Point};
+use kurbo::{Affine, Point, Rect};
 use parley::style::{FontStyle, FontWeight, GenericFamily, StyleProperty};
-use parley::{Cluster, Layout};
+use parley::{Affinity, Cluster, Layout, Selection};
 use peniko::{Brush, Color};
 
 use crate::text::{Fonts, with_fonts};
@@ -32,6 +33,7 @@ use crate::tree::*;
 use crate::view::{Element, View, ViewExt};
 use crate::widgets::controls::custom_leaf;
 use crate::widgets::{InteractAction, InteractFlags, InteractState, column, interact, row, text};
+use taffy::NodeId;
 
 /// Opens `url` in the default browser (desktop) or a new tab (web).
 pub fn open_url(url: &str) {
@@ -306,6 +308,14 @@ pub fn rich_text(spans: impl IntoIterator<Item = impl Into<Span>>) -> Element {
 }
 
 fn rich_text_sized(spans: impl IntoIterator<Item = impl Into<Span>>, scale: f32) -> Element {
+    rich_text_in(None, spans, scale)
+}
+
+fn rich_text_in(
+    group: Option<&SelectionGroup>,
+    spans: impl IntoIterator<Item = impl Into<Span>>,
+    scale: f32,
+) -> Element {
     let spans: Vec<Span> = spans.into_iter().map(Into::into).collect();
     let plain: Rc<str> = spans
         .iter()
@@ -316,6 +326,9 @@ fn rich_text_sized(spans: impl IntoIterator<Item = impl Into<Span>>, scale: f32)
     let has_links = links.iter().any(Option::is_some);
     let state = Rc::new(RefCell::new(RichState::new(spans, scale)));
     let (measure_state, draw_state) = (state.clone(), state.clone());
+    // The slot this leaf takes in its selection group (filled in once the node exists).
+    let slot: Rc<Cell<Option<usize>>> = Rc::default();
+    let (draw_group, draw_slot) = (group.cloned(), slot.clone());
     let id = custom_leaf(
         Some(Rc::new(move |max_w| {
             let mut s = measure_state.borrow_mut();
@@ -329,14 +342,28 @@ fn rich_text_sized(spans: impl IntoIterator<Item = impl Into<Span>>, scale: f32)
             let t = theme_peek(|t| t.clone());
             let mut brushes: Vec<Brush> = vec![st.color.into(), t.accent.into()];
             brushes.extend(s.colors.iter().map(|c| Brush::Solid(*c)));
+            if let (Some(g), Some(i)) = (&draw_group, draw_slot.get())
+                && let Some(range) = g.range_in(i)
+            {
+                let from = Selection::from_byte_index(&s.layout, range.start, Affinity::Downstream);
+                let to = Selection::from_byte_index(&s.layout, range.end, Affinity::Upstream);
+                for (r, _) in from.extend(to.focus()).geometry(&s.layout) {
+                    p.fill(Rect::new(r.x0, r.y0, r.x1, r.y1), t.accent.with_alpha(0.35))
+                        .draw();
+                }
+            }
             render_text(p, Affine::IDENTITY, &s.layout, &brushes, true);
         },
     );
+    if let Some(g) = group {
+        slot.set(Some(g.register(id, state.clone(), plain.len())));
+        g.attach(id, slot.get().unwrap_or(0), state.clone(), links.clone());
+    }
     with_tree(|t| {
         t.set_tag(id, "rich_text");
         t.set_role(id, Role::Label);
         t.set_label(id, Some(plain));
-        if has_links {
+        if has_links && group.is_none() {
             let h = t.handlers_mut(id);
             h.pointer = Some(Rc::new(move |e: &Ptr| {
                 let pos = Point::new(e.x, e.y);
@@ -364,6 +391,484 @@ fn rich_text_sized(spans: impl IntoIterator<Item = impl Into<Span>>, scale: f32)
         }
     });
     Element::new(id)
+}
+
+// --- MARK: Selection
+
+/// A place in a group: (leaf index, byte offset in that leaf's text).
+type Pos = (usize, usize);
+
+const MULTI_CLICK: Duration = Duration::from_millis(450);
+const LONG_PRESS: Duration = Duration::from_millis(500);
+
+struct GroupLeaf {
+    node: NodeId,
+    state: Rc<RefCell<RichState>>,
+    /// Length of the text in bytes (the state is borrowed while drawing, so it is kept here).
+    len: usize,
+}
+
+struct GroupInner {
+    leaves: RefCell<Vec<GroupLeaf>>,
+    /// The selection: where it was started and where it ends, either may come first.
+    sel: Cell<Option<(Pos, Pos)>>,
+    /// While a handle is dragged: the end that stays.
+    fixed: Cell<Option<Pos>>,
+    dragging: Cell<bool>,
+    clicks: Cell<Option<(deltaui_reactive::Instant, Point, u8)>>,
+    press_seq: Cell<u64>,
+    press_at: Cell<Option<(f64, f64)>>,
+    /// Where a mouse press started, to tell a click on a link from the start of a selection.
+    down_at: Cell<(f64, f64)>,
+    touch_mode: Cell<bool>,
+    focus_seq: Cell<u64>,
+    touch: RefCell<
+        Option<(
+            crate::widgets::touch_selection::TouchUi,
+            deltaui_reactive::Owner,
+        )>,
+    >,
+}
+
+/// Text blocks that are selected together: a drag runs from one block into the next, and the
+/// copied text spans all of them. Build every [`selectable_rich_text`] and
+/// [`selectable_markdown`] that belongs together (the paragraphs and code blocks of one chat
+/// message) with the same group. Select with a drag or a double or triple click, or with a long
+/// press and the handles on a touch screen; Ctrl+C copies, Ctrl+A selects everything.
+///
+/// ```ignore
+/// let group = SelectionGroup::new();
+/// column((selectable_markdown(&group, "# Title\n\nSome **text**."), selectable_rich_text(&group, [span("more")])))
+/// ```
+#[derive(Clone)]
+pub struct SelectionGroup(Rc<GroupInner>);
+
+impl Default for SelectionGroup {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl SelectionGroup {
+    pub fn new() -> Self {
+        Self(Rc::new(GroupInner {
+            leaves: RefCell::new(Vec::new()),
+            sel: Cell::new(None),
+            fixed: Cell::new(None),
+            dragging: Cell::new(false),
+            clicks: Cell::new(None),
+            press_seq: Cell::new(0),
+            press_at: Cell::new(None),
+            down_at: Cell::new((0.0, 0.0)),
+            touch_mode: Cell::new(false),
+            focus_seq: Cell::new(0),
+            touch: RefCell::new(None),
+        }))
+    }
+
+    fn register(&self, node: NodeId, state: Rc<RefCell<RichState>>, len: usize) -> usize {
+        let mut leaves = self.0.leaves.borrow_mut();
+        leaves.push(GroupLeaf { node, state, len });
+        leaves.len() - 1
+    }
+
+    /// The selection with the earlier end first, `None` when nothing is selected.
+    fn bounds(&self) -> Option<(Pos, Pos)> {
+        let (a, b) = self.0.sel.get()?;
+        (a != b).then(|| (a.min(b), a.max(b)))
+    }
+
+    /// The selected bytes of leaf `i`.
+    fn range_in(&self, i: usize) -> Option<Range<usize>> {
+        let (a, b) = self.bounds()?;
+        if i < a.0 || i > b.0 {
+            return None;
+        }
+        let len = self.0.leaves.try_borrow().ok()?.get(i)?.len;
+        let range = (if i == a.0 { a.1 } else { 0 })..(if i == b.0 { b.1 } else { len });
+        (range.start < range.end).then_some(range)
+    }
+
+    fn redraw(&self) {
+        let leaves = self.0.leaves.borrow();
+        with_tree(|t| {
+            for l in leaves.iter() {
+                if t.exists(l.node) {
+                    t.invalidate(l.node);
+                }
+            }
+        });
+    }
+
+    fn clear(&self) {
+        self.0.dragging.set(false);
+        self.0.touch_mode.set(false);
+        if self.0.sel.take().is_some() {
+            self.redraw();
+        }
+        self.refresh_touch();
+    }
+
+    fn set(&self, sel: Option<(Pos, Pos)>) {
+        self.0.sel.set(sel);
+        self.redraw();
+        self.refresh_touch();
+    }
+
+    /// The leaf under a window position (the nearest one above or below a gap) and the byte
+    /// of its text there. `word` returns the word's range instead of the position.
+    fn locate(&self, wx: f64, wy: f64, word: bool) -> Option<(Pos, Pos)> {
+        let leaves = self.0.leaves.borrow();
+        let mut best: Option<(usize, f64, Rect)> = None;
+        with_tree(|t| {
+            for (i, l) in leaves.iter().enumerate() {
+                if !t.exists(l.node) {
+                    continue;
+                }
+                let r = t.rect_of(l.node);
+                let dy = if wy < r.y0 {
+                    r.y0 - wy
+                } else if wy > r.y1 {
+                    wy - r.y1
+                } else {
+                    0.0
+                };
+                if best.is_none_or(|b| dy < b.1) {
+                    best = Some((i, dy, r));
+                }
+            }
+        });
+        let (i, _, r) = best?;
+        let state = leaves[i].state.try_borrow().ok()?;
+        let height = state.layout.height();
+        if height <= 0.0 {
+            return Some(((i, 0), (i, 0)));
+        }
+        let x = (wx - r.x0).max(0.0) as f32;
+        let y = ((wy - r.y0) as f32).clamp(0.0, (height - 1.0).max(0.0));
+        if word {
+            let range = Selection::word_from_point(&state.layout, x, y).text_range();
+            Some(((i, range.start), (i, range.end)))
+        } else {
+            let at = Selection::from_point(&state.layout, x, y).focus().index();
+            Some(((i, at), (i, at)))
+        }
+    }
+
+    fn selected_text(&self) -> Option<String> {
+        let (a, b) = self.bounds()?;
+        let leaves = self.0.leaves.borrow();
+        let mut out = String::new();
+        for i in a.0..=b.0 {
+            let range = self.range_in(i)?;
+            let state = leaves.get(i)?.state.try_borrow().ok()?;
+            if !out.is_empty() {
+                out.push('\n');
+            }
+            out.push_str(state.text.get(range)?);
+        }
+        Some(out)
+    }
+
+    fn select_all(&self) {
+        let last = {
+            let leaves = self.0.leaves.borrow();
+            leaves.last().map(|l| (leaves.len() - 1, l.len))
+        };
+        if let Some(last) = last {
+            self.set(Some(((0, 0), last)));
+        }
+    }
+
+    fn copy(&self) {
+        if let Some(text) = self.selected_text() {
+            crate::clipboard::write_text(text);
+        }
+    }
+
+    /// Where the ends of the selection are on screen, for the touch handles.
+    fn geo(&self) -> Option<crate::widgets::touch_selection::Geo> {
+        if !self.0.touch_mode.get() {
+            return None;
+        }
+        let (a, b) = self.bounds()?;
+        let leaves = self.0.leaves.borrow();
+        let end_point = |i: usize, last: bool| -> Option<Point> {
+            let range = self.range_in(i)?;
+            let l = leaves.get(i)?;
+            let state = l.state.try_borrow().ok()?;
+            let from = Selection::from_byte_index(&state.layout, range.start, Affinity::Downstream);
+            let to = Selection::from_byte_index(&state.layout, range.end, Affinity::Upstream);
+            let rects = from.extend(to.focus()).geometry(&state.layout);
+            let r = if last {
+                rects.last()?.0
+            } else {
+                rects.first()?.0
+            };
+            let o = with_tree(|t| t.exists(l.node).then(|| t.rect_of(l.node)))?;
+            Some(if last {
+                Point::new(o.x0 + r.x1, o.y0 + r.y1)
+            } else {
+                Point::new(o.x0 + r.x0, o.y0 + r.y1)
+            })
+        };
+        let line_height = theme_peek(|t| t.font_size) as f64 * 1.35;
+        Some(crate::widgets::touch_selection::Geo {
+            start: end_point(a.0, false)?,
+            end: end_point(b.0, true)?,
+            line_height,
+            collapsed: false,
+        })
+    }
+
+    fn refresh_touch(&self) {
+        let geo = self.geo();
+        if let Some((ui, _)) = self.0.touch.borrow().as_ref() {
+            ui.set(geo);
+        }
+    }
+
+    /// The handles and the toolbar, created when a finger first selects something.
+    fn touch_ui(&self) -> crate::widgets::touch_selection::TouchUi {
+        use crate::widgets::touch_selection::{End, Ops, attach};
+        if let Some((ui, _)) = self.0.touch.borrow().as_ref() {
+            return *ui;
+        }
+        let (g_begin, g_drag, g_all, g_copy) =
+            (self.clone(), self.clone(), self.clone(), self.clone());
+        let owner = deltaui_reactive::Owner::new_root();
+        let ui = owner.with(|| {
+            attach(Ops {
+                begin_drag: Rc::new(move |end| {
+                    g_begin.0.fixed.set(
+                        g_begin
+                            .bounds()
+                            .map(|(a, b)| if end == End::Start { b } else { a }),
+                    );
+                }),
+                drag: Rc::new(move |p: Point| {
+                    let Some(fixed) = g_drag.0.fixed.get() else {
+                        return;
+                    };
+                    if let Some((at, _)) = g_drag.locate(p.x, p.y, false) {
+                        g_drag.set(Some((fixed, at)));
+                    }
+                }),
+                select_all: Rc::new(move || {
+                    g_all.select_all();
+                }),
+                copy: Some(Rc::new(move || {
+                    g_copy.copy();
+                    g_copy.0.touch_mode.set(false);
+                    g_copy.refresh_touch();
+                })),
+                cut: None,
+                paste: None,
+            })
+        });
+        *self.0.touch.borrow_mut() = Some((ui, owner));
+        ui
+    }
+
+    /// Makes the leaf `node` (slot `slot`) take part in the selection.
+    fn attach(
+        &self,
+        node: NodeId,
+        slot: usize,
+        state: Rc<RefCell<RichState>>,
+        links: Vec<Option<Rc<dyn Fn()>>>,
+    ) {
+        let g = self.clone();
+        let pointer: PointerFn = {
+            let g = g.clone();
+            Rc::new(move |e: &Ptr| {
+                match e.phase {
+                    Phase::Down if e.button == 0 => {
+                        let now = deltaui_reactive::Instant::now();
+                        let pos = Point::new(e.wx, e.wy);
+                        let count = match g.0.clicks.get() {
+                            Some((t, p, n))
+                                if now.duration_since(t) < MULTI_CLICK
+                                    && (pos - p).hypot() < 6.0 =>
+                            {
+                                n % 3 + 1
+                            }
+                            _ => 1,
+                        };
+                        g.0.clicks.set(Some((now, pos, count)));
+                        g.0.down_at.set((e.wx, e.wy));
+                        let link = state.borrow().link_at(Point::new(e.x, e.y));
+                        state.borrow_mut().pressed_link = link;
+                        g.0.press_seq.set(g.0.press_seq.get() + 1);
+                        g.0.press_at.set(e.touch.then_some((e.wx, e.wy)));
+                        g.0.dragging.set(!e.touch);
+                        if e.touch {
+                            // A touch selects after a long press or a double tap.
+                            g.0.touch_mode.set(count == 2);
+                            if count != 2 {
+                                g.clear();
+                            }
+                            let seq = g.0.press_seq.get();
+                            let (g2, at) = (g.clone(), (e.wx, e.wy));
+                            deltaui_reactive::timeout(LONG_PRESS, move || {
+                                if g2.0.press_seq.get() != seq || g2.0.press_at.get().is_none() {
+                                    return;
+                                }
+                                if let Some(range) = g2.locate(at.0, at.1, true) {
+                                    let ui = g2.touch_ui();
+                                    g2.0.touch_mode.set(true);
+                                    g2.set(Some(range));
+                                    ui.show_menu(true);
+                                }
+                            });
+                            if count == 2
+                                && let Some(range) = g.locate(e.wx, e.wy, true)
+                            {
+                                let ui = g.touch_ui();
+                                g.set(Some(range));
+                                ui.show_menu(true);
+                            }
+                        } else {
+                            match count {
+                                2 => {
+                                    if let Some(range) = g.locate(e.wx, e.wy, true) {
+                                        g.set(Some(range));
+                                    }
+                                }
+                                3 => {
+                                    let len = g.0.leaves.borrow().get(slot).map_or(0, |l| l.len);
+                                    g.set(Some(((slot, 0), (slot, len))));
+                                }
+                                _ if e.shift && g.0.sel.get().is_some() => {
+                                    if let (Some((anchor, _)), Some((at, _))) =
+                                        (g.0.sel.get(), g.locate(e.wx, e.wy, false))
+                                    {
+                                        g.set(Some((anchor, at)));
+                                    }
+                                }
+                                _ => {
+                                    if let Some((at, _)) = g.locate(e.wx, e.wy, false) {
+                                        g.set(Some((at, at)));
+                                    }
+                                }
+                            }
+                        }
+                        true
+                    }
+                    Phase::Move => {
+                        let (dx, dy) = (e.wx - g.0.down_at.get().0, e.wy - g.0.down_at.get().1);
+                        if g.0
+                            .press_at
+                            .get()
+                            .is_some_and(|p| (p.0 - e.wx).hypot(p.1 - e.wy) > 8.0)
+                        {
+                            // A finger that moves scrolls: it is not pressing and holding.
+                            g.0.press_at.set(None);
+                        }
+                        if g.0.dragging.get() {
+                            if dx.hypot(dy) > 4.0 {
+                                state.borrow_mut().pressed_link = None;
+                            }
+                            if let (Some((anchor, _)), Some((at, _))) =
+                                (g.0.sel.get(), g.locate(e.wx, e.wy, false))
+                            {
+                                g.set(Some((anchor, at)));
+                            }
+                            return true;
+                        }
+                        false
+                    }
+                    Phase::Up | Phase::Cancel => {
+                        g.0.dragging.set(false);
+                        g.0.press_at.set(None);
+                        let hit = {
+                            let mut s = state.borrow_mut();
+                            let pressed = s.pressed_link.take();
+                            if e.phase == Phase::Up {
+                                pressed.filter(|i| s.link_at(Point::new(e.x, e.y)) == Some(*i))
+                            } else {
+                                None
+                            }
+                        };
+                        if let Some(i) = hit
+                            && let Some(Some(f)) = links.get(i)
+                        {
+                            f();
+                        }
+                        // A click that selected nothing leaves nothing selected.
+                        if g.bounds().is_none() {
+                            g.0.sel.set(None);
+                        }
+                        true
+                    }
+                    _ => false,
+                }
+            })
+        };
+        let key: KeyFn = {
+            let g = g.clone();
+            Rc::new(move |ev| {
+                use ui_events::keyboard::{Key, KeyState};
+                if ev.state != KeyState::Down {
+                    return false;
+                }
+                let action = if cfg!(target_os = "macos") {
+                    ev.modifiers.meta()
+                } else {
+                    ev.modifiers.ctrl()
+                };
+                match &ev.key {
+                    Key::Character(c) if action && c.eq_ignore_ascii_case("c") => {
+                        g.copy();
+                        true
+                    }
+                    Key::Character(c) if action && c.eq_ignore_ascii_case("a") => {
+                        g.select_all();
+                        true
+                    }
+                    _ => false,
+                }
+            })
+        };
+        // The selection goes when the focus leaves the group, not when it moves to another block.
+        let focus: Rc<dyn Fn(bool)> = {
+            let g = g.clone();
+            Rc::new(move |on: bool| {
+                g.0.focus_seq.set(g.0.focus_seq.get() + 1);
+                if !on {
+                    let seq = g.0.focus_seq.get();
+                    let g = g.clone();
+                    deltaui_reactive::timeout(Duration::from_millis(0), move || {
+                        if g.0.focus_seq.get() == seq && !g.0.dragging.get() {
+                            g.clear();
+                        }
+                    });
+                }
+            })
+        };
+        with_tree(|t| {
+            t.set_focusable(node, true);
+            t.set_touch_scroll_through(node, true);
+            t.set_cursor(node, Cursor::Text);
+            let h = t.handlers_mut(node);
+            h.pointer = Some(pointer);
+            h.key = Some(key);
+            h.focus = Some(focus);
+        });
+    }
+}
+
+/// Like [`rich_text`], but the text can be selected and copied; see [`SelectionGroup`].
+pub fn selectable_rich_text(
+    group: &SelectionGroup,
+    spans: impl IntoIterator<Item = impl Into<Span>>,
+) -> Element {
+    rich_text_in(Some(group), spans, 1.0)
+}
+
+/// Like [`markdown`], but the text can be selected and copied; see [`SelectionGroup`].
+pub fn selectable_markdown(group: &SelectionGroup, source: &str) -> Element {
+    markdown_in(Some(group), source)
 }
 
 // --- MARK: Link
@@ -422,6 +927,10 @@ pub fn link(label: impl Into<String>, on_click: impl Fn() + 'static) -> Element 
 /// markdown("# Title\n\nSome **bold** text and a [link](https://example.com).")
 /// ```
 pub fn markdown(source: &str) -> Element {
+    markdown_in(None, source)
+}
+
+fn markdown_in(group: Option<&SelectionGroup>, source: &str) -> Element {
     use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 
     enum Block {
@@ -541,7 +1050,7 @@ pub fn markdown(source: &str) -> Element {
     let views: Vec<crate::view::AnyView> = blocks
         .into_iter()
         .map(|block| match block {
-            Block::Paragraph(spans) => rich_text(spans).into_any(),
+            Block::Paragraph(spans) => rich_text_in(group, spans, 1.0).into_any(),
             Block::Heading(level, spans) => {
                 let size = match level {
                     HeadingLevel::H1 => 26.0 / 15.0,
@@ -549,7 +1058,7 @@ pub fn markdown(source: &str) -> Element {
                     HeadingLevel::H3 => 18.0 / 15.0,
                     _ => 16.0 / 15.0,
                 };
-                rich_text_sized(spans.into_iter().map(Span::bold), size)
+                rich_text_in(group, spans.into_iter().map(Span::bold), size)
                     .style(|s| s.padding_each(6.0, 0.0, 0.0, 0.0))
                     .into_any()
             }
@@ -561,7 +1070,7 @@ pub fn markdown(source: &str) -> Element {
                 .style(|s| s.color(theme().text_muted)),
                 // `flex_equal`: starts from a zero basis. With `flex` the basis is the text's full
                 // width and a flex item does not shrink, so a long list item never wrapped.
-                rich_text(spans).flex_equal(1.0),
+                rich_text_in(group, spans, 1.0).flex_equal(1.0),
             ))
             .align(crate::widgets::Align::Start)
             // `fill_width`: the text next to the bullet is `flex(1)` and only wraps in a bounded row.
@@ -571,7 +1080,7 @@ pub fn markdown(source: &str) -> Element {
                     .fill_width()
             })
             .into_any(),
-            Block::Quote(spans) => crate::widgets::container(rich_text(spans))
+            Block::Quote(spans) => crate::widgets::container(rich_text_in(group, spans, 1.0))
                 .style(|s| {
                     let t = theme();
                     s.padding_each(4.0, 0.0, 4.0, 12.0)
@@ -579,12 +1088,14 @@ pub fn markdown(source: &str) -> Element {
                         .border(0.0, t.border)
                 })
                 .into_any(),
-            Block::Code(code) => crate::widgets::container(rich_text([span(code).code()]))
-                .style(|s| {
-                    let t = theme();
-                    s.padding(10.0).rounded().background(t.control).fill_width()
-                })
-                .into_any(),
+            Block::Code(code) => {
+                crate::widgets::container(rich_text_in(group, [span(code).code()], 1.0))
+                    .style(|s| {
+                        let t = theme();
+                        s.padding(10.0).rounded().background(t.control).fill_width()
+                    })
+                    .into_any()
+            }
             Block::Rule => crate::widgets::divider().into_any(),
         })
         .collect();

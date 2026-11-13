@@ -4,6 +4,11 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## 0.0.28 - 2026-11-13
+
+### Added
+- Selectable rendered text: `selectable_rich_text` and `selectable_markdown` take a `SelectionGroup`. Blocks built with the same group are selected together, so a drag runs from one paragraph, list item or code block into the next, and Ctrl+C copies the whole selection (joined by line breaks). Mouse: drag, double click (word), triple click (block), Shift+click, Ctrl+A. Touch: long press or double tap selects a word, with the usual handles and a Copy / Select all toolbar (created on first use). Links in selectable text still click. A finger that drags over selectable text scrolls the area around it (new internal node flag `touch_scroll_through`: a node with a pointer handler normally blocks touch scrolling).
+
 ## 0.0.27 - 2026-11-13
 
 ### Fixed
