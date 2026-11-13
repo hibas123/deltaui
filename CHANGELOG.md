@@ -4,6 +4,11 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## 0.0.29 - 2026-11-14
+
+### Fixed
+- `confirm` / `alert` dialogs: the detail text did not wrap and ran out of the dialog. It now wraps and fills the dialog width.
+
 ## 0.0.28 - 2026-11-13
 
 ### Added

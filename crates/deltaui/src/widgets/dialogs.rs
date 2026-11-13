@@ -143,7 +143,11 @@ fn panel(
     let window = crate::window::current_window_handle();
     column((
         text(title).font_large().bold().style(dialog_title_style),
-        detail.map(|d| text(d).style(|s| s.color(theme().text_muted))),
+        detail.map(|d| {
+            text(d)
+                .wrap()
+                .style(|s| s.color(theme().text_muted).fill_width())
+        }),
         body,
         row((spacer(), buttons)).style(|s| {
             s.fill_width().padding_each(

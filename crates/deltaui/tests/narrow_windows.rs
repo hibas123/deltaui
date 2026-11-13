@@ -120,3 +120,19 @@ fn clipped_text_stays_inside_its_label() {
     assert!(first.width() <= 60.5, "{first:?}");
     assert!(rect_of(&h, "next").x0 >= first.x1 - 0.5);
 }
+
+#[test]
+fn the_detail_of_a_dialog_wraps_inside_it() {
+    let detail = "This is a fairly long explanation that has to wrap in a narrow window.";
+    let mut h = Harness::with_size(300, 600, move || {
+        button("ask").on_click(move || {
+            spawn_local(async move {
+                confirm("Really?").detail(detail).await;
+            });
+        })
+    });
+    h.click_text("ask");
+    h.pump();
+    let r = rect_of(&h, detail);
+    assert!(r.x1 <= 300.0 && r.height() > 30.0, "{r:?}");
+}
