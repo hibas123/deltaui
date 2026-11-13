@@ -4,6 +4,11 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## 0.0.26 - 2026-11-13
+
+### Fixed
+- Android: a link with the app's own scheme (`myapp://auth?code=...`, as used by browser sign-in redirects) reached `on_incoming` as `Incoming::Files` instead of `Incoming::Url`, so the app never saw it. `DeltauiActivity` now reports every `ACTION_VIEW` link as a url, except `content://` and `file://`, which are still files.
+
 ## 0.0.25 - 2026-11-07
 
 ### Changed (Android startup: first frame about 245 ms -> 145 ms after `android::init`)

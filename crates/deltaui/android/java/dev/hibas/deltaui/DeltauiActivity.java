@@ -169,10 +169,11 @@ public class DeltauiActivity extends GameActivity {
         } else if (Intent.ACTION_VIEW.equals(action) && intent.getData() != null) {
             Uri data = intent.getData();
             String scheme = data.getScheme();
-            if ("http".equals(scheme) || "https".equals(scheme)) {
-                addIncoming("url", data.toString());
-            } else {
+            if ("content".equals(scheme) || "file".equals(scheme)) {
                 addIncoming("file", data.toString());
+            } else {
+                // http(s) and the app's own scheme (sign-in redirects, pairing links).
+                addIncoming("url", data.toString());
             }
         } else {
             return;
