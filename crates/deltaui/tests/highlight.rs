@@ -54,6 +54,13 @@ fn every_bundled_language_highlights() {
 }
 
 #[test]
+fn csharp_has_several_names() {
+    for tag in ["c#", "cs", "csharp", "c-sharp", "CSharp"] {
+        assert_eq!(highlight::language(tag), Some("c-sharp"), "{tag}");
+    }
+}
+
+#[test]
 fn markdown_draws_highlighted_code_and_a_streaming_fence() {
     let mut h = Harness::with_size(480, 320, || {
         column((

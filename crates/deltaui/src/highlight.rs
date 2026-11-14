@@ -58,7 +58,7 @@ pub fn language(tag: &str) -> Option<&'static str> {
         "toml" => "toml",
         "c" | "h" => "c",
         "cpp" | "c++" | "cc" | "cxx" | "hpp" => "cpp",
-        "csharp" | "c#" | "cs" => "c-sharp",
+        "csharp" | "c-sharp" | "c#" | "cs" => "c-sharp",
         "java" => "java",
         "go" | "golang" => "go",
         "sql" | "mysql" | "postgresql" | "postgres" | "sqlite" | "psql" => "sql",
