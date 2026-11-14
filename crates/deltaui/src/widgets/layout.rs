@@ -228,6 +228,12 @@ impl ScrollView {
         self
     }
 
+    /// The same as [`follow_end`](Self::follow_end), under the name chat views look for: the
+    /// view stays at the bottom while messages arrive, until the user scrolls up.
+    pub fn stick_to_bottom(self) -> Self {
+        self.follow_end()
+    }
+
     /// Grows with its content up to `px` and scrolls beyond that, instead of taking all the
     /// space it is offered (a dialog form: short forms stay short, long ones scroll).
     pub fn max_height(mut self, px: f64) -> Self {

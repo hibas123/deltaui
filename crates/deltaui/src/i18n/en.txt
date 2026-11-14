@@ -78,3 +78,6 @@ ui.paste = Paste
 ui.select_all = Select all
 ui.places_app_storage = App storage
 ui.places_shared_storage = Shared storage
+ui.table_range = {from}–{to} of {total}
+ui.table_previous = Previous page
+ui.table_next = Next page

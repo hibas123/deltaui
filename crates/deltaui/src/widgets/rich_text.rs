@@ -878,7 +878,7 @@ pub fn selectable_rich_text(
 
 /// Like [`markdown`], but the text can be selected and copied; see [`SelectionGroup`].
 pub fn selectable_markdown(group: &SelectionGroup, source: &str) -> Element {
-    markdown_in(Some(group), source)
+    markdown(source).selectable(group).build()
 }
 
 // --- MARK: Link
@@ -936,19 +936,67 @@ pub fn link(label: impl Into<String>, on_click: impl Fn() + 'static) -> Element 
 /// ```ignore
 /// markdown("# Title\n\nSome **bold** text and a [link](https://example.com).")
 /// ```
-pub fn markdown(source: &str) -> Element {
-    markdown_in(None, source)
+///
+/// Code blocks are drawn as plain code, or highlighted with the `highlight` feature. Draw them
+/// yourself (a copy button, a picture for an SVG) with [`Markdown::code_block`]. A fence that is
+/// not closed yet, as in a streaming answer, runs to the end of the text and is a code block.
+pub fn markdown(source: &str) -> Markdown {
+    Markdown {
+        source: source.to_owned(),
+        group: None,
+        code: None,
+    }
 }
 
-fn markdown_in(group: Option<&SelectionGroup>, source: &str) -> Element {
-    use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
+/// How a code block is drawn: gets the language of the fence (empty if none) and the code.
+type CodeBlockFn = Rc<dyn Fn(&str, &str) -> crate::view::AnyView>;
+
+/// Markdown; see [`markdown`].
+pub struct Markdown {
+    source: String,
+    group: Option<SelectionGroup>,
+    code: Option<CodeBlockFn>,
+}
+
+impl Markdown {
+    /// Makes the text selectable and copyable, together with the other members of `group`.
+    pub fn selectable(mut self, group: &SelectionGroup) -> Self {
+        self.group = Some(group.clone());
+        self
+    }
+
+    /// Draws every code block with `draw(language, code)` instead of the default block. The
+    /// language is the first word of the fence (`rust` for ```` ```rust ````), empty for an
+    /// indented block or a fence without one.
+    ///
+    /// ```ignore
+    /// markdown(&answer).code_block(|lang, code| my_block(lang.to_owned(), code.to_owned()))
+    /// ```
+    pub fn code_block<V: View>(mut self, draw: impl Fn(&str, &str) -> V + 'static) -> Self {
+        self.code = Some(Rc::new(move |lang, code| draw(lang, code).into_any()));
+        self
+    }
+}
+
+impl View for Markdown {
+    fn build(self) -> Element {
+        markdown_in(self.group.as_ref(), &self.source, self.code)
+    }
+}
+
+fn markdown_in(
+    group: Option<&SelectionGroup>,
+    source: &str,
+    code_hook: Option<CodeBlockFn>,
+) -> Element {
+    use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 
     enum Block {
         Paragraph(Vec<Span>),
         Heading(HeadingLevel, Vec<Span>),
         Item(usize, Option<u64>, Vec<Span>),
         Quote(Vec<Span>),
-        Code(String),
+        Code(String, String),
         Rule,
     }
 
@@ -960,7 +1008,7 @@ fn markdown_in(group: Option<&SelectionGroup>, source: &str) -> Element {
     let mut item_number: Option<u64> = None;
     let mut heading = None;
     let mut quote = 0;
-    let mut code_block: Option<String> = None;
+    let mut code_block: Option<(String, String)> = None;
 
     let styled = |text: &str, bold: i32, italic: i32, strike: i32, link: &Option<String>| {
         let mut s = span(text);
@@ -1030,10 +1078,20 @@ fn markdown_in(group: Option<&SelectionGroup>, source: &str) -> Element {
             }
             Event::Start(Tag::BlockQuote(_)) => quote += 1,
             Event::End(TagEnd::BlockQuote(_)) => quote -= 1,
-            Event::Start(Tag::CodeBlock(_)) => code_block = Some(String::new()),
+            Event::Start(Tag::CodeBlock(kind)) => {
+                let lang = match kind {
+                    CodeBlockKind::Fenced(info) => info
+                        .split(|c: char| c.is_whitespace() || c == ',')
+                        .next()
+                        .unwrap_or("")
+                        .to_string(),
+                    CodeBlockKind::Indented => String::new(),
+                };
+                code_block = Some((lang, String::new()));
+            }
             Event::End(TagEnd::CodeBlock) => {
-                if let Some(code) = code_block.take() {
-                    blocks.push(Block::Code(code.trim_end().to_string()));
+                if let Some((lang, code)) = code_block.take() {
+                    blocks.push(Block::Code(lang, code.trim_end().to_string()));
                 }
             }
             Event::Start(Tag::Strong) => bold += 1,
@@ -1045,7 +1103,7 @@ fn markdown_in(group: Option<&SelectionGroup>, source: &str) -> Element {
             Event::Start(Tag::Link { dest_url, .. }) => link = Some(dest_url.to_string()),
             Event::End(TagEnd::Link) => link = None,
             Event::Text(text) => match &mut code_block {
-                Some(code) => code.push_str(&text),
+                Some((_, code)) => code.push_str(&text),
                 None => spans.push(styled(&text, bold, italic, strike, &link)),
             },
             Event::Code(code) => spans.push(styled(&code, bold, italic, strike, &link).code()),
@@ -1094,16 +1152,31 @@ fn markdown_in(group: Option<&SelectionGroup>, source: &str) -> Element {
                         .border(0.0, t.border)
                 })
                 .into_any(),
-            Block::Code(code) => {
-                crate::widgets::container(rich_text_in(group, [span(code).code()], 1.0))
-                    .style(|s| {
-                        let t = theme();
-                        s.padding(10.0).rounded().background(t.control)
-                    })
-                    .into_any()
-            }
+            Block::Code(lang, code) => match &code_hook {
+                Some(draw) => draw(&lang, &code),
+                None => default_code_block(group, &lang, &code).into_any(),
+            },
             Block::Rule => crate::widgets::divider().into_any(),
         })
         .collect();
     column(views).style(|s| s.gap(8.0)).build()
+}
+
+/// The code block of [`markdown`] when the app draws none: a box with the code, highlighted
+/// when the `highlight` feature knows the language.
+fn default_code_block(group: Option<&SelectionGroup>, lang: &str, code: &str) -> Element {
+    #[cfg(feature = "highlight")]
+    let spans = crate::highlight::spans(lang, code);
+    #[cfg(not(feature = "highlight"))]
+    let spans: Option<Vec<Span>> = {
+        let _ = lang;
+        None
+    };
+    let spans = spans.unwrap_or_else(|| vec![span(code.to_owned()).code()]);
+    crate::widgets::container(rich_text_in(group, spans, 1.0))
+        .style(|s| {
+            let t = theme();
+            s.padding(10.0).rounded().background(t.control)
+        })
+        .build()
 }

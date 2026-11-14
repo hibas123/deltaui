@@ -88,6 +88,7 @@ ui! {
 | `permission` | no | `permission`: check and request runtime permissions (implies `android-jni`). |
 | `net` | no | `net`: HTTP on the UI executor without tokio (`ehttp`: threads natively, `fetch` on the web), streaming responses. |
 | `background` | no | `background`: a shared tokio runtime for `reqwest` and other reactor-bound code (native only). |
+| `highlight` | no | `highlight`: syntax highlighting for code (20 languages, tree-sitter); `markdown` code blocks use it. A few MB. |
 | `icons` | no | `icons`: about 200 Lucide icons as SVG strings (`icons::TRASH_2`). |
 | `qr` | no | `qr`: read QR codes from an image (pure Rust). |
 | `camera` | no | `camera`: camera frames and `scan_code()`, a QR scanner modal (implies `qr`, `permission`). Android and web. |

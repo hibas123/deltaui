@@ -292,4 +292,5 @@ Update (2026-11-14, after 0.0.35):
 - Phase 5 (C16-C18, unreleased): `memo` docs, debug hint for effects that write what they read, `i18n::init_with_user_choice`, `action(..).toast(..)`, stress test (the residual `children_ids()` panic did not reproduce; the test stays as a guard). C19 (`MIGRATION.md`) belongs to phase 6.
 - C13 (unreleased): features `qr` and `camera` (`camera::scan_code()`); Android (NDK Camera2) tried on a device, web compiled only, desktop not yet.
 - C9 (unreleased): feature `icons`, about 200 Lucide icons (`deltaui::icons`); the apps still use their own copies.
+- Phase 4 (unreleased): `markdown(..).code_block(..)` and feature `highlight` (arborium, as AIThingy uses it), `table(..).page_size(..)`, `stick_to_bottom`, `validate::{number, integer, range, date}`. The survey was out of date in two places: `follow_end` (now also `stick_to_bottom`), sorting by header and column resizing existed already.
 

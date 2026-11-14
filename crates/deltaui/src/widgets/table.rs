@@ -15,7 +15,7 @@ use std::cmp::Ordering;
 use std::rc::Rc;
 
 use accesskit::Role;
-use deltaui_reactive::{Memo, Signal};
+use deltaui_reactive::{Effect, Memo, Signal};
 use kurbo::Point;
 
 use crate::control::dynamic;
@@ -25,8 +25,9 @@ use crate::view::{AnyView, Element, IntoText, TextSource, View, ViewExt};
 use crate::widgets::menu::{Menu, MenuAnchor, menu_layer};
 use crate::widgets::rows::{MultiSelect, RowNav, action_modifier, nav_target};
 use crate::widgets::{
-    DragPhase, Icon, InteractAction, InteractFlags, InteractState, column, container, cursor_area,
-    divider, empty, icon_dynamic, interact, row, scroll, text, virtual_list_ctl,
+    Align, DragPhase, Icon, InteractAction, InteractFlags, InteractState, column, container,
+    cursor_area, divider, empty, icon_button, icon_dynamic, interact, row, scroll, spacer, text,
+    virtual_list_ctl,
 };
 
 /// Width of the gap between columns, which is also the resize handle in the header.
@@ -123,6 +124,8 @@ pub fn table<T: Clone + PartialEq + 'static>(rows: impl Fn() -> Vec<T> + 'static
         tap_activates: false,
         fit_rows: None,
         scroll_x: false,
+        page_size: None,
+        page: None,
     }
 }
 
@@ -141,9 +144,26 @@ pub struct TableView<T> {
     tap_activates: bool,
     fit_rows: Option<usize>,
     scroll_x: bool,
+    page_size: Option<usize>,
+    page: Option<Signal<usize>>,
 }
 
 impl<T: Clone + PartialEq + 'static> TableView<T> {
+    /// Shows `rows` rows at a time with a footer to go to the previous and next page ("1–50 of
+    /// 230"). Sorting applies to all rows, then the page is cut out; selection and keyboard
+    /// navigation work within the page.
+    pub fn page_size(mut self, rows: usize) -> Self {
+        self.page_size = Some(rows.max(1));
+        self
+    }
+
+    /// The current page (counted from 0) as a signal, to read or set it (with
+    /// [`page_size`](Self::page_size)). Sorting goes back to the first page.
+    pub fn page(mut self, page: Signal<usize>) -> Self {
+        self.page = Some(page);
+        self
+    }
+
     /// A single tap or click activates a row (like a double click otherwise), and with
     /// [`multi_selection`](Self::multi_selection) it toggles the row: for touch screens, where
     /// there is no double click and no Ctrl.
@@ -253,7 +273,7 @@ impl<T: Clone + PartialEq + 'static> View for TableView<T> {
         let multi = self.multi.map(MultiSelect::new);
         let sort = self.sort.unwrap_or_else(|| Signal::new(None));
         let widths = Signal::new(columns.iter().map(|c| c.width).collect::<Vec<_>>());
-        let sorted = {
+        let ordered = {
             let columns = columns.clone();
             Memo::new(move || {
                 let mut items = rows();
@@ -268,6 +288,26 @@ impl<T: Clone + PartialEq + 'static> View for TableView<T> {
                 items
             })
         };
+        // The rows of the current page (all of them without `page_size`).
+        let page_size = self.page_size;
+        let page = self.page.unwrap_or_else(|| Signal::new(0));
+        let sorted = Memo::new(move || {
+            let all = ordered.get();
+            match page_size {
+                None => all,
+                Some(size) => {
+                    let first = page.get().min(page_count(all.len(), size) - 1) * size;
+                    all[first..(first + size).min(all.len())].to_vec()
+                }
+            }
+        });
+        if page_size.is_some() {
+            // Another order starts again at the first page.
+            Effect::new(move || {
+                sort.get();
+                page.set(0);
+            });
+        }
 
         // --- Header
         let mut header = Vec::new();
@@ -511,7 +551,8 @@ impl<T: Clone + PartialEq + 'static> View for TableView<T> {
         let fits = fit.is_some();
         let list = if fits { list } else { list.flex(1.0).build() };
         let scroll_x = self.scroll_x;
-        let table = column((header, divider(), list)).style(move |s| {
+        let footer = page_size.map(|size| pager(ordered, page, size));
+        let table = column((header, divider(), list, footer)).style(move |s| {
             // Inside the horizontal portal the width is the content's; the portal fills it up.
             let s = if scroll_x { s } else { s.fill_width() };
             if fits { s } else { s.fill_height() }
@@ -547,6 +588,41 @@ impl<T: Clone + PartialEq + 'static> View for TableView<T> {
         })
         .build()
     }
+}
+
+fn page_count(rows: usize, size: usize) -> usize {
+    rows.div_ceil(size).max(1)
+}
+
+/// The footer of a paged table: which rows are shown, and the buttons for the other pages.
+fn pager<T: Clone + PartialEq + 'static>(
+    ordered: Memo<Vec<T>>,
+    page: Signal<usize>,
+    size: usize,
+) -> impl View {
+    let rows = move || ordered.with(|v| v.len());
+    let current = move || page.get().min(page_count(rows(), size) - 1);
+    let last = move || page_count(rows(), size) - 1;
+    let label = move || {
+        let (total, first) = (rows(), current() * size);
+        crate::i18n::ui("table_range")
+            .arg("from", if total == 0 { 0 } else { first + 1 })
+            .arg("to", (first + size).min(total))
+            .arg("total", total)
+            .get()
+    };
+    row((
+        spacer(),
+        text(label).style(|s| s.color(theme().text_muted)),
+        icon_button(Icon::ChevronLeft, crate::i18n::ui("table_previous").get())
+            .on_click(move || page.set(current().saturating_sub(1)))
+            .style(move |s| s.when(current() == 0, |s| s.opacity(0.4))),
+        icon_button(Icon::ChevronRight, crate::i18n::ui("table_next").get())
+            .on_click(move || page.set((current() + 1).min(last())))
+            .style(move |s| s.when(current() >= last(), |s| s.opacity(0.4))),
+    ))
+    .align(Align::Center)
+    .style(|s| s.fill_width().gap(8.0).padding_xy(8.0, 6.0))
 }
 
 /// The gap after header cell `column`; dragging it resizes the neighboring fixed column.

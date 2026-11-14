@@ -111,6 +111,55 @@ pub mod validate {
         }
     }
 
+    /// A number (`12`, `-3.5`; no thousands separators).
+    pub fn number(value: &str) -> Validation {
+        match value.trim().parse::<f64>() {
+            Ok(n) if n.is_finite() => Ok(()),
+            _ => Err("Enter a number".into()),
+        }
+    }
+
+    /// A whole number.
+    pub fn integer(value: &str) -> Validation {
+        match value.trim().parse::<i64>() {
+            Ok(_) => Ok(()),
+            Err(_) => Err("Enter a whole number".into()),
+        }
+    }
+
+    /// A number between `min` and `max` (both included).
+    pub fn range(value: &str, min: f64, max: f64) -> Validation {
+        number(value)?;
+        let n: f64 = value.trim().parse().unwrap_or(f64::NAN);
+        if n < min || n > max {
+            Err(format!("Between {min} and {max}"))
+        } else {
+            Ok(())
+        }
+    }
+
+    /// A date written `YYYY-MM-DD` that exists (not `2026-02-30`).
+    pub fn date(value: &str) -> Validation {
+        let invalid = || Err("Enter a date as YYYY-MM-DD".to_string());
+        let mut parts = value.trim().split('-');
+        let (Some(y), Some(m), Some(d), None) =
+            (parts.next(), parts.next(), parts.next(), parts.next())
+        else {
+            return invalid();
+        };
+        if y.len() != 4 || m.len() != 2 || d.len() != 2 {
+            return invalid();
+        }
+        let (Ok(y), Ok(m), Ok(d)) = (y.parse::<i32>(), m.parse::<u8>(), d.parse::<u8>()) else {
+            return invalid();
+        };
+        if crate::Date::new(y, m, d).is_some() {
+            Ok(())
+        } else {
+            invalid()
+        }
+    }
+
     /// Looks like an email address (something@something.something).
     pub fn email(value: &str) -> Validation {
         let valid = value.split_once('@').is_some_and(|(user, domain)| {

@@ -13,9 +13,9 @@ Run the same checks locally:
 ```sh
 cargo fmt --all --check
 cargo clippy --locked --no-deps -p deltaui -p deltaui_reactive -p deltaui_macros -p gallery \
-    --all-targets --features deltaui/testing,deltaui/camera,deltaui/icons -- -D warnings -A clippy::cargo_common_metadata
+    --all-targets --features deltaui/testing,deltaui/camera,deltaui/icons,deltaui/highlight -- -D warnings -A clippy::cargo_common_metadata
 cargo test --locked --no-fail-fast -p deltaui -p deltaui_reactive -p deltaui_macros -p gallery \
-    --features deltaui/testing,deltaui/camera,deltaui/icons
+    --features deltaui/testing,deltaui/camera,deltaui/icons,deltaui/highlight
 ```
 
 ## What is linted

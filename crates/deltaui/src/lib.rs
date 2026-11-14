@@ -37,6 +37,8 @@ pub mod geometry;
 #[cfg(not(target_arch = "wasm32"))]
 mod gpu;
 pub mod haptics;
+#[cfg(feature = "highlight")]
+pub mod highlight;
 pub mod i18n;
 #[cfg(feature = "icons")]
 pub mod icons;

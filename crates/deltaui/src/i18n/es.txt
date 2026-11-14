@@ -77,3 +77,6 @@ ui.paste = Pegar
 ui.select_all = Seleccionar todo
 ui.places_app_storage = Almacenamiento de la app
 ui.places_shared_storage = Almacenamiento compartido
+ui.table_range = {from}–{to} de {total}
+ui.table_previous = Página anterior
+ui.table_next = Página siguiente
