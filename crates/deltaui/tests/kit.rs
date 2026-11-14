@@ -173,3 +173,29 @@ fn section_pill_and_empty_state_render() {
     }
     assert!(h.find_label("More").is_some());
 }
+
+#[test]
+fn containers_in_a_column_are_as_wide_as_the_column() {
+    let red = rgb(255, 0, 0);
+    let mut h = Harness::with_size(500, 400, || {
+        column((
+            row((text("in a row"),)).style(move |s| s.background(red)),
+            column((text("shrunk"),)).style(move |s| s.background(red).shrink_width()),
+            text("a text").style(move |s| s.background(red)),
+        ))
+        .style(|s| s.gap(20.0))
+    });
+    h.pump();
+    let image = h.render();
+    let is_red = |x: u32, y: u32| {
+        let p = image.get_pixel(x, y);
+        p[0] > 200 && p[1] < 60 && p[2] < 60
+    };
+    let y_of = |label: &str| h.rect_of(h.find_text(label).unwrap()).center().y as u32;
+    assert!(is_red(490, y_of("in a row")), "a row fills the column");
+    assert!(!is_red(490, y_of("shrunk")), "shrink_width keeps it small");
+    assert!(
+        !is_red(490, y_of("a text")),
+        "text stays as wide as its content"
+    );
+}

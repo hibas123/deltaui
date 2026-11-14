@@ -4,13 +4,13 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
-## Unreleased
+## 0.0.35 - 2026-11-14
 
 Found by reading the five apps that use deltaui (`docs/consumer-survey.md`): code that every app wrote again.
 
 ### Added
 - **Building blocks** (in the prelude): `button(..).primary()`, `.danger()`, `.ghost()`; `icon_button(icon, label)`; `muted`, `caption`, `heading`, `title`; `section(title, actions, body)`, `status_pill(label, color)`, `loading_row`, `empty_state(icon, title, hint, action)`; `dialog_card(title, body, footer)` for `modal` (width follows the window, the body scrolls, the footer moves next to the title on a phone so the keyboard cannot cover it); `show_some(|| option, |value| view)`.
-- **Layout:** `Style::max_width(px)` and `min_width(px)` (`fill_width().max_width(520.0)` is "as wide as the container, up to 520 px"); `is_compact()` (window narrower than `COMPACT_WIDTH`, 760 px; reactive).
+- **Layout (breaking):** a container (row, column, card, any box with children that is not a control) in a column is now as wide as the column, like a CSS block; before it was as wide as its content, so every app wrote `fill_width()` about 500 times. Text, buttons, icons, images and other leaves keep their content width, and so does everything in a column that aligns its children to the center or the end. `style.shrink_width()` gives the old behavior back for one box; `fill_width()` stays valid. `Style::max_width(px)` and `min_width(px)` (`fill_width().max_width(520.0)` is "as wide as the container, up to 520 px"); `is_compact()` (window narrower than `COMPACT_WIDTH`, 760 px; reactive).
 - `ui_channel::<T>()`: a channel from any thread into a UI task (`spawn_local(async { while let Some(v) = rx.recv().await { .. } })`), no polling timer.
 - `dirs::{data_dir, config_dir, cache_dir}(app)`: the same on every platform; on Android from the activity, no JNI in the app.
 - `open_url` works on Android (an `ACTION_VIEW` intent); `android::open_url(url) -> bool`.

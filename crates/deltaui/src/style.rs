@@ -365,6 +365,13 @@ impl Style {
         self
     }
 
+    /// Sized by the content, undoing the default of containers (rows, columns, cards) in a column
+    /// to be as wide as the column.
+    pub fn shrink_width(mut self) -> Self {
+        self.width = Some(Dim::Auto);
+        self
+    }
+
     /// Fills the available height.
     pub fn fill_height(mut self) -> Self {
         self.height = Some(Dim::Stretch);

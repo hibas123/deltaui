@@ -745,6 +745,30 @@ impl Tree {
         {
             s.max_size.width = percent(1.0);
         }
+        // A container in a column is as wide as the column (CSS's block): rows, columns, cards.
+        // Leaves (text, buttons, icons) stay as wide as their content, and so does everything
+        // in a column that aligns its children to the center or the end, or that the app told
+        // `shrink_width()`.
+        if pdisp == Display::Flex
+            && !main_is_x
+            && n.parent.is_some_and(|p| {
+                !self.is_scroll_area(p)
+                    && matches!(
+                        self.node(p).base.align_items,
+                        AlignItems::START | AlignItems::FLEX_START
+                    )
+            })
+            && s.display == Display::Flex
+            && !n.children.is_empty()
+            && n.role.is_none()
+            && !n.focusable
+            && st.width.is_none()
+            && !n.spec.fill
+            && s.size.width == auto()
+            && s.align_self.is_none()
+        {
+            s.align_self = Some(AlignItems::STRETCH);
+        }
         // A stack with a growing child fills the parent's cross axis (as the old Masonry flex
         // did): otherwise the child has nothing to grow into.
         if pdisp == Display::Flex
