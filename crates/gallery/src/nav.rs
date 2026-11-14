@@ -18,6 +18,7 @@ pub(crate) enum Page {
     TableTree,
     More,
     Visuals,
+    IconSet,
     Canvas,
     Charts,
     Nodes,
@@ -44,6 +45,7 @@ pub(crate) const PAGES: &[(Page, &str)] = &[
     (Page::Menus, "menus"),
     (Page::More, "more"),
     (Page::Visuals, "visuals"),
+    (Page::IconSet, "icons"),
     (Page::Canvas, "canvas"),
     (Page::Charts, "charts"),
     (Page::Nodes, "nodes"),
@@ -130,6 +132,9 @@ fn page_icon(page: Page) -> &'static str {
         Page::Visuals => nav_svg!(
             r#"<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/>"#
         ),
+        Page::IconSet => {
+            nav_svg!(r#"<path d="M12 2l3 7h7l-5.5 4.5L18 21l-6-4-6 4 1.5-7.5L2 9h7z"/>"#)
+        }
         Page::Canvas => nav_svg!(
             r#"<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>"#
         ),
@@ -164,6 +169,7 @@ fn section_of(page: Page) -> &'static str {
         | Page::Menus
         | Page::More
         | Page::Visuals
+        | Page::IconSet
         | Page::Canvas
         | Page::Charts
         | Page::Nodes

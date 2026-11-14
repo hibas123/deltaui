@@ -123,6 +123,8 @@ net = ["dep:ehttp"]
 ## `background`: one shared tokio runtime for libraries that need a reactor (`reqwest`, sockets),
 ## awaited from UI tasks. Native only; on the web the futures run on the browser's thread.
 background = ["dep:tokio"]
+## `icons`: a bundled set of ~200 Lucide icons as SVG strings (`deltaui::icons::TRASH_2`); ISC license.
+icons = []
 ## `qr`: find and read QR codes in an image (`qr::decode_rgba`); pure Rust, also on the web.
 qr = ["dep:rqrr"]
 ## `camera`: the camera and `camera::scan_code()`, a QR scanner in a modal (implies `qr` and

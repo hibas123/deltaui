@@ -128,6 +128,7 @@ pub fn app() -> impl View {
         pages::menus().into_any(),
         pages::more_widgets().into_any(),
         pages::visuals().into_any(),
+        pages::icon_set().into_any(),
         pages::canvas().into_any(),
         pages::charts().into_any(),
         pages::nodes().into_any(),

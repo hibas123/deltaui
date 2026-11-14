@@ -17,6 +17,7 @@ const PAGES: &[&str] = &[
     "table",
     "more",
     "visuals",
+    "icons",
     "canvas",
     "charts",
     "nodes",

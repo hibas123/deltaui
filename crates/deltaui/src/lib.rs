@@ -38,6 +38,8 @@ pub mod geometry;
 mod gpu;
 pub mod haptics;
 pub mod i18n;
+#[cfg(feature = "icons")]
+pub mod icons;
 #[doc(hidden)]
 pub mod ime;
 mod incoming;
