@@ -45,6 +45,9 @@
 //! `GameActivity` that can also show the system's document pickers. Without it everything but
 //! [`FileDialog`](crate::FileDialog) works, and file dialogs use the built-in picker.
 
+#[cfg(feature = "android-jni")]
+pub mod calls;
+
 /// The `jni` crate deltaui is built with, so [`with_activity`] callbacks use the same version.
 pub use jni;
 pub use winit::platform::android::activity::AndroidApp;
@@ -274,6 +277,24 @@ fn apply_cover_color(argb: u32) {
             "deltauiCoverColor",
             "(I)V",
             &[jni::objects::JValue::Int(argb as i32)],
+        )?;
+        Ok(())
+    });
+}
+
+/// With `on`, the cover that hides the empty surface in the background shows the app's last
+/// frame instead of a flat color (see [`set_cover_color`]), so the closing animation of the app
+/// being left shows the app. Off by default.
+pub fn set_cover_last_frame(on: bool) {
+    let Some(app) = app() else {
+        return;
+    };
+    with_app_activity(&app, |env, activity| {
+        env.call_method(
+            activity,
+            "deltauiCoverLastFrame",
+            "(Z)V",
+            &[jni::objects::JValue::Bool(u8::from(on))],
         )?;
         Ok(())
     });
@@ -849,6 +870,8 @@ fn deliver_events() {
         match kind.as_str() {
             "intent" => crate::intent::deliver_new_intent(crate::intent::parse(a, b, c)),
             "leave" => crate::intent::deliver_user_leave_hint(),
+            #[cfg(feature = "permission")]
+            "permission" => crate::permission::deliver(a, b == "1"),
             _ => {}
         }
     }

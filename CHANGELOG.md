@@ -6,6 +6,14 @@ changes.
 
 ## Unreleased
 
+### Added
+Android helpers moved over from the Cyberpunk launcher, each behind its own Cargo feature (off by default, no new dependencies, so an app only carries what it enables):
+- `android-jni`: `android::calls` — typed Java calls from Rust (`activity().call_strings("m", (a, 1))`, `class("pkg.Helper").call_bool(..)`); the JNI descriptor comes from the types and failures are logged. `crates/deltaui/android/check_jni.py` compares the method names Rust calls with the compiled classes.
+- `bridge`: `bridge::external_signal(name)` / `bridge::emit(name)` and Java `DeltauiBridge.emit(name)` — events from any thread or Java as a `Signal<u32>` tick.
+- `permission`: `permission::{granted, granted_signal, request, open_app_settings}` with `Permission` (runtime permissions); the answer reaches the app as a callback and in the signal (which also follows changes made in the system settings).
+- `screen-geometry`: `geometry::{cutouts, corner_radii, top_cutouts, free_segments, corner_inset, lens_center_y, Edges}` for camera cutouts and rounded corners; `set_fake` on the desktop.
+- `android::set_cover_last_frame(true)`: the cover shown while the surface is gone is the app's last frame instead of a flat color (no feature; off by default).
+
 ### Changed
 - README: build profiles for apps (`lto = "fat"`, `codegen-units = 1`, optimized dependencies in dev builds).
 

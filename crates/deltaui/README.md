@@ -83,6 +83,12 @@ ui! {
 | `web-webgl` | yes | WebGL2 where WebGPU is missing (needs `web-gpu`). |
 | `web-bold-font` | yes | Bundle Roboto Bold in the browser build so `.bold()` works there. |
 | `image-jpeg`, `image-webp`, `image-gif` | yes | `ImageSource::decode` reads these formats on top of PNG. |
+| `android-jni` | no | `android::calls`: typed Java calls from Rust. |
+| `bridge` | no | `bridge`: events from Java or other threads as a signal (implies `android-jni`). |
+| `permission` | no | `permission`: check and request runtime permissions (implies `android-jni`). |
+| `screen-geometry` | no | `geometry`: camera cutouts, rounded corners and the layout helpers (implies `android-jni`). |
+
+Everything behind these features compiles to nothing on other platforms except `bridge`, `geometry` and `permission`, which keep working on the desktop (fake values, everything granted). Unused Java helper classes are removed by R8 in release builds.
 | `chart` | no | Chart widgets. |
 | `node-editor` | no | Node editor widget. |
 | `schema-form` | no | Forms generated from a JSON schema. |

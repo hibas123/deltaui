@@ -591,6 +591,8 @@ impl ApplicationHandler<Wake> for Host {
             crate::android::restore_system_bars();
             crate::android::refresh_system_settings();
             crate::android::register_incoming_callback();
+            #[cfg(feature = "bridge")]
+            crate::bridge::register_native();
             crate::android::deliver_incoming();
             crate::android::mark("resumed done");
         }

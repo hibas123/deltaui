@@ -305,7 +305,17 @@ public class DeltauiActivity extends GameActivity {
             notificationAnswer =
                     results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED ? 1 : 0;
         }
+        if (code == PERMISSION_REQUEST) {
+            // `DeltauiPermissions.request`: tell the Rust side what the user answered.
+            for (int i = 0; i < permissions.length && i < results.length; i++) {
+                addEvent("permission", permissions[i],
+                        results[i] == PackageManager.PERMISSION_GRANTED ? "1" : "0", "");
+            }
+        }
     }
+
+    /** Request code of {@link DeltauiPermissions#request}. */
+    static final int PERMISSION_REQUEST = 4243;
 
     /** Shows a notification; tapping it brings the app back. */
     @SuppressLint("DiscouragedApi") // The icon is the app's, found by name (see res/raw/keep.xml).
@@ -470,6 +480,54 @@ public class DeltauiActivity extends GameActivity {
         });
     }
 
+    // --- The last frame as the cover (opt in)
+
+    private boolean coverLastFrame;
+    private android.graphics.Bitmap lastFrame;
+
+    /**
+     * With {@code on}, the cover shows the app's last frame instead of a flat color while the
+     * surface is gone (a closing animation of the app being left shows the app). Off by default.
+     */
+    public void deltauiCoverLastFrame(final boolean on) {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                coverLastFrame = on;
+                if (!on) {
+                    lastFrame = null;
+                }
+            }
+        });
+    }
+
+    @Override
+    protected void onPause() {
+        if (coverLastFrame) {
+            snapshotSurface();
+        }
+        super.onPause();
+    }
+
+    /** Copies what the surface shows, for the cover. */
+    private void snapshotSurface() {
+        if (Build.VERSION.SDK_INT < 24 || mSurfaceView == null
+                || !mSurfaceView.getHolder().getSurface().isValid()) {
+            return;
+        }
+        int w = mSurfaceView.getWidth(), h = mSurfaceView.getHeight();
+        if (w <= 0 || h <= 0) {
+            return;
+        }
+        final android.graphics.Bitmap bitmap =
+                android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888);
+        android.view.PixelCopy.request(mSurfaceView, bitmap, result -> {
+            if (result == android.view.PixelCopy.SUCCESS) {
+                lastFrame = bitmap;
+            }
+        }, coverHandler);
+    }
+
     /** Called by the native side once a frame was presented on the current surface. */
     public void deltauiFirstFramePresented() {
         // One more display frame, so the buffer is on screen when the cover goes.
@@ -481,6 +539,9 @@ public class DeltauiActivity extends GameActivity {
         super.surfaceDestroyed(holder);
         coverHandler.removeCallbacks(removeCover);
         showCover();
+        if (coverLastFrame && lastFrame != null && cover != null) {
+            cover.setBackground(new android.graphics.drawable.BitmapDrawable(getResources(), lastFrame));
+        }
     }
 
     /** Puts the cover over the content, if it is not there yet. */

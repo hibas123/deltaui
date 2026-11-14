@@ -21,19 +21,19 @@ lists what is still open or new.
 
 | ID | Title | Type | Priority | Status |
 |----|-------|------|----------|--------|
-| L29 | Screen geometry: camera cutouts and rounded corners as an API | Extract | P2 | VERIFIED (device) |
-| L30 | Typed Java calls from Rust, and a build-time signature check | Extract | P2 | VERIFIED (used in all `src/*.rs`) |
-| L31 | A permission helper: check, request, react to the answer | Extract | P2 | VERIFIED (device: calendar, phone state, notifications) |
-| L32 | Show the last frame as the cover while the surface is gone | Extract | P3 | VERIFIED (device) |
-| L33 | An "external event becomes a signal" bridge from any thread / from Java | Extract | P2 | VERIFIED (`src/bridge.rs`) |
-| L34 | Android status values (battery, network, Wi-Fi/SIM signal, storage, RAM) | Extract | P3 | VERIFIED (Wi-Fi on device; SIM path only the no-SIM branch) |
-| L35 | Notification listener and media session access | Extract | P3 | VERIFIED (device) |
+| L29 | Screen geometry: camera cutouts and rounded corners as an API | Extract | P2 | DONE, unreleased (`screen-geometry`) |
+| L30 | Typed Java calls from Rust, and a build-time signature check | Extract | P2 | DONE, unreleased (`android-jni`) |
+| L31 | A permission helper: check, request, react to the answer | Extract | P2 | DONE, unreleased (`permission`) |
+| L32 | Show the last frame as the cover while the surface is gone | Extract | P3 | DONE, unreleased (`set_cover_last_frame`) |
+| L33 | An "external event becomes a signal" bridge from any thread / from Java | Extract | P2 | DONE, unreleased (`bridge`) |
+| L34 | Android status values (battery, network, Wi-Fi/SIM signal, storage, RAM) | Extract | P3 | STAYS in the launcher (too app-specific for a feature) |
+| L35 | Notification listener and media session access | Extract | P3 | STAYS in the launcher (too app-specific for a feature) |
 | L36 | Fuzzy, accent-folding text matching for lists | Extract | P3 | VERIFIED (unit tests) |
 | L41 | A public way to press a button without taking the focus (`keep_focus`) | Feature | P1 | DONE in deltaui 0.0.32: `.keep_focus()` |
 | L42 | A "new intent" / Home-pressed event for the launcher activity | Feature | P1 | DONE in deltaui 0.0.32: `on_new_intent`, `on_home_pressed`, `on_user_leave_hint`; VERIFIED (device) |
 | L43 | Startup: background work for the first frame (lazy fonts, async JNI, icon preload) | Feature | P2 | DONE in deltaui 0.0.33 |
 | L44 | Ranked search results in a grouped (letter-header) list | Extract | P3 | DONE in deltaui 0.0.32: `fuzzy`, `grouped_list` |
-| L40 | App icon to a one-color silhouette (themed icon) on the Java side | Extract | P3 | VERIFIED (device) |
+| L40 | App icon to a one-color silhouette (themed icon) on the Java side | Extract | P3 | STAYS in the launcher (too app-specific for a feature) |
 
 ---
 

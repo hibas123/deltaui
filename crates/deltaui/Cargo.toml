@@ -103,6 +103,15 @@ web-webgl = ["web-gpu", "wgpu/webgl"]
 image-jpeg = ["image/jpeg"]
 image-webp = ["image/webp"]
 image-gif = ["image/gif"]
+## Typed Java calls from Rust (`android::calls`): the JNI descriptor comes from the types. Android
+## only; the other Android features build on it.
+android-jni = []
+## `bridge`: turn events from Java or other threads into a `Signal<u32>` tick.
+bridge = ["android-jni"]
+## `permission`: check and request runtime permissions, the answer as a callback or signal.
+permission = ["android-jni"]
+## `geometry`: camera cutouts and rounded display corners, plus the layout helpers around them.
+screen-geometry = ["android-jni"]
 default = ["web-gpu", "web-webgl", "web-bold-font", "image-jpeg", "image-webp", "image-gif"]
 
 [dev-dependencies]

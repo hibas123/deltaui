@@ -12,6 +12,8 @@ mod access;
 #[cfg(target_os = "android")]
 pub mod android;
 mod app;
+#[cfg(feature = "bridge")]
+pub mod bridge;
 pub mod clipboard;
 mod control;
 pub mod date;
@@ -25,6 +27,8 @@ mod file_picker;
 mod files;
 mod frames;
 pub mod fuzzy;
+#[cfg(feature = "screen-geometry")]
+pub mod geometry;
 #[cfg(not(target_arch = "wasm32"))]
 mod gpu;
 pub mod haptics;
@@ -38,6 +42,8 @@ pub mod layout;
 mod notifications;
 mod paint;
 mod paint_util;
+#[cfg(feature = "permission")]
+pub mod permission;
 pub mod persist;
 pub mod properties;
 mod refresh;
