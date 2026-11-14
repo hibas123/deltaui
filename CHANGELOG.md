@@ -4,7 +4,7 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
-## Unreleased
+## 0.0.37 - 2026-11-14
 
 ### Added
 - **`markdown(..)` returns a `Markdown` builder** (it is still a view; `selectable_markdown` is `markdown(..).selectable(&group)`): `.code_block(|lang, code| view)` draws every code block yourself (a copy button, a picture for SVG); `lang` is the first word of the fence. An unclosed fence at the end of the text (a streaming answer) is a code block. Breaking: `markdown(..)` no longer returns an `Element`; call `.build()` where one is needed.
