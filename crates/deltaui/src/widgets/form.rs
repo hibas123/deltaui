@@ -294,7 +294,7 @@ impl<V: View> View for FieldView<V> {
             );
         });
         // Fields take the form's width (a style on the field can narrow it).
-        group.style(|s| s.fill_width()).build()
+        group.build()
     }
 }
 

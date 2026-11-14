@@ -529,12 +529,12 @@ fn gen_value(value: &Value) -> TokenStream {
 
 fn gen_style_items<'a>(items: impl IntoIterator<Item = &'a StyleItem>) -> TokenStream {
     let calls = items.into_iter().map(|item| match item {
-        StyleItem::Set(name, None) => quote!(.#name()),
+        StyleItem::Set(name, None) => quote_spanned!(name.span()=> .#name()),
         StyleItem::Set(name, Some(Expr::Tuple(tuple))) => {
             let args = tuple.elems.iter();
-            quote!(.#name(#(#args),*))
+            quote_spanned!(name.span()=> .#name(#(#args),*))
         }
-        StyleItem::Set(name, Some(value)) => quote!(.#name(#value)),
+        StyleItem::Set(name, Some(value)) => quote_spanned!(name.span()=> .#name(#value)),
         StyleItem::Variant(name, nested) => {
             let nested = gen_style_items(nested);
             quote!(.#name(move |s| s #nested))

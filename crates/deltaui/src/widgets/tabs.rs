@@ -37,7 +37,7 @@ pub fn tab_style(s: crate::Style, selected: bool) -> crate::Style {
 /// The line under a tab: accent colored and glowing while the tab is selected.
 pub fn tab_indicator_style(s: crate::Style, selected: bool) -> crate::Style {
     let t = theme();
-    let s = s.height(2.0).fill_width().radius(1.0);
+    let s = s.height(2.0).radius(1.0);
     if !selected {
         return s;
     }

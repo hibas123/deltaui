@@ -341,6 +341,6 @@ where
                 .drag_over(over)
         },
     )
-    .style(|s| s.gap(2.0).fill_width())
+    .style(|s| s.gap(2.0))
     .build()
 }

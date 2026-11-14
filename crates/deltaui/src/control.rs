@@ -45,6 +45,7 @@ pub(crate) fn mirror(wrapper: NodeId, child: NodeId) {
         if !t.exists(wrapper) || !t.exists(child) {
             return;
         }
+        t.node_mut(wrapper).mirrored = true;
         let spec = t.spec_of(child).clone();
         // Where the parent put the wrapper (a grid cell, a stack's alignment) is not the
         // child's to take back when the content is rebuilt.

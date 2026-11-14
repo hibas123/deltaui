@@ -112,7 +112,7 @@ pub fn charts() -> impl View {
             .style(|s| s.gap(8.0).fill_width()),
         ),
     ))
-    .style(|s| s.gap(14.0).fill_width());
+    .style(|s| s.gap(14.0));
     page(
         "Charts",
         "Bars (stacked or grouped), lines, areas, donuts and sparklines from signals. Hover or use the arrow keys for details; click a legend entry to hide a series.",

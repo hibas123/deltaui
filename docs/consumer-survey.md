@@ -283,3 +283,10 @@ Done in deltaui (unreleased, commit `23d92c0`), with tests (477 pass):
 - Phase 3: `ui_channel`, `dirs`, `open_url` on Android, features `net` and `background` (C10, C11, C12). **Not done: camera/QR scanning (C13)**; glyph coverage (C14) was not re-checked.
 
 Apps moved to the new API (with a temporary `[patch.crates-io]` path to this repository, until the release): AIThingy (0.0.30), BuddyBox (0.0.23), FGraph (0.0.14), rca-gui (0.0.14). The launcher needed no change. Each app lost its copy of the helpers it had (`kit`, the HTTP/tokio bridges, the raw JNI for the data directory and the browser). Checked: native build, clippy of the changed crates, tests that run without a server, wasm build (AIThingy, BuddyBox, FGraph), Android build (AIThingy, BuddyBox). Not checked: FGraph's `tests/screens.rs` (needs a running engine), Android on a device.
+
+Update (2026-11-14, after 0.0.35):
+- Released as deltaui 0.0.35, including the container default width (C4): containers in a column are as wide as the column, `shrink_width()` opts out. Apps moved to the published 0.0.35.
+- Redundant `fill_width` calls removed where it is provably safe. Method: with feature `testing`, `DELTAUI_FILL_REPORT=<file>` records for each `fill_width` call site (via `#[track_caller]`) whether the new default already applied at layout time; only sites that were seen redundant and never needed are removed. `DELTAUI_SHOT_DIR=<dir>` saves the last frame of each harness as PNG, to compare before and after.
+- Result: AIThingy 52 (plus 3 static), BuddyBox about 10, launcher 26, rca-gui 11, gallery and deltaui 7 + 25. Screenshots before and after are pixel-identical, except the launcher (3 images differ by 2-4 px strips that also differ between two identical runs, from animations) and two deltaui scrollbar-fade images (same). FGraph: nothing removed, its screens need a running engine, so no call site was observed.
+- Sites no test renders stay as they are (about 60% of the calls).
+

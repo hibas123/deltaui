@@ -969,7 +969,7 @@ impl View for AccordionView {
                 .into_any(),
             );
         }
-        column(parts).style(|s| s.fill_width()).build()
+        column(parts).build()
     }
 }
 

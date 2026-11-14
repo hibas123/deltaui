@@ -574,7 +574,7 @@ fn picker(
             // A sheet for small screens: everything stacked, the list in the middle.
             ui! {
                 column {
-                    style { gap: crate::space(8.0), fill_width, fill_height },
+                    style { gap: crate::space(8.0), fill_height },
                     show(move || !short.get(), {
                         let title = title.clone();
                         move || text(title.clone()).font_large().bold()
@@ -610,7 +610,7 @@ fn picker(
         } else {
             ui! {
                 column {
-                    style { gap: crate::space(10.0), fill_width, fill_height },
+                    style { gap: crate::space(10.0), fill_height },
                     text(title.clone()).font_large().bold(),
                     row {
                         style { gap: crate::space(6.0) },

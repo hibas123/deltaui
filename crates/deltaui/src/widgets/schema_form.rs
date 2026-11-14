@@ -899,7 +899,6 @@ fn group(ctx: &Rc<Ctx>, schema: &Value, path: Vec<Seg>, title: String, required:
                 .padding(12.0)
                 .rounded()
                 .border(crate::theme::border_width(), t.border)
-                .fill_width()
         })
         .into_any()
 }
@@ -925,7 +924,7 @@ fn array(ctx: &Rc<Ctx>, schema: &Value, path: &[Seg]) -> AnyView {
                         rows_ctx_doc(doc, &remove_path, i);
                     }),
                 ))
-                .style(|s| s.gap(8.0).fill_width())
+                .style(|s| s.gap(8.0))
                 .into_any()
             })
             .collect();
@@ -945,7 +944,7 @@ fn array(ctx: &Rc<Ctx>, schema: &Value, path: &[Seg]) -> AnyView {
         });
     });
     column((rows, add.disabled(at_max)))
-        .style(|s| s.gap(8.0).fill_width())
+        .style(|s| s.gap(8.0))
         .into_any()
 }
 

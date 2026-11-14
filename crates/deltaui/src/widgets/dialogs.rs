@@ -150,7 +150,7 @@ fn panel(
         }),
         body,
         row((spacer(), buttons)).style(|s| {
-            s.fill_width().padding_each(
+            s.padding_each(
                 crate::space(8.0),
                 crate::space(0.0),
                 crate::space(0.0),

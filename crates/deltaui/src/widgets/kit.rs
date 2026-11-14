@@ -71,12 +71,11 @@ pub fn section(title: impl IntoText, actions: impl View, body: impl View) -> imp
         column((
             row((heading(title), spacer(), actions))
                 .align(Align::Center)
-                .style(|s| s.fill_width().gap(8.0)),
+                .style(|s| s.gap(8.0)),
             body,
         ))
         .style(|s| s.fill_width().gap(14.0)),
     )
-    .style(|s| s.fill_width())
 }
 
 /// A small rounded label in `color` on a faint fill of the same color (a status).
@@ -111,7 +110,7 @@ pub fn empty_state(
         action,
     ))
     .align(Align::Center)
-    .style(|s| s.fill_width().gap(10.0).padding_xy(16.0, 32.0))
+    .style(|s| s.gap(10.0).padding_xy(16.0, 32.0))
 }
 
 /// The box of a modal dialog (for [`modal`](crate::modal)): a title, a body and a footer row of
@@ -129,27 +128,21 @@ pub fn empty_state(
 pub fn dialog_card(title: impl IntoText, body: impl View, footer: impl View) -> impl View {
     let window = crate::use_window().size();
     let width = (window.width - 32.0).clamp(280.0, 520.0);
-    let body = scroll(body)
-        .max_height((window.height * 0.5).max(160.0))
-        .style(|s| s.fill_width());
+    let body = scroll(body).max_height((window.height * 0.5).max(160.0));
     let title = text(title).font_size(19.0).bold();
     let content = if window.width < COMPACT_WIDTH {
         column((
             row((title.ellipsis().flex_equal(1.0), footer))
                 .align(Align::Center)
-                .style(|s| s.fill_width().gap(8.0)),
+                .style(|s| s.gap(8.0)),
             body,
         ))
         .style(|s| s.fill_width().gap(16.0))
         .into_any()
     } else {
-        column((
-            title,
-            body,
-            row((spacer(), footer)).style(|s| s.fill_width().gap(8.0)),
-        ))
-        .style(|s| s.fill_width().gap(16.0))
-        .into_any()
+        column((title, body, row((spacer(), footer)).style(|s| s.gap(8.0))))
+            .style(|s| s.fill_width().gap(16.0))
+            .into_any()
     };
     card(content).style(move |s| s.width(width).padding(20.0))
 }

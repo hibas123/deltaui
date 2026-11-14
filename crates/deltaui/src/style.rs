@@ -40,6 +40,9 @@ pub struct Style {
     pub(crate) rotate: Option<f64>,
     pub(crate) text_shadow: Option<TextShadow>,
     pub(crate) variants: Vec<(Variant, Style)>,
+    /// Where `fill_width` was called (for the migration report, see `testing::fill_width_report`).
+    #[cfg(feature = "testing")]
+    pub(crate) fill_loc: Option<&'static std::panic::Location<'static>>,
 }
 
 /// A shadow behind the glyphs of a text; see [`Style::text_shadow`].
@@ -223,6 +226,10 @@ impl Style {
             rotate,
             text_shadow
         );
+        #[cfg(feature = "testing")]
+        if other.width.is_some() {
+            self.fill_loc = other.fill_loc;
+        }
         for (variant, style) in &other.variants {
             match self.variants.iter_mut().find(|(v, _)| v == variant) {
                 Some((_, mine)) => {
@@ -347,8 +354,13 @@ impl Style {
     }
 
     /// Fills the available width.
+    #[cfg_attr(feature = "testing", track_caller)]
     pub fn fill_width(mut self) -> Self {
         self.width = Some(Dim::Stretch);
+        #[cfg(feature = "testing")]
+        {
+            self.fill_loc = Some(std::panic::Location::caller());
+        }
         self
     }
 

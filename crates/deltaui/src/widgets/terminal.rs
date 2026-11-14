@@ -317,8 +317,7 @@ impl View for TerminalView {
                     title,
                 ))
                 .style(|s| {
-                    s.fill_width()
-                        .gap(crate::space(6.0))
+                    s.gap(crate::space(6.0))
                         .padding_xy(crate::space(12.0), crate::space(6.0))
                         .background(palette().header)
                 })
@@ -416,8 +415,7 @@ impl View for TerminalView {
                     field,
                 ))
                 .style(|s| {
-                    s.fill_width()
-                        .gap(crate::space(6.0))
+                    s.gap(crate::space(6.0))
                         .padding_xy(crate::space(12.0), crate::space(4.0))
                         .background(palette().input_background)
                 })
@@ -503,10 +501,7 @@ fn suggestion_row(
                     })
                 })
                 .collect();
-            wrap(chips).style(|s| {
-                s.fill_width()
-                    .padding_xy(crate::space(12.0), crate::space(4.0))
-            })
+            wrap(chips).style(|s| s.padding_xy(crate::space(12.0), crate::space(4.0)))
         },
     )
     .into_any()
@@ -515,7 +510,7 @@ fn suggestion_row(
 /// A line between the parts of the terminal.
 fn separator() -> AnyView {
     container(empty())
-        .style(|s| s.fill_width().height(1.0).background(palette().border))
+        .style(|s| s.height(1.0).background(palette().border))
         .into_any()
 }
 

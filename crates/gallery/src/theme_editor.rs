@@ -66,7 +66,7 @@ fn token_row(index: usize, selected: Signal<usize>, draft: Signal<Theme>) -> imp
                 padding_xy: (8.0, 5.0),
                 gap: 10.0,
                 rounded,
-                fill_width,
+
                 hovered { background: theme().control_hover },
                 when(selected.get() == index) { background: theme().control_active },
             },

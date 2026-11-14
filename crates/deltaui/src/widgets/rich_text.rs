@@ -1084,11 +1084,7 @@ fn markdown_in(group: Option<&SelectionGroup>, source: &str) -> Element {
             ))
             .align(crate::widgets::Align::Start)
             // `fill_width`: the text next to the bullet is `flex(1)` and only wraps in a bounded row.
-            .style(move |s| {
-                s.gap(8.0)
-                    .padding_each(0.0, 0.0, 0.0, depth as f64 * 16.0)
-                    .fill_width()
-            })
+            .style(move |s| s.gap(8.0).padding_each(0.0, 0.0, 0.0, depth as f64 * 16.0))
             .into_any(),
             Block::Quote(spans) => crate::widgets::container(rich_text_in(group, spans, 1.0))
                 .style(|s| {
@@ -1102,12 +1098,12 @@ fn markdown_in(group: Option<&SelectionGroup>, source: &str) -> Element {
                 crate::widgets::container(rich_text_in(group, [span(code).code()], 1.0))
                     .style(|s| {
                         let t = theme();
-                        s.padding(10.0).rounded().background(t.control).fill_width()
+                        s.padding(10.0).rounded().background(t.control)
                     })
                     .into_any()
             }
             Block::Rule => crate::widgets::divider().into_any(),
         })
         .collect();
-    column(views).style(|s| s.gap(8.0).fill_width()).build()
+    column(views).style(|s| s.gap(8.0)).build()
 }

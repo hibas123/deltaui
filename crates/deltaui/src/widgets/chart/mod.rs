@@ -212,7 +212,7 @@ impl View for ChartView {
             },
         );
         column((legend, plot))
-            .style(move |s| s.gap(6.0).when(!donut, |s| s.fill_width()))
+            .style(move |s| s.gap(6.0).when(!donut, |s| s))
             .build()
     }
 }

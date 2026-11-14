@@ -227,8 +227,7 @@ impl View for CalendarView {
                 .style(|s| s.padding(4.0))
                 .label(crate::i18n::ui("next_month"))
                 .tooltip(crate::i18n::ui("next_month")),
-        ))
-        .style(|s| s.fill_width());
+        ));
         let weekdays = row((1..=7u8)
             .map(|d| {
                 text(move || crate::i18n::weekday_short(d))

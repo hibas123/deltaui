@@ -157,6 +157,8 @@ pub(crate) struct Node {
     pub(crate) follow_end: bool,
     /// A row or column: gets the theme's default gap.
     pub(crate) stack: bool,
+    /// A transparent wrapper (`dynamic`, `show`): it takes the size wishes of its child.
+    pub(crate) mirrored: bool,
     pub(crate) parent: Option<NodeId>,
     pub(crate) children: Vec<NodeId>,
     /// Structure: display, direction, alignment, overflow.
@@ -360,6 +362,7 @@ impl Tree {
             id,
             follow_end: false,
             stack: false,
+            mirrored: false,
             parent: None,
             children: Vec::new(),
             base,
@@ -678,6 +681,35 @@ impl Tree {
             None => (Display::Flex, FlexDirection::Column),
         };
         let main_is_x = matches!(pdir, FlexDirection::Row | FlexDirection::RowReverse);
+        // A container in a column is as wide as the column (CSS's block): rows, columns, cards.
+        // Leaves (text, buttons, icons) stay as wide as their content, and so does everything
+        // in a column that aligns its children to the center or the end, or that the app told
+        // `shrink_width()`.
+        let block_default = pdisp == Display::Flex
+            && !main_is_x
+            && n.parent.is_some_and(|p| {
+                !self.is_scroll_area(p)
+                    && matches!(
+                        self.node(p).base.align_items,
+                        AlignItems::START | AlignItems::FLEX_START
+                    )
+            })
+            && s.display == Display::Flex
+            && !n.children.is_empty()
+            && n.role.is_none()
+            && !n.focusable
+            && !n.spec.fill
+            && s.size.width == auto()
+            && s.align_self.is_none();
+        #[cfg(feature = "testing")]
+        if let (Some(Dim::Stretch), Some(loc)) = (st.width, st.fill_loc) {
+            let parent_mirrored = n.parent.is_some_and(|p| self.node(p).mirrored);
+            crate::testing::note_fill_width(
+                ix(n.id) as u64,
+                loc,
+                block_default && !parent_mirrored,
+            );
+        }
         let mut blocked = false;
         let fill = if n.spec.fill {
             Some(Dim::Stretch)
@@ -745,28 +777,7 @@ impl Tree {
         {
             s.max_size.width = percent(1.0);
         }
-        // A container in a column is as wide as the column (CSS's block): rows, columns, cards.
-        // Leaves (text, buttons, icons) stay as wide as their content, and so does everything
-        // in a column that aligns its children to the center or the end, or that the app told
-        // `shrink_width()`.
-        if pdisp == Display::Flex
-            && !main_is_x
-            && n.parent.is_some_and(|p| {
-                !self.is_scroll_area(p)
-                    && matches!(
-                        self.node(p).base.align_items,
-                        AlignItems::START | AlignItems::FLEX_START
-                    )
-            })
-            && s.display == Display::Flex
-            && !n.children.is_empty()
-            && n.role.is_none()
-            && !n.focusable
-            && st.width.is_none()
-            && !n.spec.fill
-            && s.size.width == auto()
-            && s.align_self.is_none()
-        {
+        if block_default && st.width.is_none() {
             s.align_self = Some(AlignItems::STRETCH);
         }
         // A stack with a growing child fills the parent's cross axis (as the old Masonry flex
@@ -1448,6 +1459,8 @@ impl Tree {
                 self.node_mut(n).scroll.1 = my;
             }
         }
+        #[cfg(feature = "testing")]
+        crate::testing::flush_fill_width();
         did
     }
 

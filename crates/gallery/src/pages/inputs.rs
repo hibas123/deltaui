@@ -56,7 +56,7 @@ pub fn inputs() -> impl View {
                         let (name, control) = labelled(label(name), control);
                         ui! {
                             column {
-                                style { gap: 4.0, fill_width },
+                                style { gap: 4.0 },
                                 name,
                                 control,
                             }

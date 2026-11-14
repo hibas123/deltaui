@@ -71,7 +71,7 @@ pub(crate) fn top_bar(current: Signal<Page>, menu_open: Signal<bool>) -> impl Vi
     };
     ui! {
         row(align: Align::Center) {
-            style { gap: 8.0, padding_xy: (8.0, 6.0), background: theme().surface, fill_width },
+            style { gap: 8.0, padding_xy: (8.0, 6.0), background: theme().surface },
             button(
                 label: t("nav.menu"),
                 on_click: move || menu_open.set(true),
@@ -241,7 +241,7 @@ pub(crate) fn sidebar(current: Signal<Page>, in_drawer: bool) -> impl View {
     let settings = || {
         ui! {
             column {
-                style { gap: 4.0, fill_width },
+                style { gap: 4.0 },
                 row(align: Align::Center) { text(t("nav.language")), spacer(), language_picker().accessible_name(t("nav.language")) },
                 row(align: Align::Center) { text(t("nav.dark")), spacer(), switch_theme().accessible_name(t("nav.dark")) },
                 row(align: Align::Center) { text(t("nav.cybercore")), spacer(), switch_cybercore().accessible_name(t("nav.cybercore")) },
@@ -259,7 +259,6 @@ pub(crate) fn sidebar(current: Signal<Page>, in_drawer: bool) -> impl View {
                 background: theme().surface,
             },
             row(align: Align::Center) {
-                style { fill_width },
                 show(move || !rail.get(), title),
                 spacer(),
                 toggle,

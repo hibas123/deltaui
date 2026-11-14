@@ -175,7 +175,7 @@ pub fn app() -> impl View {
             style { gap: 0.0, fill_width, fill_height },
             show(narrow, move || top_bar(current, menu_open)),
             row(flex: 1.0) {
-                style { gap: 0.0, fill_width },
+                style { gap: 0.0 },
                 show(move || !narrow(), move || sidebar(current, false)),
                 page,
             },

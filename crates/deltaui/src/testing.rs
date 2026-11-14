@@ -943,6 +943,25 @@ impl Harness {
 
 impl Drop for Harness {
     fn drop(&mut self) {
+        // `DELTAUI_SHOT_DIR=<dir>`: the last frame of every harness as `<dir>/<test name>.png`, to
+        // compare the look of an app before and after a change.
+        if let Some(dir) = std::env::var_os("DELTAUI_SHOT_DIR")
+            && !std::thread::panicking()
+        {
+            let name = std::thread::current()
+                .name()
+                .unwrap_or("harness")
+                .replace("::", "_");
+            let dir = std::path::PathBuf::from(dir);
+            let _ = std::fs::create_dir_all(&dir);
+            let mut path = dir.join(format!("{name}.png"));
+            let mut n = 1;
+            while path.exists() {
+                n += 1;
+                path = dir.join(format!("{name}-{n}.png"));
+            }
+            let _ = self.render().save(path);
+        }
         self.owner.dispose();
         crate::window::unregister(self.key);
         with_tree(|t| t.close_window(self.win));
@@ -1048,5 +1067,79 @@ pub trait InheritedProp: Sized {
 impl InheritedProp for crate::properties::ContentColor {
     fn read(color: peniko::Color) -> Self {
         crate::properties::ContentColor { color }
+    }
+}
+
+// --- MARK: Migration report
+
+/// Where `fill_width` was called and whether the call was redundant at each layout it took part
+/// in (a container in a column, which is as wide as the column anyway), for removing calls the
+/// containers' default made unnecessary.
+///
+/// With the environment variable `DELTAUI_FILL_REPORT=<file>` every new observation is appended
+/// to the file as a line `file:line:column<TAB>redundant` or `...<TAB>needed`. A call is safe
+/// to remove when it was seen redundant and never needed.
+pub(crate) fn note_fill_width(
+    node: u64,
+    location: &'static std::panic::Location<'static>,
+    redundant: bool,
+) {
+    if std::env::var_os("DELTAUI_FILL_REPORT").is_none() {
+        return;
+    }
+    PENDING.with(|p| p.borrow_mut().insert(node, (location, redundant)));
+}
+
+type Pending = std::collections::HashMap<u64, (&'static std::panic::Location<'static>, bool)>;
+
+thread_local! {
+    /// The latest observation per node: a node is styled several times while it is built (before
+    /// it has children or a parent); only the state at layout time counts.
+    static PENDING: std::cell::RefCell<Pending> = Default::default();
+}
+
+/// Writes the pending observations of the layout that just ran.
+pub(crate) fn flush_fill_width() {
+    use std::collections::HashSet;
+    use std::io::Write;
+    use std::sync::{Mutex, OnceLock};
+
+    static SEEN: OnceLock<Mutex<HashSet<(u32, u32, &'static str, bool)>>> = OnceLock::new();
+    let Some(path) = std::env::var_os("DELTAUI_FILL_REPORT") else {
+        return;
+    };
+    let pending = PENDING.with(|p| std::mem::take(&mut *p.borrow_mut()));
+    for (location, redundant) in pending.into_values() {
+        let key = (
+            location.line(),
+            location.column(),
+            location.file(),
+            redundant,
+        );
+        if !SEEN
+            .get_or_init(Default::default)
+            .lock()
+            .unwrap()
+            .insert(key)
+        {
+            continue;
+        }
+        if let Ok(mut file) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)
+        {
+            // One write, so lines of test processes running at the same time don't interleave.
+            let _ = file.write_all(
+                format!(
+                    "{}:{}:{}\t{}\n",
+                    location.file(),
+                    location.line(),
+                    location.column(),
+                    if redundant { "redundant" } else { "needed" }
+                )
+                .as_bytes(),
+            );
+        }
     }
 }
