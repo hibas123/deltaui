@@ -4,7 +4,7 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
-## Unreleased
+## 0.0.32 - 2026-11-14
 
 ### Added
 - `view.keep_focus()`: pressing a button leaves the focus on the text field next to it, so the keyboard stays open.
