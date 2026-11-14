@@ -773,7 +773,7 @@ checksum = "be1e0bca6c3637f992fc1cc7cbc52a78c1ef6db076dbf1059c4323d6a2048376"
 
 [[package]]
 name = "deltaui"
-version = "0.0.35"
+version = "0.0.36"
 dependencies = [
  "accesskit",
  "accesskit_unix",
@@ -866,7 +866,7 @@ dependencies = [
 
 [[package]]
 name = "deltaui_macros"
-version = "0.0.35"
+version = "0.0.36"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -875,7 +875,7 @@ dependencies = [
 
 [[package]]
 name = "deltaui_reactive"
-version = "0.0.35"
+version = "0.0.36"
 dependencies = [
  "indexmap",
  "js-sys",
@@ -1430,7 +1430,7 @@ checksum = "312d2295c7302019c395cfb90dacd00a82a2eabd700429bba9c7a3f38dbbe11b"
 
 [[package]]
 name = "gallery"
-version = "0.0.35"
+version = "0.0.36"
 dependencies = [
  "deltaui",
  "web-sys",
