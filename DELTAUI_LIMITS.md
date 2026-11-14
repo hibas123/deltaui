@@ -29,10 +29,10 @@ lists what is still open or new.
 | L34 | Android status values (battery, network, Wi-Fi/SIM signal, storage, RAM) | Extract | P3 | VERIFIED (Wi-Fi on device; SIM path only the no-SIM branch) |
 | L35 | Notification listener and media session access | Extract | P3 | VERIFIED (device) |
 | L36 | Fuzzy, accent-folding text matching for lists | Extract | P3 | VERIFIED (unit tests) |
-| L41 | A public way to press a button without taking the focus (`keep_focus`) | Feature | P1 | DONE in deltaui (unreleased): `.keep_focus()` |
-| L42 | A "new intent" / Home-pressed event for the launcher activity | Feature | P1 | DONE in deltaui (unreleased): `on_new_intent`, `on_home_pressed`, `on_user_leave_hint`; VERIFIED (device) |
-| L43 | Startup: background work for the first frame (lazy fonts, async JNI, icon preload) | Feature | P2 | DONE in deltaui (unreleased) except point 5 (release profile docs) |
-| L44 | Ranked search results in a grouped (letter-header) list | Extract | P3 | DONE in deltaui (unreleased): `fuzzy`, `grouped_list` |
+| L41 | A public way to press a button without taking the focus (`keep_focus`) | Feature | P1 | DONE in deltaui 0.0.32: `.keep_focus()` |
+| L42 | A "new intent" / Home-pressed event for the launcher activity | Feature | P1 | DONE in deltaui 0.0.32: `on_new_intent`, `on_home_pressed`, `on_user_leave_hint`; VERIFIED (device) |
+| L43 | Startup: background work for the first frame (lazy fonts, async JNI, icon preload) | Feature | P2 | DONE in deltaui 0.0.33 |
+| L44 | Ranked search results in a grouped (letter-header) list | Extract | P3 | DONE in deltaui 0.0.32: `fuzzy`, `grouped_list` |
 | L40 | App icon to a one-color silhouette (themed icon) on the Java side | Extract | P3 | VERIFIED (device) |
 
 ---
@@ -532,7 +532,7 @@ would be better still; `fold` is the dependency-free fallback.
 
 ## L41 — A public way to press a button without taking the focus
 
-**Type:** feature · **Priority:** P1 · **Status:** DONE in deltaui (unreleased): `view.keep_focus()` (any view, `ViewExt`). The launcher can drop its `keep_focus` helper in `src/term_ui.rs` once it updates. Not done: a click whose target moved between press and release is still lost.
+**Type:** feature · **Priority:** P1 · **Status:** DONE in deltaui 0.0.32: `view.keep_focus()` (any view, `ViewExt`). The launcher can drop its `keep_focus` helper in `src/term_ui.rs` once it updates. Not done: a click whose target moved between press and release is still lost.
 
 **Problem.** In the terminal the RUN button sits next to a text field. A tap on a button moves the
 focus to the button, the field loses it, the keyboard closes, the layout shifts (the input bar
@@ -553,7 +553,7 @@ began on it).
 
 ## L42 — A "new intent" / Home-pressed event for the launcher activity
 
-**Type:** feature · **Priority:** P1 · **Status:** DONE in deltaui (unreleased), VERIFIED on the OnePlus 9 Pro: `on_new_intent(|&IntentInfo|)` (action, categories, string/number/bool extras), `on_home_pressed(f)`, `on_user_leave_hint(f)` (`src/intent.rs`; Java side in `DeltauiActivity`). Destroying a focused text field now hides the keyboard by itself, so the launcher's `InputMethodManager` call and its own `nativeHomePressed` bridge can go.
+**Type:** feature · **Priority:** P1 · **Status:** DONE in deltaui 0.0.32, VERIFIED on the OnePlus 9 Pro: `on_new_intent(|&IntentInfo|)` (action, categories, string/number/bool extras), `on_home_pressed(f)`, `on_user_leave_hint(f)` (`src/intent.rs`; Java side in `DeltauiActivity`). Destroying a focused text field now hides the keyboard by itself, so the launcher's `InputMethodManager` call and its own `nativeHomePressed` bridge can go.
 
 **Problem.** With `launchMode="singleTask"`, pressing Home while the launcher is already running
 reaches the activity as `onNewIntent` with `CATEGORY_HOME`. A launcher has to react (go back to
@@ -573,18 +573,18 @@ categories and the extras, plus a convenience `deltaui::on_home_pressed(f)`. Sam
 
 ## L43 — Startup: background work for the first frame
 
-**Type:** feature · **Priority:** P2 · **Status:** points 1-4 are done in deltaui (1-3 unreleased); point 5 (docs) is open
+**Type:** feature · **Priority:** P2 · **Status:** DONE (all five points)
 
 What the launcher found to cost time before the first frame, and what deltaui could offer:
 
-1. **Registering fonts parses them on the UI thread: done (unreleased).** `register_font_lazy(&["Orbitron"], || BYTES)`
+1. **Registering fonts parses them on the UI thread: done (0.0.33).** `register_font_lazy(&["Orbitron"], || BYTES)`
    loads and parses the font when text first asks for one of its families (a named family, a
    rich text span, `set_default_family`, `set_monospace_family`). Until then it is not a glyph
    fallback either. The launcher can register the inactive font sets lazily instead of on switch.
-2. **JNI calls block the UI thread: done (unreleased).** `deltaui::android::spawn_jni(|env, activity| ..)
+2. **JNI calls block the UI thread: done (0.0.33).** `deltaui::android::spawn_jni(|env, activity| ..)
    -> Signal<Option<T>>` runs the call on a thread and delivers the result as a signal;
    `jni_async(..)` is the future form. Verified on the OnePlus 9 Pro.
-3. **`spawn_local` runs on the UI thread: done (unreleased).** `on_first_frame(f)` runs `f` after the first
+3. **`spawn_local` runs on the UI thread: done (0.0.33).** `on_first_frame(f)` runs `f` after the first
    frame; `spawn_idle(future)` starts a task when the first frame is out and no frame is due, one
    idle task at a time (`idle().await` is the step marker for long work; `first_frame().await`
    is the future form). Verified on the OnePlus 9 Pro. The launcher's icon preload (one task per
@@ -614,14 +614,15 @@ What the launcher found to cost time before the first frame, and what deltaui co
    then resolve the addresses of `report-sample --show-callchain` with `llvm-symbolizer`
    (simpleperf cannot match a Rust `.so` without a build id; DWARF unwinding stops at wgpu's
    `create_texture`).
-5. **Release profile.** deltaui's own docs could recommend `lto = "fat"`, `codegen-units = 1` for
-   apps (the launcher now does).
+5. **Release profile: done (README).** The README's Performance section now has "Build
+   profiles for your app": dependencies optimized in dev builds, `lto = "fat"` and
+   `codegen-units = 1` for release, and why `panic` stays `"unwind"` on Android.
 
 ---
 
 ## L44 — Ranked search results in a grouped list
 
-**Type:** extract · **Priority:** P3 · **Status:** DONE in deltaui (unreleased): `deltaui::fuzzy::{fold, match_score, rank, group_letter, group_by_letter}` (the matcher of L36) and `grouped_list(&handle, source, header, item)` with `Listing::for_query(items, query, label)` (grouped without a query, one ranked list with one), `GroupedListHandle::{letters, jump}` for a letter rail. The launcher can replace its `RANKED` special case and its own matcher.
+**Type:** extract · **Priority:** P3 · **Status:** DONE in deltaui 0.0.32: `deltaui::fuzzy::{fold, match_score, rank, group_letter, group_by_letter}` (the matcher of L36) and `grouped_list(&handle, source, header, item)` with `Listing::for_query(items, query, label)` (grouped without a query, one ranked list with one), `GroupedListHandle::{letters, jump}` for a letter rail. The launcher can replace its `RANKED` special case and its own matcher.
 
 **Problem.** The drawer groups apps by letter with a jump rail. A search ranks results (prefix,
 word start, substring, fuzzy), but grouping puts them back in alphabetical order, so the best

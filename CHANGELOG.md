@@ -4,6 +4,11 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## Unreleased
+
+### Changed
+- README: build profiles for apps (`lto = "fat"`, `codegen-units = 1`, optimized dependencies in dev builds).
+
 ## 0.0.33 - 2026-11-14
 
 ### Added

@@ -829,6 +829,24 @@ DELTAUI_SCREENSHOT=out.png DELTAUI_SCRIPT="click:Inputs;input:0;type:Hi;enter" \
   data at a chosen rate. `DELTAUI_PAGE=bench` starts on it (with `scripts/bench-desktop.py bench`
   the live data is on), and `tests/bench_page.rs` times it headlessly (`--features
   testing,bench`).
+- **Build profiles for your app.** Vello and Parley are far too slow without optimizations, and a
+  release build gains from whole-program optimization (about 15% smaller and faster in the
+  gallery). Put this in your app's `Cargo.toml`:
+
+  ```toml
+  # Dev builds: dependencies optimized (your own crate stays debuggable), without their debug info.
+  [profile.dev.package."*"]
+  opt-level = 2
+  debug = false
+
+  # Release builds (an Android APK is one): whole-program optimization.
+  [profile.release]
+  lto = "fat"
+  codegen-units = 1
+  # Keep panic = "unwind" (the default): the Android glue catches panics instead of aborting.
+  ```
+
+  For the browser use a size-optimized profile as described below.
 - **Expensive work on high-rate input.** Mice send hundreds of moves per second but frames are
   drawn about 60 times per second. Do the expensive part of a drag once per frame (record the
   latest position in the pointer handler and apply it in the widget's `on_anim_frame`), like the
