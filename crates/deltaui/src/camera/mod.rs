@@ -84,6 +84,29 @@ impl Frame {
         ImageSource::from_rgba8(self.width, self.height, self.rgba.clone())
     }
 
+    /// The picture at half the size in each direction (averaging 2x2 pixels): a quarter of the
+    /// data to copy and upload, which is all a live preview needs.
+    pub fn to_half_image(&self) -> ImageSource {
+        let (w, h) = ((self.width / 2).max(1), (self.height / 2).max(1));
+        let mut out = Vec::with_capacity((w * h * 4) as usize);
+        let at = |x: u32, y: u32, c: usize| {
+            let (x, y) = (x.min(self.width - 1), y.min(self.height - 1));
+            u32::from(self.rgba[((y * self.width + x) * 4) as usize + c])
+        };
+        for y in 0..h {
+            for x in 0..w {
+                for c in 0..4 {
+                    let sum = at(2 * x, 2 * y, c)
+                        + at(2 * x + 1, 2 * y, c)
+                        + at(2 * x, 2 * y + 1, c)
+                        + at(2 * x + 1, 2 * y + 1, c);
+                    out.push((sum / 4) as u8);
+                }
+            }
+        }
+        ImageSource::from_rgba8(w, h, out)
+    }
+
     /// The texts of the QR codes in the picture.
     pub fn qr_codes(&self) -> Vec<String> {
         crate::qr::decode_rgba(self.width, self.height, &self.rgba)
@@ -197,7 +220,7 @@ pub async fn scan_code() -> Result<Option<String>, CameraError> {
     spawn_local(async move {
         while let Some(event) = rx.recv().await {
             match event {
-                Event::Preview(frame) => picture.set(Some(frame.to_image())),
+                Event::Preview(frame) => picture.set(Some(frame.to_half_image())),
                 Event::Code(code) => {
                     if let Some(finish) = finish_slot.borrow().clone() {
                         finish(Some(code));

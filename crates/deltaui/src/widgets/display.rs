@@ -305,9 +305,13 @@ impl View for ImageView {
         let source = self.source;
         Effect::new(move || {
             let image = source();
+            // Another picture of the same size (a camera preview) only needs painting again.
+            let same_size = current.borrow().as_ref().map(|i| i.size()) == Some(image.size());
             *current.borrow_mut() = Some(image);
             with_tree(|t| {
-                if t.exists(id) {
+                if same_size {
+                    t.invalidate(id);
+                } else if t.exists(id) {
                     t.invalidate_layout(id);
                 }
             });

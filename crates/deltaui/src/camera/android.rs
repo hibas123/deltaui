@@ -10,15 +10,18 @@ use ndk_sys::*;
 
 use super::{CameraError, Facing, Frame};
 
-// `ndk-sys` links `mediandk` (the image reader), but not the camera library.
+// `ndk-sys` links neither the camera library nor (without its `media` feature) the image reader.
 #[link(name = "camera2ndk")]
+#[link(name = "mediandk")]
 unsafe extern "C" {}
 
-const WIDTH: i32 = 640;
-const HEIGHT: i32 = 480;
+/// The picture size aimed at: the supported YUV size with the pixel count closest to this.
+const WANTED_PIXELS: i64 = 640 * 480;
 const FORMAT_YUV_420_888: i32 = 0x23;
 const TAG_LENS_FACING: u32 = acamera_metadata_tag::ACAMERA_LENS_FACING.0;
-const TAG_SENSOR_ORIENTATION: u32 = 0x0005_0000 + 0x0E; // ACAMERA_SENSOR_ORIENTATION
+const TAG_STREAM_CONFIGURATIONS: u32 =
+    acamera_metadata_tag::ACAMERA_SCALER_AVAILABLE_STREAM_CONFIGURATIONS.0;
+const TAG_SENSOR_ORIENTATION: u32 = acamera_metadata_tag::ACAMERA_SENSOR_ORIENTATION.0;
 
 type OnFrame = Box<dyn Fn(Frame) + Send + Sync>;
 
@@ -64,7 +67,7 @@ unsafe fn open_inner(facing: Facing, on_frame: OnFrame) -> Result<Handle, Camera
             context: ptr::null_mut(),
         };
         // From here on `handle`'s Drop releases whatever was created when an `?` leaves early.
-        let (id, rotation, mirror) = pick_camera(handle.manager, facing)?;
+        let (id, rotation, mirror, (width, height)) = pick_camera(handle.manager, facing)?;
 
         handle.context = Box::into_raw(Box::new(Context {
             on_frame,
@@ -72,7 +75,7 @@ unsafe fn open_inner(facing: Facing, on_frame: OnFrame) -> Result<Handle, Camera
             mirror,
         }));
 
-        let status = AImageReader_new(WIDTH, HEIGHT, FORMAT_YUV_420_888, 2, &mut handle.reader);
+        let status = AImageReader_new(width, height, FORMAT_YUV_420_888, 2, &mut handle.reader);
         if status != media_status_t::AMEDIA_OK {
             return Err(failed("image reader", status));
         }
@@ -156,7 +159,7 @@ unsafe fn open_inner(facing: Facing, on_frame: OnFrame) -> Result<Handle, Camera
 unsafe fn pick_camera(
     manager: *mut ACameraManager,
     facing: Facing,
-) -> Result<(std::ffi::CString, i32, bool), CameraError> {
+) -> Result<(std::ffi::CString, i32, bool, (i32, i32)), CameraError> {
     unsafe {
         let mut list: *mut ACameraIdList = ptr::null_mut();
         let status = ACameraManager_getCameraIdList(manager, &mut list);
@@ -167,7 +170,7 @@ unsafe fn pick_camera(
             Facing::Back => acamera_metadata_enum_acamera_lens_facing::ACAMERA_LENS_FACING_BACK.0,
             Facing::Front => acamera_metadata_enum_acamera_lens_facing::ACAMERA_LENS_FACING_FRONT.0,
         };
-        let mut found: Option<(std::ffi::CString, i32, bool)> = None;
+        let mut found: Option<(std::ffi::CString, i32, bool, (i32, i32))> = None;
         for i in 0..(*list).numCameras as usize {
             let id = CStr::from_ptr(*(*list).cameraIds.add(i));
             let mut metadata: *mut ACameraMetadata = ptr::null_mut();
@@ -190,6 +193,7 @@ unsafe fn pick_camera(
                 } else {
                     0
                 };
+            let size = best_size(metadata);
             ACameraMetadata_free(metadata);
             let matches = lens == Some(wanted);
             if matches || found.is_none() {
@@ -197,6 +201,7 @@ unsafe fn pick_camera(
                     id.to_owned(),
                     orientation,
                     facing == Facing::Front && matches,
+                    size,
                 ));
             }
             if matches {
@@ -205,6 +210,27 @@ unsafe fn pick_camera(
         }
         ACameraManager_deleteCameraIdList(list);
         found.ok_or(CameraError::NoCamera)
+    }
+}
+
+/// The supported YUV_420_888 output size closest to [`WANTED_PIXELS`] (640x480 if the camera does
+/// not say).
+unsafe fn best_size(metadata: *const ACameraMetadata) -> (i32, i32) {
+    unsafe {
+        let mut entry = std::mem::zeroed::<ACameraMetadata_const_entry>();
+        if ACameraMetadata_getConstEntry(metadata, TAG_STREAM_CONFIGURATIONS, &mut entry)
+            != camera_status_t::ACAMERA_OK
+        {
+            return (640, 480);
+        }
+        // (format, width, height, is_input) per configuration.
+        let values = std::slice::from_raw_parts(entry.data.i32_, entry.count as usize);
+        values
+            .chunks_exact(4)
+            .filter(|c| c[0] == FORMAT_YUV_420_888 && c[3] == 0)
+            .map(|c| (c[1], c[2]))
+            .min_by_key(|&(w, h)| (i64::from(w) * i64::from(h) - WANTED_PIXELS).abs())
+            .unwrap_or((640, 480))
     }
 }
 

@@ -290,4 +290,5 @@ Update (2026-11-14, after 0.0.35):
 - Result: AIThingy 52 (plus 3 static), BuddyBox about 10, launcher 26, rca-gui 11, gallery and deltaui 7 + 25. Screenshots before and after are pixel-identical, except the launcher (3 images differ by 2-4 px strips that also differ between two identical runs, from animations) and two deltaui scrollbar-fade images (same). FGraph: nothing removed, its screens need a running engine, so no call site was observed.
 - Sites no test renders stay as they are (about 60% of the calls).
 - Phase 5 (C16-C18, unreleased): `memo` docs, debug hint for effects that write what they read, `i18n::init_with_user_choice`, `action(..).toast(..)`, stress test (the residual `children_ids()` panic did not reproduce; the test stays as a guard). C19 (`MIGRATION.md`) belongs to phase 6.
+- C13 (unreleased): features `qr` and `camera` (`camera::scan_code()`); Android (NDK Camera2) tried on a device, web compiled only, desktop not yet.
 
