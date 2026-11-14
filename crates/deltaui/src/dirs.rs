@@ -11,24 +11,35 @@
 //! | Android | the app's private `files` directory | `files/config` | `files/cache` |
 //! | Web | none | none | none |
 //!
-//! Each function appends `app`, so `data_dir("notes")` is `~/.local/share/notes` on Linux. The
-//! directory is not created. On Android call [`android::init`](crate::android::init) first.
+//! Each function appends `app`, so `data_dir("notes")` is `~/.local/share/notes` on Linux (not on
+//! Android, where the directory already belongs to the app). The directory is not created. On
+//! Android call [`android::init`](crate::android::init) first.
 
 use std::path::PathBuf;
 
 /// The directory for the app's own data (databases, downloads, anything the user would miss).
 pub fn data_dir(app: &str) -> Option<PathBuf> {
-    base(Kind::Data).map(|dir| dir.join(app))
+    base(Kind::Data).map(|dir| per_app(dir, app))
 }
 
 /// The directory for the app's configuration.
 pub fn config_dir(app: &str) -> Option<PathBuf> {
-    base(Kind::Config).map(|dir| dir.join(app))
+    base(Kind::Config).map(|dir| per_app(dir, app))
 }
 
 /// The directory for files that can be fetched or computed again.
 pub fn cache_dir(app: &str) -> Option<PathBuf> {
-    base(Kind::Cache).map(|dir| dir.join(app))
+    base(Kind::Cache).map(|dir| per_app(dir, app))
+}
+
+#[cfg(target_os = "android")]
+fn per_app(dir: PathBuf, _app: &str) -> PathBuf {
+    dir
+}
+
+#[cfg(not(target_os = "android"))]
+fn per_app(dir: PathBuf, app: &str) -> PathBuf {
+    dir.join(app)
 }
 
 #[derive(Clone, Copy)]
@@ -46,7 +57,6 @@ fn base(_: Kind) -> Option<PathBuf> {
 #[cfg(target_os = "android")]
 fn base(kind: Kind) -> Option<PathBuf> {
     let files = crate::android::app()?.internal_data_path()?;
-    // The app name is the Java package's private folder already: `files` itself is the base.
     Some(match kind {
         Kind::Data => files,
         Kind::Config => files.join("config"),

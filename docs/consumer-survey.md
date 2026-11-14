@@ -274,3 +274,12 @@ This is the one breaking change that matters most; decide it deliberately.
 
 Recommended start: Phase 0, then Phase 1 and the runtime part of Phase 3. Phase 2 is the biggest
 decision (changing a default); I would take it before 0.1 so that migration is paid once.
+
+## 6. Status (2026-11-14)
+
+Done in deltaui (unreleased, commit `23d92c0`), with tests (477 pass):
+- Phase 1: button variants, `icon_button`, `muted`/`caption`/`heading`/`title`, `section`, `status_pill`, `loading_row`, `empty_state`, `dialog_card`, `show_some` (C1, C2, C5, C22). Not done: a bundled icon set (C9), `Styled` typography methods.
+- Phase 2: `max_width`/`min_width`, `is_compact` (C3). **Not done: the default width of containers (C4).** It changes the layout of every app and needs a decision, see section 4.
+- Phase 3: `ui_channel`, `dirs`, `open_url` on Android, features `net` and `background` (C10, C11, C12). **Not done: camera/QR scanning (C13)**; glyph coverage (C14) was not re-checked.
+
+Apps moved to the new API (with a temporary `[patch.crates-io]` path to this repository, until the release): AIThingy (0.0.30), BuddyBox (0.0.23), FGraph (0.0.14), rca-gui (0.0.14). The launcher needed no change. Each app lost its copy of the helpers it had (`kit`, the HTTP/tokio bridges, the raw JNI for the data directory and the browser). Checked: native build, clippy of the changed crates, tests that run without a server, wasm build (AIThingy, BuddyBox, FGraph), Android build (AIThingy, BuddyBox). Not checked: FGraph's `tests/screens.rs` (needs a running engine), Android on a device.
