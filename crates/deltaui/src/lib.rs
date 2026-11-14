@@ -16,6 +16,8 @@ mod app;
 pub mod background;
 #[cfg(feature = "bridge")]
 pub mod bridge;
+#[cfg(feature = "camera")]
+pub mod camera;
 pub mod clipboard;
 mod control;
 pub mod date;
@@ -51,6 +53,8 @@ mod paint_util;
 pub mod permission;
 pub mod persist;
 pub mod properties;
+#[cfg(feature = "qr")]
+pub mod qr;
 mod refresh;
 pub mod router;
 mod shortcuts;

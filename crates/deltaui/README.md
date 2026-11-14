@@ -88,6 +88,8 @@ ui! {
 | `permission` | no | `permission`: check and request runtime permissions (implies `android-jni`). |
 | `net` | no | `net`: HTTP on the UI executor without tokio (`ehttp`: threads natively, `fetch` on the web), streaming responses. |
 | `background` | no | `background`: a shared tokio runtime for `reqwest` and other reactor-bound code (native only). |
+| `qr` | no | `qr`: read QR codes from an image (pure Rust). |
+| `camera` | no | `camera`: camera frames and `scan_code()`, a QR scanner modal (implies `qr`, `permission`). Android and web. |
 | `screen-geometry` | no | `geometry`: camera cutouts, rounded corners and the layout helpers (implies `android-jni`). |
 
 Everything behind these features compiles to nothing on other platforms except `bridge`, `geometry` and `permission`, which keep working on the desktop (fake values, everything granted). Unused Java helper classes are removed by R8 in release builds.

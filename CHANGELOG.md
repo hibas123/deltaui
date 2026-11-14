@@ -13,6 +13,8 @@ Consumer survey phase 5 (reactive ergonomics).
 - `action(..).toast("Saved")` and `.toast_with(|ok| .., |err| ..)` (trait `ActionToast`, in the prelude): a toast for every finished run, the error as an error toast.
 - `Effect` creation records its location (`#[track_caller]`). In debug builds, an effect that writes a signal it also reads logs a hint once, with the location, and points to `memo`.
 - `memo` documents the "mirror one signal into another" case (use it instead of `effect` + `set`).
+- **Feature `qr`**: `qr::decode_rgba(w, h, pixels)` and `qr::decode_luma(..)` read QR codes from an image (pure Rust, `rqrr`; also on the web).
+- **Feature `camera`** (implies `qr` and `permission`): `camera::scan_code().await` asks for the permission, shows a modal with the live picture and Cancel, and resolves with the first QR code (`Ok(None)` when closed). Lower level: `camera::open(Facing, |Frame| ..)` (a `Camera` that stops when dropped), `Frame::to_image/qr_codes`, `camera::request_permission()`, `camera::is_supported()`, `CameraError`. Android uses the NDK Camera2 C API (no Java, no Gradle dependency; the manifest needs `CAMERA`); the web uses `getUserMedia`; the desktop returns `CameraError::Unsupported` for now.
 - Testing feature: `DELTAUI_FILL_REPORT` (which `fill_width` calls are redundant) and `DELTAUI_SHOT_DIR` (the last frame of every harness as PNG).
 - `tests/stress.rs`: random roots/selection/expansion changes and double `dynamic` edits in one frame (FGraph's `children_ids()` report; it did not reproduce).
 

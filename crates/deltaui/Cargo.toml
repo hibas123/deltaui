@@ -31,6 +31,7 @@ pulldown-cmark = { version = "0.13", default-features = false }
 resvg = "0.47"
 ehttp = { version = "0.7", default-features = false, features = ["streaming"], optional = true }
 
+rqrr = { version = "0.11", default-features = false, optional = true }
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 ui-events-winit = { package = "deltaui_ui_events_winit", version = "0.3.0", default-features = false }
 wgpu = "28"
@@ -64,6 +65,7 @@ accesskit_unix = "0.22"
 [target.'cfg(target_os = "android")'.dependencies]
 winit = { package = "deltaui_winit", version = "0.30.16", features = ["android-game-activity"] }
 jni = "0.21"
+ndk-sys = { version = "0.6", optional = true }
 # Screen reader (TalkBack) support: the adapter is part of accesskit_winit, behind this feature.
 accesskit_winit = { package = "deltaui_accesskit_winit", version = "0.32.2", default-features = false, features = ["accesskit_android", "rwh_06"] }
 
@@ -85,6 +87,7 @@ web-sys = { version = "0.3", features = [
     "DataTransfer", "FocusEvent", "Navigator", "Clipboard", "ResizeObserver",
     "ResizeObserverEntry", "MediaQueryList", "Performance", "console", "Location", "Storage",
     "DragEvent", "History", "File", "FileList", "Blob", "HtmlCollection", "BlobPropertyBag", "Url",
+    "MediaDevices", "MediaStream", "MediaStreamConstraints", "MediaStreamTrack", "HtmlVideoElement",
 ] }
 
 [features]
@@ -120,7 +123,13 @@ net = ["dep:ehttp"]
 ## `background`: one shared tokio runtime for libraries that need a reactor (`reqwest`, sockets),
 ## awaited from UI tasks. Native only; on the web the futures run on the browser's thread.
 background = ["dep:tokio"]
+## `qr`: find and read QR codes in an image (`qr::decode_rgba`); pure Rust, also on the web.
+qr = ["dep:rqrr"]
+## `camera`: the camera and `camera::scan_code()`, a QR scanner in a modal (implies `qr` and
+## `permission`). Android (NDK Camera2) and the web (`getUserMedia`); not yet the desktop.
+camera = ["qr", "permission", "dep:ndk-sys"]
 default = ["web-gpu", "web-webgl", "web-bold-font", "image-jpeg", "image-webp", "image-gif"]
 
 [dev-dependencies]
+qrcode = { version = "0.14", default-features = false }
 serde_json = { version = "1", features = ["preserve_order"] }
