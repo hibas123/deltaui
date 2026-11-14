@@ -4,7 +4,7 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
-## Unreleased
+## 0.0.38 - 2026-11-14
 
 ### Added
 - `text(..)` modifiers that chain: `.muted()`, `.caption()`, `.heading()`, `.title()` and the theme tones `.danger()`, `.success()`, `.warning()` (they also work after `.style(..)`).
