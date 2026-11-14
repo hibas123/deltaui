@@ -26,6 +26,14 @@ pub struct Fonts {
     default: Vec<usize>,
     /// The families each registered font brought, so registering it again adds nothing.
     families_of: std::collections::HashMap<usize, Vec<fontique::FamilyId>>,
+    /// Fonts that are registered when text first asks for one of their families.
+    lazy: Vec<LazyFont>,
+}
+
+/// A font that is only loaded and parsed when text first asks for one of its families.
+struct LazyFont {
+    families: Vec<String>,
+    load: Box<dyn FnOnce() -> &'static [u8]>,
 }
 
 thread_local! {
@@ -65,6 +73,7 @@ pub fn mark_default(data: &'static [u8]) {
 /// or installed font has that family. Fonts are not registered again, so switching back and
 /// forth does not grow the font collection.
 pub fn set_default_family(name: &str) {
+    ensure_family(name);
     if with_fonts(|f| f.set_generic(&[GenericFamily::SansSerif, GenericFamily::SystemUi], name)) {
         crate::tree::with_tree(|t| t.reshape_all());
     }
@@ -72,6 +81,7 @@ pub fn set_default_family(name: &str) {
 
 /// Like [`set_default_family`] for the generic `monospace` (`.mono()` text, code, the terminal).
 pub fn set_monospace_family(name: &str) {
+    ensure_family(name);
     if with_fonts(|f| f.set_generic(&[GenericFamily::Monospace], name)) {
         crate::tree::with_tree(|t| t.reshape_all());
     }
@@ -82,6 +92,34 @@ pub fn set_monospace_family(name: &str) {
 pub fn register_font(data: &'static [u8]) {
     with_fonts(|f| f.register(data));
     crate::tree::with_tree(|t| t.reshape_all());
+}
+
+/// Registers a font that is loaded and parsed only when text first asks for one of `families`
+/// (by name: `.family(..)`, a rich text span, [`set_default_family`], [`set_monospace_family`]).
+/// `load` returns the font's bytes and runs at most once, on the UI thread, right before that
+/// text is shaped. Registering fonts costs time on the UI thread (they are parsed), so an app
+/// with several font sets starts faster by registering only the active one eagerly.
+///
+/// ```ignore
+/// register_font_lazy(&["Orbitron"], || include_bytes!("Orbitron.ttf"));
+/// ```
+///
+/// Until it is loaded, the font isn't used as a fallback for glyphs other fonts lack either; call
+/// [`register_font`] for fonts that must be.
+pub fn register_font_lazy(families: &[&str], load: impl FnOnce() -> &'static [u8] + 'static) {
+    let families = families.iter().map(|f| (*f).to_owned()).collect();
+    with_fonts(|f| {
+        f.lazy.push(LazyFont {
+            families,
+            load: Box::new(load),
+        })
+    });
+}
+
+/// Loads the lazy font with the family `name`, if there is one (before text in that family is
+/// shaped).
+pub(crate) fn ensure_family(name: &str) {
+    with_fonts(|f| f.ensure_family(name));
 }
 
 /// Every font registered so far (also used for text inside SVGs).
@@ -103,7 +141,24 @@ impl Fonts {
             monospace: Vec::new(),
             default: Vec::new(),
             families_of: Default::default(),
+            lazy: Vec::new(),
         }
+    }
+
+    /// Registers the lazy font that brings the family `name`, if there is one and it wasn't
+    /// loaded yet. Returns whether it did.
+    fn ensure_family(&mut self, name: &str) -> bool {
+        let Some(at) = self
+            .lazy
+            .iter()
+            .position(|l| l.families.iter().any(|f| f == name))
+        else {
+            return false;
+        };
+        let font = self.lazy.remove(at);
+        let data = (font.load)();
+        self.register(data);
+        true
     }
 
     /// Puts the family `name` first in the lists of `generics`; whether there is such a family.
@@ -270,6 +325,9 @@ impl<'a, 'b> DefaultStyle<'b> for parley::RangedBuilder<'a, BrushIndex> {
 
 /// Shapes `text` in one style.
 pub fn shape(text: &str, style: &TextStyle, scale: f32) -> Layout<BrushIndex> {
+    if let Some(family) = style.family {
+        ensure_family(family);
+    }
     with_fonts(|f| {
         let Fonts { fcx, lcx, .. } = f;
         let mut b = lcx.ranged_builder(fcx, text, scale, true);

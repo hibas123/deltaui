@@ -454,6 +454,9 @@ impl Host {
                 }
             }
             with_tree(|t| t.dirty = false);
+        } else {
+            // Nothing to draw: the next task that waits for an idle moment may go on.
+            crate::frames::wake_idle();
         }
         for w in &mut self.windows {
             let c = with_tree(|t| {

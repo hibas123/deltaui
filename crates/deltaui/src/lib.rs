@@ -80,7 +80,7 @@ pub use deltaui_reactive as reactive;
 pub use dialog::{FileDialog, FileDialogMode, set_file_dialog_mode};
 pub use drag_out::{DragData, DragOut};
 pub use files::{DroppedFile, on_file_drop};
-pub use frames::{frames_painted, request_frame};
+pub use frames::{first_frame, frames_painted, idle, on_first_frame, request_frame, spawn_idle};
 pub use haptics::{Haptic, haptic};
 pub use i18n::{Plural, Tr, t};
 pub use imaging;

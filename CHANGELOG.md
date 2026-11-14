@@ -4,6 +4,13 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## Unreleased
+
+### Added
+- `register_font_lazy(&["Family"], || bytes)`: the font is parsed only when text first asks for that family (named family, rich text span, `set_default_family`, `set_monospace_family`), not at startup.
+- `on_first_frame(f)`, `spawn_idle(future)` and the futures `first_frame()` and `idle()`: work that must not compete with the first frame or a scroll. Idle tasks start one at a time, each when no frame is due.
+- Android: `android::spawn_jni(|env, activity| ..) -> Signal<Option<T>>` and `android::jni_async(..)` run a JNI call on a thread and deliver the result.
+
 ## 0.0.32 - 2026-11-14
 
 ### Added

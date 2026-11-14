@@ -474,6 +474,47 @@ pub fn with_activity<T>(
     with_app_activity(&app()?, f)
 }
 
+/// Runs `f` like [`with_activity`], but on a thread of its own, and delivers the result as a
+/// signal: `None` until it is done (and when it fails, see [`with_activity`]). For Android calls
+/// that take long enough to delay the first frame or a scroll, like asking the
+/// `PackageManager` for every app and its label.
+///
+/// Call it on the UI thread. The signal belongs to the current component.
+///
+/// ```ignore
+/// let apps: Signal<Option<Vec<String>>> = deltaui::android::spawn_jni(|env, activity| {
+///     // ... JNI calls ..., returning owned data
+///     Ok(vec![])
+/// });
+/// ```
+pub fn spawn_jni<T: Send + 'static>(
+    f: impl FnOnce(&mut jni::JNIEnv<'_>, &jni::objects::JObject<'_>) -> jni::errors::Result<T>
+    + Send
+    + 'static,
+) -> deltaui_reactive::Signal<Option<T>> {
+    let result = deltaui_reactive::signal(None);
+    let setter = result.remote_setter();
+    std::thread::spawn(move || {
+        if let Some(value) = with_activity(f) {
+            setter.set(Some(value));
+        }
+    });
+    result
+}
+
+/// Like [`spawn_jni`], as a future: `None` when the call failed (see [`with_activity`]).
+///
+/// ```ignore
+/// let apps = deltaui::android::jni_async(|env, activity| Ok(list_apps(env, activity))).await;
+/// ```
+pub fn jni_async<T: Send + 'static>(
+    f: impl FnOnce(&mut jni::JNIEnv<'_>, &jni::objects::JObject<'_>) -> jni::errors::Result<T>
+    + Send
+    + 'static,
+) -> impl std::future::Future<Output = Option<T>> {
+    deltaui_reactive::unblock(move || with_activity(f))
+}
+
 fn with_app_activity<T>(
     app: &AndroidApp,
     f: impl FnOnce(&mut jni::JNIEnv<'_>, &jni::objects::JObject<'_>) -> jni::errors::Result<T>,

@@ -31,7 +31,7 @@ lists what is still open or new.
 | L36 | Fuzzy, accent-folding text matching for lists | Extract | P3 | VERIFIED (unit tests) |
 | L41 | A public way to press a button without taking the focus (`keep_focus`) | Feature | P1 | DONE in deltaui (unreleased): `.keep_focus()` |
 | L42 | A "new intent" / Home-pressed event for the launcher activity | Feature | P1 | DONE in deltaui (unreleased): `on_new_intent`, `on_home_pressed`, `on_user_leave_hint`; VERIFIED (device) |
-| L43 | Startup: background work for the first frame (lazy fonts, async JNI, icon preload) | Feature | P2 | OPEN |
+| L43 | Startup: background work for the first frame (lazy fonts, async JNI, icon preload) | Feature | P2 | DONE in deltaui (unreleased) except point 5 (release profile docs) |
 | L44 | Ranked search results in a grouped (letter-header) list | Extract | P3 | DONE in deltaui (unreleased): `fuzzy`, `grouped_list` |
 | L40 | App icon to a one-color silhouette (themed icon) on the Java side | Extract | P3 | VERIFIED (device) |
 
@@ -573,22 +573,22 @@ categories and the extras, plus a convenience `deltaui::on_home_pressed(f)`. Sam
 
 ## L43 — Startup: background work for the first frame
 
-**Type:** feature · **Priority:** P2 · **Status:** OPEN for points 1-3 and 5 (the launcher works around 1 and 2); point 4 is done
+**Type:** feature · **Priority:** P2 · **Status:** points 1-4 are done in deltaui (1-3 unreleased); point 5 (docs) is open
 
 What the launcher found to cost time before the first frame, and what deltaui could offer:
 
-1. **Registering fonts parses them on the UI thread.** `register_font` takes the raw bytes and the
-   launcher registered six (two of them variable fonts). Now only the active set is registered.
-   Wanted: lazy registration by family name (`register_font_lazy(family, bytes_fn)`), or parsing off
-   the UI thread.
-2. **JNI calls block the UI thread.** `PackageManager.queryIntentActivities` plus labels for 100+
-   apps takes a few hundred ms. The launcher now shows a saved list and reads the real one on a
-   thread. Wanted: a first-class "run this JNI call off-thread, deliver the result as a signal"
-   helper (`deltaui::android::spawn_jni(|env, activity| ..) -> Signal<Option<T>>`). Today each
-   app writes this with `std::thread` + `remote_setter`.
-3. **`spawn_local` runs on the UI thread.** The icon preload (one task per app) competes with the
-   first frames; there is no "idle" or low-priority executor. Wanted: `spawn_idle` (runs when no
-   frame is due) and a way to start after the first frame (`on_first_frame`).
+1. **Registering fonts parses them on the UI thread: done (unreleased).** `register_font_lazy(&["Orbitron"], || BYTES)`
+   loads and parses the font when text first asks for one of its families (a named family, a
+   rich text span, `set_default_family`, `set_monospace_family`). Until then it is not a glyph
+   fallback either. The launcher can register the inactive font sets lazily instead of on switch.
+2. **JNI calls block the UI thread: done (unreleased).** `deltaui::android::spawn_jni(|env, activity| ..)
+   -> Signal<Option<T>>` runs the call on a thread and delivers the result as a signal;
+   `jni_async(..)` is the future form. Verified on the OnePlus 9 Pro.
+3. **`spawn_local` runs on the UI thread: done (unreleased).** `on_first_frame(f)` runs `f` after the first
+   frame; `spawn_idle(future)` starts a task when the first frame is out and no frame is due, one
+   idle task at a time (`idle().await` is the step marker for long work; `first_frame().await`
+   is the future form). Verified on the OnePlus 9 Pro. The launcher's icon preload (one task per
+   app) can use `spawn_idle`.
 4. **The first frame itself: done with 0.0.25.** Measured with simpleperf on the OnePlus 9 Pro
    (Adreno, `kgsl`): the first render was not vello's CPU work, it was **GPU memory allocation**
    (`vkAllocateMemory` -> `ioctl_kgsl_sharedmem_alloc`, cost grows with the size of the allocation:

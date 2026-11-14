@@ -220,6 +220,11 @@ impl RichState {
             ..
         } = self;
         let text: &str = text.as_str();
+        for (_, span) in spans.iter() {
+            if let (Some(family), false) = (span.family, span.code) {
+                crate::text::ensure_family(family);
+            }
+        }
         with_fonts(|f| {
             let Fonts { fcx, lcx, .. } = f;
             let mut builder = lcx.ranged_builder(fcx, text, 1.0, true);

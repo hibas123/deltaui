@@ -504,6 +504,8 @@ impl Shell {
         if with_tree(|t| t.take_dirty()) || crate::frames::take_requested() {
             with_tree(|t| t.dirty = false);
             request_frame();
+        } else {
+            crate::frames::wake_idle();
         }
         let cursor = with_tree(|t| t.cursor(self.win));
         if cursor != self.cursor {

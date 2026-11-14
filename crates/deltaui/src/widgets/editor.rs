@@ -150,6 +150,7 @@ impl Ed {
                 parley::fontique::GenericFamily::Monospace.into(),
             ));
         } else if let Some(family) = self.family {
+            crate::text::ensure_family(family);
             styles.insert(StyleProperty::FontFamily(parley::FontFamily::named(family)));
         }
     }

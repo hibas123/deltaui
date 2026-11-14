@@ -120,10 +120,20 @@ impl Harness {
 
     /// Runs async tasks until idle.
     pub fn pump(&mut self) {
+        // There is no real first frame here: the harness counts as drawn, so tasks waiting for
+        // it (`on_first_frame`, `spawn_idle`) run.
+        crate::frames::first_frame_reached();
+        // A task that waits for idle in a loop never runs dry: stop after a number of rounds.
+        let mut idle_rounds = 0;
         loop {
+            idle_rounds += 1;
+            crate::frames::wake_idle();
             run_tasks();
             self.apply_window_ops();
-            if !has_pending_work() && !crate::window::has_pending_ops() {
+            if !has_pending_work()
+                && !crate::window::has_pending_ops()
+                && !(crate::frames::has_idle_waiters() && idle_rounds < 1000)
+            {
                 break;
             }
         }
