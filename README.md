@@ -1015,6 +1015,14 @@ own size and draws itself, `t.set_on_click`, `t.handlers_mut(node)` and the othe
 attach behavior, and `Element::new(node)` makes it a view. `canvas(|painter, size| ..)` covers
 the common case of custom drawing; see the `custom_widget` example.
 
+## Known gaps
+
+- Screen readers: text selection and caret, live regions, and a test with a real screen reader are missing.
+- Drag out of the app into the OS works on Wayland and the web; Windows (OLE), macOS and X11 are missing.
+- Android: only arm64 is built, and there is no touch-specific styling yet. The Android CI workflow has not run yet.
+- Background blur on Windows (acrylic) and in the browser (`backdrop-filter`) is compiled but not visually checked; the web canvas cannot be transparent yet.
+- The desktop GPU window is only tested by hand; the automated tests use the headless harness.
+
 ## Workspace
 
 | Crate | |
