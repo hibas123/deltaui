@@ -94,6 +94,15 @@ pub fn register_font(data: &'static [u8]) {
     crate::tree::with_tree(|t| t.reshape_all());
 }
 
+/// The symbols that the bundled Roboto lacks (arrows `← → ↑ ↓ ↔`, triangles `▲ ▼ ◀ ▶ ▸ ▾`, `✓ ✗ ✕`,
+/// `● ○ ■ □ ★ ♥`, `⌘ ⇧ ⌥ ⏎`), as two small fonts (5 KB in all, Noto, OFL) registered as glyph
+/// fallbacks. The browser has no system fonts, so the web build calls this itself; desktop and
+/// Android find the symbols in the system's fonts, call it there for a system without any.
+pub fn register_symbol_fonts() {
+    register_font(include_bytes!("../assets/fonts/Symbols-Subset.ttf"));
+    register_font(include_bytes!("../assets/fonts/Symbols2-Subset.ttf"));
+}
+
 /// Registers a font that is loaded and parsed only when text first asks for one of `families`
 /// (by name: `.family(..)`, a rich text span, [`set_default_family`], [`set_monospace_family`]).
 /// `load` returns the font's bytes and runs at most once, on the UI thread, right before that

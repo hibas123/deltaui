@@ -186,6 +186,7 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
 
     // The browser has no system fonts: the bundled ones, then the app's.
     crate::text::register_font(DEFAULT_FONT);
+    crate::text::register_symbol_fonts();
     #[cfg(feature = "web-bold-font")]
     crate::text::register_font(BOLD_FONT);
     for font in &app.fonts {

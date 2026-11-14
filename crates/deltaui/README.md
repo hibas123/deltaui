@@ -91,7 +91,7 @@ ui! {
 | `highlight` | no | `highlight`: syntax highlighting for code (20 languages, tree-sitter); `markdown` code blocks use it. A few MB. |
 | `icons` | no | `icons`: about 200 Lucide icons as SVG strings (`icons::TRASH_2`). |
 | `qr` | no | `qr`: read QR codes from an image (pure Rust). |
-| `camera` | no | `camera`: camera frames and `scan_code()`, a QR scanner modal (implies `qr`, `permission`). Android and web. |
+| `camera` | no | `camera`: camera frames and `scan_code()`, a QR scanner modal (implies `qr`, `permission`). Android, web and Linux (v4l2). |
 | `screen-geometry` | no | `geometry`: camera cutouts, rounded corners and the layout helpers (implies `android-jni`). |
 
 Everything behind these features compiles to nothing on other platforms except `bridge`, `geometry` and `permission`, which keep working on the desktop (fake values, everything granted). Unused Java helper classes are removed by R8 in release builds.

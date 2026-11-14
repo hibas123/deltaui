@@ -1,0 +1,6 @@
+Copyright 2022 The Noto Project Authors (https://github.com/notofonts/symbols)
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1. This license is available with a FAQ at: https://scripts.sil.org/OFL
+https://openfontlicense.org/
+
+Symbols2-Subset.ttf and Symbols-Subset.ttf are subsets of Noto Sans Symbols 2 and Noto Sans Symbols.

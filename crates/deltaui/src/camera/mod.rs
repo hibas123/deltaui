@@ -18,7 +18,8 @@
 //! |---|---|
 //! | Android | NDK Camera2 (`libcamera2ndk`) and `AImageReader`; needs `<uses-permission android:name="android.permission.CAMERA"/>` in the manifest and API level 24 |
 //! | Web | `getUserMedia` (needs HTTPS or `localhost`) |
-//! | Desktop | not yet: [`open`] returns [`CameraError::Unsupported`] |
+//! | Linux | video4linux2 (`/dev/video*`, YUYV or MJPEG), the first capture device; the picture is mirrored for [`Facing::Front`] |
+//! | Windows, macOS | not yet: [`open`] returns [`CameraError::Unsupported`] |
 //!
 //! The picture is turned upright for a phone held in portrait; it does not follow the device
 //! rotation.
@@ -43,7 +44,12 @@ mod web;
 #[cfg(target_arch = "wasm32")]
 use web as backend;
 
-#[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
+#[cfg(all(target_os = "linux", not(target_os = "android")))]
+mod linux;
+#[cfg(all(target_os = "linux", not(target_os = "android")))]
+use linux as backend;
+
+#[cfg(not(any(target_os = "android", target_arch = "wasm32", target_os = "linux")))]
 mod backend {
     use super::*;
 
@@ -139,10 +145,14 @@ impl fmt::Display for CameraError {
 
 impl std::error::Error for CameraError {}
 
-/// Whether this platform has a camera backend (Android and the web). Hide the scan button when it
+/// Whether this platform has a camera backend (Android, the web and Linux). Hide the scan button when it
 /// is `false`.
 pub const fn is_supported() -> bool {
-    cfg!(any(target_os = "android", target_arch = "wasm32"))
+    cfg!(any(
+        target_os = "android",
+        target_arch = "wasm32",
+        target_os = "linux"
+    ))
 }
 
 /// A running camera; it stops when dropped.

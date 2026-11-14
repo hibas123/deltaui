@@ -29,6 +29,8 @@ pub struct TextView {
     letter_spacing: f32,
     line_height: Option<f32>,
     features: Option<&'static str>,
+    /// A color of the theme, read when painting.
+    tone: Option<fn(&crate::Theme) -> crate::Color>,
 }
 
 /// A text label. Pass a closure for reactive text: `text(move || format!("{}", count.get()))`.
@@ -58,6 +60,7 @@ pub fn text(text: impl IntoText) -> TextView {
         letter_spacing: 0.0,
         line_height: None,
         features: None,
+        tone: None,
     }
 }
 
@@ -109,6 +112,45 @@ impl TextView {
     /// Title text size of the theme ([`Theme::font_large`](crate::Theme::font_large)).
     pub fn font_large(mut self) -> Self {
         self.themed_size = Some(crate::Theme::font_large);
+        self
+    }
+
+    /// Secondary text: the theme's muted color.
+    pub fn muted(mut self) -> Self {
+        self.tone = Some(|t| t.text_muted);
+        self
+    }
+
+    /// A short note: [`font_xsmall`](Self::font_xsmall) and [`muted`](Self::muted).
+    pub fn caption(self) -> Self {
+        self.font_xsmall().muted()
+    }
+
+    /// A heading inside a screen or card: 16 px, bold.
+    pub fn heading(self) -> Self {
+        self.font_size(16.0).bold()
+    }
+
+    /// The title of a screen: 24 px, bold.
+    pub fn title(self) -> Self {
+        self.font_size(24.0).bold()
+    }
+
+    /// The theme's danger color (errors).
+    pub fn danger(mut self) -> Self {
+        self.tone = Some(|t| t.danger);
+        self
+    }
+
+    /// The theme's success color.
+    pub fn success(mut self) -> Self {
+        self.tone = Some(|t| t.success);
+        self
+    }
+
+    /// The theme's warning color.
+    pub fn warning(mut self) -> Self {
+        self.tone = Some(|t| t.warning);
         self
     }
 
@@ -208,7 +250,14 @@ impl View for TextView {
             id
         });
         id_cell.set(Some(id));
-        Element::new(id)
+        let element = Element::new(id);
+        match self.tone {
+            Some(tone) => {
+                crate::view::ViewExt::style(element, move |s| s.color(tone(&crate::theme::theme())))
+                    .build()
+            }
+            None => element,
+        }
     }
 }
 
@@ -229,6 +278,20 @@ crate::view::forward!(TextView {
     fn font_xsmall();
     /// [`TextView::font_large`](crate::widgets::TextView::font_large).
     fn font_large();
+    /// [`TextView::muted`](crate::widgets::TextView::muted).
+    fn muted();
+    /// [`TextView::caption`](crate::widgets::TextView::caption).
+    fn caption();
+    /// [`TextView::heading`](crate::widgets::TextView::heading).
+    fn heading();
+    /// [`TextView::title`](crate::widgets::TextView::title).
+    fn title();
+    /// [`TextView::danger`](crate::widgets::TextView::danger).
+    fn danger();
+    /// [`TextView::success`](crate::widgets::TextView::success).
+    fn success();
+    /// [`TextView::warning`](crate::widgets::TextView::warning).
+    fn warning();
     /// [`TextView::selectable`](crate::widgets::TextView::selectable).
     fn selectable();
     /// [`TextView::bold`](crate::widgets::TextView::bold).
