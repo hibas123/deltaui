@@ -4,7 +4,7 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
-## Unreleased
+## 0.0.33 - 2026-11-14
 
 ### Added
 - `register_font_lazy(&["Family"], || bytes)`: the font is parsed only when text first asks for that family (named family, rich text span, `set_default_family`, `set_monospace_family`), not at startup.
