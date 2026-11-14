@@ -233,6 +233,38 @@ pub fn use_system_locale() {
     }
 }
 
+/// Registers `catalogs` (`(locale, source)`, the first one is the fallback) and follows the
+/// user's language choice, which is saved under `key`: `"auto"` (the default) uses the system
+/// language when there is a catalog for it, any other value is a locale tag. Returns the choice;
+/// set it (e.g. from a language picker) to switch the UI language and remember it.
+///
+/// ```ignore
+/// const LANGUAGES: [(&str, &str); 2] = [("en", include_str!("en.txt")), ("de", include_str!("de.txt"))];
+/// let language = i18n::init_with_user_choice(&LANGUAGES, "app.language");
+/// ```
+pub fn init_with_user_choice(
+    catalogs: &[(&str, &str)],
+    key: impl Into<String>,
+) -> deltaui_reactive::Signal<String> {
+    for (locale, source) in catalogs {
+        add_catalog(locale, source);
+    }
+    if let Some((first, _)) = catalogs.first() {
+        set_fallback_locale(first);
+    }
+    let choice = crate::persist::persisted(key, "auto".to_owned());
+    deltaui_reactive::effect(move || {
+        let choice = choice.get();
+        if choice == "auto" {
+            // Untracked: the system language doesn't change while the app runs.
+            deltaui_reactive::untrack(use_system_locale);
+        } else {
+            set_locale(&choice);
+        }
+    });
+    choice
+}
+
 /// Whether the current language is written right to left. (Layouts are not mirrored
 /// automatically; apps can use this to adapt.)
 pub fn is_rtl() -> bool {

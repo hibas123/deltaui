@@ -109,7 +109,7 @@ pub use svg::{SvgError, SvgSource, SvgView, svg, svg_dynamic};
 pub use table::{TableColumn, TableView, table, table_column};
 pub use tabs::{DynamicTabsView, TabsView, dynamic_tabs, tab_indicator_style, tab_style, tabs};
 pub use terminal::{LineKind, TerminalLine, TerminalView, terminal};
-pub use toast::{Toast, ToastHandle, ToastKind, show_toast, toast};
+pub use toast::{ActionToast, Toast, ToastHandle, ToastKind, show_toast, toast};
 pub use tooltip::Tooltip;
 pub(crate) use tooltip::{tooltip, tooltip_view};
 pub use tree::{TreeView, tree, tree_async};

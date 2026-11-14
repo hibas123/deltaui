@@ -473,3 +473,20 @@ fn ui_channel_send_fails_after_the_receiver_is_gone() {
     drop(rx);
     assert_eq!(tx.send(5), Err(5));
 }
+
+#[test]
+fn an_effect_that_writes_what_it_reads_settles() {
+    let a = Signal::new(0);
+    let b = Signal::new(0);
+    let runs = std::rc::Rc::new(std::cell::Cell::new(0));
+    let r = runs.clone();
+    effect(move || {
+        r.set(r.get() + 1);
+        b.set(a.get() + 1);
+        let _ = b.get();
+    });
+    assert_eq!(b.get(), 1);
+    a.set(5);
+    assert_eq!(b.get(), 6);
+    assert!(runs.get() < 10);
+}

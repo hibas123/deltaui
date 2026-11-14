@@ -242,3 +242,27 @@ fn dynamic_tabs_open_close_reorder_and_keep_state() {
     let order: Vec<u32> = docs.get_untracked().iter().map(|d| d.0).collect();
     assert_eq!(order, [4, 2, 3]);
 }
+
+#[test]
+fn an_action_toasts_its_result() {
+    let mut h = Harness::with_size(480, 320, || {
+        let save = action(|fail: bool| async move {
+            if fail {
+                Err("Disk full".to_string())
+            } else {
+                Ok(1)
+            }
+        })
+        .toast("Saved");
+        column((
+            button("Save").on_click(move || save.dispatch(false)),
+            button("Fail").on_click(move || save.dispatch(true)),
+        ))
+    });
+    h.click_text("Save");
+    h.pump();
+    assert!(h.find_text("Saved").is_some());
+    h.click_text("Fail");
+    h.pump();
+    assert!(h.find_text("Disk full").is_some());
+}

@@ -4,6 +4,18 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## Unreleased
+
+Consumer survey phase 5 (reactive ergonomics).
+
+### Added
+- `i18n::init_with_user_choice(&[("en", EN), ("de", DE)], "app.language")`: registers the catalogs (the first is the fallback), follows the system language (`"auto"`) or the saved choice, and returns the `Signal<String>` for a language picker. Replaces the `i18n.rs` that AIThingy and BuddyBox each had.
+- `action(..).toast("Saved")` and `.toast_with(|ok| .., |err| ..)` (trait `ActionToast`, in the prelude): a toast for every finished run, the error as an error toast.
+- `Effect` creation records its location (`#[track_caller]`). In debug builds, an effect that writes a signal it also reads logs a hint once, with the location, and points to `memo`.
+- `memo` documents the "mirror one signal into another" case (use it instead of `effect` + `set`).
+- Testing feature: `DELTAUI_FILL_REPORT` (which `fill_width` calls are redundant) and `DELTAUI_SHOT_DIR` (the last frame of every harness as PNG).
+- `tests/stress.rs`: random roots/selection/expansion changes and double `dynamic` edits in one frame (FGraph's `children_ids()` report; it did not reproduce).
+
 ## 0.0.35 - 2026-11-14
 
 Found by reading the five apps that use deltaui (`docs/consumer-survey.md`): code that every app wrote again.

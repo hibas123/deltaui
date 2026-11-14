@@ -16,6 +16,21 @@ pub struct Memo<T> {
 }
 
 /// Creates a [`Memo`]. The computation runs immediately and then whenever a source changes.
+///
+/// Use a memo, not an `effect` that calls `set`, to mirror one signal into another: it is
+/// computed lazily, never runs twice for the same change, and only notifies when the value differs.
+///
+/// ```
+/// # use deltaui_reactive::*;
+/// #[derive(Clone, Copy, PartialEq)]
+/// enum Dialog { None, Open }
+/// let dialog = Signal::new(Dialog::None);
+/// // instead of: effect(move || open.set(dialog.get() != Dialog::None))
+/// let open = memo(move || dialog.get() != Dialog::None);
+/// assert!(!open.get());
+/// dialog.set(Dialog::Open);
+/// assert!(open.get());
+/// ```
 pub fn memo<T: PartialEq + 'static>(f: impl FnMut() -> T + 'static) -> Memo<T> {
     Memo::new(f)
 }
@@ -47,7 +62,7 @@ impl<T: PartialEq + 'static> Memo<T> {
             value: value.clone(),
         }));
         let erased: Rc<dyn Any> = value;
-        let id = with_runtime(|rt| rt.create_computed(Kind::Memo, Some(erased), computation));
+        let id = with_runtime(|rt| rt.create_computed(Kind::Memo, Some(erased), computation, None));
         Self {
             id,
             _marker: PhantomData,
@@ -130,6 +145,7 @@ pub struct Effect {
 }
 
 /// Creates an [`Effect`] and runs it immediately.
+#[track_caller]
 pub fn effect(f: impl FnMut() + 'static) -> Effect {
     Effect::new(f)
 }
@@ -145,13 +161,17 @@ impl<F: FnMut()> Computation for EffectComputation<F> {
 
 impl Effect {
     /// Creates an effect and runs it immediately.
+    #[track_caller]
     pub fn new(f: impl FnMut() + 'static) -> Self {
+        let origin = std::panic::Location::caller();
         let computation = Rc::new(RefCell::new(EffectComputation(f)));
-        let id = with_runtime(|rt| rt.create_computed(Kind::Effect, None, computation));
+        let id =
+            with_runtime(|rt| rt.create_computed(Kind::Effect, None, computation, Some(origin)));
         Self { id }
     }
 
     /// Like [`Effect::new`], but the closure receives the value returned by its previous run.
+    #[track_caller]
     pub fn with_prev<T: 'static>(mut f: impl FnMut(Option<T>) -> T + 'static) -> Self {
         let mut prev = None;
         Self::new(move || prev = Some(f(prev.take())))

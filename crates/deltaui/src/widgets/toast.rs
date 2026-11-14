@@ -11,6 +11,8 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Duration;
 
+use std::fmt::Display;
+
 use accesskit::Role;
 use deltaui_reactive::{Owner, Signal, batch, timeout};
 
@@ -329,4 +331,59 @@ fn toast_view(host: Host, id: u64, entry: Rc<ToastEntry>) -> Element {
             .color(t.text)
         })
         .build()
+}
+
+// --- MARK: Actions
+
+/// Toasts for finished [`Action`](deltaui_reactive::Action)s that return a `Result`.
+pub trait ActionToast<T, E>: Sized {
+    /// Shows `success` as a toast when a run finishes with `Ok` (nothing if it is empty) and the
+    /// error as an error toast on `Err`. Returns the action, so it chains:
+    /// `action(save).toast("Saved")`.
+    fn toast(self, success: impl Into<String>) -> Self
+    where
+        E: Display;
+
+    /// Like [`toast`](Self::toast), with the texts built from the result: `success` may return
+    /// `None` to stay silent, `error` turns the error into the message (e.g. to translate it).
+    fn toast_with(
+        self,
+        success: impl Fn(&T) -> Option<String> + 'static,
+        error: impl Fn(&E) -> String + 'static,
+    ) -> Self;
+}
+
+impl<I: 'static, T: 'static, E: 'static> ActionToast<T, E>
+    for deltaui_reactive::Action<I, Result<T, E>>
+{
+    fn toast(self, success: impl Into<String>) -> Self
+    where
+        E: Display,
+    {
+        let success = success.into();
+        self.toast_with(
+            move |_| (!success.is_empty()).then(|| success.clone()),
+            |e| e.to_string(),
+        )
+    }
+
+    fn toast_with(
+        self,
+        success: impl Fn(&T) -> Option<String> + 'static,
+        error: impl Fn(&E) -> String + 'static,
+    ) -> Self {
+        deltaui_reactive::effect(move || {
+            // Reading the value subscribes: every finished run sets it again.
+            self.with_value(|result| match result {
+                Some(Ok(value)) => {
+                    if let Some(message) = success(value) {
+                        toast(Toast::success(message));
+                    }
+                }
+                Some(Err(e)) => toast(Toast::error(error(e))),
+                None => {}
+            });
+        });
+        self
+    }
 }

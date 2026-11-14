@@ -60,6 +60,9 @@ pub(crate) struct Node {
     children: NodeSet,
     cleanups: Vec<Box<dyn FnOnce()>>,
     contexts: HashMap<TypeId, Box<dyn Any>>,
+    /// Where an effect was created (for the debug warning about effects that write what they read).
+    origin: Option<&'static std::panic::Location<'static>>,
+    warned: bool,
 }
 
 impl Node {
@@ -71,6 +74,8 @@ impl Node {
             computation: None,
             sources: NodeSet::default(),
             subscribers: NodeSet::default(),
+            origin: None,
+            warned: false,
             parent,
             children: NodeSet::default(),
             cleanups: Vec::new(),
@@ -129,11 +134,13 @@ impl Runtime {
         kind: Kind,
         value: Option<Rc<dyn Any>>,
         computation: Rc<RefCell<dyn Computation>>,
+        origin: Option<&'static std::panic::Location<'static>>,
     ) -> NodeId {
         let id = self.create_node(kind, value);
         {
             let mut nodes = self.nodes.borrow_mut();
             let node = &mut nodes[id];
+            node.origin = origin;
             node.computation = Some(computation);
             node.state = State::Dirty;
         }
@@ -275,6 +282,20 @@ impl Runtime {
                 self.with_observer(Some(id), || computation.borrow_mut().run())
             })
         };
+        #[cfg(debug_assertions)]
+        if let Some(node) = self.nodes.borrow_mut().get_mut(id)
+            && node.kind == Kind::Effect
+            && node.state != State::Clean
+            && !node.warned
+        {
+            node.warned = true;
+            if let Some(at) = node.origin {
+                eprintln!(
+                    "deltaui_reactive: the effect created at {at} wrote a signal it also reads, so it runs again. \
+                     To mirror one signal into another, derive it with `memo(|| ..)` instead."
+                );
+            }
+        }
         let subscribers = {
             let nodes = self.nodes.borrow();
             let Some(node) = nodes.get(id) else {

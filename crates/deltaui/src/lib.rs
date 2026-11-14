@@ -208,8 +208,8 @@ pub mod prelude {
     pub use crate::{segmented, sidebar, sidebar_routed, status_bar, toolbar};
     // Tabs, toasts, tables and trees
     pub use crate::{
-        LineKind, TerminalLine, Toast, dynamic_tabs, tab_indicator_style, tab_style, table,
-        table_column, tabs, terminal, toast, tree, tree_async,
+        ActionToast, LineKind, TerminalLine, Toast, dynamic_tabs, tab_indicator_style, tab_style,
+        table, table_column, tabs, terminal, toast, tree, tree_async,
     };
     // Input, gestures, drag & drop, files
     pub use crate::{
