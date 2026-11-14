@@ -293,5 +293,5 @@ Update (2026-11-14, after 0.0.35):
 - C13 (unreleased): features `qr` and `camera` (`camera::scan_code()`); Android (NDK Camera2) tried on a device, web compiled only, desktop not yet.
 - C9 (unreleased): feature `icons`, about 200 Lucide icons (`deltaui::icons`); the apps still use their own copies.
 - Phase 4 (unreleased): `markdown(..).code_block(..)` and feature `highlight` (arborium, as AIThingy uses it), `table(..).page_size(..)`, `stick_to_bottom`, `validate::{number, integer, range, date}`. The survey was out of date in two places: `follow_end` (now also `stick_to_bottom`), sorting by header and column resizing existed already.
-- Unreleased after 0.0.37: C14 (the web build bundles the missing arrows, triangles and check marks; the other platforms use system fonts), `text(..).muted()/caption()/heading()/title()/danger()/success()/warning()`, the camera on Linux (v4l2; not tried with hardware), and `scripts/remove-redundant-fill.py`, the fill_width cleanup as a tool for the apps.
+- Unreleased after 0.0.37: C14 (the web build bundles the missing arrows, triangles and check marks; the other platforms use system fonts), `text(..).muted()/caption()/heading()/title()/danger()/success()/warning()`, the camera on Linux (v4l2; not tried with hardware).
 

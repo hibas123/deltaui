@@ -10,7 +10,6 @@ changes.
 - `text(..)` modifiers that chain: `.muted()`, `.caption()`, `.heading()`, `.title()` and the theme tones `.danger()`, `.success()`, `.warning()` (they also work after `.style(..)`).
 - `register_symbol_fonts()`: the symbols Roboto lacks (arrows `← → ↑ ↓`, triangles `▲ ▼ ◀ ▶ ▸ ▾`, `✓ ✗ ✕`, `● ○ ■ □ ★ ♥`, `⌘ ⇧ ⌥ ⏎`) as two Noto subsets, 5 KB in all. The web build registers them itself (the browser has no system fonts, which is why these were boxes there); desktop and Android use the system's fonts.
 - **Camera on Linux** (feature `camera`): video4linux2 through the `v4l` crate (plain ioctls) and `zune-jpeg`, YUYV or MJPEG. Windows and macOS still return `CameraError::Unsupported`. Tried without hardware only: the conversions are tested, opening finds no device here.
-- `scripts/remove-redundant-fill.py`: runs an app's tests with `DELTAUI_FILL_REPORT` and removes the `fill_width` calls that were seen redundant and never needed (`--dry-run` lists them).
 
 ## 0.0.37 - 2026-11-14
 
