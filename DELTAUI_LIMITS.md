@@ -573,7 +573,7 @@ categories and the extras, plus a convenience `deltaui::on_home_pressed(f)`. Sam
 
 ## L43 — Startup: background work for the first frame
 
-**Type:** feature · **Priority:** P2 · **Status:** OPEN (the launcher works around the first two)
+**Type:** feature · **Priority:** P2 · **Status:** OPEN for points 1-3 and 5 (the launcher works around 1 and 2); point 4 is done
 
 What the launcher found to cost time before the first frame, and what deltaui could offer:
 
@@ -589,22 +589,31 @@ What the launcher found to cost time before the first frame, and what deltaui co
 3. **`spawn_local` runs on the UI thread.** The icon preload (one task per app) competes with the
    first frames; there is no "idle" or low-priority executor. Wanted: `spawn_idle` (runs when no
    frame is due) and a way to start after the first frame (`on_first_frame`).
-4. **The first frame itself.** Measured with simpleperf on the OnePlus 9 Pro (Adreno, `kgsl`): the
-   first render was not vello's CPU work, it was **GPU memory allocation**. About 55 ms of the main
-   thread's first render and about 50 ms of the GPU thread's setup were `vkAllocateMemory` ->
-   `ioctl_kgsl_sharedmem_alloc`, and the cost grows with the size of the allocation (a block of the
-   default 128-256 MB: 54 ms; 4-64 MB: 5-17 ms). 0.0.25 uses `MemoryHints::MemoryUsage` on Android
-   (first frame ~170 ms after `init`, was ~210 ms). What is left is also allocation, in proportion to
-   the memory vello creates up front: the 4096x4096 image atlas (64 MB, `AtlasConfig`), the two slot
-   textures and the alpha/paint/gradient textures, all sized by `max_texture_dimension_2d` (8192),
-   plus the 18 MB render target and the swapchain. Wanted: a smaller or lazily created atlas
-   (`RenderSettings::atlas_config` from `imaging_vello_hybrid`), and a lower texture limit when
-   the screen allows it. To profile again: add `<profileable android:shell="true"/>` to the
-   manifest, build with `CARGO_PROFILE_RELEASE_STRIP=false CARGO_PROFILE_RELEASE_DEBUG=line-tables-only`
-   (keep a copy of the unstripped `.so`: gradle strips it in place), `app_profiler.py` from the NDK's
-   `simpleperf`, then resolve the addresses of `report-sample --show-callchain` with
-   `llvm-symbolizer` (simpleperf cannot match a Rust `.so` without a build id; DWARF unwinding
-   stops at wgpu's `create_texture`).
+4. **The first frame itself: done with 0.0.25.** Measured with simpleperf on the OnePlus 9 Pro
+   (Adreno, `kgsl`): the first render was not vello's CPU work, it was **GPU memory allocation**
+   (`vkAllocateMemory` -> `ioctl_kgsl_sharedmem_alloc`, cost grows with the size of the allocation:
+   a 128-256 MB block took 54 ms, 4-64 MB blocks 5-17 ms). What changed:
+   - `MemoryHints::MemoryUsage` on Android (`DELTAUI_MEMORY_HINTS` overrides it).
+   - A 2048x2048 image atlas on Android instead of 4096x4096 (`DELTAUI_ATLAS_SIZE` overrides it;
+     `VelloHybridRenderer::new_with_options` in the imaging fork). The atlas has more layers so
+     the total capacity stays the same, and an image larger than the atlas is shrunk to fit with a
+     compensated paint transform instead of panicking.
+   - Together with the pipeline cache, Vulkan first and the Java cover: first frame ~480 ms ->
+     ~143 ms after `init`; the launcher measures 130-150 ms on 0.0.25.
+
+   Checked and not a problem: the many small blocks of `MemoryUsage` do not make the number of
+   kgsl mappings grow over a swipe session (138-139 MB mapped vs 206-207 MB with `Performance`,
+   flat). Checked and rejected: compute Vello (`imaging_vello`) instead of Vello Hybrid. It renders
+   correctly, but the first frame is 506-583 ms (renderer creation 440-520 ms, many pipelines, no
+   pipeline cache) and memory and scroll CPU are no better, so Vello Hybrid stays. Still open
+   here: a lower texture limit when the screen allows it (the slot, alpha and paint textures are
+   sized by `max_texture_dimension_2d`, 8192). To profile again: add
+   `<profileable android:shell="true"/>` to the manifest, build with
+   `CARGO_PROFILE_RELEASE_STRIP=false CARGO_PROFILE_RELEASE_DEBUG=line-tables-only` (keep a copy of
+   the unstripped `.so`: gradle strips it in place), `app_profiler.py` from the NDK's `simpleperf`,
+   then resolve the addresses of `report-sample --show-callchain` with `llvm-symbolizer`
+   (simpleperf cannot match a Rust `.so` without a build id; DWARF unwinding stops at wgpu's
+   `create_texture`).
 5. **Release profile.** deltaui's own docs could recommend `lto = "fat"`, `codegen-units = 1` for
    apps (the launcher now does).
 
