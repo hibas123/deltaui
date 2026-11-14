@@ -4,7 +4,7 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
-## Unreleased
+## 0.0.34 - 2026-11-14
 
 ### Added
 Android helpers moved over from the Cyberpunk launcher, each behind its own Cargo feature (off by default, no new dependencies, so an app only carries what it enables):
