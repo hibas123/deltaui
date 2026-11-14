@@ -727,6 +727,12 @@ impl Tree {
         if blocked {
             s.flex_shrink = 0.0;
         }
+        if let Some(m) = st.max_width {
+            s.max_size.width = length(m as f32);
+        }
+        if let Some(m) = st.min_width {
+            s.min_size.width = length(m as f32);
+        }
         // A box in a column is as wide as its content, but never wider than the column (CSS's
         // fit-content): Taffy doesn't clamp a flex container to the room it is offered.
         if pdisp == Display::Flex

@@ -45,6 +45,40 @@ pub(crate) fn button(s: Style) -> Style {
     })
 }
 
+/// The look variants of a [`button`](crate::button).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ButtonKind {
+    Normal,
+    Primary,
+    Danger,
+    Ghost,
+}
+
+/// A button of `kind`: the theme's button with the variant's colors under `s`.
+pub(crate) fn button_kind(kind: ButtonKind, s: Style) -> Style {
+    let over = theme_with(|t| match kind {
+        ButtonKind::Normal => Style::default(),
+        ButtonKind::Primary => Style::default()
+            .background(t.accent)
+            .border_color(t.accent)
+            .color(t.on_accent)
+            .hovered(|s| s.background(t.accent_hover).border_color(t.accent_hover))
+            .pressed(|s| s.background(t.accent_active)),
+        ButtonKind::Danger => Style::default()
+            .color(t.danger)
+            .border_color(t.danger.with_alpha(0.6))
+            .hovered(|s| s.background(t.danger.with_alpha(0.12)))
+            .pressed(|s| s.background(t.danger.with_alpha(0.2))),
+        ButtonKind::Ghost => Style::default()
+            .background(Color::TRANSPARENT)
+            .border(0.0, Color::TRANSPARENT)
+            .color(t.text_muted)
+            .hovered(|s| s.background(t.control_hover).color(t.text))
+            .pressed(|s| s.background(t.control_active)),
+    });
+    button(over.merged(&s))
+}
+
 pub(crate) fn text_input(s: Style) -> Style {
     theme_with(|t| {
         let themed = frame(t, Style::default())

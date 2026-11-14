@@ -30,6 +30,8 @@ pub struct Style {
     pub(crate) corner_marks: Option<CornerMarks>,
     pub(crate) width: Option<Dim>,
     pub(crate) height: Option<Dim>,
+    pub(crate) max_width: Option<f64>,
+    pub(crate) min_width: Option<f64>,
     pub(crate) gap: Option<Gap>,
     pub(crate) color: Option<ContentColor>,
     pub(crate) opacity: Option<f32>,
@@ -211,6 +213,8 @@ impl Style {
             corner_marks,
             width,
             height,
+            max_width,
+            min_width,
             gap,
             color,
             opacity,
@@ -345,6 +349,19 @@ impl Style {
     /// Fills the available width.
     pub fn fill_width(mut self) -> Self {
         self.width = Some(Dim::Stretch);
+        self
+    }
+
+    /// The widest this may get (logical px), even with `fill_width`: `fill_width().max_width(520.0)`
+    /// is "as wide as the container, up to 520 px" (a dialog, a form column on a wide screen).
+    pub fn max_width(mut self, px: f64) -> Self {
+        self.max_width = Some(px);
+        self
+    }
+
+    /// The narrowest this may get (logical px).
+    pub fn min_width(mut self, px: f64) -> Self {
+        self.min_width = Some(px);
         self
     }
 

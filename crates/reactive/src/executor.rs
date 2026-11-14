@@ -268,6 +268,123 @@ impl<T> Clone for RemoteSetter<T> {
     }
 }
 
+// --- MARK: Channel
+
+struct ChannelState<T> {
+    queue: VecDeque<T>,
+    waker: Option<Waker>,
+    senders: usize,
+    receiver_alive: bool,
+}
+
+/// The sending half of [`ui_channel`]: `Send`, `Clone`, usable from any thread.
+pub struct UiSender<T> {
+    state: Arc<Mutex<ChannelState<T>>>,
+}
+
+/// The receiving half of [`ui_channel`]: awaited on the UI executor (`spawn_local`).
+pub struct UiReceiver<T> {
+    state: Arc<Mutex<ChannelState<T>>>,
+}
+
+/// A channel from any thread into a UI task: worker threads `send`, a task started with
+/// [`spawn_local`] awaits `recv`, and the UI runs only when something arrived (no polling
+/// timer).
+///
+/// ```ignore
+/// let (tx, mut rx) = ui_channel::<String>();
+/// std::thread::spawn(move || { tx.send("done".into()).ok(); });
+/// spawn_local(async move {
+///     while let Some(message) = rx.recv().await {
+///         status.set(message);
+///     }
+/// });
+/// ```
+///
+/// `recv` yields `None` once every sender is dropped and the queue is empty.
+pub fn ui_channel<T: Send + 'static>() -> (UiSender<T>, UiReceiver<T>) {
+    let state = Arc::new(Mutex::new(ChannelState {
+        queue: VecDeque::new(),
+        waker: None,
+        senders: 1,
+        receiver_alive: true,
+    }));
+    (
+        UiSender {
+            state: state.clone(),
+        },
+        UiReceiver { state },
+    )
+}
+
+impl<T> UiSender<T> {
+    /// Queues `value` and wakes the receiving task. Gives it back if the receiver is gone.
+    pub fn send(&self, value: T) -> Result<(), T> {
+        let mut state = self.state.lock().unwrap();
+        if !state.receiver_alive {
+            return Err(value);
+        }
+        state.queue.push_back(value);
+        if let Some(waker) = state.waker.take() {
+            drop(state);
+            waker.wake();
+        }
+        Ok(())
+    }
+}
+
+impl<T> Clone for UiSender<T> {
+    fn clone(&self) -> Self {
+        self.state.lock().unwrap().senders += 1;
+        Self {
+            state: self.state.clone(),
+        }
+    }
+}
+
+impl<T> Drop for UiSender<T> {
+    fn drop(&mut self) {
+        let mut state = self.state.lock().unwrap();
+        state.senders -= 1;
+        if state.senders == 0
+            && let Some(waker) = state.waker.take()
+        {
+            drop(state);
+            waker.wake();
+        }
+    }
+}
+
+impl<T> UiReceiver<T> {
+    /// The next value, waiting for one; `None` when all senders are gone.
+    pub fn recv(&mut self) -> impl Future<Output = Option<T>> + '_ {
+        std::future::poll_fn(move |cx| {
+            let mut state = self.state.lock().unwrap();
+            if let Some(value) = state.queue.pop_front() {
+                return Poll::Ready(Some(value));
+            }
+            if state.senders == 0 {
+                return Poll::Ready(None);
+            }
+            state.waker = Some(cx.waker().clone());
+            Poll::Pending
+        })
+    }
+
+    /// The next value if one is queued.
+    pub fn try_recv(&mut self) -> Option<T> {
+        self.state.lock().unwrap().queue.pop_front()
+    }
+}
+
+impl<T> Drop for UiReceiver<T> {
+    fn drop(&mut self) {
+        let mut state = self.state.lock().unwrap();
+        state.receiver_alive = false;
+        state.queue.clear();
+    }
+}
+
 // --- MARK: Helpers
 
 #[cfg(not(target_arch = "wasm32"))]

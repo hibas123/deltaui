@@ -29,6 +29,7 @@ sys-locale = "0.3"
 serde_json = { version = "1", features = ["preserve_order"], optional = true }
 pulldown-cmark = { version = "0.13", default-features = false }
 resvg = "0.47"
+ehttp = { version = "0.7", default-features = false, features = ["streaming"], optional = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 ui-events-winit = { package = "deltaui_ui_events_winit", version = "0.3.0", default-features = false }
@@ -38,6 +39,7 @@ softbuffer = "0.4"
 imaging_wgpu = { version = "0.0.1", features = ["wgpu-28"] }
 imaging_vello_hybrid = { package = "deltaui_imaging_vello_hybrid", version = "0.0.5" }
 open = "5"
+tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "time", "net"], optional = true }
 
 [target.'cfg(not(any(target_arch = "wasm32", target_os = "android")))'.dependencies]
 winit = { package = "deltaui_winit", version = "0.30.16" }
@@ -112,6 +114,12 @@ bridge = ["android-jni"]
 permission = ["android-jni"]
 ## `geometry`: camera cutouts and rounded display corners, plus the layout helpers around them.
 screen-geometry = ["android-jni"]
+## `net`: HTTP requests that work on the UI executor (no tokio needed): native threads, the
+## browser's `fetch` on the web, streaming responses. Pulls in `ehttp` (and `ureq` natively).
+net = ["dep:ehttp"]
+## `background`: one shared tokio runtime for libraries that need a reactor (`reqwest`, sockets),
+## awaited from UI tasks. Native only; on the web the futures run on the browser's thread.
+background = ["dep:tokio"]
 default = ["web-gpu", "web-webgl", "web-bold-font", "image-jpeg", "image-webp", "image-gif"]
 
 [dev-dependencies]

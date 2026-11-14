@@ -35,9 +35,14 @@ use crate::widgets::controls::custom_leaf;
 use crate::widgets::{InteractAction, InteractFlags, InteractState, column, interact, row, text};
 use taffy::NodeId;
 
-/// Opens `url` in the default browser (desktop) or a new tab (web).
+/// Opens `url` in the default browser (desktop), through an intent (Android) or in a new tab
+/// (web).
 pub fn open_url(url: &str) {
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(target_os = "android")]
+    if !crate::android::open_url(url) {
+        tracing::warn!("couldn't open {url}");
+    }
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
     if let Err(e) = open::that_detached(url) {
         tracing::warn!("couldn't open {url}: {e}");
     }

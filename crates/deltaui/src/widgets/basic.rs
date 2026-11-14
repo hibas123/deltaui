@@ -253,6 +253,7 @@ crate::view::forward!(TextView {
 
 /// A push button; see [`button`].
 pub struct ButtonView {
+    kind: super::styles::ButtonKind,
     child: Element,
     on_click: Option<Box<dyn FnMut()>>,
     label: Option<TextSource>,
@@ -273,6 +274,7 @@ pub struct ButtonView {
 /// ```
 pub fn button(child: impl crate::view::IntoChild) -> ButtonView {
     ButtonView {
+        kind: super::styles::ButtonKind::Normal,
         child: child.into_child().build(),
         on_click: None,
         label: None,
@@ -280,6 +282,24 @@ pub fn button(child: impl crate::view::IntoChild) -> ButtonView {
 }
 
 impl ButtonView {
+    /// The main action of a screen or dialog: filled with the theme's accent color.
+    pub fn primary(mut self) -> Self {
+        self.kind = super::styles::ButtonKind::Primary;
+        self
+    }
+
+    /// A destructive action: red text and border, a faint red fill on hover.
+    pub fn danger(mut self) -> Self {
+        self.kind = super::styles::ButtonKind::Danger;
+        self
+    }
+
+    /// A button without frame or fill that shows one on hover; for icon buttons and toolbars.
+    pub fn ghost(mut self) -> Self {
+        self.kind = super::styles::ButtonKind::Ghost;
+        self
+    }
+
     /// The name screen readers announce, for a button that shows only an icon.
     pub fn label(mut self, label: impl IntoText) -> Self {
         self.label = Some(label.into_text());
@@ -295,7 +315,8 @@ impl ButtonView {
 
 impl View for ButtonView {
     fn base_style(&self) -> Option<BaseStyle> {
-        Some(Rc::new(super::styles::button))
+        let kind = self.kind;
+        Some(Rc::new(move |s| super::styles::button_kind(kind, s)))
     }
 
     fn build(self) -> Element {
@@ -342,6 +363,12 @@ impl View for ButtonView {
 }
 
 crate::view::forward!(ButtonView {
+    /// [`ButtonView::primary`](crate::widgets::ButtonView::primary).
+    fn primary();
+    /// [`ButtonView::danger`](crate::widgets::ButtonView::danger).
+    fn danger();
+    /// [`ButtonView::ghost`](crate::widgets::ButtonView::ghost).
+    fn ghost();
     /// [`ButtonView::label`](crate::widgets::ButtonView::label), after a `.style(..)`.
     fn label(label: impl IntoText);
     /// [`ButtonView::on_click`](crate::widgets::ButtonView::on_click).

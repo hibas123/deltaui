@@ -91,8 +91,8 @@ pub fn menus() -> impl View {
                     style: { color: theme().text_muted },
                 ).wrap(),
                 wrap(gap: 8.0) {
-                    icon_button(ICON_SAVE, "Save").on_click(|| toast("Saved")),
-                    icon_button(ICON_TRASH, "Delete", style: {
+                    icon_label_button(ICON_SAVE, "Save").on_click(|| toast("Saved")),
+                    icon_label_button(ICON_TRASH, "Delete", style: {
                         color: theme().danger,
                         hovered { background: theme().control_hover },
                     }),

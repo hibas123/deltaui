@@ -483,6 +483,40 @@ pub(crate) fn move_to_background(app: &AndroidApp) {
     }
 }
 
+/// Opens `url` with the system (an `ACTION_VIEW` intent): the browser for `https:` links, the
+/// matching app for others. Returns whether the intent was started. This is what
+/// [`open_url`](crate::open_url) does on Android.
+pub fn open_url(url: &str) -> bool {
+    use jni::objects::JValue;
+
+    with_activity(|env, activity| {
+        let uri_class = env.find_class("android/net/Uri")?;
+        let jurl = env.new_string(url)?;
+        let uri = env
+            .call_static_method(
+                uri_class,
+                "parse",
+                "(Ljava/lang/String;)Landroid/net/Uri;",
+                &[JValue::Object(&jurl)],
+            )?
+            .l()?;
+        let action = env.new_string("android.intent.action.VIEW")?;
+        let intent = env.new_object(
+            "android/content/Intent",
+            "(Ljava/lang/String;Landroid/net/Uri;)V",
+            &[JValue::Object(&action), JValue::Object(&uri)],
+        )?;
+        env.call_method(
+            activity,
+            "startActivity",
+            "(Landroid/content/Intent;)V",
+            &[JValue::Object(&intent)],
+        )?;
+        Ok(())
+    })
+    .is_some()
+}
+
 /// Runs `f` with a JNI environment and the activity (the `Context`), for Android APIs deltaui
 /// doesn't wrap (PackageManager, battery, ...). `None` before [`init`], or when `f` fails; JNI
 /// errors and pending exceptions are cleared.

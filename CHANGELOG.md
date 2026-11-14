@@ -4,6 +4,22 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## Unreleased
+
+Found by reading the five apps that use deltaui (`docs/consumer-survey.md`): code that every app wrote again.
+
+### Added
+- **Building blocks** (in the prelude): `button(..).primary()`, `.danger()`, `.ghost()`; `icon_button(icon, label)`; `muted`, `caption`, `heading`, `title`; `section(title, actions, body)`, `status_pill(label, color)`, `loading_row`, `empty_state(icon, title, hint, action)`; `dialog_card(title, body, footer)` for `modal` (width follows the window, the body scrolls, the footer moves next to the title on a phone so the keyboard cannot cover it); `show_some(|| option, |value| view)`.
+- **Layout:** `Style::max_width(px)` and `min_width(px)` (`fill_width().max_width(520.0)` is "as wide as the container, up to 520 px"); `is_compact()` (window narrower than `COMPACT_WIDTH`, 760 px; reactive).
+- `ui_channel::<T>()`: a channel from any thread into a UI task (`spawn_local(async { while let Some(v) = rx.recv().await { .. } })`), no polling timer.
+- `dirs::{data_dir, config_dir, cache_dir}(app)`: the same on every platform; on Android from the activity, no JNI in the app.
+- `open_url` works on Android (an `ACTION_VIEW` intent); `android::open_url(url) -> bool`.
+- Feature `net`: `net::{send, stream, Request, Response, Part}` — HTTP on the UI executor with no tokio (native threads, `fetch` on the web), with streaming responses that stop when the stream is dropped.
+- Feature `background`: `background::{run, stream}` — one shared tokio runtime for `reqwest` and other reactor-bound code, awaited from UI tasks (the futures need not be `Send` on the web).
+
+### Changed
+- **Breaking:** the gallery's own `icon_button` was renamed (it clashed with the new prelude name); apps that define a function with one of the new prelude names and glob-import it next to `deltaui::prelude::*` get an "ambiguous name" error until they delete their copy: `muted`, `caption`, `heading`, `title`, `section`, `status_pill`, `loading_row`, `empty_state`, `dialog_card`, `icon_button`, `show_some`, `is_compact`.
+
 ## 0.0.34 - 2026-11-14
 
 ### Added

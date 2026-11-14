@@ -9,7 +9,7 @@ pub(super) const ICON_SEARCH: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" 
 pub(super) const ICON_STAR: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8-6.2-3.2-6.2 3.2 1.2-6.8-5-4.9 6.9-1z"/></svg>"#;
 pub(super) const LOGO: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 40"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#60a5fa"/><stop offset="1" stop-color="#a855f7"/></linearGradient></defs><rect x="2" y="2" width="36" height="36" rx="9" fill="url(#g)"/><path d="M12 28V12l16 16V12" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><text x="46" y="27" font-size="18" font-family="sans-serif" fill="currentColor">native</text></svg>"##;
 
-pub(super) fn icon_button(svg: &'static str, label: &'static str) -> ButtonView {
+pub(super) fn icon_label_button(svg: &'static str, label: &'static str) -> ButtonView {
     button(ui! {
         row {
             style { gap: 6.0 },

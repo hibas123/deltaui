@@ -432,3 +432,44 @@ fn suspense_counts_loading_resources() {
         assert_eq!(suspense.pending(), 0);
     });
 }
+
+#[test]
+fn ui_channel_carries_values_from_threads_to_a_task() {
+    create_root(|| {
+        let log = signal(Vec::<i32>::new());
+        let ended = signal(false);
+        let (tx, mut rx) = ui_channel::<i32>();
+        spawn_local(async move {
+            while let Some(v) = rx.recv().await {
+                log.update(|l| l.push(v));
+            }
+            ended.set(true);
+        });
+        run_tasks();
+        assert!(log.get_untracked().is_empty());
+        let tx2 = tx.clone();
+        std::thread::spawn(move || {
+            tx2.send(1).unwrap();
+            tx2.send(2).unwrap();
+        })
+        .join()
+        .unwrap();
+        tx.send(3).unwrap();
+        run_tasks();
+        assert_eq!(log.get_untracked(), vec![1, 2, 3]);
+        assert!(!ended.get_untracked());
+        drop(tx);
+        run_tasks();
+        assert!(
+            ended.get_untracked(),
+            "the task ends when all senders are gone"
+        );
+    });
+}
+
+#[test]
+fn ui_channel_send_fails_after_the_receiver_is_gone() {
+    let (tx, rx) = ui_channel::<i32>();
+    drop(rx);
+    assert_eq!(tx.send(5), Err(5));
+}

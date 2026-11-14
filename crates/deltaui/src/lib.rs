@@ -12,6 +12,8 @@ mod access;
 #[cfg(target_os = "android")]
 pub mod android;
 mod app;
+#[cfg(feature = "background")]
+pub mod background;
 #[cfg(feature = "bridge")]
 pub mod bridge;
 pub mod clipboard;
@@ -20,6 +22,7 @@ pub mod date;
 #[cfg(not(target_arch = "wasm32"))]
 mod desktop;
 mod dialog;
+pub mod dirs;
 mod drag_out;
 mod edge_swipe;
 #[cfg(not(target_arch = "wasm32"))]
@@ -39,6 +42,8 @@ mod incoming;
 mod input;
 mod intent;
 pub mod layout;
+#[cfg(feature = "net")]
+pub mod net;
 mod notifications;
 mod paint;
 mod paint_util;
@@ -152,6 +157,11 @@ pub mod prelude {
         switcher, text, text_area, text_input, uniform_grid, vertical_divider, virtual_list,
         zstack,
     };
+    // Building blocks
+    pub use crate::{
+        caption, dialog_card, empty_state, heading, icon_button, is_compact, loading_row, muted,
+        section, show_some, status_pill, title,
+    };
     // Images and SVG
     pub use crate::{
         Cursor, Fit, icon_dynamic, icon_sized, image_async, svg, svg_dynamic, svg_icon,
@@ -216,7 +226,7 @@ pub mod prelude {
         Action, Easing, Effect, Memo, Owner, Resource, Signal, StoredValue, action, animate, batch,
         debounced, effect, expect_context, interval, interval_while, memo, on_cleanup,
         provide_context, resource, signal, sleep, spawn_detached, spawn_in, spawn_local, timeout,
-        tween, untrack, use_context,
+        tween, ui_channel, untrack, use_context,
     };
     pub use std::time::Duration;
 }
