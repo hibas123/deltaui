@@ -21,8 +21,8 @@ run() {
 
 run "cargo fmt --check (fix: cargo fmt --all)" cargo fmt --all --check
 # shellcheck disable=SC2086
-run "cargo clippy" cargo clippy --locked --no-deps $OURS --all-targets --features deltaui/testing -- -D warnings -A clippy::cargo_common_metadata
+run "cargo clippy" cargo clippy --locked --no-deps $OURS --all-targets --features deltaui/testing,deltaui/camera,deltaui/icons -- -D warnings -A clippy::cargo_common_metadata
 if [ -n "$DELTAUI_HOOK_TESTS" ]; then
     # shellcheck disable=SC2086
-    run "cargo test" cargo test --locked --no-fail-fast $OURS --features deltaui/testing
+    run "cargo test" cargo test --locked --no-fail-fast $OURS --features deltaui/testing,deltaui/camera,deltaui/icons
 fi

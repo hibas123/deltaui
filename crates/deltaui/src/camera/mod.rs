@@ -188,12 +188,12 @@ pub async fn scan_code() -> Result<Option<String>, CameraError> {
         // The cameras deliver about 30 pictures a second. Decoding costs a few milliseconds: every
         // fourth picture (7 times a second) is plenty for a steady hand; every second is shown.
         let n = count.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        if n % 4 == 0
+        if n.is_multiple_of(4)
             && let Some(code) = frame.qr_codes().into_iter().next()
         {
             let _ = tx.send(Event::Code(code));
         }
-        if n % 2 == 0 {
+        if n.is_multiple_of(2) {
             let _ = tx.send(Event::Preview(frame));
         }
     })?;
@@ -231,6 +231,8 @@ pub async fn scan_code() -> Result<Option<String>, CameraError> {
         }
     });
     let result = dialog.await;
+    // The camera stops here (dropping it ends the backend; the desktop has none).
+    #[allow(clippy::drop_non_drop)]
     drop(camera);
     owner.dispose();
     Ok(result)
