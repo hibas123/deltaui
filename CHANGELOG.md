@@ -9,7 +9,7 @@ changes.
 ### Added
 - `text(..)` modifiers that chain: `.muted()`, `.caption()`, `.heading()`, `.title()` and the theme tones `.danger()`, `.success()`, `.warning()` (they also work after `.style(..)`).
 - `register_symbol_fonts()`: the symbols Roboto lacks (arrows `← → ↑ ↓`, triangles `▲ ▼ ◀ ▶ ▸ ▾`, `✓ ✗ ✕`, `● ○ ■ □ ★ ♥`, `⌘ ⇧ ⌥ ⏎`) as two Noto subsets, 5 KB in all. The web build registers them itself (the browser has no system fonts, which is why these were boxes there); desktop and Android use the system's fonts.
-- **Camera on Linux** (feature `camera`): video4linux2 through the `v4l` crate (plain ioctls) and `zune-jpeg`, YUYV or MJPEG. Windows and macOS still return `CameraError::Unsupported`. Tried without hardware only: the conversions are tested, opening finds no device here.
+- **Camera on the desktop** (feature `camera`): **Linux**: video4linux2 through the `v4l` crate (plain ioctls) and `zune-jpeg`, YUYV or MJPEG. **Windows** (Media Foundation, `windows` crate) and **macOS** (AVFoundation, `objc2`) as well; other systems return `CameraError::Unsupported`. None of the three desktop backends was tried with a camera: the picture conversions are tested, the platform calls compile for `x86_64-pc-windows-gnu` and `aarch64-apple-darwin`. A bundled macOS app needs `NSCameraUsageDescription` in its Info.plist.
 
 ## 0.0.37 - 2026-11-14
 

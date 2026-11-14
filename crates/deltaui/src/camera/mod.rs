@@ -19,7 +19,9 @@
 //! | Android | NDK Camera2 (`libcamera2ndk`) and `AImageReader`; needs `<uses-permission android:name="android.permission.CAMERA"/>` in the manifest and API level 24 |
 //! | Web | `getUserMedia` (needs HTTPS or `localhost`) |
 //! | Linux | video4linux2 (`/dev/video*`, YUYV or MJPEG), the first capture device; the picture is mirrored for [`Facing::Front`] |
-//! | Windows, macOS | not yet: [`open`] returns [`CameraError::Unsupported`] |
+//! | Windows | Media Foundation (the first camera, converted to RGB32 by the source reader) |
+//! | macOS | AVFoundation (`AVCaptureSession`, the default video device); a bundled app needs `NSCameraUsageDescription` in its Info.plist |
+//! | Other | [`open`] returns [`CameraError::Unsupported`] |
 //!
 //! The picture is turned upright for a phone held in portrait; it does not follow the device
 //! rotation.
@@ -49,7 +51,27 @@ mod linux;
 #[cfg(all(target_os = "linux", not(target_os = "android")))]
 use linux as backend;
 
-#[cfg(not(any(target_os = "android", target_arch = "wasm32", target_os = "linux")))]
+// BGRA pictures, which Windows and macOS deliver (also compiled for the tests).
+#[cfg(any(target_os = "windows", target_os = "macos", test))]
+mod bgra;
+
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(target_os = "macos")]
+use macos as backend;
+
+#[cfg(target_os = "windows")]
+mod windows;
+#[cfg(target_os = "windows")]
+use windows as backend;
+
+#[cfg(not(any(
+    target_os = "android",
+    target_arch = "wasm32",
+    target_os = "linux",
+    target_os = "windows",
+    target_os = "macos"
+)))]
 mod backend {
     use super::*;
 
@@ -145,7 +167,7 @@ impl fmt::Display for CameraError {
 
 impl std::error::Error for CameraError {}
 
-/// Whether this platform has a camera backend (Android, the web and Linux). Hide the scan button when it
+/// Whether this platform has a camera backend (everything but iOS and the BSDs). Hide the scan button when it
 /// is `false`.
 pub const fn is_supported() -> bool {
     cfg!(any(

@@ -1,5 +1,6 @@
 //! The camera API on a machine without a camera: the scanner reports it instead of hanging.
-//! Windows and macOS have no backend yet (`Unsupported`); Linux has one, which finds no device.
+//! Linux has a backend that finds no device. Windows and macOS have backends too, but a machine
+//! there usually has a camera (and the system may ask for permission): nothing to check.
 #![cfg(feature = "camera")]
 
 use deltaui::camera::{self, CameraError};
@@ -7,7 +8,7 @@ use deltaui::reactive::{Signal, spawn_local};
 use deltaui::testing::Harness;
 
 /// What opening the camera reports here, or `None` where this machine has a camera (a developer's
-/// laptop on Linux): then there is nothing to check.
+/// laptop): then there is nothing to check.
 fn expected() -> Option<CameraError> {
     if cfg!(target_os = "linux") {
         let has_device = std::fs::read_dir("/dev")
@@ -18,13 +19,13 @@ fn expected() -> Option<CameraError> {
             .unwrap_or(false);
         (!has_device).then_some(CameraError::NoCamera)
     } else {
-        Some(CameraError::Unsupported)
+        None
     }
 }
 
 #[test]
 fn without_a_camera_the_error_says_so() {
-    assert_eq!(camera::is_supported(), cfg!(target_os = "linux"));
+    assert!(camera::is_supported());
     let Some(expected) = expected() else { return };
     assert_eq!(
         camera::open(camera::Facing::Back, |_| {}).err(),
