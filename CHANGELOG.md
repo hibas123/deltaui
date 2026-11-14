@@ -4,6 +4,11 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## 0.0.30 - 2026-11-14
+
+### Fixed
+- Web GPU rendering with no `?gpu=` choice: a browser that has WebGPU but no adapter (common on Linux) took the canvas for WebGPU, so WebGL could not get a context and the page fell back to the CPU. WebGPU and WebGL now each get a fresh canvas, one after the other, and the CPU is used only when both fail.
+
 ## 0.0.29 - 2026-11-14
 
 ### Fixed

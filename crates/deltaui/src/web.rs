@@ -298,21 +298,85 @@ fn start_gpu() {
     if choice == Choice::Off {
         return;
     }
-    let Some((canvas, size)) = with_shell(|s| (s.canvas.clone(), s.size)) else {
+    let Some(size) = with_shell(|s| s.size) else {
         return;
     };
-    let Some(document) = window_().document() else {
-        return;
+    let generation = GPU_GENERATION.with(|g| {
+        g.set(g.get() + 1);
+        g.get()
+    });
+    // A canvas keeps the kind of context it first got for good, and a browser that has WebGPU
+    // but no adapter would hand it to WebGPU before WebGL gets a try: so with no choice made,
+    // every API gets a canvas of its own, one after the other.
+    let order: Vec<Choice> = if choice == Choice::Auto {
+        vec![Choice::WebGpu, Choice::WebGl]
+    } else {
+        vec![choice]
     };
-    let Some(container) = canvas
+    wasm_bindgen_futures::spawn_local(async move {
+        let mut last_error = String::new();
+        for api in order {
+            if GPU_GENERATION.with(Cell::get) != generation {
+                return;
+            }
+            let Some(gpu_canvas) = new_gpu_canvas(generation, size) else {
+                return;
+            };
+            let on_lost = move |reason: String| gpu_lost(generation, &reason);
+            match web_gpu::init(gpu_canvas.clone(), api, size.0, size.1, on_lost).await {
+                Ok(gpu) if GPU_GENERATION.with(Cell::get) == generation => {
+                    web_sys::console::log_1(
+                        &format!("deltaui: GPU rendering on {}", gpu.backend).into(),
+                    );
+                    // Vello Hybrid can't draw a blurred rounded rectangle (box shadows) and
+                    // rejects the whole frame: shadows draw an approximation while the GPU renders.
+                    crate::properties::set_blurred_shapes_supported(false);
+                    GPU_SINCE.with(|s| s.set(window_().performance().map_or(0.0, |p| p.now())));
+                    with_shell(|shell| {
+                        // After a loss the 2D canvas holds the CPU's last frame, on top of the GPU's.
+                        let (w, h) = (f64::from(shell.size.0), f64::from(shell.size.1));
+                        shell.context.clear_rect(0.0, 0.0, w, h);
+                        shell.gpu = Some(gpu);
+                        shell.gpu_canvas = Some(gpu_canvas);
+                        shell.needs_paint = true;
+                    });
+                    request_frame();
+                    return;
+                }
+                // Lost again, or replaced, while it was starting.
+                Ok(_) => {
+                    gpu_canvas.remove();
+                    return;
+                }
+                Err(err) => {
+                    gpu_canvas.remove();
+                    last_error = format!("{api:?}: {err}");
+                    web_sys::console::warn_1(
+                        &format!("deltaui: no GPU rendering on {api:?} ({err})").into(),
+                    );
+                }
+            }
+        }
+        web_sys::console::warn_1(
+            &format!("deltaui: no GPU rendering ({last_error}), using the CPU").into(),
+        );
+        // A first start that fails means there is no GPU to use; a restart may be too early,
+        // so it is tried again later.
+        if GPU_LOSSES.with(Cell::get) > 0 && GPU_GENERATION.with(Cell::get) == generation {
+            schedule_gpu_restart();
+        }
+    });
+}
+
+/// A canvas for the GPU, stacked under the (transparent) 2D canvas that takes the input.
+#[cfg(feature = "web-gpu")]
+fn new_gpu_canvas(generation: u64, size: (u32, u32)) -> Option<HtmlCanvasElement> {
+    let canvas = with_shell(|s| s.canvas.clone())?;
+    let document = window_().document()?;
+    let container = canvas
         .parent_element()
-        .and_then(|p| p.dyn_into::<HtmlElement>().ok())
-    else {
-        return;
-    };
-    let Ok(element) = document.create_element("canvas") else {
-        return;
-    };
+        .and_then(|p| p.dyn_into::<HtmlElement>().ok())?;
+    let element = document.create_element("canvas").ok()?;
     let gpu_canvas: HtmlCanvasElement = element.unchecked_into();
     style(
         &gpu_canvas,
@@ -324,55 +388,14 @@ fn start_gpu() {
     let _ = canvas.style().set_property("position", "relative");
     let _ = canvas.style().set_property("z-index", "1");
     let _ = container.style().set_property("position", "relative");
-    if container.insert_before(&gpu_canvas, Some(&canvas)).is_err() {
-        return;
-    }
-    let generation = GPU_GENERATION.with(|g| {
-        g.set(g.get() + 1);
-        g.get()
-    });
+    container.insert_before(&gpu_canvas, Some(&canvas)).ok()?;
     // A WebGL context can be taken away at any time.
     let target: &web_sys::EventTarget = gpu_canvas.as_ref();
     listen::<Event>(target, "webglcontextlost", false, move |e| {
         e.prevent_default();
         gpu_lost(generation, "WebGL context lost");
     });
-    wasm_bindgen_futures::spawn_local(async move {
-        let on_lost = move |reason: String| gpu_lost(generation, &reason);
-        match web_gpu::init(gpu_canvas.clone(), choice, size.0, size.1, on_lost).await {
-            Ok(gpu) if GPU_GENERATION.with(Cell::get) == generation => {
-                web_sys::console::log_1(
-                    &format!("deltaui: GPU rendering on {}", gpu.backend).into(),
-                );
-                // Vello Hybrid can't draw a blurred rounded rectangle (box shadows) and rejects the
-                // whole frame: shadows draw an approximation while the GPU renders.
-                crate::properties::set_blurred_shapes_supported(false);
-                GPU_SINCE.with(|s| s.set(window_().performance().map_or(0.0, |p| p.now())));
-                with_shell(|shell| {
-                    // After a loss the 2D canvas holds the CPU's last frame, on top of the GPU's.
-                    let (w, h) = (f64::from(shell.size.0), f64::from(shell.size.1));
-                    shell.context.clear_rect(0.0, 0.0, w, h);
-                    shell.gpu = Some(gpu);
-                    shell.gpu_canvas = Some(gpu_canvas);
-                    shell.needs_paint = true;
-                });
-                request_frame();
-            }
-            // Lost again, or replaced, while it was starting.
-            Ok(_) => gpu_canvas.remove(),
-            Err(err) => {
-                web_sys::console::warn_1(
-                    &format!("deltaui: no GPU rendering ({err}), using the CPU").into(),
-                );
-                gpu_canvas.remove();
-                // A first start that fails means there is no GPU to use; a restart may be too
-                // early, so it is tried again later.
-                if GPU_LOSSES.with(Cell::get) > 0 && GPU_GENERATION.with(Cell::get) == generation {
-                    schedule_gpu_restart();
-                }
-            }
-        }
-    });
+    Some(gpu_canvas)
 }
 
 /// The GPU renderer `generation` went away (a lost device or context): draw on the CPU and
