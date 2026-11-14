@@ -29,10 +29,10 @@ lists what is still open or new.
 | L34 | Android status values (battery, network, Wi-Fi/SIM signal, storage, RAM) | Extract | P3 | VERIFIED (Wi-Fi on device; SIM path only the no-SIM branch) |
 | L35 | Notification listener and media session access | Extract | P3 | VERIFIED (device) |
 | L36 | Fuzzy, accent-folding text matching for lists | Extract | P3 | VERIFIED (unit tests) |
-| L41 | A public way to press a button without taking the focus (`keep_focus`) | Feature | P1 | VERIFIED (code path; device test pending) |
-| L42 | A "new intent" / Home-pressed event for the launcher activity | Feature | P1 | VERIFIED (own JNI bridge) |
+| L41 | A public way to press a button without taking the focus (`keep_focus`) | Feature | P1 | DONE in deltaui (unreleased): `.keep_focus()` |
+| L42 | A "new intent" / Home-pressed event for the launcher activity | Feature | P1 | DONE in deltaui (unreleased): `on_new_intent`, `on_home_pressed`, `on_user_leave_hint`; VERIFIED (device) |
 | L43 | Startup: background work for the first frame (lazy fonts, async JNI, icon preload) | Feature | P2 | OPEN |
-| L44 | Ranked search results in a grouped (letter-header) list | Extract | P3 | VERIFIED (unit tests) |
+| L44 | Ranked search results in a grouped (letter-header) list | Extract | P3 | DONE in deltaui (unreleased): `fuzzy`, `grouped_list` |
 | L40 | App icon to a one-color silhouette (themed icon) on the Java side | Extract | P3 | VERIFIED (device) |
 
 ---
@@ -532,7 +532,7 @@ would be better still; `fold` is the dependency-free fallback.
 
 ## L41 — A public way to press a button without taking the focus
 
-**Type:** feature · **Priority:** P1 · **Status:** the launcher uses `with_tree(|t| t.set_keep_focus(id, true))`
+**Type:** feature · **Priority:** P1 · **Status:** DONE in deltaui (unreleased): `view.keep_focus()` (any view, `ViewExt`). The launcher can drop its `keep_focus` helper in `src/term_ui.rs` once it updates. Not done: a click whose target moved between press and release is still lost.
 
 **Problem.** In the terminal the RUN button sits next to a text field. A tap on a button moves the
 focus to the button, the field loses it, the keyboard closes, the layout shifts (the input bar
@@ -553,7 +553,7 @@ began on it).
 
 ## L42 — A "new intent" / Home-pressed event for the launcher activity
 
-**Type:** feature · **Priority:** P1 · **Status:** VERIFIED (own bridge)
+**Type:** feature · **Priority:** P1 · **Status:** DONE in deltaui (unreleased), VERIFIED on the OnePlus 9 Pro: `on_new_intent(|&IntentInfo|)` (action, categories, string/number/bool extras), `on_home_pressed(f)`, `on_user_leave_hint(f)` (`src/intent.rs`; Java side in `DeltauiActivity`). Destroying a focused text field now hides the keyboard by itself, so the launcher's `InputMethodManager` call and its own `nativeHomePressed` bridge can go.
 
 **Problem.** With `launchMode="singleTask"`, pressing Home while the launcher is already running
 reaches the activity as `onNewIntent` with `CATEGORY_HOME`. A launcher has to react (go back to
@@ -621,7 +621,7 @@ What the launcher found to cost time before the first frame, and what deltaui co
 
 ## L44 — Ranked search results in a grouped list
 
-**Type:** extract · **Priority:** P3 · **Status:** VERIFIED (unit tests)
+**Type:** extract · **Priority:** P3 · **Status:** DONE in deltaui (unreleased): `deltaui::fuzzy::{fold, match_score, rank, group_letter, group_by_letter}` (the matcher of L36) and `grouped_list(&handle, source, header, item)` with `Listing::for_query(items, query, label)` (grouped without a query, one ranked list with one), `GroupedListHandle::{letters, jump}` for a letter rail. The launcher can replace its `RANKED` special case and its own matcher.
 
 **Problem.** The drawer groups apps by letter with a jump rail. A search ranks results (prefix,
 word start, substring, fuzzy), but grouping puts them back in alphabetical order, so the best

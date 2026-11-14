@@ -24,6 +24,7 @@ mod edge_swipe;
 mod file_picker;
 mod files;
 mod frames;
+pub mod fuzzy;
 #[cfg(not(target_arch = "wasm32"))]
 mod gpu;
 pub mod haptics;
@@ -32,6 +33,7 @@ pub mod i18n;
 pub mod ime;
 mod incoming;
 mod input;
+mod intent;
 pub mod layout;
 mod notifications;
 mod paint;
@@ -84,6 +86,7 @@ pub use i18n::{Plural, Tr, t};
 pub use imaging;
 pub use incoming::{Incoming, on_incoming};
 pub use input::*;
+pub use intent::{IntentInfo, on_home_pressed, on_new_intent, on_user_leave_hint};
 pub use kurbo;
 pub use notifications::{
     Notification, cancel_notification, notifications_allowed, notify,
@@ -106,8 +109,8 @@ pub use theme::*;
 pub use tree::*;
 pub use ui_events;
 pub use view::{
-    AnyView, Children, Element, IntoChild, IntoText, Styled, TextSource, View, ViewExt, ViewSeq,
-    bind,
+    AnyView, Children, Element, IntoChild, IntoText, KeepFocus, Styled, TextSource, View, ViewExt,
+    ViewSeq, bind,
 };
 pub use widgets::*;
 pub use window::{

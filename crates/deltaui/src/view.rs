@@ -222,6 +222,13 @@ pub trait ViewExt: View + Sized {
         }
     }
 
+    /// Pressing the view leaves the focus where it is: a button next to a text field keeps the
+    /// field focused (and the on-screen keyboard open) instead of taking the focus. The click
+    /// still happens. Use it for "send", "search" or toolbar buttons that act on a text field.
+    fn keep_focus(self) -> KeepFocus<Self> {
+        KeepFocus(self)
+    }
+
     /// Disables the view (and all its children) while `f` returns `true`.
     fn disabled(self, f: impl Fn() -> bool + 'static) -> Disabled<Self> {
         Disabled {
@@ -379,6 +386,17 @@ impl<V: View> View for Flexed<V> {
                 s.flex_equal = equal;
             })
         });
+        element
+    }
+}
+
+/// See [`ViewExt::keep_focus`].
+pub struct KeepFocus<V>(V);
+
+impl<V: View> View for KeepFocus<V> {
+    fn build(self) -> Element {
+        let element = self.0.build();
+        with_tree(|t| t.set_keep_focus(element.id, true));
         element
     }
 }

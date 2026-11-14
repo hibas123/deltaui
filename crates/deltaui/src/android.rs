@@ -769,6 +769,50 @@ extern "system" fn incoming_arrived(_env: jni::JNIEnv<'_>, _class: jni::objects:
     }
 }
 
+/// The activity calls this (from its UI thread) when lifecycle events are waiting: a new intent
+/// (Home pressed while running, ...) or "the user is leaving".
+extern "system" fn event_arrived(_env: jni::JNIEnv<'_>, _class: jni::objects::JClass<'_>) {
+    let dispatcher = DISPATCHER.lock().ok().and_then(|d| d.clone());
+    if let Some(dispatcher) = dispatcher {
+        dispatcher.dispatch(deliver_events);
+    }
+}
+
+/// Hands the activity's lifecycle events to [`crate::intent`].
+fn deliver_events() {
+    use jni::objects::{JObjectArray, JString};
+
+    let Some(app) = app() else {
+        return;
+    };
+    let items: Vec<String> = with_app_activity(&app, |env, activity| {
+        let class = env.get_object_class(activity)?;
+        let answer = env
+            .call_static_method(&class, "deltauiTakeEvents", "()[Ljava/lang/String;", &[])?
+            .l()?;
+        if answer.is_null() {
+            return Ok(Vec::new());
+        }
+        let answer = JObjectArray::from(answer);
+        let len = env.get_array_length(&answer)?;
+        let mut items = Vec::new();
+        for i in 0..len {
+            let item = env.get_object_array_element(&answer, i)?;
+            items.push(String::from(env.get_string(&JString::from(item))?));
+        }
+        Ok(items)
+    })
+    .unwrap_or_default();
+    for event in items.chunks(4) {
+        let [kind, a, b, c] = event else { continue };
+        match kind.as_str() {
+            "intent" => crate::intent::deliver_new_intent(crate::intent::parse(a, b, c)),
+            "leave" => crate::intent::deliver_user_leave_hint(),
+            _ => {}
+        }
+    }
+}
+
 /// Lets the activity tell us when something arrives (called on the app's thread at startup).
 pub(crate) fn register_incoming_callback() {
     use jni::NativeMethod;
@@ -783,11 +827,18 @@ pub(crate) fn register_incoming_callback() {
         loop {
             let result = env.register_native_methods(
                 &class,
-                &[NativeMethod {
-                    name: "deltauiIncomingArrived".into(),
-                    sig: "()V".into(),
-                    fn_ptr: incoming_arrived as *mut std::ffi::c_void,
-                }],
+                &[
+                    NativeMethod {
+                        name: "deltauiIncomingArrived".into(),
+                        sig: "()V".into(),
+                        fn_ptr: incoming_arrived as *mut std::ffi::c_void,
+                    },
+                    NativeMethod {
+                        name: "deltauiEventArrived".into(),
+                        sig: "()V".into(),
+                        fn_ptr: event_arrived as *mut std::ffi::c_void,
+                    },
+                ],
             );
             if result.is_ok() {
                 return Ok(());

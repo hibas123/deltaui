@@ -80,6 +80,68 @@ public class DeltauiActivity extends GameActivity {
         super.onNewIntent(intent);
         setIntent(intent);
         collectIncoming(intent);
+        addEvent("intent", describe(intent));
+    }
+
+    /** The user is leaving by their own choice (Home, recents), not because another activity came. */
+    @Override
+    protected void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        addEvent("leave", "", "", "");
+    }
+
+    /** Action, categories and string extras of an intent, as three strings (one entry per line). */
+    private static String[] describe(Intent intent) {
+        StringBuilder categories = new StringBuilder();
+        StringBuilder extras = new StringBuilder();
+        if (intent.getCategories() != null) {
+            for (String category : intent.getCategories()) {
+                categories.append(category).append('\n');
+            }
+        }
+        Bundle bundle = intent.getExtras();
+        if (bundle != null) {
+            for (String key : bundle.keySet()) {
+                Object value = bundle.get(key);
+                if (value instanceof String || value instanceof Number || value instanceof Boolean) {
+                    extras.append(key).append('=').append(value).append('\n');
+                }
+            }
+        }
+        String action = intent.getAction();
+        return new String[] {action == null ? "" : action, categories.toString(), extras.toString()};
+    }
+
+    /** Lifecycle events for the native side: groups of four strings (kind, three details). */
+    private static final ArrayList<String> events = new ArrayList<String>();
+
+    private static void addEvent(String kind, String... details) {
+        synchronized (events) {
+            events.add(kind);
+            for (int i = 0; i < 3; i++) {
+                events.add(i < details.length ? details[i] : "");
+            }
+        }
+        try {
+            deltauiEventArrived();
+        } catch (UnsatisfiedLinkError e) {
+            // Not registered yet: nobody listens at this point.
+        }
+    }
+
+    /** Implemented by the Rust side: events are waiting in {@link #deltauiTakeEvents}. */
+    private static native void deltauiEventArrived();
+
+    /** The events since the last call, groups of four strings; null when there are none. */
+    public static String[] deltauiTakeEvents() {
+        synchronized (events) {
+            if (events.isEmpty()) {
+                return null;
+            }
+            String[] all = events.toArray(new String[0]);
+            events.clear();
+            return all;
+        }
     }
 
     /**

@@ -223,8 +223,15 @@ impl Tree {
             if c.is_some_and(|(x, _)| gone.contains(&x)) {
                 self.win_mut(win).captured = None;
             }
-            if f.is_some_and(|x| gone.contains(&x)) {
+            if let Some(x) = f.filter(|x| gone.contains(x)) {
+                let was_text_input = self.node(x).h.text.is_some();
                 self.set_focus_inner(win, None, &mut sink);
+                // The field's own focus handler is dropped with it (below), so it can't tell
+                // the on-screen keyboard to go away: do it here. A field that takes the focus
+                // later brings the keyboard back.
+                if was_text_input {
+                    crate::ime::set_active(false);
+                }
             }
         }
         // Focus handlers of removed nodes are dropped with them.

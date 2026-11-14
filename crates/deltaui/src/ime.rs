@@ -19,6 +19,8 @@ pub(crate) fn set_password(password: bool) {
 /// A text field gained (`true`) or lost focus: the on-screen keyboard comes up or goes away.
 /// Only Android has one to manage; elsewhere this does nothing.
 pub(crate) fn set_active(active: bool) {
+    #[cfg(feature = "testing")]
+    LAST_ACTIVE.with(|a| a.set(Some(active)));
     #[cfg(target_os = "android")]
     crate::android::set_ime_visible(active);
     #[cfg(not(target_os = "android"))]
@@ -57,6 +59,7 @@ pub(crate) fn set_context(before_caret: &str) {
 
 #[cfg(feature = "testing")]
 thread_local! {
+    static LAST_ACTIVE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
     static LAST_CONTEXT: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
 }
 
@@ -65,4 +68,11 @@ thread_local! {
 #[doc(hidden)]
 pub fn last_context() -> Option<String> {
     LAST_CONTEXT.with(|c| c.borrow().clone())
+}
+
+/// Whether the last request to the on-screen keyboard was to show (`true`) or hide it (tests).
+#[cfg(feature = "testing")]
+#[doc(hidden)]
+pub fn last_active() -> Option<bool> {
+    LAST_ACTIVE.with(|a| a.get())
 }

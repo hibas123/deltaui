@@ -4,6 +4,16 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## Unreleased
+
+### Added
+- `view.keep_focus()`: pressing a button leaves the focus on the text field next to it, so the keyboard stays open.
+- `on_new_intent`, `on_home_pressed`, `on_user_leave_hint` (Android activity events; `IntentInfo` has action, categories and extras).
+- `deltaui::fuzzy` (`fold`, `match_score`, `rank`, `group_letter`, `group_by_letter`: accent-folding, typo-tolerant search) and `grouped_list` with `Listing` and `GroupedListHandle`: letter groups that become one ranked list while searching, with `letters()` and `jump()` for a letter rail.
+
+### Fixed
+- Android: removing the focused text field (a page change) now hides the on-screen keyboard.
+
 ## 0.0.31 - 2026-11-14
 
 ### Changed
