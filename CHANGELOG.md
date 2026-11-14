@@ -4,6 +4,11 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## 0.0.31 - 2026-11-14
+
+### Changed
+- README for every crate; `deltaui` now ships a README and the license files, so crates.io shows them.
+
 ## 0.0.30 - 2026-11-14
 
 ### Fixed

@@ -2,6 +2,10 @@
 name = "deltaui"
 description = "A native GUI library with Solid-style signals: a node tree on Taffy, cached per-node scenes, signals that write straight into nodes."
 version.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords.workspace = true
+categories.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
