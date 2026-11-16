@@ -11,9 +11,10 @@ caches its scene, and a signal writes straight into the node that reads it.
   when the component that started them goes away.
 - **Typed styles, no CSS.** `.style(|s| s.padding(8.0).hovered(|s| …))`, themes with dark and
   light mode (and the neon Cybercore theme) that restyle every widget, switchable at runtime.
-- **One codebase for Linux (Wayland), Windows, the web and Android.** The desktop and Android
-  hosts draw on the GPU (Vello Hybrid on wgpu, a CPU rasterizer as fallback); the web host
-  draws with the CPU rasterizer into a canvas.
+- **One codebase for Linux (Wayland), Android and the web**, with Windows close behind and
+  X11 and macOS following (see [Platforms](#platforms) for what is verified where). The
+  desktop and Android hosts draw on the GPU (Vello Hybrid on wgpu, a CPU rasterizer as
+  fallback); the web host draws with the CPU rasterizer into a canvas, or on the GPU.
 - **Testable.** A headless harness clicks, types and renders PNGs, without a window or a GPU.
 
 | | | |
@@ -877,13 +878,31 @@ decodes is ignored). Storage: a file named after the app's title in `$XDG_STATE_
 
 ## Platforms
 
-| Platform | Status |
-|---|---|
-| Linux (Wayland) | ✅ winit (wgpu + Vello Hybrid), file drops and drags through our own Wayland data device |
-| Windows | ✅ builds and runs (checked with MinGW + Wine); blurred transparent windows use the Windows 11 acrylic backdrop |
-| Web (wasm32) | ✅ canvas drawn by the CPU rasterizer, DOM events, IME through a hidden textarea, page zoom; GPU drawing (WebGL / WebGPU) and the ARIA mirror for screen readers |
-| macOS | should work (winit), untested |
-| Android | 🚧 runs on a real phone (arm64, GameActivity): rendering on the GPU (Vello), touch, soft keyboard, system-bar insets; see below |
+Linux on Wayland, Android and the web are the main targets; Windows comes next, X11 and macOS
+after it. What has been run where (✅ verified, ◐ implemented but not exercised, △ partial,
+✗ missing, ? unknown; IDs refer to `docs/audit/`):
+
+| | Linux (Wayland) | Android | Web | Windows | Linux (X11) | macOS |
+|---|---|---|---|---|---|---|
+| Last run | 2026-11 (Hyprland) | 2026-11 (OnePlus 9 Pro, Android 14) | 2026-11 (headless Chromium) | 2026-11 (MinGW build under Wine) | 2026-11 (Xwayland) | never |
+| Runs and draws | ✅ | ✅ | ✅ | ✅ under Wine with the CPU renderer or Vulkan; the default (DX12) path panics there (INC-08) | ✅ | ? |
+| GPU renderer | ✅ Vello Hybrid on wgpu | ✅ Vulkan | ✅ WebGPU, ◐ WebGL2 | ◐ | ✅ | ? |
+| CPU renderer | ✅ | ◐ | ✅ | ✅ | ✅ | ? |
+| Falls back when the GPU fails | △ only when no adapter is found | △ | ✅ | △ (INC-08) | △ | ? |
+| Idle without CPU use | ✅ | ✅ | ◐ | ◐ | ✅ | ? |
+| Pointer, touch, wheel | ◐ | ✅ touch, fling | ◐ | ◐ | ◐ | ? |
+| Text input | ◐ | ✅ typing, autocorrect | ◐ hidden textarea | ◐ | ◐ | ? |
+| IME composition | △ underlined, candidate window not placed (MIS-02) | △ underline not seen on the phone (VIS-09) | △ candidate window at the page corner | △ | ? | ? |
+| Clipboard (text) | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ |
+| File drop / drag out | ◐ / ◐ (own data device) | ◐ share intents / ✗ | ◐ / ◐ | ◐ / ✗ | ◐ / ✗ | ◐ / ✗ |
+| Several windows | ◐ | ✗ (INC-02) | ✗ (INC-02) | ◐ | ◐ | ◐ |
+| Screen reader | ◐ AT-SPI | ◐ TalkBack | ◐ ARIA mirror | ◐ | ◐ | ◐ |
+| Automated tests | ✅ headless suite | ✗ | ✗ | ✗ | ✗ | ✗ |
+| CI | fmt, clippy, tests | clippy (manual / cron) | clippy | clippy (MinGW) | – | – |
+
+Blurred transparent windows use the Windows 11 acrylic backdrop on Windows, KDE's blur on
+Plasma, `backdrop-filter` on the web. On X11 the Wayland-only parts (file drops through our own
+data device, `wl-clipboard-rs`) step aside when there is no Wayland connection.
 
 **Android.** The app is a `cdylib` with an `android_main` entry point, packaged with Gradle
 around `GameActivity` (AndroidX `games-activity` 4.4.0), which gives a real soft keyboard. The
@@ -910,7 +929,7 @@ System settings: `follow_system_theme()` switches between `Theme::dark()` and `T
 
 The gallery is laid out for phones too: below ~520px its pages stack their cards, cap fixed widths to the room, and wrap text and button rows (`wrap(gap: ..)`); a test (`crates/gallery/tests/mobile.rs`) opens every page at 320, 360 and 412px and fails if anything reaches past the right edge.
 
-**Rendering performance.** Frames are drawn with Vello Hybrid (the CPU prepares the paths, the GPU only composites them) instead of full Vello, whose compute shaders took 23 ms of GPU time per frame at the phone's 1440x3216 (Adreno 660): scrolling a long list went from 28 to a locked 60 fps, and with the refresh rate request below to 117 fps on a 120 Hz panel. The CPU no longer waits for the GPU after every frame, so preparing frame N+1 overlaps with drawing frame N. Text is drawn from a glyph cache: each glyph is rasterized once (with the same hinting) and drawn as a tinted image rectangle, which took the CPU time per frame of a scrolling text list from 5.5 to 4.0 ms . Clips are pushed lazily (a draw that is off-screen is skipped, one inside its clip is drawn without it): on the phone this took the encode time of the long list from 4.0 to 2.6 ms per frame together with a faster hasher (`DELTAUI_LAZY_CLIPS=off` to compare). Hybrid can't draw blurred rounded rectangles (it drops the frame), so box shadows draw an approximation (stacked rounded rectangles following the Gaussian edge) with it; full Vello is still available as the `imaging_vello` feature of `masonry_winit` (our fork, `docs/forks.md`). On Android the activity asks for the display's highest refresh rate only while something moves (a burst of redraws; `refresh.rs`) and for no preference otherwise, so an idle app lets the panel drop to 60 Hz (`Surface.setFrameRate` and the window's `preferredRefreshRate`: some vendors cap apps they don't know at 60 Hz, and the panel then stays there). `scripts/bench-desktop.py` benchmarks the gallery on a desktop: every page, with forced redraws and synthetic scrolling (`DELTAUI_BENCH=<seconds>`, `DELTAUI_PAGE=<page>`; no real input), and prints frames per second, time per phase and CPU time per frame. On a 240 Hz display every page runs at the display's rate with 0.6-2 ms of work per frame. On a tiling compositor the window gets its own size; `--hypr-workspace N --size WxH` (Hyprland 0.56 and later) opens it floating at that size on a workspace (nothing else changes). At 2560x1440 and 3840x2160 every page still holds a 144 Hz display with 1.2-3.4 ms of work per frame. `DELTAUI_FRAME_STATS=1` prints once a second where a frame went (scene, acquire, encode, present, GPU wait, and which adapter draws); for an Android build set it when building: `DELTAUI_FRAME_STATS=1 android/build.sh --release --install`, and read it in logcat.
+**Rendering performance.** Frames are drawn with Vello Hybrid (the CPU prepares the paths, the GPU only composites them) instead of full Vello, whose compute shaders took 23 ms of GPU time per frame at the phone's 1440x3216 (Adreno 660): scrolling a long list went from 28 to a locked 60 fps, and with the refresh rate request below to 117 fps on a 120 Hz panel. The CPU no longer waits for the GPU after every frame, so preparing frame N+1 overlaps with drawing frame N. Text is drawn from a glyph cache: each glyph is rasterized once (with the same hinting) and drawn as a tinted image rectangle, which took the CPU time per frame of a scrolling text list from 5.5 to 4.0 ms . Clips are pushed lazily (a draw that is off-screen is skipped, one inside its clip is drawn without it): on the phone this took the encode time of the long list from 4.0 to 2.6 ms per frame together with a faster hasher (`DELTAUI_LAZY_CLIPS=off` to compare). Hybrid can't draw blurred rounded rectangles (it drops the frame), so box shadows draw an approximation (stacked rounded rectangles following the Gaussian edge) with it. On Android the activity asks for the display's highest refresh rate only while something moves (a burst of redraws; `refresh.rs`) and for no preference otherwise, so an idle app lets the panel drop to 60 Hz (`Surface.setFrameRate` and the window's `preferredRefreshRate`: some vendors cap apps they don't know at 60 Hz, and the panel then stays there). `scripts/bench-desktop.py` benchmarks the gallery on a desktop: every page, with forced redraws and synthetic scrolling (`DELTAUI_BENCH=<seconds>`, `DELTAUI_PAGE=<page>`; no real input), and prints frames per second, time per phase and CPU time per frame. On a 240 Hz display every page runs at the display's rate with 0.6-2 ms of work per frame. On a tiling compositor the window gets its own size; `--hypr-workspace N --size WxH` (Hyprland 0.56 and later) opens it floating at that size on a workspace (nothing else changes). At 2560x1440 and 3840x2160 every page still holds a 144 Hz display with 1.2-3.4 ms of work per frame. `DELTAUI_FRAME_STATS=1` prints once a second where a frame went (building the scene, rendering it, the gap between frames, and which renderer and adapter draw); for an Android build set it when building: `DELTAUI_FRAME_STATS=1 android/build.sh --release --install`, and read it in logcat. An app chooses the renderer with `App::renderer(Renderer::Cpu)` (a "software rendering" setting) and turns off vsync with `App::vsync(false)`; `DELTAUI_RENDERER=cpu|gpu` and `DELTAUI_NOVSYNC=1` override both.
 
 **Release builds.** `android/build.sh --release` builds an optimized APK (whole-program LTO; the Java side is shrunk and obfuscated by R8, the rules are in `android/app/proguard-rules.pro`; resources are shrunk), `--aab` a bundle for Google Play, `--abis arm64-v8a,x86_64` picks the CPU architectures (x86_64 is for emulators). Version code and name come from the commit count and the gallery crate's version. Signing uses a key from the environment, never from the repository: create one with `android/make-keystore.sh` (once, and keep it: an app can only be updated with the key it was published with), then `DELTAUI_KEYSTORE=... DELTAUI_KEYSTORE_PASSWORD=... android/build.sh --release`; without a keystore the release is signed with the debug key. The app has an adaptive launcher icon (also themed), a flat notification icon, the system splash screen in the app's background color, and no backups (`allowBackup` off, with data extraction rules for Android 12+). `gradle lintRelease` (Android Lint, in `android/`) runs clean. Tested on a phone (Android 14, arm64) and on an Android 15 emulator (x86_64): from Android 15 on the app draws behind the system bars, so their icons follow the theme's brightness (dark icons on a light app). A release APK is about 21 MB for arm64 (the native library is stored uncompressed and page-aligned, which Play compresses on delivery).
 
