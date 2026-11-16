@@ -1,0 +1,16 @@
+# Windows smoke test: the gallery built for Windows (MinGW) and run under Wine in a virtual X
+# server, with the default renderer (which must fall back to the CPU there) and with the CPU
+# renderer. Fails on a panic, an error exit or no frames. Same as `scripts/wine-smoke.sh`
+# locally; the logs are in target/wine-smoke.
+
+when:
+  - event: [push, pull_request, manual]
+
+steps:
+  - name: wine-smoke
+    image: docker.io/library/rust:1
+    commands:
+      - dpkg --add-architecture i386
+      - apt-get update -qq && apt-get install -y -qq gcc-mingw-w64-x86-64 wine wine64 xvfb xauth
+      - rustup target add x86_64-pc-windows-gnu
+      - scripts/wine-smoke.sh

@@ -7,6 +7,9 @@ webhook, as for any repository); `ci.yaml` then runs on every push and pull requ
 |---|---|---|
 | `ci.yaml` | push, pull request, manual | `cargo fmt --check`; `clippy -D warnings` on our crates, with the test features and with default features; the headless tests (Vello CPU, no GPU or display); `clippy -D warnings` for the web (wasm32) and Windows (MinGW) |
 | `android.yaml` | manual, cron | `clippy -D warnings` for Android arm64 with the NDK (r27c, about 600 MB, downloaded each time) |
+| `web.yaml` | push, pull request, manual | `scripts/web-smoke.sh`: the gallery built with Trunk and opened in headless Chromium, three pages with WebGPU and with the CPU renderer; fails on console errors, exceptions, and pages that draw nothing |
+| `windows.yaml` | push, pull request, manual | `scripts/wine-smoke.sh`: the gallery built for Windows (MinGW) and run under Wine in Xvfb with the default renderer (which has to fall back to the CPU there) and the CPU renderer; fails on an error exit or no frames |
+| `device.yaml` | cron, manual | `scripts/device-check.sh` on a runner with the phone attached: start time, idle CPU and the swipe frame rate per page against `perf/baselines/android.json` |
 
 Run the same checks locally:
 
@@ -23,6 +26,28 @@ done
 cargo test --locked --no-fail-fast -p deltaui -p deltaui_reactive -p deltaui_macros -p gallery \
     --features deltaui/testing,deltaui/camera,deltaui/icons,deltaui/highlight
 ```
+
+The smoke tests and the device check are scripts first, so they run the same way by hand:
+
+```sh
+scripts/web-smoke.sh            # needs trunk, chromium, python3-websockets
+scripts/wine-smoke.sh           # needs the MinGW target, wine, xvfb-run
+scripts/device-check.sh         # needs the phone (adb) and the Android SDK/NDK
+```
+
+### The phone runner
+
+`device.yaml` asks for a runner with the label `phone=attached`: a Woodpecker agent on the machine
+the phone is plugged into, with the local backend (no containers) and adb, the Android SDK and
+NDK and a JDK as for `android/build.sh`. Set `WOODPECKER_BACKEND=local` and
+`WOODPECKER_AGENT_LABELS=phone=attached` for that agent, and add a cron job (for example nightly)
+in the repository settings. The phone has to stay unlocked with the screen on while it charges:
+`adb shell svc power stayon usb`. Without such a runner the job waits; run the script by hand
+before a release instead.
+
+The baseline in `perf/baselines/android.json` is a measured run (`scripts/perf.py baseline
+android` makes the latest one the baseline). Replace it deliberately, after looking at what got
+worse: the check compares with whatever is there.
 
 ## What is linted
 
@@ -53,13 +78,20 @@ Alternatives are an S3 cache plugin or `sccache`.
 
 Each step's commands were run in a clean `docker.io/library/rust:1` container with only the
 packages listed in `ci.yaml` installed: 264 tests passed, and format, lint, web and Windows checks
-succeeded. The Android workflow (NDK download) has not been run yet, and the pipeline files
-themselves have not run on a Woodpecker server.
+succeeded. The web and Windows smoke jobs were run the same way (Chromium 156 and Wine 10 from
+Debian 13); the Wine job found a panic in wgpu's adapter search that now falls back to the CPU.
+The device check was run by hand on a OnePlus 9 Pro. The Android workflow (NDK download) has not
+been run yet, and the pipeline files themselves have not run on a Woodpecker server.
+
+In a container, headless Chromium runs WebGPU on a software adapter but captures its canvases
+as blank (even a plain page that clears one to red), so `web.yaml` checks the WebGPU pages for
+errors only (`GPU_SCREENSHOTS=0`) and the CPU renderer's pages also for what they draw.
 
 ## Not covered
 
-- The GPU renderer and the platform shells at run time: the tests are headless, and the other
-  platforms are only compiled. The scripts in `scripts/` (`bench-desktop.py`, `web-check.py`,
-  `android-fps.py`) check those by hand.
+- The GPU renderer at run time on a real GPU (the web job runs WebGPU on a software adapter,
+  the Wine job falls back to the CPU), the Linux desktop shells (Wayland, X11), and macOS.
+  `scripts/bench-desktop.py` and `scripts/perf.py` measure the desktop by hand.
+- The test harness against the real web host (`wasm-bindgen-test` in a browser): not yet.
 - The all-pages-by-theme-switch test (`crates/gallery/tests/theme_editor.rs`) takes about 40
   seconds in a debug build. It runs with the rest; give it its own step if it becomes a problem.

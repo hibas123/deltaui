@@ -3,7 +3,8 @@
 Modes:
   swipe      real touch input (`adb shell input swipe`); SurfaceFlinger's present timestamps of the
              app's layer give frame rate and frame intervals, /proc the CPU time, dumpsys the memory.
-             Intervals above 150 ms are the pauses between two swipes and are left out.
+             Intervals above 150 ms are the pauses between two swipes and are left out. Before the
+             swiping, the CPU use of the page sitting still (idle-cpu).
   synthetic  the app's own `DELTAUI_BENCH` mode (forced redraws, synthetic scrolling, then exit) with
              `DELTAUI_FRAME_STATS`, read from logcat: the same per-phase numbers as the desktop target.
 
@@ -20,6 +21,7 @@ PAGES = ["lists", "table", "visuals", "canvas", "bench"]
 LINE = re.compile(r"deltaui (?:gpu|cpu|no renderer).*?: (\d+) frames/s \| per frame: scene ([\d.]+) ms, "
                   r"render ([\d.]+) ms \| frame gap avg ([\d.]+) max ([\d.]+)")
 PAUSE_MS = 150
+IDLE_SECONDS = 4
 
 
 class Device:
@@ -48,7 +50,10 @@ def device_info(dev):
 def start(dev, package, page, extras):
     dev.sh("am", "force-stop", package)
     dev.sh("input", "keyevent", "KEYCODE_WAKEUP")
-    cmd = ["am", "start", "-W", "-n", f"{package}/.MainActivity", "--es", "env_DELTAUI_PAGE", page]
+    # The activity's full class name: a build with another application id (to compare two builds
+    # side by side) keeps the class.
+    cmd = ["am", "start", "-W", "-n", f"{package}/dev.hibas.deltaui.gallery.MainActivity",
+           "--es", "env_DELTAUI_PAGE", page]
     # Settings for an experiment (`VELLO_NO_OP_CACHE=1`) go along to the app.
     extras = {**extras, **{k: os.environ[k] for k in ("VELLO_NO_OP_CACHE",) if k in os.environ}}
     for k, v in extras.items():
@@ -83,6 +88,14 @@ def swipe_page(dev, package, page, seconds, metrics, screen):
         print(f"{page}: the app is not on screen (locked phone?)")
         return
     pid, layer = pid[0], layers[0]
+    # Idle: the page shown and no input; an app that keeps drawing or polling shows here. The canvas
+    # and visuals pages animate on purpose (their number is the animation's cost); the bench page's
+    # live data keep it busy, so it is left out.
+    if page != "bench":
+        ticks0, t0 = cpu_ticks(dev, pid), time.time()
+        time.sleep(IDLE_SECONDS)
+        idle_ms = (cpu_ticks(dev, pid) - ticks0) * 10
+        metrics.add(f"{prefix}/idle-cpu", 100 * idle_ms / ((time.time() - t0) * 1000), "%")
     stop = threading.Event()
 
     def scroll():

@@ -27,7 +27,12 @@ async def main():
                          "shrinks in CSS pixels and the device pixel ratio grows by that factor; applied before the clicks")
     ap.add_argument("--init-script", default="", help="JavaScript that runs before the page's own scripts")
     ap.add_argument("--eval", default="", help="JavaScript to evaluate before the screenshot")
+    ap.add_argument("--fail-on-errors", action="store_true",
+                    help="exit with 1 on console errors, exceptions or failed loads (CI)")
+    ap.add_argument("--expect", action="append", default=[],
+                    help="text a console message must contain, else exit with 1 (CI)")
     args = ap.parse_args()
+    failed = False
 
     profile = tempfile.mkdtemp(prefix="deltaui-web-")
     proc = subprocess.Popen(
@@ -111,7 +116,28 @@ async def main():
             if "integrity" in text:
                 continue
             print(f"[{kind}] {text[:240]}")
+        if args.fail_on_errors:
+            # A 404 is the favicon the page doesn't have (the browser asks for one anyway); a missing
+            # script or wasm file shows as the app not starting, which `--expect` catches.
+            errors = [(k, t) for k, t in messages
+                      if k in ("error", "exception", "browser error") and "404" not in t]
+            for kind, text in errors:
+                print(f"FAIL: {kind}: {text[:240]}")
+            failed |= bool(errors)
+        for want in args.expect:
+            if not any(want in t for _, t in messages):
+                print(f"FAIL: no console message contains {want!r}")
+                failed = True
     finally:
+        # Wait for it to be gone: the next run uses the same debugging port and would otherwise
+        # reach this browser while it shuts down.
         proc.terminate()
+        try:
+            proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+    if failed:
+        sys.exit(1)
 
 asyncio.run(main())

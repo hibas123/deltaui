@@ -1,0 +1,21 @@
+# Web smoke test: the gallery built with Trunk and opened in headless Chromium, three pages with
+# each renderer (WebGPU, which falls back to the CPU on a runner without a GPU, and the CPU one).
+# Fails on console errors, exceptions and pages that draw nothing. Same as
+# `scripts/web-smoke.sh` locally; the screenshots are in target/web-smoke.
+
+when:
+  - event: [push, pull_request, manual]
+
+steps:
+  - name: web-smoke
+    image: docker.io/library/rust:1
+    environment:
+      TRUNK_VERSION: v0.21.14
+      # No GPU here: WebGPU runs on a software adapter whose canvases headless Chromium captures
+      # as blank (see scripts/web-smoke.sh).
+      GPU_SCREENSHOTS: '0'
+    commands:
+      - apt-get update -qq && apt-get install -y -qq chromium python3-websockets
+      - rustup target add wasm32-unknown-unknown
+      - curl -sSfL https://github.com/trunk-rs/trunk/releases/download/$TRUNK_VERSION/trunk-x86_64-unknown-linux-gnu.tar.gz | tar -xz -C /usr/local/bin
+      - scripts/web-smoke.sh

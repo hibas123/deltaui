@@ -1,0 +1,22 @@
+# Device check on the phone: start time, idle CPU and the frame rate while swiping, per page,
+# against perf/baselines/android.json (scripts/device-check.sh). Nightly (add a cron job in the
+# repository settings) or on request.
+#
+# It needs a runner on the machine the phone is attached to: a Woodpecker agent with the local
+# backend (no containers: adb, the Android SDK and NDK and a JDK as for android/build.sh) and the
+# label `phone=attached` (WOODPECKER_AGENT_LABELS). Keep the phone unlocked and its screen on
+# while it charges: `adb shell svc power stayon usb`. With no such runner, the job waits; run
+# the script by hand before a release instead.
+
+when:
+  - event: [cron, manual]
+
+labels:
+  phone: attached
+
+steps:
+  - name: device-check
+    # The local backend runs the commands on the runner itself; the image is not used.
+    image: bash
+    commands:
+      - scripts/device-check.sh
