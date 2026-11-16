@@ -883,6 +883,11 @@ pub fn selectable_markdown(group: &SelectionGroup, source: &str) -> Element {
 
 // --- MARK: Link
 
+crate::view::element_view!(
+    /// What [`link`] returns.
+    LinkView
+);
+
 /// A link: accent colored, underlined text that runs `on_click` (click, Enter, Space).
 /// Use [`open_url`] to open a web page.
 ///
@@ -891,34 +896,36 @@ pub fn selectable_markdown(group: &SelectionGroup, source: &str) -> Element {
 ///     link("Documentation", move || open_url("https://example.com/docs"))
 /// }
 /// ```
-pub fn link(label: impl Into<String>, on_click: impl FnMut() + 'static) -> Element {
-    let on_click = crate::util::shared0(on_click);
-    let content = rich_text([span(label).underline()]);
-    let element = interact(
-        content,
-        Role::Link,
-        InteractFlags {
-            focusable: true,
-            activate: true,
-            ..InteractFlags::default()
-        },
-        InteractState::default(),
-        move |action| {
-            if let InteractAction::Activate(_) = action {
-                on_click();
-            }
-        },
-    );
-    with_tree(|t| t.set_cursor(element.id, Cursor::Pointer));
-    element
-        .style(|s| {
-            // The text color is inherited by the label, so links follow the theme.
-            s.radius(3.0)
-                .color(theme().accent)
-                .border(crate::theme::border_width(), Color::TRANSPARENT)
-                .focused(|s| s.border_color(theme().focus))
-        })
-        .build()
+pub fn link(label: impl Into<String> + 'static, on_click: impl FnMut() + 'static) -> LinkView {
+    LinkView::new(move || {
+        let on_click = crate::util::shared0(on_click);
+        let content = rich_text([span(label).underline()]);
+        let element = interact(
+            content,
+            Role::Link,
+            InteractFlags {
+                focusable: true,
+                activate: true,
+                ..InteractFlags::default()
+            },
+            InteractState::default(),
+            move |action| {
+                if let InteractAction::Activate(_) = action {
+                    on_click();
+                }
+            },
+        );
+        with_tree(|t| t.set_cursor(element.id, Cursor::Pointer));
+        element
+            .style(|s| {
+                // The text color is inherited by the label, so links follow the theme.
+                s.radius(3.0)
+                    .color(theme().accent)
+                    .border(crate::theme::border_width(), Color::TRANSPARENT)
+                    .focused(|s| s.border_color(theme().focus))
+            })
+            .build()
+    })
 }
 
 // --- MARK: Markdown

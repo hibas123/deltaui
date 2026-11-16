@@ -536,6 +536,11 @@ crate::view::modifiers!(widget ToolbarView);
 
 // --- MARK: Status bar
 
+crate::view::element_view!(
+    /// What [`status_bar`] returns.
+    StatusBarView
+);
+
 /// A thin bar for status information at the bottom of a window.
 ///
 /// ```ignore
@@ -553,25 +558,27 @@ crate::view::modifiers!(widget ToolbarView);
 /// ```ignore
 /// status_bar((text(move || format!("{} items", count.get())), spacer(), text("UTF-8")))
 /// ```
-pub fn status_bar<C: crate::view::ViewSeq>(children: C) -> Element {
-    let bar = row(children)
-        .style(|s| s.gap(crate::space(12.0)).fill_width())
-        .build();
-    interact(
-        bar,
-        Role::Status,
-        InteractFlags::default(),
-        InteractState::default(),
-        |_| {},
-    )
-    .style(|s| {
-        let t = theme();
-        s.fill_width()
-            .padding_xy(crate::space(10.0), crate::space(3.0))
-            .background(t.surface)
-            .color(t.text_muted)
+pub fn status_bar<C: crate::view::ViewSeq>(children: C) -> StatusBarView {
+    StatusBarView::new(move || {
+        let bar = row(children)
+            .style(|s| s.gap(crate::space(12.0)).fill_width())
+            .build();
+        interact(
+            bar,
+            Role::Status,
+            InteractFlags::default(),
+            InteractState::default(),
+            |_| {},
+        )
+        .style(|s| {
+            let t = theme();
+            s.fill_width()
+                .padding_xy(crate::space(10.0), crate::space(3.0))
+                .background(t.surface)
+                .color(t.text_muted)
+        })
+        .build()
     })
-    .build()
 }
 
 // --- MARK: Sidebar navigation

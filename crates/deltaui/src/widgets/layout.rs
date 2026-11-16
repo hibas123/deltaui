@@ -22,6 +22,11 @@ fn column_box() -> TStyle {
 
 // --- MARK: Container
 
+crate::view::element_view!(
+    /// What [`container`] returns.
+    ContainerView
+);
+
 /// Wraps a single child, e.g. to give it a background, border or padding via `.style()`.
 ///
 /// ```ignore
@@ -39,14 +44,16 @@ fn column_box() -> TStyle {
 /// container(text("Highlighted"))
 ///     .style(|s| s.padding(12.0).background(theme().accent.with_alpha(0.1)))
 /// ```
-pub fn container(child: impl IntoChild) -> Element {
-    let child = child.into_child().build();
-    let id = with_tree(|t| {
-        let id = t.new_box(column_box());
-        t.add_child(id, child.id);
-        id
-    });
-    Element::new(id)
+pub fn container(child: impl IntoChild + 'static) -> ContainerView {
+    ContainerView::new(move || {
+        let child = child.into_child().build();
+        let id = with_tree(|t| {
+            let id = t.new_box(column_box());
+            t.add_child(id, child.id);
+            id
+        });
+        Element::new(id)
+    })
 }
 
 /// A raised surface around one view: padding, the theme's surface color, border and corner
@@ -85,7 +92,7 @@ impl crate::view::Widget for CardView {
     }
 
     fn build_node(self) -> Element {
-        container(self.child)
+        crate::view::View::build(container(self.child))
     }
 
     fn mods(&mut self) -> &mut crate::view::Mods {
@@ -98,6 +105,11 @@ crate::view::modifiers!(widget CardView);
 pub fn card_style(s: crate::Style) -> crate::Style {
     super::styles::card(crate::Style::default()).merged(&s)
 }
+
+crate::view::element_view!(
+    /// What [`center`] returns.
+    CenterView
+);
 
 /// Centers its child in the available space.
 ///
@@ -112,9 +124,14 @@ pub fn card_style(s: crate::Style) -> crate::Style {
 /// ```ignore
 /// center(spinner())
 /// ```
-pub fn center(child: impl IntoChild) -> Element {
-    place(UnitPoint::CENTER, child)
+pub fn center(child: impl IntoChild + 'static) -> CenterView {
+    CenterView::new(move || crate::view::View::build(place(UnitPoint::CENTER, child)))
 }
+
+crate::view::element_view!(
+    /// What [`place`] returns.
+    PlaceView
+);
 
 /// Places its child at `at` within the available space, e.g. `UnitPoint::TOP_RIGHT`.
 ///
@@ -129,51 +146,60 @@ pub fn center(child: impl IntoChild) -> Element {
 /// ```ignore
 /// place(UnitPoint::TOP_RIGHT, badge("New"))
 /// ```
-pub fn place(at: UnitPoint, child: impl IntoChild) -> Element {
-    let child = child.into_child().build();
-    let al = |v: f64| {
-        if v <= 0.01 {
-            AlignItems::START
-        } else if v >= 0.99 {
-            AlignItems::END
-        } else {
-            AlignItems::CENTER
-        }
-    };
-    let jc = |v: f64| {
-        if v <= 0.01 {
-            JustifyContent::START
-        } else if v >= 0.99 {
-            JustifyContent::END
-        } else {
-            JustifyContent::CENTER
-        }
-    };
-    let at_p = at.resolve(kurbo::Rect::new(0.0, 0.0, 1.0, 1.0));
-    let id = with_tree(|t| {
-        let id = t.new_box(TStyle {
-            display: Display::Flex,
-            flex_direction: FlexDirection::Column,
-            align_items: al(at_p.x),
-            justify_content: jc(at_p.y),
-            ..Default::default()
+pub fn place(at: UnitPoint, child: impl IntoChild + 'static) -> PlaceView {
+    PlaceView::new(move || {
+        let child = child.into_child().build();
+        let al = |v: f64| {
+            if v <= 0.01 {
+                AlignItems::START
+            } else if v >= 0.99 {
+                AlignItems::END
+            } else {
+                AlignItems::CENTER
+            }
+        };
+        let jc = |v: f64| {
+            if v <= 0.01 {
+                JustifyContent::START
+            } else if v >= 0.99 {
+                JustifyContent::END
+            } else {
+                JustifyContent::CENTER
+            }
+        };
+        let at_p = at.resolve(kurbo::Rect::new(0.0, 0.0, 1.0, 1.0));
+        let id = with_tree(|t| {
+            let id = t.new_box(TStyle {
+                display: Display::Flex,
+                flex_direction: FlexDirection::Column,
+                align_items: al(at_p.x),
+                justify_content: jc(at_p.y),
+                ..Default::default()
+            });
+            t.set_spec(id, |s| s.fill = true);
+            t.add_child(id, child.id);
+            id
         });
-        t.set_spec(id, |s| s.fill = true);
-        t.add_child(id, child.id);
-        id
-    });
-    Element::new(id)
+        Element::new(id)
+    })
 }
+
+crate::view::element_view!(
+    /// What [`cursor_area`] returns.
+    CursorAreaView
+);
 
 /// An empty area that shows the mouse cursor `icon` while the pointer is over it, e.g. a drag
 /// handle: `cursor_area(Cursor::ResizeH).style(|s| s.width(6.0).height(26.0))`.
-pub fn cursor_area(icon: Cursor) -> Element {
-    let id = with_tree(|t| {
-        let id = t.new_box(TStyle::default());
-        t.set_cursor(id, icon);
-        id
-    });
-    Element::new(id)
+pub fn cursor_area(icon: Cursor) -> CursorAreaView {
+    CursorAreaView::new(move || {
+        let id = with_tree(|t| {
+            let id = t.new_box(TStyle::default());
+            t.set_cursor(id, icon);
+            id
+        });
+        Element::new(id)
+    })
 }
 
 // --- MARK: Scroll
@@ -478,6 +504,11 @@ crate::view::modifiers!(widget GridView);
 
 // --- MARK: Overlay
 
+crate::view::element_view!(
+    /// What [`zstack`] returns.
+    ZStackView
+);
+
 /// Stacks children on top of each other (later children on top).
 /// Position each child with `.align_self(UnitPoint::…)`; the default is centered.
 ///
@@ -489,34 +520,39 @@ crate::view::modifiers!(widget GridView);
 ///     }
 /// }
 /// ```
-pub fn zstack<C: ViewSeq>(children: C) -> Element {
-    let mut built = Vec::new();
-    children.build_seq(&mut built);
-    let id = with_tree(|t| {
-        let id = t.new_box(TStyle {
-            display: Display::Grid,
-            // `minmax(0, 1fr)` takes the container's size when it has one; an `auto` track
-            // would grow to the tallest child and push scroll areas out of the window.
-            grid_template_columns: vec![GridTemplateComponent::Single(minmax(
-                length(0.0),
-                fr(1.0),
-            ))],
-            grid_template_rows: vec![GridTemplateComponent::Single(minmax(length(0.0), fr(1.0)))],
-            ..Default::default()
-        });
-        t.set_spec(id, |s| s.fill = true);
-        for e in built {
-            t.add_child(id, e.id);
-            t.set_spec(e.id, |s| {
-                if s.align.is_none() {
-                    s.align = Some((0.5, 0.5));
-                }
-                s.cell = Some((0, 0, 1, 1));
+pub fn zstack<C: ViewSeq>(children: C) -> ZStackView {
+    ZStackView::new(move || {
+        let mut built = Vec::new();
+        children.build_seq(&mut built);
+        let id = with_tree(|t| {
+            let id = t.new_box(TStyle {
+                display: Display::Grid,
+                // `minmax(0, 1fr)` takes the container's size when it has one; an `auto` track
+                // would grow to the tallest child and push scroll areas out of the window.
+                grid_template_columns: vec![GridTemplateComponent::Single(minmax(
+                    length(0.0),
+                    fr(1.0),
+                ))],
+                grid_template_rows: vec![GridTemplateComponent::Single(minmax(
+                    length(0.0),
+                    fr(1.0),
+                ))],
+                ..Default::default()
             });
-        }
-        id
-    });
-    Element::new(id)
+            t.set_spec(id, |s| s.fill = true);
+            for e in built {
+                t.add_child(id, e.id);
+                t.set_spec(e.id, |s| {
+                    if s.align.is_none() {
+                        s.align = Some((0.5, 0.5));
+                    }
+                    s.cell = Some((0, 0, 1, 1));
+                });
+            }
+            id
+        });
+        Element::new(id)
+    })
 }
 
 // --- MARK: Split
@@ -653,6 +689,11 @@ crate::view::modifiers!(widget SplitView);
 
 // --- MARK: Switcher
 
+crate::view::element_view!(
+    /// What [`switcher`] returns.
+    SwitcherView
+);
+
 /// Shows one of several children; the others keep their state (e.g. tabs).
 ///
 /// ```ignore
@@ -660,41 +701,43 @@ crate::view::modifiers!(widget SplitView);
 ///     switcher(move || mode.get() as usize) { overview(), details(), settings() }
 /// }
 /// ```
-pub fn switcher<C: ViewSeq>(active: impl Fn() -> usize + 'static, children: C) -> Element {
-    let mut built = Vec::new();
-    children.build_seq(&mut built);
-    let ids: Vec<NodeId> = built.iter().map(|e| e.id).collect();
-    let root = with_tree(|t| {
-        let root = t.new_box(column_box());
-        for id in &ids {
-            t.add_child(root, *id);
-            t.set_displayed(*id, false);
-        }
-        root
-    });
-    let ids2 = ids.clone();
-    let apply = move |active: usize| {
-        with_tree(|t| {
-            for (i, id) in ids2.iter().enumerate() {
-                if t.exists(*id) {
-                    t.set_displayed(*id, i == active);
-                }
+pub fn switcher<C: ViewSeq>(active: impl Fn() -> usize + 'static, children: C) -> SwitcherView {
+    SwitcherView::new(move || {
+        let mut built = Vec::new();
+        children.build_seq(&mut built);
+        let ids: Vec<NodeId> = built.iter().map(|e| e.id).collect();
+        let root = with_tree(|t| {
+            let root = t.new_box(column_box());
+            for id in &ids {
+                t.add_child(root, *id);
+                t.set_displayed(*id, false);
             }
-            if t.exists(root)
-                && let Some(a) = ids2.get(active)
-            {
-                let sp = t.spec_of(*a).clone();
-                let st = t.style_of(*a);
-                let (w, h) = (st.width, st.height);
-                t.set_spec(root, |s| *s = sp);
-                let mut rs = t.style_of(root).clone();
-                rs.width = w;
-                rs.height = h;
-                t.set_style(root, rs);
-            }
+            root
         });
-    };
-    let initial = bind(active, apply.clone());
-    apply(initial);
-    Element::new(root)
+        let ids2 = ids.clone();
+        let apply = move |active: usize| {
+            with_tree(|t| {
+                for (i, id) in ids2.iter().enumerate() {
+                    if t.exists(*id) {
+                        t.set_displayed(*id, i == active);
+                    }
+                }
+                if t.exists(root)
+                    && let Some(a) = ids2.get(active)
+                {
+                    let sp = t.spec_of(*a).clone();
+                    let st = t.style_of(*a);
+                    let (w, h) = (st.width, st.height);
+                    t.set_spec(root, |s| *s = sp);
+                    let mut rs = t.style_of(root).clone();
+                    rs.width = w;
+                    rs.height = h;
+                    t.set_style(root, rs);
+                }
+            });
+        };
+        let initial = bind(active, apply.clone());
+        apply(initial);
+        Element::new(root)
+    })
 }

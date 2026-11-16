@@ -230,7 +230,7 @@ fn handle_view(end: End, geo: Signal<Option<Geo>>, menu: Signal<bool>, ops: Ops)
 
 /// A toolbar button. It doesn't take focus, so the text field keeps it.
 fn item(label: String, on_activate: impl Fn() + 'static) -> Element {
-    let content = container(text(label));
+    let content = crate::view::View::build(container(text(label)));
     with_tree(|t| {
         t.set_style(
             content.id(),
@@ -290,6 +290,7 @@ fn toolbar(ops: &Ops, range: bool) -> Element {
         .rounded()
         .shadow_of(crate::theme::shadow_small())
         .color(t.text);
+    let bar = crate::view::View::build(bar);
     with_tree(|tree| tree.set_style(bar.id(), style));
     bar
 }

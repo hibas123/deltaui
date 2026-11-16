@@ -656,6 +656,11 @@ crate::view::modifiers!(widget impl[V: View] ContextMenu<V>);
 
 // --- MARK: Menu button
 
+crate::view::element_view!(
+    /// What [`menu_button`] returns.
+    MenuButtonView
+);
+
 /// A button that opens a menu below itself.
 ///
 /// ```ignore
@@ -663,46 +668,51 @@ crate::view::modifiers!(widget impl[V: View] ContextMenu<V>);
 ///     menu_button("Export", || menu().item("PNG", export_png).item("SVG", export_svg))
 /// }
 /// ```
-pub fn menu_button(label: impl IntoText, menu: impl Fn() -> Menu + 'static) -> Element {
-    let open = Signal::new(false);
-    let content = row((text(label), icon(Icon::ChevronDown)))
-        .style(|s| s.gap(crate::space(6.0)))
-        .build();
-    let focus_first = Rc::new(Cell::new(false));
-    let focus_action = focus_first.clone();
-    let button = interact(
-        content,
-        Role::Button,
-        InteractFlags {
-            focusable: true,
-            activate: true,
-            nav_keys: true,
-            ..Default::default()
-        },
-        InteractState {
-            expanded: Some(false),
-            has_popup: true,
-            ..Default::default()
-        },
-        move |action| match action {
-            InteractAction::Activate(_) => open.update(|o| *o = !*o),
-            InteractAction::Nav(NavKey::Down) => {
-                focus_action.set(true);
-                open.set(true);
-            }
-            _ => {}
-        },
-    );
-    let button_id = button.id;
-    with_tree(|t| t.set_cursor(button_id, crate::tree::Cursor::Pointer));
-    menu_layer(
-        open,
-        Rc::new(Cell::new(MenuAnchor::Below(button_id))),
-        Rc::new(menu),
-        None,
-        focus_first,
-    );
-    button.style(button_style).build()
+pub fn menu_button(
+    label: impl IntoText + 'static,
+    menu: impl Fn() -> Menu + 'static,
+) -> MenuButtonView {
+    MenuButtonView::new(move || {
+        let open = Signal::new(false);
+        let content = row((text(label), icon(Icon::ChevronDown)))
+            .style(|s| s.gap(crate::space(6.0)))
+            .build();
+        let focus_first = Rc::new(Cell::new(false));
+        let focus_action = focus_first.clone();
+        let button = interact(
+            content,
+            Role::Button,
+            InteractFlags {
+                focusable: true,
+                activate: true,
+                nav_keys: true,
+                ..Default::default()
+            },
+            InteractState {
+                expanded: Some(false),
+                has_popup: true,
+                ..Default::default()
+            },
+            move |action| match action {
+                InteractAction::Activate(_) => open.update(|o| *o = !*o),
+                InteractAction::Nav(NavKey::Down) => {
+                    focus_action.set(true);
+                    open.set(true);
+                }
+                _ => {}
+            },
+        );
+        let button_id = button.id;
+        with_tree(|t| t.set_cursor(button_id, crate::tree::Cursor::Pointer));
+        menu_layer(
+            open,
+            Rc::new(Cell::new(MenuAnchor::Below(button_id))),
+            Rc::new(menu),
+            None,
+            focus_first,
+        );
+        button.style(button_style).build()
+    })
 }
 
 pub(crate) fn button_style(s: crate::Style) -> crate::Style {

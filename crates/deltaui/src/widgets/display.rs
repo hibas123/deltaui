@@ -13,6 +13,11 @@ use crate::tree::*;
 use crate::view::{Element, IntoText, View, ViewExt};
 use crate::widgets::controls::{custom_leaf, redraw_on};
 
+crate::view::element_view!(
+    /// What [`selectable_text`] returns.
+    SelectableTextView
+);
+
 /// Text that can be selected and copied (but not edited).
 ///
 /// ```ignore
@@ -20,8 +25,8 @@ use crate::widgets::controls::{custom_leaf, redraw_on};
 ///     selectable_text("Order #12345")
 /// }
 /// ```
-pub fn selectable_text(text: impl IntoText) -> Element {
-    selectable_with(text.into_text(), None, false)
+pub fn selectable_text(text: impl IntoText + 'static) -> SelectableTextView {
+    SelectableTextView::new(move || selectable_with(text.into_text(), None, false))
 }
 
 /// Selectable text at a given size (`None`: the theme's), optionally monospace.
@@ -478,6 +483,11 @@ crate::view::modifiers!(widget AsyncImageView);
 
 // --- MARK: Canvas
 
+crate::view::element_view!(
+    /// What [`canvas`] returns.
+    CanvasView
+);
+
 /// Custom drawing. `draw` re-runs when a signal it reads changes or the size changes.
 ///
 /// ```ignore
@@ -487,21 +497,23 @@ crate::view::modifiers!(widget AsyncImageView);
 ///     })
 /// }
 /// ```
-pub fn canvas(draw: impl Fn(&mut Painter<'_>, Size) + 'static) -> Element {
-    let draw = Rc::new(draw);
-    let last_size = Rc::new(Cell::new(Size::new(1.0, 1.0)));
-    let (paint_draw, paint_size) = (draw.clone(), last_size.clone());
-    let id = custom_leaf(None, false, move |p, size, _| {
-        paint_size.set(size);
-        paint_draw(p, size);
-    });
-    // Tracks the signals `draw` reads (with the last size) and repaints when they change.
-    redraw_on(id, move || {
-        let mut scratch = imaging::record::Scene::new();
-        let mut painter = Painter::new(&mut scratch);
-        draw(&mut painter.as_dyn(), last_size.get());
-    });
-    // A canvas without a size of its own has none; give it the room it is offered.
-    with_tree(|t| t.set_base(id, |b| b.flex_grow = 0.0));
-    Element::new(id)
+pub fn canvas(draw: impl Fn(&mut Painter<'_>, Size) + 'static) -> CanvasView {
+    CanvasView::new(move || {
+        let draw = Rc::new(draw);
+        let last_size = Rc::new(Cell::new(Size::new(1.0, 1.0)));
+        let (paint_draw, paint_size) = (draw.clone(), last_size.clone());
+        let id = custom_leaf(None, false, move |p, size, _| {
+            paint_size.set(size);
+            paint_draw(p, size);
+        });
+        // Tracks the signals `draw` reads (with the last size) and repaints when they change.
+        redraw_on(id, move || {
+            let mut scratch = imaging::record::Scene::new();
+            let mut painter = Painter::new(&mut scratch);
+            draw(&mut painter.as_dyn(), last_size.get());
+        });
+        // A canvas without a size of its own has none; give it the room it is offered.
+        with_tree(|t| t.set_base(id, |b| b.flex_grow = 0.0));
+        Element::new(id)
+    })
 }

@@ -660,7 +660,7 @@ pub fn window<V: View>(
             *current.borrow_mut() = Some((key, owner));
         });
     });
-    crate::widgets::empty()
+    crate::view::View::build(crate::widgets::empty())
 }
 
 /// On the web and on Android there are no OS windows: the window is shown as a floating panel
@@ -697,7 +697,7 @@ pub fn window_panel<V: View>(
     use crate::widgets::*;
     let options = Rc::new(options);
     let content = Rc::new(content);
-    modal(open, move || {
+    crate::view::View::build(modal(open, move || {
         provide_context(PanelClose(open));
         let window = current_window_handle();
         let (width, height) = options.size;
@@ -732,7 +732,7 @@ pub fn window_panel<V: View>(
                 )),
             )
         })
-    })
+    }))
 }
 
 /// Shows or hides the system's status and navigation bar (Android; nothing elsewhere). Hidden bars

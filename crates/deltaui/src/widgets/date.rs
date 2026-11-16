@@ -25,6 +25,11 @@ use crate::widgets::{
     row, text,
 };
 
+crate::view::element_view!(
+    /// What [`time_input`] returns.
+    TimeInputView
+);
+
 /// Hour and minute fields bound to `value`.
 ///
 /// ```ignore
@@ -38,29 +43,31 @@ use crate::widgets::{
 /// ```ignore
 /// time_input(start)
 /// ```
-pub fn time_input(value: impl Into<deltaui_reactive::Binding<Time>>) -> Element {
-    let value: deltaui_reactive::Binding<Time> = value.into();
-    let hour = Signal::new(value.get_untracked().hour as i64);
-    let minute = Signal::new(value.get_untracked().minute as i64);
-    // Two-way: the fields follow `value`, `value` follows the fields.
-    deltaui_reactive::Effect::new(move || {
-        let t = value.get();
-        deltaui_reactive::untrack(|| {
-            hour.set_if_changed(t.hour as i64);
-            minute.set_if_changed(t.minute as i64);
+pub fn time_input(value: impl Into<deltaui_reactive::Binding<Time>> + 'static) -> TimeInputView {
+    TimeInputView::new(move || {
+        let value: deltaui_reactive::Binding<Time> = value.into();
+        let hour = Signal::new(value.get_untracked().hour as i64);
+        let minute = Signal::new(value.get_untracked().minute as i64);
+        // Two-way: the fields follow `value`, `value` follows the fields.
+        deltaui_reactive::Effect::new(move || {
+            let t = value.get();
+            deltaui_reactive::untrack(|| {
+                hour.set_if_changed(t.hour as i64);
+                minute.set_if_changed(t.minute as i64);
+            });
         });
-    });
-    deltaui_reactive::Effect::new(move || {
-        let t = Time::new(hour.get() as u8, minute.get() as u8);
-        deltaui_reactive::untrack(|| value.set_if_changed(t));
-    });
-    row((
-        spin_field(hour, 23),
-        text(":").bold(),
-        spin_field(minute, 59),
-    ))
-    .style(|s| s.gap(6.0))
-    .build()
+        deltaui_reactive::Effect::new(move || {
+            let t = Time::new(hour.get() as u8, minute.get() as u8);
+            deltaui_reactive::untrack(|| value.set_if_changed(t));
+        });
+        row((
+            spin_field(hour, 23),
+            text(":").bold(),
+            spin_field(minute, 59),
+        ))
+        .style(|s| s.gap(6.0))
+        .build()
+    })
 }
 
 /// A two-digit field for `0..=max` with a small step button at each outer edge; stepping

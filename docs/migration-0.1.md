@@ -63,3 +63,10 @@ A custom component that forwarded a `Signal<T>` to an input can take
   `segmented`, `dropdown`, `combobox`, `search_field`, `number_input`, `calendar`,
   `date_picker` and `color_picker`, so an effect that watched the signal to react to user edits
   can go.
+
+## Every widget returns a builder (API-02)
+
+`container`, `center`, `modal`, `badge`, `progress`, `divider`, `spacer` and the other
+constructors that returned an `Element` return a type of their own (`ContainerView`,
+`ModalView`, …). Where an `Element` is needed (a function declared `-> Element`, reading
+`.id()`), call `.build()`; better, declare the function `-> impl View`.

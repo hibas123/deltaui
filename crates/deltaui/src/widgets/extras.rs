@@ -560,6 +560,11 @@ fn build_tag_input(
 
 // --- MARK: Breadcrumbs
 
+crate::view::element_view!(
+    /// What [`breadcrumbs`] returns.
+    BreadcrumbsView
+);
+
 /// A path of links (`Home › Projects › deltaui`); the last item is the current one. Long
 /// paths collapse their middle into a "…" menu.
 ///
@@ -577,60 +582,62 @@ fn build_tag_input(
 pub fn breadcrumbs<K: Clone + 'static>(
     items: impl Fn() -> Vec<(K, String)> + 'static,
     on_select: impl FnMut(K) + 'static,
-) -> Element {
-    let on_select: Rc<dyn Fn(K)> = crate::util::shared1(on_select);
-    let items = Rc::new(items);
-    let labels = items.clone();
-    crate::control::dynamic(
-        move || labels().into_iter().map(|(_, l)| l).collect::<Vec<_>>(),
-        {
-            move |_labels| {
-                let list = items();
-                let count = list.len();
-                // Keep the first and the last two; the rest goes into "…".
-                let collapsed = count > 4;
-                let mut parts: Vec<AnyView> = Vec::new();
-                let separator = || {
-                    icon(Icon::ChevronRight)
-                        .style(|s| s.color(theme().text_muted))
-                        .into_any()
-                };
-                for (index, (key, label)) in list.iter().cloned().enumerate() {
-                    if collapsed && index > 0 && index < count - 2 {
-                        if index == 1 {
-                            let hidden: Vec<(K, String)> = list[1..count - 2].to_vec();
-                            let on_select = on_select.clone();
-                            parts.push(separator());
-                            parts.push(ellipsis_menu(hidden, on_select));
+) -> BreadcrumbsView {
+    BreadcrumbsView::new(move || {
+        let on_select: Rc<dyn Fn(K)> = crate::util::shared1(on_select);
+        let items = Rc::new(items);
+        let labels = items.clone();
+        crate::control::dynamic(
+            move || labels().into_iter().map(|(_, l)| l).collect::<Vec<_>>(),
+            {
+                move |_labels| {
+                    let list = items();
+                    let count = list.len();
+                    // Keep the first and the last two; the rest goes into "…".
+                    let collapsed = count > 4;
+                    let mut parts: Vec<AnyView> = Vec::new();
+                    let separator = || {
+                        icon(Icon::ChevronRight)
+                            .style(|s| s.color(theme().text_muted))
+                            .into_any()
+                    };
+                    for (index, (key, label)) in list.iter().cloned().enumerate() {
+                        if collapsed && index > 0 && index < count - 2 {
+                            if index == 1 {
+                                let hidden: Vec<(K, String)> = list[1..count - 2].to_vec();
+                                let on_select = on_select.clone();
+                                parts.push(separator());
+                                parts.push(ellipsis_menu(hidden, on_select));
+                            }
+                            continue;
                         }
-                        continue;
+                        if index > 0 {
+                            parts.push(separator());
+                        }
+                        if index + 1 == count {
+                            parts.push(text(label).bold().into_any());
+                        } else {
+                            let on_select = on_select.clone();
+                            parts.push(link(label, move || on_select(key.clone())).into_any());
+                        }
                     }
-                    if index > 0 {
-                        parts.push(separator());
-                    }
-                    if index + 1 == count {
-                        parts.push(text(label).bold().into_any());
-                    } else {
-                        let on_select = on_select.clone();
-                        parts.push(link(label, move || on_select(key.clone())).into_any());
-                    }
+                    let crumbs = row(parts).style(|s| s.gap(4.0)).build();
+                    interact(
+                        crumbs,
+                        Role::Navigation,
+                        InteractFlags::default(),
+                        InteractState {
+                            label: Some(crate::i18n::ui("breadcrumbs").get()),
+                            ..Default::default()
+                        },
+                        |_| {},
+                    )
+                    .into_any()
                 }
-                let crumbs = row(parts).style(|s| s.gap(4.0)).build();
-                interact(
-                    crumbs,
-                    Role::Navigation,
-                    InteractFlags::default(),
-                    InteractState {
-                        label: Some(crate::i18n::ui("breadcrumbs").get()),
-                        ..Default::default()
-                    },
-                    |_| {},
-                )
-                .into_any()
-            }
-        },
-    )
-    .build()
+            },
+        )
+        .build()
+    })
 }
 
 fn ellipsis_menu<K: Clone + 'static>(
@@ -665,6 +672,11 @@ fn ellipsis_menu<K: Clone + 'static>(
 
 // --- MARK: Pagination
 
+crate::view::element_view!(
+    /// What [`pagination`] returns.
+    PaginationView
+);
+
 /// Page buttons for `page` (1-based) out of `page_count()`: previous/next and the pages
 /// around the current one, with "…" gaps.
 ///
@@ -680,76 +692,83 @@ fn ellipsis_menu<K: Clone + 'static>(
 /// pagination(page, move || total_pages.get())
 /// ```
 pub fn pagination(
-    page: impl Into<deltaui_reactive::Binding<usize>>,
+    page: impl Into<deltaui_reactive::Binding<usize>> + 'static,
     page_count: impl Fn() -> usize + 'static,
-) -> Element {
-    let page: deltaui_reactive::Binding<usize> = page.into();
-    crate::control::dynamic(
-        move || (page.get(), page_count()),
-        move |(current, count)| {
-            let count = count.max(1);
-            let mut shown: Vec<usize> =
-                vec![1, count, current.saturating_sub(1), current, current + 1]
-                    .into_iter()
-                    .filter(|p| *p >= 1 && *p <= count)
-                    .collect();
-            shown.sort_unstable();
-            shown.dedup();
-            let mut items: Vec<AnyView> = Vec::new();
-            let nav = |label: Icon, target: Option<usize>, tip: crate::i18n::Tr| {
-                let enabled = target.is_some();
-                button(icon(label))
-                    .label(tip.clone())
-                    .on_click(move || {
-                        if let Some(t) = target {
-                            page.set(t);
-                        }
-                    })
-                    .disabled(move || !enabled)
-                    .style(|s| s.padding_xy(6.0, 4.0))
-                    .tooltip(tip)
-                    .into_any()
-            };
-            items.push(nav(
-                Icon::ChevronLeft,
-                (current > 1).then(|| current - 1),
-                crate::i18n::ui("previous_page"),
-            ));
-            let mut last = 0;
-            for p in shown {
-                if p > last + 1 {
+) -> PaginationView {
+    PaginationView::new(move || {
+        let page: deltaui_reactive::Binding<usize> = page.into();
+        crate::control::dynamic(
+            move || (page.get(), page_count()),
+            move |(current, count)| {
+                let count = count.max(1);
+                let mut shown: Vec<usize> =
+                    vec![1, count, current.saturating_sub(1), current, current + 1]
+                        .into_iter()
+                        .filter(|p| *p >= 1 && *p <= count)
+                        .collect();
+                shown.sort_unstable();
+                shown.dedup();
+                let mut items: Vec<AnyView> = Vec::new();
+                let nav = |label: Icon, target: Option<usize>, tip: crate::i18n::Tr| {
+                    let enabled = target.is_some();
+                    button(icon(label))
+                        .label(tip.clone())
+                        .on_click(move || {
+                            if let Some(t) = target {
+                                page.set(t);
+                            }
+                        })
+                        .disabled(move || !enabled)
+                        .style(|s| s.padding_xy(6.0, 4.0))
+                        .tooltip(tip)
+                        .into_any()
+                };
+                items.push(nav(
+                    Icon::ChevronLeft,
+                    (current > 1).then(|| current - 1),
+                    crate::i18n::ui("previous_page"),
+                ));
+                let mut last = 0;
+                for p in shown {
+                    if p > last + 1 {
+                        items.push(
+                            text("…")
+                                .style(|s| s.color(theme().text_muted).padding_xy(4.0, 0.0))
+                                .into_any(),
+                        );
+                    }
+                    last = p;
+                    let is_current = p == current;
                     items.push(
-                        text("…")
-                            .style(|s| s.color(theme().text_muted).padding_xy(4.0, 0.0))
+                        button(p.to_string())
+                            .on_click(move || page.set(p))
+                            .style(move |s| {
+                                let t = theme();
+                                s.padding_xy(9.0, 4.0).when(is_current, |s| {
+                                    s.background(t.accent)
+                                        .border_color(t.accent)
+                                        .color(t.on_accent)
+                                })
+                            })
                             .into_any(),
                     );
                 }
-                last = p;
-                let is_current = p == current;
-                items.push(
-                    button(p.to_string())
-                        .on_click(move || page.set(p))
-                        .style(move |s| {
-                            let t = theme();
-                            s.padding_xy(9.0, 4.0).when(is_current, |s| {
-                                s.background(t.accent)
-                                    .border_color(t.accent)
-                                    .color(t.on_accent)
-                            })
-                        })
-                        .into_any(),
-                );
-            }
-            items.push(nav(
-                Icon::ChevronRight,
-                (current < count).then(|| current + 1),
-                crate::i18n::ui("next_page"),
-            ));
-            wrap(items).gap(4.0).into_any()
-        },
-    )
-    .build()
+                items.push(nav(
+                    Icon::ChevronRight,
+                    (current < count).then(|| current + 1),
+                    crate::i18n::ui("next_page"),
+                ));
+                wrap(items).gap(4.0).into_any()
+            },
+        )
+        .build()
+    })
 }
+
+crate::view::element_view!(
+    /// What [`load_more`] returns.
+    LoadMoreView
+);
 
 /// A "Load more" button that shows a spinner while `loading()` and hides once
 /// `has_more()` is false.
@@ -769,30 +788,32 @@ pub fn load_more(
     loading: impl Fn() -> bool + 'static,
     has_more: impl Fn() -> bool + 'static,
     on_load: impl FnMut() + 'static,
-) -> Element {
-    let loading = Rc::new(loading);
-    let on_load = crate::util::shared0(on_load);
-    crate::control::show(has_more, move || {
-        let (loading, on_load) = (loading.clone(), on_load.clone());
-        let busy = loading.clone();
-        crate::control::dynamic(
-            move || busy(),
-            move |is_loading| {
-                if is_loading {
-                    row((crate::widgets::spinner(), text(crate::i18n::ui("loading"))))
-                        .style(|s| s.gap(8.0))
-                        .into_any()
-                } else {
-                    let on_load = on_load.clone();
-                    button(crate::i18n::ui("load_more"))
-                        .on_click(move || on_load())
-                        .into_any()
-                }
-            },
-        )
-        .into_any()
+) -> LoadMoreView {
+    LoadMoreView::new(move || {
+        let loading = Rc::new(loading);
+        let on_load = crate::util::shared0(on_load);
+        crate::control::show(has_more, move || {
+            let (loading, on_load) = (loading.clone(), on_load.clone());
+            let busy = loading.clone();
+            crate::control::dynamic(
+                move || busy(),
+                move |is_loading| {
+                    if is_loading {
+                        row((crate::widgets::spinner(), text(crate::i18n::ui("loading"))))
+                            .style(|s| s.gap(8.0))
+                            .into_any()
+                    } else {
+                        let on_load = on_load.clone();
+                        button(crate::i18n::ui("load_more"))
+                            .on_click(move || on_load())
+                            .into_any()
+                    }
+                },
+            )
+            .into_any()
+        })
+        .build()
     })
-    .build()
 }
 
 // --- MARK: Banner
@@ -1030,6 +1051,11 @@ crate::view::modifiers!(widget AccordionView);
 
 // --- MARK: Stepper
 
+crate::view::element_view!(
+    /// What [`stepper`] returns.
+    StepperView
+);
+
 /// A step indicator: numbered circles with labels, done steps checked. Clicking a done
 /// step goes back to it.
 ///
@@ -1045,87 +1071,91 @@ crate::view::modifiers!(widget AccordionView);
 /// stepper(step, ["Cart", "Address", "Payment", "Done"])
 /// ```
 pub fn stepper(
-    current: impl Into<deltaui_reactive::Binding<usize>>,
-    steps: impl IntoIterator<Item = impl Into<String>>,
-) -> Element {
-    let current: deltaui_reactive::Binding<usize> = current.into();
-    let steps: Vec<String> = steps.into_iter().map(Into::into).collect();
-    let count = steps.len();
-    let mut parts: Vec<AnyView> = Vec::new();
-    for (index, label) in steps.into_iter().enumerate() {
-        if index > 0 {
-            parts.push(
-                container(crate::widgets::empty())
-                    .style(move |s| {
-                        let t = theme();
-                        s.height(2.0).background(if current.get() >= index {
-                            t.accent
-                        } else {
-                            t.border
+    current: impl Into<deltaui_reactive::Binding<usize>> + 'static,
+    steps: impl IntoIterator<Item = impl Into<String>> + 'static,
+) -> StepperView {
+    StepperView::new(move || {
+        let current: deltaui_reactive::Binding<usize> = current.into();
+        let steps: Vec<String> = steps.into_iter().map(Into::into).collect();
+        let count = steps.len();
+        let mut parts: Vec<AnyView> = Vec::new();
+        for (index, label) in steps.into_iter().enumerate() {
+            if index > 0 {
+                parts.push(
+                    container(crate::widgets::empty())
+                        .style(move |s| {
+                            let t = theme();
+                            s.height(2.0).background(if current.get() >= index {
+                                t.accent
+                            } else {
+                                t.border
+                            })
                         })
-                    })
-                    .flex(1.0)
-                    .into_any(),
+                        .flex(1.0)
+                        .into_any(),
+                );
+            }
+            let marker = crate::control::dynamic(
+                move || current.get().cmp(&index),
+                move |state| {
+                    let content: AnyView = match state {
+                        std::cmp::Ordering::Greater => icon(Icon::Check).into_any(),
+                        std::cmp::Ordering::Equal => {
+                            text((index + 1).to_string()).bold().into_any()
+                        }
+                        std::cmp::Ordering::Less => text((index + 1).to_string()).into_any(),
+                    };
+                    // The colors are read in the style so they follow the theme.
+                    crate::widgets::center(content)
+                        .style(move |s| {
+                            let t = theme();
+                            let (background, color) = match state {
+                                std::cmp::Ordering::Less => (t.control, t.text_muted),
+                                _ => (t.accent, t.on_accent),
+                            };
+                            s.size(26.0, 26.0)
+                                .radius(999.0)
+                                .background(background)
+                                .color(color)
+                        })
+                        .into_any()
+                },
             );
+            let step = row((
+                marker,
+                text(label)
+                    .style(move |s| s.when(current.get() < index, |s| s.color(theme().text_muted))),
+            ))
+            .style(|s| s.gap(8.0))
+            .build();
+            let element = interact(
+                step,
+                Role::ListItem,
+                InteractFlags {
+                    activate: true,
+                    ..Default::default()
+                },
+                InteractState::default(),
+                move |action| {
+                    if let InteractAction::Activate(_) = action
+                        && index < current.get_untracked()
+                    {
+                        current.set(index);
+                    }
+                },
+            );
+            parts.push(element.into_any());
         }
-        let marker = crate::control::dynamic(
-            move || current.get().cmp(&index),
-            move |state| {
-                let content: AnyView = match state {
-                    std::cmp::Ordering::Greater => icon(Icon::Check).into_any(),
-                    std::cmp::Ordering::Equal => text((index + 1).to_string()).bold().into_any(),
-                    std::cmp::Ordering::Less => text((index + 1).to_string()).into_any(),
-                };
-                // The colors are read in the style so they follow the theme.
-                crate::widgets::center(content)
-                    .style(move |s| {
-                        let t = theme();
-                        let (background, color) = match state {
-                            std::cmp::Ordering::Less => (t.control, t.text_muted),
-                            _ => (t.accent, t.on_accent),
-                        };
-                        s.size(26.0, 26.0)
-                            .radius(999.0)
-                            .background(background)
-                            .color(color)
-                    })
-                    .into_any()
-            },
-        );
-        let step = row((
-            marker,
-            text(label)
-                .style(move |s| s.when(current.get() < index, |s| s.color(theme().text_muted))),
-        ))
-        .style(|s| s.gap(8.0))
-        .build();
-        let element = interact(
-            step,
-            Role::ListItem,
-            InteractFlags {
-                activate: true,
-                ..Default::default()
-            },
+        let _ = count;
+        let list = row(parts).style(|s| s.gap(8.0).fill_width()).build();
+        interact(
+            list,
+            Role::List,
+            InteractFlags::default(),
             InteractState::default(),
-            move |action| {
-                if let InteractAction::Activate(_) = action
-                    && index < current.get_untracked()
-                {
-                    current.set(index);
-                }
-            },
-        );
-        parts.push(element.into_any());
-    }
-    let _ = count;
-    let list = row(parts).style(|s| s.gap(8.0).fill_width()).build();
-    interact(
-        list,
-        Role::List,
-        InteractFlags::default(),
-        InteractState::default(),
-        |_| {},
-    )
-    .style(|s| s.fill_width())
-    .build()
+            |_| {},
+        )
+        .style(|s| s.fill_width())
+        .build()
+    })
 }

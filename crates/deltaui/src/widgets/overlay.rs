@@ -463,7 +463,7 @@ pub(crate) fn layer_view(
             *current.borrow_mut() = Some((owner, slot, cancelled));
         });
     });
-    empty()
+    crate::view::View::build(empty())
 }
 
 /// A panel sliding in from `edge` while `open` is true, above a dimmed app. Clicking
@@ -565,6 +565,11 @@ impl crate::view::Widget for DrawerView {
 }
 crate::view::modifiers!(widget DrawerView);
 
+crate::view::element_view!(
+    /// What [`modal`] returns.
+    ModalView
+);
+
 /// A modal dialog shown above the app while `open` is true. Clicking outside of it or
 /// pressing Escape closes it (sets `open` to false).
 ///
@@ -580,18 +585,25 @@ crate::view::modifiers!(widget DrawerView);
 ///     })
 /// }
 /// ```
-pub fn modal<V: View>(open: Signal<bool>, content: impl Fn() -> V + 'static) -> Element {
-    layer_view(
-        open,
-        || OverlaySpec {
-            modal: true,
-            escape: true,
-            focus: true,
-            ..Default::default()
-        },
-        Rc::new(move || content().build()),
-    )
+pub fn modal<V: View>(open: Signal<bool>, content: impl Fn() -> V + 'static) -> ModalView {
+    ModalView::new(move || {
+        layer_view(
+            open,
+            || OverlaySpec {
+                modal: true,
+                escape: true,
+                focus: true,
+                ..Default::default()
+            },
+            Rc::new(move || content().build()),
+        )
+    })
 }
+
+crate::view::element_view!(
+    /// What [`popover`] returns.
+    PopoverView
+);
 
 /// A floating panel anchored below `anchor` while `open` is true. Clicking elsewhere or
 /// pressing Escape closes it.
@@ -611,18 +623,20 @@ pub fn popover<V: View>(
     open: Signal<bool>,
     anchor: NodeId,
     content: impl Fn() -> V + 'static,
-) -> Element {
-    layer_view(
-        open,
-        move || OverlaySpec {
-            anchor: Some(anchor),
-            dismiss_outside: true,
-            escape: true,
-            keep: vec![anchor],
-            ..Default::default()
-        },
-        Rc::new(move || content().build()),
-    )
+) -> PopoverView {
+    PopoverView::new(move || {
+        layer_view(
+            open,
+            move || OverlaySpec {
+                anchor: Some(anchor),
+                dismiss_outside: true,
+                escape: true,
+                keep: vec![anchor],
+                ..Default::default()
+            },
+            Rc::new(move || content().build()),
+        )
+    })
 }
 
 /// The layer root itself (a hook outliving its overlay finds nothing to place).

@@ -133,6 +133,11 @@ impl VirtualCtl {
     }
 }
 
+crate::view::element_view!(
+    /// What [`virtual_list`] returns.
+    VirtualListView
+);
+
 /// A list of `len()` items where only visible items are built. Items are identified by
 /// index; read your data reactively inside `item` (e.g. `move || rows.get(i)`).
 ///
@@ -144,8 +149,8 @@ impl VirtualCtl {
 pub fn virtual_list<V: View>(
     len: impl Fn() -> usize + 'static,
     item: impl Fn(usize) -> V + 'static,
-) -> Element {
-    virtual_list_ctl(len, item, None).0
+) -> VirtualListView {
+    VirtualListView::new(move || virtual_list_ctl(len, item, None).0)
 }
 
 pub(crate) fn virtual_list_ctl<V: View>(

@@ -316,6 +316,40 @@ macro_rules! modifiers {
 }
 pub(crate) use modifiers;
 
+/// A builder view for a widget that has no options yet: it builds with a closure. Its type is
+/// its own, so options can be added later without changing what the constructor returns.
+macro_rules! element_view {
+    ($(#[$meta:meta])* $name:ident) => {
+        $(#[$meta])*
+        pub struct $name {
+            make: Box<dyn FnOnce() -> $crate::view::Element>,
+            mods: $crate::view::Mods,
+        }
+
+        impl $name {
+            #[allow(dead_code)]
+            pub(crate) fn new(build: impl FnOnce() -> $crate::view::Element + 'static) -> Self {
+                Self {
+                    make: Box::new(build),
+                    mods: Default::default(),
+                }
+            }
+        }
+
+        impl $crate::view::Widget for $name {
+            fn build_node(self) -> $crate::view::Element {
+                (self.make)()
+            }
+
+            fn mods(&mut self) -> &mut $crate::view::Mods {
+                &mut self.mods
+            }
+        }
+        $crate::view::modifiers!(widget $name);
+    };
+}
+pub(crate) use element_view;
+
 impl Modify for Element {
     fn modify(self, f: impl FnOnce(&mut Mods)) -> Self {
         let mut mods = Mods::default();

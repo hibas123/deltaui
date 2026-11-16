@@ -426,6 +426,11 @@ pub fn skeleton_circle(diameter: f64) -> SkeletonView {
     }
 }
 
+crate::view::element_view!(
+    /// What [`skeleton_text`] returns.
+    SkeletonTextView
+);
+
 /// `lines` placeholder text lines; the last one is shorter.
 ///
 /// ```ignore
@@ -439,21 +444,23 @@ pub fn skeleton_circle(diameter: f64) -> SkeletonView {
 /// ```ignore
 /// skeleton_text(3)
 /// ```
-pub fn skeleton_text(lines: usize) -> Element {
-    let items: Vec<AnyView> = (0..lines.max(1))
-        .map(|i| {
-            let line = skeleton().height(12.0);
-            if i + 1 == lines && lines > 1 {
-                line.width(140.0).into_any()
-            } else {
-                line.into_any()
-            }
-        })
-        .collect();
-    column(items)
-        .align(Align::Fill)
-        .style(|s| s.gap(8.0).fill_width())
-        .build()
+pub fn skeleton_text(lines: usize) -> SkeletonTextView {
+    SkeletonTextView::new(move || {
+        let items: Vec<AnyView> = (0..lines.max(1))
+            .map(|i| {
+                let line = skeleton().height(12.0);
+                if i + 1 == lines && lines > 1 {
+                    line.width(140.0).into_any()
+                } else {
+                    line.into_any()
+                }
+            })
+            .collect();
+        column(items)
+            .align(Align::Fill)
+            .style(|s| s.gap(8.0).fill_width())
+            .build()
+    })
 }
 
 /// A skeleton placeholder; see [`skeleton`].
@@ -875,6 +882,11 @@ impl crate::view::Widget for CircularProgressView {
 }
 crate::view::modifiers!(widget CircularProgressView);
 
+crate::view::element_view!(
+    /// What [`segmented_progress`] returns.
+    SegmentedProgressView
+);
+
 /// A bar of `total` separate segments, the first `done()` of them filled: for known steps
 /// such as uploads of several files.
 ///
@@ -889,25 +901,30 @@ crate::view::modifiers!(widget CircularProgressView);
 /// ```ignore
 /// segmented_progress(move || uploaded.get(), 5)
 /// ```
-pub fn segmented_progress(done: impl Fn() -> usize + 'static, total: usize) -> Element {
-    let done = Rc::new(done);
-    let segments: Vec<AnyView> = (0..total.max(1))
-        .map(|i| {
-            let done = done.clone();
-            container(empty())
-                .style(move |s| {
-                    let t = theme();
-                    s.height(6.0).radius(3.0).background(if done() > i {
-                        t.accent
-                    } else {
-                        t.control_active
+pub fn segmented_progress(
+    done: impl Fn() -> usize + 'static,
+    total: usize,
+) -> SegmentedProgressView {
+    SegmentedProgressView::new(move || {
+        let done = Rc::new(done);
+        let segments: Vec<AnyView> = (0..total.max(1))
+            .map(|i| {
+                let done = done.clone();
+                container(empty())
+                    .style(move |s| {
+                        let t = theme();
+                        s.height(6.0).radius(3.0).background(if done() > i {
+                            t.accent
+                        } else {
+                            t.control_active
+                        })
                     })
-                })
-                .flex(1.0)
-                .into_any()
-        })
-        .collect();
-    row(segments).style(|s| s.gap(4.0).fill_width()).build()
+                    .flex(1.0)
+                    .into_any()
+            })
+            .collect();
+        row(segments).style(|s| s.gap(4.0).fill_width()).build()
+    })
 }
 
 // --- MARK: Badge on a view
@@ -1096,6 +1113,11 @@ impl TimelineItem {
     }
 }
 
+crate::view::element_view!(
+    /// What [`timeline`] returns.
+    TimelineView
+);
+
 /// A vertical list of events joined by a line.
 ///
 /// ```ignore
@@ -1115,79 +1137,85 @@ impl TimelineItem {
 ///     TimelineItem::new("Shipped").time("Yesterday").detail("DHL 12345"),
 /// ])
 /// ```
-pub fn timeline(items: impl IntoIterator<Item = TimelineItem>) -> Element {
-    let items: Vec<TimelineItem> = items.into_iter().collect();
-    let last = items.len().saturating_sub(1);
-    let rows: Vec<AnyView> = items
-        .into_iter()
-        .enumerate()
-        .map(|(index, item)| {
-            let color = move || match item.kind {
-                Some(BannerKind::Success) => theme().success,
-                Some(BannerKind::Warning) => theme().warning,
-                Some(BannerKind::Error) => theme().danger,
-                _ => theme().accent,
-            };
-            // The rail is as wide as the markers. A dot sits at the height of the title's first
-            // line; the line runs from just below it to the bottom of the entry, and the next
-            // entry continues it to just above its own dot.
-            let has_next = index < last;
-            let marker: AnyView = match item.icon {
-                Some(glyph) => center(icon_sized(glyph, 13.0))
-                    .style(move |s| {
-                        s.size(22.0, 22.0)
-                            .radius(11.0)
-                            .background(color())
-                            .color(theme().on_accent)
+pub fn timeline(items: impl IntoIterator<Item = TimelineItem> + 'static) -> TimelineView {
+    TimelineView::new(move || {
+        let items: Vec<TimelineItem> = items.into_iter().collect();
+        let last = items.len().saturating_sub(1);
+        let rows: Vec<AnyView> = items
+            .into_iter()
+            .enumerate()
+            .map(|(index, item)| {
+                let color = move || match item.kind {
+                    Some(BannerKind::Success) => theme().success,
+                    Some(BannerKind::Warning) => theme().warning,
+                    Some(BannerKind::Error) => theme().danger,
+                    _ => theme().accent,
+                };
+                // The rail is as wide as the markers. A dot sits at the height of the title's first
+                // line; the line runs from just below it to the bottom of the entry, and the next
+                // entry continues it to just above its own dot.
+                let has_next = index < last;
+                let marker: AnyView = match item.icon {
+                    Some(glyph) => center(icon_sized(glyph, 13.0))
+                        .style(move |s| {
+                            s.size(22.0, 22.0)
+                                .radius(11.0)
+                                .background(color())
+                                .color(theme().on_accent)
+                        })
+                        .into_any(),
+                    None => canvas(move |p, size| {
+                        let x = size.width / 2.0;
+                        if index > 0 {
+                            p.fill_rect(Rect::new(x - 1.0, 0.0, x + 1.0, 3.0), theme().border);
+                        }
+                        p.fill(Circle::new(Point::new(x, 10.0), 6.0), color())
+                            .draw();
                     })
+                    .style(|s| s.size(22.0, 16.0))
                     .into_any(),
-                None => canvas(move |p, size| {
-                    let x = size.width / 2.0;
-                    if index > 0 {
-                        p.fill_rect(Rect::new(x - 1.0, 0.0, x + 1.0, 3.0), theme().border);
-                    }
-                    p.fill(Circle::new(Point::new(x, 10.0), 6.0), color())
-                        .draw();
-                })
-                .style(|s| s.size(22.0, 16.0))
-                .into_any(),
-            };
-            let mut rail: Vec<AnyView> = vec![marker];
-            if has_next {
-                rail.push(
-                    container(empty())
-                        .style(|s| s.width(2.0).radius(1.0).background(theme().border))
-                        .flex(1.0)
-                        .into_any(),
-                );
-            }
-            let rail = column(rail)
-                .align(Align::Center)
-                .style(|s| s.gap(2.0))
-                .into_any();
-            let mut header: Vec<AnyView> = vec![text(item.title).bold().into_any()];
-            if let Some(time) = item.time {
-                header.push(text(time).style(|s| s.color(theme().text_muted)).into_any());
-            }
-            let mut body: Vec<AnyView> = vec![row(header).style(|s| s.gap(8.0)).into_any()];
-            if let Some(detail) = item.detail {
-                body.push(
-                    text(detail)
-                        .style(|s| s.color(theme().text_muted))
-                        .into_any(),
-                );
-            }
-            row((
-                rail,
-                column(body).style(move |s| {
-                    s.gap(2.0)
-                        .padding_each(0.0, 0.0, if index < last { 22.0 } else { 0.0 }, 0.0)
-                }),
-            ))
-            .align(Align::Fill)
-            .style(|s| s.gap(12.0))
-            .into_any()
-        })
-        .collect();
-    column(rows).style(|s| s.gap(0.0)).build()
+                };
+                let mut rail: Vec<AnyView> = vec![marker];
+                if has_next {
+                    rail.push(
+                        container(empty())
+                            .style(|s| s.width(2.0).radius(1.0).background(theme().border))
+                            .flex(1.0)
+                            .into_any(),
+                    );
+                }
+                let rail = column(rail)
+                    .align(Align::Center)
+                    .style(|s| s.gap(2.0))
+                    .into_any();
+                let mut header: Vec<AnyView> = vec![text(item.title).bold().into_any()];
+                if let Some(time) = item.time {
+                    header.push(text(time).style(|s| s.color(theme().text_muted)).into_any());
+                }
+                let mut body: Vec<AnyView> = vec![row(header).style(|s| s.gap(8.0)).into_any()];
+                if let Some(detail) = item.detail {
+                    body.push(
+                        text(detail)
+                            .style(|s| s.color(theme().text_muted))
+                            .into_any(),
+                    );
+                }
+                row((
+                    rail,
+                    column(body).style(move |s| {
+                        s.gap(2.0).padding_each(
+                            0.0,
+                            0.0,
+                            if index < last { 22.0 } else { 0.0 },
+                            0.0,
+                        )
+                    }),
+                ))
+                .align(Align::Fill)
+                .style(|s| s.gap(12.0))
+                .into_any()
+            })
+            .collect();
+        column(rows).style(|s| s.gap(0.0)).build()
+    })
 }

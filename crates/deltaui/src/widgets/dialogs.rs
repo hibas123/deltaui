@@ -107,7 +107,7 @@ pub(crate) fn show<R: Clone + 'static>(
             },
             Rc::new(move || match content.borrow_mut().take() {
                 Some(content) => content(finish.clone(), &focus),
-                None => crate::widgets::empty(),
+                None => crate::view::View::build(crate::widgets::empty()),
             }),
         );
     });

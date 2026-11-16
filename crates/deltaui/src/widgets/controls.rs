@@ -197,39 +197,46 @@ pub fn checkbox_group(
         })
 }
 
+crate::view::element_view!(
+    /// What [`multi_select`] returns.
+    MultiSelectView
+);
+
 /// A list of checkboxes over a dynamic list of options, with the chosen ones in a set: "these
 /// models are granted". `options` is re-read when the signals it reads change; options that
 /// disappear stay in `selected` until you remove them.
 pub fn multi_select<T: Ord + Clone + 'static>(
-    selected: impl Into<deltaui_reactive::Binding<std::collections::BTreeSet<T>>>,
+    selected: impl Into<deltaui_reactive::Binding<std::collections::BTreeSet<T>>> + 'static,
     options: impl Fn() -> Vec<(T, String)> + 'static,
-) -> Element {
-    let selected: deltaui_reactive::Binding<std::collections::BTreeSet<T>> = selected.into();
-    crate::control::dynamic(options, move |options: Vec<(T, String)>| {
-        let boxes: Vec<_> = options
-            .into_iter()
-            .map(|(value, label)| {
-                let checked = Signal::new(selected.with_untracked(|s| s.contains(&value)));
-                // The box follows the set (changed from outside)...
-                let v = value.clone();
-                deltaui_reactive::effect(move || {
-                    checked.set_if_changed(selected.with(|s| s.contains(&v)))
-                });
-                // ...and clicks edit it.
-                checkbox(checked, label).on_change(move |on| {
-                    selected.update(|s| {
-                        if on {
-                            s.insert(value.clone());
-                        } else {
-                            s.remove(&value);
-                        }
+) -> MultiSelectView {
+    MultiSelectView::new(move || {
+        let selected: deltaui_reactive::Binding<std::collections::BTreeSet<T>> = selected.into();
+        crate::control::dynamic(options, move |options: Vec<(T, String)>| {
+            let boxes: Vec<_> = options
+                .into_iter()
+                .map(|(value, label)| {
+                    let checked = Signal::new(selected.with_untracked(|s| s.contains(&value)));
+                    // The box follows the set (changed from outside)...
+                    let v = value.clone();
+                    deltaui_reactive::effect(move || {
+                        checked.set_if_changed(selected.with(|s| s.contains(&v)))
+                    });
+                    // ...and clicks edit it.
+                    checkbox(checked, label).on_change(move |on| {
+                        selected.update(|s| {
+                            if on {
+                                s.insert(value.clone());
+                            } else {
+                                s.remove(&value);
+                            }
+                        })
                     })
                 })
-            })
-            .collect();
-        column(boxes).style(|s| s.gap(6.0))
+                .collect();
+            column(boxes).style(|s| s.gap(6.0))
+        })
+        .build()
     })
-    .build()
 }
 
 impl CheckboxView {
@@ -786,221 +793,240 @@ crate::view::modifiers!(widget SliderView);
 
 // --- MARK: Progress, spinner
 
+crate::view::element_view!(
+    /// What [`progress`] returns.
+    ProgressView
+);
+
 /// A progress bar. `value` returns the fraction done (0 to 1), or `None` while it is unknown (a
 /// bar that sweeps back and forth).
 ///
 /// ```ignore
 /// progress(move || Some(done.get() as f64 / total.get() as f64))
 /// ```
-pub fn progress(value: impl Fn() -> Option<f64> + 'static) -> Element {
-    const HEIGHT: f32 = 20.0;
-    let value = Rc::new(value);
-    let v = value.clone();
-    let canvas = custom_leaf(
-        Some(Rc::new(|w| (w.unwrap_or(160.0).max(40.0), HEIGHT))),
-        false,
-        move |p, size, state| {
-            let t = theme_peek(|t| t.clone());
-            let r = size.height / 2.0;
-            p.fill(
-                RoundedRect::from_origin_size(Point::ZERO, size, r),
-                dim(t.control_active, state.disabled),
-            )
-            .draw();
-            match untrack(|| v()) {
-                Some(f) => {
-                    let w = size.width * f.clamp(0.0, 1.0);
-                    if w > 0.0 {
-                        p.fill(
-                            RoundedRect::new(0.0, 0.0, w, size.height, r.min(w / 2.0)),
-                            t.accent,
-                        )
-                        .draw();
-                    }
-                }
-                None => {
-                    let phase = (secs() * 0.9).fract();
-                    let seg = size.width * 0.35;
-                    let x = -seg + (size.width + seg) * phase;
-                    let (a, b) = (x.max(0.0), (x + seg).min(size.width));
-                    if b > a {
-                        p.fill(RoundedRect::new(a, 0.0, b, size.height, r), t.accent)
+pub fn progress(value: impl Fn() -> Option<f64> + 'static) -> ProgressView {
+    ProgressView::new(move || {
+        const HEIGHT: f32 = 20.0;
+        let value = Rc::new(value);
+        let v = value.clone();
+        let canvas = custom_leaf(
+            Some(Rc::new(|w| (w.unwrap_or(160.0).max(40.0), HEIGHT))),
+            false,
+            move |p, size, state| {
+                let t = theme_peek(|t| t.clone());
+                let r = size.height / 2.0;
+                p.fill(
+                    RoundedRect::from_origin_size(Point::ZERO, size, r),
+                    dim(t.control_active, state.disabled),
+                )
+                .draw();
+                match untrack(|| v()) {
+                    Some(f) => {
+                        let w = size.width * f.clamp(0.0, 1.0);
+                        if w > 0.0 {
+                            p.fill(
+                                RoundedRect::new(0.0, 0.0, w, size.height, r.min(w / 2.0)),
+                                t.accent,
+                            )
                             .draw();
+                        }
+                    }
+                    None => {
+                        let phase = (secs() * 0.9).fract();
+                        let seg = size.width * 0.35;
+                        let x = -seg + (size.width + seg) * phase;
+                        let (a, b) = (x.max(0.0), (x + seg).min(size.width));
+                        if b > a {
+                            p.fill(RoundedRect::new(a, 0.0, b, size.height, r), t.accent)
+                                .draw();
+                        }
                     }
                 }
-            }
-        },
-    );
-    redraw_on(canvas, {
-        let value = value.clone();
-        move || {
-            value();
-        }
-    });
-    // The percentage sits in the middle of the bar, and the fill passes through it: it is laid
-    // twice, in the color that reads on the track and in the one that reads on the fill, the
-    // second inside a box as wide as the fill.
-    let percent_text = {
-        let value = value.clone();
-        move || {
-            value()
-                .map(|f| format!("{}%", (f.clamp(0.0, 1.0) * 100.0).round() as i32))
-                .unwrap_or_default()
-        }
-    };
-    // All layers share the one cell of a grid, so they lie on top of each other.
-    let cell = |mut style: TStyle| {
-        style.grid_row = taffy::Line {
-            start: taffy::style_helpers::line(1),
-            end: taffy::style_helpers::span(1),
-        };
-        style.grid_column = taffy::Line {
-            start: taffy::style_helpers::line(1),
-            end: taffy::style_helpers::span(1),
-        };
-        style
-    };
-    let centered = |t: &mut Tree, label: NodeId| {
-        let b = t.new_box(cell(TStyle {
-            display: Display::Flex,
-            align_items: AlignItems::CENTER,
-            justify_content: JustifyContent::CENTER,
-            ..Default::default()
-        }));
-        t.add_child(b, label);
-        b
-    };
-    let on_track = text(percent_text.clone()).build();
-    let on_fill = text(percent_text).build();
-    let root = with_tree(|t| {
-        let root = t.new_box(TStyle {
-            display: Display::Grid,
-            grid_template_columns: vec![taffy::style_helpers::fr(1.0)],
-            grid_template_rows: vec![length(HEIGHT)],
-            flex_shrink: 0.0,
-            ..Default::default()
-        });
-        t.set_base(canvas, move |b| {
-            b.grid_row = taffy::Line {
-                start: taffy::style_helpers::line(1),
-                end: taffy::style_helpers::span(1),
-            };
-            b.grid_column = taffy::Line {
-                start: taffy::style_helpers::line(1),
-                end: taffy::style_helpers::span(1),
-            };
-        });
-        t.add_child(root, canvas);
-        let track_label = centered(t, on_track.id);
-        t.add_child(root, track_label);
-        // The fill's box clips the second label to the fill.
-        let clip = t.new_box(cell(TStyle {
-            justify_self: Some(AlignItems::START),
-            size: Size {
-                width: percent(0.0),
-                height: auto(),
             },
-            ..Default::default()
-        }));
-        t.set_clip(clip, true);
-        let fill_label = centered(t, on_fill.id);
-        t.set_base(fill_label, |b| {
-            b.size.width = length(0.0);
-            b.flex_shrink = 0.0;
+        );
+        redraw_on(canvas, {
+            let value = value.clone();
+            move || {
+                value();
+            }
         });
-        t.add_child(clip, fill_label);
-        t.add_child(root, clip);
-        // The label inside the clip is as wide as the whole bar.
-        let hook = add_layout_hook(Rc::new(move || {
-            with_tree(|t| {
-                if !t.exists(root) || t.window_of(root).is_none() {
-                    return false;
-                }
-                let w = t.size_of(root).0;
-                if t.base_of(fill_label).size.width != length(w) {
-                    t.set_base(fill_label, move |b| b.size.width = length(w));
-                    return true;
-                }
-                false
-            })
-        }));
-        deltaui_reactive::on_cleanup(move || remove_layout_hook(hook));
-        (root, clip, track_label, fill_label)
-    });
-    let (root, clip, _track_label, _fill_label) = root;
-    // Colors for the two labels, and the fill's width.
-    let (on_track_id, on_fill_id) = (on_track.id, on_fill.id);
-    Effect::new({
-        let value = value.clone();
-        move || {
-            let th = theme();
-            let (off_bar, on_bar) = (th.text_on(th.control), th.text_on(th.accent));
-            let f = value();
-            with_tree(|t| {
-                t.set_style(on_track_id, Style::default().color(off_bar));
-                t.set_style(on_fill_id, Style::default().color(on_bar));
-                if t.exists(clip) {
-                    let share = f.unwrap_or(0.0).clamp(0.0, 1.0) as f32;
-                    t.set_base(clip, move |b| b.size.width = percent(share));
-                    t.set_displayed(clip, f.is_some());
+        // The percentage sits in the middle of the bar, and the fill passes through it: it is laid
+        // twice, in the color that reads on the track and in the one that reads on the fill, the
+        // second inside a box as wide as the fill.
+        let percent_text = {
+            let value = value.clone();
+            move || {
+                value()
+                    .map(|f| format!("{}%", (f.clamp(0.0, 1.0) * 100.0).round() as i32))
+                    .unwrap_or_default()
+            }
+        };
+        // All layers share the one cell of a grid, so they lie on top of each other.
+        let cell = |mut style: TStyle| {
+            style.grid_row = taffy::Line {
+                start: taffy::style_helpers::line(1),
+                end: taffy::style_helpers::span(1),
+            };
+            style.grid_column = taffy::Line {
+                start: taffy::style_helpers::line(1),
+                end: taffy::style_helpers::span(1),
+            };
+            style
+        };
+        let centered = |t: &mut Tree, label: NodeId| {
+            let b = t.new_box(cell(TStyle {
+                display: Display::Flex,
+                align_items: AlignItems::CENTER,
+                justify_content: JustifyContent::CENTER,
+                ..Default::default()
+            }));
+            t.add_child(b, label);
+            b
+        };
+        let on_track = text(percent_text.clone()).build();
+        let on_fill = text(percent_text).build();
+        let root = with_tree(|t| {
+            let root = t.new_box(TStyle {
+                display: Display::Grid,
+                grid_template_columns: vec![taffy::style_helpers::fr(1.0)],
+                grid_template_rows: vec![length(HEIGHT)],
+                flex_shrink: 0.0,
+                ..Default::default()
+            });
+            t.set_base(canvas, move |b| {
+                b.grid_row = taffy::Line {
+                    start: taffy::style_helpers::line(1),
+                    end: taffy::style_helpers::span(1),
+                };
+                b.grid_column = taffy::Line {
+                    start: taffy::style_helpers::line(1),
+                    end: taffy::style_helpers::span(1),
+                };
+            });
+            t.add_child(root, canvas);
+            let track_label = centered(t, on_track.id);
+            t.add_child(root, track_label);
+            // The fill's box clips the second label to the fill.
+            let clip = t.new_box(cell(TStyle {
+                justify_self: Some(AlignItems::START),
+                size: Size {
+                    width: percent(0.0),
+                    height: auto(),
+                },
+                ..Default::default()
+            }));
+            t.set_clip(clip, true);
+            let fill_label = centered(t, on_fill.id);
+            t.set_base(fill_label, |b| {
+                b.size.width = length(0.0);
+                b.flex_shrink = 0.0;
+            });
+            t.add_child(clip, fill_label);
+            t.add_child(root, clip);
+            // The label inside the clip is as wide as the whole bar.
+            let hook = add_layout_hook(Rc::new(move || {
+                with_tree(|t| {
+                    if !t.exists(root) || t.window_of(root).is_none() {
+                        return false;
+                    }
+                    let w = t.size_of(root).0;
+                    if t.base_of(fill_label).size.width != length(w) {
+                        t.set_base(fill_label, move |b| b.size.width = length(w));
+                        return true;
+                    }
+                    false
+                })
+            }));
+            deltaui_reactive::on_cleanup(move || remove_layout_hook(hook));
+            (root, clip, track_label, fill_label)
+        });
+        let (root, clip, _track_label, _fill_label) = root;
+        // Colors for the two labels, and the fill's width.
+        let (on_track_id, on_fill_id) = (on_track.id, on_fill.id);
+        Effect::new({
+            let value = value.clone();
+            move || {
+                let th = theme();
+                let (off_bar, on_bar) = (th.text_on(th.control), th.text_on(th.accent));
+                let f = value();
+                with_tree(|t| {
+                    t.set_style(on_track_id, Style::default().color(off_bar));
+                    t.set_style(on_fill_id, Style::default().color(on_bar));
+                    if t.exists(clip) {
+                        let share = f.unwrap_or(0.0).clamp(0.0, 1.0) as f32;
+                        t.set_base(clip, move |b| b.size.width = percent(share));
+                        t.set_displayed(clip, f.is_some());
+                    }
+                });
+            }
+        });
+        if untrack(|| value()).is_none() {
+            animate(canvas);
+        } else {
+            // A bar that becomes indeterminate later starts sweeping then.
+            let value = value.clone();
+            let running = Rc::new(Cell::new(false));
+            Effect::new(move || {
+                if value().is_none() && !running.replace(true) {
+                    animate(canvas);
                 }
             });
         }
-    });
-    if untrack(|| value()).is_none() {
-        animate(canvas);
-    } else {
-        // A bar that becomes indeterminate later starts sweeping then.
-        let value = value.clone();
-        let running = Rc::new(Cell::new(false));
-        Effect::new(move || {
-            if value().is_none() && !running.replace(true) {
-                animate(canvas);
-            }
-        });
-    }
-    with_tree(|t| t.set_role(root, Role::ProgressIndicator));
-    let el = Element::new(root);
-    apply_style(
-        el,
-        Some(Rc::new(|s| {
-            theme_peek(|t| t.components.progress.clone()).merged(&s)
-        })),
-    )
+        with_tree(|t| t.set_role(root, Role::ProgressIndicator));
+        let el = Element::new(root);
+        apply_style(
+            el,
+            Some(Rc::new(|s| {
+                theme_peek(|t| t.components.progress.clone()).merged(&s)
+            })),
+        )
+    })
 }
 
+crate::view::element_view!(
+    /// What [`spinner`] returns.
+    SpinnerView
+);
+
 /// A spinning arc for work of unknown length.
-pub fn spinner() -> Element {
-    let id = custom_leaf(fixed(24.0, 24.0), false, |p, size, _| {
-        let t = theme_peek(|t| t.clone());
-        let c = Point::new(size.width / 2.0, size.height / 2.0);
-        let r = size.width / 2.0 - 2.0;
-        p.stroke(Circle::new(c, r), &Stroke::new(3.0), t.control_active)
+pub fn spinner() -> SpinnerView {
+    SpinnerView::new(move || {
+        let id = custom_leaf(fixed(24.0, 24.0), false, |p, size, _| {
+            let t = theme_peek(|t| t.clone());
+            let c = Point::new(size.width / 2.0, size.height / 2.0);
+            let r = size.width / 2.0 - 2.0;
+            p.stroke(Circle::new(c, r), &Stroke::new(3.0), t.control_active)
+                .draw();
+            let start = secs() * 5.0;
+            let arc = KArc::new(c, (r, r), start, std::f64::consts::PI * 1.1, 0.0);
+            p.stroke(
+                arc,
+                &Stroke::new(3.0).with_caps(kurbo::Cap::Round),
+                t.accent,
+            )
             .draw();
-        let start = secs() * 5.0;
-        let arc = KArc::new(c, (r, r), start, std::f64::consts::PI * 1.1, 0.0);
-        p.stroke(
-            arc,
-            &Stroke::new(3.0).with_caps(kurbo::Cap::Round),
-            t.accent,
-        )
-        .draw();
-    });
-    animate(id);
-    with_tree(|t| t.set_role(id, Role::ProgressIndicator));
-    Element::new(id)
+        });
+        animate(id);
+        with_tree(|t| t.set_role(id, Role::ProgressIndicator));
+        Element::new(id)
+    })
 }
 
 // --- MARK: Dividers, badge
 
+crate::view::element_view!(
+    /// What [`divider`] returns.
+    DividerView
+);
+
 /// A thin horizontal line.
-pub fn divider() -> Element {
-    line(true)
+pub fn divider() -> DividerView {
+    DividerView::new(move || line(true))
 }
 
 /// A thin vertical line.
-pub fn vertical_divider() -> Element {
-    line(false)
+pub fn vertical_divider() -> DividerView {
+    DividerView::new(move || line(false))
 }
 
 fn line(horizontal: bool) -> Element {
@@ -1030,29 +1056,36 @@ fn line(horizontal: bool) -> Element {
     )
 }
 
+crate::view::element_view!(
+    /// What [`badge`] returns.
+    BadgeView
+);
+
 /// A small pill with a short text: counts, statuses.
-pub fn badge(label: impl IntoText) -> Element {
-    let t = text(label).font_xsmall().bold().build();
-    let id = with_tree(|tr| {
-        let id = tr.new_box(TStyle {
-            display: Display::Flex,
-            align_items: AlignItems::CENTER,
-            justify_content: JustifyContent::CENTER,
-            ..Default::default()
+pub fn badge(label: impl IntoText + 'static) -> BadgeView {
+    BadgeView::new(move || {
+        let t = text(label).font_xsmall().bold().build();
+        let id = with_tree(|tr| {
+            let id = tr.new_box(TStyle {
+                display: Display::Flex,
+                align_items: AlignItems::CENTER,
+                justify_content: JustifyContent::CENTER,
+                ..Default::default()
+            });
+            tr.add_child(id, t.id);
+            id
         });
-        tr.add_child(id, t.id);
-        id
-    });
-    apply_style(
-        Element::new(id),
-        Some(Rc::new(|s| {
-            let th = theme();
-            let st = Style::default()
-                .padding_xy(th.space(8.0), th.space(2.0))
-                .rounded_pill()
-                .background(th.accent)
-                .color(th.on_accent);
-            st.merged(&th.components.badge).merged(&s)
-        })),
-    )
+        apply_style(
+            Element::new(id),
+            Some(Rc::new(|s| {
+                let th = theme();
+                let st = Style::default()
+                    .padding_xy(th.space(8.0), th.space(2.0))
+                    .rounded_pill()
+                    .background(th.accent)
+                    .color(th.on_accent);
+                st.merged(&th.components.badge).merged(&s)
+            })),
+        )
+    })
 }

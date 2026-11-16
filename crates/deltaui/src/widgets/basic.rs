@@ -571,6 +571,11 @@ impl<C: ViewSeq> crate::view::Widget for StackView<C> {
 }
 crate::view::modifiers!(widget impl[C: ViewSeq] StackView<C>);
 
+crate::view::element_view!(
+    /// What [`empty`] returns.
+    EmptyView
+);
+
 /// An empty, invisible node.
 ///
 /// ```ignore
@@ -584,10 +589,17 @@ crate::view::modifiers!(widget impl[C: ViewSeq] StackView<C>);
 /// ```ignore
 /// empty().style(|s| s.size(8.0, 8.0))
 /// ```
-pub fn empty() -> Element {
-    let id = with_tree(|t| t.new_box(TStyle::default()));
-    Element::new(id)
+pub fn empty() -> EmptyView {
+    EmptyView::new(move || {
+        let id = with_tree(|t| t.new_box(TStyle::default()));
+        Element::new(id)
+    })
 }
+
+crate::view::element_view!(
+    /// What [`spacer`] returns.
+    SpacerView
+);
 
 /// Flexible empty space inside a row/column.
 ///
@@ -606,8 +618,10 @@ pub fn empty() -> Element {
 /// ```ignore
 /// row((text("Left"), spacer(), button("Right")))
 /// ```
-pub fn spacer() -> Element {
-    let e = empty();
-    with_tree(|t| t.set_spec(e.id, |s| s.flex = Some(1.0)));
-    e
+pub fn spacer() -> SpacerView {
+    SpacerView::new(move || {
+        let e = crate::view::View::build(empty());
+        with_tree(|t| t.set_spec(e.id, |s| s.flex = Some(1.0)));
+        e
+    })
 }

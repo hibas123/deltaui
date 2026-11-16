@@ -254,6 +254,11 @@ crate::view::modifiers!(widget CarouselView);
 
 const MAX_ZOOM: f64 = 16.0;
 
+crate::view::element_view!(
+    /// What [`image_viewer`] returns.
+    ImageViewerView
+);
+
 /// A zoomable, pannable image: drag to pan, pinch or Ctrl+wheel to zoom, double-click to
 /// zoom in or back out, and buttons for +, − and fit. The image starts fitted into the view.
 ///
@@ -268,152 +273,159 @@ const MAX_ZOOM: f64 = 16.0;
 /// ```ignore
 /// image_viewer(move || photo.get()).style(|s| s.size(640.0, 420.0))
 /// ```
-pub fn image_viewer(source: impl Fn() -> ImageSource + 'static) -> Element {
-    let source = Rc::new(source);
-    let zoom = Signal::new(1.0f64);
-    let offset = Signal::new(Vec2::ZERO);
-    // The size the canvas last drew at, for the gesture math.
-    let area = StoredValue::new(Size::new(1.0, 1.0));
+pub fn image_viewer(source: impl Fn() -> ImageSource + 'static) -> ImageViewerView {
+    ImageViewerView::new(move || {
+        let source = Rc::new(source);
+        let zoom = Signal::new(1.0f64);
+        let offset = Signal::new(Vec2::ZERO);
+        // The size the canvas last drew at, for the gesture math.
+        let area = StoredValue::new(Size::new(1.0, 1.0));
 
-    // The image's size in view pixels at zoom 1 (fitted).
-    let fitted = {
-        let source = source.clone();
-        move || {
-            let (w, h) = source.as_ref()().size();
-            let a = area.get_value();
-            let fit = (a.width / w.max(1) as f64).min(a.height / h.max(1) as f64);
-            Size::new(w as f64 * fit, h as f64 * fit)
-        }
-    };
-    // Keeps the image covering the view along each axis it is larger than.
-    let clamp = {
-        let fitted = fitted.clone();
-        move |zoom: f64, offset: Vec2| {
-            let a = area.get_value();
-            let f = fitted();
-            let limit = |image: f64, view: f64| ((image * zoom - view) / 2.0).max(0.0);
-            Vec2::new(
-                offset
-                    .x
-                    .clamp(-limit(f.width, a.width), limit(f.width, a.width)),
-                offset
-                    .y
-                    .clamp(-limit(f.height, a.height), limit(f.height, a.height)),
-            )
-        }
-    };
-    // Zooms by `factor` keeping the point `at` (view coordinates) fixed.
-    let zoom_at = {
-        let clamp = clamp.clone();
-        move |factor: f64, at: Point| {
-            let a = area.get_value();
-            let old = zoom.get_untracked();
-            let new = (old * factor).clamp(1.0, MAX_ZOOM);
-            let ratio = new / old;
-            let from_center = Vec2::new(at.x - a.width / 2.0, at.y - a.height / 2.0);
-            let moved = from_center - (from_center - offset.get_untracked()) * ratio;
-            deltaui_reactive::batch(|| {
-                zoom.set(new);
-                offset.set(if new <= 1.0 {
-                    Vec2::ZERO
-                } else {
-                    clamp(new, moved)
-                });
-            });
-        }
-    };
-    let center_zoom = {
-        let zoom_at = zoom_at.clone();
-        move |factor: f64| {
-            let a = area.get_value();
-            zoom_at(factor, Point::new(a.width / 2.0, a.height / 2.0));
-        }
-    };
-
-    let draw_source = source.clone();
-    let surface = canvas(move |p, size| {
-        area.update_value(|a| *a = size);
-        let rect = Rect::from_origin_size(Point::ZERO, size);
-        p.fill_rect(rect, theme().input_background);
-        let image = draw_source();
-        let (w, h) = image.size();
-        let fit = (size.width / w.max(1) as f64).min(size.height / h.max(1) as f64);
-        let scale = fit * zoom.get();
-        let origin = Vec2::new(
-            size.width / 2.0 - w as f64 * scale / 2.0,
-            size.height / 2.0 - h as f64 * scale / 2.0,
-        ) + offset.get();
-        p.push_clip(ClipRef::fill(rect.to_path(0.1)));
-        p.draw_image(
-            image.brush(),
-            Affine::translate(origin) * Affine::scale(scale),
-        );
-        p.pop_clip();
-    });
-    let drag_clamp = clamp.clone();
-    let wheel_zoom = zoom_at.clone();
-    let tap_zoom = zoom_at.clone();
-    let gestures = surface
-        .on_drag(move |d| {
-            let moved = offset.get_untracked() + d.delta;
-            offset.set(drag_clamp(zoom.get_untracked(), moved));
-        })
-        .on_pinch(move |e| wheel_zoom(e.scale, e.center))
-        .on_tap(move |t| {
-            if t.count >= 2 {
-                if zoom.get_untracked() > 1.01 {
-                    zoom.set(1.0);
-                    offset.set(Vec2::ZERO);
-                } else {
-                    tap_zoom(2.5, t.position);
-                }
+        // The image's size in view pixels at zoom 1 (fitted).
+        let fitted = {
+            let source = source.clone();
+            move || {
+                let (w, h) = source.as_ref()().size();
+                let a = area.get_value();
+                let fit = (a.width / w.max(1) as f64).min(a.height / h.max(1) as f64);
+                Size::new(w as f64 * fit, h as f64 * fit)
             }
-        });
-
-    let tool = |label: crate::view::AnyView, tip: crate::i18n::Tr, on_click: Box<dyn Fn()>| {
-        button(label)
-            .on_click(on_click)
-            .style(|s| {
-                s.padding_xy(10.0, 4.0)
-                    .background(Color::from_rgba8(0, 0, 0, 140))
-                    .border_color(Color::TRANSPARENT)
-                    .color(Color::WHITE)
-                    .hovered(|s| s.background(Color::from_rgba8(0, 0, 0, 190)))
-            })
-            .label(tip.clone())
-            .tooltip(tip)
-    };
-    let (zoom_in, zoom_out) = (center_zoom.clone(), center_zoom);
-    let toolbar = row((
-        tool(
-            "−".into_any(),
-            crate::i18n::ui("zoom_out"),
-            Box::new(move || zoom_out(1.0 / 1.5)),
-        ),
-        tool(
-            crate::i18n::ui("fit").into_any(),
-            crate::i18n::ui("fit_to_view"),
-            Box::new(move || {
+        };
+        // Keeps the image covering the view along each axis it is larger than.
+        let clamp = {
+            let fitted = fitted.clone();
+            move |zoom: f64, offset: Vec2| {
+                let a = area.get_value();
+                let f = fitted();
+                let limit = |image: f64, view: f64| ((image * zoom - view) / 2.0).max(0.0);
+                Vec2::new(
+                    offset
+                        .x
+                        .clamp(-limit(f.width, a.width), limit(f.width, a.width)),
+                    offset
+                        .y
+                        .clamp(-limit(f.height, a.height), limit(f.height, a.height)),
+                )
+            }
+        };
+        // Zooms by `factor` keeping the point `at` (view coordinates) fixed.
+        let zoom_at = {
+            let clamp = clamp.clone();
+            move |factor: f64, at: Point| {
+                let a = area.get_value();
+                let old = zoom.get_untracked();
+                let new = (old * factor).clamp(1.0, MAX_ZOOM);
+                let ratio = new / old;
+                let from_center = Vec2::new(at.x - a.width / 2.0, at.y - a.height / 2.0);
+                let moved = from_center - (from_center - offset.get_untracked()) * ratio;
                 deltaui_reactive::batch(|| {
-                    zoom.set(1.0);
-                    offset.set(Vec2::ZERO);
+                    zoom.set(new);
+                    offset.set(if new <= 1.0 {
+                        Vec2::ZERO
+                    } else {
+                        clamp(new, moved)
+                    });
+                });
+            }
+        };
+        let center_zoom = {
+            let zoom_at = zoom_at.clone();
+            move |factor: f64| {
+                let a = area.get_value();
+                zoom_at(factor, Point::new(a.width / 2.0, a.height / 2.0));
+            }
+        };
+
+        let draw_source = source.clone();
+        let surface = canvas(move |p, size| {
+            area.update_value(|a| *a = size);
+            let rect = Rect::from_origin_size(Point::ZERO, size);
+            p.fill_rect(rect, theme().input_background);
+            let image = draw_source();
+            let (w, h) = image.size();
+            let fit = (size.width / w.max(1) as f64).min(size.height / h.max(1) as f64);
+            let scale = fit * zoom.get();
+            let origin = Vec2::new(
+                size.width / 2.0 - w as f64 * scale / 2.0,
+                size.height / 2.0 - h as f64 * scale / 2.0,
+            ) + offset.get();
+            p.push_clip(ClipRef::fill(rect.to_path(0.1)));
+            p.draw_image(
+                image.brush(),
+                Affine::translate(origin) * Affine::scale(scale),
+            );
+            p.pop_clip();
+        });
+        let drag_clamp = clamp.clone();
+        let wheel_zoom = zoom_at.clone();
+        let tap_zoom = zoom_at.clone();
+        let gestures = surface
+            .on_drag(move |d| {
+                let moved = offset.get_untracked() + d.delta;
+                offset.set(drag_clamp(zoom.get_untracked(), moved));
+            })
+            .on_pinch(move |e| wheel_zoom(e.scale, e.center))
+            .on_tap(move |t| {
+                if t.count >= 2 {
+                    if zoom.get_untracked() > 1.01 {
+                        zoom.set(1.0);
+                        offset.set(Vec2::ZERO);
+                    } else {
+                        tap_zoom(2.5, t.position);
+                    }
+                }
+            });
+
+        let tool = |label: crate::view::AnyView, tip: crate::i18n::Tr, on_click: Box<dyn Fn()>| {
+            button(label)
+                .on_click(on_click)
+                .style(|s| {
+                    s.padding_xy(10.0, 4.0)
+                        .background(Color::from_rgba8(0, 0, 0, 140))
+                        .border_color(Color::TRANSPARENT)
+                        .color(Color::WHITE)
+                        .hovered(|s| s.background(Color::from_rgba8(0, 0, 0, 190)))
                 })
-            }),
-        ),
-        tool(
-            "+".into_any(),
-            crate::i18n::ui("zoom_in"),
-            Box::new(move || zoom_in(1.5)),
-        ),
-    ))
-    .style(|s| s.gap(4.0));
-    zstack((
-        gestures,
-        place(UnitPoint::BOTTOM, toolbar).style(|s| s.padding_each(0.0, 0.0, 10.0, 0.0)),
-    ))
-    .style(|s| s.fill_width().height(360.0).rounded_large())
-    .build()
+                .label(tip.clone())
+                .tooltip(tip)
+        };
+        let (zoom_in, zoom_out) = (center_zoom.clone(), center_zoom);
+        let toolbar = row((
+            tool(
+                "−".into_any(),
+                crate::i18n::ui("zoom_out"),
+                Box::new(move || zoom_out(1.0 / 1.5)),
+            ),
+            tool(
+                crate::i18n::ui("fit").into_any(),
+                crate::i18n::ui("fit_to_view"),
+                Box::new(move || {
+                    deltaui_reactive::batch(|| {
+                        zoom.set(1.0);
+                        offset.set(Vec2::ZERO);
+                    })
+                }),
+            ),
+            tool(
+                "+".into_any(),
+                crate::i18n::ui("zoom_in"),
+                Box::new(move || zoom_in(1.5)),
+            ),
+        ))
+        .style(|s| s.gap(4.0));
+        zstack((
+            gestures,
+            place(UnitPoint::BOTTOM, toolbar).style(|s| s.padding_each(0.0, 0.0, 10.0, 0.0)),
+        ))
+        .style(|s| s.fill_width().height(360.0).rounded_large())
+        .build()
+    })
 }
+
+crate::view::element_view!(
+    /// What [`lightbox`] returns.
+    LightboxView
+);
 
 /// An image viewer in a dialog: click outside or press Escape to close.
 ///
@@ -428,18 +440,20 @@ pub fn image_viewer(source: impl Fn() -> ImageSource + 'static) -> Element {
 /// ```ignore
 /// lightbox(open, move || photo.get())
 /// ```
-pub fn lightbox(open: Signal<bool>, source: impl Fn() -> ImageSource + 'static) -> Element {
-    let source = Rc::new(source);
-    modal(open, move || {
-        let source = source.clone();
-        let window = crate::window::current_window_handle();
-        // 760 x 480 px, or what a smaller window has room for.
-        column((image_viewer(move || source()),)).style(move |s| {
-            s.size(
-                crate::window::fit_width(window, 760.0, 16.0),
-                crate::window::fit_height(window, 480.0, 16.0),
-            )
-            .padding(8.0)
-        })
+pub fn lightbox(open: Signal<bool>, source: impl Fn() -> ImageSource + 'static) -> LightboxView {
+    LightboxView::new(move || {
+        let source = Rc::new(source);
+        crate::view::View::build(modal(open, move || {
+            let source = source.clone();
+            let window = crate::window::current_window_handle();
+            // 760 x 480 px, or what a smaller window has room for.
+            column((image_viewer(move || source()),)).style(move |s| {
+                s.size(
+                    crate::window::fit_width(window, 760.0, 16.0),
+                    crate::window::fit_height(window, 480.0, 16.0),
+                )
+                .padding(8.0)
+            })
+        }))
     })
 }

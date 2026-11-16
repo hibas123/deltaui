@@ -491,7 +491,7 @@ pub fn suspense<F: View, V: View>(
     });
     let fallback = fallback().build();
     let resolved = Cell::new(false);
-    crate::widgets::switcher(
+    crate::view::View::build(crate::widgets::switcher(
         move || {
             if !resolved.get() && ctx.pending() == 0 {
                 resolved.set(true);
@@ -499,5 +499,5 @@ pub fn suspense<F: View, V: View>(
             usize::from(resolved.get())
         },
         (fallback, content),
-    )
+    ))
 }
