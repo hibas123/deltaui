@@ -24,11 +24,15 @@ use quote::{quote, quote_spanned};
 use syn::parse::{Parse, ParseStream};
 use syn::{Block, Expr, Ident, LitStr, Pat, Path, Result, Token, braced, parenthesized, token};
 
-/// Methods that wrap the view into another type (`ViewExt`): they are applied after the
-/// widget's own methods, so the order in which they are written doesn't matter.
+/// Methods that wrap the view into another type (`ViewExt`, and the methods of the wrappers):
+/// they are applied after the widget's own methods, so the order in which they are written doesn't
+/// matter. `crates/deltaui/tests/ui_macro.rs` checks that every `ViewExt` method is here.
 const LATE: &[&str] = &[
     "style",
     "flex",
+    "flex_equal",
+    "keep_focus",
+    "accessible_name",
     "disabled",
     "align_self",
     "on_tap",

@@ -214,3 +214,50 @@ fn for_loop_style_and_ordering_of_late_modifiers() {
         assert!(h.find_text(t).is_some(), "{t}");
     }
 }
+
+/// INC-14: `ui!` applies the methods that wrap a view (`ViewExt`) after the widget's own ones; it
+/// knows them from a list (`LATE` in `crates/macros/src/ui.rs`). Every `ViewExt` method must be
+/// on it, or writing it before a widget method changes the type and that method is not found.
+#[test]
+fn the_macro_knows_every_wrapping_method() {
+    let view = include_str!("../src/view.rs");
+    let macro_src = include_str!("../../macros/src/ui.rs");
+    let trait_body = view
+        .split("pub trait ViewExt")
+        .nth(1)
+        .and_then(|rest| rest.split("\n}\n").next())
+        .expect("ViewExt in view.rs");
+    let methods: Vec<&str> = trait_body
+        .lines()
+        .filter_map(|l| l.trim().strip_prefix("fn "))
+        .filter_map(|l| l.split(['(', '<']).next())
+        .collect();
+    assert!(methods.len() > 10, "found {methods:?}");
+    let late = macro_src
+        .split("const LATE: &[&str] = &[")
+        .nth(1)
+        .and_then(|rest| rest.split("];").next())
+        .expect("LATE in ui.rs");
+    let missing: Vec<&&str> = methods
+        .iter()
+        .filter(|m| !late.contains(&format!("\"{m}\"")))
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "add to LATE in crates/macros/src/ui.rs: {missing:?}"
+    );
+}
+
+/// A wrapping method written before a widget method still finds it.
+#[test]
+fn wrapping_methods_can_come_before_widget_methods() {
+    let h = Harness::with_size(300, 100, || {
+        ui! {
+            column {
+                button("A").keep_focus().accessible_name("first").on_click(|| {}),
+                button("B").flex_equal(1.0).on_click(|| {}),
+            }
+        }
+    });
+    assert!(h.find_text("A").is_some() && h.find_text("B").is_some());
+}
