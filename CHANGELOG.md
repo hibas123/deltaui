@@ -24,6 +24,7 @@ Phases 1 and 2 of the audit roadmap. Phase 2 is the breaking release 0.1.0; the
 - `deltaui::Error` is an enum (`Unsupported`, `PermissionDenied`, `Network`, `Platform`, non-exhaustive) instead of a string wrapper. `App::run` returns it, `notify` returns `Result<(), Error>` instead of `bool`, and `net::send` and `net::Stream::next` fail with `Error::Network` instead of a `String`. `CameraError` converts into it (API-10).
 - Fonts are `impl Into<FontData>`: `include_bytes!(..)` as before, or a `Vec<u8>`, `Arc<[u8]>` or `peniko::Blob` loaded at run time, without leaking (`App::font`, `default_font`, `monospace_font`, `register_font`, `mark_default`, `mark_monospace`, `register_font_lazy`, the harness). `registered_fonts()` returns `FontData` (API-12, MIS-04).
 - Family names are `impl AsRef<str>` in `TextView::family`, `Span::family` and the text fields' `family`; `family_name(name)` turns a name read at run time into the `&'static str` that `Theme::font_family` and `TextStyle` hold, once per distinct name (API-12, MIS-04).
+- `TextView::align(TextAlign::Start | Center | End | Justify)` places the lines of a label in its box, and `TextView::max_lines(n)` wraps onto at most `n` lines with "…" at the end of the last one (MIS-04).
 - `docs/conventions.md` writes the API conventions down; `tests/conventions.rs` checks that constructors return builder views, inputs take bindings and callbacks are `FnMut` (API-02).
 
 ### Added

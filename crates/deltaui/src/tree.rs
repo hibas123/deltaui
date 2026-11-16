@@ -13,7 +13,7 @@ use taffy::Style as TStyle;
 use taffy::prelude::*;
 
 use crate::style::{Style, Variant};
-use crate::text::{Overflow, TextLeaf, TextStyle};
+use crate::text::{Overflow, TextAlign, TextLeaf, TextStyle};
 
 /// Interaction state a custom leaf draws itself in.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1375,6 +1375,22 @@ impl Tree {
             leaf.color = color; // no relayout: color is not part of the shaped layout
             self.node_mut(id).scene = None;
         }
+    }
+
+    /// Where the lines of a text node sit, and at most how many there are (wrapping text).
+    pub fn set_text_layout(&mut self, id: NodeId, align: TextAlign, max_lines: Option<u32>) {
+        if let Some(Ctx::Text(leaf)) = self.taffy.get_node_context_mut(id) {
+            if leaf.align == align && leaf.max_lines == max_lines {
+                return;
+            }
+            leaf.align = align;
+            leaf.max_lines = max_lines;
+            leaf.invalidate();
+        } else {
+            return;
+        }
+        self.taffy.mark_dirty(id).unwrap();
+        self.node_mut(id).scene = None;
     }
 
     /// How the text of a text node is cut off; `None` for other nodes.

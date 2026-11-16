@@ -27,6 +27,8 @@ pub struct TextView {
     letter_spacing: f32,
     line_height: Option<f32>,
     features: Option<&'static str>,
+    align: crate::text::TextAlign,
+    max_lines: Option<u32>,
     /// A color of the theme, read when painting.
     tone: Option<fn(&crate::Theme) -> crate::Color>,
     mods: crate::view::Mods,
@@ -53,6 +55,8 @@ pub fn text(text: impl IntoText) -> TextView {
         themed_size: Some(crate::Theme::font_base),
         weight: None,
         overflow: Overflow::Visible,
+        align: crate::text::TextAlign::Start,
+        max_lines: None,
         selectable: false,
         mono: false,
         family: None,
@@ -69,6 +73,21 @@ impl TextView {
     /// `.style(|s| s.width(300.0))` or inside a fixed-width container).
     pub fn wrap(mut self) -> Self {
         self.overflow = Overflow::Wrap;
+        self
+    }
+
+    /// Where the lines sit in the label's box: `text(t).wrap().align(TextAlign::Center)`
+    /// centers every line of a wrapped paragraph. A one-line label is moved inside a box wider
+    /// than its text (`.fill_width()`).
+    pub fn align(mut self, align: crate::text::TextAlign) -> Self {
+        self.align = align;
+        self
+    }
+
+    /// Wraps the text onto at most `n` lines; if there is more, the last line ends in "…".
+    pub fn max_lines(mut self, n: u32) -> Self {
+        self.overflow = Overflow::Wrap;
+        self.max_lines = Some(n);
         self
     }
 
@@ -236,6 +255,9 @@ impl crate::view::Widget for TextView {
         });
         let id = with_tree(|t| {
             let id = t.new_text(initial.to_string(), style, None, self.overflow);
+            if self.align != crate::text::TextAlign::Start || self.max_lines.is_some() {
+                t.set_text_layout(id, self.align, self.max_lines);
+            }
             if self.size.is_none() {
                 t.set_text_rule(id, self.themed_size);
             }

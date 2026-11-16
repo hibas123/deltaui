@@ -442,6 +442,32 @@ pub fn shape(text: &str, style: &TextStyle, scale: f32) -> Layout<BrushIndex> {
     })
 }
 
+/// How the lines of a text sit in its box.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Hash)]
+pub enum TextAlign {
+    /// Left in left-to-right text, right in right-to-left text.
+    #[default]
+    Start,
+    /// Centered.
+    Center,
+    /// Right in left-to-right text, left in right-to-left text.
+    End,
+    /// Lines stretched to the width of the box, except the last one.
+    Justify,
+}
+
+impl TextAlign {
+    fn parley(self) -> parley::layout::Alignment {
+        use parley::layout::Alignment;
+        match self {
+            TextAlign::Start => Alignment::Start,
+            TextAlign::Center => Alignment::Center,
+            TextAlign::End => Alignment::End,
+            TextAlign::Justify => Alignment::Justify,
+        }
+    }
+}
+
 /// What a text leaf does with text wider than its box.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Overflow {
@@ -465,6 +491,10 @@ pub struct TextLeaf {
     pub overflow: Overflow,
     /// Derives the size from the theme (so it follows theme changes).
     pub rule: Option<fn(&crate::Theme) -> f32>,
+    /// Where the lines sit in the box.
+    pub align: TextAlign,
+    /// For wrapping text: at most this many lines, the last one ending in "…" if there is more.
+    pub max_lines: Option<u32>,
     layout: Option<Layout<BrushIndex>>,
     broken_at: Option<Option<f32>>,
     last: Option<(Option<f32>, (f32, f32))>,
@@ -480,6 +510,8 @@ impl TextLeaf {
             color,
             overflow,
             rule: None,
+            align: TextAlign::Start,
+            max_lines: None,
             layout: None,
             broken_at: None,
             last: None,
@@ -512,9 +544,16 @@ impl TextLeaf {
         {
             return r;
         }
+        let max_lines = self.max_lines.filter(|_| self.wraps());
         let layout = self.shaped();
         layout.break_all_lines(max_width);
-        let r = (layout.full_width().ceil(), layout.height().ceil());
+        let height = match max_lines {
+            Some(n) if layout.len() > n as usize => layout
+                .get(n.max(1) as usize - 1)
+                .map_or(layout.height(), |line| line.metrics().max_coord),
+            _ => layout.height(),
+        };
+        let r = (layout.full_width().ceil(), height.ceil());
         self.broken_at = Some(max_width);
         self.last = Some((max_width, r));
         r
@@ -523,17 +562,25 @@ impl TextLeaf {
     /// The layout, broken for painting at `width`. With an ellipsis, the layout of the text
     /// cut to fit.
     pub fn layout_for(&mut self, width: f32) -> &Layout<BrushIndex> {
+        let align = self.align;
+        let aligned = |layout: &mut Layout<BrushIndex>| {
+            if align != TextAlign::Start {
+                layout.align(Some(width), align.parley(), Default::default());
+            }
+        };
         if self.overflow == Overflow::Ellipsis {
             let natural = self.measure(None).0;
             if natural > width + 0.5 {
                 let key = width.round() as u32;
                 if !matches!(&self.cut, Some((w, _)) if *w == key) {
-                    let text = self.fit_ellipsis(width);
+                    let text = fit_ellipsis(&self.text, &self.style, width);
                     let mut layout = shape(&text, &self.style, 1.0);
                     layout.break_all_lines(None);
                     self.cut = Some((key, layout));
                 }
-                return &self.cut.as_ref().unwrap().1;
+                let layout = &mut self.cut.as_mut().unwrap().1;
+                aligned(layout);
+                return layout;
             }
         }
         let want = if self.wraps() { Some(width) } else { None };
@@ -543,38 +590,79 @@ impl TextLeaf {
             layout.break_all_lines(want);
             self.broken_at = Some(want);
         }
-        self.layout.as_ref().unwrap()
+        if let Some(n) = self
+            .max_lines
+            .filter(|_| self.wraps())
+            .map(|n| n.max(1) as usize)
+        {
+            let layout = self.layout.as_ref().unwrap();
+            if layout.len() > n {
+                // The lines before the last one as they are, the last one cut with "…".
+                let key = width.round() as u32;
+                if !matches!(&self.cut, Some((w, _)) if *w == key) {
+                    let start = layout.get(n - 1).map_or(0, |l| l.text_range().start);
+                    let rest = fit_ellipsis(&self.text[start..], &self.style, width);
+                    let text = format!("{}{rest}", &self.text[..start]);
+                    let mut cut = shape(&text, &self.style, 1.0);
+                    cut.break_all_lines(Some(width));
+                    self.cut = Some((key, cut));
+                }
+                let layout = &mut self.cut.as_mut().unwrap().1;
+                aligned(layout);
+                return layout;
+            }
+        }
+        let layout = self.layout.as_mut().unwrap();
+        aligned(layout);
+        layout
     }
 
     /// Whether the text is cut with an ellipsis at `width`.
     pub fn is_cut(&mut self, width: f32) -> bool {
-        self.overflow == Overflow::Ellipsis && self.measure(None).0 > width + 0.5
+        match (self.overflow, self.max_lines) {
+            (Overflow::Ellipsis, _) => self.measure(None).0 > width + 0.5,
+            (Overflow::Wrap, Some(n)) => {
+                let layout = self.shaped();
+                layout.break_all_lines(Some(width));
+                let cut = layout.len() > n.max(1) as usize;
+                self.broken_at = Some(Some(width));
+                self.last = None;
+                cut
+            }
+            _ => false,
+        }
     }
 
-    /// The longest prefix that fits `width` together with "…". It ends at a grapheme cluster
-    /// boundary, so an emoji sequence or a letter with combining marks is never cut in half.
+    #[cfg(test)]
     fn fit_ellipsis(&self, width: f32) -> String {
-        use unicode_segmentation::UnicodeSegmentation;
-        let chars: Vec<(usize, &str)> = self.text.grapheme_indices(true).collect();
-        let (mut lo, mut hi) = (0usize, chars.len());
-        let fits = |n: usize| {
-            let end = chars.get(n).map(|c| c.0).unwrap_or(self.text.len());
-            let candidate = format!("{}…", self.text[..end].trim_end());
-            let mut l = shape(&candidate, &self.style, 1.0);
-            l.break_all_lines(None);
-            l.full_width() <= width
-        };
-        while lo < hi {
-            let mid = (lo + hi).div_ceil(2);
-            if fits(mid) {
-                lo = mid;
-            } else {
-                hi = mid - 1;
-            }
-        }
-        let end = chars.get(lo).map(|c| c.0).unwrap_or(self.text.len());
-        format!("{}…", self.text[..end].trim_end())
+        fit_ellipsis(&self.text, &self.style, width)
     }
+}
+
+/// The longest prefix of `text` that fits `width` on one line together with "…". It ends at a
+/// grapheme cluster boundary, so an emoji sequence or a letter with combining marks is never
+/// cut in half.
+fn fit_ellipsis(text: &str, style: &TextStyle, width: f32) -> String {
+    use unicode_segmentation::UnicodeSegmentation;
+    let chars: Vec<(usize, &str)> = text.grapheme_indices(true).collect();
+    let (mut lo, mut hi) = (0usize, chars.len());
+    let fits = |n: usize| {
+        let end = chars.get(n).map(|c| c.0).unwrap_or(text.len());
+        let candidate = format!("{}…", text[..end].trim_end());
+        let mut l = shape(&candidate, style, 1.0);
+        l.break_all_lines(None);
+        l.full_width() <= width
+    };
+    while lo < hi {
+        let mid = (lo + hi).div_ceil(2);
+        if fits(mid) {
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    let end = chars.get(lo).map(|c| c.0).unwrap_or(text.len());
+    format!("{}…", text[..end].trim_end())
 }
 
 #[cfg(test)]
