@@ -28,6 +28,9 @@ Phases 1 and 2 of the audit roadmap. Phase 2 is the breaking release 0.1.0; the
 - `wrap` starts the items of a line at its top instead of centering them, so cards of different heights line up; `.center_items()` gives the old look (VIS-05).
 - `button(..).action(action, input)` dispatches an action and stays disabled with a spinner while it runs; `confirm(..).then(f)` runs `f` if confirmed, without an `async` block; `Action::on_result(f)` runs code after every dispatch (CON-04).
 - The README shows how to share app state without a `.clone()` per closure: `provide_context` / `expect_context` (also in handlers) and `StoredValue` (CON-02).
+- Every doc example compiles (212 of them; before, 202 were `ignore`d and could drift); a test keeps it so, and CI builds the API docs with warnings denied. Leftover links to Masonry items in the docs are gone (API-08).
+- `Location` is exported, so a `Route` can be implemented outside the crate.
+- `scripts/screenshots.sh` pins the English locale (on a German system it captured the wrong pages) and stops with the error when a script step finds no label (API-08).
 - `docs/conventions.md` writes the API conventions down; `tests/conventions.rs` checks that constructors return builder views, inputs take bindings and callbacks are `FnMut` (API-02).
 
 ### Added

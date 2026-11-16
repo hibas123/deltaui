@@ -106,7 +106,14 @@ impl GroupedListHandle {
 /// `source` and shows [`Listing::Ranked`] results as one list without headers. Pair it with a
 /// search field: `Listing::for_query(items, &query.get(), |i| i.name.clone())`.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # #[derive(Clone, PartialEq)] struct AppEntry { label: String }
+/// # fn main() { let _ = {
+/// # let all = signal(Vec::<AppEntry>::new());
+/// # let query = signal(String::new());
 /// let list = GroupedListHandle::new();
 /// let view = grouped_list(
 ///     &list,
@@ -115,6 +122,7 @@ impl GroupedListHandle {
 ///     |app| text(app.label.clone()),
 /// );
 /// // A letter rail: `list.letters().get()` and `list.jump(letter)` on a tap.
+/// # }; }
 /// ```
 pub fn grouped_list<T, H, V>(
     handle: &GroupedListHandle,

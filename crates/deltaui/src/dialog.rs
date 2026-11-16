@@ -1,6 +1,10 @@
 //! File dialogs: open, save, choose a folder.
 //!
-//! ```ignore
+//! ```no_run
+//! # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+//! # use deltaui::prelude::*;
+//! # use deltaui::*;
+//! # fn main() { let _ = {
 //! button("Open…").on_click(|| {
 //!     spawn_local(async {
 //!         if let Some(file) = FileDialog::new().filter("Text", &["txt", "md"]).open_file().await {
@@ -9,6 +13,7 @@
 //!         }
 //!     });
 //! })
+//! # }; }
 //! ```
 //!
 //! Desktop: the system's dialogs (XDG portal on Linux, so GTK/KDE/Hyprland dialogs; native on

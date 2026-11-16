@@ -1,15 +1,26 @@
 //! Dropdowns (choose one of several values) and comboboxes (a text field with suggestions).
 //!
-//! ```ignore
-//! dropdown(sort, [(Sort::Name, "Name"), (Sort::Size, "Size"), (Sort::Date, "Date")])
+//! ```no_run
+//! # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+//! # use deltaui::prelude::*;
+//! # use deltaui::*;
+//! # const FLAG_GB: &str = "<svg/>";
+//! # const FLAG_DE: &str = "<svg/>";
+//! # #[derive(Clone, PartialEq)] enum Sort { Name, Size, Date }
+//! # #[derive(Clone, PartialEq)] enum Lang { En, De, Fr }
+//! # fn cities_starting_with(s: &str) -> Vec<String> { vec![] }
+//! # fn main() { let _ = {
+//! # let (sort, language, city) = (signal(Sort::Name), signal(Lang::En), signal(String::new()));
+//! let by = dropdown(sort, [(Sort::Name, "Name"), (Sort::Size, "Size"), (Sort::Date, "Date")]);
 //!
-//! dropdown(language, [
+//! let lang = dropdown(language, [
 //!     DropdownOption::new(Lang::En, "English").icon(Icon::svg(FLAG_GB)),
 //!     DropdownOption::new(Lang::De, "Deutsch").icon(Icon::svg(FLAG_DE)),
 //!     DropdownOption::new(Lang::Fr, "Français").disabled(),
-//! ])
+//! ]);
 //!
 //! combobox(city, move |typed| cities_starting_with(typed))
+//! # }; }
 //! ```
 
 use std::rc::Rc;
@@ -193,16 +204,28 @@ fn row_style(highlighted: bool) -> impl Fn(crate::Style) -> crate::Style {
 /// [`DropdownOption`]s (with icons, disabled). Arrow keys change the value while closed;
 /// typing jumps to a matching option.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let size = signal("m");
 /// ui! {
 ///     dropdown(size, [("s", "Small"), ("m", "Medium"), ("l", "Large")], placeholder: "Size")
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let size = signal("m");
 /// dropdown(size, [("s", "Small"), ("m", "Medium"), ("l", "Large")]).placeholder("Size")
+/// # }; }
 /// ```
 pub fn dropdown<T: Clone + PartialEq + 'static>(
     value: impl Into<deltaui_reactive::Binding<T>>,
@@ -248,20 +271,36 @@ impl<T, F: Fn() -> Vec<DropdownOption<T>> + 'static> IntoOptions<T> for F {
 /// reads change (e.g. a list loaded from a server, or options depending on another field).
 /// The shown label follows; a value without a matching option shows the placeholder.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # #[derive(Clone)] struct City { id: u32, name: String }
+/// # fn main() { let _ = {
+/// # let city = signal(0_u32);
+/// # let cities = signal(Vec::<City>::new());
 /// ui! {
 ///     dropdown_dynamic(city, move || {
 ///         cities.get().into_iter().map(|c| DropdownOption::new(c.id, c.name)).collect()
 ///     })
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # #[derive(Clone)] struct City { id: u32, name: String }
+/// # fn main() { let _ = {
+/// # let city = signal(0_u32);
+/// # let cities = signal(Vec::<City>::new());
 /// dropdown_dynamic(city, move || {
 ///     cities.get().into_iter().map(|c| DropdownOption::new(c.id, c.name)).collect()
 /// })
+/// # }; }
 /// ```
 #[deprecated(
     since = "0.1.0",
@@ -529,16 +568,30 @@ fn option_list<T: Clone + PartialEq + 'static>(
 /// A text field bound to `value` that suggests completions while typing. Arrow keys move
 /// through the suggestions, Enter or a click takes one, Escape closes them.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let city = signal(String::new());
+/// # let names = vec![String::from("Berlin"), String::from("Bern")];
 /// ui! {
 ///     combobox(city, move |q| names.iter().filter(|n| n.starts_with(q)).cloned().collect(), placeholder: "City")
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let city = signal(String::new());
+/// # let names = vec![String::from("Berlin"), String::from("Bern")];
 /// combobox(city, move |q| names.iter().filter(|n| n.starts_with(q)).cloned().collect()).placeholder("City")
+/// # }; }
 /// ```
 pub fn combobox(
     value: impl Into<deltaui_reactive::Binding<String>>,

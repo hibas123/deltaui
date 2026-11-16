@@ -3,12 +3,17 @@
 //! The app is a `cdylib` with an `android_main` entry point that hands the activity to
 //! deltaui and then runs the app as usual:
 //!
-//! ```ignore
+//! ```no_run
+//! # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+//! # use deltaui::prelude::*;
+//! # use deltaui::*;
+//! # fn main() { let _ = {
 //! #[unsafe(no_mangle)]
 //! fn android_main(app: deltaui::android::AndroidApp) {
 //!     deltaui::android::init(app);
 //!     deltaui::App::new("My app").run(my_app).unwrap();
 //! }
+//! # }; }
 //! ```
 //!
 //! # Gradle setup
@@ -567,11 +572,16 @@ pub fn with_activity<T>(
 ///
 /// Call it on the UI thread. The signal belongs to the current component.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
 /// let apps: Signal<Option<Vec<String>>> = deltaui::android::spawn_jni(|env, activity| {
 ///     // ... JNI calls ..., returning owned data
 ///     Ok(vec![])
 /// });
+/// # }; }
 /// ```
 pub fn spawn_jni<T: Send + 'static>(
     f: impl FnOnce(&mut jni::JNIEnv<'_>, &jni::objects::JObject<'_>) -> jni::errors::Result<T>
@@ -590,8 +600,13 @@ pub fn spawn_jni<T: Send + 'static>(
 
 /// Like [`spawn_jni`], as a future: `None` when the call failed (see [`with_activity`]).
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
 /// let apps = deltaui::android::jni_async(|env, activity| Ok(list_apps(env, activity))).await;
+/// # }; }
 /// ```
 pub fn jni_async<T: Send + 'static>(
     f: impl FnOnce(&mut jni::JNIEnv<'_>, &jni::objects::JObject<'_>) -> jni::errors::Result<T>

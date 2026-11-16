@@ -1,9 +1,15 @@
 //! Toasts: short notifications at the bottom of the window that disappear on their own.
 //!
-//! ```ignore
+//! ```no_run
+//! # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+//! # use deltaui::prelude::*;
+//! # use deltaui::*;
+//! # fn main() { let _ = {
+//! # let restore = || {};
 //! toast("Saved");
 //! toast(Toast::error("Couldn't reach the server"));
 //! toast(Toast::new("3 files deleted").action("Undo", move || restore()));
+//! # }; }
 //! ```
 
 use std::cell::{Cell, RefCell};

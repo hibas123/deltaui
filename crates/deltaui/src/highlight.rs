@@ -3,10 +3,15 @@
 //!
 //! [`markdown`](crate::markdown()) uses it for its code blocks. To draw code yourself:
 //!
-//! ```ignore
+//! ```no_run
+//! # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+//! # use deltaui::prelude::*;
+//! # use deltaui::*;
+//! # fn main() { let _ = {
 //! if let Some(spans) = deltaui::highlight::spans("rust", "fn main() {}") {
-//!     rich_text(spans)
+//!     let code = rich_text(spans);
 //! }
+//! # }; }
 //! ```
 //!
 //! Colors come from the theme: keywords the accent color, strings `success`, numbers and types

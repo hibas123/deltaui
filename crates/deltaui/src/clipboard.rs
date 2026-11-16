@@ -1,13 +1,20 @@
 //! The system clipboard (text).
 //!
-//! ```ignore
-//! menu().item("Copy link", move || clipboard::write_text(url.clone()))
+//! ```no_run
+//! # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+//! # use deltaui::prelude::*;
+//! # use deltaui::*;
+//! # fn paste_into_document(text: String) {}
+//! # fn main() { let _ = {
+//! # let url = String::from("https://example.org");
+//! let m = menu().item("Copy link", move || clipboard::write_text(url.clone()));
 //!
 //! spawn_local(async move {
 //!     if let Some(text) = clipboard::read_text().await {
 //!         paste_into_document(text);
 //!     }
 //! });
+//! # }; }
 //! ```
 //!
 //! On the web, reading needs the user's permission (browsers ask, or only allow it during

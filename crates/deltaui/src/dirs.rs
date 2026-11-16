@@ -13,7 +13,7 @@
 //!
 //! Each function appends `app`, so `data_dir("notes")` is `~/.local/share/notes` on Linux (not on
 //! Android, where the directory already belongs to the app). The directory is not created. On
-//! Android call [`android::init`](crate::android::init) first.
+//! Android call `android::init` first.
 
 use std::path::PathBuf;
 

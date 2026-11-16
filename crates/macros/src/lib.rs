@@ -16,7 +16,12 @@ use syn::{Data, DeriveInput, Fields, LitStr, Path, parse_macro_input};
 /// Container attributes:
 /// - `#[store(crate = "path")]`: path to the reactive crate (default `::deltaui::reactive`).
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # #[derive(Clone, Copy, PartialEq)] enum Filter { All }
+/// # impl Filter { fn label(&self) -> &'static str { "All" } }
+/// # fn main() { let _ = {
 /// #[derive(Store, Clone)]
 /// struct Todo { title: String, done: bool }
 ///
@@ -26,6 +31,7 @@ use syn::{Data, DeriveInput, Fields, LitStr, Path, parse_macro_input};
 /// let app = store(App { filter: Filter::All, todos: vec![] });
 /// app.todos.push(Todo { title: "Docs".into(), done: false });
 /// text(move || app.filter.get().label())
+/// # }; }
 /// ```
 #[proc_macro_derive(Store, attributes(store))]
 pub fn derive_store(input: TokenStream) -> TokenStream {
@@ -190,7 +196,11 @@ fn expand(input: DeriveInput) -> syn::Result<TokenStream2> {
 /// Declarative view trees. `ui!` is sugar over the builder functions: nothing is
 /// registered, every widget function (and every component of your own) can be used.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # fn main() { let _ = {
+/// # let count = signal(0);
 /// ui! {
 ///     column(align: Align::Center) {
 ///         style { padding: 16.0, gap: 8.0 },
@@ -202,6 +212,7 @@ fn expand(input: DeriveInput) -> syn::Result<TokenStream2> {
 ///         if count.get() > 9 { text("That's a lot!") },
 ///     }
 /// }
+/// # }; }
 /// ```
 ///
 /// # Nodes

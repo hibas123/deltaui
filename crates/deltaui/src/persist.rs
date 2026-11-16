@@ -1,6 +1,10 @@
 //! State that survives the app being closed, or killed in the background (Android).
 //!
-//! ```ignore
+//! ```no_run
+//! # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+//! # use deltaui::prelude::*;
+//! # use deltaui::*;
+//! # fn main() { let _ = {
 //! // A signal that starts with the value it had last time:
 //! let name = persisted("name", String::from("Ada"));
 //! let volume = persisted("volume", 0.4);
@@ -8,6 +12,7 @@
 //! // Or bind an existing signal:
 //! let tab = signal(0usize);
 //! persist("tab", tab);
+//! # }; }
 //! ```
 //!
 //! The values are kept in a small file in the app's private data directory (Android: the

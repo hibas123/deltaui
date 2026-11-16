@@ -1,6 +1,10 @@
 //! Files dropped onto a window from the OS (file manager, desktop, browser).
 //!
-//! ```ignore
+//! ```no_run
+//! # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+//! # use deltaui::prelude::*;
+//! # use deltaui::*;
+//! # fn main() { let _ = {
 //! let win = use_window();
 //! on_file_drop(move |files| {
 //!     for file in files {
@@ -12,6 +16,7 @@
 //! });
 //! container(text("Drop files here"))
 //!     .style(move |s| s.when(win.is_file_hovering(), |s| s.border(2.0, theme().accent)))
+//! # }; }
 //! ```
 
 use std::cell::RefCell;

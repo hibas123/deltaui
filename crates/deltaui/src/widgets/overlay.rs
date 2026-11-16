@@ -469,12 +469,19 @@ pub(crate) fn layer_view(
 /// A panel sliding in from `edge` while `open` is true, above a dimmed app. Clicking
 /// outside or pressing Escape closes it.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let menu_open = signal(false);
+/// # let (go_home, settings) = (|| {}, || {});
 /// ui! {
-///     drawer(menu_open, Edge::Left, || ui! {
+///     drawer(menu_open, Edge::Left, move || ui! {
 ///         column { link("Home", go_home), link("Settings", settings) }
 ///     })
 /// }
+/// # }; }
 /// ```
 pub fn drawer<V: View>(
     open: Signal<bool>,
@@ -573,7 +580,13 @@ crate::view::element_view!(
 /// A modal dialog shown above the app while `open` is true. Clicking outside of it or
 /// pressing Escape closes it (sets `open` to false).
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let show_dialog = signal(false);
+/// # let delete = || {};
 /// ui! {
 ///     modal(show_dialog, move || ui! {
 ///         card {
@@ -584,6 +597,7 @@ crate::view::element_view!(
 ///         }
 ///     })
 /// }
+/// # }; }
 /// ```
 pub fn modal<V: View>(open: Signal<bool>, content: impl Fn() -> V + 'static) -> ModalView {
     ModalView::new(move || {
@@ -608,7 +622,11 @@ crate::view::element_view!(
 /// A floating panel anchored below `anchor` while `open` is true. Clicking elsewhere or
 /// pressing Escape closes it.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
 /// let open = signal(false);
 /// let trigger = ui! { button("Menu", on_click: move || open.update(|o| *o = !*o)) }.build();
 /// let anchor = trigger.id();
@@ -618,6 +636,7 @@ crate::view::element_view!(
 ///         popover(open, anchor, || ui! { column { button("Copy"), button("Paste") } }),
 ///     }
 /// }
+/// # }; }
 /// ```
 pub fn popover<V: View>(
     open: Signal<bool>,

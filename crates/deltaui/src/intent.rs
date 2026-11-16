@@ -2,11 +2,19 @@
 //! are started and left): a new intent reached the running activity, Home was pressed, the user
 //! is leaving.
 //!
-//! ```ignore
-//! on_home_pressed(|| {
+//! ```no_run
+//! # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+//! # use deltaui::prelude::*;
+//! # use deltaui::*;
+//! # #[derive(Clone, PartialEq)] enum Page { Home }
+//! # fn main() { let _ = {
+//! # let page = signal(Page::Home);
+//! # let drawer_open = signal(false);
+//! on_home_pressed(move || {
 //!     page.set(Page::Home);   // back to the start page, as Home does on any launcher
 //!     drawer_open.set(false);
 //! });
+//! # }; }
 //! ```
 //!
 //! With `launchMode="singleTask"` pressing Home while the app is already running reaches the

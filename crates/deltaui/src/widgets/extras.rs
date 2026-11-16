@@ -26,10 +26,16 @@ const THUMB: f64 = 8.0;
 /// A slider with two thumbs choosing a range (`low` ≤ `high`) within `range`. Drag the
 /// nearer thumb; arrow keys move the active thumb, Space switches thumbs.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let (low, high) = (signal(20.0), signal(80.0));
 /// ui! {
 ///     range_slider(low, high, 0.0..=100.0, step: 5.0)
 /// }
+/// # }; }
 /// ```
 pub fn range_slider(
     low: impl Into<deltaui_reactive::Binding<f64>>,
@@ -227,10 +233,15 @@ crate::view::modifiers!(widget RangeSliderView);
 
 /// Children laid out in rows that wrap onto new lines when space runs out.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
 /// ui! {
 ///     wrap(gap: 6.0) { chip("Rust"), chip("Wasm"), chip("GPU") }
 /// }
+/// # }; }
 /// ```
 pub fn wrap<C: ViewSeq>(children: C) -> WrapView<C> {
     WrapView {
@@ -302,16 +313,28 @@ crate::view::modifiers!(widget impl[C: ViewSeq] WrapView<C>);
 
 /// A small pill: a label with an optional remove button, optionally clickable or selected.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let tags = signal(vec![String::from("Rust")]);
 /// ui! {
 ///     chip("Rust", on_remove: move || tags.update(|t| t.retain(|x| x != "Rust")))
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let tags = signal(vec![String::from("Rust")]);
 /// chip("Rust").on_remove(move || tags.update(|t| t.retain(|x| x != "Rust")))
+/// # }; }
 /// ```
 pub fn chip(label: impl IntoText) -> ChipView {
     ChipView {
@@ -430,16 +453,28 @@ crate::view::modifiers!(widget ChipView);
 /// A field for a list of tags: chips with remove buttons and an input; Enter or a comma
 /// adds a tag, Backspace in the empty input removes the last one.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let tags = signal(Vec::<String>::new());
 /// ui! {
 ///     tag_input(tags)
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let tags = signal(Vec::<String>::new());
 /// tag_input(tags)
+/// # }; }
 /// ```
 pub fn tag_input(tags: impl Into<deltaui_reactive::Binding<Vec<String>>>) -> TagInputView {
     TagInputView {
@@ -462,10 +497,17 @@ impl TagInputView {
     /// click take one; Enter on typed text adds it as a new tag, so the user isn't limited to
     /// the suggestions.
     ///
-    /// ```ignore
+    /// ```no_run
+    /// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+    /// # use deltaui::prelude::*;
+    /// # use deltaui::*;
+    /// # fn main() { let _ = {
+    /// # let tags = signal(Vec::<String>::new());
+    /// # let known = vec![String::from("rust"), String::from("wasm")];
     /// tag_input(tags).suggestions(move |q| {
     ///     known.iter().filter(|k| k.contains(q)).cloned().collect()
     /// })
+    /// # }; }
     /// ```
     pub fn suggestions(mut self, f: impl Fn(&str) -> Vec<String> + 'static) -> Self {
         self.suggestions = Some(Rc::new(f));
@@ -621,16 +663,30 @@ crate::view::element_view!(
 /// A path of links (`Home › Projects › deltaui`); the last item is the current one. Long
 /// paths collapse their middle into a "…" menu.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let path = signal(vec![(1, String::from("Home")), (2, String::from("Docs"))]);
+/// # let go_to = |key: i32| {};
 /// ui! {
 ///     breadcrumbs(move || path.get(), move |key| go_to(key))
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let path = signal(vec![(1, String::from("Home")), (2, String::from("Docs"))]);
+/// # let go_to = |key: i32| {};
 /// breadcrumbs(move || path.get(), move |key| go_to(key))
+/// # }; }
 /// ```
 pub fn breadcrumbs<K: Clone + 'static>(
     items: impl Fn() -> Vec<(K, String)> + 'static,
@@ -733,16 +789,28 @@ crate::view::element_view!(
 /// Page buttons for `page` (1-based) out of `page_count()`: previous/next and the pages
 /// around the current one, with "…" gaps.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let (page, total_pages) = (signal(1_usize), signal(10_usize));
 /// ui! {
 ///     pagination(page, move || total_pages.get())
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let (page, total_pages) = (signal(1_usize), signal(10_usize));
 /// pagination(page, move || total_pages.get())
+/// # }; }
 /// ```
 pub fn pagination(
     page: impl Into<deltaui_reactive::Binding<usize>> + 'static,
@@ -827,16 +895,30 @@ crate::view::element_view!(
 /// A "Load more" button that shows a spinner while `loading()` and hides once
 /// `has_more()` is false.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let (loading, has_more) = (signal(false), signal(true));
+/// # let load_next_page = || {};
 /// ui! {
 ///     load_more(move || loading.get(), move || has_more.get(), load_next_page)
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let (loading, has_more) = (signal(false), signal(true));
+/// # let load_next_page = || {};
 /// load_more(move || loading.get(), move || has_more.get(), load_next_page)
+/// # }; }
 /// ```
 pub fn load_more(
     loading: impl deltaui_reactive::IntoReactive<bool> + 'static,
@@ -879,16 +961,28 @@ pub use crate::widgets::ToastKind as BannerKind;
 /// A message inside the page (unlike a toast, it stays): info, success, warning or error,
 /// with an optional action and close button.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let dismiss = || {};
 /// ui! {
 ///     banner(BannerKind::Warning, "Your trial ends in 3 days.", on_dismiss: dismiss)
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let dismiss = || {};
 /// banner(BannerKind::Warning, "Your trial ends in 3 days.").on_dismiss(dismiss)
+/// # }; }
 /// ```
 pub fn banner(kind: BannerKind, message: impl IntoText) -> BannerView {
     BannerView {
@@ -996,18 +1090,34 @@ fn banner_accent(kind: BannerKind) -> peniko::Color {
 
 /// Sections where at most one is open; `open` holds its index.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let open = signal(Some(0_usize));
+/// # let shipping = || text("Shipping options");
+/// # let payment = || text("Payment options");
 /// ui! {
 ///     accordion(open)
 ///         .section("Shipping", shipping)
 ///         .section("Payment", payment)
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let open = signal(Some(0_usize));
+/// # let shipping = || text("Shipping options");
+/// # let payment = || text("Payment options");
 /// accordion(open).section("Shipping", shipping).section("Payment", payment)
+/// # }; }
 /// ```
 pub fn accordion(open: Signal<Option<usize>>) -> AccordionView {
     AccordionView {
@@ -1115,16 +1225,28 @@ crate::view::element_view!(
 /// A step indicator: numbered circles with labels, done steps checked. Clicking a done
 /// step goes back to it.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let step = signal(0_usize);
 /// ui! {
 ///     stepper(step, ["Cart", "Address", "Payment", "Done"])
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let step = signal(0_usize);
 /// stepper(step, ["Cart", "Address", "Payment", "Done"])
+/// # }; }
 /// ```
 pub fn stepper(
     current: impl Into<deltaui_reactive::Binding<usize>> + 'static,

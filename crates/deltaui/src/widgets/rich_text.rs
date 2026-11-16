@@ -1,18 +1,23 @@
 //! Links, rich text (mixed styles in one paragraph) and simple Markdown.
 //!
-//! ```ignore
-//! rich_text([
+//! ```no_run
+//! # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+//! # use deltaui::prelude::*;
+//! # use deltaui::*;
+//! # fn main() { let _ = {
+//! let intro = rich_text([
 //!     span("Read the "),
 //!     span("docs").link_url("https://docs.rs"),
 //!     span(" or press "),
 //!     span("Ctrl+K").code(),
 //!     span(" — ").color(theme().text_muted),
 //!     span("it's quick").bold().italic(),
-//! ])
+//! ]);
 //!
-//! link("Privacy policy", || open_url("https://example.com/privacy"))
+//! let privacy = link("Privacy policy", || open_url("https://example.com/privacy"));
 //!
-//! markdown("# Notes\n\nSome **bold** text, `code` and a [link](https://example.com).\n\n- one\n- two")
+//! let notes = markdown("# Notes\n\nSome **bold** text, `code` and a [link](https://example.com).\n\n- one\n- two");
+//! # }; }
 //! ```
 
 use std::cell::{Cell, RefCell};
@@ -309,10 +314,15 @@ impl RichState {
 /// Text with mixed styles in one wrapping paragraph; see [`span`]. Links are clickable
 /// (for keyboard-reachable links use [`link`]).
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
 /// ui! {
 ///     rich_text([span("Press "), span("Ctrl+S").code(), span(" to "), span("save").bold(), span(".")])
 /// }
+/// # }; }
 /// ```
 pub fn rich_text(spans: impl IntoIterator<Item = impl Into<Span>>) -> RichTextView {
     RichTextView {
@@ -473,9 +483,14 @@ struct GroupInner {
 /// message) with the same group. Select with a drag or a double or triple click, or with a long
 /// press and the handles on a touch screen; Ctrl+C copies, Ctrl+A selects everything.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
 /// let group = SelectionGroup::new();
 /// column((selectable_markdown(&group, "# Title\n\nSome **text**."), selectable_rich_text(&group, [span("more")])))
+/// # }; }
 /// ```
 #[derive(Clone)]
 pub struct SelectionGroup(Rc<GroupInner>);
@@ -920,10 +935,15 @@ crate::view::element_view!(
 /// A link: accent colored, underlined text that runs `on_click` (click, Enter, Space).
 /// Use [`open_url`] to open a web page.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
 /// ui! {
 ///     link("Documentation", move || open_url("https://example.com/docs"))
 /// }
+/// # }; }
 /// ```
 pub fn link(label: impl IntoText + 'static, on_click: impl FnMut() + 'static) -> LinkView {
     LinkView::new(move || {
@@ -970,16 +990,26 @@ pub fn link(label: impl IntoText + 'static, on_click: impl FnMut() + 'static) ->
 /// Renders simple Markdown: headings, paragraphs, **bold**, *italic*, `code`, links,
 /// lists, block quotes, code blocks and rules. Links open in the browser.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
 /// ui! {
 ///     markdown("# Title\n\nSome **bold** text and a [link](https://example.com).")
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
 /// markdown("# Title\n\nSome **bold** text and a [link](https://example.com).")
+/// # }; }
 /// ```
 ///
 /// Code blocks are drawn as plain code, or highlighted with the `highlight` feature. Draw them
@@ -1019,8 +1049,15 @@ impl Markdown {
     /// language is the first word of the fence (`rust` for ```` ```rust ````), empty for an
     /// indented block or a fence without one.
     ///
-    /// ```ignore
+    /// ```no_run
+    /// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+    /// # use deltaui::prelude::*;
+    /// # use deltaui::*;
+    /// # fn my_block(lang: String, code: String) -> impl View { text(code) }
+    /// # fn main() { let _ = {
+    /// # let answer = String::from("```rust\nfn main() {}\n```");
     /// markdown(&answer).code_block(|lang, code| my_block(lang.to_owned(), code.to_owned()))
+    /// # }; }
     /// ```
     pub fn code_block<V: View>(mut self, draw: impl Fn(&str, &str) -> V + 'static) -> Self {
         self.code = Some(Rc::new(move |lang, code| draw(lang, code).into_any()));

@@ -1,15 +1,29 @@
 //! Drag and drop inside the app, with typed payloads.
 //!
-//! ```ignore
+//! ```no_run
+//! # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+//! # use deltaui::prelude::*;
+//! # use deltaui::*;
+//! # #[derive(Clone)] struct Item { id: u32, title: String }
+//! # type ItemId = u32;
+//! # fn row_view(item: Item) -> impl View { text(item.title) }
+//! # fn trash_view() -> impl View { text("Trash") }
+//! # fn main() { let _ = {
+//! # let item = Item { id: 1, title: "Notes".into() };
+//! # let delete = |id: ItemId| {};
 //! // Source: what is dragged, and (optionally) what follows the pointer.
-//! row_view(item).draggable(move || item.id).drag_preview(move || text(item.title.clone()))
+//! let (id, title) = (item.id, item.title.clone());
+//! let source = row_view(item)
+//!     .draggable(move || id)
+//!     .drag_preview(move || text(title.clone()));
 //!
 //! // Target: accepts payloads of one type; `over` tells whether a drag hovers it.
 //! let over = signal(false);
-//! trash_view()
+//! let target = trash_view()
 //!     .drop_target(move |id: ItemId| delete(id))
 //!     .drag_over(over)
-//!     .style(move |s| s.when(over.get(), |s| s.background(theme().danger)))
+//!     .style(move |s| s.when(over.get(), |s| s.background(theme().danger)));
+//! # }; }
 //! ```
 
 use std::any::{Any, TypeId};

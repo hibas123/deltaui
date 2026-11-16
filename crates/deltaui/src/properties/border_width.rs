@@ -29,7 +29,7 @@ impl BorderWidth {
     ///
     /// The provided `size` must be in logical pixels.
     ///
-    /// Helper function to be called in [`Widget::layout`].
+    /// Helper function to be called in `Widget::layout`.
     pub fn size_up(&self, size: Size) -> Size {
         let border_width = self.width.get();
         let width = size.width + border_width * 2.;
@@ -43,7 +43,7 @@ impl BorderWidth {
     ///
     /// The provided `size` must be in logical pixels.
     ///
-    /// Helper function to be called in [`Widget::layout`].
+    /// Helper function to be called in `Widget::layout`.
     pub fn size_down(&self, size: Size) -> Size {
         let border_width = self.width.get();
         let width = (size.width - border_width * 2.).max(0.);
@@ -72,7 +72,7 @@ impl BorderWidth {
     ///
     /// The provided `baseline` must be in logical pixels.
     ///
-    /// Helper function to be called in [`Widget::layout`].
+    /// Helper function to be called in `Widget::layout`.
     pub fn baseline_up(&self, baseline: f64) -> f64 {
         baseline + self.width.get()
     }
@@ -83,7 +83,7 @@ impl BorderWidth {
     ///
     /// The provided `baseline` must be in logical pixels.
     ///
-    /// Helper function to be called in [`Widget::layout`].
+    /// Helper function to be called in `Widget::layout`.
     pub fn baseline_down(&self, baseline: f64) -> f64 {
         baseline - self.width.get()
     }
@@ -94,7 +94,7 @@ impl BorderWidth {
     ///
     /// The provided `origin` must be in logical pixels.
     ///
-    /// Helper function to be called in [`Widget::layout`].
+    /// Helper function to be called in `Widget::layout`.
     pub fn origin_down(&self, origin: Point) -> Point {
         let border_width = self.width.get();
         origin + Vec2::new(border_width, border_width)
@@ -104,7 +104,7 @@ impl BorderWidth {
     ///
     /// Use to display a box's background.
     ///
-    /// Helper function to be called in [`Widget::paint`].
+    /// Helper function to be called in `Widget::paint`.
     pub fn bg_rect(&self, border_box: Rect, border_radius: &CornerRadius) -> RoundedRect {
         let border_width = self.width.get();
         border_box
@@ -116,7 +116,7 @@ impl BorderWidth {
     ///
     /// Use to display a box's border.
     ///
-    /// Helper function to be called in [`Widget::paint`].
+    /// Helper function to be called in `Widget::paint`.
     pub fn border_rect(&self, border_box: Rect, border_radius: &CornerRadius) -> RoundedRect {
         let border_width = self.width.get();
         border_box

@@ -1,13 +1,24 @@
 //! A table: column headers (click to sort, drag the edges to resize) over a virtualized
 //! list of rows with selection, keyboard navigation and row context menus.
 //!
-//! ```ignore
+//! ```no_run
+//! # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+//! # use deltaui::prelude::*;
+//! # use deltaui::*;
+//! # #[derive(Clone, PartialEq)] struct File { name: String, size: u64 }
+//! # fn format_size(n: u64) -> String { n.to_string() }
+//! # fn main() { let _ = {
+//! # let files = signal(Vec::<File>::new());
+//! # let selected = signal(None::<File>);
+//! # let open = |f: File| {};
+//! # let delete = |f: &File| {};
 //! table(move || files.get())
 //!     .column(table_column("Name", |f: &File| text(f.name.clone())).sort_by_key(|f| f.name.clone()))
 //!     .column(table_column("Size", |f: &File| text(format_size(f.size))).width(90.0).sort_by_key(|f| f.size))
 //!     .selection(selected)
 //!     .on_activate(move |f| open(f))
 //!     .row_menu(move |f| menu().item("Delete", move || delete(&f)))
+//! # }; }
 //! ```
 
 use std::cell::{Cell, RefCell};
@@ -95,21 +106,37 @@ impl<T: 'static> TableColumn<T> {
 /// when the data changes or is sorted; with [`Store`](crate::Store) items that's their
 /// identity.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # #[derive(Clone, PartialEq)] struct Person { name: String, age: u32 }
+/// # fn main() { let _ = {
+/// # let people = signal(Vec::<Person>::new());
+/// # let selected = signal(None::<Person>);
 /// ui! {
 ///     table(move || people.get(), selection: selected)
 ///         .column(table_column("Name", |p: &Person| text(p.name.clone())).sort_by_key(|p| p.name.clone()))
 ///         .column(table_column("Age", |p: &Person| text(p.age.to_string())).width(80.0))
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # #[derive(Clone, PartialEq)] struct Person { name: String, age: u32 }
+/// # fn main() { let _ = {
+/// # let people = signal(Vec::<Person>::new());
+/// # let selected = signal(None::<Person>);
 /// table(move || people.get())
 ///     .column(table_column("Name", |p: &Person| text(p.name.clone())).sort_by_key(|p| p.name.clone()))
 ///     .column(table_column("Age", |p: &Person| text(p.age.to_string())).width(80.0))
 ///     .selection(selected)
+/// # }; }
 /// ```
 pub fn table<T: Clone + PartialEq + 'static>(rows: impl Fn() -> Vec<T> + 'static) -> TableView<T> {
     TableView {

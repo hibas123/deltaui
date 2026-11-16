@@ -121,12 +121,19 @@ pub fn empty_state(
 /// taller than half the window. In a [compact](is_compact) window the footer sits next to the
 /// title, where the on-screen keyboard cannot cover it.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let (open, name) = (signal(false), signal(String::new()));
+/// # let (close, save) = (|| {}, || {});
 /// modal(open, move || dialog_card(
 ///     "Rename",
 ///     text_input(name),
 ///     row((button("Cancel").on_click(close), button("Save").primary().on_click(save))),
 /// ))
+/// # }; }
 /// ```
 pub fn dialog_card(title: impl IntoText, body: impl View, footer: impl View) -> impl View {
     let window = crate::use_window().size();

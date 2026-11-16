@@ -22,19 +22,34 @@ use crate::widgets::{
 
 /// Slides shown one at a time with previous/next buttons, dots and arrow-key navigation.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let photos: Vec<ImageSource> = todo!();
 /// ui! {
-///     carousel(photos.len(), move |i| image(move || photos[i].clone()), height: 240.0)
+///     carousel(photos.len(), move |i| { let p = photos[i].clone(); image(move || p.clone()) }, height: 240.0)
 ///         .autoplay(Duration::from_secs(5))
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
-/// carousel(photos.len(), move |i| image(move || photos[i].clone()))
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let photos: Vec<ImageSource> = todo!();
+/// carousel(photos.len(), move |i| {
+///     let photo = photos[i].clone();
+///     image(move || photo.clone())
+/// })
 ///     .height(240.0)
 ///     .autoplay(Duration::from_secs(5))
+/// # }; }
 /// ```
 pub fn carousel<V: View + 'static>(
     count: usize,
@@ -262,16 +277,28 @@ crate::view::element_view!(
 /// A zoomable, pannable image: drag to pan, pinch or Ctrl+wheel to zoom, double-click to
 /// zoom in or back out, and buttons for +, − and fit. The image starts fitted into the view.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let photo: Signal<ImageSource> = todo!();
 /// ui! {
 ///     image_viewer(move || photo.get(), style: { size: (640.0, 420.0) })
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let photo: Signal<ImageSource> = todo!();
 /// image_viewer(move || photo.get()).style(|s| s.size(640.0, 420.0))
+/// # }; }
 /// ```
 pub fn image_viewer(source: impl Fn() -> ImageSource + 'static) -> ImageViewerView {
     ImageViewerView::new(move || {
@@ -429,16 +456,30 @@ crate::view::element_view!(
 
 /// An image viewer in a dialog: click outside or press Escape to close.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let photo: Signal<ImageSource> = todo!();
+/// # let open = signal(false);
 /// ui! {
 ///     lightbox(open, move || photo.get())
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let photo: Signal<ImageSource> = todo!();
+/// # let open = signal(false);
 /// lightbox(open, move || photo.get())
+/// # }; }
 /// ```
 pub fn lightbox(open: Signal<bool>, source: impl Fn() -> ImageSource + 'static) -> LightboxView {
     LightboxView::new(move || {

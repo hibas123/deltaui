@@ -108,3 +108,32 @@ fn inputs_take_bindings() {
         );
     }
 }
+
+/// API-08: doc examples are compiled (`no_run` where they would open a window), never
+/// `ignore`d, so they can't drift from the API.
+#[test]
+fn doc_examples_are_compiled() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let mut offenders = Vec::new();
+    for krate in ["deltaui/src", "reactive/src", "macros/src"] {
+        let mut stack = vec![root.join(krate)];
+        while let Some(dir) = stack.pop() {
+            for entry in std::fs::read_dir(&dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    stack.push(path);
+                } else if path.extension().is_some_and(|e| e == "rs") {
+                    let text = std::fs::read_to_string(&path).unwrap();
+                    for (i, line) in text.lines().enumerate() {
+                        let t = line.trim_start();
+                        if (t.starts_with("///") || t.starts_with("//!")) && t.contains("```ignore")
+                        {
+                            offenders.push(format!("{}:{}", path.display(), i + 1));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(offenders.is_empty(), "ignored doc examples: {offenders:?}");
+}

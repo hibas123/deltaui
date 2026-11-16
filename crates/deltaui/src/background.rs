@@ -4,13 +4,21 @@
 //! is no reactor running") when polled in a `spawn_local` task. [`run`] and [`stream`] run the
 //! future on one shared runtime (two worker threads) and hand the result back:
 //!
-//! ```ignore
+//! ```no_run
+//! # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+//! # use deltaui::prelude::*;
+//! # use deltaui::*;
+//! # async fn fetch_page(url: String) -> String { url }
+//! # fn main() { let _ = {
+//! # let page = signal(String::new());
+//! # let url = String::from("https://example.org");
 //! spawn_local(async move {
 //!     let body = deltaui::background::run(async move {
-//!         reqwest::get(url).await?.text().await
+//!         fetch_page(url).await
 //!     }).await;
-//!     page.set(body.unwrap_or_default());
+//!     page.set(body);
 //! });
+//! # }; }
 //! ```
 //!
 //! On the web there is no runtime to need: the futures run on the browser's single thread (and

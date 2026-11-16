@@ -141,10 +141,17 @@ crate::view::element_view!(
 /// A list of `len()` items where only visible items are built. Items are identified by
 /// index; read your data reactively inside `item` (e.g. `move || rows.get(i)`).
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # #[derive(Store, Clone)] struct Row { name: String }
+/// # fn main() { let _ = {
+/// # let rows = store(Vec::<Row>::new());
 /// ui! {
-///     virtual_list(move || rows.len(), move |i| text(move || rows.get(i).name.get()))
+///     virtual_list(move || rows.len(), move |i| text(move || rows.get(i).map(|r| r.name.get()).unwrap_or_default()))
 /// }
+/// # }; }
 /// ```
 pub fn virtual_list<V: View>(
     len: impl deltaui_reactive::IntoReactive<usize> + 'static,

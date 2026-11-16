@@ -1,11 +1,17 @@
 //! Windows: the state of the window a component lives in, and opening more of them.
 //!
-//! ```ignore
+//! ```no_run
+//! # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+//! # use deltaui::prelude::*;
+//! # use deltaui::*;
+//! # fn settings() -> impl View { text("Settings") }
+//! # fn main() { let _ = {
 //! let settings_open = signal(false);
 //! column((
 //!     button("Settings…").on_click(move || settings_open.set(true)),
 //!     window(settings_open, WindowOptions::new("Settings").size(420.0, 320.0), settings),
 //! ))
+//! # }; }
 //! ```
 //!
 //! A window is open while its signal is `true`; the OS close button sets it to `false`.
@@ -255,10 +261,15 @@ struct WindowContext {
 
 /// Reactive state and controls of a window. Get it with [`use_window`].
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
 /// let win = use_window();
-/// text(move || format!("{:.0} × {:.0}", win.width(), win.height()))
-/// button("Compact").on_click(move || win.set_size(400.0, 300.0))
+/// let size = text(move || format!("{:.0} × {:.0}", win.width(), win.height()));
+/// let compact = button("Compact").on_click(move || win.set_size(400.0, 300.0));
+/// # }; }
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WindowHandle {

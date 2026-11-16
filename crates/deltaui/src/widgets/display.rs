@@ -20,10 +20,15 @@ crate::view::element_view!(
 
 /// Text that can be selected and copied (but not edited).
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
 /// ui! {
 ///     selectable_text("Order #12345")
 /// }
+/// # }; }
 /// ```
 pub fn selectable_text(text: impl IntoText + 'static) -> SelectableTextView {
     SelectableTextView::new(move || selectable_with(text.into_text(), None, false))
@@ -206,10 +211,16 @@ pub use crate::properties::ObjectFit as Fit;
 /// (shrunk to the width on offer). Give it a size to draw it at another one; `fit` decides how it
 /// fills that box. This holds for [`image_async`] too.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let photo: Signal<ImageSource> = todo!();
 /// ui! {
 ///     image(move || photo.get(), fit: Fit::Cover, alt: "A mountain", style: { size: (160.0, 120.0) })
 /// }
+/// # }; }
 /// ```
 pub fn image(source: impl Fn() -> ImageSource + 'static) -> ImageView {
     ImageView {
@@ -348,20 +359,32 @@ enum Loading {
 
 /// An image that loads asynchronously, with a placeholder meanwhile.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let path = String::from("photo.jpg");
 /// ui! {
 ///     image_async(move || ImageSource::load(path.clone()), fit: Fit::Cover, style: { size: (160.0, 120.0) })
 ///         .placeholder(|| container(spinner()))
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let path = String::from("photo.jpg");
 /// image_async(move || ImageSource::load(path.clone()))
 ///     .placeholder(|| container(spinner()))
 ///     .fit(Fit::Cover)
 ///     .style(|s| s.size(160.0, 120.0))
+/// # }; }
 /// ```
 pub fn image_async<F>(load: impl FnOnce() -> F + 'static) -> AsyncImageView
 where
@@ -490,12 +513,18 @@ crate::view::element_view!(
 
 /// Custom drawing. `draw` re-runs when a signal it reads changes or the size changes.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # use deltaui::kurbo::Rect;
+/// # fn main() { let _ = {
 /// ui! {
 ///     canvas(move |p, size| {
 ///         p.fill_rect(Rect::from_origin_size((0.0, 0.0), size), theme().accent);
 ///     })
 /// }
+/// # }; }
 /// ```
 pub fn canvas(draw: impl Fn(&mut Painter<'_>, Size) + 'static) -> CanvasView {
     CanvasView::new(move || {

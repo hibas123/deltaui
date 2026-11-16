@@ -271,10 +271,16 @@ pub struct Shadows {
 /// Per-widget style overrides. An unset [`Style`] (the default) changes nothing, so a theme
 /// lists only the widgets that should look different from what the tokens give:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let glow = theme().accent;
 /// Theme::dark().component(|c| {
 ///     c.button = Style::default().radius(0.0).when_hovered(|s| s.shadow(0.0, 0.0, 8.0, glow));
 /// })
+/// # }; }
 /// ```
 ///
 /// The base of a style applies below the theme's own hover, focus and disabled colors, and

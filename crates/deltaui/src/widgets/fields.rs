@@ -107,16 +107,30 @@ pub struct TextInputView {
 
 /// A single-line text field bound two-way to `value`.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let name = signal(String::new());
+/// # let greet = |n: String| {};
 /// ui! {
 ///     text_input(name, placeholder: "Your name", on_submit: move |n| greet(n))
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let name = signal(String::new());
+/// # let greet = |n: String| {};
 /// text_input(name).placeholder("Your name").on_submit(move |n| greet(n))
+/// # }; }
 /// ```
 pub fn text_input(value: impl Into<deltaui_reactive::Binding<String>>) -> TextInputView {
     let value: deltaui_reactive::Binding<String> = value.into();
@@ -139,16 +153,28 @@ pub struct TextAreaView {
 
 /// A multi-line text field bound two-way to `value`.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let notes = signal(String::new());
 /// ui! {
 ///     text_area(notes, placeholder: "Notes…", style: { height: 120.0 })
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let notes = signal(String::new());
 /// text_area(notes).placeholder("Notes…").style(|s| s.height(120.0))
+/// # }; }
 /// ```
 pub fn text_area(value: impl Into<deltaui_reactive::Binding<String>>) -> TextAreaView {
     let value: deltaui_reactive::Binding<String> = value.into();
@@ -167,10 +193,17 @@ field_view!(TextAreaView);
 
 /// A password field bound to `value`: shows dots, with a button to reveal the text.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let password = signal(String::new());
+/// # let log_in = |p: String| {};
 /// ui! {
 ///     password_input(password, placeholder: "Password", on_submit: log_in)
 /// }
+/// # }; }
 /// ```
 pub fn password_input(value: impl Into<deltaui_reactive::Binding<String>>) -> PasswordInputView {
     PasswordInputView {
@@ -275,16 +308,30 @@ crate::view::modifiers!(widget PasswordInputView);
 /// A search field bound to `query`: a magnifier, a clear button while there's text, and
 /// Escape to clear. [`on_search`](SearchFieldView::on_search) runs after typing pauses.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let query = signal(String::new());
+/// # let run_search = |q: String| {};
 /// ui! {
 ///     search_field(query, placeholder: "Search…", on_search: move |q| run_search(q))
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let query = signal(String::new());
+/// # let run_search = |q: String| {};
 /// search_field(query).placeholder("Search…").on_search(move |q| run_search(q))
+/// # }; }
 /// ```
 pub fn search_field(query: impl Into<deltaui_reactive::Binding<String>>) -> SearchFieldView {
     let query: deltaui_reactive::Binding<String> = query.into();

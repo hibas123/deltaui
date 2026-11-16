@@ -1,8 +1,14 @@
 //! Reading QR codes from images (feature `qr`). Pure Rust, so it works on every platform
 //! including the browser. To scan with the camera, see [`camera::scan_code`](crate::camera).
 //!
-//! ```ignore
+//! ```no_run
+//! # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+//! # use deltaui::prelude::*;
+//! # use deltaui::*;
+//! # fn main() { let _ = {
+//! # let (width, height, pixels) = (2_u32, 2_u32, vec![0_u8; 16]);
 //! let texts: Vec<String> = deltaui::qr::decode_rgba(width, height, &pixels);
+//! # }; }
 //! ```
 
 /// The texts of all QR codes found in an RGBA8 image (4 bytes per pixel, row by row). Empty when

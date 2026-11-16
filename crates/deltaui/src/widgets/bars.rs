@@ -35,16 +35,28 @@ fn flat_button(s: crate::Style) -> crate::Style {
 /// icon-only segment; its label-less tooltip comes from [`SegmentedView::tooltips`]).
 /// Left and right arrow keys change the value.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let view = signal("list");
 /// ui! {
 ///     segmented(view, [("list", "List"), ("grid", "Grid")])
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let view = signal("list");
 /// segmented(view, [("list", "List"), ("grid", "Grid")])
+/// # }; }
 /// ```
 pub fn segmented<T: Clone + PartialEq + 'static>(
     value: impl Into<deltaui_reactive::Binding<T>>,
@@ -204,7 +216,17 @@ enum ToolItem {
 /// A toolbar: icon buttons with tooltips, toggles, separators. Items that don't fit move
 /// into a "⋯" menu at the end.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # const NEW: &str = "<svg/>";
+/// # const SAVE: &str = "<svg/>";
+/// # const BOLD: &str = "<svg/>";
+/// # fn main() { let _ = {
+/// # let (bold, query) = (signal(false), signal(String::new()));
+/// # let new_file = || {};
+/// # let save = || {};
 /// ui! {
 ///     toolbar()
 ///         .button(Icon::svg(NEW), "New", new_file)
@@ -214,11 +236,22 @@ enum ToolItem {
 ///         .spacer()
 ///         .view(search_field(query))
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # const NEW: &str = "<svg/>";
+/// # const SAVE: &str = "<svg/>";
+/// # const BOLD: &str = "<svg/>";
+/// # fn main() { let _ = {
+/// # let (bold, query) = (signal(false), signal(String::new()));
+/// # let new_file = || {};
+/// # let save = || {};
 /// toolbar()
 ///     .button(Icon::svg(NEW), "New", new_file)
 ///     .button(Icon::svg(SAVE), "Save", save)
@@ -226,6 +259,7 @@ enum ToolItem {
 ///     .toggle(Icon::svg(BOLD), "Bold", bold)
 ///     .spacer()
 ///     .view(search_field(query))
+/// # }; }
 /// ```
 pub fn toolbar() -> ToolbarView {
     ToolbarView {
@@ -543,7 +577,12 @@ crate::view::element_view!(
 
 /// A thin bar for status information at the bottom of a window.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let count = signal(3);
 /// ui! {
 ///     status_bar {
 ///         text("{count} items"),
@@ -551,12 +590,19 @@ crate::view::element_view!(
 ///         text("UTF-8"),
 ///     }
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let count = signal(3);
 /// status_bar((text(move || format!("{} items", count.get())), spacer(), text("UTF-8")))
+/// # }; }
 /// ```
 pub fn status_bar<C: crate::view::ViewSeq>(children: C) -> StatusBarView {
     StatusBarView::new(move || {
@@ -601,7 +647,16 @@ enum NavEntry<K> {
 /// Sidebar navigation: items with icons, section titles, keyboard navigation, and a
 /// collapsed mode showing only icons (with tooltips).
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # const INBOX: &str = "<svg/>";
+/// # const SEND: &str = "<svg/>";
+/// # const TAG: &str = "<svg/>";
+/// # #[derive(Clone, PartialEq)] enum Page { Inbox, Sent, Work }
+/// # fn main() { let _ = {
+/// # let (page, narrow) = (signal(Page::Inbox), signal(false));
 /// ui! {
 ///     sidebar(page)
 ///         .item(Page::Inbox, Icon::svg(INBOX), "Inbox")
@@ -610,17 +665,28 @@ enum NavEntry<K> {
 ///         .item(Page::Work, Icon::svg(TAG), "Work")
 ///         .collapsed(narrow)
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # const INBOX: &str = "<svg/>";
+/// # const SEND: &str = "<svg/>";
+/// # const TAG: &str = "<svg/>";
+/// # #[derive(Clone, PartialEq)] enum Page { Inbox, Sent, Work }
+/// # fn main() { let _ = {
+/// # let (page, narrow) = (signal(Page::Inbox), signal(false));
 /// sidebar(page)
 ///     .item(Page::Inbox, Icon::svg(INBOX), "Inbox")
 ///     .item(Page::Sent, Icon::svg(SEND), "Sent")
 ///     .section("Labels")
 ///     .item(Page::Work, Icon::svg(TAG), "Work")
 ///     .collapsed(narrow)
+/// # }; }
 /// ```
 pub fn sidebar<K: Clone + PartialEq + 'static>(selected: Signal<K>) -> SidebarView<K> {
     SidebarView {
@@ -635,11 +701,20 @@ pub fn sidebar<K: Clone + PartialEq + 'static>(selected: Signal<K>) -> SidebarVi
 /// chosen item navigates ([`Router::push`](crate::router::Router::push)). The router stays
 /// the only source of truth; there is no signal to keep in sync.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # const HOME: &str = "<svg/>";
+/// # const KEY: &str = "<svg/>";
+/// # #[derive(Clone, PartialEq)] enum Page { Home, Keys }
+/// # impl Route for Page { fn from_location(_: &Location) -> Self { Page::Home } fn to_url(&self) -> String { "/".into() } }
+/// # fn main() { let _ = {
 /// let routes = router::<Page>();
 /// sidebar_routed(routes)
 ///     .item(Page::Home, Icon::svg(HOME), "Home")
 ///     .item(Page::Keys, Icon::svg(KEY), "API keys")
+/// # }; }
 /// ```
 pub fn sidebar_routed<R: crate::router::Route>(router: crate::router::Router<R>) -> SidebarView<R> {
     let selected = Signal::new(router.get());

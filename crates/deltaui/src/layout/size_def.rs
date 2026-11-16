@@ -8,7 +8,6 @@ use crate::util::Sanitize;
 /// This is how a parent specifies [`Dim::Auto`] behavior for its children.
 ///
 /// [`Dim::Auto`]: crate::layout::Dim::Auto
-/// [sanitized]: Sanitize
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct SizeDef {
     width: LenDef,

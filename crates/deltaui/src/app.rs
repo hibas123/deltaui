@@ -6,8 +6,14 @@ use crate::view::View;
 
 /// An application window (on the web: the page).
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn counter() -> impl View { text("0") }
+/// # fn main() -> Result<(), Box<dyn std::error::Error>> { let _ = {
 /// App::new("Counter").size(400.0, 300.0).run(counter)?;
+/// # }; Ok(()) }
 /// ```
 pub struct App {
     pub(crate) title: String,
@@ -109,9 +115,14 @@ impl App {
     /// yet: if the first frames are black, set `android:windowShowWallpaper` and
     /// `android:windowIsTranslucent` in the activity's theme).
     ///
-    /// ```ignore
+    /// ```no_run
+    /// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+    /// # use deltaui::prelude::*;
+    /// # use deltaui::*;
+    /// # fn main() { let _ = {
     /// App::new("Glass").transparent(true).blur(true)
     ///     .theme(Theme { background: rgba(24, 24, 27, 190), ..Theme::dark() })
+    /// # }; }
     /// ```
     pub fn transparent(mut self, transparent: bool) -> Self {
         self.transparent = transparent;

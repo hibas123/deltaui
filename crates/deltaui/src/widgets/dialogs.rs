@@ -1,6 +1,12 @@
 //! Ready-made dialogs you can `await`: confirm, alert, prompt.
 //!
-//! ```ignore
+//! ```no_run
+//! # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+//! # use deltaui::prelude::*;
+//! # use deltaui::*;
+//! # fn delete_files() {}
+//! # fn rename(name: String) {}
+//! # fn main() { let _ = {
 //! spawn_local(async move {
 //!     if confirm("Delete 3 files?").detail("This can't be undone.").danger().confirm_label("Delete").await {
 //!         delete_files();
@@ -10,6 +16,7 @@
 //!     }
 //!     alert("Done").await;
 //! });
+//! # }; }
 //! ```
 //!
 //! They're modal: Escape and a click outside cancel. Focus starts on the main button (or

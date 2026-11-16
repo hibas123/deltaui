@@ -56,7 +56,13 @@ pub(crate) fn strip_style(s: crate::Style) -> crate::Style {
 
 /// Tabs with titles and content. `selected` is the variant of the selected tab.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn general_settings() -> impl View { text("General") }
+/// # fn network_settings() -> impl View { text("Network") }
+/// # fn main() { let _ = {
 /// #[derive(Clone, Copy, PartialEq, Debug)]
 /// enum TabEntries {
 ///     General,
@@ -68,11 +74,18 @@ pub(crate) fn strip_style(s: crate::Style) -> crate::Style {
 ///         .tab(TabEntries::General, "General", general_settings)
 ///         .tab(TabEntries::Network, "Network", network_settings)
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn general_settings() -> impl View { text("General") }
+/// # fn network_settings() -> impl View { text("Network") }
+/// # fn main() { let _ = {
 /// #[derive(Clone, Copy, PartialEq, Debug)]
 /// enum TabEntries {
 ///     General,
@@ -82,6 +95,7 @@ pub(crate) fn strip_style(s: crate::Style) -> crate::Style {
 /// tabs(tab)
 ///     .tab(TabEntries::General, "General", general_settings)
 ///     .tab(TabEntries::Network, "Network", network_settings)
+/// # }; }
 /// ```
 ///
 /// A tab's content is built the first time it's shown and kept afterwards (switching back
@@ -253,7 +267,16 @@ crate::view::modifiers!(widget impl[K: Clone + PartialEq + 'static] TabsView<K>)
 /// `selected` holds the shown tab's key. Panels are built when first shown and kept until
 /// their tab goes away. If the selected tab disappears, its neighbor is selected.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # #[derive(Clone)] struct Doc { id: u32, title: String }
+/// # impl Doc { fn new() -> Self { Doc { id: 0, title: String::new() } } }
+/// # fn editor(d: Doc) -> impl View { text(d.title) }
+/// # fn main() { let _ = {
+/// # let docs = signal(Vec::<Doc>::new());
+/// # let current = signal(None::<u32>);
 /// ui! {
 ///     dynamic_tabs(
 ///         move || docs.get(),
@@ -265,11 +288,21 @@ crate::view::modifiers!(widget impl[K: Clone + PartialEq + 'static] TabsView<K>)
 ///         on_add: move || docs.update(|v| v.push(Doc::new())),
 ///     )
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # #[derive(Clone)] struct Doc { id: u32, title: String }
+/// # impl Doc { fn new() -> Self { Doc { id: 0, title: String::new() } } }
+/// # fn editor(d: Doc) -> impl View { text(d.title) }
+/// # fn main() { let _ = {
+/// # let docs = signal(Vec::<Doc>::new());
+/// # let current = signal(None::<u32>);
 /// dynamic_tabs(
 ///     move || docs.get(),
 ///     |d: &Doc| d.id,
@@ -280,6 +313,7 @@ crate::view::modifiers!(widget impl[K: Clone + PartialEq + 'static] TabsView<K>)
 /// .on_close(move |id| docs.update(|v| v.retain(|d| d.id != id)))
 /// .on_add(move || docs.update(|v| v.push(Doc::new())))
 /// .on_reorder(move |from, to| docs.update(|v| { let d = v.remove(from); v.insert(to, d); }))
+/// # }; }
 /// ```
 pub fn dynamic_tabs<T, K, V>(
     items: impl Fn() -> Vec<T> + 'static,

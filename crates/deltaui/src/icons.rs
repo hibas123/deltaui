@@ -3,9 +3,14 @@
 //! Every icon is an SVG string named after the Lucide icon in upper case (`trash-2` is
 //! [`TRASH_2`]); they draw in the text color. Unused ones don't end up in the binary.
 //!
-//! ```ignore
+//! ```no_run
+//! # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+//! # use deltaui::prelude::*;
+//! # use deltaui::*;
+//! # fn main() { let _ = {
 //! use deltaui::icons;
 //! icon_button(Icon::svg(icons::TRASH_2), "Delete")
+//! # }; }
 //! ```
 //!
 //! The set is a selection of the icons an app usually needs, not all of Lucide: for another icon

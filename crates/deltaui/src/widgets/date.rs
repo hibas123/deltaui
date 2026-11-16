@@ -1,11 +1,16 @@
 //! Dates and times: a calendar, a date picker field and a time input.
 //!
-//! ```ignore
+//! ```no_run
+//! # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+//! # use deltaui::prelude::*;
+//! # use deltaui::*;
+//! # fn main() { let _ = {
 //! let due = signal(None::<Date>);
-//! date_picker(due).min(Date::today())
+//! let picker = date_picker(due).min(Date::today());
 //!
 //! let at = signal(Time::new(9, 30));
 //! time_input(at)
+//! # }; }
 //! ```
 
 use std::cell::RefCell;
@@ -32,16 +37,28 @@ crate::view::element_view!(
 
 /// Hour and minute fields bound to `value`.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let start = signal(Time::new(9, 0));
 /// ui! {
 ///     time_input(start)
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let start = signal(Time::new(9, 0));
 /// time_input(start)
+/// # }; }
 /// ```
 pub fn time_input(value: impl Into<deltaui_reactive::Binding<Time>> + 'static) -> TimeInputView {
     TimeInputView::new(move || {
@@ -128,16 +145,28 @@ fn spin_field(value: Signal<i64>, max: i64) -> Element {
 /// A month calendar choosing a date for `value`. Arrow keys move by day and week, Page
 /// Up/Down by month, Enter or Space chooses.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let day = signal(None::<Date>);
 /// ui! {
 ///     calendar(day, min: Date::today())
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let day = signal(None::<Date>);
 /// calendar(day).min(Date::today())
+/// # }; }
 /// ```
 pub fn calendar(value: impl Into<deltaui_reactive::Binding<Option<Date>>>) -> CalendarView {
     let value: deltaui_reactive::Binding<Option<Date>> = value.into();
@@ -414,16 +443,28 @@ fn day_cell(
 
 /// A field showing `value` that opens a [`calendar`] below it.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let due = signal(None::<Date>);
 /// ui! {
 ///     date_picker(due, placeholder: "Due date")
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let due = signal(None::<Date>);
 /// date_picker(due).placeholder("Due date")
+/// # }; }
 /// ```
 pub fn date_picker(value: impl Into<deltaui_reactive::Binding<Option<Date>>>) -> DatePickerView {
     let value: deltaui_reactive::Binding<Option<Date>> = value.into();

@@ -48,6 +48,18 @@ steps:
       - apt-get update -qq && apt-get install -y -qq $PACKAGES
       - cargo test --locked --no-fail-fast $OURS --features deltaui/testing,deltaui/camera,deltaui/icons,deltaui/highlight
 
+  # The API docs: every example compiles (the doc tests run in `test`), and no link is broken.
+  - name: docs
+    image: *rust
+    environment:
+      <<: *env
+      RUSTDOCFLAGS: -D warnings
+    depends_on: [format]
+    commands:
+      - apt-get update -qq && apt-get install -y -qq $PACKAGES
+      - cargo doc --locked --no-deps -p deltaui -p deltaui_reactive -p deltaui_macros --all-features
+      - cargo test --locked --doc -p deltaui -p deltaui_reactive --all-features
+
   - name: check-web
     image: *rust
     environment: *env

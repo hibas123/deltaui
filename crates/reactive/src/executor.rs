@@ -291,7 +291,11 @@ pub struct UiReceiver<T> {
 /// [`spawn_local`] awaits `recv`, and the UI runs only when something arrived (no polling
 /// timer).
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui_reactive::*;
+/// # fn main() { let _ = {
+/// # let status = signal(String::new());
 /// let (tx, mut rx) = ui_channel::<String>();
 /// std::thread::spawn(move || { tx.send("done".into()).ok(); });
 /// spawn_local(async move {
@@ -299,6 +303,7 @@ pub struct UiReceiver<T> {
 ///         status.set(message);
 ///     }
 /// });
+/// # }; }
 /// ```
 ///
 /// `recv` yields `None` once every sender is dropped and the queue is empty.

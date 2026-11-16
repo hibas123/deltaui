@@ -1,9 +1,16 @@
 //! Dragging data out of the app into other apps (file manager, desktop, editors).
 //!
-//! ```ignore
+//! ```no_run
+//! # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+//! # use deltaui::prelude::*;
+//! # use deltaui::*;
+//! # fn main() { let _ = {
+//! # let row_view = text("report.pdf");
+//! # let path = std::path::PathBuf::from("report.pdf");
 //! row_view
 //!     .drag_out(move || DragData::file(path.clone()))
-//!     .on_drag_out_end(|dropped| if dropped { notify("exported") })
+//!     .on_drag_out_end(|dropped| if dropped { toast("Exported") })
+//! # }; }
 //! ```
 //!
 //! Supported on Wayland and in the browser (text everywhere; files as downloads in

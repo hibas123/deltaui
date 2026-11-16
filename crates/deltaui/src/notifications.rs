@@ -1,11 +1,16 @@
 //! System notifications (Android; other platforms do nothing yet).
 //!
-//! ```ignore
+//! ```no_run
+//! # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+//! # use deltaui::prelude::*;
+//! # use deltaui::*;
+//! # fn main() { let _ = {
 //! spawn_local(async {
 //!     if request_notification_permission().await {
 //!         notify(Notification::new("Download finished").body("report.pdf is ready"));
 //!     }
 //! });
+//! # }; }
 //! ```
 //!
 //! On Android 13 and later the person has to allow notifications first (the manifest needs

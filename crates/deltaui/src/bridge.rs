@@ -1,7 +1,12 @@
 //! Events from other threads, or from Java, as a signal: `external_signal("packages")` gives a
 //! `Signal<u32>` that ticks whenever `emit("packages")` is called, on any thread.
 //!
-//! ```ignore
+//! ```no_run
+//! # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+//! # use deltaui::prelude::*;
+//! # use deltaui::*;
+//! # fn reload_app_list() {}
+//! # fn main() { let _ = {
 //! let packages_changed = deltaui::bridge::external_signal("packages");
 //! effect(move || {
 //!     packages_changed.get();
@@ -10,6 +15,7 @@
 //!
 //! // anywhere, on any thread:
 //! deltaui::bridge::emit("packages");
+//! # }; }
 //! ```
 //!
 //! From Java call `dev.hibas.deltaui.DeltauiBridge.emit("packages")`, from a `BroadcastReceiver`

@@ -29,10 +29,15 @@ pub fn series(name: impl Into<String>, values: impl IntoIterator<Item = f64>) ->
 /// (summed if a label repeats), 0 where there is none. Use it to fill the gaps of sparse data,
 /// e.g. days without requests, so that every day has its own position on the x axis:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
 /// let days = ["Mon", "Tue", "Wed"];
 /// let counts = zero_fill(days, [("Mon", 3.0), ("Wed", 5.0)]); // [3.0, 0.0, 5.0]
 /// ChartData::new(days).series(series("requests", counts))
+/// # }; }
 /// ```
 pub fn zero_fill<L: AsRef<str>, P: AsRef<str>>(
     labels: impl IntoIterator<Item = L>,
@@ -66,10 +71,15 @@ impl Series {
 
 /// What a bar or line chart shows: the x labels (one per position) and the series.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
 /// ChartData::new(["Mon", "Tue", "Wed"])
 ///     .series(series("input", [12.0, 8.0, 15.0]))
 ///     .series(series("output", [4.0, 6.0, 9.0]))
+/// # }; }
 /// ```
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ChartData {

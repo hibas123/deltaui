@@ -128,7 +128,7 @@ pub use notifications::{
 pub use parley;
 pub use peniko;
 pub use peniko::Color;
-pub use router::{Route, Router, link_to, navigate, router};
+pub use router::{Location, Route, Router, link_to, navigate, router};
 pub use shortcuts::{Shortcut, ShortcutKey, on_key, on_shortcut};
 pub use style::{Style, Variant, animate_color, hex, rgb, rgba};
 pub use system::{

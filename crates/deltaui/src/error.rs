@@ -4,12 +4,18 @@ use std::fmt;
 
 /// Why the app could not start, or a platform service did not do what was asked.
 ///
-/// ```ignore
-/// match notify(Notification::new(1, "Done", "The export finished")) {
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let ask_again = signal(false);
+/// match notify(Notification::new("Done").body("The export finished")) {
 ///     Ok(()) => {}
 ///     Err(deltaui::Error::PermissionDenied) => ask_again.set(true),
-///     Err(e) => tracing::warn!("{e}"),
+///     Err(e) => eprintln!("{e}"),
 /// }
+/// # }; }
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]

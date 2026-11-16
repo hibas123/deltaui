@@ -3,7 +3,14 @@
 //! Natively a request runs on a thread of its own; in the browser it goes through `fetch`. The
 //! result comes back to the UI task that awaits it, so the code is the same everywhere:
 //!
-//! ```ignore
+//! ```no_run
+//! # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+//! # use deltaui::prelude::*;
+//! # use deltaui::*;
+//! # fn parse(text: &str) -> Vec<String> { vec![] }
+//! # fn main() { let _ = {
+//! # let items = signal(Vec::<String>::new());
+//! # let error = signal(String::new());
 //! use deltaui::net::{self, Request};
 //!
 //! spawn_local(async move {
@@ -13,6 +20,7 @@
 //!         Err(e) => error.set(e.to_string()),
 //!     }
 //! });
+//! # }; }
 //! ```
 //!
 //! An error status (404, 500) is a normal [`Response`]; `Err` ([`Error::Network`]) means no
@@ -59,15 +67,30 @@ impl Stream {
 
 /// Sends `request` and streams the response.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # use deltaui::net::{self, Request};
+/// # fn feed(bytes: &[u8]) {}
+/// # fn main() { let _ = {
+/// # let (url, body) = ("https://example.org", Vec::<u8>::new());
+/// # let status = signal(0_u16);
+/// # let error = signal(String::new());
+/// # spawn_local(async move {
 /// let mut response = net::stream(Request::post(url, body).with_header("Accept", "text/event-stream"));
 /// while let Some(part) = response.next().await {
 ///     match part {
 ///         Ok(net::Part::Response(head)) => status.set(head.status),
 ///         Ok(net::Part::Chunk(bytes)) => feed(&bytes),
-///         Err(e) => break error.set(e.to_string()),
+///         Err(e) => {
+///             error.set(e.to_string());
+///             break;
+///         }
 ///     }
 /// }
+/// # });
+/// # }; }
 /// ```
 pub fn stream(request: Request) -> Stream {
     let (tx, parts) = ui_channel::<Result<Part, String>>();

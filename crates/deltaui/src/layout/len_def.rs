@@ -15,21 +15,18 @@ pub enum LenDef {
     Fixed(Length),
     /// Minimum preferred border-box length.
     ///
-    /// This will result in a [`measure`] invocation, which can be slow.
+    /// This will result in a `measure` invocation, which can be slow.
     ///
-    /// [`measure`]: crate::core::Widget::measure
     MinContent,
     /// Maximum preferred border-box length.
     ///
-    /// This will result in a [`measure`] invocation, which can be slow.
+    /// This will result in a `measure` invocation, which can be slow.
     ///
-    /// [`measure`]: crate::core::Widget::measure
     MaxContent,
     /// The border-box should fit in the specified available space.
     ///
-    /// This will result in a [`measure`] invocation, which can be slow.
+    /// This will result in a `measure` invocation, which can be slow.
     ///
-    /// [`measure`]: crate::core::Widget::measure
     FitContent(Length),
 }
 

@@ -5,7 +5,7 @@ webhook, as for any repository); `ci.yaml` then runs on every push and pull requ
 
 | Workflow | When | What |
 |---|---|---|
-| `ci.yaml` | push, pull request, manual | `cargo fmt --check`; `clippy -D warnings` on our crates, with the test features and with default features; the headless tests (Vello CPU, no GPU or display); `clippy -D warnings` for the web (wasm32) and Windows (MinGW) |
+| `ci.yaml` | push, pull request, manual | `cargo fmt --check`; `clippy -D warnings` on our crates, with the test features and with default features; the headless tests (Vello CPU, no GPU or display); the API docs with warnings denied and every doc example compiled; `clippy -D warnings` for the web (wasm32) and Windows (MinGW) |
 | `android.yaml` | manual, cron | `clippy -D warnings` for Android arm64 with the NDK (r27c, about 600 MB, downloaded each time) |
 | `web.yaml` | push, pull request, manual | `scripts/web-smoke.sh`: the gallery built with Trunk and opened in headless Chromium, three pages with WebGPU and with the CPU renderer; fails on console errors, exceptions, and pages that draw nothing |
 | `windows.yaml` | push, pull request, manual | `scripts/wine-smoke.sh`: the gallery built for Windows (MinGW) and run under Wine in Xvfb with the default renderer (which has to fall back to the CPU there) and the CPU renderer; fails on an error exit or no frames |
@@ -25,6 +25,8 @@ for target in wasm32-unknown-unknown x86_64-pc-windows-gnu; do
 done
 cargo test --locked --no-fail-fast -p deltaui -p deltaui_reactive -p deltaui_macros -p gallery \
     --features deltaui/testing,deltaui/camera,deltaui/icons,deltaui/highlight
+RUSTDOCFLAGS="-D warnings" cargo doc --no-deps -p deltaui -p deltaui_reactive -p deltaui_macros --all-features
+cargo test --doc -p deltaui -p deltaui_reactive --all-features
 ```
 
 The smoke tests and the device check are scripts first, so they run the same way by hand:

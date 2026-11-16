@@ -16,12 +16,18 @@ use crate::widgets::{
 /// A titled section the user can expand and collapse by clicking its header. It starts
 /// open; use [`CollapsibleView::collapsed`] or bind it with [`CollapsibleView::open`].
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let (open, verbose, dry_run) = (signal(false), signal(false), signal(false));
 /// ui! {
 ///     collapsible("Advanced", open: open) {
 ///         column { checkbox(verbose, "Verbose output"), checkbox(dry_run, "Dry run") }
 ///     }
 /// }
+/// # }; }
 /// ```
 pub fn collapsible(title: impl IntoText, child: impl IntoChild) -> CollapsibleView {
     CollapsibleView {

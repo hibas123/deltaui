@@ -5,9 +5,8 @@ use crate::layout::{LenDef, Length};
 pub enum Dim {
     /// Automatically determine a reasonable length with a strategy chosen by the container widget.
     ///
-    /// This may result in a [`measure`] invocation, which can be slow.
+    /// This may result in a `measure` invocation, which can be slow.
     ///
-    /// [`measure`]: crate::core::Widget::measure
     #[default]
     Auto,
     /// Specific fixed [`Length`].
@@ -36,25 +35,22 @@ pub enum Dim {
     Stretch,
     /// Minimum preferred length.
     ///
-    /// This will result in a [`measure`] invocation, which can be slow.
+    /// This will result in a `measure` invocation, which can be slow.
     ///
-    /// [`measure`]: crate::core::Widget::measure
     MinContent,
     /// Maximum preferred length.
     ///
-    /// This will result in a [`measure`] invocation, which can be slow.
+    /// This will result in a `measure` invocation, which can be slow.
     ///
-    /// [`measure`]: crate::core::Widget::measure
     MaxContent,
     /// The widget should attempt to fit into the context length.
     ///
     /// If there is no context length, e.g. the container hasn't calculated its dynamic length yet,
     /// then `FitContent` will fall back to [`Auto`].
     ///
-    /// This may result in a [`measure`] invocation, which can be slow.
+    /// This may result in a `measure` invocation, which can be slow.
     ///
     /// [`Auto`]: Self::Auto
-    /// [`measure`]: crate::core::Widget::measure
     FitContent,
 }
 

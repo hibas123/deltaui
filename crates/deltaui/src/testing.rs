@@ -1,11 +1,18 @@
 //! A headless harness: runs a view without a window or a GPU. It clicks, types and renders
 //! PNGs.
 //!
-//! ```ignore
+//! ```no_run
+//! # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+//! # use deltaui::prelude::*;
+//! # use deltaui::*;
+//! # use deltaui::testing::Harness;
+//! # fn counter() -> impl View { text("Count: 0") }
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> { let _ = {
 //! let mut h = Harness::new(counter);
 //! h.click_text("+");
 //! assert!(h.find_text("Count: 1").is_some());
 //! h.render().save("counter.png")?;
+//! # }; Ok(()) }
 //! ```
 
 use deltaui_reactive::{Owner, has_blocking_work, has_pending_work, run_tasks};

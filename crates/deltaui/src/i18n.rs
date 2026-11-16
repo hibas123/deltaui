@@ -1,13 +1,19 @@
 //! Translating the UI: message catalogs per language, plurals, locale-aware numbers and dates.
 //!
-//! ```ignore
+//! ```no_run
+//! # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+//! # use deltaui::prelude::*;
+//! # use deltaui::*;
+//! # fn main() { let _ = {
+//! # let (user, n) = ("Ada", 3);
 //! // Texts live in catalogs (`key = value`, `{name}` placeholders, `key.one` / `key.other`
 //! // for plurals). Load them from files embedded in the binary:
-//! i18n::add_catalog("de", include_str!("../i18n/de.txt"));
+//! i18n::add_catalog("de", "greeting = Hallo {name}!\nfiles.one = 1 Datei\nfiles.other = {count} Dateien");
 //! i18n::use_system_locale();              // or i18n::set_locale("de")
 //!
-//! text(t("greeting").arg("name", user))   // "Hallo Ada!" – follows locale changes
-//! text(t("files").count(n))               // "1 Datei" / "3 Dateien"
+//! let hello = text(t("greeting").arg("name", user)); // "Hallo Ada!" – follows locale changes
+//! let files = text(t("files").count(n));             // "1 Datei" / "3 Dateien"
+//! # }; }
 //! ```
 //!
 //! The library's own texts (tooltips, dialog buttons, month names, …) are built in for
@@ -238,9 +244,14 @@ pub fn use_system_locale() {
 /// language when there is a catalog for it, any other value is a locale tag. Returns the choice;
 /// set it (e.g. from a language picker) to switch the UI language and remember it.
 ///
-/// ```ignore
-/// const LANGUAGES: [(&str, &str); 2] = [("en", include_str!("en.txt")), ("de", include_str!("de.txt"))];
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// const LANGUAGES: [(&str, &str); 2] = [("en", "hello = Hello"), ("de", "hello = Hallo")];
 /// let language = i18n::init_with_user_choice(&LANGUAGES, "app.language");
+/// # }; }
 /// ```
 pub fn init_with_user_choice(
     catalogs: &[(&str, &str)],
@@ -481,10 +492,18 @@ pub struct Tr {
 
 /// The text for `key` in the current language.
 ///
-/// ```ignore
-/// text(t("settings.title"))
-/// text(t("welcome").arg("name", &user.name))
-/// text(t("inbox.unread").count(unread))     // inbox.unread.one / inbox.unread.other
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # struct User { name: String }
+/// # fn main() { let _ = {
+/// # let user = User { name: "Ada".into() };
+/// # let unread = 3;
+/// let title = text(t("settings.title"));
+/// let welcome = text(t("welcome").arg("name", &user.name));
+/// let unread = text(t("inbox.unread").count(unread)); // inbox.unread.one / inbox.unread.other
+/// # }; }
 /// ```
 pub fn t(key: impl Into<String>) -> Tr {
     Tr {

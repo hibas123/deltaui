@@ -1,6 +1,12 @@
 //! Form fields with labels, help texts and validation.
 //!
-//! ```ignore
+//! ```no_run
+//! # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+//! # use deltaui::prelude::*;
+//! # use deltaui::*;
+//! # fn main() { let _ = {
+//! # let email = signal(String::new());
+//! # let sign_up = || {};
 //! let form = Form::new();
 //! column((
 //!     field("Email", text_input(email))
@@ -13,6 +19,7 @@
 //!         if form.submit() { sign_up() }
 //!     }),
 //! ))
+//! # }; }
 //! ```
 //!
 //! Errors show once the user left a field, or for all fields after [`Form::submit`].
@@ -178,16 +185,28 @@ pub mod validate {
 
 /// A labeled form field around `input`: the label above, help text or the error below.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let email = signal(String::new());
 /// ui! {
 ///     field("Email", text_input(email), help: "We never share it").required()
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let email = signal(String::new());
 /// field("Email", text_input(email)).help("We never share it").required()
+/// # }; }
 /// ```
 pub fn field<V: View>(label: impl IntoText, input: V) -> FieldView<V> {
     FieldView {

@@ -1,11 +1,16 @@
 //! A terminal window: header bar with dots and title, monospace lines in a scrolling body
 //! that follows the newest line, a blinking cursor or an input line.
 //!
-//! ```ignore
+//! ```no_run
+//! # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+//! # use deltaui::prelude::*;
+//! # use deltaui::*;
+//! # fn main() { let _ = {
 //! let lines = signal(vec![TerminalLine::input("cargo build"), TerminalLine::success("Finished")]);
 //! terminal(move || lines.get())
 //!     .title("bash")
 //!     .on_submit(move |cmd| lines.update(|l| l.push(TerminalLine::input(cmd))))
+//! # }; }
 //! ```
 
 use std::rc::Rc;
@@ -97,16 +102,30 @@ impl TerminalLine {
 /// A terminal showing the lines `lines` returns (it follows the signals it reads); see the
 /// module docs. Colors come from [`Theme::terminal`](crate::Theme::terminal).
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let lines = signal(Vec::<TerminalLine>::new());
+/// # let run_command = |cmd: String| {};
 /// ui! {
 ///     terminal(move || lines.get(), title: "build", on_submit: run_command)
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let lines = signal(Vec::<TerminalLine>::new());
+/// # let run_command = |cmd: String| {};
 /// terminal(move || lines.get()).title("build").on_submit(run_command)
+/// # }; }
 /// ```
 pub fn terminal(lines: impl Fn() -> Vec<TerminalLine> + 'static) -> TerminalView {
     TerminalView {

@@ -7,7 +7,12 @@ use peniko::Color;
 
 /// Typed visual properties of a widget. Built with chained setters:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let view = container(text("Hi"));
 /// view.style(|s| {
 ///     s.padding(8.0)
 ///         .background(rgb(30, 30, 40))
@@ -15,6 +20,7 @@ use peniko::Color;
 ///         .when_hovered(|s| s.background(rgb(50, 50, 60)))
 ///         .when_pressed(|s| s.background(rgb(20, 20, 30)))
 /// })
+/// # }; }
 /// ```
 ///
 /// Fields that are not set fall back to the theme.
@@ -69,9 +75,18 @@ pub enum Variant {
 /// A signal that fades to `target` whenever it changes, like [`tween`](crate::reactive::tween)
 /// for colors.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # use std::time::Duration;
+/// # fn main() { let _ = {
+/// # let on = signal(false);
+/// # let (accent, off) = (theme().accent, theme().border);
+/// # let view = container(empty());
 /// let fill = animate_color(Duration::from_millis(200), Easing::EaseOut, move || if on.get() { accent } else { off });
 /// view.style(move |s| s.background(fill.get()))
+/// # }; }
 /// ```
 pub fn animate_color(
     duration: std::time::Duration,

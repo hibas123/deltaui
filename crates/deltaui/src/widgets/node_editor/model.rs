@@ -341,13 +341,18 @@ impl Node {
 
 /// Describes a node to add with [`NodeGraph::add_node`](super::NodeGraph::add_node).
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
 /// NodeSpec::new("Mix")
 ///     .subtitle("Color")
 ///     .at(120.0, 80.0)
 ///     .input(Port::typed("A", 1))
 ///     .input(Port::typed("B", 1))
 ///     .output(Port::typed("Result", 1))
+/// # }; }
 /// ```
 #[derive(Clone, Debug, PartialEq)]
 pub struct NodeSpec {

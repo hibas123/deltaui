@@ -515,11 +515,16 @@ pub trait ViewExt: View + Sized {
 
     /// Records the view's node in `r`; [`NodeRef::rect`] then says where the view is.
     ///
-    /// ```ignore
+    /// ```no_run
+    /// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+    /// # use deltaui::prelude::*;
+    /// # use deltaui::*;
+    /// # fn main() { let _ = {
     /// let first = NodeRef::new();
-    /// column((text("A").node_ref(&first), text("B")))
+    /// let list = column((text("A").node_ref(&first), text("B")));
     /// // later, in a handler:
     /// let y = first.rect().map_or(0.0, |r| r.y0);
+    /// # }; }
     /// ```
     fn node_ref(self, r: &NodeRef) -> Modified<Self> {
         Modified::new(self).node_ref(r)

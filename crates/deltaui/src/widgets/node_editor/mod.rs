@@ -1,7 +1,11 @@
 //! A node editor: a large canvas of nodes with typed ports that are connected by dragging,
 //! driven by a [`NodeGraph`] whose state lives in signals.
 //!
-//! ```ignore
+//! ```no_run
+//! # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+//! # use deltaui::prelude::*;
+//! # use deltaui::*;
+//! # fn main() { let _ = {
 //! let graph = NodeGraph::new();
 //! let value = graph.add_node(
 //!     NodeSpec::new("Number").at(0.0, 0.0).output(Port::typed("value", 1)),
@@ -16,8 +20,11 @@
 //! graph.connect(PortRef::output(value, 0), PortRef::input(add, 0)).unwrap();
 //!
 //! node_editor(graph)
-//!     .on_context(move |e| graph.add_node(NodeSpec::new("Number").at(e.position.x, e.position.y)))
+//!     .on_context(move |e| {
+//!         graph.add_node(NodeSpec::new("Number").at(e.position.x, e.position.y));
+//!     })
 //!     .height(520.0)
+//! # }; }
 //! ```
 //!
 //! **Mouse and touch.** Drag a node to move it (everything selected moves along); drag from a

@@ -355,9 +355,15 @@ impl Easing {
 
 /// A signal that smoothly animates towards `target` whenever it changes.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui_reactive::*;
+/// # use std::time::Duration;
+/// # fn main() { let _ = {
+/// # let open = signal(false);
 /// let width = tween(Duration::from_millis(200), Easing::EaseOut, move || if open.get() { 240.0 } else { 0.0 });
-/// view.style(move |s| s.width(width.get()))
+/// let current_width = width.get(); // in a style closure: `s.width(width.get())`
+/// # }; }
 /// ```
 pub fn tween(
     duration: Duration,
@@ -399,9 +405,15 @@ impl<A: Lerp, B: Lerp> Lerp for (A, B) {
 
 /// Like [`tween`] for any [`Lerp`] value: points, sizes, colors as `[f32; 4]`, ….
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui_reactive::*;
+/// # use std::time::Duration;
+/// # fn main() { let _ = {
+/// # let open = signal(false);
 /// let offset = animate(Duration::from_millis(250), Easing::EaseOut, move || if open.get() { (0.0, 0.0) } else { (320.0, 0.0) });
-/// page.style(move |s| { let (x, y) = offset.get(); s.translate(x, y) })
+/// let (x, y) = offset.get(); // in a style closure: `s.translate(x, y)`
+/// # }; }
 /// ```
 pub fn animate<T: Lerp>(
     duration: Duration,

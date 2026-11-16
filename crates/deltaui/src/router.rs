@@ -6,7 +6,11 @@
 //!
 //! The address is a [`Location`] signal. An app usually maps it to its own route type:
 //!
-//! ```ignore
+//! ```no_run
+//! # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+//! # use deltaui::prelude::*;
+//! # use deltaui::*;
+//! # fn main() { let _ = {
 //! #[derive(Clone, PartialEq)]
 //! enum Page { Overview, Users, User(u32), NotFound }
 //!
@@ -31,8 +35,12 @@
 //! let router = router::<Page>();
 //! column((
 //!     router.link(Page::Users, "Users"),
-//!     dynamic(move || router.get(), |page| match page { /* … */ }),
+//!     dynamic(move || router.get(), |page| match page {
+//!         Page::Users => text("Users"),
+//!         _ => text("Overview"),
+//!     }),
 //! ))
+//! # }; }
 //! ```
 
 use std::cell::RefCell;

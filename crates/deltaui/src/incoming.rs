@@ -1,11 +1,16 @@
 //! Content other apps send to this one: the share sheet, "open with", links.
 //!
-//! ```ignore
+//! ```no_run
+//! # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+//! # use deltaui::prelude::*;
+//! # use deltaui::*;
+//! # fn main() { let _ = {
 //! on_incoming(|content| match content {
 //!     Incoming::Text(text) => println!("shared text: {text}"),
 //!     Incoming::Url(url) => println!("link: {url}"),
 //!     Incoming::Files(files) => println!("{} files", files.len()),
 //! });
+//! # }; }
 //! ```
 //!
 //! Only Android delivers anything today (an activity that was started by a share or by

@@ -1,7 +1,16 @@
 //! A tree view: nested items that expand and collapse, virtualized like a list, with
 //! selection, keyboard navigation and context menus.
 //!
-//! ```ignore
+//! ```no_run
+//! # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+//! # use deltaui::prelude::*;
+//! # use deltaui::*;
+//! # #[derive(Clone, PartialEq, Eq, Hash, Debug)] struct Entry { name: String, is_dir: bool }
+//! # fn list_children(dir: &Entry) -> Vec<Entry> { vec![] }
+//! # fn main() { let _ = {
+//! # let root_dir = Entry { name: "/".into(), is_dir: true };
+//! # let selected = signal(None::<Entry>);
+//! # let open = |e: Entry| {};
 //! tree(
 //!     move || vec![root_dir.clone()],
 //!     move |dir: &Entry| list_children(dir),
@@ -10,6 +19,7 @@
 //! .has_children(|entry| entry.is_dir)
 //! .selection(selected)
 //! .on_activate(move |entry| open(entry))
+//! # }; }
 //! ```
 
 use std::cell::{Cell, RefCell};
@@ -40,26 +50,44 @@ const INDENT: f64 = 16.0;
 /// `label` builds an item's row content. Items identify themselves by value (`Eq + Hash`),
 /// e.g. a path or an id. Children are only asked for when an item is expanded.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # use std::path::{Path, PathBuf};
+/// # fn list_dir(dir: &Path) -> Vec<PathBuf> { vec![] }
+/// # fn main() { let _ = {
+/// # let root = PathBuf::from("/");
+/// # let selected = signal(None::<PathBuf>);
 /// ui! {
 ///     tree(
-///         || vec![root.clone()],
-///         |dir: &Path| list_dir(dir),
-///         |path: &Path| text(path.display().to_string()),
+///         move || vec![root.clone()],
+///         |dir: &PathBuf| list_dir(dir),
+///         |path: &PathBuf| text(path.display().to_string()),
 ///         selection: selected,
 ///     )
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # use std::path::{Path, PathBuf};
+/// # fn list_dir(dir: &Path) -> Vec<PathBuf> { vec![] }
+/// # fn main() { let _ = {
+/// # let root = PathBuf::from("/");
+/// # let selected = signal(None::<PathBuf>);
 /// tree(
-///     || vec![root.clone()],
-///     |dir: &Path| list_dir(dir),
-///     |path: &Path| text(path.display().to_string()),
+///     move || vec![root.clone()],
+///     |dir: &PathBuf| list_dir(dir),
+///     |path: &PathBuf| text(path.display().to_string()),
 /// )
 /// .selection(selected)
+/// # }; }
 /// ```
 pub fn tree<T, V>(
     roots: impl Fn() -> Vec<T> + 'static,
@@ -91,12 +119,20 @@ where
 /// Items are expandable until their (loaded) children turn out to be empty; give
 /// [`has_children`](TreeView::has_children) when you know better beforehand.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # #[derive(Clone, PartialEq, Eq, Hash, Debug)] struct Entry { name: String, is_dir: bool }
+/// # mod api { pub async fn list(dir: &super::Entry) -> Vec<super::Entry> { vec![] } }
+/// # fn main() { let _ = {
+/// # let root = Entry { name: "/".into(), is_dir: true };
 /// tree_async(
-///     || vec![root.clone()],
+///     move || vec![root.clone()],
 ///     |dir: &Entry| { let dir = dir.clone(); async move { api::list(&dir).await } },
 ///     |entry: &Entry| text(entry.name.clone()),
 /// )
+/// # }; }
 /// ```
 ///
 /// Items expanded from outside (the `expanded` signal) load as well. The fetch is owned by

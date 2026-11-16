@@ -1,7 +1,11 @@
 //! Typed calls into Java: the JNI descriptor is derived from the argument and return types, so a
 //! call is one line instead of ten, and a typo can't hide in a hand-written descriptor.
 //!
-//! ```ignore
+//! ```no_run
+//! # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+//! # use deltaui::prelude::*;
+//! # use deltaui::*;
+//! # fn main() { let _ = {
 //! use deltaui::android::calls::{activity, class};
 //!
 //! let granted: bool = activity().call_bool("launcherHasCalendar", ()).unwrap_or(false);
@@ -10,6 +14,7 @@
 //!
 //! // A static method of a helper class (the activity is passed as the first argument):
 //! let cuts = class("dev.hibas.deltaui.DeltauiGeometry").call_strings("cutouts", ());
+//! # }; }
 //! ```
 //!
 //! Arguments are tuples of `&str`, `String`, `bool`, `i32`, `i64`, `f64`; returns are `()`,

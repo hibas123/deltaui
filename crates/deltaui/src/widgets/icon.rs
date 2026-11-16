@@ -224,16 +224,26 @@ impl<F: Fn() -> Icon + 'static> IntoIcon for F {
 /// An icon in the current text color, 16 px unless [`size`](IconView::size) says otherwise.
 /// It follows a closure: `icon(move || if shown.get() { Icon::Eye } else { Icon::EyeOff })`.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
 /// ui! {
 ///     icon(Icon::Search, size: 24.0)
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
 /// icon(Icon::Search).size(24.0)
+/// # }; }
 /// ```
 pub fn icon(icon: impl IntoIcon) -> IconView {
     IconView {
@@ -301,12 +311,18 @@ pub fn icon_sized(icon: Icon, size: f64) -> IconView {
 /// A 16 px SVG icon in the current text color (`currentColor` and black parts take it;
 /// other colors stay). For SVGs in their own colors and sizes, use [`svg`](crate::svg).
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # const SAVE: &str = "<svg/>";
+/// # fn main() { let _ = {
 /// ui! {
 ///     button {
-///         row { svg_icon(include_str!("icons/save.svg")), text("Save") }
+///         row { svg_icon(SAVE), text("Save") }
 ///     }
 /// }
+/// # }; }
 /// ```
 pub fn svg_icon(source: impl Into<crate::widgets::SvgSource>) -> IconView {
     icon(Icon::svg(source))

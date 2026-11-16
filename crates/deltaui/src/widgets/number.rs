@@ -50,10 +50,16 @@ float_steppable!(f32, f64);
 /// `number_input(seats, 1..=50)`. The step defaults to 1 for integers; set
 /// [`step`](NumberInputView::step) for floats.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let price = signal(9.5);
 /// ui! {
 ///     number_input(price, 0.0..=1000.0, step: 0.5)
 /// }
+/// # }; }
 /// ```
 pub fn number_input<T: Steppable>(
     value: impl Into<deltaui_reactive::Binding<T>>,
@@ -182,10 +188,16 @@ crate::view::modifiers!(widget impl[T: Steppable] NumberInputView<T>);
 /// A dropdown; `selected` holds the index of the chosen option. For other value types,
 /// icons or disabled options, see [`dropdown`](crate::dropdown).
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let choice = signal(0_usize);
 /// ui! {
 ///     select(choice, ["Red", "Green", "Blue"])
 /// }
+/// # }; }
 /// ```
 #[deprecated(
     since = "0.1.0",

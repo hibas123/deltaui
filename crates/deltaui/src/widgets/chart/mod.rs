@@ -1,6 +1,12 @@
 //! Charts: bars (grouped or stacked), lines and areas, donuts and sparklines, driven by signals.
 //!
-//! ```ignore
+//! ```no_run
+//! # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+//! # use deltaui::prelude::*;
+//! # use deltaui::*;
+//! # fn main() { let _ = {
+//! # let hours = signal(vec![String::from("9:00")]);
+//! # let (input, output) = (signal(vec![1.0]), signal(vec![2.0]));
 //! bar_chart(move || {
 //!     ChartData::new(hours.get())
 //!         .series(series("input", input.get()))
@@ -8,6 +14,7 @@
 //! })
 //! .stacked()
 //! .description("Tokens per hour")
+//! # }; }
 //! ```
 //!
 //! Each chart has a legend (from two series on; click an entry to hide that series), a tooltip

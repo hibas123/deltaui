@@ -36,16 +36,28 @@ pub struct TextView {
 
 /// A text label. Pass a closure for reactive text: `text(move || format!("{}", count.get()))`.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let count = signal(0);
 /// ui! {
 ///     text("{count} clicks").bold()
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let count = signal(0);
 /// text(move || format!("{} clicks", count.get())).bold()
+/// # }; }
 /// ```
 pub fn text(text: impl IntoText) -> TextView {
     TextView {
@@ -295,16 +307,30 @@ pub struct ButtonView {
 
 /// A button. `button("Save")` or `button(text(move || …))`.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let dirty = signal(true);
+/// # let save = || {};
 /// ui! {
 ///     button("Save", on_click: save, disabled: move || !dirty.get())
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let dirty = signal(true);
+/// # let save = || {};
 /// button("Save").on_click(save).disabled(move || !dirty.get())
+/// # }; }
 /// ```
 pub fn button(child: impl crate::view::IntoChild) -> ButtonView {
     ButtonView {
@@ -350,8 +376,15 @@ impl ButtonView {
     /// Dispatches `action` with `input` when clicked. While it runs the button is disabled and
     /// shows a spinner before its content, so it can't be started twice.
     ///
-    /// ```ignore
+    /// ```no_run
+    /// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+    /// # use deltaui::prelude::*;
+    /// # use deltaui::*;
+    /// # fn main() { let _ = {
+    /// # let save = action(|doc: String| async move {});
+    /// # let doc = String::new();
     /// button("Save").primary().action(save, doc)
+    /// # }; }
     /// ```
     pub fn action<I: Clone + 'static, O: 'static>(
         mut self,
@@ -499,7 +532,11 @@ pub struct StackView<C> {
 ///
 /// Children are aligned to the start (left) by default; see [`StackView::align`].
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
 /// ui! {
 ///     column(align: Align::Center) {
 ///         style { gap: 8.0, padding: 16.0 },
@@ -507,14 +544,20 @@ pub struct StackView<C> {
 ///         text("Some details"),
 ///     }
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
 /// column((text("Title").bold(), text("Some details")))
 ///     .align(Align::Center)
 ///     .style(|s| s.gap(8.0).padding(16.0))
+/// # }; }
 /// ```
 pub fn column<C: ViewSeq>(children: C) -> StackView<C> {
     StackView {
@@ -530,7 +573,11 @@ pub fn column<C: ViewSeq>(children: C) -> StackView<C> {
 ///
 /// Children are centered vertically by default; see [`StackView::align`].
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
 /// ui! {
 ///     row {
 ///         style { gap: 8.0 },
@@ -538,12 +585,18 @@ pub fn column<C: ViewSeq>(children: C) -> StackView<C> {
 ///         button("OK"),
 ///     }
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
 /// row((button("Cancel"), button("OK"))).style(|s| s.gap(8.0))
+/// # }; }
 /// ```
 ///
 /// A child is only as wide as its content. One that should take the remaining width, such as
@@ -621,16 +674,26 @@ crate::view::element_view!(
 
 /// An empty, invisible node.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
 /// ui! {
 ///     empty(style: { size: (8.0, 8.0) })
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
 /// empty().style(|s| s.size(8.0, 8.0))
+/// # }; }
 /// ```
 pub fn empty() -> EmptyView {
     EmptyView::new(move || {
@@ -646,7 +709,11 @@ crate::view::element_view!(
 
 /// Flexible empty space inside a row/column.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
 /// ui! {
 ///     row {
 ///         text("Left"),
@@ -654,12 +721,18 @@ crate::view::element_view!(
 ///         button("Right"),
 ///     }
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
 /// row((text("Left"), spacer(), button("Right")))
+/// # }; }
 /// ```
 pub fn spacer() -> SpacerView {
     SpacerView::new(move || {

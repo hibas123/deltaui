@@ -96,18 +96,28 @@ const BAR_HEIGHT: f64 = 14.0;
 /// A color picker: a saturation/brightness area, a hue slider, optional opacity slider, a hex
 /// field and optional swatches. `value` follows every change, and the picker follows `value`.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
 /// let color = signal(rgb(59, 130, 246));
 /// ui! {
 ///     color_picker(color).alpha().swatches([rgb(239, 68, 68), rgb(34, 197, 94)])
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
 /// let color = signal(rgb(59, 130, 246));
 /// color_picker(color).alpha().swatches([rgb(239, 68, 68), rgb(34, 197, 94)])
+/// # }; }
 /// ```
 pub fn color_picker(value: impl Into<deltaui_reactive::Binding<Color>>) -> ColorPickerView {
     let value: deltaui_reactive::Binding<Color> = value.into();
@@ -382,16 +392,26 @@ crate::view::modifiers!(widget ColorPickerView);
 /// A placeholder block shown while content loads. Fills the available width and is 16 px high
 /// unless sized with [`SkeletonView::width`] and [`SkeletonView::height`].
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
 /// ui! {
 ///     skeleton(width: 120.0, height: 16.0)
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
 /// skeleton().width(120.0).height(16.0)
+/// # }; }
 /// ```
 pub fn skeleton() -> SkeletonView {
     SkeletonView {
@@ -405,16 +425,26 @@ pub fn skeleton() -> SkeletonView {
 
 /// A round placeholder, e.g. for an avatar.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
 /// ui! {
 ///     skeleton_circle(40.0)
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
 /// skeleton_circle(40.0)
+/// # }; }
 /// ```
 pub fn skeleton_circle(diameter: f64) -> SkeletonView {
     SkeletonView {
@@ -433,16 +463,26 @@ crate::view::element_view!(
 
 /// `lines` placeholder text lines; the last one is shorter.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
 /// ui! {
 ///     skeleton_text(3)
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
 /// skeleton_text(3)
+/// # }; }
 /// ```
 pub fn skeleton_text(lines: usize) -> SkeletonTextView {
     SkeletonTextView::new(move || {
@@ -574,16 +614,28 @@ fn avatar_color(name: &str) -> Color {
 /// A round avatar: the picture if there is one, otherwise the person's initials on a color
 /// derived from the name.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let photo: ImageSource = todo!();
 /// ui! {
 ///     avatar("Ada Lovelace", size: 40.0, image: photo)
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let photo: ImageSource = todo!();
 /// avatar("Ada Lovelace").size(40.0).image(photo)
+/// # }; }
 /// ```
 pub fn avatar(name: impl crate::view::IntoText) -> AvatarView {
     AvatarView {
@@ -690,16 +742,26 @@ crate::view::modifiers!(widget AvatarView);
 
 /// Avatars overlapping in a row, with "+N" for the people that don't fit.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
 /// ui! {
 ///     avatar_group(["Ada Lovelace", "Alan Turing", "Grace Hopper", "Linus T."], 3, size: 32.0)
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
 /// avatar_group(["Ada Lovelace", "Alan Turing", "Grace Hopper", "Linus T."], 3).size(32.0)
+/// # }; }
 /// ```
 pub fn avatar_group(
     names: impl IntoIterator<Item = impl Into<String>>,
@@ -779,16 +841,28 @@ crate::view::modifiers!(widget AvatarGroupView);
 /// A ring showing progress: `Some(0.0..=1.0)` fills it, `None` spins. Add the percentage in
 /// the middle with [`CircularProgressView::label`].
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let done = signal(0.4);
 /// ui! {
 ///     circular_progress(move || Some(done.get()), size: 48.0).label()
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let done = signal(0.4);
 /// circular_progress(move || Some(done.get())).size(48.0).label()
+/// # }; }
 /// ```
 pub fn circular_progress(
     value: impl deltaui_reactive::IntoReactive<Option<f64>> + 'static,
@@ -900,16 +974,28 @@ crate::view::element_view!(
 /// A bar of `total` separate segments, the first `done()` of them filled: for known steps
 /// such as uploads of several files.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let uploaded = signal(2_usize);
 /// ui! {
 ///     segmented_progress(move || uploaded.get(), 5)
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let uploaded = signal(2_usize);
 /// segmented_progress(move || uploaded.get(), 5)
+/// # }; }
 /// ```
 pub fn segmented_progress(
     done: impl deltaui_reactive::IntoReactive<usize> + 'static,
@@ -955,16 +1041,28 @@ enum BadgeKind {
 /// avatar, a sidebar entry). Choose what it shows with [`BadgedView::count`] or
 /// [`BadgedView::dot`].
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let unread = signal(3_u32);
 /// ui! {
 ///     badged(button(icon(Icon::Search)), count: move || unread.get())
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let unread = signal(3_u32);
 /// badged(button(icon(Icon::Search))).count(move || unread.get())
+/// # }; }
 /// ```
 pub fn badged(child: impl crate::view::IntoChild) -> BadgedView {
     BadgedView {
@@ -1138,22 +1236,32 @@ crate::view::element_view!(
 
 /// A vertical list of events joined by a line.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
 /// ui! {
 ///     timeline([
 ///         TimelineItem::new("Order placed").time("09:12").kind(BannerKind::Success),
 ///         TimelineItem::new("Shipped").time("Yesterday").detail("DHL 12345"),
 ///     ])
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
 /// timeline([
 ///     TimelineItem::new("Order placed").time("09:12").kind(BannerKind::Success),
 ///     TimelineItem::new("Shipped").time("Yesterday").detail("DHL 12345"),
 /// ])
+/// # }; }
 /// ```
 pub fn timeline(items: impl IntoIterator<Item = TimelineItem> + 'static) -> TimelineView {
     TimelineView::new(move || {

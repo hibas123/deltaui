@@ -131,16 +131,28 @@ pub struct CheckboxView {
 
 /// A checkbox bound two-way to `checked`.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let subscribed = signal(false);
 /// ui! {
 ///     checkbox(subscribed, "Send me the newsletter")
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let subscribed = signal(false);
 /// checkbox(subscribed, "Send me the newsletter")
+/// # }; }
 /// ```
 pub fn checkbox(
     checked: impl Into<deltaui_reactive::Binding<bool>>,
@@ -160,7 +172,11 @@ pub fn checkbox(
 /// unchecked when none is, and showing the box state when some are. Clicking it checks them
 /// all, or unchecks them all if they were all checked.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
 /// let toppings = [signal(true), signal(false), signal(false)];
 /// ui! {
 ///     column {
@@ -169,6 +185,7 @@ pub fn checkbox(
 ///         checkbox(toppings[1], "Ham"),
 ///     }
 /// }
+/// # }; }
 /// ```
 ///
 /// For groups that change (a list of to-dos) use [`CheckboxView::indeterminate`] and
@@ -395,10 +412,16 @@ crate::view::modifiers!(widget CheckboxView);
 
 /// An on/off switch bound two-way to `on`.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let wifi = signal(true);
 /// ui! {
 ///     row { text("Wi-Fi"), spacer(), switch(wifi) }
 /// }
+/// # }; }
 /// ```
 pub fn switch(on: impl Into<deltaui_reactive::Binding<bool>>) -> SwitchView {
     let on: deltaui_reactive::Binding<bool> = on.into();
@@ -489,10 +512,17 @@ crate::view::modifiers!(widget SwitchView);
 
 /// A group of radio buttons; `selected` holds the value of the chosen option.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # #[derive(Clone, PartialEq)] enum Size { Small, Large }
+/// # fn main() { let _ = {
+/// # let size = signal(Size::Small);
 /// ui! {
 ///     radio_group(size, [(Size::Small, "Small"), (Size::Large, "Large")]).horizontal()
 /// }
+/// # }; }
 /// ```
 pub fn radio_group<T: PartialEq + Clone + 'static>(
     selected: impl Into<deltaui_reactive::Binding<T>>,
@@ -649,10 +679,16 @@ impl SliderView {
 
 /// A slider bound two-way to `value`, e.g. `slider(volume, 0.0..=1.0)`.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let volume = signal(0.5);
 /// ui! {
 ///     slider(volume, 0.0..=1.0, step: 0.1)
 /// }
+/// # }; }
 /// ```
 pub fn slider(
     value: impl Into<deltaui_reactive::Binding<f64>>,
@@ -802,8 +838,14 @@ crate::view::element_view!(
 /// A progress bar. `value` returns the fraction done (0 to 1), or `None` while it is unknown (a
 /// bar that sweeps back and forth).
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let (done, total) = (signal(3_u32), signal(10_u32));
 /// progress(move || Some(done.get() as f64 / total.get() as f64))
+/// # }; }
 /// ```
 pub fn progress(value: impl deltaui_reactive::IntoReactive<Option<f64>> + 'static) -> ProgressView {
     ProgressView::new(move || {

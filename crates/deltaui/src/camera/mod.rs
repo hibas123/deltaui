@@ -1,6 +1,11 @@
 //! The camera and a QR scanner (feature `camera`, which includes `qr` and `permission`).
 //!
-//! ```ignore
+//! ```no_run
+//! # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+//! # use deltaui::prelude::*;
+//! # use deltaui::*;
+//! # fn pair_with(text: String) {}
+//! # fn main() { let _ = {
 //! spawn_local(async move {
 //!     match deltaui::camera::scan_code().await {
 //!         Ok(Some(text)) => pair_with(text),
@@ -8,11 +13,12 @@
 //!         Err(e) => toast(Toast::error(e.to_string())),
 //!     }
 //! });
+//! # }; }
 //! ```
 //!
 //! [`scan_code`] asks for the camera permission, shows a full-window modal with the live
 //! picture and a cancel button, and resolves with the first QR code it reads. For your own
-//! picture handling use [`open`], which delivers [`Frame`]s from another thread.
+//! picture handling use [`open`](fn@open), which delivers [`Frame`]s from another thread.
 //!
 //! | Platform | Backend |
 //! |---|---|
@@ -21,7 +27,7 @@
 //! | Linux | video4linux2 (`/dev/video*`, YUYV or MJPEG), the first capture device; the picture is mirrored for [`Facing::Front`] |
 //! | Windows | Media Foundation (the first camera, converted to RGB32 by the source reader) |
 //! | macOS | AVFoundation (`AVCaptureSession`, the default video device); a bundled app needs `NSCameraUsageDescription` in its Info.plist |
-//! | Other | [`open`] returns [`CameraError::Unsupported`] |
+//! | Other | [`open`](fn@open) returns [`CameraError::Unsupported`] |
 //!
 //! The picture is turned upright for a phone held in portrait; it does not follow the device
 //! rotation.
@@ -184,7 +190,7 @@ pub struct Camera {
 
 /// Starts the camera. `on_frame` is called for every picture on a thread of the camera backend
 /// (about 30 times a second): keep it short, and hand work to the UI with
-/// [`ui_channel`](deltaui_reactive::ui_channel). The permission must be granted already, see
+/// [`ui_channel`]. The permission must be granted already, see
 /// [`request_permission`].
 pub fn open(
     facing: Facing,

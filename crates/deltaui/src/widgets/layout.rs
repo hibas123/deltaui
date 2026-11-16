@@ -29,20 +29,30 @@ crate::view::element_view!(
 
 /// Wraps a single child, e.g. to give it a background, border or padding via `.style()`.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
 /// ui! {
 ///     container {
 ///         style { padding: 12.0, background: theme().accent.with_alpha(0.1) },
 ///         text("Highlighted"),
 ///     }
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
 /// container(text("Highlighted"))
 ///     .style(|s| s.padding(12.0).background(theme().accent.with_alpha(0.1)))
+/// # }; }
 /// ```
 pub fn container(child: impl IntoChild + 'static) -> ContainerView {
     ContainerView::new(move || {
@@ -60,18 +70,28 @@ pub fn container(child: impl IntoChild + 'static) -> ContainerView {
 /// radius. Cybercore also puts bracket marks on its corners; a theme sets such things in
 /// [`Components::card`](crate::Components::card). Adjust one card with `.style(..)`.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
 /// ui! {
 ///     card {
 ///         column { text("Title").bold(), text("Some content") }
 ///     }
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
 /// card(column((text("Title").bold(), text("Some content"))))
+/// # }; }
 /// ```
 pub fn card(child: impl IntoChild) -> CardView {
     CardView {
@@ -113,16 +133,26 @@ crate::view::element_view!(
 
 /// Centers its child in the available space.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
 /// ui! {
 ///     center { spinner() }
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
 /// center(spinner())
+/// # }; }
 /// ```
 pub fn center(child: impl IntoChild + 'static) -> CenterView {
     CenterView::new(move || crate::view::View::build(place(UnitPoint::CENTER, child)))
@@ -135,16 +165,26 @@ crate::view::element_view!(
 
 /// Places its child at `at` within the available space, e.g. `UnitPoint::TOP_RIGHT`.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
 /// ui! {
 ///     place(UnitPoint::TOP_RIGHT) { badge("New") }
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
 /// place(UnitPoint::TOP_RIGHT, badge("New"))
+/// # }; }
 /// ```
 pub fn place(at: UnitPoint, child: impl IntoChild + 'static) -> PlaceView {
     PlaceView::new(move || {
@@ -206,18 +246,30 @@ pub fn cursor_area(icon: Cursor) -> CursorAreaView {
 
 /// A scrollable viewport (vertical by default).
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # #[derive(Clone)] struct Line { id: u32, text: String }
+/// # fn main() { let _ = {
+/// # let lines = signal(Vec::<Line>::new());
 /// ui! {
 ///     scroll {
 ///         column { for line in lines.get(), key = line.id { text(line.text.clone()) } }
 ///     }
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
 /// scroll(column((text("Line 1"), text("Line 2"), text("Line 3"))))
+/// # }; }
 /// ```
 pub fn scroll(child: impl IntoChild) -> ScrollView {
     ScrollView {
@@ -392,13 +444,19 @@ impl Track {
 
 /// A grid. Children are placed explicitly with [`GridView::cell`]:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let name = signal(String::new());
 /// ui! {
 ///     grid([Track::Fr(1.0), Track::Fr(2.0)], [Track::Auto; 2])
 ///         .cell(0, 0, text("Name"))
 ///         .cell(1, 0, text_input(name))
 ///         .span(0, 1, 2, 1, button("Save"))
 /// }
+/// # }; }
 /// ```
 pub fn grid(
     columns: impl IntoIterator<Item = Track>,
@@ -416,8 +474,15 @@ pub fn grid(
 /// width between them and flows the children into it row by row. 12 items of 80 px in a 340 px
 /// container give 4 per row; at 260 px, 3.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn app_icon(name: &String) -> impl View { text(name.clone()) }
+/// # fn main() { let _ = {
+/// # let apps = vec![String::from("Mail")];
 /// auto_grid(80.0, apps.iter().map(|a| app_icon(a)).collect::<Vec<_>>())
+/// # }; }
 /// ```
 pub fn auto_grid<C: ViewSeq>(min_width: f64, children: C) -> GridView {
     let mut built = Vec::new();
@@ -513,13 +578,19 @@ crate::view::element_view!(
 /// Stacks children on top of each other (later children on top).
 /// Position each child with `.align_self(UnitPoint::…)`; the default is centered.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let photo: Signal<ImageSource> = todo!();
 /// ui! {
 ///     zstack {
 ///         image(move || photo.get()),
 ///         badge("New").align_self(UnitPoint::TOP_RIGHT),
 ///     }
 /// }
+/// # }; }
 /// ```
 pub fn zstack<C: ViewSeq>(children: C) -> ZStackView {
     ZStackView::new(move || {
@@ -560,10 +631,17 @@ pub fn zstack<C: ViewSeq>(children: C) -> ZStackView {
 
 /// Two panes with a draggable divider.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn list_view() -> impl View { text("List") }
+/// # fn detail_view() -> impl View { text("Detail") }
+/// # fn main() { let _ = {
 /// ui! {
 ///     split(list_view(), detail_view()).fraction(0.3)
 /// }
+/// # }; }
 /// ```
 pub fn split(first: impl View, second: impl View) -> SplitView {
     SplitView {
@@ -698,10 +776,20 @@ crate::view::element_view!(
 
 /// Shows one of several children; the others keep their state (e.g. tabs).
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # #[derive(Clone, Copy)] enum Mode { Overview, Details, Settings }
+/// # fn overview() -> impl View { text("Overview") }
+/// # fn details() -> impl View { text("Details") }
+/// # fn settings() -> impl View { text("Settings") }
+/// # fn main() { let _ = {
+/// # let mode = signal(Mode::Overview);
 /// ui! {
 ///     switcher(move || mode.get() as usize) { overview(), details(), settings() }
 /// }
+/// # }; }
 /// ```
 pub fn switcher<C: ViewSeq>(
     active: impl deltaui_reactive::IntoReactive<usize> + 'static,

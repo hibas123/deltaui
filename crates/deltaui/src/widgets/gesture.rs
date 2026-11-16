@@ -1,10 +1,18 @@
 //! Gestures on any view: tap, long press, drag and pinch.
 //!
-//! ```ignore
+//! ```no_run
+//! # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+//! # use deltaui::prelude::*;
+//! # use deltaui::*;
+//! # fn main() { let _ = {
+//! # let content = text("Drag me");
+//! # let offset = signal(deltaui::kurbo::Vec2::ZERO);
+//! # let zoom = signal(1.0);
 //! container(content)
 //!     .on_tap(|tap| println!("tapped {} times at {:?}", tap.count, tap.position))
 //!     .on_drag(move |d| offset.update(|o| *o += d.delta))
 //!     .on_pinch(move |p| zoom.update(|z| *z *= p.scale))
+//! # }; }
 //! ```
 //!
 //! If a child that handles the pointer itself (a button, slider, text field) is pressed,

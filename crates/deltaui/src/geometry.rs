@@ -6,13 +6,19 @@
 //! corner, and it says nothing about the rounded corners that clip content near them. All sizes
 //! here are logical px.
 //!
-//! ```ignore
+//! ```no_run
+//! # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+//! # use deltaui::prelude::*;
+//! # use deltaui::*;
+//! # fn main() { let _ = {
+//! # let (y_of_the_text, width) = (20.0, 400.0);
 //! use deltaui::geometry::{self, Edges};
 //!
 //! let cuts = geometry::top_cutouts(&geometry::cutouts(), 40.0);       // (left, right) spans
 //! let radii = geometry::corner_radii();
 //! let edges = Edges::new(radii, y_of_the_text);                       // room at the corners
 //! let free = geometry::free_segments(width, &cuts, edges.sides(8.0, 24.0), 10.0, 52.0);
+//! # }; }
 //! ```
 //!
 //! `cutouts()` and `corner_radii()` read the system on Android 9+ / 12+ (nothing before, and on

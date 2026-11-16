@@ -194,8 +194,13 @@ pub fn register_symbol_fonts() {
 /// text is shaped. Registering fonts costs time on the UI thread (they are parsed), so an app
 /// with several font sets starts faster by registering only the active one eagerly.
 ///
-/// ```ignore
-/// register_font_lazy(&["Orbitron"], || include_bytes!("Orbitron.ttf"));
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// register_font_lazy(&["Orbitron"], || std::fs::read("fonts/Orbitron.ttf").unwrap_or_default());
+/// # }; }
 /// ```
 ///
 /// Until it is loaded, the font isn't used as a fallback for glyphs other fonts lack either; call

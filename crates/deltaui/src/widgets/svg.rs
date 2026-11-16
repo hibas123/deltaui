@@ -6,10 +6,16 @@
 //! be drawn as paths (filters, masks, patterns, embedded images, blend modes) is rendered
 //! to pixels at the window's real resolution instead.
 //!
-//! ```ignore
-//! const SAVE: &str = include_str!("icons/save.svg");
-//! button(row((svg_icon(SAVE), text("Save"))))
-//! svg(include_str!("logo.svg")).alt("Company logo").style(|s| s.width(160.0))
+//! ```no_run
+//! # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+//! # use deltaui::prelude::*;
+//! # use deltaui::*;
+//! # const LOGO: &str = "<svg/>";
+//! # fn main() { let _ = {
+//! const SAVE: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"/>"#;
+//! let save = button(row((svg_icon(SAVE), text("Save"))));
+//! let logo = svg(LOGO).alt("Company logo").style(|s| s.width(160.0));
+//! # }; }
 //! ```
 
 use std::cell::RefCell;
@@ -635,10 +641,16 @@ fn svg_node(source: SvgSource, alt: Option<String>) -> (NodeId, Rc<RefCell<SvgSo
 /// that box (centered).
 /// See [`svg_icon`](crate::svg_icon) for icons that follow the text color.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # const LOGO: &str = "<svg/>";
+/// # fn main() { let _ = {
 /// ui! {
-///     svg(include_str!("logo.svg"), height: 32.0, alt: "Logo")
+///     svg(LOGO, height: 32.0, alt: "Logo")
 /// }
+/// # }; }
 /// ```
 ///
 /// It follows a closure: `svg(move || if dark.get() { LOGO_DARK.into() } else { LOGO_LIGHT.into() })`.

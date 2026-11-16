@@ -126,7 +126,7 @@ impl Padding {
     ///
     /// The provided `size` must be in logical pixels.
     ///
-    /// Helper function to be called in [`Widget::layout`].
+    /// Helper function to be called in `Widget::layout`.
     pub fn size_up(&self, size: Size) -> Size {
         let width = size.width + self.left.get() + self.right.get();
         let height = size.height + self.top.get() + self.bottom.get();
@@ -139,7 +139,7 @@ impl Padding {
     ///
     /// The provided `size` must be in logical pixels.
     ///
-    /// Helper function to be called in [`Widget::layout`].
+    /// Helper function to be called in `Widget::layout`.
     pub fn size_down(&self, size: Size) -> Size {
         let width = (size.width - self.left.get() - self.right.get()).max(0.);
         let height = (size.height - self.top.get() - self.bottom.get()).max(0.);
@@ -166,7 +166,7 @@ impl Padding {
     ///
     /// The provided `baseline` must be in logical pixels.
     ///
-    /// Helper function to be called in [`Widget::layout`].
+    /// Helper function to be called in `Widget::layout`.
     pub fn baseline_up(&self, baseline: f64) -> f64 {
         baseline + self.bottom.get()
     }
@@ -177,7 +177,7 @@ impl Padding {
     ///
     /// The provided `baseline` must be in logical pixels.
     ///
-    /// Helper function to be called in [`Widget::layout`].
+    /// Helper function to be called in `Widget::layout`.
     pub fn baseline_down(&self, baseline: f64) -> f64 {
         baseline - self.bottom.get()
     }
@@ -188,7 +188,7 @@ impl Padding {
     ///
     /// The provided `origin` must be in logical pixels.
     ///
-    /// Helper function to be called in [`Widget::layout`].
+    /// Helper function to be called in `Widget::layout`.
     pub fn origin_down(&self, origin: Point) -> Point {
         origin + Vec2::new(self.left.get(), self.top.get())
     }

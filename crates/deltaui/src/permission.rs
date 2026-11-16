@@ -1,6 +1,10 @@
 //! Runtime permissions: check, request, and react to the answer.
 //!
-//! ```ignore
+//! ```no_run
+//! # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+//! # use deltaui::prelude::*;
+//! # use deltaui::*;
+//! # fn main() { let _ = {
 //! use deltaui::permission::{self, Permission};
 //!
 //! // Shows "GRANT" while it is missing; the signal follows the answer and coming back from the
@@ -9,6 +13,7 @@
 //! button("Allow").on_click(move || permission::request(Permission::PhoneState, |ok| {
 //!     println!("granted: {ok}");
 //! }));
+//! # }; }
 //! ```
 //!
 //! The manifest needs the `<uses-permission>` entry of every permission you ask for. The

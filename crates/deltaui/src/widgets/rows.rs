@@ -199,13 +199,22 @@ struct DraggedRow(usize);
 /// which looks the same, puts a downward drop one place too early.) Out-of-range or equal indices
 /// do nothing.
 ///
-/// ```ignore
-/// drop_target(move |dragged: Id| tasks.update(|list| {
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # type Id = u32;
+/// # fn main() { let _ = {
+/// # let tasks = signal(Vec::<Id>::new());
+/// # let this: Id = 1;
+/// # let row = text("Task");
+/// row.drop_target(move |dragged: Id| tasks.update(|list| {
 ///     let at = |id| list.iter().position(|t| *t == id);
 ///     if let (Some(from), Some(to)) = (at(dragged), at(this)) {
 ///         move_item(list, from, to);
 ///     }
 /// }))
+/// # }; }
 /// ```
 pub fn move_item<T>(items: &mut Vec<T>, from: usize, to: usize) {
     if from < items.len() && to < items.len() && from != to {
@@ -217,16 +226,30 @@ pub fn move_item<T>(items: &mut Vec<T>, from: usize, to: usize) {
 /// A list the user can reorder by dragging rows (or Alt+↑/↓ on the focused row);
 /// `items` is changed in place.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # #[derive(Clone)] struct Task { id: u32, title: String }
+/// # fn main() { let _ = {
+/// # let tasks = signal(Vec::<Task>::new());
 /// ui! {
 ///     reorderable_list(tasks, |t: &Task| t.id, |t: Task| text(t.title))
 /// }
+/// # }; }
 /// ```
 ///
 /// Without the macro:
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # #[derive(Clone)] struct Task { id: u32, title: String }
+/// # fn main() { let _ = {
+/// # let tasks = signal(Vec::<Task>::new());
 /// reorderable_list(tasks, |t: &Task| t.id, |t: Task| text(t.title))
+/// # }; }
 /// ```
 pub fn reorderable_list<T, K, V>(
     items: deltaui_reactive::Signal<Vec<T>>,

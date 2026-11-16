@@ -1,7 +1,17 @@
 //! Menus: context menus, menu buttons and menu bars, with submenus, check and radio items,
 //! shortcut hints and full keyboard navigation.
 //!
-//! ```ignore
+//! ```no_run
+//! # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+//! # use deltaui::prelude::*;
+//! # use deltaui::*;
+//! # #[derive(Clone, PartialEq)] enum Sort { Name, Size }
+//! # fn main() { let _ = {
+//! # let sort = signal(Sort::Name);
+//! # let file = 1_u32;
+//! # let file_row = text("notes.txt");
+//! # let open = |f: u32| {};
+//! # let rename = |f: u32| {};
 //! let show_hidden = signal(false);
 //! file_row.context_menu(move || {
 //!     menu()
@@ -15,6 +25,7 @@
 //!                 .radio("Size", sort, Sort::Size)
 //!         })
 //! })
+//! # }; }
 //! ```
 
 use std::cell::{Cell, RefCell};
@@ -664,10 +675,17 @@ crate::view::element_view!(
 
 /// A button that opens a menu below itself.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let export_png = || {};
+/// # let export_svg = || {};
 /// ui! {
-///     menu_button("Export", || menu().item("PNG", export_png).item("SVG", export_svg))
+///     menu_button("Export", move || menu().item("PNG", export_png).item("SVG", export_svg))
 /// }
+/// # }; }
 /// ```
 pub fn menu_button(
     label: impl IntoText + 'static,
@@ -732,12 +750,18 @@ pub(crate) fn button_style(s: crate::Style) -> crate::Style {
 /// A menu bar: a row of menus that open on click and switch on hover while one is open.
 /// Left and right arrow keys move between the menus.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let (open, quit, undo) = (|| {}, || {}, || {});
 /// ui! {
 ///     menu_bar()
-///         .menu("File", || menu().item("Open…", open).item("Quit", quit))
-///         .menu("Edit", || menu().item("Undo", undo))
+///         .menu("File", move || menu().item("Open…", open).item("Quit", quit))
+///         .menu("Edit", move || menu().item("Undo", undo))
 /// }
+/// # }; }
 /// ```
 pub fn menu_bar() -> MenuBar {
     MenuBar {

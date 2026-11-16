@@ -1,7 +1,13 @@
 //! A form built from a JSON Schema (feature `schema-form`): the value is a
 //! [`serde_json::Value`] in a signal, the form edits it in place.
 //!
-//! ```ignore
+//! ```no_run
+//! # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+//! # use deltaui::prelude::*;
+//! # use deltaui::*;
+//! # const SCHEMA: &str = "{}";
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> { let _ = {
+//! # let save = |value: serde_json::Value| {};
 //! let schema: serde_json::Value = serde_json::from_str(SCHEMA)?;
 //! let value = signal(serde_json::json!({}));
 //! let errors = signal(Vec::new());
@@ -10,6 +16,7 @@
 //!     button("Save").on_click(move || save(value.get_untracked()))
 //!         .disabled(move || !errors.get().is_empty()),
 //! ))
+//! # }; Ok(()) }
 //! ```
 //!
 //! **Supported:** `object` with `properties` and `required` (nested as deep as you like), `array`

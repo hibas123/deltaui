@@ -21,8 +21,14 @@ pub struct Resource<T> {
 
 /// Creates a [`Resource`] that re-fetches whenever `source` changes.
 ///
-/// ```ignore
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui_reactive::*;
+/// # mod api { pub async fn fetch_user(id: u32) -> String { String::new() } }
+/// # fn main() { let _ = {
+/// # let user_id = signal(1_u32);
 /// let user = resource(move || user_id.get(), |id| async move { api::fetch_user(id).await });
+/// # }; }
 /// ```
 pub fn resource<S, T, Fut>(
     source: impl Fn() -> S + 'static,
