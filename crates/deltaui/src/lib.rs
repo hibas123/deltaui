@@ -93,7 +93,7 @@ mod window;
 
 pub use crate::layout::UnitPoint;
 pub use accesskit;
-pub use app::{App, Error};
+pub use app::{App, Error, Renderer};
 pub use control::{Dynamic, For, Show, dynamic, for_each, show, suspense};
 pub use date::{Date, Time};
 pub use deltaui_reactive as reactive;

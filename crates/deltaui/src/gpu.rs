@@ -202,7 +202,7 @@ static PREWARM: std::sync::Mutex<Option<std::thread::JoinHandle<Option<Warm>>>> 
 /// Starts building the window-independent GPU state on a thread (Android; see [`Warm`]).
 #[cfg(target_os = "android")]
 pub(crate) fn prewarm() {
-    if std::env::var("DELTAUI_RENDERER").as_deref() == Ok("cpu") {
+    if crate::app::renderer() == crate::Renderer::Cpu {
         return;
     }
     let handle = std::thread::Builder::new()
@@ -481,12 +481,8 @@ impl Backend {
     }
 
     pub(crate) fn new(window: Arc<Window>, size: (u32, u32), transparent: bool) -> Option<Self> {
-        let vsync = std::env::var("DELTAUI_NOVSYNC").is_err();
-        let cpu = match std::env::var("DELTAUI_RENDERER").as_deref() {
-            Ok("cpu") => true,
-            Ok("gpu") => false,
-            _ => false,
-        };
+        let vsync = crate::app::vsync();
+        let cpu = crate::app::renderer() == crate::Renderer::Cpu;
         if !cpu && let Some(g) = Gpu::new(window.clone(), size, vsync, transparent) {
             // Vello Hybrid can't draw a blurred rounded rectangle (box shadows) and rejects
             // the whole frame ("Unsupported(BlurredRoundedRect)"): shadows draw an

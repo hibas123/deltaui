@@ -1,4 +1,5 @@
 use std::fmt;
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
 use crate::Theme;
 use crate::view::View;
@@ -16,6 +17,52 @@ pub struct App {
     pub(crate) fonts: Vec<&'static [u8]>,
     pub(crate) transparent: bool,
     pub(crate) blur: bool,
+    pub(crate) renderer: Renderer,
+    pub(crate) vsync: bool,
+}
+
+/// Which renderer draws the windows ([`App::renderer`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Renderer {
+    /// What suits the platform: currently the GPU, and the CPU where no GPU can be used.
+    #[default]
+    Auto,
+    /// The GPU (wgpu; WebGPU or WebGL on the web), and the CPU only where no GPU can be used.
+    Gpu,
+    /// The CPU rasterizer: slower, but independent of drivers (an app's "software rendering"
+    /// switch).
+    Cpu,
+}
+
+static RENDERER: AtomicU8 = AtomicU8::new(0);
+static VSYNC: AtomicBool = AtomicBool::new(true);
+
+/// The renderer to use: `DELTAUI_RENDERER=cpu|gpu` if set, else what the app chose.
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+pub(crate) fn renderer() -> Renderer {
+    #[cfg(not(target_arch = "wasm32"))]
+    match std::env::var("DELTAUI_RENDERER").as_deref() {
+        Ok("cpu") => return Renderer::Cpu,
+        Ok("gpu") => return Renderer::Gpu,
+        _ => {}
+    }
+    match RENDERER.load(Ordering::Relaxed) {
+        1 => Renderer::Gpu,
+        2 => Renderer::Cpu,
+        _ => Renderer::Auto,
+    }
+}
+
+/// Whether frames wait for the display's refresh: `DELTAUI_NOVSYNC` turns it off, else what
+/// the app chose.
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+pub(crate) fn vsync() -> bool {
+    #[cfg(not(target_arch = "wasm32"))]
+    if std::env::var_os("DELTAUI_NOVSYNC").is_some() {
+        return false;
+    }
+    VSYNC.load(Ordering::Relaxed)
 }
 
 impl App {
@@ -28,7 +75,24 @@ impl App {
             fonts: Vec::new(),
             transparent: false,
             blur: false,
+            renderer: Renderer::Auto,
+            vsync: true,
         }
+    }
+
+    /// Chooses the renderer, e.g. from a "software rendering" setting. The environment variable
+    /// `DELTAUI_RENDERER=cpu|gpu` overrides it; on the web the URL parameter does.
+    pub fn renderer(mut self, renderer: Renderer) -> Self {
+        self.renderer = renderer;
+        self
+    }
+
+    /// Whether frames wait for the display's refresh (default: yes). Without it the GPU renders
+    /// as fast as it can, which costs power; meant for measuring. `DELTAUI_NOVSYNC` turns it
+    /// off as well. Ignored on the web (the browser paces frames) and by the CPU renderer.
+    pub fn vsync(mut self, vsync: bool) -> Self {
+        self.vsync = vsync;
+        self
     }
 
     /// Initial window size in logical pixels (ignored on the web, where the app fills its
@@ -108,6 +172,8 @@ impl App {
     /// On desktop this blocks until the window is closed. On the web it returns right away
     /// and the app keeps running in the browser's event loop.
     pub fn run<V: View>(self, root: impl FnOnce() -> V) -> Result<(), Error> {
+        RENDERER.store(self.renderer as u8, Ordering::Relaxed);
+        VSYNC.store(self.vsync, Ordering::Relaxed);
         // Headless screenshot mode, e.g. for docs and CI:
         // `DELTAUI_SCREENSHOT=out.png cargo run --example todo --features testing`
         #[cfg(all(feature = "testing", not(target_arch = "wasm32")))]
@@ -177,4 +243,28 @@ pub(crate) fn init_theme_sync() {
 #[cfg(feature = "testing")]
 pub(crate) fn init_headless() {
     init_theme_sync();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// API-11: the app's choice of renderer and vsync is what the renderer reads, unless the
+    /// environment overrides it.
+    #[test]
+    fn the_app_chooses_the_renderer_and_vsync() {
+        if std::env::var_os("DELTAUI_RENDERER").is_some()
+            || std::env::var_os("DELTAUI_NOVSYNC").is_some()
+        {
+            return;
+        }
+        for r in [Renderer::Cpu, Renderer::Gpu, Renderer::Auto] {
+            RENDERER.store(r as u8, Ordering::Relaxed);
+            assert_eq!(renderer(), r);
+        }
+        VSYNC.store(false, Ordering::Relaxed);
+        assert!(!vsync());
+        VSYNC.store(true, Ordering::Relaxed);
+        assert!(vsync());
+    }
 }

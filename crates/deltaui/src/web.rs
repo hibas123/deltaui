@@ -295,7 +295,11 @@ fn request_frame() {
 #[cfg(feature = "web-gpu")]
 fn start_gpu() {
     use crate::web_gpu::{self, Choice};
-    let choice = Choice::from_url(&window_().location().search().unwrap_or_default());
+    let mut choice = Choice::from_url(&window_().location().search().unwrap_or_default());
+    // Without a choice in the URL, the app's (`App::renderer`).
+    if choice == Choice::Auto && crate::app::renderer() == crate::Renderer::Cpu {
+        choice = Choice::Off;
+    }
     if choice == Choice::Off {
         return;
     }
