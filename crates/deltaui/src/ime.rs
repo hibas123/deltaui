@@ -57,8 +57,21 @@ pub(crate) fn set_context(before_caret: &str) {
     let _ = before_caret;
 }
 
+/// The field committed the word the keyboard was composing (a button was tapped while typing):
+/// the keyboard starts over, with `before_caret` as its context, so it doesn't compose that word
+/// again. Only Android's keyboard keeps such a state; elsewhere this does nothing.
+pub(crate) fn restart(before_caret: &str) {
+    #[cfg(feature = "testing")]
+    RESTARTS.with(|r| r.set(r.get() + 1));
+    #[cfg(target_os = "android")]
+    crate::android::restart_ime(before_caret);
+    #[cfg(not(target_os = "android"))]
+    let _ = before_caret;
+}
+
 #[cfg(feature = "testing")]
 thread_local! {
+    static RESTARTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     static LAST_ACTIVE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
     static LAST_CONTEXT: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
 }
@@ -75,4 +88,11 @@ pub fn last_context() -> Option<String> {
 #[doc(hidden)]
 pub fn last_active() -> Option<bool> {
     LAST_ACTIVE.with(|a| a.get())
+}
+
+/// How often the keyboard was asked to start over (tests).
+#[cfg(feature = "testing")]
+#[doc(hidden)]
+pub fn restarts() -> usize {
+    RESTARTS.with(|r| r.get())
 }

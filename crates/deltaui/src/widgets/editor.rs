@@ -293,6 +293,23 @@ impl Ed {
         });
     }
 
+    /// Up to 256 characters before the caret: the context the on-screen keyboard gets for its
+    /// predictions (nothing for a password).
+    fn before_caret(&self) -> String {
+        if self.password {
+            return String::new();
+        }
+        let r = self.editor.raw_selection().text_range();
+        let raw = self.editor.raw_text();
+        let at = r.start.min(raw.len());
+        let from = raw[..at]
+            .char_indices()
+            .rev()
+            .nth(255)
+            .map_or(0, |(i, _)| i);
+        raw[from..at].to_owned()
+    }
+
     /// The height of a line of text as the font has it (from the current layout; an estimate
     /// while there is none).
     fn line_height(&mut self) -> f32 {
@@ -622,22 +639,7 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
                 }
             }
             if edited || moved {
-                let before = {
-                    let e = ed.borrow();
-                    let r = e.editor.raw_selection().text_range();
-                    let raw = e.editor.raw_text();
-                    let at = r.start.min(raw.len());
-                    let from = raw[..at]
-                        .char_indices()
-                        .rev()
-                        .nth(255)
-                        .map_or(0, |(i, _)| i);
-                    if e.password {
-                        String::new()
-                    } else {
-                        raw[from..at].to_owned()
-                    }
-                };
+                let before = ed.borrow().before_caret();
                 crate::ime::set_context(&before);
             }
             if edited {
@@ -1112,22 +1114,7 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
             if f {
                 crate::ime::set_multiline(multiline);
                 crate::ime::set_password(password);
-                let before = {
-                    let e = ed.borrow();
-                    let r = e.editor.raw_selection().text_range();
-                    let raw = e.editor.raw_text();
-                    let at = r.start.min(raw.len());
-                    let from = raw[..at]
-                        .char_indices()
-                        .rev()
-                        .nth(255)
-                        .map_or(0, |(i, _)| i);
-                    if e.password {
-                        String::new()
-                    } else {
-                        raw[from..at].to_owned()
-                    }
-                };
+                let before = ed.borrow().before_caret();
                 crate::ime::set_context(&before);
                 crate::ime::set_active(true);
             } else {
@@ -1166,6 +1153,23 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
         h.focus = Some(focus);
         h.text = Some(insert.clone());
         h.preedit = Some(preedit);
+    });
+    // A tap on a button while a word is being composed: the word becomes text (so the button's
+    // handler sees it in the value) and the keyboard starts over with it as context.
+    crate::input::register_end_composition(wrapper, {
+        let ed = ed.clone();
+        let after = after.clone();
+        Rc::new(move || {
+            {
+                let mut e = ed.borrow_mut();
+                if !e.editor.is_composing() {
+                    return;
+                }
+                e.with_driver(|d| d.finish_compose());
+            }
+            after(true, true);
+            crate::ime::restart(&ed.borrow().before_caret());
+        })
     });
     crate::input::register_replace_text(wrapper, {
         let ed = ed.clone();

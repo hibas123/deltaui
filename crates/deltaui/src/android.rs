@@ -1113,6 +1113,19 @@ pub(crate) fn uri_write(uri: &str, bytes: &[u8]) -> bool {
 }
 
 /// The text before the caret, for the keyboard (see `winit`'s `set_ime_context`).
+/// A keyboard restart the host carries out (it needs the window): see [`crate::ime::restart`].
+static IME_RESTART: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// Asks the host to start the keyboard over with `before_caret` as its context.
+pub(crate) fn restart_ime(before_caret: &str) {
+    *IME_RESTART.lock().unwrap() = Some(before_caret.to_owned());
+}
+
+/// The pending keyboard restart, if any (its context).
+pub(crate) fn take_ime_restart() -> Option<String> {
+    IME_RESTART.lock().unwrap().take()
+}
+
 pub(crate) fn set_ime_context(before_caret: &str) {
     if let Some(app) = app() {
         winit::platform::android::set_ime_context(&app, before_caret);

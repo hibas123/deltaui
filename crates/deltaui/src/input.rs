@@ -644,9 +644,23 @@ impl Tree {
                     }
                 }
                 self.win_mut(win).touch = ev.touch;
-                let keep = chain.iter().any(|i| self.node(*i).keep_focus);
+                let target = self.focus_target(hit);
+                // A tap on a button (any control that isn't a text field) while a text field has
+                // the focus leaves the focus there, as on Android: the keyboard stays open, and the
+                // window doesn't shrink back under the finger, which made the release miss the
+                // button. A tap on nothing focusable still ends the editing.
+                let typing = self
+                    .win(win)
+                    .focused
+                    .is_some_and(|f| self.node(f).h.text.is_some());
+                let keep_typing =
+                    ev.touch && typing && target.is_some_and(|t| self.node(t).h.text.is_none());
+                if keep_typing && let Some(field) = self.win(win).focused {
+                    // The word being composed is part of the text before the button acts on it.
+                    calls.push(Box::new(move || end_composition(field)));
+                }
+                let keep = keep_typing || chain.iter().any(|i| self.node(*i).keep_focus);
                 if !keep {
-                    let target = self.focus_target(hit);
                     self.set_focus_inner(win, target, &mut calls);
                     // A tap on a button doesn't leave a focus ring on it (text fields keep theirs).
                     if ev.touch
@@ -1162,6 +1176,41 @@ pub fn commit_text(win: WinId, s: &str) -> bool {
             true
         }
         None => false,
+    }
+}
+
+thread_local! {
+    /// Text fields' "end the composition" handlers, by node (see [`register_end_composition`]).
+    static END_COMPOSITION: std::cell::RefCell<std::collections::HashMap<NodeId, std::rc::Rc<dyn Fn()>>> =
+        Default::default();
+}
+
+/// Registers what makes the text being composed in the field `id` regular text, until the
+/// current owner is cleaned up.
+pub(crate) fn register_end_composition(id: NodeId, f: std::rc::Rc<dyn Fn()>) {
+    END_COMPOSITION.with(|m| m.borrow_mut().insert(id, f));
+    deltaui_reactive::on_cleanup(move || {
+        let _ = END_COMPOSITION.try_with(|m| m.borrow_mut().remove(&id));
+    });
+}
+
+/// Ends the composition in the text field `id` (or the field it belongs to), if any.
+fn end_composition(id: NodeId) {
+    let handler = with_tree(|t| {
+        let mut cur = Some(id);
+        while let Some(i) = cur {
+            if !t.exists(i) {
+                return None;
+            }
+            if let Some(h) = END_COMPOSITION.with(|m| m.borrow().get(&i).cloned()) {
+                return Some(h);
+            }
+            cur = t.node(i).parent;
+        }
+        None
+    });
+    if let Some(h) = handler {
+        h();
     }
 }
 

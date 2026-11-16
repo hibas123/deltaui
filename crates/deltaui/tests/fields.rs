@@ -286,3 +286,70 @@ fn composing_text_is_underlined() {
         "composing text looks like typed text ({differing} pixels differ)"
     );
 }
+
+/// A tap on a button while typing clicks it and leaves the focus in the field (the soft keyboard
+/// stays open, as on Android); a mouse click moves the focus as before, and a tap on empty space
+/// still ends the editing.
+#[test]
+fn tapping_a_button_while_typing_keeps_the_field_focused() {
+    let clicks = signal(0);
+    let mut h = Harness::with_size(400, 300, move || {
+        column((
+            text_input(signal(String::new())),
+            button("Add").on_click(move || clicks.update(|c| *c += 1)),
+        ))
+        .style(|s| s.padding(16.0).gap(12.0).fill_height())
+    });
+    let field = h.inputs()[0];
+    let add = h.find_text("Add").unwrap();
+    let tap = |h: &mut Harness, at: kurbo::Point| {
+        h.touch_down(1, at);
+        h.touch_up(1, at);
+    };
+    let (at_field, at_add) = (h.rect_of(field).center(), h.rect_of(add).center());
+    tap(&mut h, at_field);
+    assert_eq!(h.focused(), Some(field));
+    tap(&mut h, at_add);
+    assert_eq!(clicks.get(), 1, "the tap clicks the button");
+    assert_eq!(h.focused(), Some(field), "the field keeps the focus");
+
+    tap(&mut h, kurbo::Point::new(200.0, 280.0));
+    assert_eq!(h.focused(), None, "a tap on empty space ends the editing");
+
+    h.click(field);
+    h.click(add);
+    assert_eq!(clicks.get(), 2);
+    assert_ne!(h.focused(), Some(field), "a mouse click moves the focus");
+}
+
+/// A tap on a button while the keyboard composes a word: the word is in the value when the
+/// button acts, and the keyboard is asked to start over (it would compose the word again).
+#[test]
+fn tapping_a_button_while_composing_commits_the_word() {
+    let value = signal(String::new());
+    let seen = signal(String::new());
+    let mut h = Harness::with_size(400, 300, move || {
+        column((
+            text_input(value),
+            button("Add").on_click(move || seen.set(value.get_untracked())),
+        ))
+        .style(|s| s.padding(16.0).gap(12.0))
+    });
+    let field = h.inputs()[0];
+    let add = h.find_text("Add").unwrap();
+    let (at_field, at_add) = (h.rect_of(field).center(), h.rect_of(add).center());
+    h.touch_down(1, at_field);
+    h.touch_up(1, at_field);
+    deltaui::preedit(h.window(), "milk", Some((4, 4)));
+    h.pump();
+    assert_eq!(value.get(), "", "composing text isn't in the value yet");
+    let restarts = deltaui::ime::restarts();
+    h.touch_down(1, at_add);
+    h.touch_up(1, at_add);
+    assert_eq!(seen.get(), "milk", "the button sees the word");
+    assert_eq!(h.focused(), Some(field));
+    assert_eq!(deltaui::ime::restarts(), restarts + 1);
+    // The next key adds to the word, it doesn't compose it again.
+    h.type_text("s");
+    assert_eq!(value.get(), "milks");
+}

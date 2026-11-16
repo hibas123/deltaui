@@ -446,6 +446,18 @@ impl Host {
         self.apply_ops(event_loop);
         self.start_drags();
         run_tasks();
+        // A field committed the word the keyboard was composing: the keyboard starts over (an
+        // empty buffer, then the text before the caret), or its next key would compose that
+        // word again.
+        #[cfg(target_os = "android")]
+        if let Some(before) = crate::android::take_ime_restart() {
+            for w in &self.windows {
+                if let Some(window) = &w.window {
+                    window.set_ime_allowed(true);
+                }
+            }
+            crate::android::set_ime_context(&before);
+        }
         let changed = with_tree(|t| t.take_dirty_windows());
         let requested = crate::frames::take_requested();
         if changed.is_some() || requested {
