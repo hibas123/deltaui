@@ -13,8 +13,9 @@ when:
 variables:
   - &rust 'docker.io/library/rust:1'
   - &env
-    # The system libraries the build looks for (Wayland, xkbcommon, fontconfig).
-    PACKAGES: pkg-config libwayland-dev libxkbcommon-dev libfontconfig1-dev
+    # The system libraries the build looks for (Wayland, xkbcommon, fontconfig), and libclang for
+    # the `camera` feature (v4l2-sys-mit generates its bindings with bindgen).
+    PACKAGES: pkg-config libwayland-dev libxkbcommon-dev libfontconfig1-dev libclang-dev
     # The crates that are ours (the vendored ones are upstream code with upstream lints).
     OURS: -p deltaui -p deltaui_reactive -p deltaui_macros -p gallery
 
