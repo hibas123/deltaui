@@ -374,7 +374,7 @@ fn rich_text_in(
         t.set_role(id, Role::Label);
         t.set_label(id, Some(plain));
         if has_links && group.is_none() {
-            let h = t.handlers_mut(id);
+            let mut h = t.handlers_mut(id);
             h.pointer = Some(Rc::new(move |e: &Ptr| {
                 let pos = Point::new(e.x, e.y);
                 match e.phase {
@@ -860,7 +860,7 @@ impl SelectionGroup {
             t.set_focusable(node, true);
             t.set_touch_scroll_through(node, true);
             t.set_cursor(node, Cursor::Text);
-            let h = t.handlers_mut(node);
+            let mut h = t.handlers_mut(node);
             h.pointer = Some(pointer);
             h.key = Some(key);
             h.focus = Some(focus);

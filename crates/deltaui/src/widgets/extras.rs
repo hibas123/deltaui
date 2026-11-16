@@ -135,7 +135,7 @@ impl View for RangeSliderView {
             t.set_role(id, Role::Slider);
             t.set_cursor(id, Cursor::Pointer);
             t.set_base(id, |s| s.flex_grow = 0.0);
-            let h = t.handlers_mut(id);
+            let mut h = t.handlers_mut(id);
             {
                 let (set_active, active) = (set_active.clone(), active.clone());
                 let dragging = Cell::new(false);

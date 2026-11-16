@@ -119,6 +119,64 @@ pub struct Handlers {
     pub pinch: Option<Rc<dyn Fn(f64, f64, f64) -> bool>>,
 }
 
+/// Access to a node's handlers from [`Tree::handlers_mut`]. When it goes away, every handler
+/// that was set through it is bound to the owner that was current when it was made.
+pub struct HandlersMut<'a> {
+    h: &'a mut Handlers,
+    before: Handlers,
+    owner: Option<deltaui_reactive::Owner>,
+}
+
+impl std::ops::Deref for HandlersMut<'_> {
+    type Target = Handlers;
+    fn deref(&self) -> &Handlers {
+        self.h
+    }
+}
+
+impl std::ops::DerefMut for HandlersMut<'_> {
+    fn deref_mut(&mut self) -> &mut Handlers {
+        self.h
+    }
+}
+
+impl Drop for HandlersMut<'_> {
+    fn drop(&mut self) {
+        let Some(owner) = self.owner else { return };
+        // Runs `f` inside the owner while it lives; after that (the node outlived it), as is.
+        macro_rules! bind {
+            ($($field:ident ( $($arg:ident : $ty:ty),* ) $(-> $ret:ty)?;)*) => {$(
+                if let Some(f) = &self.h.$field
+                    && !self.before.$field.as_ref().is_some_and(|b| Rc::ptr_eq(b, f))
+                {
+                    let f = f.clone();
+                    self.h.$field = Some(Rc::new(move |$($arg: $ty),*| {
+                        if owner.is_disposed() {
+                            f($($arg),*)
+                        } else {
+                            owner.with(|| f($($arg),*))
+                        }
+                    }));
+                }
+            )*};
+        }
+        bind! {
+            click();
+            secondary(p: Point);
+            pointer(e: &Ptr) -> bool;
+            wheel(dx: f64, dy: f64) -> bool;
+            key(k: &ui_events::keyboard::KeyboardEvent) -> bool;
+            focus(f: bool);
+            hover(f: bool);
+            focus_within(f: bool);
+            text(t: &str);
+            preedit(t: &str, c: Option<(usize, usize)>);
+            observe(e: &Ptr) -> bool;
+            pinch(s: f64, x: f64, y: f64) -> bool;
+        }
+    }
+}
+
 impl Handlers {
     pub(crate) fn any(&self) -> bool {
         self.click.is_some()
@@ -1150,12 +1208,19 @@ impl Tree {
         }
     }
 
-    pub fn handlers_mut(&mut self, id: NodeId) -> &mut Handlers {
-        &mut self.node_mut(id).h
+    /// The node's handlers, to set some. Handlers set through it run inside the owner that is
+    /// current now (the component's), so `use_window`, `use_context` and `on_cleanup` work in them.
+    pub fn handlers_mut(&mut self, id: NodeId) -> HandlersMut<'_> {
+        let h = &mut self.node_mut(id).h;
+        HandlersMut {
+            before: h.clone(),
+            owner: deltaui_reactive::Owner::current(),
+            h,
+        }
     }
 
     pub fn set_on_click(&mut self, id: NodeId, f: Rc<dyn Fn()>) {
-        self.node_mut(id).h.click = Some(f);
+        self.handlers_mut(id).click = Some(f);
     }
 
     // ---- Content setters: each marks only what the change affects.

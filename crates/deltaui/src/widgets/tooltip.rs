@@ -158,7 +158,7 @@ impl<V: View> View for Tooltip<V> {
             }
         });
         with_tree(|t| {
-            let h = t.handlers_mut(node);
+            let mut h = t.handlers_mut(node);
             let u = update.clone();
             let prev_hover = h.hover.take();
             h.hover = Some(Rc::new(move |hov| {

@@ -428,7 +428,7 @@ impl<V: View> View for Gestures<V> {
             }) as Rc<dyn Fn(f64, f64, f64) -> bool>
         });
         with_tree(|t| {
-            let h = t.handlers_mut(node);
+            let mut h = t.handlers_mut(node);
             h.observe = match h.observe.take() {
                 None => Some(observe),
                 // Gestures chained on the same view (a draggable that also taps).

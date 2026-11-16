@@ -904,7 +904,7 @@ impl View for NodeEditorView {
             let clicks: Rc<std::cell::Cell<(deltaui_reactive::Instant, Point, u8)>> = Rc::new(
                 std::cell::Cell::new((deltaui_reactive::Instant::now(), Point::ZERO, 0)),
             );
-            let h = t.handlers_mut(id);
+            let mut h = t.handlers_mut(id);
             h.pointer = Some(Rc::new(move |e: &Ptr| {
                 let at = Point::new(e.x, e.y);
                 let window = Point::new(e.wx, e.wy);

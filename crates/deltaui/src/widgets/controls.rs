@@ -678,7 +678,7 @@ impl View for SliderView {
             t.set_cursor(id, Cursor::Pointer);
             // The base style stretches the slider in a column.
             t.set_base(id, |s| s.flex_grow = 0.0);
-            let h = t.handlers_mut(id);
+            let mut h = t.handlers_mut(id);
             {
                 let set = set.clone();
                 let width = width.clone();

@@ -225,7 +225,7 @@ pub(crate) fn interact(
         if flags.keep_focus {
             t.set_keep_focus(node, true);
         }
-        let h = t.handlers_mut(node);
+        let mut h = t.handlers_mut(node);
 
         if flags.activate {
             let (send, last_press, long_fired) =

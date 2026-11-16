@@ -1146,7 +1146,7 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
     };
 
     with_tree(|t| {
-        let h = t.handlers_mut(wrapper);
+        let mut h = t.handlers_mut(wrapper);
         h.key = Some(key);
         h.pointer = Some(pointer);
         h.wheel = Some(wheel);

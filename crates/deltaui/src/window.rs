@@ -497,7 +497,7 @@ pub(crate) fn current_window_key() -> Option<WindowKey> {
 /// Runs the returned function to provide the current window context again, e.g. in a new root
 /// owner that should still belong to this window.
 pub(crate) fn capture_window_context() -> impl Fn() + Clone {
-    // A task started from an event handler has no context: the main window is the best guess.
+    // Outside every window (a task started from app setup), the main window is the best guess.
     let ctx = use_context::<WindowContext>().or_else(|| {
         HANDLES
             .with(|h| h.borrow().get(&MAIN_WINDOW).copied())
@@ -577,12 +577,9 @@ pub(crate) fn build_root<V: View>(
 /// Closes the window the current component lives in (like pressing its close button).
 /// In the main window this quits the app.
 pub fn close_window() {
-    // Event handlers run outside the component: the window the event came from is the one.
-    let key = use_context::<WindowContext>().map(|c| c.key).or_else(|| {
-        let win = crate::input::dispatching_window()?;
-        WINS.with(|w| w.borrow().iter().find(|(_, v)| **v == win).map(|(k, _)| *k))
-    });
-    let Some(key) = key else { return };
+    let Some(key) = current_window_key() else {
+        return;
+    };
     if !request_close(key) {
         queue(WindowOp::Close(key));
     }

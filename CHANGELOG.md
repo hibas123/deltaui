@@ -4,6 +4,13 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## Unreleased
+
+Phase 1 of the audit roadmap.
+
+### Fixed
+- Event handlers (click, key, focus, hover, pointer, wheel, text, submit, …) run inside the component they were attached in: `use_window()`, `use_context`, `on_cleanup` and `spawn_local` work in them as in the component body. Before, `use_window()` in an `on_click` panicked (INC-04).
+
 ## 0.0.39 - 2026-11-16
 
 Phase 0 of the audit roadmap (`docs/audit/10-ROADMAP.md`).

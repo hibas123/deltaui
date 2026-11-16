@@ -675,7 +675,7 @@ pub(crate) fn chart_node(spec: Spec) -> Element {
                     with_tree(|t| t.invalidate(id));
                 }
             };
-            let h = t.handlers_mut(id);
+            let mut h = t.handlers_mut(id);
             h.pointer = Some(Rc::new(move |e: &Ptr| {
                 match e.phase {
                     Phase::Move => {
