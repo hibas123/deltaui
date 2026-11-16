@@ -398,18 +398,20 @@ impl Harness {
         }
     }
 
-    pub fn register_font(&mut self, data: &'static [u8]) {
+    pub fn register_font(&mut self, data: impl Into<crate::text::FontData>) {
         crate::text::register_font(data);
         self.pump();
     }
 
-    pub fn register_default_font(&mut self, data: &'static [u8]) {
-        crate::text::mark_default(data);
+    pub fn register_default_font(&mut self, data: impl Into<crate::text::FontData>) {
+        let data = data.into();
+        crate::text::mark_default(data.clone());
         self.register_font(data);
     }
 
-    pub fn register_monospace_font(&mut self, data: &'static [u8]) {
-        crate::text::mark_monospace(data);
+    pub fn register_monospace_font(&mut self, data: impl Into<crate::text::FontData>) {
+        let data = data.into();
+        crate::text::mark_monospace(data.clone());
         self.register_font(data);
     }
 

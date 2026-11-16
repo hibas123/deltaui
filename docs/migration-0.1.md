@@ -127,3 +127,11 @@ Inside `ui!` style blocks nothing changes: `style: { hovered { background: .. } 
 `deltaui::Error` is an enum. `notify(n)` returns `Result<(), Error>`: `if notify(n) { .. }` becomes
 `if notify(n).is_ok() { .. }`. `net::send` fails with `Error::Network(String)`: where the `String`
 was used, write `e.to_string()`.
+
+## Fonts
+
+`App::font(include_bytes!(..))` and the other font functions are unchanged for static bytes; they
+also take a `Vec<u8>` now, so `Box::leak` around a font read from a file can go. Pass clones of
+one `FontData` when the same font is marked and registered. For `Theme::font_family` from a
+setting, write `Some(deltaui::family_name(&name))`. `registered_fonts()` gives `FontData`; use
+`.bytes()` for the slice.

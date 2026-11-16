@@ -69,7 +69,8 @@ macro_rules! text_field_options {
 
             /// A font family by name for what is typed and the placeholder, see
             /// [`TextView::family`](crate::widgets::TextView::family).
-            pub fn family(mut self, family: &'static str) -> Self {
+            pub fn family(mut self, family: impl AsRef<str>) -> Self {
+                let family = $crate::text::family_name(family);
                 self.cfg.family = Some(family);
                 self
             }

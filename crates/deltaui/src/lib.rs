@@ -138,8 +138,9 @@ pub use system::{
 pub use taffy;
 pub use taffy::NodeId;
 pub use text::{
-    Overflow, mark_default, mark_monospace, register_font, register_font_lazy,
-    register_symbol_fonts, registered_fonts, set_default_family, set_monospace_family,
+    FontData, Overflow, family_name, mark_default, mark_monospace, register_font,
+    register_font_lazy, register_symbol_fonts, registered_fonts, set_default_family,
+    set_monospace_family,
 };
 pub use theme::*;
 pub use tree::Cursor;

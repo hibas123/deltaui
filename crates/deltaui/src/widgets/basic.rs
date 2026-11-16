@@ -171,7 +171,8 @@ impl TextView {
 
     /// A font family by name, e.g. `"Orbitron"` after `App::font(ORBITRON)`. Falls back to the
     /// default font where the family is missing. Not for [`selectable`](Self::selectable) text.
-    pub fn family(mut self, family: &'static str) -> Self {
+    pub fn family(mut self, family: impl AsRef<str>) -> Self {
+        let family = crate::text::family_name(family);
         self.family = Some(family);
         self
     }

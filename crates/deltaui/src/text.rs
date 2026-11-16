@@ -16,16 +16,97 @@ const SCRIPTS: &[[u8; 4]] = &[
     *b"Hani", *b"Hira", *b"Kana", *b"Hang",
 ];
 
+/// The bytes of a font file (TTF, OTF or TTC): `include_bytes!(..)`, a `Vec<u8>` read at run
+/// time (from a file, the network), an `Arc<[u8]>` or a [`peniko::Blob`]. Cheap to clone; a
+/// clone is the same font, so pass clones of one `FontData` (not two copies of the bytes) to
+/// [`mark_default`] and [`register_font`].
+#[derive(Clone)]
+pub struct FontData(Blob<u8>);
+
+impl FontData {
+    /// The bytes.
+    pub fn bytes(&self) -> &[u8] {
+        self.0.data()
+    }
+
+    /// The same font has the same key (its bytes' address and length).
+    fn key(&self) -> (usize, usize) {
+        let d = self.0.data();
+        (d.as_ptr() as usize, d.len())
+    }
+
+    /// As a fontique blob.
+    pub fn blob(&self) -> Blob<u8> {
+        self.0.clone()
+    }
+}
+
+impl std::fmt::Debug for FontData {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "FontData({} bytes)", self.0.len())
+    }
+}
+
+impl From<&'static [u8]> for FontData {
+    fn from(data: &'static [u8]) -> Self {
+        Self(Blob::new(Arc::new(data)))
+    }
+}
+
+impl<const N: usize> From<&'static [u8; N]> for FontData {
+    fn from(data: &'static [u8; N]) -> Self {
+        Self(Blob::new(Arc::new(&data[..])))
+    }
+}
+
+impl From<Vec<u8>> for FontData {
+    fn from(data: Vec<u8>) -> Self {
+        Self(Blob::new(Arc::new(data)))
+    }
+}
+
+impl From<Arc<[u8]>> for FontData {
+    fn from(data: Arc<[u8]>) -> Self {
+        Self(Blob::new(Arc::new(data)))
+    }
+}
+
+impl From<Blob<u8>> for FontData {
+    fn from(blob: Blob<u8>) -> Self {
+        Self(blob)
+    }
+}
+
+/// A family name that lives as long as the program: `&'static str` is returned as it is; any
+/// other name is copied once (the same name gives the same `&'static str`). Family names come
+/// from a small set (the fonts an app has), so this keeps [`TextStyle`] `Copy` without leaking
+/// per use. The family setters (`TextView::family`, `Span::family`, …) call it themselves.
+pub fn family_name(name: impl AsRef<str>) -> &'static str {
+    thread_local! {
+        static NAMES: RefCell<std::collections::HashSet<&'static str>> = RefCell::default();
+    }
+    let name = name.as_ref();
+    NAMES.with(|names| {
+        let mut names = names.borrow_mut();
+        if let Some(known) = names.get(name) {
+            return *known;
+        }
+        let interned: &'static str = Box::leak(name.to_owned().into_boxed_str());
+        names.insert(interned);
+        interned
+    })
+}
+
 /// Shared Parley contexts.
 pub struct Fonts {
     pub(crate) fcx: FontContext,
     pub(crate) lcx: LayoutContext<BrushIndex>,
-    registered: Vec<&'static [u8]>,
-    monospace: Vec<usize>,
+    registered: Vec<FontData>,
+    monospace: Vec<(usize, usize)>,
     /// Fonts that were marked to be the default (sans-serif / system UI) font.
-    default: Vec<usize>,
+    default: Vec<(usize, usize)>,
     /// The families each registered font brought, so registering it again adds nothing.
-    families_of: std::collections::HashMap<usize, Vec<fontique::FamilyId>>,
+    families_of: std::collections::HashMap<(usize, usize), Vec<fontique::FamilyId>>,
     /// Fonts that are registered when text first asks for one of their families.
     lazy: Vec<LazyFont>,
 }
@@ -33,7 +114,7 @@ pub struct Fonts {
 /// A font that is only loaded and parsed when text first asks for one of its families.
 struct LazyFont {
     families: Vec<String>,
-    load: Box<dyn FnOnce() -> &'static [u8]>,
+    load: Box<dyn FnOnce() -> FontData>,
 }
 
 thread_local! {
@@ -47,9 +128,9 @@ pub fn with_fonts<R>(f: impl FnOnce(&mut Fonts) -> R) -> R {
 
 /// Marks `data` as the monospace font: when registered it also becomes the first family
 /// of the generic `monospace`.
-pub fn mark_monospace(data: &'static [u8]) {
+pub fn mark_monospace(data: impl Into<FontData>) {
+    let key = data.into().key();
     with_fonts(|f| {
-        let key = data.as_ptr() as usize;
         if !f.monospace.contains(&key) {
             f.monospace.push(key);
         }
@@ -59,9 +140,9 @@ pub fn mark_monospace(data: &'static [u8]) {
 /// Marks `data` as the default font: when registered it also becomes the first family of the
 /// generic `sans-serif` and `system-ui`, which is what text without a family (buttons, labels,
 /// inputs and their placeholders) uses.
-pub fn mark_default(data: &'static [u8]) {
+pub fn mark_default(data: impl Into<FontData>) {
+    let key = data.into().key();
     with_fonts(|f| {
-        let key = data.as_ptr() as usize;
         if !f.default.contains(&key) {
             f.default.push(key);
         }
@@ -89,7 +170,8 @@ pub fn set_monospace_family(name: &str) {
 
 /// Registers a font and adds its families to the fallback chains, so text in any font can use
 /// it for glyphs it lacks.
-pub fn register_font(data: &'static [u8]) {
+pub fn register_font(data: impl Into<FontData>) {
+    let data = data.into();
     with_fonts(|f| f.register(data));
     crate::tree::with_tree(|t| t.reshape_all());
 }
@@ -118,12 +200,15 @@ pub fn register_symbol_fonts() {
 ///
 /// Until it is loaded, the font isn't used as a fallback for glyphs other fonts lack either; call
 /// [`register_font`] for fonts that must be.
-pub fn register_font_lazy(families: &[&str], load: impl FnOnce() -> &'static [u8] + 'static) {
+pub fn register_font_lazy<F: Into<FontData>>(
+    families: &[&str],
+    load: impl FnOnce() -> F + 'static,
+) {
     let families = families.iter().map(|f| (*f).to_owned()).collect();
     with_fonts(|f| {
         f.lazy.push(LazyFont {
             families,
-            load: Box::new(load),
+            load: Box::new(move || load().into()),
         })
     });
 }
@@ -135,7 +220,7 @@ pub(crate) fn ensure_family(name: &str) {
 }
 
 /// Every font registered so far (also used for text inside SVGs).
-pub fn registered_fonts() -> Vec<&'static [u8]> {
+pub fn registered_fonts() -> Vec<FontData> {
     with_fonts(|f| f.registered.clone())
 }
 
@@ -160,8 +245,8 @@ impl Fonts {
         // registers them itself, after its bundled text font.)
         #[cfg(not(target_arch = "wasm32"))]
         {
-            fonts.register(SYMBOLS);
-            fonts.register(SYMBOLS2);
+            fonts.register(SYMBOLS.into());
+            fonts.register(SYMBOLS2.into());
         }
         fonts
     }
@@ -205,10 +290,10 @@ impl Fonts {
         true
     }
 
-    fn register(&mut self, data: &'static [u8]) {
-        let key = data.as_ptr() as usize;
-        if !self.registered.iter().any(|d| std::ptr::eq(*d, data)) {
-            self.registered.push(data);
+    fn register(&mut self, data: FontData) {
+        let key = data.key();
+        if !self.registered.iter().any(|d| d.key() == key) {
+            self.registered.push(data.clone());
         }
         let known = self.families_of.contains_key(&key);
         let families: Vec<_> = match self.families_of.get(&key) {
@@ -217,7 +302,7 @@ impl Fonts {
                 let new: Vec<_> = self
                     .fcx
                     .collection
-                    .register_fonts(Blob::new(Arc::new(data)), None)
+                    .register_fonts(data.blob(), None)
                     .into_iter()
                     .map(|(family, _)| family)
                     .collect();
@@ -225,7 +310,7 @@ impl Fonts {
                 new
             }
         };
-        if self.default.contains(&(data.as_ptr() as usize)) {
+        if self.default.contains(&key) {
             for generic in [GenericFamily::SansSerif, GenericFamily::SystemUi] {
                 let rest: Vec<_> = self
                     .fcx
@@ -238,7 +323,7 @@ impl Fonts {
                     .set_generic_families(generic, families.iter().copied().chain(rest));
             }
         }
-        if self.monospace.contains(&(data.as_ptr() as usize)) {
+        if self.monospace.contains(&key) {
             let rest: Vec<_> = self
                 .fcx
                 .collection
@@ -551,6 +636,6 @@ mod symbol_tests {
         }
         assert!(glyphs >= 14);
         let registered = registered_fonts();
-        assert!(registered.iter().any(|f| std::ptr::eq(*f, SYMBOLS)));
+        assert!(registered.iter().any(|f| std::ptr::eq(f.bytes(), SYMBOLS)));
     }
 }

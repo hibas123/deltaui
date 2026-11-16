@@ -155,7 +155,7 @@ fn font_database(system: bool) -> Arc<usvg::fontdb::Database> {
             db.load_system_fonts();
         }
         for data in &registered {
-            db.load_font_data(data.to_vec());
+            db.load_font_data(data.bytes().to_vec());
         }
         // Generic families: a common sans font if there's no Arial (fontdb's default).
         let has = |name: &str| {

@@ -14,7 +14,7 @@ pub struct App {
     pub(crate) size: (f64, f64),
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
     pub(crate) mount: Option<String>,
-    pub(crate) fonts: Vec<&'static [u8]>,
+    pub(crate) fonts: Vec<crate::text::FontData>,
     pub(crate) transparent: bool,
     pub(crate) blur: bool,
     pub(crate) renderer: Renderer,
@@ -138,16 +138,17 @@ impl App {
     /// Adds a font (TTF/OTF/TTC bytes), e.g. `include_bytes!("Inter.ttf")`. Fonts are
     /// available by family name and as fallback for missing glyphs. On the web, only
     /// bundled fonts exist (plus a default Roboto), so add what your app needs.
-    pub fn font(mut self, data: &'static [u8]) -> Self {
-        self.fonts.push(data);
+    pub fn font(mut self, data: impl Into<crate::text::FontData>) -> Self {
+        self.fonts.push(data.into());
         self
     }
 
     /// Adds a font (TTF/OTF/TTC bytes) and makes it the default one: text without a family of
     /// its own (buttons, labels, text inputs and their placeholders) uses it instead of the
     /// system's sans-serif font. It is also a glyph fallback, like [`font`](Self::font).
-    pub fn default_font(mut self, data: &'static [u8]) -> Self {
-        crate::text::mark_default(data);
+    pub fn default_font(mut self, data: impl Into<crate::text::FontData>) -> Self {
+        let data = data.into();
+        crate::text::mark_default(data.clone());
         self.fonts.push(data);
         self
     }
@@ -155,8 +156,9 @@ impl App {
     /// Adds a monospace font (TTF/OTF/TTC bytes) and makes it the one `Span::code()`, code in
     /// `markdown` and the terminal widget use, instead of whatever the system (or, on the web,
     /// nothing) offers. It is also a glyph fallback, like [`font`](Self::font).
-    pub fn monospace_font(mut self, data: &'static [u8]) -> Self {
-        crate::text::mark_monospace(data);
+    pub fn monospace_font(mut self, data: impl Into<crate::text::FontData>) -> Self {
+        let data = data.into();
+        crate::text::mark_monospace(data.clone());
         self.fonts.push(data);
         self
     }

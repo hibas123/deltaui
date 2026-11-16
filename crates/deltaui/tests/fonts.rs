@@ -8,12 +8,13 @@ fn registered_font_is_fallback() {
     let Ok(bytes) = std::fs::read("/usr/share/fonts/noto/NotoSansSymbols2-Regular.ttf") else {
         return;
     };
-    let bytes: &'static [u8] = Box::leak(bytes.into_boxed_slice());
+    // Bytes read at run time are a font as they are (no leaking).
+    let bytes = deltaui::FontData::from(bytes);
     let ink = |h: &mut Harness| h.render().pixels().filter(|p| p[0] > 128).count();
     let mut a = Harness::with_size(100, 50, || text("◀ ▶").font_size(30.0));
     let before = ink(&mut a);
     let mut b = Harness::with_size(100, 50, || text("◀ ▶").font_size(30.0));
-    b.register_font(bytes);
+    b.register_font(bytes.clone());
     let after = ink(&mut b);
     println!("ink before {before}, after {after}");
     b.render()
@@ -108,7 +109,7 @@ fn the_default_font_applies_to_labels_and_inputs_and_can_switch() {
     deltaui::set_default_family("Adwaita Mono");
     let count = deltaui::registered_fonts()
         .iter()
-        .filter(|d| std::ptr::eq(**d, bytes))
+        .filter(|d| std::ptr::eq(d.bytes(), bytes))
         .count();
     assert_eq!(count, 1);
 }
@@ -143,4 +144,17 @@ fn tabular_features_make_digits_equally_wide() {
     // Smoke test: features parse and the text still lays out.
     let h = Harness::with_size(400, 40, || text("1111 8888").features("tnum, zero"));
     assert!(h.rect_of(h.find_text("1111 8888").unwrap()).width() > 10.0);
+}
+
+/// API-12: a family name read at run time (a setting) is a `String`, and the same name gives
+/// the same interned `&'static str`.
+#[test]
+fn a_family_name_can_be_a_string() {
+    let from_settings = String::from("Roboto");
+    let a = deltaui::family_name(&from_settings);
+    let b = deltaui::family_name(String::from("Roboto").as_str());
+    assert!(std::ptr::eq(a, b));
+    let mut h = Harness::with_size(200, 50, move || text("Hi").family(from_settings.clone()));
+    h.register_font(&include_bytes!("../assets/fonts/Roboto-Regular.ttf")[..]);
+    assert!(h.find_text("Hi").is_some());
 }

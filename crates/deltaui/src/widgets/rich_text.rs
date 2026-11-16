@@ -123,7 +123,8 @@ impl Span {
     }
 
     /// A font family by name, see [`TextView::family`](crate::widgets::TextView::family).
-    pub fn family(mut self, family: &'static str) -> Self {
+    pub fn family(mut self, family: impl AsRef<str>) -> Self {
+        let family = crate::text::family_name(family);
         self.family = Some(family);
         self
     }

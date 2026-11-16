@@ -132,7 +132,7 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
     });
 
     for font in &app.fonts {
-        crate::text::register_font(font);
+        crate::text::register_font(font.clone());
     }
     let owner = Owner::new_root();
     crate::app::init_theme_sync();
