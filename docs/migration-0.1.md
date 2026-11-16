@@ -135,3 +135,8 @@ also take a `Vec<u8>` now, so `Box::leak` around a font read from a file can go.
 one `FontData` when the same font is marked and registered. For `Theme::font_family` from a
 setting, write `Some(deltaui::family_name(&name))`. `registered_fonts()` gives `FontData`; use
 `.bytes()` for the slice.
+
+## `wrap` alignment
+
+Items of different heights in a `wrap` now start at the top of their line. Add
+`.center_items()` where a row of mixed controls should stay centered.

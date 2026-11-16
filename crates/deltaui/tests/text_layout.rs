@@ -56,3 +56,22 @@ fn max_lines_cuts_with_an_ellipsis() {
     assert!(two.is_ellipsized(b));
     assert!(!free.is_ellipsized(a));
 }
+
+/// VIS-05: items of different heights in a `wrap` start at the top of their line.
+#[test]
+fn wrap_aligns_items_to_the_top() {
+    let (a, b) = (deltaui::NodeRef::new(), deltaui::NodeRef::new());
+    let (ra, rb) = (a.clone(), b.clone());
+    let mut h = Harness::with_size(300, 200, move || {
+        wrap((
+            container(empty())
+                .style(|s| s.size(50.0, 20.0))
+                .node_ref(&ra),
+            container(empty())
+                .style(|s| s.size(50.0, 60.0))
+                .node_ref(&rb),
+        ))
+    });
+    h.pump_settled();
+    assert_eq!(a.rect().unwrap().y0, b.rect().unwrap().y0);
+}

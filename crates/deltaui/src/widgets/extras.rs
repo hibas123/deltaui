@@ -237,6 +237,7 @@ pub fn wrap<C: ViewSeq>(children: C) -> WrapView<C> {
         mods: Default::default(),
         children,
         gap: 6.0,
+        center: false,
     }
 }
 
@@ -244,6 +245,7 @@ pub fn wrap<C: ViewSeq>(children: C) -> WrapView<C> {
 pub struct WrapView<C> {
     children: C,
     gap: f64,
+    center: bool,
     mods: crate::view::Mods,
 }
 
@@ -253,16 +255,27 @@ impl<C> WrapView<C> {
         self.gap = gap;
         self
     }
+
+    /// Centers the items of a line vertically. By default they start at the top of the line,
+    /// so cards of different heights line up.
+    pub fn center_items(mut self) -> Self {
+        self.center = true;
+        self
+    }
 }
 
 impl<C: ViewSeq> crate::view::Widget for WrapView<C> {
     fn build_node(self) -> Element {
-        let gap = self.gap;
+        let (gap, center) = (self.gap, self.center);
         let element = row(self.children).build();
         with_tree(|t| {
             t.set_base(element.id, move |b| {
                 b.flex_wrap = taffy::FlexWrap::Wrap;
-                b.align_items = taffy::AlignItems::CENTER;
+                b.align_items = if center {
+                    taffy::AlignItems::CENTER
+                } else {
+                    taffy::AlignItems::START
+                };
                 b.align_content = taffy::AlignContent::START;
                 b.gap = taffy::Size {
                     width: taffy::prelude::length(gap as f32),
