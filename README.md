@@ -770,9 +770,12 @@ graph) must not use `spawn_local` from inside the dialog: closing it cancels the
   friends. `.errors(signal)` collects what is wrong (also for untouched fields) and
   `validate_schema(&schema, &value)` runs the same checks without a widget. Tuple arrays and
   objects without `properties` are edited as JSON text; `pattern` and `format` are not checked.
-- `.style(..)` returns `Styled<V>` (exported), which keeps `V`'s methods:
-  `fn muted(s: &str) -> Styled<TextView> { text(s).style(..) }` can be chained with
-  `.ellipsis()` afterwards.
+- Modifiers (`.style(..)`, `.flex(..)`, `.disabled(..)`, `.tooltip(..)`, `.accessible_name(..)`,
+  `.context_menu(..)`, …) keep the type of the library's widgets, so their own methods work
+  after them, in any order: `slider(v, 0.0..=1.0).style(..).step(0.1)`, and
+  `fn muted(s: &'static str) -> TextView { text(s).style(..) }` can be chained with
+  `.ellipsis()`. On other views (a component returning `impl View`, `show`) they return
+  `Modified<V>`.
 
 ### Keyboard shortcuts
 

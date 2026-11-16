@@ -602,17 +602,19 @@ pub(crate) fn menu_layer(
 pub struct ContextMenu<V> {
     inner: V,
     menu: Rc<dyn Fn() -> Menu>,
+    mods: crate::view::Mods,
 }
 
 pub(crate) fn context_menu<V>(inner: V, menu: impl Fn() -> Menu + 'static) -> ContextMenu<V> {
     ContextMenu {
+        mods: Default::default(),
         inner,
         menu: Rc::new(menu),
     }
 }
 
-impl<V: View> View for ContextMenu<V> {
-    fn build(self) -> Element {
+impl<V: View> crate::view::Widget for ContextMenu<V> {
+    fn build_node(self) -> Element {
         let child = self.inner.build();
         let open = Signal::new(false);
         let anchor = Rc::new(Cell::new(MenuAnchor::Point(Point::ZERO)));
@@ -640,7 +642,12 @@ impl<V: View> View for ContextMenu<V> {
         menu_layer(open, anchor, self.menu, None, focus_first);
         child
     }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
 }
+crate::view::modifiers!(widget impl[V: View] ContextMenu<V>);
 
 // --- MARK: Menu button
 
@@ -717,12 +724,16 @@ pub(crate) fn button_style(s: crate::Style) -> crate::Style {
 /// }
 /// ```
 pub fn menu_bar() -> MenuBar {
-    MenuBar { menus: Vec::new() }
+    MenuBar {
+        mods: Default::default(),
+        menus: Vec::new(),
+    }
 }
 
 /// A menu bar; see [`menu_bar`].
 pub struct MenuBar {
     menus: Vec<(TextSource, Rc<dyn Fn() -> Menu>)>,
+    mods: crate::view::Mods,
 }
 
 impl MenuBar {
@@ -733,8 +744,8 @@ impl MenuBar {
     }
 }
 
-impl View for MenuBar {
-    fn build(self) -> Element {
+impl crate::view::Widget for MenuBar {
+    fn build_node(self) -> Element {
         let count = self.menus.len();
         let opens: Vec<Signal<bool>> = (0..count).map(|_| Signal::new(false)).collect();
         let opens = Rc::new(opens);
@@ -843,6 +854,11 @@ impl View for MenuBar {
             |_| {},
         )
     }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
 }
+crate::view::modifiers!(widget MenuBar);
 
 pub(crate) use crate::input::focus_when_mounted;

@@ -942,6 +942,7 @@ pub fn link(label: impl Into<String>, on_click: impl Fn() + 'static) -> Element 
 /// not closed yet, as in a streaming answer, runs to the end of the text and is a code block.
 pub fn markdown(source: &str) -> Markdown {
     Markdown {
+        mods: Default::default(),
         source: source.to_owned(),
         group: None,
         code: None,
@@ -956,6 +957,7 @@ pub struct Markdown {
     source: String,
     group: Option<SelectionGroup>,
     code: Option<CodeBlockFn>,
+    mods: crate::view::Mods,
 }
 
 impl Markdown {
@@ -978,11 +980,16 @@ impl Markdown {
     }
 }
 
-impl View for Markdown {
-    fn build(self) -> Element {
+impl crate::view::Widget for Markdown {
+    fn build_node(self) -> Element {
         markdown_in(self.group.as_ref(), &self.source, self.code)
     }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
 }
+crate::view::modifiers!(widget Markdown);
 
 fn markdown_in(
     group: Option<&SelectionGroup>,

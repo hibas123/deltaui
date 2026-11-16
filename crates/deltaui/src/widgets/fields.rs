@@ -12,21 +12,22 @@ use crate::widgets::{Icon, button, place, zstack};
 
 use super::editor::{EditorConfig, build_editor};
 use super::styles;
-use crate::view::{BaseStyle, Element, IntoText, TextSource, View, build_styled};
+use crate::view::{BaseStyle, Element, IntoText, TextSource, View};
 
 macro_rules! field_view {
     ($name:ident) => {
-        impl View for $name {
+        impl crate::view::Widget for $name {
             fn base_style(&self) -> Option<BaseStyle> {
                 Some(Rc::new(styles::text_input))
             }
-            fn build(self) -> Element {
-                build_styled(self)
-            }
-            fn build_unstyled(self) -> Element {
+            fn build_node(self) -> Element {
                 build_editor(self.cfg)
             }
+            fn mods(&mut self) -> &mut crate::view::Mods {
+                &mut self.mods
+            }
         }
+        crate::view::modifiers!(widget $name);
     };
 }
 
@@ -35,6 +36,7 @@ macro_rules! field_view {
 /// A single-line text field; see [`text_input`].
 pub struct TextInputView {
     cfg: EditorConfig,
+    mods: crate::view::Mods,
 }
 
 /// A single-line text field bound two-way to `value`.
@@ -52,6 +54,7 @@ pub struct TextInputView {
 /// ```
 pub fn text_input(value: Signal<String>) -> TextInputView {
     TextInputView {
+        mods: Default::default(),
         cfg: EditorConfig::new(value),
     }
 }
@@ -114,32 +117,12 @@ impl TextInputView {
 }
 field_view!(TextInputView);
 
-crate::view::forward!(TextInputView {
-    /// [`TextInputView::placeholder`](crate::widgets::TextInputView::placeholder).
-    fn placeholder(text: impl IntoText);
-    /// [`TextInputView::on_submit`](crate::widgets::TextInputView::on_submit).
-    fn on_submit(f: impl FnMut(String) + 'static);
-    /// [`TextInputView::on_cancel`](crate::widgets::TextInputView::on_cancel).
-    fn on_cancel(f: impl FnMut() + 'static);
-    /// [`TextInputView::on_change`](crate::widgets::TextInputView::on_change).
-    fn on_change(f: impl Fn(&str) + 'static);
-    /// [`TextInputView::mono`](crate::widgets::TextInputView::mono).
-    fn mono();
-    /// [`TextInputView::family`](crate::widgets::TextInputView::family).
-    fn family(family: &'static str);
-    /// [`TextInputView::font_size`](crate::widgets::TextInputView::font_size).
-    fn font_size(size: f32);
-    /// [`TextInputView::read_only`](crate::widgets::TextInputView::read_only).
-    fn read_only();
-    /// [`TextInputView::autofocus`](crate::widgets::TextInputView::autofocus).
-    fn autofocus();
-});
-
 // --- MARK: Text area
 
 /// A multi-line text field; see [`text_area`].
 pub struct TextAreaView {
     cfg: EditorConfig,
+    mods: crate::view::Mods,
 }
 
 /// A multi-line text field bound two-way to `value`.
@@ -158,7 +141,10 @@ pub struct TextAreaView {
 pub fn text_area(value: Signal<String>) -> TextAreaView {
     let mut cfg = EditorConfig::new(value);
     cfg.multiline = true;
-    TextAreaView { cfg }
+    TextAreaView {
+        mods: Default::default(),
+        cfg,
+    }
 }
 
 impl TextAreaView {
@@ -201,21 +187,6 @@ impl TextAreaView {
 }
 field_view!(TextAreaView);
 
-crate::view::forward!(TextAreaView {
-    /// [`TextAreaView::placeholder`](crate::widgets::TextAreaView::placeholder).
-    fn placeholder(text: impl IntoText);
-    /// [`TextAreaView::font_size`](crate::widgets::TextAreaView::font_size).
-    fn font_size(size: f32);
-    /// [`TextAreaView::mono`](crate::widgets::TextAreaView::mono).
-    fn mono();
-    /// [`TextAreaView::family`](crate::widgets::TextAreaView::family).
-    fn family(family: &'static str);
-    /// [`TextAreaView::on_change`](crate::widgets::TextAreaView::on_change).
-    fn on_change(f: impl Fn(&str) + 'static);
-    /// [`TextAreaView::read_only`](crate::widgets::TextAreaView::read_only).
-    fn read_only();
-});
-
 // --- MARK: Password
 
 /// A password field bound to `value`: shows dots, with a button to reveal the text.
@@ -227,6 +198,7 @@ crate::view::forward!(TextAreaView {
 /// ```
 pub fn password_input(value: Signal<String>) -> PasswordInputView {
     PasswordInputView {
+        mods: Default::default(),
         value,
         placeholder: None,
         on_submit: None,
@@ -240,6 +212,7 @@ pub struct PasswordInputView {
     placeholder: Option<TextSource>,
     on_submit: Option<Box<dyn FnMut(String)>>,
     toggle: bool,
+    mods: crate::view::Mods,
 }
 
 impl PasswordInputView {
@@ -262,16 +235,12 @@ impl PasswordInputView {
     }
 }
 
-impl View for PasswordInputView {
+impl crate::view::Widget for PasswordInputView {
     fn base_style(&self) -> Option<BaseStyle> {
         Some(Rc::new(styles::text_input))
     }
 
-    fn build(self) -> Element {
-        build_styled(self)
-    }
-
-    fn build_unstyled(self) -> Element {
+    fn build_node(self) -> Element {
         let value = self.value;
         let placeholder: Option<Rc<dyn Fn() -> String>> = self.placeholder.map(|p| match p {
             TextSource::Static(s) => Rc::new(move || s.to_string()) as Rc<dyn Fn() -> String>,
@@ -322,16 +291,12 @@ impl View for PasswordInputView {
         });
         crate::row((field, toggle)).style(|s| s.gap(4.0)).build()
     }
-}
 
-crate::view::forward!(PasswordInputView {
-    /// [`PasswordInputView::placeholder`](crate::widgets::PasswordInputView::placeholder).
-    fn placeholder(text: impl IntoText);
-    /// [`PasswordInputView::on_submit`](crate::widgets::PasswordInputView::on_submit).
-    fn on_submit(f: impl FnMut(String) + 'static);
-    /// [`PasswordInputView::without_toggle`](crate::widgets::PasswordInputView::without_toggle).
-    fn without_toggle();
-});
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
+}
+crate::view::modifiers!(widget PasswordInputView);
 
 // --- MARK: Search field
 
@@ -351,6 +316,7 @@ crate::view::forward!(PasswordInputView {
 /// ```
 pub fn search_field(query: Signal<String>) -> SearchFieldView {
     SearchFieldView {
+        mods: Default::default(),
         query,
         placeholder: crate::view::IntoText::into_text(crate::i18n::ui("search")),
         on_search: None,
@@ -368,6 +334,7 @@ pub struct SearchFieldView {
     on_close: Option<Box<dyn FnMut()>>,
     autofocus: bool,
     delay: std::time::Duration,
+    mods: crate::view::Mods,
 }
 
 impl SearchFieldView {
@@ -403,8 +370,8 @@ impl SearchFieldView {
     }
 }
 
-impl View for SearchFieldView {
-    fn build(self) -> Element {
+impl crate::view::Widget for SearchFieldView {
+    fn build_node(self) -> Element {
         let query = self.query;
         let on_search = self.on_search;
         // Last query reported, so Enter after the debounce doesn't report twice.
@@ -476,4 +443,9 @@ impl View for SearchFieldView {
         .style(|s| s.fill_width())
         .build()
     }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
 }
+crate::view::modifiers!(widget SearchFieldView);

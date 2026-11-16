@@ -502,6 +502,7 @@ pub fn drawer<V: View>(
         .build()
     });
     DrawerView {
+        mods: Default::default(),
         open,
         edge,
         content,
@@ -515,6 +516,7 @@ pub struct DrawerView {
     edge: Edge,
     content: Rc<dyn Fn() -> Element>,
     swipe_open: bool,
+    mods: crate::view::Mods,
 }
 
 impl DrawerView {
@@ -525,8 +527,8 @@ impl DrawerView {
     }
 }
 
-impl View for DrawerView {
-    fn build(self) -> Element {
+impl crate::view::Widget for DrawerView {
+    fn build_node(self) -> Element {
         let (open, edge, content) = (self.open, self.edge, self.content);
         if self.swipe_open && edge != Edge::Bottom {
             #[cfg(target_os = "android")]
@@ -556,7 +558,12 @@ impl View for DrawerView {
             Rc::new(move || content()),
         )
     }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
 }
+crate::view::modifiers!(widget DrawerView);
 
 /// A modal dialog shown above the app while `open` is true. Clicking outside of it or
 /// pressing Escape closes it (sets `open` to false).

@@ -46,6 +46,7 @@ pub struct ChartView {
     description: Option<String>,
     height: f64,
     format: Format,
+    mods: crate::view::Mods,
 }
 
 /// Bars, one group per x position. Stack them with [`stacked`](ChartView::stacked).
@@ -68,6 +69,7 @@ pub fn donut_chart(data: impl Fn() -> ChartData + 'static) -> ChartView {
 
 fn chart(data: impl Fn() -> ChartData + 'static, kind: Kind) -> ChartView {
     ChartView {
+        mods: Default::default(),
         data: Rc::new(data),
         kind,
         legend: None,
@@ -141,8 +143,8 @@ fn describe(kind: Kind, data: &ChartData) -> String {
     }
 }
 
-impl View for ChartView {
-    fn build(self) -> Element {
+impl crate::view::Widget for ChartView {
+    fn build_node(self) -> Element {
         let (source, kind, format, height) = (self.data, self.kind, self.format, self.height);
         let description = self.description;
         let data = Memo::new(move || source());
@@ -215,7 +217,12 @@ impl View for ChartView {
             .style(move |s| s.gap(6.0).when(!donut, |s| s))
             .build()
     }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
 }
+crate::view::modifiers!(widget ChartView);
 
 fn chart_element(spec: Spec) -> Element {
     // The marks are drawn in theme colors: the node redraws when the theme changes.
@@ -302,12 +309,14 @@ pub struct SparklineView {
     width: f64,
     height: f64,
     description: Option<String>,
+    mods: crate::view::Mods,
 }
 
 /// A small trend line (the last point marked) for a table cell or a card: no axes, labels or
 /// hover. 96 × 28 px unless sized with [`size`](SparklineView::size).
 pub fn sparkline(values: impl Fn() -> Vec<f64> + 'static) -> SparklineView {
     SparklineView {
+        mods: Default::default(),
         values: Rc::new(values),
         area: false,
         width: 96.0,
@@ -337,8 +346,8 @@ impl SparklineView {
     }
 }
 
-impl View for SparklineView {
-    fn build(self) -> Element {
+impl crate::view::Widget for SparklineView {
+    fn build_node(self) -> Element {
         let (values, area, width, height) = (self.values, self.area, self.width, self.height);
         let description = self.description;
         let values = Memo::new(move || values());
@@ -370,4 +379,9 @@ impl View for SparklineView {
         )
         .build()
     }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
 }
+crate::view::modifiers!(widget SparklineView);

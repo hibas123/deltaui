@@ -25,7 +25,7 @@ use deltaui_reactive::{Effect, Owner, Signal};
 use taffy::NodeId;
 
 use crate::theme::theme;
-use crate::view::{Element, View, ViewExt};
+use crate::view::{Element, View};
 use crate::widgets::overlay::{OverlaySpec, layer_view};
 use crate::widgets::{button, column, row, spacer, text, text_input};
 

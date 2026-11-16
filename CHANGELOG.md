@@ -6,7 +6,11 @@ changes.
 
 ## Unreleased
 
-Phase 1 of the audit roadmap.
+Phases 1 and 2 of the audit roadmap. Phase 2 is the breaking release 0.1.0; the
+[migration guide](docs/migration-0.1.md) lists what to change.
+
+### Breaking
+- Modifiers keep the type of the library's widgets: `.style(..)`, `.flex(..)`, `.flex_equal(..)`, `.keep_focus()`, `.disabled(..)`, `.align_self(..)`, `.accessible_name(..)`, `.tooltip(..)`, `.tooltip_view(..)` and `.context_menu(..)` are methods of every builder view (and of `Element` and `AnyView`) that return the view itself, so the widget's own methods work after them: `slider(v, 0.0..=1.0).style(..).step(0.1)` used to fail to compile. On other views they return `Modified<V>` (`Styled<V>` is a deprecated alias); `Flexed`, `Disabled`, `KeepFocus`, `Aligned`, `AccessibleName`, `Tooltip` and `ContextMenu` are no longer returned. `View::base_style` and `View::build_unstyled` are gone (API-03).
 
 ### Added
 - `window()` on the web and Android: a floating panel with the title and a close button, sized like the window would be (as far as the screen has room; the content scrolls), closed by the close button, Escape, Back or `close_window()` inside it. Before, nothing showed there (INC-02).

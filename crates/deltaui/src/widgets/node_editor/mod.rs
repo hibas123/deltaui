@@ -67,7 +67,7 @@ use widget::{Btn, Ctx, Editor, EditorAction, Options, Press, ViewCommand};
 
 use crate::theme::theme;
 use crate::tree::*;
-use crate::view::{Element, View};
+use crate::view::Element;
 use crate::widgets::controls::custom_leaf;
 
 const HISTORY: usize = 100;
@@ -469,11 +469,13 @@ pub struct NodeEditorView {
     on_click: Handler<NodeId>,
     on_connect: Handler<Connection>,
     on_dropped: Handler<ConnectionDrop>,
+    mods: crate::view::Mods,
 }
 
 /// An editor for `graph`.
 pub fn node_editor(graph: NodeGraph) -> NodeEditorView {
     NodeEditorView {
+        mods: Default::default(),
         graph,
         opts: Options {
             minimap: true,
@@ -608,9 +610,10 @@ impl NodeEditorView {
     }
 }
 
-impl View for NodeEditorView {
-    fn build(self) -> Element {
+impl crate::view::Widget for NodeEditorView {
+    fn build_node(self) -> Element {
         let NodeEditorView {
+            mods: _,
             graph,
             opts,
             mut on_context,
@@ -1022,7 +1025,12 @@ impl View for NodeEditorView {
         let _ = description;
         Element::new(id)
     }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
 }
+crate::view::modifiers!(widget NodeEditorView);
 
 fn mods_of(e: &Ptr) -> ui_events::keyboard::Modifiers {
     use ui_events::keyboard::Modifiers;

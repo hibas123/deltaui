@@ -178,6 +178,7 @@ pub struct DragOut<V> {
     inner: V,
     data: DataProvider,
     on_end: Option<EndCallback>,
+    mods: crate::view::Mods,
 }
 
 impl<V> DragOut<V> {
@@ -190,14 +191,15 @@ impl<V> DragOut<V> {
 
 pub(crate) fn drag_out<V>(inner: V, data: impl Fn() -> DragData + 'static) -> DragOut<V> {
     DragOut {
+        mods: Default::default(),
         inner,
         data: Rc::new(data),
         on_end: None,
     }
 }
 
-impl<V: View> View for DragOut<V> {
-    fn build(self) -> Element {
+impl<V: View> crate::view::Widget for DragOut<V> {
+    fn build_node(self) -> Element {
         let (data, on_end) = (self.data, self.on_end);
         let (press_data, press_end) = (data.clone(), on_end.clone());
         Gestures::new(self.inner)
@@ -224,7 +226,12 @@ impl<V: View> View for DragOut<V> {
             })
             .build()
     }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
 }
+crate::view::modifiers!(widget impl[V: View] DragOut<V>);
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {

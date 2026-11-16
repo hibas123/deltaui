@@ -113,6 +113,7 @@ impl<T: 'static> TableColumn<T> {
 /// ```
 pub fn table<T: Clone + PartialEq + 'static>(rows: impl Fn() -> Vec<T> + 'static) -> TableView<T> {
     TableView {
+        mods: Default::default(),
         rows: Rc::new(rows),
         columns: Vec::new(),
         selection: None,
@@ -146,6 +147,7 @@ pub struct TableView<T> {
     scroll_x: bool,
     page_size: Option<usize>,
     page: Option<Signal<usize>>,
+    mods: crate::view::Mods,
 }
 
 impl<T: Clone + PartialEq + 'static> TableView<T> {
@@ -258,8 +260,8 @@ fn place_cell(content: AnyView, widths: Signal<Vec<Width>>, column: usize, pad_y
     }
 }
 
-impl<T: Clone + PartialEq + 'static> View for TableView<T> {
-    fn build(self) -> Element {
+impl<T: Clone + PartialEq + 'static> crate::view::Widget for TableView<T> {
+    fn build_node(self) -> Element {
         let mut columns = self.columns;
         // Titles move into the header (dynamic titles can't be cloned).
         let titles: Vec<TextSource> = columns
@@ -588,7 +590,12 @@ impl<T: Clone + PartialEq + 'static> View for TableView<T> {
         })
         .build()
     }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
 }
+crate::view::modifiers!(widget impl[T: Clone + PartialEq + 'static] TableView<T>);
 
 fn page_count(rows: usize, size: usize) -> usize {
     rows.div_ceil(size).max(1)

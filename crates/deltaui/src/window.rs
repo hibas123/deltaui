@@ -694,7 +694,6 @@ pub fn window_panel<V: View>(
     options: WindowOptions,
     content: impl Fn() -> V + 'static,
 ) -> Element {
-    use crate::view::ViewExt;
     use crate::widgets::*;
     let options = Rc::new(options);
     let content = Rc::new(content);

@@ -191,6 +191,7 @@ pub mod validate {
 /// ```
 pub fn field<V: View>(label: impl IntoText, input: V) -> FieldView<V> {
     FieldView {
+        mods: Default::default(),
         label: label.into_text(),
         input,
         help: None,
@@ -206,6 +207,7 @@ pub struct FieldView<V> {
     help: Option<TextSource>,
     required: bool,
     check: Option<(Form, Rc<dyn Fn() -> Validation>)>,
+    mods: crate::view::Mods,
 }
 
 impl<V> FieldView<V> {
@@ -228,8 +230,8 @@ impl<V> FieldView<V> {
     }
 }
 
-impl<V: View> View for FieldView<V> {
-    fn build(self) -> Element {
+impl<V: View> crate::view::Widget for FieldView<V> {
+    fn build_node(self) -> Element {
         let touched = Signal::new(false);
         let check = self.check.map(|(form, check)| {
             let result = Memo::new(move || check());
@@ -345,7 +347,12 @@ impl<V: View> View for FieldView<V> {
         // Fields take the form's width (a style on the field can narrow it).
         group.build()
     }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
 }
+crate::view::modifiers!(widget impl[V: View] FieldView<V>);
 
 /// Builds `label` and `control`; place the two elements yourself (a grid, a column, …).
 /// [`field`] does the same with its own layout.
@@ -362,17 +369,19 @@ pub fn labelled(label: impl View, control: impl View) -> (Element, Element) {
 pub struct AccessibleName<V> {
     inner: V,
     name: TextSource,
+    mods: crate::view::Mods,
 }
 
 pub(crate) fn accessible_name<V>(inner: V, name: impl IntoText) -> AccessibleName<V> {
     AccessibleName {
+        mods: Default::default(),
         inner,
         name: name.into_text(),
     }
 }
 
-impl<V: View> View for AccessibleName<V> {
-    fn build(self) -> Element {
+impl<V: View> crate::view::Widget for AccessibleName<V> {
+    fn build_node(self) -> Element {
         let el = self.inner.build();
         let node = el.id;
         let initial = self.name.bind(move |n| {
@@ -385,4 +394,9 @@ impl<V: View> View for AccessibleName<V> {
         with_tree(|t| t.set_label(node, Some(Rc::from(&*initial))));
         el
     }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
 }
+crate::view::modifiers!(widget impl[V: View] AccessibleName<V>);

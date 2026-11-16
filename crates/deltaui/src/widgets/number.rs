@@ -7,7 +7,7 @@ use accesskit::Role;
 use deltaui_reactive::{Effect, Signal, untrack};
 
 use crate::theme::theme;
-use crate::view::{Element, View, ViewExt};
+use crate::view::{Element, View};
 use crate::widgets::{
     DropdownOption, DropdownView, InteractAction, InteractFlags, InteractState, button, interact,
     row, text_input,
@@ -60,6 +60,7 @@ pub fn number_input<T: Steppable>(
     range: std::ops::RangeInclusive<T>,
 ) -> NumberInputView<T> {
     NumberInputView {
+        mods: Default::default(),
         value,
         step: T::min_step(),
         min: *range.start(),
@@ -73,6 +74,7 @@ pub struct NumberInputView<T> {
     step: T,
     min: T,
     max: T,
+    mods: crate::view::Mods,
 }
 
 impl<T> NumberInputView<T> {
@@ -83,9 +85,10 @@ impl<T> NumberInputView<T> {
     }
 }
 
-impl<T: Steppable> View for NumberInputView<T> {
-    fn build(self) -> Element {
+impl<T: Steppable> crate::view::Widget for NumberInputView<T> {
+    fn build_node(self) -> Element {
         let Self {
+            mods: _,
             value,
             step,
             min,
@@ -159,7 +162,12 @@ impl<T: Steppable> View for NumberInputView<T> {
         .style(|s| s.gap(4.0))
         .build()
     }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
 }
+crate::view::modifiers!(widget impl[T: Steppable] NumberInputView<T>);
 
 /// A dropdown; `selected` holds the index of the chosen option. For other value types,
 /// icons or disabled options, see [`dropdown`](crate::dropdown).

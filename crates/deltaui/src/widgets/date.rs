@@ -133,6 +133,7 @@ fn spin_field(value: Signal<i64>, max: i64) -> Element {
 /// ```
 pub fn calendar(value: Signal<Option<Date>>) -> CalendarView {
     CalendarView {
+        mods: Default::default(),
         value,
         min: None,
         max: None,
@@ -148,6 +149,7 @@ pub struct CalendarView {
     max: Option<Date>,
     on_pick: Option<Rc<dyn Fn(Date)>>,
     autofocus: bool,
+    mods: crate::view::Mods,
 }
 
 impl CalendarView {
@@ -175,8 +177,8 @@ impl CalendarView {
     }
 }
 
-impl View for CalendarView {
-    fn build(self) -> Element {
+impl crate::view::Widget for CalendarView {
+    fn build_node(self) -> Element {
         let value = self.value;
         let (min, max) = (self.min, self.max);
         let allowed = move |d: Date| min.is_none_or(|m| d >= m) && max.is_none_or(|m| d <= m);
@@ -290,7 +292,12 @@ impl View for CalendarView {
             |_| {},
         )
     }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
 }
+crate::view::modifiers!(widget CalendarView);
 
 #[allow(clippy::too_many_arguments)]
 fn day_cell(
@@ -402,6 +409,7 @@ fn day_cell(
 /// ```
 pub fn date_picker(value: Signal<Option<Date>>) -> DatePickerView {
     DatePickerView {
+        mods: Default::default(),
         value,
         min: None,
         max: None,
@@ -415,6 +423,7 @@ pub struct DatePickerView {
     min: Option<Date>,
     max: Option<Date>,
     placeholder: crate::view::TextSource,
+    mods: crate::view::Mods,
 }
 
 impl DatePickerView {
@@ -437,8 +446,8 @@ impl DatePickerView {
     }
 }
 
-impl View for DatePickerView {
-    fn build(self) -> Element {
+impl crate::view::Widget for DatePickerView {
+    fn build_node(self) -> Element {
         let value = self.value;
         let open = Signal::new(false);
         let placeholder = self.placeholder;
@@ -508,4 +517,9 @@ impl View for DatePickerView {
         );
         widget.style(crate::widgets::menu::button_style).build()
     }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
 }
+crate::view::modifiers!(widget DatePickerView);

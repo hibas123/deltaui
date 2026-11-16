@@ -41,6 +41,7 @@ pub fn carousel<V: View + 'static>(
     slide: impl Fn(usize) -> V + 'static,
 ) -> CarouselView {
     CarouselView {
+        mods: Default::default(),
         count,
         slide: Rc::new(move |i| slide(i).into_any()),
         index: None,
@@ -58,6 +59,7 @@ pub struct CarouselView {
     autoplay: Option<Duration>,
     height: f64,
     looping: bool,
+    mods: crate::view::Mods,
 }
 
 impl CarouselView {
@@ -86,8 +88,8 @@ impl CarouselView {
     }
 }
 
-impl View for CarouselView {
-    fn build(self) -> Element {
+impl crate::view::Widget for CarouselView {
+    fn build_node(self) -> Element {
         let count = self.count.max(1);
         let index = self.index.unwrap_or_else(|| Signal::new(0));
         let looping = self.looping;
@@ -241,7 +243,12 @@ impl View for CarouselView {
         })
         .build()
     }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
 }
+crate::view::modifiers!(widget CarouselView);
 
 // --- MARK: Image viewer
 

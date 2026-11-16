@@ -57,7 +57,7 @@ impl Element {
         Self { id }
     }
 
-    pub(crate) fn flex(&self) -> Option<f64> {
+    pub(crate) fn flex_factor(&self) -> Option<f64> {
         with_tree(|t| t.spec_of(self.id).flex)
     }
 }
@@ -90,23 +90,6 @@ pub type BaseStyle = Rc<dyn Fn(Style) -> Style>;
 pub trait View: 'static {
     /// Creates the node(s) for this view. Called once.
     fn build(self) -> Element;
-
-    /// The look this view brings itself (a card's surface, say). A `.style(..)` on the view is
-    /// merged over it, so that one style manages the node. Views without one return `None`.
-    #[doc(hidden)]
-    fn base_style(&self) -> Option<BaseStyle> {
-        None
-    }
-
-    /// Like [`build`](Self::build), but without applying [`base_style`](Self::base_style): the
-    /// caller does. Only views with a base style need to implement it.
-    #[doc(hidden)]
-    fn build_unstyled(self) -> Element
-    where
-        Self: Sized,
-    {
-        self.build()
-    }
 
     /// Like [`build`](Self::build), for a view that is the child of a row or column. Views
     /// without a node of their own (`show`, `for_each`) return a fragment there, so that
@@ -141,11 +124,217 @@ pub(crate) fn apply_style(element: Element, base: Option<BaseStyle>) -> Element 
     element
 }
 
-/// Builds `view` with its base style applied.
-pub(crate) fn build_styled<V: View>(view: V) -> Element {
-    let base = view.base_style();
-    apply_style(view.build_unstyled(), base)
+// --- MARK: Modifiers
+
+type Wrap = Box<dyn FnOnce(Element) -> Element>;
+
+/// The modifiers a view collects (`style`, `flex`, `tooltip`, …). They are applied when it is
+/// built, after its own node exists, so they don't change the view's type: the widget's own
+/// builder methods stay available after them, in any order.
+#[doc(hidden)]
+#[derive(Default)]
+pub struct Mods {
+    styles: Vec<BaseStyle>,
+    wraps: Vec<Wrap>,
 }
+
+impl Mods {
+    pub(crate) fn add_style(&mut self, f: BaseStyle) {
+        self.styles.push(f);
+    }
+
+    pub(crate) fn wrap(&mut self, f: impl FnOnce(Element) -> Element + 'static) {
+        self.wraps.push(Box::new(f));
+    }
+
+    /// Applies them to `element`, whose own look is `base`: one style manages the node, the
+    /// styles set with `.style(..)` merged over the base in order.
+    pub(crate) fn finish(self, element: Element, base: Option<BaseStyle>) -> Element {
+        let styles = self.styles;
+        let style: Option<BaseStyle> = match (base, styles.is_empty()) {
+            (base, true) => base,
+            (base, false) => Some(Rc::new(move |s: Style| {
+                let mut s = match &base {
+                    Some(base) => base(s),
+                    None => s,
+                };
+                for user in &styles {
+                    s = s.merged(&user(Style::default()));
+                }
+                s
+            })),
+        };
+        let mut element = apply_style(element, style);
+        for wrap in self.wraps {
+            element = wrap(element);
+        }
+        element
+    }
+}
+
+/// A view that collects [`Mods`]: what [`modifiers!`] needs.
+#[doc(hidden)]
+pub trait Modify: Sized {
+    /// Adds to the view's modifiers.
+    fn modify(self, f: impl FnOnce(&mut Mods)) -> Self;
+}
+
+/// A builder view of the library: its node, its own look and its modifiers. [`modifiers!`]
+/// implements [`View`] and [`Modify`] for it from these.
+pub(crate) trait Widget: Sized {
+    /// Creates the node, without the base style or the modifiers.
+    fn build_node(self) -> Element;
+
+    /// The look this widget brings itself (a card's surface, say). A `.style(..)` on it is
+    /// merged over it, so that one style manages the node.
+    fn base_style(&self) -> Option<BaseStyle> {
+        None
+    }
+
+    fn mods(&mut self) -> &mut Mods;
+}
+
+/// Gives a builder view the modifiers of [`ViewExt`] as methods of its own that return the
+/// builder itself, so the order of the calls doesn't matter:
+/// `slider(v, 0.0..=1.0).style(..).step(0.1)` works.
+///
+/// `modifiers!(widget SliderView)` also implements `View` and `Modify` for a type that
+/// implements [`Widget`]; `modifiers!(SliderView)` only adds the methods, for a type that
+/// implements `Modify` itself. Generic types: `modifiers!(widget impl[V: View] Tooltip<V>)`.
+macro_rules! modifiers {
+    (widget impl[$($g:tt)*] $ty:ty) => {
+        impl<$($g)*> $crate::view::View for $ty {
+            fn build(mut self) -> $crate::view::Element {
+                let mods = ::std::mem::take($crate::view::Widget::mods(&mut self));
+                let base = $crate::view::Widget::base_style(&self);
+                mods.finish($crate::view::Widget::build_node(self), base)
+            }
+        }
+        impl<$($g)*> $crate::view::Modify for $ty {
+            fn modify(mut self, f: impl FnOnce(&mut $crate::view::Mods)) -> Self {
+                f($crate::view::Widget::mods(&mut self));
+                self
+            }
+        }
+        $crate::view::modifiers!(impl[$($g)*] $ty);
+    };
+    (widget $ty:ty) => {
+        $crate::view::modifiers!(widget impl[] $ty);
+    };
+    ($ty:ty) => {
+        $crate::view::modifiers!(impl[] $ty);
+    };
+    (impl[$($g:tt)*] $ty:ty) => {
+        #[allow(clippy::return_self_not_must_use)]
+        impl<$($g)*> $ty {
+            /// Sets the style. If the closure reads signals, the style updates when they change.
+            /// See [`ViewExt::style`](crate::ViewExt::style).
+            pub fn style(
+                self,
+                f: impl Fn($crate::Style) -> $crate::Style + 'static,
+            ) -> Self {
+                $crate::view::Modify::modify(self, |m| m.add_style(::std::rc::Rc::new(f)))
+            }
+
+            /// Lets the view grow inside a row or column. See
+            /// [`ViewExt::flex`](crate::ViewExt::flex).
+            pub fn flex(self, factor: f64) -> Self {
+                $crate::view::Modify::modify(self, |m| {
+                    m.wrap(move |e| $crate::view::apply::flex(e, factor, false))
+                })
+            }
+
+            /// Like `flex`, with the share taken from a zero basis. See
+            /// [`ViewExt::flex_equal`](crate::ViewExt::flex_equal).
+            pub fn flex_equal(self, factor: f64) -> Self {
+                $crate::view::Modify::modify(self, |m| {
+                    m.wrap(move |e| $crate::view::apply::flex(e, factor, true))
+                })
+            }
+
+            /// Pressing the view leaves the focus where it is. See
+            /// [`ViewExt::keep_focus`](crate::ViewExt::keep_focus).
+            pub fn keep_focus(self) -> Self {
+                $crate::view::Modify::modify(self, |m| {
+                    m.wrap($crate::view::apply::keep_focus)
+                })
+            }
+
+            /// Disables the view (and its children) while `f` returns `true`. See
+            /// [`ViewExt::disabled`](crate::ViewExt::disabled).
+            pub fn disabled(self, f: impl Fn() -> bool + 'static) -> Self {
+                $crate::view::Modify::modify(self, |m| {
+                    m.wrap(move |e| $crate::view::apply::disabled(e, f))
+                })
+            }
+
+            /// Where this view sits inside an overlay. See
+            /// [`ViewExt::align_self`](crate::ViewExt::align_self).
+            pub fn align_self(self, align: $crate::UnitPoint) -> Self {
+                $crate::view::Modify::modify(self, |m| {
+                    m.wrap(move |e| $crate::view::apply::align_self(e, align))
+                })
+            }
+
+            /// Names this view for screen readers. See
+            /// [`ViewExt::accessible_name`](crate::ViewExt::accessible_name).
+            pub fn accessible_name(self, name: impl $crate::IntoText) -> Self {
+                let name = $crate::IntoText::into_text(name);
+                $crate::view::Modify::modify(self, |m| {
+                    m.wrap(move |e| $crate::view::apply::accessible_name(e, name))
+                })
+            }
+
+            /// Shows `label` in a tooltip. See [`ViewExt::tooltip`](crate::ViewExt::tooltip).
+            pub fn tooltip(self, label: impl $crate::IntoText) -> Self {
+                let label = $crate::IntoText::into_text(label);
+                $crate::view::Modify::modify(self, |m| {
+                    m.wrap(move |e| $crate::view::apply::tooltip(e, label))
+                })
+            }
+
+            /// Like `tooltip`, with any view as content. See
+            /// [`ViewExt::tooltip_view`](crate::ViewExt::tooltip_view).
+            pub fn tooltip_view<TooltipContent: $crate::View>(
+                self,
+                content: impl Fn() -> TooltipContent + 'static,
+            ) -> Self {
+                $crate::view::Modify::modify(self, |m| {
+                    m.wrap(move |e| $crate::view::apply::tooltip_view(e, content))
+                })
+            }
+
+            /// Opens `menu` on right click or long press. See
+            /// [`ViewExt::context_menu`](crate::ViewExt::context_menu).
+            pub fn context_menu(self, menu: impl Fn() -> $crate::Menu + 'static) -> Self {
+                $crate::view::Modify::modify(self, |m| {
+                    m.wrap(move |e| $crate::view::apply::context_menu(e, menu))
+                })
+            }
+        }
+    };
+}
+pub(crate) use modifiers;
+
+impl Modify for Element {
+    fn modify(self, f: impl FnOnce(&mut Mods)) -> Self {
+        let mut mods = Mods::default();
+        f(&mut mods);
+        mods.finish(self, None)
+    }
+}
+modifiers!(Element);
+
+impl Modify for AnyView {
+    fn modify(self, f: impl FnOnce(&mut Mods)) -> Self {
+        let mut mods = Mods::default();
+        f(&mut mods);
+        AnyView(Box::new(move || {
+            Child::Single(mods.finish((self.0)().into_element(), None))
+        }))
+    }
+}
+modifiers!(AnyView);
 
 impl View for Element {
     fn build(self) -> Element {
@@ -195,51 +384,41 @@ impl View for AnyView {
 /// Modifiers available on every view.
 pub trait ViewExt: View + Sized {
     /// Sets the style. If the closure reads signals, the style updates when they change.
-    fn style(self, f: impl Fn(Style) -> Style + 'static) -> Styled<Self> {
-        Styled {
-            inner: self,
-            style: Rc::new(f),
-        }
+    ///
+    /// Builder views of the library have this (and the other modifiers below) as methods of
+    /// their own that keep their type, so `slider(..).style(..).step(0.1)` works; on any other
+    /// view it wraps it in a [`Modified`].
+    fn style(self, f: impl Fn(Style) -> Style + 'static) -> Modified<Self> {
+        Modified::new(self).style(f)
     }
 
     /// Lets the view grow inside a row/column with the given flex factor.
-    fn flex(self, factor: f64) -> Flexed<Self> {
-        Flexed {
-            inner: self,
-            factor,
-            equal: false,
-        }
+    fn flex(self, factor: f64) -> Modified<Self> {
+        Modified::new(self).flex(factor)
     }
 
     /// Like [`flex`](Self::flex), but the share is taken from a zero basis (CSS `flex: n 1 0`):
     /// children with the same factor get the same size whatever their content, so the buttons
     /// of two rows line up in columns.
-    fn flex_equal(self, factor: f64) -> Flexed<Self> {
-        Flexed {
-            inner: self,
-            factor,
-            equal: true,
-        }
+    fn flex_equal(self, factor: f64) -> Modified<Self> {
+        Modified::new(self).flex_equal(factor)
     }
 
     /// Pressing the view leaves the focus where it is: a button next to a text field keeps the
     /// field focused (and the on-screen keyboard open) instead of taking the focus. The click
     /// still happens. Use it for "send", "search" or toolbar buttons that act on a text field.
-    fn keep_focus(self) -> KeepFocus<Self> {
-        KeepFocus(self)
+    fn keep_focus(self) -> Modified<Self> {
+        Modified::new(self).keep_focus()
     }
 
     /// Disables the view (and all its children) while `f` returns `true`.
-    fn disabled(self, f: impl Fn() -> bool + 'static) -> Disabled<Self> {
-        Disabled {
-            inner: self,
-            disabled: Box::new(f),
-        }
+    fn disabled(self, f: impl Fn() -> bool + 'static) -> Modified<Self> {
+        Modified::new(self).disabled(f)
     }
 
     /// Where this view sits inside an overlay ([`zstack`](crate::zstack)).
-    fn align_self(self, align: UnitPoint) -> Aligned<Self> {
-        Aligned { inner: self, align }
+    fn align_self(self, align: UnitPoint) -> Modified<Self> {
+        Modified::new(self).align_self(align)
     }
 
     /// Calls `f` on a tap or click on this view. See [`Gestures`](crate::Gestures).
@@ -268,19 +447,19 @@ pub trait ViewExt: View + Sized {
     }
 
     /// Names this view for screen readers (a switch or an icon-only control).
-    fn accessible_name(self, name: impl IntoText) -> crate::AccessibleName<Self> {
-        crate::widgets::accessible_name(self, name)
+    fn accessible_name(self, name: impl IntoText) -> Modified<Self> {
+        Modified::new(self).accessible_name(name)
     }
 
     /// Shows `label` in a tooltip while the pointer rests on this view or it has keyboard
     /// focus. The text also describes the view to screen readers.
-    fn tooltip(self, label: impl IntoText) -> crate::Tooltip<Self> {
-        crate::widgets::tooltip(self, label)
+    fn tooltip(self, label: impl IntoText) -> Modified<Self> {
+        Modified::new(self).tooltip(label)
     }
 
     /// Like [`tooltip`](Self::tooltip), with any view as content.
-    fn tooltip_view<T: View>(self, content: impl Fn() -> T + 'static) -> crate::Tooltip<Self> {
-        crate::widgets::tooltip_view(self, content)
+    fn tooltip_view<T: View>(self, content: impl Fn() -> T + 'static) -> Modified<Self> {
+        Modified::new(self).tooltip_view(content)
     }
 
     /// Makes this view draggable inside the app; `payload` is what a matching
@@ -299,8 +478,8 @@ pub trait ViewExt: View + Sized {
 
     /// Opens `menu` on right click, long press (touch), the Menu key or Shift+F10.
     /// See [`menu`](crate::menu()).
-    fn context_menu(self, menu: impl Fn() -> crate::Menu + 'static) -> crate::ContextMenu<Self> {
-        crate::widgets::context_menu(self, menu)
+    fn context_menu(self, menu: impl Fn() -> crate::Menu + 'static) -> Modified<Self> {
+        Modified::new(self).context_menu(menu)
     }
 
     /// Erases the view's type, e.g. to return different views from `if` branches.
@@ -311,106 +490,61 @@ pub trait ViewExt: View + Sized {
 
 impl<V: View> ViewExt for V {}
 
-/// What `.style(..)` returns. It keeps the methods of the view it wraps, so a helper can return
-/// `Styled<TextView>` and its caller can still chain `.ellipsis()` or `.font_small()`.
-pub struct Styled<V> {
-    pub(crate) inner: V,
-    pub(crate) style: Rc<dyn Fn(Style) -> Style>,
+/// A view with modifiers, for views that don't have them as methods of their own (a component
+/// returning `impl View`, `show`, `for_each`): what [`ViewExt::style`] returns on them. The
+/// library's builder views keep their type instead.
+pub struct Modified<V> {
+    inner: V,
+    mods: Mods,
 }
 
-// Gives `Styled<$ty>` the builder methods of `$ty`.
-macro_rules! forward {
-    ($ty:ty { $( $(#[$doc:meta])* fn $name:ident($($arg:ident: $argty:ty),*); )* }) => {
-        impl $crate::view::Styled<$ty> {
-            $(
-                $(#[$doc])*
-                pub fn $name(mut self, $($arg: $argty),*) -> Self {
-                    self.inner = self.inner.$name($($arg),*);
-                    self
-                }
-            )*
+impl<V: View> Modified<V> {
+    fn new(inner: V) -> Self {
+        Self {
+            inner,
+            mods: Mods::default(),
         }
-    };
-}
-pub(crate) use forward;
-
-impl<V: View> View for Styled<V> {
-    /// The base of the view below, with this style merged over it, so that a chain of
-    /// `.style(..)` calls is applied by one manager in the end.
-    fn base_style(&self) -> Option<BaseStyle> {
-        let user = self.style.clone();
-        Some(match self.inner.base_style() {
-            Some(base) => Rc::new(move |s| base(s).merged(&user(Style::default()))),
-            None => Rc::new(move |s| s.merged(&user(Style::default()))),
-        })
-    }
-
-    fn build_unstyled(self) -> Element {
-        self.inner.build_unstyled()
-    }
-
-    fn build(self) -> Element {
-        let base = self.base_style();
-        apply_style(self.inner.build_unstyled(), base)
     }
 }
 
-pub struct Aligned<V> {
-    inner: V,
-    align: UnitPoint,
-}
+impl<V: View> Widget for Modified<V> {
+    fn build_node(self) -> Element {
+        self.inner.build()
+    }
 
-impl<V: View> View for Aligned<V> {
-    fn build(self) -> Element {
-        let element = self.inner.build();
-        let p = self.align.resolve(kurbo::Rect::new(0.0, 0.0, 1.0, 1.0));
-        let a = (p.x as f32, p.y as f32);
-        with_tree(|t| t.set_spec(element.id, |s| s.align = Some(a)));
-        element
+    fn mods(&mut self) -> &mut Mods {
+        &mut self.mods
     }
 }
+modifiers!(widget impl[V: View] Modified<V>);
 
-pub struct Flexed<V> {
-    inner: V,
-    factor: f64,
-    equal: bool,
-}
+/// The old name of [`Modified`].
+#[deprecated(since = "0.1.0", note = "renamed to `Modified`")]
+pub type Styled<V> = Modified<V>;
 
-impl<V: View> View for Flexed<V> {
-    fn build(self) -> Element {
-        let element = self.inner.build();
-        let (f, equal) = (self.factor, self.equal);
+/// The modifiers, applied to a built node.
+#[doc(hidden)]
+pub mod apply {
+    use super::*;
+
+    pub fn flex(element: Element, factor: f64, equal: bool) -> Element {
         with_tree(|t| {
             t.set_spec(element.id, |s| {
-                s.flex = Some(f);
+                s.flex = Some(factor);
                 s.flex_equal = equal;
             })
         });
         element
     }
-}
 
-/// See [`ViewExt::keep_focus`].
-pub struct KeepFocus<V>(V);
-
-impl<V: View> View for KeepFocus<V> {
-    fn build(self) -> Element {
-        let element = self.0.build();
+    pub fn keep_focus(element: Element) -> Element {
         with_tree(|t| t.set_keep_focus(element.id, true));
         element
     }
-}
 
-pub struct Disabled<V> {
-    inner: V,
-    disabled: Box<dyn Fn() -> bool>,
-}
-
-impl<V: View> View for Disabled<V> {
-    fn build(self) -> Element {
-        let element = self.inner.build();
+    pub fn disabled(element: Element, disabled: impl Fn() -> bool + 'static) -> Element {
         let id = element.id;
-        let initial = bind(self.disabled, move |disabled| {
+        let initial = bind(disabled, move |disabled| {
             with_tree(|t| {
                 if t.exists(id) {
                     t.set_disabled(id, disabled)
@@ -419,6 +553,29 @@ impl<V: View> View for Disabled<V> {
         });
         with_tree(|t| t.set_disabled(id, initial));
         element
+    }
+
+    pub fn align_self(element: Element, align: UnitPoint) -> Element {
+        let p = align.resolve(kurbo::Rect::new(0.0, 0.0, 1.0, 1.0));
+        let a = (p.x as f32, p.y as f32);
+        with_tree(|t| t.set_spec(element.id, |s| s.align = Some(a)));
+        element
+    }
+
+    pub fn accessible_name(element: Element, name: TextSource) -> Element {
+        crate::widgets::accessible_name(element, name).build()
+    }
+
+    pub fn tooltip(element: Element, label: TextSource) -> Element {
+        crate::widgets::tooltip(element, label).build()
+    }
+
+    pub fn tooltip_view<T: View>(element: Element, content: impl Fn() -> T + 'static) -> Element {
+        crate::widgets::tooltip_view(element, content).build()
+    }
+
+    pub fn context_menu(element: Element, menu: impl Fn() -> crate::Menu + 'static) -> Element {
+        crate::widgets::context_menu(element, menu).build()
     }
 }
 

@@ -14,7 +14,7 @@ use crate::haptics::{Haptic, haptic};
 use crate::style::Style;
 use crate::theme::{theme, theme_peek};
 use crate::tree::*;
-use crate::view::{Element, IntoText, TextSource, View, ViewExt, apply_style};
+use crate::view::{Element, IntoText, TextSource, View, apply_style};
 use crate::widgets::basic::{Align, column, row, text};
 
 /// Builds a custom leaf of a fixed size (or measured by `measure`).
@@ -126,6 +126,7 @@ pub struct CheckboxView {
     label: TextSource,
     indeterminate: Option<Box<dyn Fn() -> bool>>,
     on_toggle: Option<Box<dyn Fn(bool)>>,
+    mods: crate::view::Mods,
 }
 
 /// A checkbox bound two-way to `checked`.
@@ -143,6 +144,7 @@ pub struct CheckboxView {
 /// ```
 pub fn checkbox(checked: Signal<bool>, label: impl IntoText) -> CheckboxView {
     CheckboxView {
+        mods: Default::default(),
         checked,
         label: label.into_text(),
         indeterminate: None,
@@ -241,8 +243,8 @@ impl CheckboxView {
 
 const BOX: f32 = 18.0;
 
-impl View for CheckboxView {
-    fn build(self) -> Element {
+impl crate::view::Widget for CheckboxView {
+    fn build_node(self) -> Element {
         let checked = self.checked;
         let mixed: Rc<dyn Fn() -> bool> = match self.indeterminate {
             Some(f) => Rc::from(f),
@@ -363,14 +365,12 @@ impl View for CheckboxView {
         });
         Element::new(id)
     }
-}
 
-crate::view::forward!(CheckboxView {
-    /// [`CheckboxView::indeterminate`](crate::widgets::CheckboxView::indeterminate).
-    fn indeterminate(f: impl Fn() -> bool + 'static);
-    /// [`CheckboxView::on_toggle`](crate::widgets::CheckboxView::on_toggle).
-    fn on_toggle(f: impl Fn(bool) + 'static);
-});
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
+}
+crate::view::modifiers!(widget CheckboxView);
 
 // --- MARK: Switch
 
@@ -382,16 +382,20 @@ crate::view::forward!(CheckboxView {
 /// }
 /// ```
 pub fn switch(on: Signal<bool>) -> SwitchView {
-    SwitchView { on }
+    SwitchView {
+        mods: Default::default(),
+        on,
+    }
 }
 
 /// An on/off switch; see [`switch`].
 pub struct SwitchView {
     on: Signal<bool>,
+    mods: crate::view::Mods,
 }
 
-impl View for SwitchView {
-    fn build(self) -> Element {
+impl crate::view::Widget for SwitchView {
+    fn build_node(self) -> Element {
         let on = self.on;
         let id = custom_leaf(fixed(38.0, 22.0), false, move |p, size, state| {
             let t = theme_peek(|t| t.clone());
@@ -445,7 +449,12 @@ impl View for SwitchView {
         });
         Element::new(id)
     }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
 }
+crate::view::modifiers!(widget SwitchView);
 
 // --- MARK: Radio group
 
@@ -461,6 +470,7 @@ pub fn radio_group<T: PartialEq + Clone + 'static>(
     options: impl IntoIterator<Item = (T, &'static str)>,
 ) -> RadioGroupView<T> {
     RadioGroupView {
+        mods: Default::default(),
         selected,
         options: options.into_iter().collect(),
         horizontal: false,
@@ -472,6 +482,7 @@ pub struct RadioGroupView<T> {
     selected: Signal<T>,
     options: Vec<(T, &'static str)>,
     horizontal: bool,
+    mods: crate::view::Mods,
 }
 
 impl<T> RadioGroupView<T> {
@@ -482,8 +493,8 @@ impl<T> RadioGroupView<T> {
     }
 }
 
-impl<T: PartialEq + Clone + 'static> View for RadioGroupView<T> {
-    fn build(self) -> Element {
+impl<T: PartialEq + Clone + 'static> crate::view::Widget for RadioGroupView<T> {
+    fn build_node(self) -> Element {
         let selected = self.selected;
         let items: Vec<Element> = self
             .options
@@ -570,7 +581,12 @@ impl<T: PartialEq + Clone + 'static> View for RadioGroupView<T> {
         let _ = Align::Start;
         group
     }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
 }
+crate::view::modifiers!(widget impl[T: PartialEq + Clone + 'static] RadioGroupView<T>);
 
 // --- MARK: Slider
 
@@ -580,6 +596,7 @@ pub struct SliderView {
     min: f64,
     max: f64,
     step: Option<f64>,
+    mods: crate::view::Mods,
 }
 
 /// A slider bound two-way to `value`, e.g. `slider(volume, 0.0..=1.0)`.
@@ -591,6 +608,7 @@ pub struct SliderView {
 /// ```
 pub fn slider(value: Signal<f64>, range: std::ops::RangeInclusive<f64>) -> SliderView {
     SliderView {
+        mods: Default::default(),
         value,
         min: *range.start(),
         max: *range.end(),
@@ -608,9 +626,10 @@ impl SliderView {
 
 const THUMB: f64 = 8.0;
 
-impl View for SliderView {
-    fn build(self) -> Element {
+impl crate::view::Widget for SliderView {
+    fn build_node(self) -> Element {
         let SliderView {
+            mods: _,
             value,
             min,
             max,
@@ -714,7 +733,12 @@ impl View for SliderView {
         });
         Element::new(id)
     }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
 }
+crate::view::modifiers!(widget SliderView);
 
 // --- MARK: Progress, spinner
 

@@ -167,6 +167,7 @@ pub struct Draggable<V, T> {
     inner: V,
     payload: Rc<dyn Fn() -> T>,
     preview: Option<Rc<dyn Fn() -> AnyView>>,
+    mods: crate::view::Mods,
 }
 
 impl<V, T> Draggable<V, T> {
@@ -177,8 +178,8 @@ impl<V, T> Draggable<V, T> {
     }
 }
 
-impl<V: View, T: 'static> View for Draggable<V, T> {
-    fn build(self) -> Element {
+impl<V: View, T: 'static> crate::view::Widget for Draggable<V, T> {
+    fn build_node(self) -> Element {
         let (payload, preview) = (self.payload, self.preview);
         let win = crate::window::current_win_lazy();
         crate::widgets::Gestures::new(self.inner)
@@ -197,13 +198,19 @@ impl<V: View, T: 'static> View for Draggable<V, T> {
             })
             .build()
     }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
 }
+crate::view::modifiers!(widget impl[V: View, T: 'static] Draggable<V, T>);
 
 /// A view that accepts dropped payloads of type `T`; see [`ViewExt::drop_target`].
 pub struct DropTarget<V, T> {
     inner: V,
     on_drop: Rc<dyn Fn(T)>,
     over: Option<Signal<bool>>,
+    mods: crate::view::Mods,
 }
 
 impl<V, T> DropTarget<V, T> {
@@ -214,8 +221,8 @@ impl<V, T> DropTarget<V, T> {
     }
 }
 
-impl<V: View, T: Clone + 'static> View for DropTarget<V, T> {
-    fn build(self) -> Element {
+impl<V: View, T: Clone + 'static> crate::view::Widget for DropTarget<V, T> {
+    fn build_node(self) -> Element {
         let element = self.inner.build();
         let on_drop = self.on_drop;
         let target = Rc::new(Target {
@@ -232,10 +239,16 @@ impl<V: View, T: Clone + 'static> View for DropTarget<V, T> {
         on_cleanup(move || TARGETS.with(|t| t.borrow_mut().retain(|x| !Rc::ptr_eq(x, &target))));
         element
     }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
 }
+crate::view::modifiers!(widget impl[V: View, T: Clone + 'static] DropTarget<V, T>);
 
 pub(crate) fn draggable<V, T>(inner: V, payload: impl Fn() -> T + 'static) -> Draggable<V, T> {
     Draggable {
+        mods: Default::default(),
         inner,
         payload: Rc::new(payload),
         preview: None,
@@ -244,6 +257,7 @@ pub(crate) fn draggable<V, T>(inner: V, payload: impl Fn() -> T + 'static) -> Dr
 
 pub(crate) fn drop_target<V, T>(inner: V, on_drop: impl Fn(T) + 'static) -> DropTarget<V, T> {
     DropTarget {
+        mods: Default::default(),
         inner,
         on_drop: Rc::new(on_drop),
         over: None,

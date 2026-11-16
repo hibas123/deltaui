@@ -110,6 +110,7 @@ impl TerminalLine {
 /// ```
 pub fn terminal(lines: impl Fn() -> Vec<TerminalLine> + 'static) -> TerminalView {
     TerminalView {
+        mods: Default::default(),
         lines: Rc::new(lines),
         title: None,
         prompt: "$".into(),
@@ -136,6 +137,7 @@ pub struct TerminalView {
     cursor: bool,
     blink: Rc<dyn Fn() -> bool>,
     on_submit: Option<Rc<dyn Fn(String)>>,
+    mods: crate::view::Mods,
 }
 
 impl TerminalView {
@@ -269,7 +271,7 @@ fn cursor_line(prompt: String, blink: Rc<dyn Fn() -> bool>) -> Element {
     .build()
 }
 
-impl View for TerminalView {
+impl crate::view::Widget for TerminalView {
     fn base_style(&self) -> Option<crate::view::BaseStyle> {
         Some(std::rc::Rc::new(|s| {
             s.fill_width()
@@ -279,12 +281,9 @@ impl View for TerminalView {
         }))
     }
 
-    fn build(self) -> Element {
-        crate::view::ViewExt::style(self, |s| s).build()
-    }
-
-    fn build_unstyled(self) -> Element {
+    fn build_node(self) -> Element {
         let TerminalView {
+            mods: _,
             lines,
             title,
             prompt,
@@ -425,7 +424,12 @@ impl View for TerminalView {
 
         column(parts).build()
     }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
 }
+crate::view::modifiers!(widget TerminalView);
 
 /// The commands that were submitted, for Up and Down on the input line.
 #[derive(Default)]

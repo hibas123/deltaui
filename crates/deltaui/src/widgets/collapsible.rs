@@ -8,7 +8,7 @@ use deltaui_reactive::Signal;
 
 use crate::theme::theme;
 use crate::tree::with_tree;
-use crate::view::{Element, IntoChild, IntoText, TextSource, View, ViewExt};
+use crate::view::{Element, IntoChild, IntoText, TextSource, View};
 use crate::widgets::{
     Icon, InteractAction, InteractFlags, InteractState, column, icon_dynamic, interact, row, text,
 };
@@ -25,6 +25,7 @@ use crate::widgets::{
 /// ```
 pub fn collapsible(title: impl IntoText, child: impl IntoChild) -> CollapsibleView {
     CollapsibleView {
+        mods: Default::default(),
         title: title.into_text(),
         initially_open: true,
         open: None,
@@ -38,6 +39,7 @@ pub struct CollapsibleView {
     initially_open: bool,
     open: Option<Signal<bool>>,
     child: Element,
+    mods: crate::view::Mods,
 }
 
 impl CollapsibleView {
@@ -54,8 +56,8 @@ impl CollapsibleView {
     }
 }
 
-impl View for CollapsibleView {
-    fn build(self) -> Element {
+impl crate::view::Widget for CollapsibleView {
+    fn build_node(self) -> Element {
         let open = self
             .open
             .unwrap_or_else(|| Signal::new(self.initially_open));
@@ -112,4 +114,9 @@ impl View for CollapsibleView {
             .style(|s| s.gap(crate::space(6.0)))
             .build()
     }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
 }
+crate::view::modifiers!(widget CollapsibleView);

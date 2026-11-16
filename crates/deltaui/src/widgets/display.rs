@@ -208,6 +208,7 @@ pub use crate::properties::ObjectFit as Fit;
 /// ```
 pub fn image(source: impl Fn() -> ImageSource + 'static) -> ImageView {
     ImageView {
+        mods: Default::default(),
         source: Box::new(source),
         alt: None,
         fit: None,
@@ -221,6 +222,7 @@ pub struct ImageView {
     alt: Option<String>,
     fit: Option<Fit>,
     tint: Option<Box<dyn Fn() -> Color>>,
+    mods: crate::view::Mods,
 }
 
 impl ImageView {
@@ -250,8 +252,8 @@ impl ImageView {
     }
 }
 
-impl View for ImageView {
-    fn build(self) -> Element {
+impl crate::view::Widget for ImageView {
+    fn build_node(self) -> Element {
         let current = Rc::new(RefCell::new(None::<ImageSource>));
         let (measure_current, draw_current) = (current.clone(), current.clone());
         let fit = self.fit.unwrap_or_default();
@@ -324,7 +326,12 @@ impl View for ImageView {
         });
         Element::new(id)
     }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
 }
+crate::view::modifiers!(widget ImageView);
 
 /// The state of an [`image_async`].
 #[derive(Clone, Debug, PartialEq)]
@@ -356,6 +363,7 @@ where
     F: std::future::Future<Output = Result<ImageSource, ImageError>> + 'static,
 {
     AsyncImageView {
+        mods: Default::default(),
         load: Box::new(move || Box::pin(load())),
         placeholder: None,
         error: None,
@@ -379,6 +387,7 @@ pub struct AsyncImageView {
     alt: Option<String>,
     fit: Option<Fit>,
     tint: Option<Rc<dyn Fn() -> Color>>,
+    mods: crate::view::Mods,
 }
 
 impl AsyncImageView {
@@ -418,8 +427,8 @@ impl AsyncImageView {
     }
 }
 
-impl View for AsyncImageView {
-    fn build(self) -> Element {
+impl crate::view::Widget for AsyncImageView {
+    fn build_node(self) -> Element {
         let state = Signal::new(Loading::Pending);
         let load = self.load;
         deltaui_reactive::spawn_local(async move {
@@ -460,7 +469,12 @@ impl View for AsyncImageView {
         )
         .build()
     }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
 }
+crate::view::modifiers!(widget AsyncImageView);
 
 // --- MARK: Canvas
 

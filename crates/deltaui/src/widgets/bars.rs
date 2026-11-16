@@ -51,6 +51,7 @@ pub fn segmented<T: Clone + PartialEq + 'static>(
     options: impl IntoIterator<Item = impl Into<DropdownOption<T>>>,
 ) -> SegmentedView<T> {
     SegmentedView {
+        mods: Default::default(),
         value,
         options: options.into_iter().map(Into::into).collect(),
         tooltips: Vec::new(),
@@ -62,6 +63,7 @@ pub struct SegmentedView<T> {
     value: Signal<T>,
     options: Vec<DropdownOption<T>>,
     tooltips: Vec<String>,
+    mods: crate::view::Mods,
 }
 
 impl<T> SegmentedView<T> {
@@ -72,7 +74,7 @@ impl<T> SegmentedView<T> {
     }
 }
 
-impl<T: Clone + PartialEq + 'static> View for SegmentedView<T> {
+impl<T: Clone + PartialEq + 'static> crate::view::Widget for SegmentedView<T> {
     fn base_style(&self) -> Option<crate::view::BaseStyle> {
         Some(Rc::new(|s| {
             let t = theme();
@@ -83,11 +85,7 @@ impl<T: Clone + PartialEq + 'static> View for SegmentedView<T> {
         }))
     }
 
-    fn build(self) -> Element {
-        crate::view::ViewExt::style(self, |s| s).build()
-    }
-
-    fn build_unstyled(self) -> Element {
+    fn build_node(self) -> Element {
         let value = self.value;
         let options = Rc::new(self.options);
         let count = options.len();
@@ -171,7 +169,12 @@ impl<T: Clone + PartialEq + 'static> View for SegmentedView<T> {
             |_| {},
         )
     }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
 }
+crate::view::modifiers!(widget impl[T: Clone + PartialEq + 'static] SegmentedView<T>);
 
 // --- MARK: Toolbar
 
@@ -215,12 +218,16 @@ enum ToolItem {
 ///     .view(search_field(query))
 /// ```
 pub fn toolbar() -> ToolbarView {
-    ToolbarView { items: Vec::new() }
+    ToolbarView {
+        mods: Default::default(),
+        items: Vec::new(),
+    }
 }
 
 /// A toolbar; see [`toolbar`].
 pub struct ToolbarView {
     items: Vec<ToolItem>,
+    mods: crate::view::Mods,
 }
 
 impl ToolbarView {
@@ -305,7 +312,7 @@ type OverflowEntry = (
     Option<Rc<dyn Fn() -> bool>>,
 );
 
-impl View for ToolbarView {
+impl crate::view::Widget for ToolbarView {
     fn base_style(&self) -> Option<crate::view::BaseStyle> {
         Some(Rc::new(|s| {
             s.fill_width()
@@ -314,11 +321,7 @@ impl View for ToolbarView {
         }))
     }
 
-    fn build(self) -> Element {
-        crate::view::ViewExt::style(self, |s| s).build()
-    }
-
-    fn build_unstyled(self) -> Element {
+    fn build_node(self) -> Element {
         let mut children: Vec<Element> = Vec::new();
         let mut flexible: Vec<usize> = Vec::new();
         let mut entries: Vec<OverflowEntry> = Vec::new();
@@ -513,7 +516,12 @@ impl View for ToolbarView {
             |_| {},
         )
     }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
 }
+crate::view::modifiers!(widget ToolbarView);
 
 // --- MARK: Status bar
 
@@ -598,6 +606,7 @@ enum NavEntry<K> {
 /// ```
 pub fn sidebar<K: Clone + PartialEq + 'static>(selected: Signal<K>) -> SidebarView<K> {
     SidebarView {
+        mods: Default::default(),
         selected,
         entries: Vec::new(),
         collapsed: None,
@@ -632,6 +641,7 @@ pub struct SidebarView<K> {
     selected: Signal<K>,
     entries: Vec<NavEntry<K>>,
     collapsed: Option<Signal<bool>>,
+    mods: crate::view::Mods,
 }
 
 impl<K: Clone + PartialEq + 'static> SidebarView<K> {
@@ -680,7 +690,7 @@ impl<K: Clone + PartialEq + 'static> SidebarView<K> {
     }
 }
 
-impl<K: Clone + PartialEq + 'static> View for SidebarView<K> {
+impl<K: Clone + PartialEq + 'static> crate::view::Widget for SidebarView<K> {
     fn base_style(&self) -> Option<crate::view::BaseStyle> {
         // Only the caller can collapse it.
         let collapsed = self.collapsed;
@@ -693,11 +703,7 @@ impl<K: Clone + PartialEq + 'static> View for SidebarView<K> {
         }))
     }
 
-    fn build(self) -> Element {
-        crate::view::ViewExt::style(self, |s| s).build()
-    }
-
-    fn build_unstyled(self) -> Element {
+    fn build_node(self) -> Element {
         let selected = self.selected;
         let collapsed = self.collapsed.unwrap_or_else(|| Signal::new(false));
         let ids: Rc<RefCell<Vec<(K, NodeId)>>> = Rc::default();
@@ -822,7 +828,7 @@ impl<K: Clone + PartialEq + 'static> View for SidebarView<K> {
                         .focused(|s| s.border_color(t.focus))
                     });
                     children.push(
-                        item.tooltip_view(move || {
+                        crate::widgets::tooltip_view(item, move || {
                             crate::control::show(move || collapsed.get(), {
                                 let label = label.clone();
                                 move || {
@@ -853,4 +859,9 @@ impl<K: Clone + PartialEq + 'static> View for SidebarView<K> {
             |_| {},
         )
     }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
 }
+crate::view::modifiers!(widget impl[K: Clone + PartialEq + 'static] SidebarView<K>);

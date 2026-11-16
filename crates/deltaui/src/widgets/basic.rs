@@ -8,7 +8,7 @@ use taffy::prelude::*;
 
 use crate::text::{Overflow, TextStyle};
 use crate::tree::*;
-use crate::view::{BaseStyle, Child, Element, IntoText, TextSource, View, ViewSeq, build_styled};
+use crate::view::{BaseStyle, Child, Element, IntoText, TextSource, View, ViewSeq};
 
 // --- MARK: Text
 
@@ -29,6 +29,7 @@ pub struct TextView {
     features: Option<&'static str>,
     /// A color of the theme, read when painting.
     tone: Option<fn(&crate::Theme) -> crate::Color>,
+    mods: crate::view::Mods,
 }
 
 /// A text label. Pass a closure for reactive text: `text(move || format!("{}", count.get()))`.
@@ -46,6 +47,7 @@ pub struct TextView {
 /// ```
 pub fn text(text: impl IntoText) -> TextView {
     TextView {
+        mods: Default::default(),
         text: text.into_text(),
         size: None,
         themed_size: Some(crate::Theme::font_base),
@@ -210,8 +212,8 @@ impl TextView {
     }
 }
 
-impl View for TextView {
-    fn build(self) -> Element {
+impl crate::view::Widget for TextView {
+    fn build_node(self) -> Element {
         if self.selectable {
             let size = self
                 .size
@@ -257,58 +259,14 @@ impl View for TextView {
             None => element,
         }
     }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
 }
+crate::view::modifiers!(widget TextView);
 
 use std::sync::Arc;
-
-crate::view::forward!(TextView {
-    /// [`TextView::wrap`](crate::widgets::TextView::wrap).
-    fn wrap();
-    /// [`TextView::clip`](crate::widgets::TextView::clip).
-    fn clip();
-    /// [`TextView::ellipsis`](crate::widgets::TextView::ellipsis).
-    fn ellipsis();
-    /// [`TextView::font_size`](crate::widgets::TextView::font_size).
-    fn font_size(size: f32);
-    /// [`TextView::font_small`](crate::widgets::TextView::font_small).
-    fn font_small();
-    /// [`TextView::font_xsmall`](crate::widgets::TextView::font_xsmall).
-    fn font_xsmall();
-    /// [`TextView::font_large`](crate::widgets::TextView::font_large).
-    fn font_large();
-    /// [`TextView::muted`](crate::widgets::TextView::muted).
-    fn muted();
-    /// [`TextView::caption`](crate::widgets::TextView::caption).
-    fn caption();
-    /// [`TextView::heading`](crate::widgets::TextView::heading).
-    fn heading();
-    /// [`TextView::title`](crate::widgets::TextView::title).
-    fn title();
-    /// [`TextView::danger`](crate::widgets::TextView::danger).
-    fn danger();
-    /// [`TextView::success`](crate::widgets::TextView::success).
-    fn success();
-    /// [`TextView::warning`](crate::widgets::TextView::warning).
-    fn warning();
-    /// [`TextView::selectable`](crate::widgets::TextView::selectable).
-    fn selectable();
-    /// [`TextView::bold`](crate::widgets::TextView::bold).
-    fn bold();
-    /// [`TextView::mono`](crate::widgets::TextView::mono).
-    fn mono();
-    /// [`TextView::weight`](crate::widgets::TextView::weight).
-    fn weight(weight: f32);
-    /// [`TextView::family`](crate::widgets::TextView::family).
-    fn family(family: &'static str);
-    /// [`TextView::italic`](crate::widgets::TextView::italic).
-    fn italic();
-    /// [`TextView::letter_spacing`](crate::widgets::TextView::letter_spacing).
-    fn letter_spacing(px: f32);
-    /// [`TextView::line_height`](crate::widgets::TextView::line_height).
-    fn line_height(factor: f32);
-    /// [`TextView::features`](crate::widgets::TextView::features).
-    fn features(features: &'static str);
-});
 
 // --- MARK: Button
 
@@ -318,6 +276,7 @@ pub struct ButtonView {
     child: Element,
     on_click: Option<Box<dyn FnMut()>>,
     label: Option<TextSource>,
+    mods: crate::view::Mods,
 }
 
 /// A button. `button("Save")` or `button(text(move || …))`.
@@ -335,6 +294,7 @@ pub struct ButtonView {
 /// ```
 pub fn button(child: impl crate::view::IntoChild) -> ButtonView {
     ButtonView {
+        mods: Default::default(),
         kind: super::styles::ButtonKind::Normal,
         child: child.into_child().build(),
         on_click: None,
@@ -374,17 +334,13 @@ impl ButtonView {
     }
 }
 
-impl View for ButtonView {
+impl crate::view::Widget for ButtonView {
     fn base_style(&self) -> Option<BaseStyle> {
         let kind = self.kind;
         Some(Rc::new(move |s| super::styles::button_kind(kind, s)))
     }
 
-    fn build(self) -> Element {
-        build_styled(self)
-    }
-
-    fn build_unstyled(self) -> Element {
+    fn build_node(self) -> Element {
         let id = with_tree(|t| {
             let id = t.new_box(TStyle {
                 display: Display::Flex,
@@ -421,20 +377,12 @@ impl View for ButtonView {
         with_tree(|t| t.set_on_click(id, click));
         Element::new(id)
     }
-}
 
-crate::view::forward!(ButtonView {
-    /// [`ButtonView::primary`](crate::widgets::ButtonView::primary).
-    fn primary();
-    /// [`ButtonView::danger`](crate::widgets::ButtonView::danger).
-    fn danger();
-    /// [`ButtonView::ghost`](crate::widgets::ButtonView::ghost).
-    fn ghost();
-    /// [`ButtonView::label`](crate::widgets::ButtonView::label), after a `.style(..)`.
-    fn label(label: impl IntoText);
-    /// [`ButtonView::on_click`](crate::widgets::ButtonView::on_click).
-    fn on_click(f: impl FnMut() + 'static);
-});
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
+}
+crate::view::modifiers!(widget ButtonView);
 
 // --- MARK: Stacks
 
@@ -501,6 +449,7 @@ pub struct StackView<C> {
     align: Align,
     justify: Justify,
     children: C,
+    mods: crate::view::Mods,
 }
 
 /// Children laid out vertically.
@@ -526,6 +475,7 @@ pub struct StackView<C> {
 /// ```
 pub fn column<C: ViewSeq>(children: C) -> StackView<C> {
     StackView {
+        mods: Default::default(),
         direction: FlexDirection::Column,
         align: Align::Start,
         justify: Justify::Start,
@@ -558,6 +508,7 @@ pub fn column<C: ViewSeq>(children: C) -> StackView<C> {
 /// gets the width of its widest child.
 pub fn row<C: ViewSeq>(children: C) -> StackView<C> {
     StackView {
+        mods: Default::default(),
         direction: FlexDirection::Row,
         align: Align::Center,
         justify: Justify::Start,
@@ -595,8 +546,8 @@ pub(crate) fn add_children(parent: NodeId, children: Vec<Child>) {
     });
 }
 
-impl<C: ViewSeq> View for StackView<C> {
-    fn build(self) -> Element {
+impl<C: ViewSeq> crate::view::Widget for StackView<C> {
+    fn build_node(self) -> Element {
         let mut children = Vec::new();
         self.children.build_children(&mut children);
         let id = with_tree(|t| {
@@ -613,7 +564,12 @@ impl<C: ViewSeq> View for StackView<C> {
         add_children(id, children);
         Element::new(id)
     }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
 }
+crate::view::modifiers!(widget impl[C: ViewSeq] StackView<C>);
 
 /// An empty, invisible node.
 ///

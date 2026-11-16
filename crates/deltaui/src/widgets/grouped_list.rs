@@ -7,7 +7,7 @@ use std::rc::Rc;
 use deltaui_reactive::{Signal, signal};
 
 use crate::frames::request_frame;
-use crate::view::{Element, View, ViewExt};
+use crate::view::{Element, View};
 use crate::widgets::{ScrollView, column, scroll};
 use crate::{NodeId, dynamic, with_tree};
 
@@ -157,6 +157,7 @@ where
         column(children).style(|s| s.fill_width())
     });
     GroupedList {
+        mods: Default::default(),
         handle: handle.clone(),
         scroll: scroll(content),
     }
@@ -166,6 +167,7 @@ where
 pub struct GroupedList {
     handle: GroupedListHandle,
     scroll: ScrollView,
+    mods: crate::view::Mods,
 }
 
 impl GroupedList {
@@ -180,10 +182,15 @@ impl GroupedList {
     }
 }
 
-impl View for GroupedList {
-    fn build(self) -> Element {
+impl crate::view::Widget for GroupedList {
+    fn build_node(self) -> Element {
         let element = self.scroll.build();
         self.handle.scroller.set(Some(element.id()));
         element
     }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
 }
+crate::view::modifiers!(widget GroupedList);

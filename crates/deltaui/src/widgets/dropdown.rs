@@ -21,7 +21,7 @@ use taffy::NodeId;
 use ui_events::keyboard::NamedKey;
 
 use crate::theme::theme;
-use crate::view::{Element, View, ViewExt};
+use crate::view::{Element, View};
 use crate::widgets::overlay::{OverlaySpec, Side, layer_view};
 use crate::widgets::rows::{RowNav, nav_target};
 use crate::widgets::{
@@ -224,6 +224,7 @@ pub fn dropdown_dynamic<T: Clone + PartialEq + 'static>(
     options: impl Fn() -> Vec<DropdownOption<T>> + 'static,
 ) -> DropdownView<T> {
     DropdownView {
+        mods: Default::default(),
         value,
         options: Rc::new(options),
         placeholder: None,
@@ -235,6 +236,7 @@ pub struct DropdownView<T> {
     value: Signal<T>,
     options: Rc<dyn Fn() -> Vec<DropdownOption<T>>>,
     placeholder: Option<crate::view::TextSource>,
+    mods: crate::view::Mods,
 }
 
 impl<T> DropdownView<T> {
@@ -245,18 +247,14 @@ impl<T> DropdownView<T> {
     }
 }
 
-impl<T: Clone + PartialEq + 'static> View for DropdownView<T> {
+impl<T: Clone + PartialEq + 'static> crate::view::Widget for DropdownView<T> {
     fn base_style(&self) -> Option<crate::view::BaseStyle> {
         Some(Rc::new(|s| {
             crate::widgets::menu::button_style(s).merged(&theme().components.dropdown)
         }))
     }
 
-    fn build(self) -> Element {
-        crate::view::ViewExt::style(self, |s| s).build()
-    }
-
-    fn build_unstyled(self) -> Element {
+    fn build_node(self) -> Element {
         let value = self.value;
         let placeholder = self.placeholder;
         // The options as last computed; `version` changes with them (the open list follows).
@@ -380,7 +378,12 @@ impl<T: Clone + PartialEq + 'static> View for DropdownView<T> {
         );
         element
     }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
 }
+crate::view::modifiers!(widget impl[T: Clone + PartialEq + 'static] DropdownView<T>);
 
 /// The open list of a dropdown; focus starts on the current option.
 fn option_list<T: Clone + PartialEq + 'static>(
@@ -490,6 +493,7 @@ pub fn combobox(
     suggestions: impl Fn(&str) -> Vec<String> + 'static,
 ) -> ComboboxView {
     ComboboxView {
+        mods: Default::default(),
         value,
         suggestions: Rc::new(suggestions),
         placeholder: None,
@@ -509,6 +513,7 @@ pub struct ComboboxView {
     on_select: Option<Rc<dyn Fn(String)>>,
     on_submit: Option<Rc<dyn Fn(String)>>,
     bare: bool,
+    mods: crate::view::Mods,
 }
 
 impl ComboboxView {
@@ -538,8 +543,8 @@ impl ComboboxView {
     }
 }
 
-impl View for ComboboxView {
-    fn build(self) -> Element {
+impl crate::view::Widget for ComboboxView {
+    fn build_node(self) -> Element {
         let value = self.value;
         let suggestions = self.suggestions;
         let items = Memo::new(move || suggestions(&value.get()));
@@ -641,7 +646,12 @@ impl View for ComboboxView {
         );
         wrapper.style(|s| s.fill_width()).build()
     }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
 }
+crate::view::modifiers!(widget ComboboxView);
 
 /// The suggestions under a combobox; the text field keeps the focus, arrow keys are
 /// captured while the list is open.

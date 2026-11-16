@@ -130,9 +130,11 @@ pub use text::*;
 pub use theme::*;
 pub use tree::*;
 pub use ui_events;
+#[allow(deprecated)]
+pub use view::Styled;
 pub use view::{
-    AnyView, Children, Element, IntoChild, IntoText, KeepFocus, Styled, TextSource, View, ViewExt,
-    ViewSeq, bind,
+    AnyView, Children, Element, IntoChild, IntoText, Modified, TextSource, View, ViewExt, ViewSeq,
+    bind,
 };
 pub use widgets::*;
 #[cfg(feature = "testing")]

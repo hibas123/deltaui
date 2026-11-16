@@ -50,6 +50,7 @@ pub struct Tooltip<V> {
     description: Option<TextSource>,
     /// Whether there is anything to show (an empty text shows no tooltip at all).
     has_content: Rc<dyn Fn() -> bool>,
+    mods: crate::view::Mods,
 }
 
 pub(crate) fn tooltip<V>(inner: V, label: impl IntoText) -> Tooltip<V> {
@@ -79,6 +80,7 @@ pub(crate) fn tooltip<V>(inner: V, label: impl IntoText) -> Tooltip<V> {
             }
         };
     Tooltip {
+        mods: Default::default(),
         inner,
         content,
         description,
@@ -88,6 +90,7 @@ pub(crate) fn tooltip<V>(inner: V, label: impl IntoText) -> Tooltip<V> {
 
 pub(crate) fn tooltip_view<V, T: View>(inner: V, content: impl Fn() -> T + 'static) -> Tooltip<V> {
     Tooltip {
+        mods: Default::default(),
         inner,
         content: Rc::new(move || content().into_any()),
         description: None,
@@ -105,8 +108,8 @@ impl<V> Tooltip<V> {
     }
 }
 
-impl<V: View> View for Tooltip<V> {
-    fn build(self) -> Element {
+impl<V: View> crate::view::Widget for Tooltip<V> {
+    fn build_node(self) -> Element {
         let child = self.inner.build();
         let node = child.id;
         match self.description {
@@ -228,4 +231,9 @@ impl<V: View> View for Tooltip<V> {
         );
         child
     }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
 }
+crate::view::modifiers!(widget impl[V: View] Tooltip<V>);

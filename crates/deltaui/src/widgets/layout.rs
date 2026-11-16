@@ -9,7 +9,7 @@ use taffy::prelude::*;
 
 use crate::theme::theme_with;
 use crate::tree::*;
-use crate::view::{BaseStyle, Element, IntoChild, View, ViewSeq, bind, build_styled};
+use crate::view::{BaseStyle, Element, IntoChild, View, ViewSeq, bind};
 
 fn column_box() -> TStyle {
     TStyle {
@@ -68,6 +68,7 @@ pub fn container(child: impl IntoChild) -> Element {
 /// ```
 pub fn card(child: impl IntoChild) -> CardView {
     CardView {
+        mods: Default::default(),
         child: child.into_child().build(),
     }
 }
@@ -75,21 +76,23 @@ pub fn card(child: impl IntoChild) -> CardView {
 /// A card; see [`card`].
 pub struct CardView {
     child: Element,
+    mods: crate::view::Mods,
 }
 
-impl View for CardView {
+impl crate::view::Widget for CardView {
     fn base_style(&self) -> Option<BaseStyle> {
         Some(Rc::new(super::styles::card))
     }
 
-    fn build_unstyled(self) -> Element {
+    fn build_node(self) -> Element {
         container(self.child)
     }
 
-    fn build(self) -> Element {
-        build_styled(self)
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
     }
 }
+crate::view::modifiers!(widget CardView);
 
 /// `s` as the box of a [`card`]: for cards built from other views.
 pub fn card_style(s: crate::Style) -> crate::Style {
@@ -192,6 +195,7 @@ pub fn cursor_area(icon: Cursor) -> Element {
 /// ```
 pub fn scroll(child: impl IntoChild) -> ScrollView {
     ScrollView {
+        mods: Default::default(),
         child: child.into_child().build(),
         horizontal: false,
         both: false,
@@ -209,6 +213,7 @@ pub struct ScrollView {
     follow_end: bool,
     refresh: Option<PullToRefresh>,
     max_height: Option<f64>,
+    mods: crate::view::Mods,
 }
 
 /// What a pull-to-refresh scroll area calls to refresh, and asks whether it is refreshing.
@@ -260,10 +265,10 @@ impl ScrollView {
     }
 }
 
-impl View for ScrollView {
-    fn build(self) -> Element {
+impl crate::view::Widget for ScrollView {
+    fn build_node(self) -> Element {
         let (horizontal, both, follow) = (self.horizontal, self.both, self.follow_end);
-        let flex = self.child.flex();
+        let flex = self.child.flex_factor();
         let id = with_tree(|t| {
             let base = TStyle {
                 display: Display::Flex,
@@ -317,7 +322,12 @@ impl View for ScrollView {
         }
         Element::new(id)
     }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
 }
+crate::view::modifiers!(widget ScrollView);
 
 // --- MARK: Grid
 
@@ -368,6 +378,7 @@ pub fn grid(
     rows: impl IntoIterator<Item = Track>,
 ) -> GridView {
     GridView {
+        mods: Default::default(),
         columns: columns.into_iter().collect(),
         rows: rows.into_iter().collect(),
         cells: Vec::new(),
@@ -385,6 +396,7 @@ pub fn auto_grid<C: ViewSeq>(min_width: f64, children: C) -> GridView {
     let mut built = Vec::new();
     children.build_seq(&mut built);
     GridView {
+        mods: Default::default(),
         columns: vec![Track::AutoFill(min_width)],
         rows: Vec::new(),
         cells: built.into_iter().map(|e| (None, e)).collect(),
@@ -394,6 +406,7 @@ pub fn auto_grid<C: ViewSeq>(min_width: f64, children: C) -> GridView {
 /// A grid with `columns` equal columns and `rows` equal rows.
 pub fn uniform_grid(columns: usize, rows: usize) -> GridView {
     GridView {
+        mods: Default::default(),
         columns: vec![Track::Fr(1.0); columns],
         rows: vec![Track::Fr(1.0); rows],
         cells: Vec::new(),
@@ -405,6 +418,7 @@ pub struct GridView {
     columns: Vec<Track>,
     rows: Vec<Track>,
     cells: Vec<(Option<(u16, u16, u16, u16)>, Element)>,
+    mods: crate::view::Mods,
 }
 
 impl GridView {
@@ -435,8 +449,8 @@ impl GridView {
     }
 }
 
-impl View for GridView {
-    fn build(self) -> Element {
+impl crate::view::Widget for GridView {
+    fn build_node(self) -> Element {
         let cols: Vec<_> = self.columns.iter().map(|t| t.to_taffy()).collect();
         let rows: Vec<_> = self.rows.iter().map(|t| t.to_taffy()).collect();
         let id = with_tree(|t| {
@@ -455,7 +469,12 @@ impl View for GridView {
         });
         Element::new(id)
     }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
 }
+crate::view::modifiers!(widget GridView);
 
 // --- MARK: Overlay
 
@@ -511,6 +530,7 @@ pub fn zstack<C: ViewSeq>(children: C) -> Element {
 /// ```
 pub fn split(first: impl View, second: impl View) -> SplitView {
     SplitView {
+        mods: Default::default(),
         first: first.build(),
         second: second.build(),
         vertical: false,
@@ -524,6 +544,7 @@ pub struct SplitView {
     second: Element,
     vertical: bool,
     fraction: f64,
+    mods: crate::view::Mods,
 }
 
 impl SplitView {
@@ -540,8 +561,8 @@ impl SplitView {
     }
 }
 
-impl View for SplitView {
-    fn build(self) -> Element {
+impl crate::view::Widget for SplitView {
+    fn build_node(self) -> Element {
         let vertical = self.vertical;
         let frac = Rc::new(Cell::new(self.fraction.clamp(0.05, 0.95)));
         let (a, b) = (self.first.id, self.second.id);
@@ -623,7 +644,12 @@ impl View for SplitView {
         });
         Element::new(root)
     }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
 }
+crate::view::modifiers!(widget SplitView);
 
 // --- MARK: Switcher
 

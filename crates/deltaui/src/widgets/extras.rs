@@ -37,6 +37,7 @@ pub fn range_slider(
     range: std::ops::RangeInclusive<f64>,
 ) -> RangeSliderView {
     RangeSliderView {
+        mods: Default::default(),
         low,
         high,
         range,
@@ -50,6 +51,7 @@ pub struct RangeSliderView {
     high: Signal<f64>,
     range: std::ops::RangeInclusive<f64>,
     step: f64,
+    mods: crate::view::Mods,
 }
 
 impl RangeSliderView {
@@ -60,8 +62,8 @@ impl RangeSliderView {
     }
 }
 
-impl View for RangeSliderView {
-    fn build(self) -> Element {
+impl crate::view::Widget for RangeSliderView {
+    fn build_node(self) -> Element {
         let (low, high) = (self.low, self.high);
         let (min, max, step) = (*self.range.start(), *self.range.end(), self.step);
         let span = (max - min).max(f64::EPSILON);
@@ -201,7 +203,12 @@ impl View for RangeSliderView {
         });
         Element::new(id)
     }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
 }
+crate::view::modifiers!(widget RangeSliderView);
 
 // --- MARK: Wrap
 
@@ -213,13 +220,18 @@ impl View for RangeSliderView {
 /// }
 /// ```
 pub fn wrap<C: ViewSeq>(children: C) -> WrapView<C> {
-    WrapView { children, gap: 6.0 }
+    WrapView {
+        mods: Default::default(),
+        children,
+        gap: 6.0,
+    }
 }
 
 /// A wrapping layout; see [`wrap`].
 pub struct WrapView<C> {
     children: C,
     gap: f64,
+    mods: crate::view::Mods,
 }
 
 impl<C> WrapView<C> {
@@ -230,8 +242,8 @@ impl<C> WrapView<C> {
     }
 }
 
-impl<C: ViewSeq> View for WrapView<C> {
-    fn build(self) -> Element {
+impl<C: ViewSeq> crate::view::Widget for WrapView<C> {
+    fn build_node(self) -> Element {
         let gap = self.gap;
         let element = row(self.children).build();
         with_tree(|t| {
@@ -253,7 +265,12 @@ impl<C: ViewSeq> View for WrapView<C> {
         });
         element
     }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
 }
+crate::view::modifiers!(widget impl[C: ViewSeq] WrapView<C>);
 
 // --- MARK: Chips and tags
 
@@ -272,6 +289,7 @@ impl<C: ViewSeq> View for WrapView<C> {
 /// ```
 pub fn chip(label: impl IntoText) -> ChipView {
     ChipView {
+        mods: Default::default(),
         label: label.into_text(),
         on_click: None,
         on_remove: None,
@@ -285,6 +303,7 @@ pub struct ChipView {
     on_click: Option<Rc<dyn Fn()>>,
     on_remove: Option<Rc<dyn Fn()>>,
     selected: Option<Rc<dyn Fn() -> bool>>,
+    mods: crate::view::Mods,
 }
 
 impl ChipView {
@@ -307,8 +326,8 @@ impl ChipView {
     }
 }
 
-impl View for ChipView {
-    fn build(self) -> Element {
+impl crate::view::Widget for ChipView {
+    fn build_node(self) -> Element {
         let remove = self.on_remove.map(|f| {
             button(icon_sized(Icon::Close, 12.0))
                 .on_click(move || f())
@@ -372,7 +391,12 @@ impl View for ChipView {
             })
             .build()
     }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
 }
+crate::view::modifiers!(widget ChipView);
 
 /// A field for a list of tags: chips with remove buttons and an input; Enter or a comma
 /// adds a tag, Backspace in the empty input removes the last one.
@@ -770,6 +794,7 @@ pub use crate::widgets::ToastKind as BannerKind;
 /// ```
 pub fn banner(kind: BannerKind, message: impl IntoText) -> BannerView {
     BannerView {
+        mods: Default::default(),
         kind,
         message: message.into_text(),
         action: None,
@@ -783,6 +808,7 @@ pub struct BannerView {
     message: crate::view::TextSource,
     action: Option<(String, Rc<dyn Fn()>)>,
     on_dismiss: Option<Rc<dyn Fn()>>,
+    mods: crate::view::Mods,
 }
 
 impl BannerView {
@@ -799,7 +825,7 @@ impl BannerView {
     }
 }
 
-impl View for BannerView {
+impl crate::view::Widget for BannerView {
     fn base_style(&self) -> Option<crate::view::BaseStyle> {
         let kind = self.kind;
         Some(Rc::new(move |s| {
@@ -812,11 +838,7 @@ impl View for BannerView {
         }))
     }
 
-    fn build(self) -> Element {
-        crate::view::ViewExt::style(self, |s| s).build()
-    }
-
-    fn build_unstyled(self) -> Element {
+    fn build_node(self) -> Element {
         let kind = self.kind;
         let content = row((
             container(crate::widgets::empty()).style(move |s| {
@@ -854,7 +876,12 @@ impl View for BannerView {
             |_| {},
         )
     }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
 }
+crate::view::modifiers!(widget BannerView);
 
 /// The color of a banner of `kind` in the current theme.
 fn banner_accent(kind: BannerKind) -> peniko::Color {
@@ -886,6 +913,7 @@ fn banner_accent(kind: BannerKind) -> peniko::Color {
 /// ```
 pub fn accordion(open: Signal<Option<usize>>) -> AccordionView {
     AccordionView {
+        mods: Default::default(),
         open,
         sections: Vec::new(),
     }
@@ -895,6 +923,7 @@ pub fn accordion(open: Signal<Option<usize>>) -> AccordionView {
 pub struct AccordionView {
     open: Signal<Option<usize>>,
     sections: Vec<(String, Rc<dyn Fn() -> AnyView>)>,
+    mods: crate::view::Mods,
 }
 
 impl AccordionView {
@@ -910,8 +939,8 @@ impl AccordionView {
     }
 }
 
-impl View for AccordionView {
-    fn build(self) -> Element {
+impl crate::view::Widget for AccordionView {
+    fn build_node(self) -> Element {
         let open = self.open;
         let mut parts: Vec<AnyView> = Vec::new();
         for (index, (title, content)) in self.sections.into_iter().enumerate() {
@@ -971,7 +1000,12 @@ impl View for AccordionView {
         }
         column(parts).build()
     }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
 }
+crate::view::modifiers!(widget AccordionView);
 
 // --- MARK: Stepper
 

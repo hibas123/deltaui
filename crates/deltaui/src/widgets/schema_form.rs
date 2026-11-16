@@ -413,12 +413,14 @@ pub struct SchemaFormView {
     value: Signal<Value>,
     errors: Option<Signal<Vec<SchemaError>>>,
     form: Option<Form>,
+    mods: crate::view::Mods,
 }
 
 /// A form that edits `value` according to `schema`. If `value` is `null` it becomes the
 /// schema's default (an object with the required properties).
 pub fn schema_form(schema: Value, value: Signal<Value>) -> SchemaFormView {
     SchemaFormView {
+        mods: Default::default(),
         schema,
         value,
         errors: None,
@@ -441,9 +443,10 @@ impl SchemaFormView {
     }
 }
 
-impl View for SchemaFormView {
-    fn build(self) -> Element {
+impl crate::view::Widget for SchemaFormView {
+    fn build_node(self) -> Element {
         let SchemaFormView {
+            mods: _,
             schema,
             value,
             errors,
@@ -466,7 +469,12 @@ impl View for SchemaFormView {
         });
         node(&ctx, &schema, Vec::new(), None, false).build()
     }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
 }
+crate::view::modifiers!(widget SchemaFormView);
 
 /// What the user sees for the property `key`: its title, else the key.
 fn title_of(schema: &Value, fallback: &str) -> String {

@@ -88,6 +88,7 @@ pub(crate) fn strip_style(s: crate::Style) -> crate::Style {
 /// keeps scroll positions and input). Arrow keys, Home and End move between the tabs.
 pub fn tabs<K: Clone + PartialEq + 'static>(selected: Signal<K>) -> TabsView<K> {
     TabsView {
+        mods: Default::default(),
         selected,
         tabs: Vec::new(),
     }
@@ -97,6 +98,7 @@ pub fn tabs<K: Clone + PartialEq + 'static>(selected: Signal<K>) -> TabsView<K> 
 pub struct TabsView<K> {
     selected: Signal<K>,
     tabs: Vec<TabEntry<K>>,
+    mods: crate::view::Mods,
 }
 
 type TabEntry<K> = (K, TextSource, Box<dyn FnOnce() -> AnyView>);
@@ -118,8 +120,8 @@ impl<K: Clone + PartialEq + 'static> TabsView<K> {
     }
 }
 
-impl<K: Clone + PartialEq + 'static> View for TabsView<K> {
-    fn build(self) -> Element {
+impl<K: Clone + PartialEq + 'static> crate::view::Widget for TabsView<K> {
+    fn build_node(self) -> Element {
         let selected = self.selected;
         let count = self.tabs.len();
         let keys: Rc<Vec<K>> = Rc::new(self.tabs.iter().map(|(k, ..)| k.clone()).collect());
@@ -237,7 +239,12 @@ impl<K: Clone + PartialEq + 'static> View for TabsView<K> {
         .style(|s| s.gap(crate::space(8.0)))
         .build()
     }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
 }
+crate::view::modifiers!(widget impl[K: Clone + PartialEq + 'static] TabsView<K>);
 
 // --- MARK: Dynamic tabs
 
@@ -287,6 +294,7 @@ where
     V: View,
 {
     DynamicTabsView {
+        mods: Default::default(),
         items: Rc::new(items),
         key: Rc::new(key),
         title: Rc::new(title),
@@ -311,6 +319,7 @@ pub struct DynamicTabsView<T, K> {
     on_close: Option<Rc<dyn Fn(K)>>,
     on_add: Option<Rc<dyn Fn()>>,
     on_reorder: Option<Rc<dyn Fn(usize, usize)>>,
+    mods: crate::view::Mods,
 }
 
 impl<T, K> DynamicTabsView<T, K> {
@@ -337,12 +346,10 @@ impl<T, K> DynamicTabsView<T, K> {
 #[derive(Clone, Copy, Debug)]
 struct DraggedTab(usize);
 
-impl<T, K> View for DynamicTabsView<T, K>
-where
-    T: Clone + 'static,
-    K: Clone + PartialEq + std::hash::Hash + Eq + 'static,
+impl<T: Clone + 'static, K: Clone + PartialEq + std::hash::Hash + Eq + 'static> crate::view::Widget
+    for DynamicTabsView<T, K>
 {
-    fn build(self) -> Element {
+    fn build_node(self) -> Element {
         let (items, key, selected) = (self.items, self.key, self.selected);
         let keys = {
             let (items, key) = (items.clone(), key.clone());
@@ -546,4 +553,9 @@ where
         .style(|s| s.gap(crate::space(8.0)))
         .build()
     }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
 }
+crate::view::modifiers!(widget impl[T: Clone + 'static, K: Clone + PartialEq + std::hash::Hash + Eq + 'static] DynamicTabsView<T, K>);

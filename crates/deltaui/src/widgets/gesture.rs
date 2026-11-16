@@ -129,11 +129,13 @@ pub struct Gestures<V> {
     long_press: Handler<Point>,
     drag: Handler<DragEvent>,
     pinch: Handler<PinchEvent>,
+    mods: crate::view::Mods,
 }
 
 impl<V> Gestures<V> {
     pub(crate) fn new(inner: V) -> Self {
         Self {
+            mods: Default::default(),
             inner,
             drag_through: false,
             press: None,
@@ -193,8 +195,8 @@ fn call<E: Copy>(h: &RefCell<Handler<E>>, e: E) {
     }
 }
 
-impl<V: View> View for Gestures<V> {
-    fn build(self) -> Element {
+impl<V: View> crate::view::Widget for Gestures<V> {
+    fn build_node(self) -> Element {
         let element = self.inner.build();
         let node = element.id;
         let flags = GestureFlags {
@@ -443,4 +445,9 @@ impl<V: View> View for Gestures<V> {
         });
         element
     }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
 }
+crate::view::modifiers!(widget impl[V: View] Gestures<V>);

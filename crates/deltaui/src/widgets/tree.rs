@@ -71,6 +71,7 @@ where
     V: View,
 {
     TreeView {
+        mods: Default::default(),
         roots: Rc::new(roots),
         children: Rc::new(children),
         label: Rc::new(move |item| label(item).into_any()),
@@ -132,6 +133,7 @@ pub struct TreeView<T> {
     on_activate: Option<Activate<T>>,
     row_menu: Option<Rc<dyn Fn(T) -> Menu>>,
     loader: Option<Loader<T>>,
+    mods: crate::view::Mods,
 }
 
 impl<T: Clone + Eq + Hash + 'static> TreeView<T> {
@@ -195,8 +197,8 @@ enum Fetched<T> {
     Ready(Vec<T>),
 }
 
-impl<T: Clone + Eq + Hash + 'static> View for TreeView<T> {
-    fn build(self) -> Element {
+impl<T: Clone + Eq + Hash + 'static> crate::view::Widget for TreeView<T> {
+    fn build_node(self) -> Element {
         let (roots, mut children, label) = (self.roots, self.children, self.label);
         let expanded = self.expanded.unwrap_or_else(|| Signal::new(HashSet::new()));
         // Asynchronous children: what was fetched so far, and a fetch for every item that is
@@ -567,4 +569,9 @@ impl<T: Clone + Eq + Hash + 'static> View for TreeView<T> {
             |_| {},
         )
     }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
 }
+crate::view::modifiers!(widget impl[T: Clone + Eq + Hash + 'static] TreeView<T>);

@@ -731,7 +731,6 @@ impl crate::view::View for SvgView {
                     ScaleAxis::Width => Size::new(px, px * natural.height / natural.width),
                     ScaleAxis::Height => Size::new(px * natural.width / natural.height, px),
                 };
-                use crate::view::ViewExt;
                 element
                     .style(move |s| s.size(size.width, size.height))
                     .build()

@@ -111,6 +111,7 @@ const BAR_HEIGHT: f64 = 14.0;
 /// ```
 pub fn color_picker(value: Signal<Color>) -> ColorPickerView {
     ColorPickerView {
+        mods: Default::default(),
         value,
         alpha: false,
         swatches: Vec::new(),
@@ -122,6 +123,7 @@ pub struct ColorPickerView {
     value: Signal<Color>,
     alpha: bool,
     swatches: Vec<Color>,
+    mods: crate::view::Mods,
 }
 
 impl ColorPickerView {
@@ -175,8 +177,8 @@ fn checkerboard(p: &mut Painter<'_>, size: Size) {
     }
 }
 
-impl View for ColorPickerView {
-    fn build(self) -> Element {
+impl crate::view::Widget for ColorPickerView {
+    fn build_node(self) -> Element {
         let value = self.value;
         let with_alpha = self.alpha;
         let initial = value.get_untracked();
@@ -358,7 +360,12 @@ impl View for ColorPickerView {
         }
         column(parts).style(|s| s.gap(10.0)).build()
     }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
 }
+crate::view::modifiers!(widget ColorPickerView);
 
 // --- MARK: Skeleton
 
@@ -378,6 +385,7 @@ impl View for ColorPickerView {
 /// ```
 pub fn skeleton() -> SkeletonView {
     SkeletonView {
+        mods: Default::default(),
         width: None,
         height: 16.0,
         radius: crate::theme::theme_with(|t| t.radius),
@@ -400,6 +408,7 @@ pub fn skeleton() -> SkeletonView {
 /// ```
 pub fn skeleton_circle(diameter: f64) -> SkeletonView {
     SkeletonView {
+        mods: Default::default(),
         width: Some(diameter),
         height: diameter,
         radius: diameter / 2.0,
@@ -443,6 +452,7 @@ pub struct SkeletonView {
     height: f64,
     radius: f64,
     circle: bool,
+    mods: crate::view::Mods,
 }
 
 impl SkeletonView {
@@ -465,8 +475,8 @@ impl SkeletonView {
     }
 }
 
-impl View for SkeletonView {
-    fn build(self) -> Element {
+impl crate::view::Widget for SkeletonView {
+    fn build_node(self) -> Element {
         let (width, height, radius, circle) = (self.width, self.height, self.radius, self.circle);
         let id = custom_leaf(
             Some(Rc::new(move |max_w| {
@@ -504,7 +514,12 @@ impl View for SkeletonView {
         animate(id);
         Element::new(id)
     }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
 }
+crate::view::modifiers!(widget SkeletonView);
 
 // --- MARK: Avatar
 
@@ -555,6 +570,7 @@ fn avatar_color(name: &str) -> Color {
 /// ```
 pub fn avatar(name: impl Into<String>) -> AvatarView {
     AvatarView {
+        mods: Default::default(),
         name: name.into(),
         image: None,
         size: 36.0,
@@ -568,6 +584,7 @@ pub struct AvatarView {
     image: Option<ImageSource>,
     size: f64,
     ring: Option<Color>,
+    mods: crate::view::Mods,
 }
 
 impl AvatarView {
@@ -589,8 +606,8 @@ impl AvatarView {
     }
 }
 
-impl View for AvatarView {
-    fn build(self) -> Element {
+impl crate::view::Widget for AvatarView {
+    fn build_node(self) -> Element {
         let size = self.size;
         let color = avatar_color(&self.name);
         let label = initials(&self.name);
@@ -640,7 +657,12 @@ impl View for AvatarView {
             })
             .build()
     }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
 }
+crate::view::modifiers!(widget AvatarView);
 
 /// Avatars overlapping in a row, with "+N" for the people that don't fit.
 ///
@@ -660,6 +682,7 @@ pub fn avatar_group(
     max: usize,
 ) -> AvatarGroupView {
     AvatarGroupView {
+        mods: Default::default(),
         names: names.into_iter().map(Into::into).collect(),
         max: max.max(1),
         size: 32.0,
@@ -671,6 +694,7 @@ pub struct AvatarGroupView {
     names: Vec<String>,
     max: usize,
     size: f64,
+    mods: crate::view::Mods,
 }
 
 impl AvatarGroupView {
@@ -681,8 +705,8 @@ impl AvatarGroupView {
     }
 }
 
-impl View for AvatarGroupView {
-    fn build(self) -> Element {
+impl crate::view::Widget for AvatarGroupView {
+    fn build_node(self) -> Element {
         let size = self.size;
         let ring = theme().background;
         let hidden = self.names.len().saturating_sub(self.max);
@@ -719,7 +743,12 @@ impl View for AvatarGroupView {
             .collect();
         zstack(layers).build()
     }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
 }
+crate::view::modifiers!(widget AvatarGroupView);
 
 // --- MARK: Progress variants
 
@@ -739,6 +768,7 @@ impl View for AvatarGroupView {
 /// ```
 pub fn circular_progress(value: impl Fn() -> Option<f64> + 'static) -> CircularProgressView {
     CircularProgressView {
+        mods: Default::default(),
         value: Rc::new(value),
         size: 48.0,
         thickness: 5.0,
@@ -752,6 +782,7 @@ pub struct CircularProgressView {
     size: f64,
     thickness: f64,
     label: bool,
+    mods: crate::view::Mods,
 }
 
 impl CircularProgressView {
@@ -774,8 +805,8 @@ impl CircularProgressView {
     }
 }
 
-impl View for CircularProgressView {
-    fn build(self) -> Element {
+impl crate::view::Widget for CircularProgressView {
+    fn build_node(self) -> Element {
         let (size, thickness, label) = (self.size, self.thickness, self.label);
         let value = self.value;
         let determinate = {
@@ -827,7 +858,12 @@ impl View for CircularProgressView {
         })
         .build()
     }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
 }
+crate::view::modifiers!(widget CircularProgressView);
 
 /// A bar of `total` separate segments, the first `done()` of them filled: for known steps
 /// such as uploads of several files.
@@ -889,6 +925,7 @@ enum BadgeKind {
 /// ```
 pub fn badged(child: impl crate::view::IntoChild) -> BadgedView {
     BadgedView {
+        mods: Default::default(),
         child: child.into_child().build(),
         kind: BadgeKind::Dot(Rc::new(|| true)),
         max: 99,
@@ -904,6 +941,7 @@ pub struct BadgedView {
     max: u32,
     show_zero: bool,
     color: Option<Color>,
+    mods: crate::view::Mods,
 }
 
 impl BadgedView {
@@ -938,8 +976,8 @@ impl BadgedView {
     }
 }
 
-impl View for BadgedView {
-    fn build(self) -> Element {
+impl crate::view::Widget for BadgedView {
+    fn build_node(self) -> Element {
         let color = self.color;
         let badge_color = move || color.unwrap_or(theme().danger);
         let (max, show_zero) = (self.max, self.show_zero);
@@ -993,7 +1031,12 @@ impl View for BadgedView {
         ))
         .build()
     }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
 }
+crate::view::modifiers!(widget BadgedView);
 
 // --- MARK: Timeline
 
