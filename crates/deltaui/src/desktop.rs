@@ -284,10 +284,10 @@ fn report_android_insets(host: &Host) {
         right: right as f64 / scale,
         bottom: bottom as f64 / scale,
     };
-    if let Some(h) = w.handle {
-        if h.report_safe_area(insets) {
-            with_tree(|t| t.dirty = true);
-        }
+    if let Some(h) = w.handle
+        && h.report_safe_area(insets)
+    {
+        with_tree(|t| t.mark_all_dirty());
     }
 }
 
@@ -453,14 +453,18 @@ impl Host {
         self.apply_ops(event_loop);
         self.start_drags();
         run_tasks();
-        let dirty = with_tree(|t| t.take_dirty()) || crate::frames::take_requested();
-        if dirty {
+        let changed = with_tree(|t| t.take_dirty_windows());
+        let requested = crate::frames::take_requested();
+        if changed.is_some() || requested {
+            // Only the windows something changed in (a requested frame: all of them).
+            let changed = changed.unwrap_or_default();
             for w in &self.windows {
-                if let Some(win) = &w.window {
+                if let Some(win) = &w.window
+                    && (requested || changed.contains(&w.win))
+                {
                     win.request_redraw();
                 }
             }
-            with_tree(|t| t.dirty = false);
         } else {
             // Nothing to draw: the next task that waits for an idle moment may go on.
             crate::frames::wake_idle();
@@ -514,7 +518,7 @@ impl Host {
                 scale,
             );
             let logical = t.frame(win);
-            t.dirty = false;
+            t.clear_dirty_for(win);
             if scale == 1.0 {
                 logical
             } else {

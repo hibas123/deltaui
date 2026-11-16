@@ -297,7 +297,14 @@ pub struct Tree {
     pub mods: crate::input::Mods,
     /// Something changed since the last frame.
     pub(crate) dirty: bool,
+    /// What changed since the last frame, to find the windows to redraw (INC-16); past
+    /// [`DIRTY_NODES`] entries, or when the node can't be known, `dirty_all` is set instead.
+    dirty_nodes: Vec<NodeId>,
+    dirty_all: bool,
 }
+
+/// How many changed nodes are remembered before every window counts as changed.
+const DIRTY_NODES: usize = 256;
 
 thread_local! {
     static TREE: RefCell<Tree> = RefCell::new(Tree::new());
@@ -334,6 +341,8 @@ impl Tree {
             touch_scroll: None,
             mods: Default::default(),
             dirty: true,
+            dirty_nodes: Vec::new(),
+            dirty_all: true,
         }
     }
 
@@ -342,8 +351,87 @@ impl Tree {
     }
 
     pub(crate) fn node_mut(&mut self, id: NodeId) -> &mut Node {
-        self.dirty = true;
+        self.note_dirty(id);
         self.nodes[ix(id)].as_mut().expect("live node")
+    }
+
+    /// `id` changed: its window has to be drawn again.
+    fn note_dirty(&mut self, id: NodeId) {
+        self.dirty = true;
+        if self.dirty_all || self.dirty_nodes.last() == Some(&id) {
+            return;
+        }
+        if self.dirty_nodes.len() >= DIRTY_NODES {
+            self.dirty_all = true;
+            self.dirty_nodes.clear();
+        } else {
+            self.dirty_nodes.push(id);
+        }
+    }
+
+    /// Something in `win` changed.
+    pub(crate) fn mark_window_dirty(&mut self, win: WinId) {
+        match self.wins.get(win).and_then(|w| w.as_ref()).map(|w| w.root) {
+            Some(root) => self.note_dirty(root),
+            None => self.mark_all_dirty(),
+        }
+    }
+
+    /// Something changed that may concern every window.
+    pub(crate) fn mark_all_dirty(&mut self) {
+        self.dirty = true;
+        self.dirty_all = true;
+        self.dirty_nodes.clear();
+    }
+
+    /// The windows that changed since the last call (`None`: none did), and forgets the changes.
+    // The web host has one window and uses `take_dirty`.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    pub(crate) fn take_dirty_windows(&mut self) -> Option<Vec<WinId>> {
+        if !std::mem::replace(&mut self.dirty, false) {
+            return None;
+        }
+        let nodes = std::mem::take(&mut self.dirty_nodes);
+        let all = std::mem::replace(&mut self.dirty_all, false);
+        let live = |w: &Option<Win>| w.is_some();
+        if all {
+            return Some(
+                (0..self.wins.len())
+                    .filter(|&i| live(&self.wins[i]))
+                    .collect(),
+            );
+        }
+        let mut wins: Vec<WinId> = Vec::new();
+        for id in nodes {
+            if !self.exists(id) {
+                continue;
+            }
+            if let Some(w) = self.window_of(id)
+                && !wins.contains(&w)
+            {
+                wins.push(w);
+            }
+        }
+        Some(wins)
+    }
+
+    /// `win` was just drawn: what changed in it is on the screen. Changes in other windows stay.
+    // The web host has one window and uses `take_dirty`.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    pub(crate) fn clear_dirty_for(&mut self, win: WinId) {
+        let others = self.wins.iter().flatten().count() > 1;
+        if self.dirty_all {
+            // Which windows the changes were in is unknown: with one window, it was this one.
+            if !others {
+                self.dirty_all = false;
+                self.dirty = false;
+            }
+            return;
+        }
+        let mut nodes = std::mem::take(&mut self.dirty_nodes);
+        nodes.retain(|&id| self.exists(id) && self.window_of(id).is_some_and(|w| w != win));
+        self.dirty = !nodes.is_empty();
+        self.dirty_nodes = nodes;
     }
 
     pub fn exists(&self, id: NodeId) -> bool {
@@ -858,7 +946,7 @@ impl Tree {
         }
         if self.taffy.style(id).map(|old| *old != s).unwrap_or(true) {
             self.taffy.set_style(id, s).unwrap();
-            self.dirty = true;
+            self.note_dirty(id);
         }
     }
 
@@ -1350,7 +1438,7 @@ impl Tree {
             pos,
             behavior,
         });
-        self.dirty = true;
+        self.mark_window_dirty(win);
     }
 
     /// Whether `id` is inside the layer's root or one of its kept nodes.
@@ -1371,10 +1459,12 @@ impl Tree {
     }
 
     pub fn remove_layer(&mut self, root: NodeId) {
+        if let Some(win) = self.window_of(root) {
+            self.mark_window_dirty(win);
+        }
         for w in self.wins.iter_mut().flatten() {
             w.layers.retain(|l| l.root != root);
         }
-        self.dirty = true;
         self.remove_subtree(root);
     }
 
@@ -1585,6 +1675,8 @@ impl Tree {
 
     /// Whether anything changed since the last call.
     pub fn take_dirty(&mut self) -> bool {
+        self.dirty_nodes.clear();
+        self.dirty_all = false;
         std::mem::replace(&mut self.dirty, false)
     }
 
@@ -1714,5 +1806,53 @@ pub fn settle(win: WinId) {
         if !changed {
             break;
         }
+    }
+}
+
+#[cfg(test)]
+mod dirty_tests {
+    use super::*;
+
+    /// INC-16: a change redraws only the window it is in.
+    #[test]
+    fn a_change_marks_only_its_window() {
+        with_tree(|t| {
+            let (a, b) = (t.new_box(TStyle::default()), t.new_box(TStyle::default()));
+            let wa = t.new_window(a, (100.0, 100.0), 1.0, Color::BLACK);
+            let wb = t.new_window(b, (100.0, 100.0), 1.0, Color::BLACK);
+            let child = t.new_box(TStyle::default());
+            t.add_child(a, child);
+            t.take_dirty_windows();
+            assert_eq!(t.take_dirty_windows(), None, "nothing changed");
+
+            t.set_label(child, Some("x".into()));
+            assert_eq!(t.take_dirty_windows(), Some(vec![wa]));
+
+            // A change in B while A is drawn stays for B.
+            t.set_label(b, Some("y".into()));
+            t.set_label(child, Some("z".into()));
+            t.clear_dirty_for(wa);
+            assert_eq!(t.take_dirty_windows(), Some(vec![wb]));
+
+            // A node that isn't in a window redraws nothing.
+            let loose = t.new_box(TStyle::default());
+            t.take_dirty_windows();
+            t.set_label(loose, Some("w".into()));
+            assert_eq!(t.take_dirty_windows(), Some(vec![]));
+
+            // Too many changes to remember: every window.
+            let kids: Vec<NodeId> = (0..DIRTY_NODES + 10)
+                .map(|_| {
+                    let n = t.new_box(TStyle::default());
+                    t.add_child(a, n);
+                    n
+                })
+                .collect();
+            t.take_dirty_windows();
+            for (i, k) in kids.iter().enumerate() {
+                t.set_label(*k, Some(i.to_string().into()));
+            }
+            assert_eq!(t.take_dirty_windows(), Some(vec![wa, wb]));
+        });
     }
 }

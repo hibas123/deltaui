@@ -503,7 +503,7 @@ impl Shell {
         }
         run_tasks();
         if with_tree(|t| t.take_dirty()) || crate::frames::take_requested() {
-            with_tree(|t| t.dirty = false);
+            with_tree(|t| t.take_dirty());
             request_frame();
         } else {
             crate::frames::wake_idle();
@@ -598,7 +598,7 @@ impl Shell {
         let scale = self.scale;
         let mut scene = with_tree(|t| {
             let logical = t.frame(self.win);
-            t.dirty = false;
+            t.take_dirty();
             if scale == 1.0 {
                 logical
             } else {

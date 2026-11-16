@@ -245,5 +245,5 @@ pub(crate) fn do_action(win: WinId, req: &ActionRequest) {
         }
         _ => {}
     }
-    with_tree(|t| t.dirty = true);
+    with_tree(|t| t.mark_window_dirty(win));
 }

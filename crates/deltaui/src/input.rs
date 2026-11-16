@@ -431,6 +431,8 @@ impl Tree {
                 if let Some(grab) = self.bar_hit(hit, x, y) {
                     self.bar_drag = Some(grab);
                     self.drag_bar(x, y);
+                    // The thumb shows that it is held.
+                    self.mark_window_dirty(win);
                     return calls;
                 }
             }
@@ -440,6 +442,7 @@ impl Tree {
             }
             Phase::Up | Phase::Cancel if self.bar_drag.is_some() => {
                 self.bar_drag = None;
+                self.mark_window_dirty(win);
                 return calls;
             }
             _ => {}
