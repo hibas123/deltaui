@@ -104,12 +104,17 @@ impl Tree {
         v
     }
 
-    /// Invalidates what a changed state flag affects: the node and, where its colors depend on
-    /// state, the text below.
+    /// Invalidates what a changed state flag (hovered, pressed, focused) affects: the node if
+    /// its look depends on state (style variants, or a custom drawing that gets the state), the
+    /// custom leaves below that draw in its state and, where its colors depend on state, the
+    /// text below. A row or card without variants around a hovered button keeps its scene.
     fn state_changed(&mut self, id: NodeId) {
-        let has_variants = !self.node(id).style.variants.is_empty();
-        let n = self.node_mut(id);
-        n.scene = None;
+        let has_variants = self.node(id).style.has_variants();
+        let draws_state =
+            matches!(self.taffy.get_node_context(id), Some(Ctx::Custom(c)) if c.draw.is_some());
+        if has_variants || draws_state {
+            self.node_mut(id).scene = None;
+        }
         for c in self.node(id).children.clone() {
             if matches!(self.taffy.get_node_context(c), Some(Ctx::Custom(cu)) if cu.inherit) {
                 self.node_mut(c).scene = None;
