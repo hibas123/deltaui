@@ -209,7 +209,9 @@ pub mod prelude {
         rgba, set_theme, space, theme, theme_with, update_theme, use_window, window,
     };
     // Views and control flow
-    pub use crate::{Children, Either, View, ViewExt, dynamic, for_each, show, suspense, ui};
+    pub use crate::{
+        Children, Either, View, ViewExt, ViewSeq, dynamic, for_each, show, suspense, ui,
+    };
     // Widgets
     #[allow(deprecated)]
     pub use crate::{

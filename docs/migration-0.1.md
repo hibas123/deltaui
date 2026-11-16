@@ -4,6 +4,12 @@
 page lists every change an app may need, in the order of the roadmap, each with what to search
 for and what to write instead.
 
+`scripts/migrate-0.1.py PATH...` (in the deltaui repository) makes the mechanical changes below:
+the style states, the variant functions, `on_toggle`, `Styled`, and the paths that moved to
+`deltaui::low_level`. It prints a hint with file and line for what it can't decide (`notify` used
+as a `bool`, functions declared `-> Element`, `&str` parameters of `on_change`). Run it on a clean
+working tree and look at the diff; `--dry-run` only lists the files.
+
 ## Modifiers keep the widget's type (API-03)
 
 `.style(..)`, `.flex(..)`, `.flex_equal(..)`, `.keep_focus()`, `.disabled(..)`,
@@ -92,8 +98,6 @@ The old functions still work and warn with the replacement:
 | `selectable_markdown(&g, src)` | `markdown(src).selectable(&g)` |
 | `selectable_rich_text(&g, spans)` | `rich_text(spans).selectable(&g)` |
 
-`dropdown(value, options)` takes an array or a `Vec` of options; an iterator (`.map(..)`) needs
-a `.collect::<Vec<_>>()`.
 
 `markdown(&text)` still works; a streaming text can be `markdown(move || answer.get())` instead
 of a `dynamic` around it. `confirm`, `alert`, `prompt`, `avatar` and `link` take a translation
@@ -146,3 +150,16 @@ setting, write `Some(deltaui::family_name(&name))`. `registered_fonts()` gives `
 
 Items of different heights in a `wrap` now start at the top of their line. Add
 `.center_items()` where a row of mixed controls should stay centered.
+
+## Tests: the harness has its own clock
+
+`Harness::animate` and `pump_until` move a clock of their own instead of sleeping, so tests
+run in a fraction of the time. Timers, `sleep`, `tween` and `deltaui_reactive::Instant` follow
+that clock. Code that measures time with `std::time::Instant` doesn't: an animation that loops
+until `start.elapsed()` reaches its length never ends in a test. Use
+`deltaui::reactive::Instant::now()` there; it is the real time outside tests.
+
+## `dropdown` options from an iterator
+
+`dropdown(value, options)` takes an array, a `Vec` or a closure. An iterator
+(`xs.iter().map(..)`) needs `.collect::<Vec<_>>()`; the codemod adds it.
