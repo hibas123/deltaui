@@ -143,6 +143,21 @@ they render becomes children of the row or column, so its `gap` applies between 
 a hidden `show` takes no space. A list that is styled, or has `.horizontal()` / `.align(…)`, is
 a container of its own, as is any of them inside another parent such as `container` or `grid`.
 
+Branches that return different widgets don't need `.into_any()` in most cases:
+
+```rust
+dynamic(move || busy.get(), |busy| {
+    if busy { Either::Left(spinner()) } else { Either::Right(text("Done")) }
+});
+let mut parts = Children::new();         // a list of different widgets
+parts.push(text(title).bold());
+parts.push(error.map(|e| banner(BannerKind::Error, e)));   // `None` renders nothing
+column(parts);
+```
+
+`.into_any()` is for the rest (three or more types, a function returning one of several).
+`ui!`'s `if` and `match` erase the branches themselves.
+
 ### Async
 
 ```rust

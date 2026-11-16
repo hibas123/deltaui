@@ -355,7 +355,47 @@ impl View for String {
 }
 
 /// Type-erased view, e.g. for returning different views from branches.
+///
+/// Often it isn't needed: two branches can return [`Either`], a list of different views can be
+/// [`Children`] (`push` takes any view), "nothing" is `None` (an `Option<V>` is a view), and the
+/// closures of `show`, `dynamic`, `for_each` and the widgets are generic over the view they
+/// return.
 pub struct AnyView(Box<dyn FnOnce() -> Child>);
+
+/// One of two views, without boxing: for `if`/`match` branches that return different widgets.
+///
+/// ```no_run
+/// # use deltaui::prelude::*;
+/// # let busy = signal(false);
+/// dynamic(move || busy.get(), |busy| {
+///     if busy { Either::Left(spinner()) } else { Either::Right(text("Done")) }
+/// });
+/// ```
+///
+/// More than two: nest them (`Either::Right(Either::Left(..))`), or use
+/// [`into_any`](ViewExt::into_any).
+pub enum Either<A, B> {
+    /// The first view.
+    Left(A),
+    /// The second view.
+    Right(B),
+}
+
+impl<A: View, B: View> View for Either<A, B> {
+    fn build(self) -> Element {
+        match self {
+            Either::Left(a) => a.build(),
+            Either::Right(b) => b.build(),
+        }
+    }
+
+    fn build_child(self) -> Child {
+        match self {
+            Either::Left(a) => a.build_child(),
+            Either::Right(b) => b.build_child(),
+        }
+    }
+}
 
 /// `None` renders nothing: `row((text("Name"), shortcut.map(text)))`.
 impl<V: View> View for Option<V> {
@@ -694,6 +734,50 @@ impl Children {
     pub fn seq(mut self, seq: impl ViewSeq) -> Self {
         self.0.push(Box::new(move |out| seq.build_children(out)));
         self
+    }
+
+    /// Appends one view of any type: a list of different widgets needs no `.into_any()`.
+    ///
+    /// ```no_run
+    /// # use deltaui::prelude::*;
+    /// # let (title, error) = ("Title", Some("failed"));
+    /// let mut parts = Children::new();
+    /// parts.push(text(title).bold());
+    /// if let Some(error) = error {
+    ///     parts.push(banner(deltaui::BannerKind::Error, error));
+    /// }
+    /// column(parts);
+    /// ```
+    pub fn push(&mut self, view: impl View) {
+        self.0
+            .push(Box::new(move |out| out.push(view.build_child())));
+    }
+
+    /// The number of entries (a sequence added with [`seq`](Self::seq) counts as one).
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    /// Whether nothing was added.
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
+/// `iter.map(|m| message(m)).collect::<Children>()`.
+impl<V: View> FromIterator<V> for Children {
+    fn from_iter<I: IntoIterator<Item = V>>(iter: I) -> Self {
+        let mut children = Self::new();
+        children.extend(iter);
+        children
+    }
+}
+
+impl<V: View> Extend<V> for Children {
+    fn extend<I: IntoIterator<Item = V>>(&mut self, iter: I) {
+        for view in iter {
+            self.push(view);
+        }
     }
 }
 

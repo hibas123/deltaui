@@ -133,8 +133,8 @@ pub use ui_events;
 #[allow(deprecated)]
 pub use view::Styled;
 pub use view::{
-    AnyView, Children, Element, IntoChild, IntoText, Modified, TextSource, View, ViewExt, ViewSeq,
-    bind,
+    AnyView, Children, Either, Element, IntoChild, IntoText, Modified, TextSource, View, ViewExt,
+    ViewSeq, bind,
 };
 pub use widgets::*;
 #[cfg(feature = "testing")]
@@ -163,7 +163,7 @@ pub mod prelude {
         rgba, set_theme, space, theme, theme_with, update_theme, use_window, window,
     };
     // Views and control flow
-    pub use crate::{Children, View, ViewExt, dynamic, for_each, show, suspense, ui};
+    pub use crate::{Children, Either, View, ViewExt, dynamic, for_each, show, suspense, ui};
     // Widgets
     pub use crate::{
         Align, Icon, ImageSource, Justify, Track, auto_grid, badge, button, canvas, card,
