@@ -12,6 +12,7 @@ Phase 1 of the audit roadmap.
 - `deltaui_reactive::advance_clock(duration)`: moves this thread's clock ahead; timers and animations that are due wake up. The test harness lets time pass this way: `Harness::animate` and `pump_until` no longer sleep for the app's timers, and a second click no longer waits out the double-click time (INC-18). The gallery's all-pages theme test went from 35 s to 3 s.
 
 ### Changed
+- deltaui translates winit's keyboard, mouse, touch, wheel and pinch events itself; the `deltaui_ui_events_winit` fork is no longer a dependency (FORK-04). The key and code tables come from `ui-events-winit` 0.3.0.
 - `deltaui_reactive::Instant` is its own type (it was an alias of `std::time::Instant` / `web_time::Instant`) with the same methods and operators; it follows this thread's clock.
 
 ### Fixed

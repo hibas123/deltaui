@@ -4,10 +4,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use crate::winit_input::{Input, ScrollDelta, Translator};
 use deltaui_reactive::{Owner, run_tasks, set_wake_handler};
 use imaging::record::Scene;
 use kurbo::Affine;
-use ui_events_winit::{WindowEventReducer, WindowEventTranslation};
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalSize};
 use winit::event::WindowEvent;
@@ -50,7 +50,7 @@ struct HostWindow {
     winit_id: Option<WinitId>,
     window: Option<Arc<Window>>,
     backend: Option<Backend>,
-    reducer: WindowEventReducer,
+    input: Translator,
     /// The screen reader connection (AccessKit).
     access: Option<crate::access::Access>,
     title: String,
@@ -168,7 +168,7 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
         winit_id: None,
         window: None,
         backend: None,
-        reducer: WindowEventReducer::default(),
+        input: Translator::default(),
         access: None,
         title: app.title.clone(),
         size,
@@ -334,7 +334,7 @@ impl Host {
                         winit_id: None,
                         window: None,
                         backend: None,
-                        reducer: WindowEventReducer::default(),
+                        input: Translator::default(),
                         access: None,
                         title,
                         size,
@@ -933,98 +933,67 @@ impl ApplicationHandler<Wake> for Host {
             }
             _ => {}
         }
-        let translated = self.windows[index].reducer.reduce(scale, &event);
-        match translated {
-            Some(WindowEventTranslation::Keyboard(k)) => {
+        let mods = self.mods;
+        match self.windows[index].input.translate(scale, &event) {
+            Some(Input::Key(k)) => {
                 input::key(win, &k);
             }
-            Some(WindowEventTranslation::Pointer(p)) => {
-                use ui_events::pointer::PointerEvent as P;
-                let mods = self.mods;
-                let to_ev = |phase: Phase,
-                             button: u8,
-                             state: &ui_events::pointer::PointerState,
-                             info: &ui_events::pointer::PointerInfo| {
+            Some(Input::Pointer {
+                phase,
+                x,
+                y,
+                button,
+                touch,
+                id,
+            }) => {
+                let (x, y) = if phase == Phase::Cancel {
+                    (0.0, 0.0)
+                } else {
+                    (x, y)
+                };
+                let time_ns = if phase == Phase::Cancel {
+                    0
+                } else {
+                    touch_time()
+                };
+                input::pointer(
+                    win,
                     PointerEvent {
                         phase,
-                        x: state.position.x / scale,
-                        y: state.position.y / scale,
+                        x,
+                        y,
                         button,
-                        touch: matches!(info.pointer_type, ui_events::pointer::PointerType::Touch),
-                        id: info.pointer_id.map(|i| i.get_inner().get()).unwrap_or(1),
+                        touch,
+                        id,
                         mods,
-                        time_ns: touch_time(),
-                    }
+                        time_ns,
+                    },
+                );
+            }
+            Some(Input::Leave) => input::pointer(
+                win,
+                PointerEvent {
+                    phase: Phase::Move,
+                    x: -1.0,
+                    y: -1.0,
+                    button: 0,
+                    touch: false,
+                    id: 1,
+                    mods,
+                    time_ns: 0,
+                },
+            ),
+            // A touchpad pinch zooms what is under the pointer.
+            Some(Input::Pinch { x, y, delta }) => {
+                input::pinch(win, x, y, 1.0 + delta);
+            }
+            Some(Input::Scroll { x, y, delta }) => {
+                let (line, _) = crate::theme::theme_peek(|t| t.wheel_steps());
+                let (dx, dy) = match delta {
+                    ScrollDelta::Lines(dx, dy) => (-dx * line, -dy * line),
+                    ScrollDelta::Pixels(dx, dy) => (-dx, -dy),
                 };
-                let btn = |b: Option<ui_events::pointer::PointerButton>| match b {
-                    None | Some(ui_events::pointer::PointerButton::Primary) => 0u8,
-                    Some(ui_events::pointer::PointerButton::Auxiliary) => 1,
-                    Some(ui_events::pointer::PointerButton::Secondary) => 2,
-                    Some(_) => 3,
-                };
-                match p {
-                    P::Down(b) => {
-                        input::pointer(win, to_ev(Phase::Down, btn(b.button), &b.state, &b.pointer))
-                    }
-                    P::Up(b) => {
-                        input::pointer(win, to_ev(Phase::Up, btn(b.button), &b.state, &b.pointer))
-                    }
-                    P::Move(u) => {
-                        input::pointer(win, to_ev(Phase::Move, 0, &u.current, &u.pointer))
-                    }
-                    P::Cancel(info) => {
-                        let ev = PointerEvent {
-                            phase: Phase::Cancel,
-                            x: 0.0,
-                            y: 0.0,
-                            button: 0,
-                            touch: matches!(
-                                info.pointer_type,
-                                ui_events::pointer::PointerType::Touch
-                            ),
-                            id: info.pointer_id.map(|i| i.get_inner().get()).unwrap_or(1),
-                            mods,
-                            time_ns: 0,
-                        };
-                        input::pointer(win, ev)
-                    }
-                    P::Leave(_) => input::pointer(
-                        win,
-                        PointerEvent {
-                            phase: Phase::Move,
-                            x: -1.0,
-                            y: -1.0,
-                            button: 0,
-                            touch: false,
-                            id: 1,
-                            mods,
-                            time_ns: 0,
-                        },
-                    ),
-                    P::Gesture(g) => {
-                        // A touchpad pinch zooms what is under the pointer.
-                        if let ui_events::pointer::PointerGesture::Pinch(delta) = g.gesture {
-                            let (x, y) = (g.state.position.x / scale, g.state.position.y / scale);
-                            input::pinch(win, x, y, 1.0 + f64::from(delta));
-                        }
-                    }
-                    P::Scroll(s) => {
-                        use ui_events::ScrollDelta;
-                        let (x, y) = (s.state.position.x / scale, s.state.position.y / scale);
-                        let (line, page) = crate::theme::theme_peek(|t| t.wheel_steps());
-                        let (dx, dy) = match s.delta {
-                            ScrollDelta::LineDelta(x, y) => {
-                                (-(x as f64) * line, -(y as f64) * line)
-                            }
-                            ScrollDelta::PageDelta(x, y) => {
-                                (-(x as f64) * page, -(y as f64) * page)
-                            }
-                            ScrollDelta::PixelDelta(p) => (-p.x / scale, -p.y / scale),
-                        };
-                        input::wheel(win, x, y, dx, dy);
-                    }
-                    _ => {}
-                }
+                input::wheel(win, x, y, dx, dy);
             }
             None => {}
         }

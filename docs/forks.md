@@ -17,7 +17,6 @@ commit on top (`publish` branches).
 | `deltaui_winit` | `deltaui/winit` | tag `v0.30.13` | Android: soft-keyboard text input (`TextEvent` to IME events), the editor action as an Enter key, `Destroy` leaves the event loop, the time of a touch event. See `PATCHES.md`. |
 | `deltaui_accesskit_android` | `DeltaUI/accesskit` | release `0.7.5` | A Java exception while raising events no longer aborts the app. |
 | `deltaui_accesskit_winit` | `DeltaUI/accesskit` | release `0.32.2` | Unchanged, but it has to use `deltaui_winit` and `deltaui_accesskit_android`. Used on Windows, macOS and Android; on Linux we use `accesskit_unix` 0.22 directly (`access.rs`), because the adapter inside 0.32.2 waits for `ScreenReaderEnabled`, which at-spi2-core 2.60+ no longer has. |
-| `deltaui_ui_events_winit` | fork of endoli/ui-events | tag `v0.3.0` | Unchanged, but it has to use `deltaui_winit`. |
 | `deltaui_imaging_vello_hybrid` | `DeltaUI/imaging` | release `0.0.1` | Keeps the native scene (and the glyph caches in it) between frames; lazy clips; depends on the `deltaui_vello_*` forks. |
 | `deltaui_vello_common`, `deltaui_vello_cpu`, `deltaui_vello_hybrid` | `deltaui/vello` | linebender/vello `6a8d981c` (sparse strips `0.0.7`) | `ClipContext` remembers the strips of clip paths (a seventh of the main thread on a phone). Only `vello_common` has a change; the other two follow it. Drop when it is upstream. See `PATCHES.md`. |
 
@@ -32,7 +31,7 @@ Each crate can only be published after the ones it depends on:
 
 1. `deltaui_vello_common`, then `deltaui_vello_cpu` and `deltaui_vello_hybrid`
 2. `deltaui_winit`, `deltaui_accesskit_android`, `deltaui_imaging_vello_hybrid`
-3. `deltaui_accesskit_winit`, `deltaui_ui_events_winit`
+3. `deltaui_accesskit_winit`
 4. `deltaui_reactive`, `deltaui_macros`, `deltaui`
 
 Use `cargo publish --dry-run` first. A published version can't be changed, only yanked.
@@ -61,9 +60,12 @@ and property value types and the box and text painting helpers were copied into 
 `properties/` and `paint_util.rs`. The published versions stay on crates.io (old deltaui
 versions resolve them); the fork gets no more changes.
 
+`ui-events-winit` (`deltaui_ui_events_winit`, unchanged but for the `deltaui_winit` dependency)
+was replaced in 0.0.40 by deltaui's own translation of winit events (`winit_input.rs`, with the
+key tables taken from it); the published versions stay for older deltaui versions.
+
 ## Dropping a patch
 
 `deltaui_winit`: once winit 0.31 or later handles Android IME itself, depend on the real
-`winit` again (and on the upstream `accesskit_winit` and `ui-events-winit`, which then have
-nothing to patch). The others: when upstream has the change, drop the commit and depend on the
+`winit` again (and on the upstream `accesskit_winit`, which then has nothing to patch). The others: when upstream has the change, drop the commit and depend on the
 upstream crate.

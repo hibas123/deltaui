@@ -90,6 +90,8 @@ mod web_a11y;
 mod web_gpu;
 mod widgets;
 mod window;
+#[cfg(not(target_arch = "wasm32"))]
+mod winit_input;
 
 pub use crate::layout::UnitPoint;
 pub use accesskit;

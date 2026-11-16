@@ -35,7 +35,6 @@ ehttp = { version = "0.7", default-features = false, features = ["streaming"], o
 rqrr = { version = "0.11", default-features = false, optional = true }
 arborium = { version = "2.18", default-features = false, optional = true, features = ["lang-rust", "lang-python", "lang-javascript", "lang-typescript", "lang-tsx", "lang-json", "lang-bash", "lang-html", "lang-css", "lang-yaml", "lang-toml", "lang-c", "lang-cpp", "lang-c-sharp", "lang-java", "lang-go", "lang-sql", "lang-dockerfile", "lang-powershell", "lang-diff"] }
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-ui-events-winit = { package = "deltaui_ui_events_winit", version = "0.3.0", default-features = false }
 wgpu = "28"
 pollster = "0.4"
 softbuffer = "0.4"
