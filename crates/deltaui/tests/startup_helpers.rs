@@ -3,11 +3,10 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use deltaui::low_level::{TextStyle, shape};
 use deltaui::prelude::*;
 use deltaui::testing::Harness;
-use deltaui::{
-    TextStyle, idle, on_first_frame, register_font_lazy, registered_fonts, shape, spawn_idle,
-};
+use deltaui::{idle, on_first_frame, register_font_lazy, registered_fonts, spawn_idle};
 
 static ROBOTO: &[u8] = include_bytes!("../assets/fonts/Roboto-Regular.ttf");
 

@@ -398,7 +398,7 @@ impl crate::view::Widget for TerminalView {
                     _ => return false,
                 };
                 let focused = crate::window::current_win()
-                    .and_then(crate::focused_node)
+                    .and_then(crate::input::focused_node)
                     .is_some_and(|f| f == field_id);
                 if !focused {
                     return false;

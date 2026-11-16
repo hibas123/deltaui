@@ -252,6 +252,21 @@ macro_rules! modifiers {
                 })
             }
 
+            /// Cuts off what is drawn outside the view's box. See
+            /// [`ViewExt::clip`](crate::ViewExt::clip).
+            pub fn clip(self) -> Self {
+                $crate::view::Modify::modify(self, |m| m.wrap($crate::view::apply::clip))
+            }
+
+            /// Records the view's node in `r`, to ask for its rectangle. See
+            /// [`ViewExt::node_ref`](crate::ViewExt::node_ref).
+            pub fn node_ref(self, r: &$crate::NodeRef) -> Self {
+                let r = r.clone();
+                $crate::view::Modify::modify(self, move |m| {
+                    m.wrap(move |e| $crate::view::apply::node_ref(e, &r))
+                })
+            }
+
             /// Pressing the view leaves the focus where it is. See
             /// [`ViewExt::keep_focus`](crate::ViewExt::keep_focus).
             pub fn keep_focus(self) -> Self {
@@ -488,6 +503,28 @@ pub trait ViewExt: View + Sized {
         Modified::new(self).keep_focus()
     }
 
+    /// Cuts off what the view and its children draw outside its box (a list whose rows slide
+    /// in, a rounded panel with an image in it). A label is cut at the width it gets instead
+    /// of running over what is next to it (table cells, narrow columns); [`TextView::ellipsis`]
+    /// shows "…" there. A wrapping label stays wrapping.
+    ///
+    /// [`TextView::ellipsis`]: crate::TextView::ellipsis
+    fn clip(self) -> Modified<Self> {
+        Modified::new(self).clip()
+    }
+
+    /// Records the view's node in `r`; [`NodeRef::rect`] then says where the view is.
+    ///
+    /// ```ignore
+    /// let first = NodeRef::new();
+    /// column((text("A").node_ref(&first), text("B")))
+    /// // later, in a handler:
+    /// let y = first.rect().map_or(0.0, |r| r.y0);
+    /// ```
+    fn node_ref(self, r: &NodeRef) -> Modified<Self> {
+        Modified::new(self).node_ref(r)
+    }
+
     /// Disables the view (and all its children): `.disabled(true)`, or while a signal or a
     /// closure is `true` (`.disabled(move || busy.get())`).
     fn disabled(self, f: impl deltaui_reactive::IntoReactive<bool> + 'static) -> Modified<Self> {
@@ -617,6 +654,23 @@ pub mod apply {
 
     pub fn keep_focus(element: Element) -> Element {
         with_tree(|t| t.set_keep_focus(element.id, true));
+        element
+    }
+
+    pub fn clip(element: Element) -> Element {
+        with_tree(|t| {
+            t.set_clip(element.id, true);
+            // A label is cut at the width it gets instead of keeping its text's width (a
+            // wrapping one stays wrapping).
+            if t.text_overflow(element.id) == Some(crate::text::Overflow::Visible) {
+                t.set_text_overflow(element.id, crate::text::Overflow::Clip);
+            }
+        });
+        element
+    }
+
+    pub fn node_ref(element: Element, r: &NodeRef) -> Element {
+        r.0.set(Some(element.id));
         element
     }
 
@@ -874,6 +928,35 @@ impl View for OneChild {
             ),
         }
     }
+}
+
+/// Where a view is: set with [`ViewExt::node_ref`], then [`rect`](NodeRef::rect) gives its
+/// rectangle from the last layout. Cheap to clone; clones refer to the same view.
+#[derive(Clone, Default)]
+pub struct NodeRef(Rc<Cell<Option<NodeId>>>);
+
+impl NodeRef {
+    /// A reference that isn't set yet.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The view's node, while it exists.
+    pub fn id(&self) -> Option<NodeId> {
+        self.0.get().filter(|id| with_tree(|t| t.exists(*id)))
+    }
+
+    /// The view's rectangle in its window, in logical pixels (scroll offsets applied), as of
+    /// the last layout. `None` before the view is built and after it is removed.
+    pub fn rect(&self) -> Option<kurbo::Rect> {
+        self.0.get().and_then(rect_of)
+    }
+}
+
+/// The rectangle of the node `id` in its window, in logical pixels, as of the last layout;
+/// `None` if the node is gone. See also [`NodeRef`].
+pub fn rect_of(id: NodeId) -> Option<kurbo::Rect> {
+    with_tree(|t| t.exists(id).then(|| t.rect_of(id)))
 }
 
 /// An interpolated string from [`ui!`](crate::ui) (`"Count: {count}"`): recomputed whenever

@@ -277,7 +277,7 @@ fn composing_text_is_underlined() {
         let id = h.inputs()[0];
         h.click(id);
     }
-    deltaui::preedit(composing.window(), "teh", Some((3, 3)));
+    deltaui::low_level::preedit(composing.window(), "teh", Some((3, 3)));
     typed.type_text("teh");
     let (a, b) = (composing.render(), typed.render());
     let differing = a.pixels().zip(b.pixels()).filter(|(x, y)| x != y).count();
@@ -340,7 +340,7 @@ fn tapping_a_button_while_composing_commits_the_word() {
     let (at_field, at_add) = (h.rect_of(field).center(), h.rect_of(add).center());
     h.touch_down(1, at_field);
     h.touch_up(1, at_field);
-    deltaui::preedit(h.window(), "milk", Some((4, 4)));
+    deltaui::low_level::preedit(h.window(), "milk", Some((4, 4)));
     h.pump();
     assert_eq!(value.get(), "", "composing text isn't in the value yet");
     let restarts = deltaui::ime::restarts();

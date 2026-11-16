@@ -60,7 +60,7 @@ fn read_only_values_take_a_value_a_signal_or_a_closure() {
     h.pump_settled();
     assert!(h.is_disabled(b));
     // The segments follow the total.
-    let count = || deltaui::with_tree(|t| t.node_count());
+    let count = || deltaui::low_level::with_tree(|t| t.node_count());
     let before = count();
     total.set(5);
     h.pump_settled();

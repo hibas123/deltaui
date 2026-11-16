@@ -50,15 +50,15 @@ fn hover_rebuilds_only_what_depends_on_it() {
     let frame = |h: &mut Harness| {
         h.pump();
         let win = h.window();
-        deltaui::with_tree(|t| t.frame(win));
+        deltaui::low_level::with_tree(|t| t.frame(win));
     };
     frame(&mut h);
     let buttons = h.find_role(accesskit::Role::Button);
     h.hover(buttons[0]);
     frame(&mut h);
-    let before = deltaui::with_tree(|t| t.stats.scene_builds);
+    let before = deltaui::low_level::with_tree(|t| t.stats.scene_builds);
     h.hover(buttons[1]);
     frame(&mut h);
-    let builds = deltaui::with_tree(|t| t.stats.scene_builds) - before;
+    let builds = deltaui::low_level::with_tree(|t| t.stats.scene_builds) - before;
     assert!(builds <= 4, "{builds} scene builds for one hover change");
 }

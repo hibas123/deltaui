@@ -1076,11 +1076,15 @@ fixes the boxes everywhere.
 
 ### Custom widgets
 
-A view is anything that builds an `Element`, a node of the tree. `deltaui::tree` is public:
+A view is anything that builds an `Element`, a node of the tree. The tree is in
+`deltaui::low_level`, which changes with the internals and is less stable than the rest:
 `with_tree(|t| t.new_custom(Custom { measure, draw, inherit }))` makes a leaf that reports its
 own size and draws itself, `t.set_on_click`, `t.handlers_mut(node)` and the other setters
 attach behavior, and `Element::new(node)` makes it a view. `canvas(|painter, size| ..)` covers
 the common case of custom drawing; see the `custom_widget` example.
+
+Most apps don't need the tree: `.clip()` cuts off what a view draws outside its box, and
+`.node_ref(&r)` with a `NodeRef` tells where a view is (`r.rect()`, in window coordinates).
 
 ## Known gaps
 

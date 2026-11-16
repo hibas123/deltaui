@@ -15,7 +15,7 @@ fn snapshot(h: &mut Harness, name: &str) {
 /// The panel: the box around the title bar (title → bar → panel).
 fn panel_rect(h: &Harness, title: &str) -> kurbo::Rect {
     let title = h.find_texts(title).into_iter().last().unwrap();
-    let panel = deltaui::with_tree(|t| t.parent(t.parent(title).unwrap()).unwrap());
+    let panel = deltaui::low_level::with_tree(|t| t.parent(t.parent(title).unwrap()).unwrap());
     h.rect_of(panel)
 }
 
@@ -50,7 +50,7 @@ fn the_size_asked_for_is_the_content_area() {
     h.pump_settled();
     let panel = panel_rect(&h, "Small");
     let title = h.find_text("Small").unwrap();
-    let bar = h.rect_of(deltaui::with_tree(|t| t.parent(title).unwrap()));
+    let bar = h.rect_of(deltaui::low_level::with_tree(|t| t.parent(title).unwrap()));
     let below_title = panel.y1 - bar.y1;
     assert!(
         (115.0..=125.0).contains(&below_title),

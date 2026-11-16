@@ -40,7 +40,7 @@ fn widget_methods_work_after_modifiers() {
     let slider = h.find_role(deltaui::accesskit::Role::Slider)[0];
     assert_eq!(h.rect_of(slider).width(), 200.0);
     let card_text = h.find_text("In a card").unwrap();
-    let card = deltaui::with_tree(|t| t.parent(card_text)).unwrap();
+    let card = deltaui::low_level::with_tree(|t| t.parent(card_text)).unwrap();
     // The padding, inside the card's 1 px border.
     assert_eq!(h.rect_of(card_text).x0 - h.rect_of(card).x0, 21.0);
 
@@ -69,5 +69,5 @@ fn opaque_views_take_modifiers_too() {
     let grows = h.find_text("grows").unwrap();
     assert_eq!(h.rect_of(fixed).width(), 100.0);
     assert_eq!(h.rect_of(grows).width(), 200.0);
-    assert!(deltaui::with_tree(|t| t.is_disabled(fixed)));
+    assert!(deltaui::low_level::with_tree(|t| t.is_disabled(fixed)));
 }

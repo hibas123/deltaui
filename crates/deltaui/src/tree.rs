@@ -456,13 +456,21 @@ impl Tree {
         }
     }
 
+    /// The node `id`. Panics for an id whose node is gone, also when its slot holds a newer
+    /// node (the generation differs), instead of addressing that one.
     pub(crate) fn node(&self, id: NodeId) -> &Node {
-        self.nodes[ix(id)].as_ref().expect("live node")
+        self.nodes[ix(id)]
+            .as_ref()
+            .filter(|n| n.id == id)
+            .expect("live node")
     }
 
     pub(crate) fn node_mut(&mut self, id: NodeId) -> &mut Node {
         self.note_dirty(id);
-        self.nodes[ix(id)].as_mut().expect("live node")
+        self.nodes[ix(id)]
+            .as_mut()
+            .filter(|n| n.id == id)
+            .expect("live node")
     }
 
     /// `id` changed: its window has to be drawn again.
@@ -1366,6 +1374,14 @@ impl Tree {
         {
             leaf.color = color; // no relayout: color is not part of the shaped layout
             self.node_mut(id).scene = None;
+        }
+    }
+
+    /// How the text of a text node is cut off; `None` for other nodes.
+    pub fn text_overflow(&self, id: NodeId) -> Option<Overflow> {
+        match self.taffy.get_node_context(id) {
+            Some(Ctx::Text(leaf)) => Some(leaf.overflow),
+            _ => None,
         }
     }
 

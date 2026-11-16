@@ -92,3 +92,22 @@ a `.collect::<Vec<_>>()`.
 `markdown(&text)` still works; a streaming text can be `markdown(move || answer.get())` instead
 of a `dynamic` around it. `confirm`, `alert`, `prompt`, `avatar` and `link` take a translation
 (`t("key")`) or a closure as well as a string.
+
+## The tree moved to `deltaui::low_level`
+
+`with_tree`, `Tree`, `Custom`, `Handlers`, `Spec`, `TextStyle`, `shape`, `Fonts`, `pointer`,
+`key`, `wheel`, `commit_text`, `preedit` and the rest of the plumbing are no longer at the crate
+root. Import them from `deltaui::low_level`:
+
+```rust
+use deltaui::low_level::{Custom, with_tree};
+```
+
+What apps reached into the tree for has a modifier now:
+
+| 0.0 | 0.1 |
+|---|---|
+| `with_tree(\|t\| t.set_clip(el.id(), true))` | `view.clip()` |
+| `with_tree(\|t\| t.rect_of(id))` | `r.rect()` with `view.node_ref(&r)`, or `rect_of(id)` (an `Option`) |
+| `text(s).clip()` | unchanged (now the general `clip()`) |
+| `harness` + `with_tree(\|t\| t.rect_of(id))` | `harness.rect_of(id)` |

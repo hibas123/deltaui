@@ -7,9 +7,10 @@ use std::rc::Rc;
 use deltaui_reactive::{Signal, signal};
 
 use crate::frames::request_frame;
+use crate::tree::with_tree;
 use crate::view::{Element, View};
 use crate::widgets::{ScrollView, column, scroll};
-use crate::{NodeId, dynamic, with_tree};
+use crate::{NodeId, dynamic};
 
 /// What a [`grouped_list`] shows.
 #[derive(Clone, Debug, PartialEq)]

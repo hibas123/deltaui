@@ -72,16 +72,7 @@ impl TextView {
         self
     }
 
-    /// Cuts long text off at the width the label is given, instead of letting it run over what
-    /// is next to it (table cells, narrow columns). Ignored by [`wrap`](Self::wrap).
-    pub fn clip(mut self) -> Self {
-        if self.overflow != Overflow::Wrap {
-            self.overflow = Overflow::Clip;
-        }
-        self
-    }
-
-    /// Like [`clip`](Self::clip), but shows an ellipsis (…) where long text is cut off, so
+    /// Like [`clip`](crate::ViewExt::clip), but shows an ellipsis (…) where long text is cut off, so
     /// a narrow table column reads "Backe…" and not "Backenc". Ignored by [`wrap`](Self::wrap).
     pub fn ellipsis(mut self) -> Self {
         if self.overflow != Overflow::Wrap {

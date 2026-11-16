@@ -1,8 +1,8 @@
 //! Nodes that are built but never mounted are freed with the owner they were built in (INC-07).
 
+use deltaui::low_level::with_tree;
 use deltaui::prelude::*;
 use deltaui::testing::Harness;
-use deltaui::with_tree;
 
 fn nodes() -> usize {
     with_tree(|t| t.node_count())

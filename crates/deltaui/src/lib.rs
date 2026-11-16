@@ -89,6 +89,15 @@ mod web_a11y;
 #[cfg(all(target_arch = "wasm32", feature = "web-gpu"))]
 mod web_gpu;
 mod widgets;
+
+/// The node tree, input dispatch and text shaping under the widgets: for custom widgets
+/// (`with_tree`, handlers, custom drawing), platform backends and tests. Less stable than the
+/// rest of the API: it changes when the internals do.
+pub mod low_level {
+    pub use crate::input::*;
+    pub use crate::text::*;
+    pub use crate::tree::*;
+}
 mod window;
 #[cfg(not(target_arch = "wasm32"))]
 mod winit_input;
@@ -107,7 +116,7 @@ pub use haptics::{Haptic, haptic};
 pub use i18n::{Plural, Tr, t};
 pub use imaging;
 pub use incoming::{Incoming, on_incoming};
-pub use input::*;
+pub use input::{focus, focus_when_mounted};
 pub use intent::{IntentInfo, on_home_pressed, on_new_intent, on_user_leave_hint};
 pub use kurbo;
 pub use notifications::{
@@ -126,15 +135,18 @@ pub use system::{
 };
 pub use taffy;
 pub use taffy::NodeId;
-pub use text::*;
+pub use text::{
+    Overflow, mark_default, mark_monospace, register_font, register_font_lazy,
+    register_symbol_fonts, registered_fonts, set_default_family, set_monospace_family,
+};
 pub use theme::*;
-pub use tree::*;
+pub use tree::Cursor;
 pub use ui_events;
 #[allow(deprecated)]
 pub use view::Styled;
 pub use view::{
-    AnyView, Children, Either, Element, IntoChild, IntoText, Modified, TextSource, View, ViewExt,
-    ViewSeq, bind,
+    AnyView, Children, Either, Element, IntoChild, IntoText, Modified, NodeRef, TextSource, View,
+    ViewExt, ViewSeq, bind, rect_of,
 };
 pub use widgets::*;
 #[cfg(feature = "testing")]
