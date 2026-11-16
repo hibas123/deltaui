@@ -10,6 +10,7 @@
 
 #![warn(missing_docs)]
 
+mod binding;
 mod computed;
 mod executor;
 mod owner;
@@ -19,6 +20,7 @@ mod signal;
 mod store;
 mod time;
 
+pub use binding::Binding;
 pub use computed::{Effect, Memo, effect, memo};
 pub use executor::{
     RemoteSetter, TaskHandle, UiDispatcher, UiReceiver, UiSender, has_pending_work, run_tasks,

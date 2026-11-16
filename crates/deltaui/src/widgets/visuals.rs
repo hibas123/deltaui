@@ -109,7 +109,8 @@ const BAR_HEIGHT: f64 = 14.0;
 /// let color = signal(rgb(59, 130, 246));
 /// color_picker(color).alpha().swatches([rgb(239, 68, 68), rgb(34, 197, 94)])
 /// ```
-pub fn color_picker(value: Signal<Color>) -> ColorPickerView {
+pub fn color_picker(value: impl Into<deltaui_reactive::Binding<Color>>) -> ColorPickerView {
+    let value: deltaui_reactive::Binding<Color> = value.into();
     ColorPickerView {
         mods: Default::default(),
         value,
@@ -120,7 +121,7 @@ pub fn color_picker(value: Signal<Color>) -> ColorPickerView {
 
 /// A color picker; see [`color_picker`].
 pub struct ColorPickerView {
-    value: Signal<Color>,
+    value: deltaui_reactive::Binding<Color>,
     alpha: bool,
     swatches: Vec<Color>,
     mods: crate::view::Mods,

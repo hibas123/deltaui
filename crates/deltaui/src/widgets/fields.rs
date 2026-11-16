@@ -52,7 +52,8 @@ pub struct TextInputView {
 /// ```ignore
 /// text_input(name).placeholder("Your name").on_submit(move |n| greet(n))
 /// ```
-pub fn text_input(value: Signal<String>) -> TextInputView {
+pub fn text_input(value: impl Into<deltaui_reactive::Binding<String>>) -> TextInputView {
+    let value: deltaui_reactive::Binding<String> = value.into();
     TextInputView {
         mods: Default::default(),
         cfg: EditorConfig::new(value),
@@ -138,7 +139,8 @@ pub struct TextAreaView {
 /// ```ignore
 /// text_area(notes).placeholder("Notes…").style(|s| s.height(120.0))
 /// ```
-pub fn text_area(value: Signal<String>) -> TextAreaView {
+pub fn text_area(value: impl Into<deltaui_reactive::Binding<String>>) -> TextAreaView {
+    let value: deltaui_reactive::Binding<String> = value.into();
     let mut cfg = EditorConfig::new(value);
     cfg.multiline = true;
     TextAreaView {
@@ -196,7 +198,8 @@ field_view!(TextAreaView);
 ///     password_input(password, placeholder: "Password", on_submit: log_in)
 /// }
 /// ```
-pub fn password_input(value: Signal<String>) -> PasswordInputView {
+pub fn password_input(value: impl Into<deltaui_reactive::Binding<String>>) -> PasswordInputView {
+    let value: deltaui_reactive::Binding<String> = value.into();
     PasswordInputView {
         mods: Default::default(),
         value,
@@ -208,7 +211,7 @@ pub fn password_input(value: Signal<String>) -> PasswordInputView {
 
 /// A password field; see [`password_input`].
 pub struct PasswordInputView {
-    value: Signal<String>,
+    value: deltaui_reactive::Binding<String>,
     placeholder: Option<TextSource>,
     on_submit: Option<Box<dyn FnMut(String)>>,
     toggle: bool,
@@ -314,7 +317,8 @@ crate::view::modifiers!(widget PasswordInputView);
 /// ```ignore
 /// search_field(query).placeholder("Search…").on_search(move |q| run_search(q))
 /// ```
-pub fn search_field(query: Signal<String>) -> SearchFieldView {
+pub fn search_field(query: impl Into<deltaui_reactive::Binding<String>>) -> SearchFieldView {
+    let query: deltaui_reactive::Binding<String> = query.into();
     SearchFieldView {
         mods: Default::default(),
         query,
@@ -328,7 +332,7 @@ pub fn search_field(query: Signal<String>) -> SearchFieldView {
 
 /// A search field; see [`search_field`].
 pub struct SearchFieldView {
-    query: Signal<String>,
+    query: deltaui_reactive::Binding<String>,
     placeholder: crate::view::TextSource,
     on_search: Option<Rc<dyn Fn(String)>>,
     on_close: Option<Box<dyn FnMut()>>,

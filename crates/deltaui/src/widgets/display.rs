@@ -37,7 +37,7 @@ pub(crate) fn selectable_with(
             deltaui_reactive::untrack(|| value.set_if_changed(t));
         });
     }
-    let mut cfg = crate::widgets::editor::EditorConfig::new(value);
+    let mut cfg = crate::widgets::editor::EditorConfig::new(value.into());
     cfg.multiline = true;
     cfg.read_only = true;
     cfg.font_size = size;

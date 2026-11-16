@@ -35,7 +35,7 @@ const LONG_PRESS: Duration = Duration::from_millis(500);
 
 /// What a field is configured with.
 pub(crate) struct EditorConfig {
-    pub value: Signal<String>,
+    pub value: deltaui_reactive::Binding<String>,
     pub multiline: bool,
     pub password: bool,
     pub placeholder: Option<TextSource>,
@@ -51,7 +51,7 @@ pub(crate) struct EditorConfig {
 }
 
 impl EditorConfig {
-    pub(crate) fn new(value: Signal<String>) -> Self {
+    pub(crate) fn new(value: deltaui_reactive::Binding<String>) -> Self {
         Self {
             value,
             multiline: false,

@@ -56,9 +56,10 @@ float_steppable!(f32, f64);
 /// }
 /// ```
 pub fn number_input<T: Steppable>(
-    value: Signal<T>,
+    value: impl Into<deltaui_reactive::Binding<T>>,
     range: std::ops::RangeInclusive<T>,
 ) -> NumberInputView<T> {
+    let value: deltaui_reactive::Binding<T> = value.into();
     NumberInputView {
         mods: Default::default(),
         value,
@@ -70,7 +71,7 @@ pub fn number_input<T: Steppable>(
 
 /// A numeric input; see [`number_input`].
 pub struct NumberInputView<T> {
-    value: Signal<T>,
+    value: deltaui_reactive::Binding<T>,
     step: T,
     min: T,
     max: T,
@@ -178,7 +179,7 @@ crate::view::modifiers!(widget impl[T: Steppable] NumberInputView<T>);
 /// }
 /// ```
 pub fn select(
-    selected: Signal<usize>,
+    selected: impl Into<deltaui_reactive::Binding<usize>>,
     options: impl IntoIterator<Item = impl Into<String>>,
 ) -> SelectView {
     crate::widgets::dropdown(

@@ -32,14 +32,14 @@ const THUMB: f64 = 8.0;
 /// }
 /// ```
 pub fn range_slider(
-    low: Signal<f64>,
-    high: Signal<f64>,
+    low: impl Into<deltaui_reactive::Binding<f64>>,
+    high: impl Into<deltaui_reactive::Binding<f64>>,
     range: std::ops::RangeInclusive<f64>,
 ) -> RangeSliderView {
     RangeSliderView {
         mods: Default::default(),
-        low,
-        high,
+        low: low.into(),
+        high: high.into(),
         range,
         step: 0.0,
     }
@@ -47,8 +47,8 @@ pub fn range_slider(
 
 /// A range slider; see [`range_slider`].
 pub struct RangeSliderView {
-    low: Signal<f64>,
-    high: Signal<f64>,
+    low: deltaui_reactive::Binding<f64>,
+    high: deltaui_reactive::Binding<f64>,
     range: std::ops::RangeInclusive<f64>,
     step: f64,
     mods: crate::view::Mods,
@@ -412,7 +412,8 @@ crate::view::modifiers!(widget ChipView);
 /// ```ignore
 /// tag_input(tags)
 /// ```
-pub fn tag_input(tags: Signal<Vec<String>>) -> Element {
+pub fn tag_input(tags: impl Into<deltaui_reactive::Binding<Vec<String>>>) -> Element {
+    let tags: deltaui_reactive::Binding<Vec<String>> = tags.into();
     build_tag_input(tags, None)
 }
 
@@ -427,15 +428,18 @@ pub fn tag_input(tags: Signal<Vec<String>>) -> Element {
 /// })
 /// ```
 pub fn tag_input_with(
-    tags: Signal<Vec<String>>,
+    tags: impl Into<deltaui_reactive::Binding<Vec<String>>>,
     suggestions: impl Fn(&str) -> Vec<String> + 'static,
 ) -> Element {
-    build_tag_input(tags, Some(Rc::new(suggestions)))
+    build_tag_input(tags.into(), Some(Rc::new(suggestions)))
 }
 
 type TagSuggestions = Rc<dyn Fn(&str) -> Vec<String>>;
 
-fn build_tag_input(tags: Signal<Vec<String>>, suggestions: Option<TagSuggestions>) -> Element {
+fn build_tag_input(
+    tags: deltaui_reactive::Binding<Vec<String>>,
+    suggestions: Option<TagSuggestions>,
+) -> Element {
     let draft = Signal::new(String::new());
     let add = move |text: &str| {
         let tag = text.trim().trim_end_matches(',').trim().to_string();
@@ -662,7 +666,11 @@ fn ellipsis_menu<K: Clone + 'static>(
 /// ```ignore
 /// pagination(page, move || total_pages.get())
 /// ```
-pub fn pagination(page: Signal<usize>, page_count: impl Fn() -> usize + 'static) -> Element {
+pub fn pagination(
+    page: impl Into<deltaui_reactive::Binding<usize>>,
+    page_count: impl Fn() -> usize + 'static,
+) -> Element {
+    let page: deltaui_reactive::Binding<usize> = page.into();
     crate::control::dynamic(
         move || (page.get(), page_count()),
         move |(current, count)| {
@@ -1024,9 +1032,10 @@ crate::view::modifiers!(widget AccordionView);
 /// stepper(step, ["Cart", "Address", "Payment", "Done"])
 /// ```
 pub fn stepper(
-    current: Signal<usize>,
+    current: impl Into<deltaui_reactive::Binding<usize>>,
     steps: impl IntoIterator<Item = impl Into<String>>,
 ) -> Element {
+    let current: deltaui_reactive::Binding<usize> = current.into();
     let steps: Vec<String> = steps.into_iter().map(Into::into).collect();
     let count = steps.len();
     let mut parts: Vec<AnyView> = Vec::new();

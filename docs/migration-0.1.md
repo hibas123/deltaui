@@ -32,3 +32,21 @@ Nothing has to change, but most `.into_any()` calls can go:
 - A function returning one widget can return `impl View` (or the widget type) instead of
   `AnyView`.
 - Inside `ui!`, the arms of `if` and `match` are erased already.
+
+## Inputs take a `Binding<T>` (API-05)
+
+Passing a `Signal<T>` works as before. Code that kept a second signal in step with a struct or
+a parsed value can drop it:
+
+```rust
+// Before: a signal per field, and an effect that copies back.
+let name = signal(item.get_untracked().name);
+effect(move || { let n = name.get(); item.update(|i| i.name = n) });
+text_input(name)
+
+// After
+text_input(item.lens(|i| i.name.clone(), |i, n| i.name = n))
+```
+
+A custom component that forwarded a `Signal<T>` to an input can take
+`impl Into<Binding<T>>` too.

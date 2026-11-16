@@ -122,7 +122,7 @@ pub(crate) fn focus_ring(p: &mut imaging::Painter<'_>, shape: RoundedRect, state
 
 /// A checkbox; see [`checkbox`].
 pub struct CheckboxView {
-    checked: Signal<bool>,
+    checked: deltaui_reactive::Binding<bool>,
     label: TextSource,
     indeterminate: Option<Box<dyn Fn() -> bool>>,
     on_toggle: Option<Box<dyn Fn(bool)>>,
@@ -142,7 +142,11 @@ pub struct CheckboxView {
 /// ```ignore
 /// checkbox(subscribed, "Send me the newsletter")
 /// ```
-pub fn checkbox(checked: Signal<bool>, label: impl IntoText) -> CheckboxView {
+pub fn checkbox(
+    checked: impl Into<deltaui_reactive::Binding<bool>>,
+    label: impl IntoText,
+) -> CheckboxView {
+    let checked: deltaui_reactive::Binding<bool> = checked.into();
     CheckboxView {
         mods: Default::default(),
         checked,
@@ -170,10 +174,10 @@ pub fn checkbox(checked: Signal<bool>, label: impl IntoText) -> CheckboxView {
 /// For groups that change (a list of to-dos) use [`CheckboxView::indeterminate`] and
 /// [`CheckboxView::on_toggle`] with a signal of your own.
 pub fn checkbox_group(
-    items: impl IntoIterator<Item = Signal<bool>>,
+    items: impl IntoIterator<Item = impl Into<deltaui_reactive::Binding<bool>>>,
     label: impl IntoText,
 ) -> CheckboxView {
-    let items: Vec<Signal<bool>> = items.into_iter().collect();
+    let items: Vec<deltaui_reactive::Binding<bool>> = items.into_iter().map(Into::into).collect();
     let all = {
         let items = items.clone();
         move || !items.is_empty() && items.iter().all(|i| i.get())
@@ -197,9 +201,10 @@ pub fn checkbox_group(
 /// models are granted". `options` is re-read when the signals it reads change; options that
 /// disappear stay in `selected` until you remove them.
 pub fn multi_select<T: Ord + Clone + 'static>(
-    selected: Signal<std::collections::BTreeSet<T>>,
+    selected: impl Into<deltaui_reactive::Binding<std::collections::BTreeSet<T>>>,
     options: impl Fn() -> Vec<(T, String)> + 'static,
 ) -> Element {
+    let selected: deltaui_reactive::Binding<std::collections::BTreeSet<T>> = selected.into();
     crate::control::dynamic(options, move |options: Vec<(T, String)>| {
         let boxes: Vec<_> = options
             .into_iter()
@@ -381,7 +386,8 @@ crate::view::modifiers!(widget CheckboxView);
 ///     row { text("Wi-Fi"), spacer(), switch(wifi) }
 /// }
 /// ```
-pub fn switch(on: Signal<bool>) -> SwitchView {
+pub fn switch(on: impl Into<deltaui_reactive::Binding<bool>>) -> SwitchView {
+    let on: deltaui_reactive::Binding<bool> = on.into();
     SwitchView {
         mods: Default::default(),
         on,
@@ -390,7 +396,7 @@ pub fn switch(on: Signal<bool>) -> SwitchView {
 
 /// An on/off switch; see [`switch`].
 pub struct SwitchView {
-    on: Signal<bool>,
+    on: deltaui_reactive::Binding<bool>,
     mods: crate::view::Mods,
 }
 
@@ -466,9 +472,10 @@ crate::view::modifiers!(widget SwitchView);
 /// }
 /// ```
 pub fn radio_group<T: PartialEq + Clone + 'static>(
-    selected: Signal<T>,
+    selected: impl Into<deltaui_reactive::Binding<T>>,
     options: impl IntoIterator<Item = (T, &'static str)>,
 ) -> RadioGroupView<T> {
+    let selected: deltaui_reactive::Binding<T> = selected.into();
     RadioGroupView {
         mods: Default::default(),
         selected,
@@ -479,7 +486,7 @@ pub fn radio_group<T: PartialEq + Clone + 'static>(
 
 /// A group of radio buttons; see [`radio_group`].
 pub struct RadioGroupView<T> {
-    selected: Signal<T>,
+    selected: deltaui_reactive::Binding<T>,
     options: Vec<(T, &'static str)>,
     horizontal: bool,
     mods: crate::view::Mods,
@@ -592,7 +599,7 @@ crate::view::modifiers!(widget impl[T: PartialEq + Clone + 'static] RadioGroupVi
 
 /// A slider; see [`slider`].
 pub struct SliderView {
-    value: Signal<f64>,
+    value: deltaui_reactive::Binding<f64>,
     min: f64,
     max: f64,
     step: Option<f64>,
@@ -606,7 +613,11 @@ pub struct SliderView {
 ///     slider(volume, 0.0..=1.0, step: 0.1)
 /// }
 /// ```
-pub fn slider(value: Signal<f64>, range: std::ops::RangeInclusive<f64>) -> SliderView {
+pub fn slider(
+    value: impl Into<deltaui_reactive::Binding<f64>>,
+    range: std::ops::RangeInclusive<f64>,
+) -> SliderView {
+    let value: deltaui_reactive::Binding<f64> = value.into();
     SliderView {
         mods: Default::default(),
         value,

@@ -145,7 +145,7 @@ pub use window::{
 };
 
 pub use deltaui_macros::{Store, ui};
-pub use deltaui_reactive::{Store as StoreTrait, StoreVec, store};
+pub use deltaui_reactive::{Binding, Store as StoreTrait, StoreVec, store};
 pub use ui_events::keyboard::{KeyboardEvent, Modifiers, NamedKey};
 
 /// Support for the code `ui!` generates; not part of the public API.
@@ -239,10 +239,10 @@ pub mod prelude {
     #[cfg(not(target_arch = "wasm32"))]
     pub use deltaui_reactive::unblock;
     pub use deltaui_reactive::{
-        Action, Easing, Effect, Memo, Owner, Resource, Signal, StoredValue, action, animate, batch,
-        debounced, effect, expect_context, interval, interval_while, memo, on_cleanup,
-        provide_context, resource, signal, sleep, spawn_detached, spawn_in, spawn_local, timeout,
-        tween, ui_channel, untrack, use_context,
+        Action, Binding, Easing, Effect, Memo, Owner, Resource, Signal, StoredValue, action,
+        animate, batch, debounced, effect, expect_context, interval, interval_while, memo,
+        on_cleanup, provide_context, resource, signal, sleep, spawn_detached, spawn_in,
+        spawn_local, timeout, tween, ui_channel, untrack, use_context,
     };
     pub use std::time::Duration;
 }

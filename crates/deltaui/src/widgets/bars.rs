@@ -47,9 +47,10 @@ fn flat_button(s: crate::Style) -> crate::Style {
 /// segmented(view, [("list", "List"), ("grid", "Grid")])
 /// ```
 pub fn segmented<T: Clone + PartialEq + 'static>(
-    value: Signal<T>,
+    value: impl Into<deltaui_reactive::Binding<T>>,
     options: impl IntoIterator<Item = impl Into<DropdownOption<T>>>,
 ) -> SegmentedView<T> {
+    let value: deltaui_reactive::Binding<T> = value.into();
     SegmentedView {
         mods: Default::default(),
         value,
@@ -60,7 +61,7 @@ pub fn segmented<T: Clone + PartialEq + 'static>(
 
 /// A segmented control; see [`segmented`].
 pub struct SegmentedView<T> {
-    value: Signal<T>,
+    value: deltaui_reactive::Binding<T>,
     options: Vec<DropdownOption<T>>,
     tooltips: Vec<String>,
     mods: crate::view::Mods,
@@ -270,8 +271,9 @@ impl ToolbarView {
         mut self,
         icon: impl Into<Icon>,
         label: impl Into<String>,
-        value: Signal<bool>,
+        value: impl Into<deltaui_reactive::Binding<bool>>,
     ) -> Self {
+        let value: deltaui_reactive::Binding<bool> = value.into();
         self.items.push(ToolItem::Button {
             icon: icon.into(),
             label: label.into(),

@@ -97,7 +97,7 @@ impl From<String> for MenuItem {
 
 enum Kind {
     Action(Box<dyn FnMut()>),
-    Check(Signal<bool>),
+    Check(deltaui_reactive::Binding<bool>),
     Radio(Rc<dyn Fn() -> bool>, Box<dyn FnMut()>),
     Submenu(Rc<dyn Fn() -> Menu>),
 }
@@ -129,9 +129,13 @@ impl Menu {
     }
 
     /// An entry with a check mark that toggles `value`.
-    pub fn check(mut self, item: impl Into<MenuItem>, value: Signal<bool>) -> Self {
+    pub fn check(
+        mut self,
+        item: impl Into<MenuItem>,
+        value: impl Into<deltaui_reactive::Binding<bool>>,
+    ) -> Self {
         self.entries
-            .push(Entry::Item(item.into(), Kind::Check(value)));
+            .push(Entry::Item(item.into(), Kind::Check(value.into())));
         self
     }
 
@@ -139,9 +143,10 @@ impl Menu {
     pub fn radio<T: PartialEq + Clone + 'static>(
         mut self,
         item: impl Into<MenuItem>,
-        value: Signal<T>,
+        value: impl Into<deltaui_reactive::Binding<T>>,
         option: T,
     ) -> Self {
+        let value: deltaui_reactive::Binding<T> = value.into();
         let selected = option.clone();
         self.entries.push(Entry::Item(
             item.into(),

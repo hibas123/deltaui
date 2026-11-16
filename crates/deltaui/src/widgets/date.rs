@@ -38,7 +38,8 @@ use crate::widgets::{
 /// ```ignore
 /// time_input(start)
 /// ```
-pub fn time_input(value: Signal<Time>) -> Element {
+pub fn time_input(value: impl Into<deltaui_reactive::Binding<Time>>) -> Element {
+    let value: deltaui_reactive::Binding<Time> = value.into();
     let hour = Signal::new(value.get_untracked().hour as i64);
     let minute = Signal::new(value.get_untracked().minute as i64);
     // Two-way: the fields follow `value`, `value` follows the fields.
@@ -131,7 +132,8 @@ fn spin_field(value: Signal<i64>, max: i64) -> Element {
 /// ```ignore
 /// calendar(day).min(Date::today())
 /// ```
-pub fn calendar(value: Signal<Option<Date>>) -> CalendarView {
+pub fn calendar(value: impl Into<deltaui_reactive::Binding<Option<Date>>>) -> CalendarView {
+    let value: deltaui_reactive::Binding<Option<Date>> = value.into();
     CalendarView {
         mods: Default::default(),
         value,
@@ -144,7 +146,7 @@ pub fn calendar(value: Signal<Option<Date>>) -> CalendarView {
 
 /// A calendar; see [`calendar`].
 pub struct CalendarView {
-    value: Signal<Option<Date>>,
+    value: deltaui_reactive::Binding<Option<Date>>,
     min: Option<Date>,
     max: Option<Date>,
     on_pick: Option<Rc<dyn Fn(Date)>>,
@@ -304,7 +306,7 @@ fn day_cell(
     date: Date,
     month: u8,
     today: Date,
-    value: Signal<Option<Date>>,
+    value: deltaui_reactive::Binding<Option<Date>>,
     enabled: bool,
     cursor: StoredValue<Date>,
     refocus: StoredValue<bool>,
@@ -407,7 +409,8 @@ fn day_cell(
 /// ```ignore
 /// date_picker(due).placeholder("Due date")
 /// ```
-pub fn date_picker(value: Signal<Option<Date>>) -> DatePickerView {
+pub fn date_picker(value: impl Into<deltaui_reactive::Binding<Option<Date>>>) -> DatePickerView {
+    let value: deltaui_reactive::Binding<Option<Date>> = value.into();
     DatePickerView {
         mods: Default::default(),
         value,
@@ -419,7 +422,7 @@ pub fn date_picker(value: Signal<Option<Date>>) -> DatePickerView {
 
 /// A date picker; see [`date_picker`].
 pub struct DatePickerView {
-    value: Signal<Option<Date>>,
+    value: deltaui_reactive::Binding<Option<Date>>,
     min: Option<Date>,
     max: Option<Date>,
     placeholder: crate::view::TextSource,

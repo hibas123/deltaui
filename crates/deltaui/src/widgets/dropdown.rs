@@ -193,9 +193,10 @@ fn row_style(highlighted: bool) -> impl Fn(crate::Style) -> crate::Style {
 /// dropdown(size, [("s", "Small"), ("m", "Medium"), ("l", "Large")]).placeholder("Size")
 /// ```
 pub fn dropdown<T: Clone + PartialEq + 'static>(
-    value: Signal<T>,
+    value: impl Into<deltaui_reactive::Binding<T>>,
     options: impl IntoIterator<Item = impl Into<DropdownOption<T>>>,
 ) -> DropdownView<T> {
+    let value: deltaui_reactive::Binding<T> = value.into();
     let options: Vec<DropdownOption<T>> = options.into_iter().map(Into::into).collect();
     dropdown_dynamic(value, move || options.clone())
 }
@@ -220,9 +221,10 @@ pub fn dropdown<T: Clone + PartialEq + 'static>(
 /// })
 /// ```
 pub fn dropdown_dynamic<T: Clone + PartialEq + 'static>(
-    value: Signal<T>,
+    value: impl Into<deltaui_reactive::Binding<T>>,
     options: impl Fn() -> Vec<DropdownOption<T>> + 'static,
 ) -> DropdownView<T> {
+    let value: deltaui_reactive::Binding<T> = value.into();
     DropdownView {
         mods: Default::default(),
         value,
@@ -233,7 +235,7 @@ pub fn dropdown_dynamic<T: Clone + PartialEq + 'static>(
 
 /// A dropdown; see [`dropdown`].
 pub struct DropdownView<T> {
-    value: Signal<T>,
+    value: deltaui_reactive::Binding<T>,
     options: Rc<dyn Fn() -> Vec<DropdownOption<T>>>,
     placeholder: Option<crate::view::TextSource>,
     mods: crate::view::Mods,
@@ -489,12 +491,12 @@ fn option_list<T: Clone + PartialEq + 'static>(
 /// combobox(city, move |q| names.iter().filter(|n| n.starts_with(q)).cloned().collect()).placeholder("City")
 /// ```
 pub fn combobox(
-    value: Signal<String>,
+    value: impl Into<deltaui_reactive::Binding<String>>,
     suggestions: impl Fn(&str) -> Vec<String> + 'static,
 ) -> ComboboxView {
     ComboboxView {
         mods: Default::default(),
-        value,
+        value: value.into(),
         suggestions: Rc::new(suggestions),
         placeholder: None,
         on_select: None,
@@ -507,7 +509,7 @@ type Suggestions = Rc<dyn Fn(&str) -> Vec<String>>;
 
 /// A combobox; see [`combobox`].
 pub struct ComboboxView {
-    value: Signal<String>,
+    value: deltaui_reactive::Binding<String>,
     suggestions: Suggestions,
     placeholder: Option<crate::view::TextSource>,
     on_select: Option<Rc<dyn Fn(String)>>,

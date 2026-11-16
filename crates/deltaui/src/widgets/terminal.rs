@@ -131,7 +131,7 @@ pub struct TerminalView {
     prompt: String,
     /// `None`: the body fills the height the terminal is given.
     height: Option<f64>,
-    input: Option<Signal<String>>,
+    input: Option<deltaui_reactive::Binding<String>>,
     suggestions: Option<Rc<dyn Fn(&str) -> Vec<String>>>,
     header: bool,
     cursor: bool,
@@ -169,8 +169,8 @@ impl TerminalView {
     /// The text of the input line (with [`on_submit`](Self::on_submit)), two-way: the app can read
     /// what is being typed and set it, e.g. from a tappable suggestion. The terminal clears it
     /// after a command is submitted. Without this the terminal keeps the text itself.
-    pub fn input(mut self, value: Signal<String>) -> Self {
-        self.input = Some(value);
+    pub fn input(mut self, value: impl Into<deltaui_reactive::Binding<String>>) -> Self {
+        self.input = Some(value.into());
         self
     }
 
@@ -356,7 +356,7 @@ impl crate::view::Widget for TerminalView {
         });
 
         if let Some(submit) = on_submit {
-            let value = input.unwrap_or_else(|| Signal::new(String::new()));
+            let value = input.unwrap_or_else(|| Signal::new(String::new()).into());
             let history = Rc::new(std::cell::RefCell::new(History::default()));
             let field_cell = Rc::new(std::cell::Cell::new(None));
             if let Some(suggest) = suggestions {
@@ -485,7 +485,7 @@ impl History {
 
 /// Tappable chips for what `suggest` offers for the current input.
 fn suggestion_row(
-    value: Signal<String>,
+    value: deltaui_reactive::Binding<String>,
     suggest: Rc<dyn Fn(&str) -> Vec<String>>,
     field: Rc<std::cell::Cell<Option<crate::NodeId>>>,
 ) -> AnyView {

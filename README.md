@@ -474,6 +474,18 @@ Errors appear once a field was left, or for all fields after `submit()` (which f
 the first invalid one). Dropdowns support arrow keys while closed and type-ahead; combobox
 suggestions are navigated with the arrow keys while the text field keeps the focus.
 
+Every input (text fields, checkbox, switch, slider, dropdown, date and number inputs, …) takes
+a `Binding<T>`: a `Signal<T>`, a part of a larger value, or a getter and a setter. No second
+signal and no effect that copies back:
+
+```rust
+text_input(item.lens(|i| i.name.clone(), |i, name| i.name = name));   // a field of a struct
+text_input(Binding::new(                                               // a number edited as text
+    move || amount.get().to_string(),
+    move |t: String| if let Ok(n) = t.parse() { amount.set(n) },
+));
+```
+
 ### Navigation, dialogs, text, dates and more
 
 ```rust
