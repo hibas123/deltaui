@@ -353,11 +353,10 @@ impl View for ToolbarView {
                         button.tooltip(label).into_any()
                     }
                 }
-                ToolItem::Separator => vertical_divider()
-                    .style(|s| {
-                        s.height(20.0)
-                            .padding_xy(crate::space(4.0), crate::space(0.0))
-                    })
+                // The space around the line is a wrapper's padding: padding on the line itself
+                // would be filled with its color (a block instead of a line, VIS-10).
+                ToolItem::Separator => row(vertical_divider().style(|s| s.height(20.0)))
+                    .style(|s| s.padding_xy(crate::space(4.0), crate::space(0.0)))
                     .into_any(),
                 ToolItem::Spacer => {
                     flexible.push(index);
@@ -835,6 +834,8 @@ impl<K: Clone + PartialEq + 'static> View for SidebarView<K> {
                                 }
                             })
                         })
+                        // Expanded, the label is already visible.
+                        .only_when(move || collapsed.get_untracked())
                         .style(|s| s.fill_width())
                         .into_any(),
                     );

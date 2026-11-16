@@ -185,9 +185,12 @@ impl Tree {
                 calls.push(Box::new(move || h(false)));
             }
         }
+        // After a touch, a ring would stay on a button nobody uses the keyboard for (text fields
+        // keep theirs: they show where typing goes).
+        let hidden = self.win(win).touch && new.is_some_and(|t| self.node(t).h.text.is_none());
         for id in b.iter().filter(|i| !a.contains(i)) {
             self.node_mut(*id).focus_within = true;
-            self.node_mut(*id).focus_hidden = false;
+            self.node_mut(*id).focus_hidden = hidden;
             self.state_changed(*id);
             if let Some(h) = self.node(*id).h.focus_within.clone() {
                 calls.push(Box::new(move || h(true)));
@@ -640,6 +643,7 @@ impl Tree {
                         self.win_mut(win).observing.push((*id, ev.id));
                     }
                 }
+                self.win_mut(win).touch = ev.touch;
                 let keep = chain.iter().any(|i| self.node(*i).keep_focus);
                 if !keep {
                     let target = self.focus_target(hit);
@@ -957,6 +961,7 @@ pub fn key(win: WinId, ev: &KeyboardEvent) -> bool {
     // The keyboard is in use: a focus a touch hid shows again.
     with_tree(|t| {
         if t.window_alive(win) {
+            t.win_mut(win).touch = false;
             for id in t.chain(t.win(win).focused) {
                 if t.node(id).focus_hidden {
                     t.node_mut(id).focus_hidden = false;

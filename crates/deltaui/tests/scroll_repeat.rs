@@ -89,3 +89,25 @@ fn a_tap_leaves_no_focus_ring_but_the_keyboard_brings_it_back() {
     h.press_key(NamedKey::ArrowRight);
     assert_ne!(img, h.render().into_raw(), "the ring is back after a key");
 }
+
+/// VIS-07: after a touch, focus that code moves (a drawer focusing its first item) shows no ring
+/// either; a mouse press brings rings back for code-moved focus.
+#[test]
+fn focus_moved_by_code_after_a_touch_has_no_ring() {
+    let ui = || column((button("One"), button("Two")));
+    let mut h = Harness::new(ui);
+    let (one, two) = (h.find_text("One").unwrap(), h.find_text("Two").unwrap());
+    let plain = Harness::new(ui).render().into_raw();
+    let r = h.rect_of(one);
+    h.touch_down(1, r.center());
+    h.touch_up(1, r.center());
+    h.focus(two);
+    assert_eq!(h.render().into_raw(), plain, "no ring after a touch");
+    h.click(one);
+    h.focus(two);
+    assert_ne!(
+        h.render().into_raw(),
+        plain,
+        "the ring shows after a mouse press"
+    );
+}

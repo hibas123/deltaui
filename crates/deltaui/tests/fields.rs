@@ -264,3 +264,25 @@ fn writing_the_value_from_outside_keeps_the_caret() {
     h.type_text("y");
     assert_eq!(v.get_untracked(), "xy");
 }
+
+/// VIS-09: text the keyboard is still composing is underlined; the same text typed is not.
+/// (On Android this still needs a check with a real keyboard: `adb shell input text` commits
+/// without composing.)
+#[test]
+fn composing_text_is_underlined() {
+    let field = || text_input(signal(String::new())).style(|s| s.width(200.0));
+    let mut composing = Harness::with_size(240, 60, field);
+    let mut typed = Harness::with_size(240, 60, field);
+    for h in [&mut composing, &mut typed] {
+        let id = h.inputs()[0];
+        h.click(id);
+    }
+    deltaui::preedit(composing.window(), "teh", Some((3, 3)));
+    typed.type_text("teh");
+    let (a, b) = (composing.render(), typed.render());
+    let differing = a.pixels().zip(b.pixels()).filter(|(x, y)| x != y).count();
+    assert!(
+        differing > 10,
+        "composing text looks like typed text ({differing} pixels differ)"
+    );
+}

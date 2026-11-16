@@ -454,3 +454,47 @@ fn an_empty_tooltip_shows_nothing() {
     h.animate(2000);
     assert_eq!(h.layer_roots().len(), 1, "no empty box");
 }
+
+/// Pumps for `d` (timers run in real time).
+fn wait(h: &mut Harness, d: Duration) {
+    let start = std::time::Instant::now();
+    while start.elapsed() < d {
+        h.pump();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// VIS-08: an expanded sidebar's items open no (empty) tooltip on focus; collapsed ones show
+/// their label.
+#[test]
+fn an_expanded_sidebar_opens_no_empty_tooltip() {
+    use ui_events::keyboard::NamedKey;
+    for collapsed in [false, true] {
+        let mut h = Harness::with_size(400, 300, move || {
+            sidebar(signal(0u8))
+                .item(0u8, Icon::Check, "Home")
+                .item(1u8, Icon::Check, "Settings")
+                .collapsed(signal(collapsed))
+        });
+        h.press_key(NamedKey::Tab);
+        assert!(h.focused().is_some());
+        wait(&mut h, Duration::from_millis(1200));
+        let layers = h.layer_roots().len() - 1;
+        assert_eq!(layers, collapsed as usize, "collapsed: {collapsed}");
+    }
+}
+
+/// VIS-08: after a touch, focus moved by code opens no tooltip (that is for keyboard focus).
+#[test]
+fn focus_moved_by_code_after_a_touch_opens_no_tooltip() {
+    let mut h = Harness::with_size(300, 160, || {
+        column((button("One"), button("Two").tooltip("Second")))
+    });
+    let (one, two) = (h.find_text("One").unwrap(), h.find_text("Two").unwrap());
+    let c = h.rect_of(one).center();
+    h.touch_down(1, c);
+    h.touch_up(1, c);
+    h.focus(two);
+    wait(&mut h, Duration::from_millis(1200));
+    assert!(h.find_text("Second").is_none());
+}

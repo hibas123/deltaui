@@ -95,6 +95,16 @@ pub(crate) fn tooltip_view<V, T: View>(inner: V, content: impl Fn() -> T + 'stat
     }
 }
 
+impl<V> Tooltip<V> {
+    /// Opens only while `when` is true (content that is sometimes empty would open as an empty
+    /// pill).
+    pub(crate) fn only_when(mut self, when: impl Fn() -> bool + 'static) -> Self {
+        let before = self.has_content;
+        self.has_content = Rc::new(move || before() && when());
+        self
+    }
+}
+
 impl<V: View> View for Tooltip<V> {
     fn build(self) -> Element {
         let child = self.inner.build();
@@ -169,7 +179,12 @@ impl<V: View> View for Tooltip<V> {
                 if open.is_disposed() {
                     return;
                 }
-                let by_keyboard = f && !pressed.get_value();
+                // Focus moved by code after a touch (a drawer focusing its first item) isn't
+                // keyboard focus either.
+                let after_touch = with_tree(|t| {
+                    t.exists(node) && t.window_of(node).is_some_and(|w| t.win(w).touch)
+                });
+                let by_keyboard = f && !pressed.get_value() && !after_touch;
                 keyboard_focus.update_value(|k| *k = by_keyboard);
                 u();
             }));

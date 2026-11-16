@@ -277,6 +277,9 @@ pub(crate) struct Win {
     pub(crate) observing: Vec<(NodeId, u64)>,
     pub(crate) focused: Option<NodeId>,
     pub(crate) cursor: Cursor,
+    /// The last press was a touch (not a mouse or the keyboard): focus moved from then on,
+    /// also by code (a drawer focusing its first item), shows no ring until a key is used.
+    pub(crate) touch: bool,
 }
 
 pub struct Tree {
@@ -1319,6 +1322,7 @@ impl Tree {
             observing: Vec::new(),
             focused: None,
             cursor: Cursor::Default,
+            touch: false,
         };
         self.set_base(root, |b| {
             b.size = taffy::Size {

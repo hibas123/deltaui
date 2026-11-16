@@ -494,3 +494,25 @@ fn builtin_file_picker() {
     h.pump();
     assert!(got.borrow().is_some());
 }
+
+/// VIS-10: a toolbar separator is a thin line, not a block filled across its spacing.
+#[test]
+fn a_toolbar_separator_is_a_thin_line() {
+    let mut h = Harness::with_size(300, 60, || {
+        toolbar()
+            .button(Icon::Check, "First", || {})
+            .separator()
+            .button(Icon::Check, "Second", || {})
+    });
+    let buttons = h.find_role(accesskit::Role::Button);
+    let (a, b) = (h.rect_of(buttons[0]), h.rect_of(buttons[1]));
+    assert!(b.x0 - a.x1 >= 6.0, "space around the line: {a:?} {b:?}");
+    let img = h.render();
+    let y = a.center().y as u32;
+    // Above the 20 px line, between the buttons.
+    let background = *img.get_pixel(((a.x1 + b.x0) / 2.0) as u32, a.y0 as u32 + 2);
+    let marked = (a.x1.ceil() as u32..b.x0.floor() as u32)
+        .filter(|&x| *img.get_pixel(x, y) != background)
+        .count();
+    assert!((1..=2).contains(&marked), "{marked} px wide");
+}
