@@ -5,8 +5,8 @@ webhook, as for any repository); `ci.yaml` then runs on every push and pull requ
 
 | Workflow | When | What |
 |---|---|---|
-| `ci.yaml` | push, pull request, manual | `cargo fmt --check`; `clippy -D warnings` on our crates; the headless tests (Vello CPU, no GPU or display); `cargo check` for the web (wasm32) and Windows (MinGW) |
-| `android.yaml` | manual, cron | `cargo check` for Android arm64 with the NDK (r27c, about 600 MB, downloaded each time) |
+| `ci.yaml` | push, pull request, manual | `cargo fmt --check`; `clippy -D warnings` on our crates, with the test features and with default features; the headless tests (Vello CPU, no GPU or display); `clippy -D warnings` for the web (wasm32) and Windows (MinGW) |
+| `android.yaml` | manual, cron | `clippy -D warnings` for Android arm64 with the NDK (r27c, about 600 MB, downloaded each time) |
 
 Run the same checks locally:
 
@@ -14,6 +14,12 @@ Run the same checks locally:
 cargo fmt --all --check
 cargo clippy --locked --no-deps -p deltaui -p deltaui_reactive -p deltaui_macros -p gallery \
     --all-targets --features deltaui/testing,deltaui/camera,deltaui/icons,deltaui/highlight -- -D warnings -A clippy::cargo_common_metadata
+cargo clippy --locked --no-deps -p deltaui -p deltaui_reactive -p deltaui_macros -p gallery \
+    --all-targets -- -D warnings -A clippy::cargo_common_metadata
+for target in wasm32-unknown-unknown x86_64-pc-windows-gnu; do
+    cargo clippy --locked --no-deps -p deltaui -p deltaui_reactive -p gallery --target $target \
+        -- -D warnings -A clippy::cargo_common_metadata
+done
 cargo test --locked --no-fail-fast -p deltaui -p deltaui_reactive -p deltaui_macros -p gallery \
     --features deltaui/testing,deltaui/camera,deltaui/icons,deltaui/highlight
 ```

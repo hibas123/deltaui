@@ -225,7 +225,7 @@ pub(crate) fn queue_close_for_tests(key: WindowKey) {
     queue(WindowOp::Close(key));
 }
 
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+#[cfg(feature = "testing")]
 pub(crate) fn has_pending_ops() -> bool {
     OPS.with(|ops| !ops.borrow().is_empty())
 }
@@ -413,8 +413,8 @@ impl WindowHandle {
         self.scale.set_if_changed(scale);
     }
 
-    #[allow(dead_code)]
     /// Whether the insets differ from the ones before.
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     pub(crate) fn report_safe_area(&self, insets: Insets) -> bool {
         let changed = self.safe_area.with_untracked(|old| *old != insets);
         self.safe_area.set_if_changed(insets);

@@ -2,7 +2,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use crate::layout::{Dim, UnitPoint};
+use crate::layout::UnitPoint;
 use deltaui_reactive::Effect;
 use taffy::NodeId;
 
@@ -680,10 +680,4 @@ impl TextSource {
             TextSource::Dynamic(f) => bind(move || Arc::<str>::from(f()), update),
         }
     }
-}
-
-/// Convenience: whether a dimension is the "fill" kind.
-#[allow(dead_code)]
-pub(crate) fn is_stretch(d: Option<Dim>) -> bool {
-    matches!(d, Some(Dim::Stretch))
 }

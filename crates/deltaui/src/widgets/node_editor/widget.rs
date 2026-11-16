@@ -25,10 +25,9 @@ use super::model::{
     connection_curve, grid_step, snap,
 };
 use crate::theme::{Theme, theme};
-use crate::tree::Cursor;
 
-/// What the interaction code asks of its host (the stand-in for Masonry's event context): the
-/// host redraws, and delivers the actions after the event.
+/// What the interaction code asks of its host: the host redraws, and delivers the actions after
+/// the event.
 #[derive(Default)]
 pub(crate) struct Ctx {
     pub redraw: bool,
@@ -55,10 +54,6 @@ impl Ctx {
     }
     fn submit_action(&mut self, a: EditorAction) {
         self.actions.push(a);
-    }
-    #[allow(dead_code)]
-    fn scale_factor(&self) -> f64 {
-        1.0
     }
 }
 
@@ -2088,26 +2083,6 @@ impl Editor {
                     t.focus,
                 )
                 .draw();
-        }
-    }
-
-    #[allow(dead_code)]
-    pub(crate) fn cursor(&self) -> Cursor {
-        match (&self.mode, self.hover) {
-            (Mode::Pan, _) => Cursor::Grabbing,
-            (Mode::MoveNodes { .. }, _) => Cursor::Move,
-            (
-                Mode::Connect {
-                    target: Some(_), ..
-                },
-                _,
-            ) => Cursor::Pointer,
-            (Mode::Connect { .. }, _) => Cursor::Crosshair,
-            (Mode::Idle, _) if self.space => Cursor::Grab,
-            (_, Hover::Port(_)) => Cursor::Crosshair,
-            (_, Hover::Node(_)) => Cursor::Move,
-            (_, Hover::Connection(_) | Hover::Control(_) | Hover::Minimap) => Cursor::Pointer,
-            _ => Cursor::Default,
         }
     }
 

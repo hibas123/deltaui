@@ -1,7 +1,7 @@
 use crate::layout::{Dim, Length};
 use crate::properties::{
     AccentBar, Background, BorderColor, BorderWidth, BoxShadow, ContentColor, CornerMarks,
-    CornerRadius, Dimensions, Gap, Padding,
+    CornerRadius, Gap, Padding,
 };
 use peniko::Color;
 
@@ -502,19 +502,7 @@ impl Style {
         s
     }
 
-    #[allow(dead_code)]
     pub(crate) fn has_variants(&self) -> bool {
         !self.variants.is_empty()
-    }
-
-    #[allow(dead_code)]
-    fn dimensions(&self) -> Option<Dimensions> {
-        if self.width.is_none() && self.height.is_none() {
-            return None;
-        }
-        Some(Dimensions::new(
-            self.width.unwrap_or(Dim::Auto),
-            self.height.unwrap_or(Dim::Auto),
-        ))
     }
 }

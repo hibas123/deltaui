@@ -131,11 +131,6 @@ impl VirtualCtl {
     pub(crate) fn on_built(&self, f: impl Fn(usize, NodeId) + 'static) {
         *self.0.on_built.borrow_mut() = Some(Rc::new(f));
     }
-
-    #[allow(dead_code)]
-    pub(crate) fn viewport(&self) -> NodeId {
-        self.0.viewport
-    }
 }
 
 /// A list of `len()` items where only visible items are built. Items are identified by
@@ -151,17 +146,6 @@ pub fn virtual_list<V: View>(
     item: impl Fn(usize) -> V + 'static,
 ) -> Element {
     virtual_list_ctl(len, item, None).0
-}
-
-#[allow(dead_code)]
-/// [`virtual_list`] that, with `fit` = (most rows, guess for a row's height), is as tall as
-/// its first rows instead of a constant.
-pub(crate) fn virtual_list_fit<V: View>(
-    len: impl Fn() -> usize + 'static,
-    item: impl Fn(usize) -> V + 'static,
-    fit: Option<(usize, f64)>,
-) -> Element {
-    virtual_list_ctl(len, item, fit).0
 }
 
 pub(crate) fn virtual_list_ctl<V: View>(

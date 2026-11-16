@@ -62,6 +62,8 @@ pub(crate) struct Node {
     contexts: HashMap<TypeId, Box<dyn Any>>,
     /// Where an effect was created (for the debug warning about effects that write what they read).
     origin: Option<&'static std::panic::Location<'static>>,
+    /// The warning about `origin` was printed (debug builds only).
+    #[cfg_attr(not(debug_assertions), allow(dead_code))]
     warned: bool,
 }
 

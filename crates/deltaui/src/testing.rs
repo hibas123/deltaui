@@ -830,7 +830,7 @@ impl Harness {
         with_tree(|t| t.value_of(id).unwrap_or_default())
     }
 
-    /// Geometry and visibility of a node, in the shape the Masonry-based tests expected.
+    /// Geometry and visibility of a node.
     pub fn widget(&self, id: NodeId) -> WidgetInfo {
         with_tree(|t| widget_info(t, id))
     }

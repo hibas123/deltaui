@@ -94,8 +94,6 @@ pub(crate) struct GestureFlags {
 struct Press {
     pointer: u64,
     start: Point,
-    #[allow(dead_code)]
-    start_window: Point,
     last: Point,
     dragging: bool,
     long_pressed: bool,
@@ -262,7 +260,6 @@ impl<V: View> View for Gestures<V> {
                             s.press = Some(Press {
                                 pointer: e.id,
                                 start: pos,
-                                start_window: win,
                                 last: pos,
                                 dragging: false,
                                 long_pressed: false,

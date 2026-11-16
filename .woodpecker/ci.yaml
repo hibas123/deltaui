@@ -35,6 +35,9 @@ steps:
       - rustup component add clippy
       # `--no-deps`: only our crates. The metadata lint is about publishing to crates.io.
       - cargo clippy --locked --no-deps $OURS --all-targets --features deltaui/testing,deltaui/camera,deltaui/icons,deltaui/highlight -- -D warnings -A clippy::cargo_common_metadata
+      # What apps build: default features (code that only the test harness uses would otherwise
+      # hide dead code here).
+      - cargo clippy --locked --no-deps $OURS --all-targets -- -D warnings -A clippy::cargo_common_metadata
 
   # Headless: the test harness draws with Vello CPU, no GPU or display needed.
   - name: test
@@ -52,7 +55,8 @@ steps:
     commands:
       - apt-get update -qq && apt-get install -y -qq $PACKAGES
       - rustup target add wasm32-unknown-unknown
-      - cargo check --locked -p gallery --target wasm32-unknown-unknown
+      - rustup component add clippy
+      - cargo clippy --locked --no-deps -p deltaui -p deltaui_reactive -p gallery --target wasm32-unknown-unknown -- -D warnings -A clippy::cargo_common_metadata
 
   - name: check-windows
     image: *rust
@@ -61,4 +65,5 @@ steps:
     commands:
       - apt-get update -qq && apt-get install -y -qq $PACKAGES gcc-mingw-w64-x86-64
       - rustup target add x86_64-pc-windows-gnu
-      - cargo check --locked -p gallery --target x86_64-pc-windows-gnu
+      - rustup component add clippy
+      - cargo clippy --locked --no-deps -p deltaui -p deltaui_reactive -p gallery --target x86_64-pc-windows-gnu -- -D warnings -A clippy::cargo_common_metadata

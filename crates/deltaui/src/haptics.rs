@@ -21,8 +21,3 @@ pub fn haptic(kind: Haptic) {
     #[cfg(not(target_os = "android"))]
     let _ = kind;
 }
-
-#[allow(dead_code)]
-/// Connects Masonry's text widgets (they recognise long presses themselves).
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
-pub(crate) fn install_hooks() {}

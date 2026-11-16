@@ -1,5 +1,5 @@
 //! deltaui on its own core: a node tree over Taffy with cached scenes, signals writing straight
-//! into nodes, Parley text. (Replaces the Masonry-based `deltaui`.)
+//! into nodes, Parley text.
 // Handles like `Rc<RefCell<Vec<(…)>>>` and boxed callbacks are spelled out where they are used.
 #![allow(clippy::type_complexity)]
 

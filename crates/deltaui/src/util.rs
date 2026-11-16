@@ -31,8 +31,7 @@ pub(crate) use debug_panic;
 /// as that will be implementations specific per type.
 ///
 /// Right now it is also implemented for `f64` and `Option<f64>` in a way
-/// where it forbids non-finite and negative values. This is immediately useful for
-/// Masonry itself but is likely to go away as we migrate our float usage to newtypes.
+/// where it forbids non-finite and negative values.
 pub trait Sanitize {
     /// Returns the sanitized value.
     ///

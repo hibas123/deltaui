@@ -219,22 +219,10 @@ fn winit_cursor(c: Cursor) -> CursorIcon {
 /// The platform's time of the touch being handled (Android's `MotionEvent` time), 0 if unknown.
 fn touch_time() -> u64 {
     #[cfg(target_os = "android")]
-    {
-        use winit::platform::android::last_touch_time;
-        return last_touch_time().max(0) as u64;
-    }
+    let time = winit::platform::android::last_touch_time().max(0) as u64;
     #[cfg(not(target_os = "android"))]
-    0
-}
-
-#[allow(dead_code)]
-fn mods_from(m: &ui_events::keyboard::Modifiers) -> Mods {
-    Mods {
-        shift: m.shift(),
-        ctrl: m.ctrl(),
-        alt: m.alt(),
-        meta: m.meta(),
-    }
+    let time = 0;
+    time
 }
 
 /// Turns the Back key into Escape; whether it was a press of Back.
@@ -436,6 +424,11 @@ impl Host {
             if let Some(wayland) = &mut self.wayland {
                 started = wayland.start_drag(request.window, &request.data);
             }
+            #[cfg(not(all(
+                unix,
+                not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+            )))]
+            let _ = request;
             if !started {
                 crate::drag_out::finished(false);
             }
@@ -988,10 +981,11 @@ impl ApplicationHandler<Wake> for Host {
         }
         self.pump(event_loop);
         #[cfg(target_os = "android")]
-        if back_pressed && crate::shortcuts::take_escape_unhandled() {
-            if let Some(app) = crate::android::app() {
-                crate::android::move_to_background(&app);
-            }
+        if back_pressed
+            && crate::shortcuts::take_escape_unhandled()
+            && let Some(app) = crate::android::app()
+        {
+            crate::android::move_to_background(&app);
         }
     }
 }

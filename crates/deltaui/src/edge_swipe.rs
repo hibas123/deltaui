@@ -1,5 +1,9 @@
 //! Swipes from a screen edge (opening a drawer). The host reports touches; a finger that starts
 //! at the edge and moves into the window fires the handlers registered for that edge.
+//!
+//! The web host doesn't report touches here yet (a drawer on a phone's browser opens only with
+//! its button), so there only the registration is used.
+#![cfg_attr(target_arch = "wasm32", allow(dead_code))]
 
 use std::cell::RefCell;
 use std::collections::HashMap;

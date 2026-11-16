@@ -13,14 +13,6 @@ pub struct CornerRadius {
 }
 
 impl CornerRadius {
-    #[allow(dead_code)]
-    pub(crate) fn static_default() -> &'static Self {
-        static DEFAULT: CornerRadius = CornerRadius::all(Length::ZERO);
-        &DEFAULT
-    }
-}
-
-impl CornerRadius {
     /// Creates new `CornerRadius` with the same value on every corner.
     pub const fn all(radius: Length) -> Self {
         Self::new(radius, radius, radius, radius)

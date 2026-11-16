@@ -1,4 +1,4 @@
-//! Themes: color tokens that are turned into Masonry default properties.
+//! Themes: color tokens and the default look of every widget.
 //!
 //! The current theme lives in a global signal, so styles that read [`theme()`] update
 //! automatically when [`set_theme`] is called.

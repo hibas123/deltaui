@@ -100,10 +100,7 @@ pub enum RadialGradientShape {
     CircleTo(RadialGradientExtent),
     /// A circle with a fixed radius.
     FixedCircle(Length),
-    // TODO - Add following and remove #[non_exhaustive]:
-    // EllipseTo(RadialGradientExtent),
-    // FixedEllipse(f64),
-    // EllipsePercentage(f64),
+    // Ellipses are not supported; the enum is `#[non_exhaustive]` so they can be added.
 }
 
 /// An enum for different ways a radial gradient can be sized based on the surrounding box.
@@ -327,7 +324,7 @@ impl GradientShape {
     ) -> peniko::GradientKind {
         let center = center.resolve(rect);
 
-        // TODO: We'd like to write:
+        // This would be the direct translation:
         #[cfg(false)]
         peniko::GradientKind::Sweep {
             center,

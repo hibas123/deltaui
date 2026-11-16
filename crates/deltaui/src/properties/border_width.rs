@@ -9,19 +9,6 @@ pub struct BorderWidth {
     pub width: Length,
 }
 
-// TODO - To match CSS, we should use a non-zero default width
-// and a "border style" of "None".
-
-impl BorderWidth {
-    #[allow(dead_code)]
-    pub(crate) fn static_default() -> &'static Self {
-        static DEFAULT: BorderWidth = BorderWidth {
-            width: Length::ZERO,
-        };
-        &DEFAULT
-    }
-}
-
 impl BorderWidth {
     /// Creates new `BorderWidth` with given value.
     pub const fn all(width: Length) -> Self {

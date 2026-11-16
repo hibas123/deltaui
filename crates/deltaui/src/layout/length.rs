@@ -37,8 +37,6 @@ impl Length {
     #[track_caller]
     pub fn px(value: f64) -> Self {
         if value < 0. || !value.is_finite() {
-            // TODO - Make const once const formatting is allowed.
-            // (aka see you in 2030)
             debug_panic!("Invalid length value '{value}'");
             return Self::ZERO;
         }

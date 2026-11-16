@@ -14,14 +14,6 @@ pub struct Padding {
     pub bottom: Length,
 }
 
-impl Padding {
-    #[allow(dead_code)]
-    pub(crate) fn static_default() -> &'static Self {
-        static DEFAULT: Padding = Padding::ZERO;
-        &DEFAULT
-    }
-}
-
 impl From<Length> for Padding {
     /// Converts the value to a `Padding` object with that amount of padding on all edges.
     fn from(value: Length) -> Self {

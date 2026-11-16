@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use accesskit::Role;
 use deltaui_reactive::{Effect, Signal, untrack};
-use kurbo::{Arc as KArc, BezPath, Circle, Point, Rect, RoundedRect, Size as KSize, Stroke};
+use kurbo::{Arc as KArc, BezPath, Circle, Point, RoundedRect, Size as KSize, Stroke};
 use peniko::Color;
 use taffy::Style as TStyle;
 use taffy::prelude::*;
@@ -14,27 +14,8 @@ use crate::haptics::{Haptic, haptic};
 use crate::style::Style;
 use crate::theme::{theme, theme_peek};
 use crate::tree::*;
-use crate::view::{BaseStyle, Element, IntoText, TextSource, View, ViewExt, apply_style, bind};
+use crate::view::{Element, IntoText, TextSource, View, ViewExt, apply_style};
 use crate::widgets::basic::{Align, column, row, text};
-
-#[allow(dead_code)]
-/// A view made of a finished node and the look to apply to it.
-pub(crate) struct Skin {
-    pub(crate) element: Element,
-    pub(crate) base: Option<BaseStyle>,
-}
-
-impl View for Skin {
-    fn base_style(&self) -> Option<BaseStyle> {
-        self.base.clone()
-    }
-    fn build(self) -> Element {
-        crate::view::build_styled(self)
-    }
-    fn build_unstyled(self) -> Element {
-        self.element
-    }
-}
 
 /// Builds a custom leaf of a fixed size (or measured by `measure`).
 pub(crate) fn custom_leaf(
@@ -77,6 +58,7 @@ thread_local! {
 }
 
 /// Whether anything visible redraws every frame (an idle app must not).
+#[cfg(feature = "testing")]
 pub(crate) fn animating() -> bool {
     ANIMATED.with(|a| {
         a.borrow()
@@ -133,12 +115,6 @@ pub(crate) fn focus_ring(p: &mut imaging::Painter<'_>, shape: RoundedRect, state
     if state.focused {
         p.stroke(shape, &Stroke::new(2.0), theme_peek(|t| t.focus))
             .draw();
-    }
-}
-
-fn shared_label(id: NodeId, label: Option<&str>) {
-    if let Some(l) = label {
-        with_tree(|t| t.set_label(id, Some(Rc::from(l))));
     }
 }
 
@@ -1011,10 +987,4 @@ pub fn badge(label: impl IntoText) -> Element {
             st.merged(&th.components.badge).merged(&s)
         })),
     )
-}
-
-#[allow(dead_code)]
-fn unused(_: Rect, _: Option<&str>) {
-    shared_label(taffy::NodeId::new(0), None);
-    let _ = bind(|| 0, |_: i32| {});
 }

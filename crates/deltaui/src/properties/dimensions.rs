@@ -4,20 +4,12 @@ use crate::layout::{Dim, Length};
 
 /// The size of the widget, including borders and padding.
 ///
-/// Generally this is meant to be used as a write-only property.
-/// Masonry will automatically resolve the dimensions to actual numbers during the layout pass.
+/// Generally this is meant to be used as a write-only property: layout resolves the dimensions
+/// to actual numbers.
 #[derive(Copy, Clone, Debug, Default, PartialEq)]
 pub struct Dimensions {
     width: Dim,
     height: Dim,
-}
-
-impl Dimensions {
-    #[allow(dead_code)]
-    pub(crate) fn static_default() -> &'static Self {
-        static DEFAULT: Dimensions = Dimensions::AUTO;
-        &DEFAULT
-    }
 }
 
 impl From<Dim> for Dimensions {

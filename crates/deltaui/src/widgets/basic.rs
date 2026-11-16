@@ -3,11 +3,9 @@
 use std::rc::Rc;
 
 use accesskit::Role;
-use deltaui_reactive::Signal;
 use taffy::Style as TStyle;
 use taffy::prelude::*;
 
-use crate::control::Fragment;
 use crate::text::{Overflow, TextStyle};
 use crate::tree::*;
 use crate::view::{BaseStyle, Child, Element, IntoText, TextSource, View, ViewSeq, build_styled};
@@ -657,6 +655,3 @@ pub fn spacer() -> Element {
     with_tree(|t| t.set_spec(e.id, |s| s.flex = Some(1.0)));
     e
 }
-
-#[allow(dead_code)]
-fn _unused(_: Signal<()>, _: Fragment) {}

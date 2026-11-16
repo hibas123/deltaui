@@ -1,4 +1,4 @@
-//! Accessibility on the web: mirrors Masonry's AccessKit tree into hidden DOM elements
+//! Accessibility on the web: mirrors the AccessKit tree into hidden DOM elements
 //! with ARIA roles and labels, so screen readers can read and operate the canvas app.
 //!
 //! - Every AccessKit node becomes a `<div>` with `role`/`aria-*` attributes, nested like
@@ -6,7 +6,7 @@
 //! - Keyboard focus stays on the hidden text field; the focused node is announced through
 //!   `aria-activedescendant`.
 //! - A click on a mirrored element (e.g. a screen reader activating a button) is forwarded
-//!   to Masonry as an AccessKit `Click` action.
+//!   to the app as an AccessKit `Click` action.
 
 use std::collections::{HashMap, HashSet};
 
@@ -25,7 +25,7 @@ pub(crate) struct A11yMirror {
 }
 
 /// One mirrored node: its element plus what was last written to the DOM, so updates only
-/// touch what changed (Masonry re-sends nodes often, e.g. for every scroll frame).
+/// touch what changed (the tree update re-sends nodes often, e.g. for every scroll frame).
 struct Mirrored {
     element: HtmlElement,
     attrs: Attrs,

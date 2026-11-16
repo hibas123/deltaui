@@ -1,12 +1,11 @@
 # Forks and patches
 
-deltaui builds on a few crates (deltaui no longer depends on Masonry: its layout and property value types, and the box and text painting helpers, are copied into `layout/`, `properties/` and `paint_util.rs`) that that need changes we can't wait for upstream
-to make. Each is a fork (on `git.hibas.dev`) whose patched crates are **published on crates.io
+deltaui builds on a few crates that need changes we can't wait for upstream to make. Each is a fork (on `git.hibas.dev`) whose patched crates are **published on crates.io
 under the `deltaui_` prefix**, so `deltaui` itself can be published: a crate on crates.io can't
 depend on git repositories, and `[patch.crates-io]` isn't passed on to the people who depend
 on it.
 
-The published crates keep the original *library* name (`[lib] name = "masonry"`), and the
+The published crates keep the original *library* name (`[lib] name = "winit"`), and the
 workspace renames the dependency (`package = "deltaui_winit"`), so the code says `winit::…`.
 
 Every fork has a branch with our commits on top of the upstream release or commit, and a
@@ -15,9 +14,7 @@ commit on top (`publish` branches).
 
 | Published as | Fork | Based on | Why |
 |---|---|---|---|
-| `deltaui_masonry`, `deltaui_masonry_core`, `deltaui_masonry_winit`, `deltaui_masonry_imaging`, `deltaui_masonry_testing` | `deltaui/xilem` | linebender/xilem `271a27a` | Per-corner radius, accent bars and corner marks, inherited properties (text color), the `hovered-within` class, the update-properties pass, stacked-shadow fallback, progress-bar label, `Portal::follow_end`, text-area scrolling to the caret. See `masonry/PATCHES.md`. |
-| `deltaui_tree_arena`, `deltaui_include_doc_path` | `deltaui/xilem` | linebender/xilem `271a27a` | Unchanged, but the Masonry crates need the versions from that commit (not the released ones). |
-| `deltaui_winit` | `deltaui/winit` | tag `v0.30.13` | Android soft-keyboard text input (`TextEvent` to IME events). |
+| `deltaui_winit` | `deltaui/winit` | tag `v0.30.13` | Android: soft-keyboard text input (`TextEvent` to IME events), the editor action as an Enter key, `Destroy` leaves the event loop, the time of a touch event. See `PATCHES.md`. |
 | `deltaui_accesskit_android` | `DeltaUI/accesskit` | release `0.7.5` | A Java exception while raising events no longer aborts the app. |
 | `deltaui_accesskit_winit` | `DeltaUI/accesskit` | release `0.32.2` | Unchanged, but it has to use `deltaui_winit` and `deltaui_accesskit_android`. Used on Windows, macOS and Android; on Linux we use `accesskit_unix` 0.22 directly (`access.rs`), because the adapter inside 0.32.2 waits for `ScreenReaderEnabled`, which at-spi2-core 2.60+ no longer has. |
 | `deltaui_ui_events_winit` | fork of endoli/ui-events | tag `v0.3.0` | Unchanged, but it has to use `deltaui_winit`. |
@@ -34,12 +31,9 @@ copies of those either.
 Each crate can only be published after the ones it depends on:
 
 1. `deltaui_vello_common`, then `deltaui_vello_cpu` and `deltaui_vello_hybrid`
-2. `deltaui_winit`, `deltaui_accesskit_android`, `deltaui_imaging_vello_hybrid`,
-   `deltaui_tree_arena`, `deltaui_include_doc_path`
-3. `deltaui_accesskit_winit`, `deltaui_ui_events_winit`, `deltaui_masonry_core`
-4. `deltaui_masonry_testing`, `deltaui_masonry`, `deltaui_masonry_imaging`
-5. `deltaui_masonry_winit`
-6. `deltaui_reactive`, `deltaui_macros`, `deltaui`
+2. `deltaui_winit`, `deltaui_accesskit_android`, `deltaui_imaging_vello_hybrid`
+3. `deltaui_accesskit_winit`, `deltaui_ui_events_winit`
+4. `deltaui_reactive`, `deltaui_macros`, `deltaui`
 
 Use `cargo publish --dry-run` first. A published version can't be changed, only yanked.
 
@@ -48,19 +42,24 @@ Use `cargo publish --dry-run` first. A published version can't be changed, only 
 1. Commit to the fork and add the change to its `PATCHES.md`.
 2. Raise the version of the crate (a published version can't be replaced), publish it and the
    crates that depend on it, and raise the version in the workspace `Cargo.toml`.
-3. Run the tests: the headless harness exercises the Masonry patches (`crates/deltaui/tests`).
+3. Run the tests (`crates/deltaui/tests`); the Android patches need a run on a device.
 
 To try a change before publishing, pass the fork's directory in a config file:
-`cargo --config local.toml test`, with `[patch.crates-io] deltaui_masonry = { path = "…" }`.
+`cargo --config local.toml test`, with `[patch.crates-io] deltaui_winit = { path = "…" }`.
 
 ## Rebasing on upstream
 
-Rebase the fork's branch on upstream's new release or commit, resolve conflicts (the
-styling patches are in `masonry/src/properties` and the passes in `masonry_core/src/passes`),
-and publish the result with new versions. The longer a rebase waits, the more there is to
-resolve. Changes that aren't specific to deltaui (the update-properties order, the
-`hovered-within` class, the progress-bar label, `follow_end`) are candidates to send upstream,
-which would shrink the fork.
+Rebase the fork's branch on upstream's new release or commit, resolve conflicts, and publish
+the result with new versions. The longer a rebase waits, the more there is to resolve. Changes
+that aren't specific to deltaui are candidates to send upstream, which shrinks the fork.
+
+## Former forks
+
+Masonry (`deltaui/xilem`, published as `deltaui_masonry*`, `deltaui_tree_arena` and
+`deltaui_include_doc_path`) is no longer a dependency: deltaui has its own core, and the layout
+and property value types and the box and text painting helpers were copied into `layout/`,
+`properties/` and `paint_util.rs`. The published versions stay on crates.io (old deltaui
+versions resolve them); the fork gets no more changes.
 
 ## Dropping a patch
 

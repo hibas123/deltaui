@@ -871,8 +871,8 @@ impl Tree {
         if block_default && st.width.is_none() {
             s.align_self = Some(AlignItems::STRETCH);
         }
-        // A stack with a growing child fills the parent's cross axis (as the old Masonry flex
-        // did): otherwise the child has nothing to grow into.
+        // A stack with a growing child fills the parent's cross axis: otherwise the child has
+        // nothing to grow into.
         if pdisp == Display::Flex
             && n.parent.is_some()
             && s.display == Display::Flex

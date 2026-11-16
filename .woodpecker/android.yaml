@@ -1,4 +1,5 @@
-# Builds the Android library for arm64 (cargo check; the APK itself is built by android/build.sh).
+# Lints the Android library for arm64 (clippy, warnings are errors; the APK itself is built by
+# android/build.sh).
 # It needs the NDK, so it runs on request (a manual run in the Woodpecker UI) or on a cron job
 # (add one in the repository settings), not on every push.
 
@@ -25,4 +26,7 @@ steps:
       - export CXX_aarch64_linux_android=$BIN/aarch64-linux-android$API-clang++
       - export AR_aarch64_linux_android=$BIN/llvm-ar
       - export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$BIN/aarch64-linux-android$API-clang
-      - cargo check --locked -p gallery --target aarch64-linux-android
+      - rustup component add clippy
+      # `missing_const_for_thread_local` misfires on Android (clippy 1.98): it flags
+      # `thread_local!`s that already use `const { }`, since the macro expands differently there.
+      - cargo clippy --locked --no-deps -p deltaui -p deltaui_reactive -p gallery --target aarch64-linux-android -- -D warnings -A clippy::cargo_common_metadata -A clippy::missing_const_for_thread_local

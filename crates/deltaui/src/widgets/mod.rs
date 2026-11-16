@@ -61,6 +61,8 @@ pub use dialogs::{
     AlertDialog, ConfirmDialog, DialogFuture, PromptDialog, alert, confirm, dialog_style,
     dialog_title_style, prompt,
 };
+// The built-in file picker (not on the web) and the camera dialog.
+#[cfg(any(not(target_arch = "wasm32"), feature = "camera"))]
 pub(crate) use dialogs::{main_button, show as show_modal};
 pub use display::{
     AsyncImageView, Fit, ImageError, ImageSource, ImageView, MAX_IMAGE_SIDE, canvas, image,

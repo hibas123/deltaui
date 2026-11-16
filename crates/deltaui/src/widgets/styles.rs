@@ -1,7 +1,6 @@
 //! The look of each widget, from the theme's tokens. A widget applies its style reactively, so
 //! a theme change restyles it.
 
-use crate::layout::Length;
 use peniko::Color;
 
 use crate::style::Style;
@@ -102,6 +101,3 @@ pub(crate) fn card(s: Style) -> Style {
         with_component(st, &t.components.card).merged(&s)
     })
 }
-
-#[allow(dead_code)]
-pub(crate) fn unused(_: Color, _: Length) {}

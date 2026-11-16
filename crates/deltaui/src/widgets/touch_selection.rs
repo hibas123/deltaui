@@ -73,11 +73,6 @@ impl TouchUi {
     pub(crate) fn show_menu(&self, on: bool) {
         self.menu.set_if_changed(on);
     }
-
-    #[allow(dead_code)]
-    pub(crate) fn toggle_menu(&self) {
-        self.menu.set(!untrack(|| self.menu.get()));
-    }
 }
 
 /// Creates the layers of a field; they show while the state says so.

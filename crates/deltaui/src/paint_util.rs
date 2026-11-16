@@ -12,7 +12,7 @@ use crate::properties::{
     AccentBar, Background, BorderColor, BorderWidth, BoxShadow, CornerMarks, CornerRadius,
 };
 
-/// The Parley [`Brush`] used within Masonry.
+/// The Parley [`Brush`] used for text.
 ///
 /// This enables updating of brush details without performing relayouts;
 /// the inner values are indexes into the `brushes` argument to [`render_text()`].
@@ -29,7 +29,6 @@ pub fn render_text(
     transform: Affine,
     layout: &Layout<BrushIndex>,
     brushes: &[Brush],
-    // TODO: Should this be part of `BrushIndex` (i.e. `brushes`)?
     hint: bool,
 ) {
     for line in layout.lines() {
@@ -155,9 +154,8 @@ pub fn paint_background(
     if !background.is_visible() {
         return;
     }
-    // TODO: Fix remaining issues, see https://github.com/linebender/xilem/issues/1592
-    //    1. Don't subtract the border from the background rect. Will need solution for border
-    //       painting, as background should go exactly to the outer border and not beyond.
+    // The background is inset by the border (linebender/xilem#1592): drawing it to the outer
+    // edge would need the border to be painted over it exactly.
     let bg_rect = border_width.bg_rect(border_box, corner_radius);
     let bg_brush = background.get_peniko_brush_for_rect(bg_rect.rect());
     painter.fill(bg_rect, &bg_brush).draw();

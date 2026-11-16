@@ -10,10 +10,6 @@ pub struct BorderColor {
 
 // ---
 
-// TODO - The default border color in CSS is `currentcolor`,
-// the color text is displayed in.
-// Do we want to implement that?
-
 impl BorderColor {
     pub(crate) fn static_default() -> &'static Self {
         static DEFAULT: BorderColor = BorderColor {

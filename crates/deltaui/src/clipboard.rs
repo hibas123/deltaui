@@ -39,14 +39,8 @@ pub async fn read_text() -> Option<String> {
 /// The system's `ClipboardManager` over JNI.
 #[cfg(target_os = "android")]
 pub(crate) mod backend {
-    /// Text fields copy through a hook (Masonry's own clipboard does nothing here).
+    /// Nothing to connect: every call goes through JNI.
     pub(crate) fn init(_: &winit::window::Window) {}
-    /// There is no Ctrl+V binding in Masonry that works here: paste is ours.
-    pub(crate) fn handles_paste() -> bool {
-        true
-    }
-    pub(crate) fn forward_x11_to_wayland() {}
-    pub(crate) fn forget_forwarded() {}
     pub(crate) fn write(text: &str) -> bool {
         crate::android::app().is_some_and(|app| crate::android::clipboard_write(&app, text))
     }
@@ -66,7 +60,8 @@ pub(crate) mod backend {
 
     thread_local! {
         static SYSTEM: RefCell<Option<Box<dyn ClipboardProvider>>> = const { RefCell::new(None) };
-        /// Whether `SYSTEM` talks to Wayland directly (then we also handle paste in text fields).
+        /// Whether `SYSTEM` talks to Wayland directly (then reading tries the data-control
+        /// protocol first).
         static WAYLAND: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     }
 
@@ -109,48 +104,6 @@ pub(crate) mod backend {
         if let Some(clipboard) = SYSTEM.with(|s| s.borrow_mut().take()) {
             std::mem::forget(clipboard);
         }
-    }
-
-    #[allow(dead_code)]
-    /// Whether paste in text fields should read from us (Masonry's own clipboard is X11).
-    pub(crate) fn handles_paste() -> bool {
-        WAYLAND.with(|w| w.get())
-    }
-
-    thread_local! {
-        static X11: RefCell<Option<copypasta::ClipboardContext>> = const { RefCell::new(None) };
-        static FORWARDED: RefCell<Option<String>> = const { RefCell::new(None) };
-    }
-
-    #[allow(dead_code)]
-    /// Copy and cut in Masonry's text fields only reach the X11 clipboard. After such a key
-    /// press, take what they put there and publish it on the Wayland clipboard too.
-    pub(crate) fn forward_x11_to_wayland() {
-        if !WAYLAND.with(|w| w.get()) {
-            return;
-        }
-        let text = X11.with(|x| {
-            let mut x = x.borrow_mut();
-            if x.is_none() {
-                *x = copypasta::ClipboardContext::new().ok();
-            }
-            x.as_mut().and_then(|c| c.get_contents().ok())
-        });
-        let Some(text) = text.filter(|t| !t.is_empty()) else {
-            return;
-        };
-        if FORWARDED.with(|f| f.borrow().as_deref() == Some(text.as_str())) {
-            return;
-        }
-        FORWARDED.with(|f| *f.borrow_mut() = Some(text.clone()));
-        write(&text);
-    }
-
-    #[allow(dead_code)]
-    /// Other apps may have copied something since: the next copy is forwarded even if the
-    /// text equals the last one.
-    pub(crate) fn forget_forwarded() {
-        FORWARDED.with(|f| *f.borrow_mut() = None);
     }
 
     pub(crate) fn write(text: &str) -> bool {

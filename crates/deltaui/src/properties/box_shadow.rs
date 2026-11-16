@@ -3,13 +3,8 @@ use imaging::{BlurredRoundedRect, Composite, Painter};
 use kurbo::{Affine, BezPath, Insets, Point, Rect, RoundedRect, Shape as _};
 use peniko::color::{AlphaColor, Srgb};
 
-// TODO - This is a first implementation of box shadows. A full version would need
-// to address the following points:
-// - Inset shadows: CSS shadows can be either drop shadows (behind element) or inset
-// shadows (inside element). We should implement both and add an `inset` attribute.
-// - Spread radius: CSS shadow can change size without changing the blur level using
-// a "spread radius" value. We should implement it and add a `spread_radius` value.
-// - Corner radius: Right now take our widget's corner radii, and average them to draw a shadow with a single corner radius. Ideally we'd like to match individual values.
+// Limits: only drop shadows (no inset ones), no spread radius, and one corner radius for the
+// shadow (the average of the widget's four).
 
 /// The drop shadow of a widget.
 ///

@@ -168,8 +168,6 @@ pub(crate) struct OverlaySpec {
 /// A shown overlay: its root and the node focused before it opened.
 pub(crate) struct Overlay {
     pub root: NodeId,
-    #[allow(dead_code)]
-    pub content: NodeId,
     win: WinId,
     previous_focus: Option<NodeId>,
     group: Option<LayerGroup>,
@@ -370,7 +368,6 @@ pub(crate) fn open_overlay(
     }
     Overlay {
         root,
-        content,
         win,
         previous_focus,
         group: spec.group.clone(),
