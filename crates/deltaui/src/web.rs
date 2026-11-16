@@ -882,9 +882,10 @@ fn install_listeners(canvas: &HtmlCanvasElement, input: &HtmlTextAreaElement) {
             f64::from(e.client_x()) - rect.left(),
             f64::from(e.client_y()) - rect.top(),
         );
+        let (line, page) = crate::theme::theme_peek(|t| t.wheel_steps());
         let unit = match e.delta_mode() {
-            1 => 48.0,
-            2 => 400.0,
+            1 => line,
+            2 => page,
             _ => 1.0,
         };
         let (dx, dy) = (e.delta_x() * unit, e.delta_y() * unit);
