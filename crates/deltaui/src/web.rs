@@ -1022,6 +1022,15 @@ fn install_listeners(canvas: &HtmlCanvasElement, input: &HtmlTextAreaElement) {
 
     let win: web_sys::EventTarget = window_().unchecked_into();
     listen::<Event>(&win, "resize", true, |_| request_frame());
+    // The canvas fills its container, which can change size without the window doing so
+    // (a sidebar opening, a flex layout around a mounted app): draw a frame when it does.
+    let observer = Closure::<dyn FnMut(js_sys::Array)>::new(|_| request_frame());
+    if let Ok(ro) = web_sys::ResizeObserver::new(observer.as_ref().unchecked_ref()) {
+        ro.observe(canvas);
+        // Lives as long as the page, like the listeners.
+        std::mem::forget(ro);
+    }
+    observer.forget();
     listen::<Event>(&win, "focus", true, |_| {
         with_shell(|s| s.handle.report_focus(true));
     });
