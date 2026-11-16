@@ -1150,6 +1150,46 @@ pub fn commit_text(win: WinId, s: &str) -> bool {
     }
 }
 
+thread_local! {
+    /// Text fields' "replace the whole text" handlers, by node (see [`register_replace_text`]).
+    static REPLACE_TEXT: std::cell::RefCell<std::collections::HashMap<NodeId, std::rc::Rc<dyn Fn(&str)>>> =
+        Default::default();
+}
+
+/// Registers what replaces the whole text of the text field `id` (a screen reader's or
+/// automation's "set value"), until the current owner is cleaned up.
+pub(crate) fn register_replace_text(id: NodeId, f: std::rc::Rc<dyn Fn(&str)>) {
+    REPLACE_TEXT.with(|m| m.borrow_mut().insert(id, f));
+    deltaui_reactive::on_cleanup(move || {
+        let _ = REPLACE_TEXT.try_with(|m| m.borrow_mut().remove(&id));
+    });
+}
+
+/// Replaces the text of the text field `id` (or of the field it belongs to) with `s`. Returns
+/// whether there was one.
+pub(crate) fn replace_text(id: NodeId, s: &str) -> bool {
+    let handler = with_tree(|t| {
+        let mut cur = Some(id);
+        while let Some(i) = cur {
+            if !t.exists(i) {
+                return None;
+            }
+            if let Some(h) = REPLACE_TEXT.with(|m| m.borrow().get(&i).cloned()) {
+                return Some(h);
+            }
+            cur = t.node(i).parent;
+        }
+        None
+    });
+    match handler {
+        Some(h) => {
+            h(s);
+            true
+        }
+        None => false,
+    }
+}
+
 /// A composition in progress (preedit text and the caret inside it) for the focused node.
 pub fn preedit(win: WinId, s: &str, cursor: Option<(usize, usize)>) -> bool {
     let handler = with_tree(|t| {

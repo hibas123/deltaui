@@ -220,3 +220,47 @@ fn search_field_autofocus_and_escape_on_empty() {
     h.press_key(NamedKey::Escape);
     assert_eq!(closed.get(), 1, "second Escape closes");
 }
+
+/// INC-09: the app rewriting the bound value (normalizing, masking) keeps the caret where it was.
+#[test]
+fn writing_the_value_from_outside_keeps_the_caret() {
+    let mut sig = None;
+    let mut h = Harness::with_size(400, 300, || {
+        let v = signal(String::new());
+        sig = Some(v);
+        text_input(v)
+    });
+    let v = sig.unwrap();
+    let input = h.inputs()[0];
+    h.focus(input);
+    v.set("hello".into());
+    h.pump();
+    h.type_text("!");
+    assert_eq!(
+        v.get_untracked(),
+        "hello!",
+        "a value set while empty puts the caret at the end"
+    );
+    h.press_key(NamedKey::Home);
+    h.type_text("A");
+    assert_eq!(v.get_untracked(), "Ahello!");
+    // Upper-case while the caret is after "A": it stays there.
+    v.set(v.get_untracked().to_uppercase());
+    h.pump();
+    h.type_text("B");
+    assert_eq!(v.get_untracked(), "ABHELLO!");
+    // Text inserted before the caret moves it along; text after it doesn't.
+    v.set(format!(">>{}", v.get_untracked()));
+    h.pump();
+    h.type_text("C");
+    assert_eq!(v.get_untracked(), ">>ABCHELLO!");
+    v.set(format!("{}??", v.get_untracked()));
+    h.pump();
+    h.type_text("D");
+    assert_eq!(v.get_untracked(), ">>ABCDHELLO!??");
+    // A shorter text clamps the caret.
+    v.set("x".into());
+    h.pump();
+    h.type_text("y");
+    assert_eq!(v.get_untracked(), "xy");
+}

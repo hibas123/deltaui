@@ -237,7 +237,10 @@ pub(crate) fn do_action(win: WinId, req: &ActionRequest) {
         Action::SetValue => {
             if let Some(ActionData::Value(v)) = &req.data {
                 crate::input::focus(id);
-                crate::input::commit_text(win, v);
+                // A value replaces the text; other nodes that take text get it inserted.
+                if !crate::input::replace_text(id, v) {
+                    crate::input::commit_text(win, v);
+                }
             }
         }
         _ => {}

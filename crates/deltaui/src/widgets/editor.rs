@@ -182,10 +182,28 @@ impl Ed {
         }
     }
 
+    /// Replaces the text with one that came from outside (the value signal). The selection
+    /// follows the change: offsets before the changed part stay, offsets after it keep their
+    /// distance from the end, offsets inside it go to the end of the new part. The scroll
+    /// position stays unless the caret would leave the view.
     fn set_text(&mut self, text: &str) {
         if self.editor.is_composing() {
             self.with_driver(|d| d.clear_compose());
         }
+        let old = self.text();
+        let to_char = |byte: usize| {
+            if self.password {
+                byte / BULLET_LEN
+            } else {
+                old.get(..byte).map_or(0, |s| s.chars().count())
+            }
+        };
+        let sel = self.editor.raw_selection();
+        let (anchor, focus) = (to_char(sel.anchor().index()), to_char(sel.focus().index()));
+        let (anchor, focus) = (
+            map_offset(&old, text, anchor),
+            map_offset(&old, text, focus),
+        );
         if self.password {
             self.real = text.to_owned();
             let bullets = BULLET.repeat(text.chars().count());
@@ -193,8 +211,18 @@ impl Ed {
         } else {
             self.editor.set_text(text);
         }
-        self.with_driver(|d| d.move_to_text_end());
-        self.scroll = (0.0, 0.0);
+        let to_byte = |chars: usize| {
+            if self.password {
+                chars * BULLET_LEN
+            } else {
+                text.char_indices()
+                    .nth(chars)
+                    .map_or(text.len(), |(i, _)| i)
+            }
+        };
+        let (anchor, focus) = (to_byte(anchor), to_byte(focus));
+        self.with_driver(|d| d.select_byte_range(anchor, focus));
+        self.ensure_caret_visible();
     }
 
     fn selection_chars(&self) -> (usize, usize) {
@@ -265,8 +293,16 @@ impl Ed {
         });
     }
 
-    fn line_height(&self) -> f32 {
-        self.applied_size * 1.35
+    /// The height of a line of text as the font has it (from the current layout; an estimate
+    /// while there is none).
+    fn line_height(&mut self) -> f32 {
+        let measured = with_fonts(|fo| {
+            let layout = self.editor.layout(&mut fo.fcx, &mut fo.lcx);
+            layout.lines().next().map(|l| l.metrics().line_height)
+        });
+        measured
+            .filter(|h| *h > 0.0)
+            .unwrap_or(self.applied_size * 1.35)
     }
 
     fn measure(&mut self, width: Option<f32>) -> (f32, f32) {
@@ -304,16 +340,17 @@ impl Ed {
             (at(first.x0, first.y1), at(last.x1, last.y1), false)
         };
         // A caret scrolled out of the field has no handle.
+        let line_height = self.line_height() as f64;
         let inside = |p: Point| {
             p.x >= origin.0 - 1.0
                 && p.x <= origin.0 + self.size.0 + 1.0
                 && p.y >= origin.1 - 1.0
-                && p.y <= origin.1 + self.size.1 + self.line_height() as f64 + 1.0
+                && p.y <= origin.1 + self.size.1 + line_height + 1.0
         };
         (inside(start) && inside(end)).then_some(Geo {
             start,
             end,
-            line_height: self.line_height() as f64,
+            line_height,
             collapsed,
         })
     }
@@ -1125,12 +1162,45 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
         h.pointer = Some(pointer);
         h.wheel = Some(wheel);
         h.focus = Some(focus);
-        h.text = Some(insert);
+        h.text = Some(insert.clone());
         h.preedit = Some(preedit);
+    });
+    crate::input::register_replace_text(wrapper, {
+        let ed = ed.clone();
+        Rc::new(move |s: &str| {
+            ed.borrow_mut().with_driver(|d| d.select_all());
+            insert(s);
+        })
     });
 
     if autofocus {
         crate::input::focus_when_mounted(wrapper, 8);
     }
     Element::new(wrapper)
+}
+
+/// Where the character offset `at` in `old` lands in `new`: before the changed part (or at the
+/// start of a replaced one) it stays, after it it keeps its distance from the end, inside it (or
+/// where text was only inserted) it goes to the end of the new part.
+fn map_offset(old: &str, new: &str, at: usize) -> usize {
+    let old: Vec<char> = old.chars().collect();
+    let new: Vec<char> = new.chars().collect();
+    let prefix = old.iter().zip(&new).take_while(|(a, b)| a == b).count();
+    let max_suffix = old.len().min(new.len()) - prefix;
+    let suffix = old
+        .iter()
+        .rev()
+        .zip(new.iter().rev())
+        .take(max_suffix)
+        .take_while(|(a, b)| a == b)
+        .count();
+    let at = at.min(old.len());
+    let changed_end = old.len() - suffix;
+    if at < prefix || (at == prefix && at < changed_end) {
+        at
+    } else if at > changed_end {
+        new.len() - (old.len() - at)
+    } else {
+        new.len() - suffix
+    }
 }

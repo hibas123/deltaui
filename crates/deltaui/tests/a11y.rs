@@ -78,3 +78,33 @@ fn names_come_from_accessible_name_and_labels_and_decoration_is_left_out() {
         "no empty texts"
     );
 }
+
+/// INC-05: a screen reader's (or automation's) "set value" replaces the text of a field.
+#[test]
+fn set_value_replaces_the_text_of_a_field() {
+    use accesskit::{ActionData, NodeId as AkId};
+    for password in [false, true] {
+        let mut sig = None;
+        let mut h = Harness::with_size(400, 300, || {
+            let v = signal("abc".to_string());
+            sig = Some(v);
+            if password {
+                password_input(v).into_any()
+            } else {
+                text_input(v).into_any()
+            }
+        });
+        let v = sig.unwrap();
+        let input = h.inputs()[0];
+        h.accessibility_action(ActionRequest {
+            action: Action::SetValue,
+            target_tree: TreeId::ROOT,
+            target_node: AkId(u64::from(input)),
+            data: Some(ActionData::Value("xyz".into())),
+        });
+        assert_eq!(v.get_untracked(), "xyz", "password field: {password}");
+        // The caret is at the end of the new text.
+        h.type_text("!");
+        assert_eq!(v.get_untracked(), "xyz!", "password field: {password}");
+    }
+}
