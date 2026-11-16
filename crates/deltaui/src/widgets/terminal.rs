@@ -203,8 +203,8 @@ impl TerminalView {
 
     /// Adds an input line; `f` runs with the command when Enter is pressed. It is up to `f` to
     /// add the command and its output to the lines.
-    pub fn on_submit(mut self, f: impl Fn(String) + 'static) -> Self {
-        self.on_submit = Some(Rc::new(f));
+    pub fn on_submit(mut self, f: impl FnMut(String) + 'static) -> Self {
+        self.on_submit = Some(crate::util::shared1(f));
         self
     }
 }

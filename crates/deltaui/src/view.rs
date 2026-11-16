@@ -511,7 +511,7 @@ pub trait ViewExt: View + Sized {
     /// Accepts payloads of type `T` dropped on this view.
     fn drop_target<T: Clone + 'static>(
         self,
-        on_drop: impl Fn(T) + 'static,
+        on_drop: impl FnMut(T) + 'static,
     ) -> crate::DropTarget<Self, T> {
         crate::widgets::drop_target(self, on_drop)
     }

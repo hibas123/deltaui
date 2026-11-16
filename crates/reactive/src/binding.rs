@@ -158,6 +158,22 @@ impl<T: Clone + 'static> Binding<T> {
     pub fn get_untracked(&self) -> T {
         self.with_untracked(T::clone)
     }
+
+    /// This binding, also calling `f` with every value written through it: what the inputs'
+    /// `on_change` is made of. Changes made to the signal directly don't call it.
+    pub fn on_set(self, f: impl FnMut(T) + 'static) -> Self {
+        let f = std::cell::RefCell::new(f);
+        Binding::new(
+            move || self.get(),
+            move |value: T| {
+                self.set(value.clone());
+                // A callback that sets the value again doesn't call itself.
+                if let Ok(mut f) = f.try_borrow_mut() {
+                    f(value);
+                }
+            },
+        )
+    }
 }
 
 impl<T: 'static> Signal<T> {

@@ -78,6 +78,15 @@ pub struct NumberInputView<T> {
     mods: crate::view::Mods,
 }
 
+impl<T: Steppable> NumberInputView<T> {
+    /// Called when the user changes the value, with the new value. The bound value is set first;
+    /// changes made to it from elsewhere don't call it.
+    pub fn on_change(mut self, f: impl FnMut(T) + 'static) -> Self {
+        self.value = self.value.on_set(f);
+        self
+    }
+}
+
 impl<T> NumberInputView<T> {
     /// How much the −/+ buttons change the value.
     pub fn step(mut self, step: T) -> Self {

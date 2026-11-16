@@ -241,6 +241,15 @@ pub struct DropdownView<T> {
     mods: crate::view::Mods,
 }
 
+impl<T: Clone + PartialEq + 'static> DropdownView<T> {
+    /// Called when the user changes the value, with the chosen option. The bound value is set first;
+    /// changes made to it from elsewhere don't call it.
+    pub fn on_change(mut self, f: impl FnMut(T) + 'static) -> Self {
+        self.value = self.value.on_set(f);
+        self
+    }
+}
+
 impl<T> DropdownView<T> {
     /// Shown when the value matches no option.
     pub fn placeholder(mut self, text: impl crate::view::IntoText) -> Self {
@@ -519,6 +528,15 @@ pub struct ComboboxView {
 }
 
 impl ComboboxView {
+    /// Called when the user changes the value, with the new text. The bound value is set first;
+    /// changes made to it from elsewhere don't call it.
+    pub fn on_change(mut self, f: impl FnMut(String) + 'static) -> Self {
+        self.value = self.value.on_set(f);
+        self
+    }
+}
+
+impl ComboboxView {
     /// Hint text shown while the field is empty.
     pub fn placeholder(mut self, text: impl crate::view::IntoText) -> Self {
         self.placeholder = Some(text.into_text());
@@ -526,8 +544,8 @@ impl ComboboxView {
     }
 
     /// Called when Enter is pressed with no suggestion highlighted, with the typed text.
-    pub fn on_submit(mut self, f: impl Fn(String) + 'static) -> Self {
-        self.on_submit = Some(Rc::new(f));
+    pub fn on_submit(mut self, f: impl FnMut(String) + 'static) -> Self {
+        self.on_submit = Some(crate::util::shared1(f));
         self
     }
 
@@ -539,8 +557,8 @@ impl ComboboxView {
     }
 
     /// Called when a suggestion is taken (after `value` was set to it).
-    pub fn on_select(mut self, f: impl Fn(String) + 'static) -> Self {
-        self.on_select = Some(Rc::new(f));
+    pub fn on_select(mut self, f: impl FnMut(String) + 'static) -> Self {
+        self.on_select = Some(crate::util::shared1(f));
         self
     }
 }

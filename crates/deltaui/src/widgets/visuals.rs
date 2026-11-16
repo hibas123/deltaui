@@ -128,6 +128,15 @@ pub struct ColorPickerView {
 }
 
 impl ColorPickerView {
+    /// Called when the user changes the value, with the new color. The bound value is set first;
+    /// changes made to it from elsewhere don't call it.
+    pub fn on_change(mut self, f: impl FnMut(crate::Color) + 'static) -> Self {
+        self.value = self.value.on_set(f);
+        self
+    }
+}
+
+impl ColorPickerView {
     /// Adds an opacity slider (default: colors are opaque).
     pub fn alpha(mut self) -> Self {
         self.alpha = true;

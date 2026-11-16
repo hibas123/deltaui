@@ -50,3 +50,16 @@ text_input(item.lens(|i| i.name.clone(), |i, n| i.name = n))
 
 A custom component that forwarded a `Signal<T>` to an input can take
 `impl Into<Binding<T>>` too.
+
+## One callback convention (API-04)
+
+- `text_input(..).on_change(|t: &str| ..)` and the same on `text_area`: the closure gets a
+  `String` now. Usually nothing to change; a closure with an explicit `&str` parameter takes
+  `String` (or `t: String` and `&t`).
+- `checkbox(..).on_toggle(f)` is `on_change(f)` (the old name still works, deprecated).
+- All callbacks are `FnMut`: closures that compiled still compile; they may now keep state of
+  their own (`let mut count = 0; move || { count += 1; .. }`).
+- New: `on_change` on `switch`, `slider`, `range_slider` (with `(low, high)`), `radio_group`,
+  `segmented`, `dropdown`, `combobox`, `search_field`, `number_input`, `calendar`,
+  `date_picker` and `color_picker`, so an effect that watched the signal to react to user edits
+  can go.

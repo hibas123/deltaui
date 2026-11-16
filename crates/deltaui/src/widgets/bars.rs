@@ -67,6 +67,15 @@ pub struct SegmentedView<T> {
     mods: crate::view::Mods,
 }
 
+impl<T: Clone + PartialEq + 'static> SegmentedView<T> {
+    /// Called when the user changes the value, with the chosen option. The bound value is set first;
+    /// changes made to it from elsewhere don't call it.
+    pub fn on_change(mut self, f: impl FnMut(T) + 'static) -> Self {
+        self.value = self.value.on_set(f);
+        self
+    }
+}
+
 impl<T> SegmentedView<T> {
     /// Tooltips for the segments, in order (useful for icon-only segments).
     pub fn tooltips(mut self, tooltips: impl IntoIterator<Item = impl Into<String>>) -> Self {
@@ -237,12 +246,12 @@ impl ToolbarView {
         mut self,
         icon: impl Into<Icon>,
         label: impl Into<String>,
-        on_click: impl Fn() + 'static,
+        on_click: impl FnMut() + 'static,
     ) -> Self {
         self.items.push(ToolItem::Button {
             icon: icon.into(),
             label: label.into(),
-            on_click: Rc::new(on_click),
+            on_click: crate::util::shared0(on_click),
             active: None,
             show_label: false,
         });
@@ -254,12 +263,12 @@ impl ToolbarView {
         mut self,
         icon: impl Into<Icon>,
         label: impl Into<String>,
-        on_click: impl Fn() + 'static,
+        on_click: impl FnMut() + 'static,
     ) -> Self {
         self.items.push(ToolItem::Button {
             icon: icon.into(),
             label: label.into(),
-            on_click: Rc::new(on_click),
+            on_click: crate::util::shared0(on_click),
             active: None,
             show_label: true,
         });

@@ -257,10 +257,10 @@ impl ScrollView {
     /// `refreshing` true (an `action` or `resource` that is loading, or a signal you set).
     pub fn pull_to_refresh(
         mut self,
-        on_refresh: impl Fn() + 'static,
+        on_refresh: impl FnMut() + 'static,
         refreshing: impl Fn() -> bool + 'static,
     ) -> Self {
-        self.refresh = Some((Rc::new(on_refresh), Box::new(refreshing)));
+        self.refresh = Some((crate::util::shared0(on_refresh), Box::new(refreshing)));
         self
     }
 }

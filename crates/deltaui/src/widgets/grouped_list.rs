@@ -174,7 +174,7 @@ impl GroupedList {
     /// Pull-to-refresh, like [`ScrollView::pull_to_refresh`].
     pub fn pull_to_refresh(
         mut self,
-        on_refresh: impl Fn() + 'static,
+        on_refresh: impl FnMut() + 'static,
         refreshing: impl Fn() -> bool + 'static,
     ) -> Self {
         self.scroll = self.scroll.pull_to_refresh(on_refresh, refreshing);

@@ -322,22 +322,22 @@ pub struct DynamicTabsView<T, K> {
     mods: crate::view::Mods,
 }
 
-impl<T, K> DynamicTabsView<T, K> {
+impl<T, K: 'static> DynamicTabsView<T, K> {
     /// Shows a close button on each tab; `f` should remove the item.
-    pub fn on_close(mut self, f: impl Fn(K) + 'static) -> Self {
-        self.on_close = Some(Rc::new(f));
+    pub fn on_close(mut self, f: impl FnMut(K) + 'static) -> Self {
+        self.on_close = Some(crate::util::shared1(f));
         self
     }
 
     /// Shows a "+" button after the tabs.
-    pub fn on_add(mut self, f: impl Fn() + 'static) -> Self {
-        self.on_add = Some(Rc::new(f));
+    pub fn on_add(mut self, f: impl FnMut() + 'static) -> Self {
+        self.on_add = Some(crate::util::shared0(f));
         self
     }
 
     /// Lets the user drag tabs to reorder them; `f(from, to)` should move the item.
-    pub fn on_reorder(mut self, f: impl Fn(usize, usize) + 'static) -> Self {
-        self.on_reorder = Some(Rc::new(f));
+    pub fn on_reorder(mut self, f: impl FnMut(usize, usize) + 'static) -> Self {
+        self.on_reorder = Some(crate::util::shared2(f));
         self
     }
 }

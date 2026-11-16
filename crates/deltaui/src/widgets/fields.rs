@@ -31,6 +31,71 @@ macro_rules! field_view {
     };
 }
 
+/// The options the three text fields share (`text_input`, `text_area`, `password_input`), so
+/// they can't drift apart.
+macro_rules! text_field_options {
+    ($name:ident) => {
+        impl $name {
+            /// Hint text shown while the field is empty.
+            pub fn placeholder(mut self, text: impl IntoText) -> Self {
+                self.cfg.placeholder = Some(text.into_text());
+                self
+            }
+
+            /// Called with the text when the user submits it: Enter, or Ctrl+Enter (Cmd+Enter
+            /// on macOS) in a text area, where Enter starts a new line.
+            pub fn on_submit(mut self, f: impl FnMut(String) + 'static) -> Self {
+                self.cfg.on_submit = Some(crate::util::shared1(f));
+                self
+            }
+
+            /// Called when the user presses Escape.
+            pub fn on_cancel(mut self, f: impl FnMut() + 'static) -> Self {
+                self.cfg.on_cancel = Some(crate::util::shared0(f));
+                self
+            }
+
+            /// Called after every edit by the user, with the new text.
+            pub fn on_change(mut self, f: impl FnMut(String) + 'static) -> Self {
+                self.cfg.on_change = Some(crate::util::shared1(f));
+                self
+            }
+
+            /// The monospace font.
+            pub fn mono(mut self) -> Self {
+                self.cfg.mono = true;
+                self
+            }
+
+            /// A font family by name for what is typed and the placeholder, see
+            /// [`TextView::family`](crate::widgets::TextView::family).
+            pub fn family(mut self, family: &'static str) -> Self {
+                self.cfg.family = Some(family);
+                self
+            }
+
+            /// Font size in logical pixels.
+            pub fn font_size(mut self, size: f32) -> Self {
+                self.cfg.font_size = Some(size);
+                self
+            }
+
+            /// The text can be selected and copied but not edited.
+            pub fn read_only(mut self) -> Self {
+                self.cfg.read_only = true;
+                self
+            }
+
+            /// Takes the focus when the field is shown (on Android the soft keyboard opens
+            /// with it).
+            pub fn autofocus(mut self) -> Self {
+                self.cfg.autofocus = true;
+                self
+            }
+        }
+    };
+}
+
 // --- MARK: Text input
 
 /// A single-line text field; see [`text_input`].
@@ -60,62 +125,7 @@ pub fn text_input(value: impl Into<deltaui_reactive::Binding<String>>) -> TextIn
     }
 }
 
-impl TextInputView {
-    /// Hint text shown while the field is empty.
-    pub fn placeholder(mut self, text: impl IntoText) -> Self {
-        self.cfg.placeholder = Some(text.into_text());
-        self
-    }
-
-    /// Called when the user presses Enter.
-    pub fn on_submit(mut self, f: impl FnMut(String) + 'static) -> Self {
-        self.cfg.on_submit = Some(Box::new(f));
-        self
-    }
-
-    /// Called when the user presses Escape.
-    pub fn on_cancel(mut self, f: impl FnMut() + 'static) -> Self {
-        self.cfg.on_cancel = Some(Box::new(f));
-        self
-    }
-
-    /// Called after every edit by the user, with the new text.
-    pub fn on_change(mut self, f: impl Fn(&str) + 'static) -> Self {
-        self.cfg.on_change = Some(Box::new(f));
-        self
-    }
-
-    /// The monospace font.
-    pub fn mono(mut self) -> Self {
-        self.cfg.mono = true;
-        self
-    }
-
-    /// A font family by name for what is typed and the placeholder, see
-    /// [`TextView::family`](crate::widgets::TextView::family).
-    pub fn family(mut self, family: &'static str) -> Self {
-        self.cfg.family = Some(family);
-        self
-    }
-
-    /// Font size in logical pixels.
-    pub fn font_size(mut self, size: f32) -> Self {
-        self.cfg.font_size = Some(size);
-        self
-    }
-
-    /// The text can be selected and copied but not edited.
-    pub fn read_only(mut self) -> Self {
-        self.cfg.read_only = true;
-        self
-    }
-
-    /// Takes the focus when the field is shown (on Android the soft keyboard opens with it).
-    pub fn autofocus(mut self) -> Self {
-        self.cfg.autofocus = true;
-        self
-    }
-}
+text_field_options!(TextInputView);
 field_view!(TextInputView);
 
 // --- MARK: Text area
@@ -149,44 +159,7 @@ pub fn text_area(value: impl Into<deltaui_reactive::Binding<String>>) -> TextAre
     }
 }
 
-impl TextAreaView {
-    /// Hint text shown while the field is empty.
-    pub fn placeholder(mut self, text: impl IntoText) -> Self {
-        self.cfg.placeholder = Some(text.into_text());
-        self
-    }
-
-    /// Font size in logical pixels.
-    pub fn font_size(mut self, size: f32) -> Self {
-        self.cfg.font_size = Some(size);
-        self
-    }
-
-    /// The monospace font.
-    pub fn mono(mut self) -> Self {
-        self.cfg.mono = true;
-        self
-    }
-
-    /// A font family by name for what is typed and the placeholder, see
-    /// [`TextView::family`](crate::widgets::TextView::family).
-    pub fn family(mut self, family: &'static str) -> Self {
-        self.cfg.family = Some(family);
-        self
-    }
-
-    /// Called after every edit by the user, with the new text.
-    pub fn on_change(mut self, f: impl Fn(&str) + 'static) -> Self {
-        self.cfg.on_change = Some(Box::new(f));
-        self
-    }
-
-    /// The text can be selected and copied but not edited.
-    pub fn read_only(mut self) -> Self {
-        self.cfg.read_only = true;
-        self
-    }
-}
+text_field_options!(TextAreaView);
 field_view!(TextAreaView);
 
 // --- MARK: Password
@@ -199,38 +172,23 @@ field_view!(TextAreaView);
 /// }
 /// ```
 pub fn password_input(value: impl Into<deltaui_reactive::Binding<String>>) -> PasswordInputView {
-    let value: deltaui_reactive::Binding<String> = value.into();
     PasswordInputView {
         mods: Default::default(),
-        value,
-        placeholder: None,
-        on_submit: None,
+        cfg: EditorConfig::new(value.into()),
         toggle: true,
     }
 }
 
 /// A password field; see [`password_input`].
 pub struct PasswordInputView {
-    value: deltaui_reactive::Binding<String>,
-    placeholder: Option<TextSource>,
-    on_submit: Option<Box<dyn FnMut(String)>>,
+    cfg: EditorConfig,
     toggle: bool,
     mods: crate::view::Mods,
 }
 
+text_field_options!(PasswordInputView);
+
 impl PasswordInputView {
-    /// Hint text shown while the field is empty.
-    pub fn placeholder(mut self, text: impl IntoText) -> Self {
-        self.placeholder = Some(text.into_text());
-        self
-    }
-
-    /// Called with the password when the user presses Enter.
-    pub fn on_submit(mut self, f: impl FnMut(String) + 'static) -> Self {
-        self.on_submit = Some(Box::new(f));
-        self
-    }
-
     /// Hides the show/hide button (default: shown).
     pub fn without_toggle(mut self) -> Self {
         self.toggle = false;
@@ -244,12 +202,13 @@ impl crate::view::Widget for PasswordInputView {
     }
 
     fn build_node(self) -> Element {
-        let value = self.value;
-        let placeholder: Option<Rc<dyn Fn() -> String>> = self.placeholder.map(|p| match p {
+        let mut cfg = self.cfg;
+        let placeholder: Option<Rc<dyn Fn() -> String>> = cfg.placeholder.take().map(|p| match p {
             TextSource::Static(s) => Rc::new(move || s.to_string()) as Rc<dyn Fn() -> String>,
             TextSource::Dynamic(f) => Rc::from(f),
         });
-        let on_submit = self.on_submit.map(|f| Rc::new(RefCell::new(f)));
+        // Only the first field takes the focus by itself; later ones get it back from `refocus`.
+        let autofocus = Cell::new(cfg.autofocus);
         // The field is rebuilt when it is revealed or hidden; the focus moves with it.
         let shown = Signal::new(false);
         let refocus = Rc::new(Cell::new(false));
@@ -257,16 +216,25 @@ impl crate::view::Widget for PasswordInputView {
         let field = crate::control::dynamic(
             move || shown.get(),
             move |reveal: bool| {
-                let mut cfg = EditorConfig::new(value);
-                cfg.password = !reveal;
-                cfg.placeholder = placeholder
-                    .clone()
-                    .map(|p| TextSource::Dynamic(Box::new(move || p())));
-                if let Some(f) = &on_submit {
-                    let f = f.clone();
-                    cfg.on_submit = Some(Box::new(move |text| (f.borrow_mut())(text)));
-                }
-                let editor = build_editor(cfg);
+                let editor = build_editor(
+                    EditorConfig {
+                        password: !reveal,
+                        placeholder: placeholder
+                            .clone()
+                            .map(|p| TextSource::Dynamic(Box::new(move || p()))),
+                        on_submit: cfg.on_submit.clone(),
+                        on_cancel: cfg.on_cancel.clone(),
+                        on_change: cfg.on_change.clone(),
+                        autofocus: autofocus.replace(false),
+                        ..EditorConfig::new(cfg.value)
+                    }
+                    .with_font(
+                        cfg.font_size,
+                        cfg.mono,
+                        cfg.family,
+                        cfg.read_only,
+                    ),
+                );
                 if refocus_field.replace(false) {
                     crate::widgets::menu::focus_when_mounted(editor.id, 8);
                 }
@@ -342,6 +310,15 @@ pub struct SearchFieldView {
 }
 
 impl SearchFieldView {
+    /// Called when the user changes the value, with the new text. The bound value is set first;
+    /// changes made to it from elsewhere don't call it.
+    pub fn on_change(mut self, f: impl FnMut(String) + 'static) -> Self {
+        self.query = self.query.on_set(f);
+        self
+    }
+}
+
+impl SearchFieldView {
     /// Hint text (default: "Search").
     pub fn placeholder(mut self, text: impl crate::view::IntoText) -> Self {
         self.placeholder = text.into_text();
@@ -349,8 +326,8 @@ impl SearchFieldView {
     }
 
     /// Called with the query once typing pauses, and right away on Enter or clearing.
-    pub fn on_search(mut self, f: impl Fn(String) + 'static) -> Self {
-        self.on_search = Some(Rc::new(f));
+    pub fn on_search(mut self, f: impl FnMut(String) + 'static) -> Self {
+        self.on_search = Some(crate::util::shared1(f));
         self
     }
 

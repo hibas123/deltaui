@@ -255,11 +255,15 @@ pub(crate) fn draggable<V, T>(inner: V, payload: impl Fn() -> T + 'static) -> Dr
     }
 }
 
-pub(crate) fn drop_target<V, T>(inner: V, on_drop: impl Fn(T) + 'static) -> DropTarget<V, T> {
+pub(crate) fn drop_target<V, T: 'static>(
+    inner: V,
+    on_drop: impl FnMut(T) + 'static,
+) -> DropTarget<V, T> {
+    let on_drop = crate::util::shared1(on_drop);
     DropTarget {
         mods: Default::default(),
         inner,
-        on_drop: Rc::new(on_drop),
+        on_drop,
         over: None,
     }
 }

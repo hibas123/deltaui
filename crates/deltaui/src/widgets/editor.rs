@@ -39,9 +39,9 @@ pub(crate) struct EditorConfig {
     pub multiline: bool,
     pub password: bool,
     pub placeholder: Option<TextSource>,
-    pub on_submit: Option<Box<dyn FnMut(String)>>,
-    pub on_cancel: Option<Box<dyn FnMut()>>,
-    pub on_change: Option<Box<dyn Fn(&str)>>,
+    pub on_submit: Option<Rc<dyn Fn(String)>>,
+    pub on_cancel: Option<Rc<dyn Fn()>>,
+    pub on_change: Option<Rc<dyn Fn(String)>>,
     pub font_size: Option<f32>,
     pub mono: bool,
     pub family: Option<&'static str>,
@@ -66,6 +66,21 @@ impl EditorConfig {
             read_only: false,
             autofocus: false,
         }
+    }
+
+    /// With the font and editing options of another configuration.
+    pub(crate) fn with_font(
+        mut self,
+        font_size: Option<f32>,
+        mono: bool,
+        family: Option<&'static str>,
+        read_only: bool,
+    ) -> Self {
+        self.font_size = font_size;
+        self.mono = mono;
+        self.family = family;
+        self.read_only = read_only;
+        self
     }
 }
 
@@ -610,9 +625,9 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
         }
     });
 
-    let on_submit = Rc::new(RefCell::new(cfg.on_submit));
-    let on_cancel = Rc::new(RefCell::new(cfg.on_cancel));
-    let on_change = cfg.on_change.map(Rc::<dyn Fn(&str)>::from);
+    let on_submit = cfg.on_submit.clone();
+    let on_cancel = cfg.on_cancel.clone();
+    let on_change = cfg.on_change.clone();
 
     // Refreshes the touch selection handles (set once they exist; `after` needs it first).
     let refresh_cell: Rc<RefCell<Option<Rc<dyn Fn()>>>> = Rc::default();
@@ -635,7 +650,7 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
             if let Some(text) = &text {
                 value.set_if_changed(text.clone());
                 if let Some(f) = &on_change {
-                    f(text);
+                    f(text.clone());
                 }
             }
             if edited || moved {
@@ -876,13 +891,14 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
                         edited = true;
                     }
                     Key::Named(NamedKey::Enter) => {
-                        if e.multiline && !e.read_only {
+                        // In a text area, Ctrl+Enter (Cmd+Enter) submits.
+                        if e.multiline && !e.read_only && !(action && on_submit.is_some()) {
                             e.insert("\n");
                             edited = true;
                         } else {
                             let text = e.text();
                             drop(e);
-                            if let Some(f) = on_submit.borrow_mut().as_mut() {
+                            if let Some(f) = &on_submit {
                                 f(text);
                             }
                             return true;
@@ -890,7 +906,7 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
                     }
                     Key::Named(NamedKey::Escape) => {
                         drop(e);
-                        if let Some(f) = on_cancel.borrow_mut().as_mut() {
+                        if let Some(f) = &on_cancel {
                             f();
                             return true;
                         }

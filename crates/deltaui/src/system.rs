@@ -70,13 +70,15 @@ pub fn app_state() -> Signal<AppState> {
 
 /// Runs `f` every time the app comes back to the foreground (not for the initial start). Call it
 /// while building the app: it lives as long as the component that calls it.
-pub fn on_resume(f: impl Fn() + 'static) {
-    on_state(AppState::Foreground, f);
+pub fn on_resume(f: impl FnMut() + 'static) {
+    let f = crate::util::shared0(f);
+    on_state(AppState::Foreground, move || f());
 }
 
 /// Runs `f` every time the app goes to the background; see [`on_resume`].
-pub fn on_pause(f: impl Fn() + 'static) {
-    on_state(AppState::Background, f);
+pub fn on_pause(f: impl FnMut() + 'static) {
+    let f = crate::util::shared0(f);
+    on_state(AppState::Background, move || f());
 }
 
 fn on_state(target: AppState, f: impl Fn() + 'static) {

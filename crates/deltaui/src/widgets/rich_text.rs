@@ -153,8 +153,8 @@ impl Span {
     }
 
     /// A link: accent colored, underlined, runs `f` when clicked.
-    pub fn link(mut self, f: impl Fn() + 'static) -> Self {
-        self.link = Some(Rc::new(f));
+    pub fn link(mut self, f: impl FnMut() + 'static) -> Self {
+        self.link = Some(crate::util::shared0(f));
         self
     }
 
@@ -891,7 +891,8 @@ pub fn selectable_markdown(group: &SelectionGroup, source: &str) -> Element {
 ///     link("Documentation", move || open_url("https://example.com/docs"))
 /// }
 /// ```
-pub fn link(label: impl Into<String>, on_click: impl Fn() + 'static) -> Element {
+pub fn link(label: impl Into<String>, on_click: impl FnMut() + 'static) -> Element {
+    let on_click = crate::util::shared0(on_click);
     let content = rich_text([span(label).underline()]);
     let element = interact(
         content,

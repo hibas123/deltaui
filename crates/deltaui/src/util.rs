@@ -95,3 +95,37 @@ impl Sanitize for Option<f64> {
         }
     }
 }
+
+/// A `FnMut` callback made callable through a shared `Fn`: the library takes `FnMut` everywhere
+/// and calls it from several places. A call while the callback is running (it triggered
+/// itself) is skipped.
+pub(crate) fn shared0(f: impl FnMut() + 'static) -> std::rc::Rc<dyn Fn()> {
+    let f = std::cell::RefCell::new(f);
+    std::rc::Rc::new(move || {
+        if let Ok(mut f) = f.try_borrow_mut() {
+            f()
+        }
+    })
+}
+
+/// [`shared0`] for a callback with one argument.
+pub(crate) fn shared1<A: 'static>(f: impl FnMut(A) + 'static) -> std::rc::Rc<dyn Fn(A)> {
+    let f = std::cell::RefCell::new(f);
+    std::rc::Rc::new(move |a| {
+        if let Ok(mut f) = f.try_borrow_mut() {
+            f(a)
+        }
+    })
+}
+
+/// [`shared0`] for a callback with two arguments.
+pub(crate) fn shared2<A: 'static, B: 'static>(
+    f: impl FnMut(A, B) + 'static,
+) -> std::rc::Rc<dyn Fn(A, B)> {
+    let f = std::cell::RefCell::new(f);
+    std::rc::Rc::new(move |a, b| {
+        if let Ok(mut f) = f.try_borrow_mut() {
+            f(a, b)
+        }
+    })
+}

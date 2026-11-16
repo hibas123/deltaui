@@ -125,7 +125,7 @@ pub struct CheckboxView {
     checked: deltaui_reactive::Binding<bool>,
     label: TextSource,
     indeterminate: Option<Box<dyn Fn() -> bool>>,
-    on_toggle: Option<Box<dyn Fn(bool)>>,
+    on_change: Option<Rc<dyn Fn(bool)>>,
     mods: crate::view::Mods,
 }
 
@@ -152,7 +152,7 @@ pub fn checkbox(
         checked,
         label: label.into_text(),
         indeterminate: None,
-        on_toggle: None,
+        on_change: None,
     }
 }
 
@@ -192,7 +192,7 @@ pub fn checkbox_group(
     // ...and its clicks set them all.
     checkbox(checked, label)
         .indeterminate(move || some() && !checked.get())
-        .on_toggle(move |value| {
+        .on_change(move |value| {
             deltaui_reactive::batch(|| items.iter().for_each(|i| i.set(value)));
         })
 }
@@ -216,7 +216,7 @@ pub fn multi_select<T: Ord + Clone + 'static>(
                     checked.set_if_changed(selected.with(|s| s.contains(&v)))
                 });
                 // ...and clicks edit it.
-                checkbox(checked, label).on_toggle(move |on| {
+                checkbox(checked, label).on_change(move |on| {
                     selected.update(|s| {
                         if on {
                             s.insert(value.clone());
@@ -240,9 +240,15 @@ impl CheckboxView {
     }
 
     /// Called when the person toggles the box, with the new state. `checked` is set first.
-    pub fn on_toggle(mut self, f: impl Fn(bool) + 'static) -> Self {
-        self.on_toggle = Some(Box::new(f));
+    pub fn on_change(mut self, f: impl FnMut(bool) + 'static) -> Self {
+        self.on_change = Some(crate::util::shared1(f));
         self
+    }
+
+    /// The old name of [`on_change`](Self::on_change).
+    #[deprecated(since = "0.1.0", note = "renamed to `on_change`")]
+    pub fn on_toggle(self, f: impl FnMut(bool) + 'static) -> Self {
+        self.on_change(f)
     }
 }
 
@@ -349,7 +355,7 @@ impl crate::view::Widget for CheckboxView {
             t.set_cursor(id, Cursor::Pointer);
             id
         });
-        let on_toggle = self.on_toggle;
+        let on_toggle = self.on_change;
         let mixed_click = mixed.clone();
         with_tree(|t| {
             t.set_on_click(
@@ -398,6 +404,15 @@ pub fn switch(on: impl Into<deltaui_reactive::Binding<bool>>) -> SwitchView {
 pub struct SwitchView {
     on: deltaui_reactive::Binding<bool>,
     mods: crate::view::Mods,
+}
+
+impl SwitchView {
+    /// Called when the user changes the value, with the new state. The bound value is set first;
+    /// changes made to it from elsewhere don't call it.
+    pub fn on_change(mut self, f: impl FnMut(bool) + 'static) -> Self {
+        self.on = self.on.on_set(f);
+        self
+    }
 }
 
 impl crate::view::Widget for SwitchView {
@@ -490,6 +505,15 @@ pub struct RadioGroupView<T> {
     options: Vec<(T, &'static str)>,
     horizontal: bool,
     mods: crate::view::Mods,
+}
+
+impl<T: PartialEq + Clone + 'static> RadioGroupView<T> {
+    /// Called when the user changes the value, with the chosen option. The bound value is set first;
+    /// changes made to it from elsewhere don't call it.
+    pub fn on_change(mut self, f: impl FnMut(T) + 'static) -> Self {
+        self.selected = self.selected.on_set(f);
+        self
+    }
 }
 
 impl<T> RadioGroupView<T> {
@@ -604,6 +628,15 @@ pub struct SliderView {
     max: f64,
     step: Option<f64>,
     mods: crate::view::Mods,
+}
+
+impl SliderView {
+    /// Called when the user changes the value, with the new value. The bound value is set first;
+    /// changes made to it from elsewhere don't call it.
+    pub fn on_change(mut self, f: impl FnMut(f64) + 'static) -> Self {
+        self.value = self.value.on_set(f);
+        self
+    }
 }
 
 /// A slider bound two-way to `value`, e.g. `slider(volume, 0.0..=1.0)`.

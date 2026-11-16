@@ -155,6 +155,15 @@ pub struct CalendarView {
 }
 
 impl CalendarView {
+    /// Called when the user changes the value, with the picked day. The bound value is set first;
+    /// changes made to it from elsewhere don't call it.
+    pub fn on_change(mut self, f: impl FnMut(Option<crate::date::Date>) + 'static) -> Self {
+        self.value = self.value.on_set(f);
+        self
+    }
+}
+
+impl CalendarView {
     /// The earliest date that can be chosen.
     pub fn min(mut self, date: Date) -> Self {
         self.min = Some(date);
@@ -427,6 +436,15 @@ pub struct DatePickerView {
     max: Option<Date>,
     placeholder: crate::view::TextSource,
     mods: crate::view::Mods,
+}
+
+impl DatePickerView {
+    /// Called when the user changes the value, with the picked day. The bound value is set first;
+    /// changes made to it from elsewhere don't call it.
+    pub fn on_change(mut self, f: impl FnMut(Option<crate::date::Date>) + 'static) -> Self {
+        self.value = self.value.on_set(f);
+        self
+    }
 }
 
 impl DatePickerView {

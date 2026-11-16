@@ -55,6 +55,19 @@ pub struct RangeSliderView {
 }
 
 impl RangeSliderView {
+    /// Called when the user moves a thumb, with the new `(low, high)`. The bound values are set
+    /// first; changes made to them from elsewhere don't call it.
+    pub fn on_change(mut self, f: impl FnMut((f64, f64)) + 'static) -> Self {
+        let f = crate::util::shared1(f);
+        let (low, high) = (self.low, self.high);
+        let g = f.clone();
+        self.low = low.on_set(move |l| f((l, high.get_untracked())));
+        self.high = high.on_set(move |h| g((low.get_untracked(), h)));
+        self
+    }
+}
+
+impl RangeSliderView {
     /// Values snap to multiples of `step` (from the range's start).
     pub fn step(mut self, step: f64) -> Self {
         self.step = step;
@@ -308,14 +321,14 @@ pub struct ChipView {
 
 impl ChipView {
     /// Clickable (e.g. filter chips).
-    pub fn on_click(mut self, f: impl Fn() + 'static) -> Self {
-        self.on_click = Some(Rc::new(f));
+    pub fn on_click(mut self, f: impl FnMut() + 'static) -> Self {
+        self.on_click = Some(crate::util::shared0(f));
         self
     }
 
     /// Shows a remove button.
-    pub fn on_remove(mut self, f: impl Fn() + 'static) -> Self {
-        self.on_remove = Some(Rc::new(f));
+    pub fn on_remove(mut self, f: impl FnMut() + 'static) -> Self {
+        self.on_remove = Some(crate::util::shared0(f));
         self
     }
 
@@ -563,9 +576,9 @@ fn build_tag_input(
 /// ```
 pub fn breadcrumbs<K: Clone + 'static>(
     items: impl Fn() -> Vec<(K, String)> + 'static,
-    on_select: impl Fn(K) + 'static,
+    on_select: impl FnMut(K) + 'static,
 ) -> Element {
-    let on_select: Rc<dyn Fn(K)> = Rc::new(on_select);
+    let on_select: Rc<dyn Fn(K)> = crate::util::shared1(on_select);
     let items = Rc::new(items);
     let labels = items.clone();
     crate::control::dynamic(
@@ -755,10 +768,10 @@ pub fn pagination(
 pub fn load_more(
     loading: impl Fn() -> bool + 'static,
     has_more: impl Fn() -> bool + 'static,
-    on_load: impl Fn() + 'static,
+    on_load: impl FnMut() + 'static,
 ) -> Element {
     let loading = Rc::new(loading);
-    let on_load = Rc::new(on_load);
+    let on_load = crate::util::shared0(on_load);
     crate::control::show(has_more, move || {
         let (loading, on_load) = (loading.clone(), on_load.clone());
         let busy = loading.clone();
@@ -821,14 +834,14 @@ pub struct BannerView {
 
 impl BannerView {
     /// A button in the banner.
-    pub fn action(mut self, label: impl Into<String>, f: impl Fn() + 'static) -> Self {
-        self.action = Some((label.into(), Rc::new(f)));
+    pub fn action(mut self, label: impl Into<String>, f: impl FnMut() + 'static) -> Self {
+        self.action = Some((label.into(), crate::util::shared0(f)));
         self
     }
 
     /// Shows a close button; `f` should hide the banner.
-    pub fn on_dismiss(mut self, f: impl Fn() + 'static) -> Self {
-        self.on_dismiss = Some(Rc::new(f));
+    pub fn on_dismiss(mut self, f: impl FnMut() + 'static) -> Self {
+        self.on_dismiss = Some(crate::util::shared0(f));
         self
     }
 }
