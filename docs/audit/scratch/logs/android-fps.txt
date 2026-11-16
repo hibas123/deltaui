@@ -1,0 +1,5 @@
+display mode before: 8
+display mode while scrolling: 8
+refresh period 8.33 ms; 126 frames
+fps 116.9 | interval ms p50 8.4 p90 8.4 p99 16.7 max 16.8 | over 20 ms: 0 of 125
+display mode 2 s after: 8

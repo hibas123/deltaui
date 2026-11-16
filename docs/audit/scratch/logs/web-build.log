@@ -1,0 +1,262 @@
+2026-11-14T20:16:21.378084Z  INFO 🚀 Starting trunk 0.21.14
+2026-11-14T20:16:21.379390Z  INFO ⏫ Found an update of trunk: 0.21.14 -> 0.22.1
+2026-11-14T20:16:21.576583Z  INFO 📦 starting build
+   Compiling proc-macro2 v1.0.107
+   Compiling unicode-ident v1.0.27
+   Compiling quote v1.0.47
+   Compiling cfg-if v1.0.5
+   Compiling libm v0.2.16
+   Compiling smallvec v1.16.3
+   Compiling wasm-bindgen-shared v0.2.129
+   Compiling bitflags v2.13.2
+   Compiling arrayvec v0.7.8
+   Compiling rustversion v1.0.23
+   Compiling once_cell v1.21.4
+   Compiling autocfg v1.5.1
+   Compiling log v0.4.34
+   Compiling bumpalo v3.20.3
+   Compiling pin-project-lite v0.2.17
+   Compiling futures-task v0.3.34
+   Compiling futures-core v0.3.34
+   Compiling slab v0.4.12
+   Compiling version_check v0.9.5
+   Compiling foldhash v0.2.0
+   Compiling cfg_aliases v0.2.2
+   Compiling simd-adler32 v0.3.10
+   Compiling adler2 v2.0.1
+   Compiling thiserror v2.0.21
+   Compiling crc32fast v1.5.3
+   Compiling stable_deref_trait v1.2.1
+   Compiling linebender_resource_handle v0.1.1
+   Compiling zerocopy v0.8.63
+   Compiling equivalent v1.0.3
+   Compiling writeable v0.6.4
+   Compiling hashbrown v0.17.1
+   Compiling parking_lot_core v0.9.12
+   Compiling bit-vec v0.8.0
+   Compiling scopeguard v1.2.0
+   Compiling naga v28.0.0
+   Compiling unicode-width v0.2.2
+   Compiling wgpu-hal v28.0.1
+   Compiling rustc-hash v1.1.0
+   Compiling raw-window-handle v0.6.2
+   Compiling hexf-parse v0.2.1
+   Compiling polycool v0.4.0
+   Compiling miniz_oxide v0.9.1
+   Compiling fdeflate v0.3.7
+   Compiling futures-util v0.3.34
+   Compiling hashbrown v0.16.1
+   Compiling miniz_oxide v0.8.9
+   Compiling lock_api v0.4.14
+   Compiling litemap v0.8.3
+   Compiling profiling v1.0.18
+   Compiling fearless_simd v0.4.1
+   Compiling wgpu-core v28.0.1
+   Compiling litrs v1.0.1
+   Compiling utf8_iter v1.0.4
+   Compiling wgpu v28.0.0
+   Compiling bit-set v0.8.0
+   Compiling float-cmp v0.9.0
+   Compiling kurbo v0.13.1
+   Compiling slotmap v1.1.1
+   Compiling codespan-reporting v0.12.0
+   Compiling num-traits v0.2.19
+   Compiling memmap2 v0.9.12
+   Compiling icu_properties_data v2.4.0
+   Compiling icu_locale_fallback_data v2.4.0
+   Compiling strict-num v0.1.1
+   Compiling static_assertions v1.1.0
+   Compiling vello_sparse_shaders v0.0.7
+   Compiling memchr v2.8.3
+   Compiling arrayref v0.3.9
+   Compiling icu_segmenter_data v2.4.0
+   Compiling icu_normalizer_data v2.4.0
+   Compiling tinyvec v1.13.3
+   Compiling siphasher v1.0.4
+   Compiling byteorder-lite v0.1.0
+   Compiling weezl v0.1.12
+   Compiling zune-core v0.5.3
+   Compiling parking_lot v0.12.5
+   Compiling quick-error v2.0.1
+   Compiling unicode-bidi-mirroring v0.4.0
+   Compiling unicode-script v0.5.8
+   Compiling color_quant v1.1.0
+   Compiling unicode-ccc v0.4.0
+   Compiling unicode-properties v0.1.4
+   Compiling flate2 v1.1.10
+   Compiling simplecss v0.2.2
+   Compiling keyboard-types v0.8.3
+   Compiling document-features v0.2.12
+   Compiling dpi v0.1.2
+   Compiling zune-jpeg v0.5.15
+   Compiling unicode-bidi v0.3.18
+   Compiling parlance v0.1.1
+   Compiling indexmap v2.14.2
+   Compiling gif v0.14.2
+   Compiling image-webp v0.2.4
+   Compiling pico-args v0.5.0
+   Compiling base64 v0.22.1
+   Compiling xmlwriter v0.1.0
+   Compiling pxfm v0.1.30
+   Compiling imagesize v0.14.0
+   Compiling rfd v0.17.2
+   Compiling wasm-bindgen v0.2.129
+   Compiling roxmltree v0.21.1
+   Compiling unicode-vo v0.1.0
+   Compiling uuid v1.28.0
+   Compiling pulldown-cmark v0.13.5
+   Compiling data-url v0.3.2
+   Compiling tracing-core v0.1.36
+   Compiling unicase v2.10.0
+   Compiling syn v3.0.9
+   Compiling syn v2.0.119
+   Compiling rustc-hash v2.1.3
+   Compiling png v0.18.1
+   Compiling sys-locale v0.3.2
+   Compiling taffy v0.15.1
+   Compiling accesskit v0.24.1
+   Compiling core_maths v0.1.1
+   Compiling ttf-parser v0.25.1
+   Compiling svgtypes v0.16.1
+   Compiling ui-events v0.3.0
+   Compiling euclid v0.22.14
+   Compiling guillotiere v0.7.0
+   Compiling moxcms v0.8.1
+   Compiling fontdb v0.23.0
+   Compiling zerocopy-derive v0.8.63
+   Compiling tracing-attributes v0.1.31
+   Compiling deltaui_macros v0.0.38 (/home/fabian/Dokumente/Projekte/NativeGUI/crates/macros)
+   Compiling wasm-bindgen-macro-support v0.2.129
+   Compiling synstructure v0.14.0
+   Compiling bytemuck_derive v1.12.1
+   Compiling zerofrom-derive v0.1.8
+   Compiling thiserror-impl v2.0.21
+   Compiling yoke-derive v0.8.4
+   Compiling zerovec-derive v0.11.7
+   Compiling displaydoc v0.2.7
+   Compiling tracing v0.1.44
+   Compiling zerofrom v0.1.8
+   Compiling bytemuck v1.25.2
+   Compiling yoke v0.8.4
+   Compiling zerovec v0.11.9
+   Compiling zerotrie v0.2.5
+   Compiling font-types v0.11.3
+   Compiling color v0.3.3
+   Compiling tiny-skia-path v0.12.0
+   Compiling rustybuzz v0.20.1
+   Compiling rgb v0.8.53
+   Compiling image v0.25.10
+   Compiling read-fonts v0.37.0
+   Compiling peniko v0.6.1
+   Compiling tiny-skia v0.12.0
+   Compiling vello_api v0.0.7
+   Compiling imaging v0.0.1
+   Compiling tinystr v0.8.5
+   Compiling potential_utf v0.1.6
+   Compiling icu_collections v2.4.0
+   Compiling icu_locale_core v2.4.0
+   Compiling wasm-bindgen-macro v0.2.129
+   Compiling usvg v0.47.0
+   Compiling icu_provider v2.4.0
+   Compiling icu_properties v2.4.0
+   Compiling icu_locale_fallback v2.4.0
+   Compiling icu_normalizer v2.4.0
+   Compiling icu_segmenter v2.4.0
+   Compiling half v2.7.1
+   Compiling parley_data v0.8.0
+   Compiling resvg v0.47.0
+   Compiling js-sys v0.3.106
+   Compiling console_error_panic_hook v0.1.7
+   Compiling skrifa v0.40.0
+   Compiling fontique v0.8.0
+   Compiling harfrust v0.5.2
+   Compiling deltaui_vello_common v0.0.8
+   Compiling vello_common v0.0.7
+   Compiling parley v0.8.0
+   Compiling vello_cpu v0.0.7
+   Compiling deltaui_vello_cpu v0.0.8
+   Compiling imaging_vello_cpu v0.0.1
+   Compiling web-sys v0.3.106
+   Compiling wasm-bindgen-futures v0.4.79
+   Compiling web-time v1.1.0
+   Compiling chrono v0.4.45
+   Compiling deltaui_reactive v0.0.38 (/home/fabian/Dokumente/Projekte/NativeGUI/crates/reactive)
+warning: field `warned` is never read
+  --> crates/reactive/src/runtime.rs:65:5
+   |
+51 | pub(crate) struct Node {
+   |                   ---- field in this struct
+...
+65 |     warned: bool,
+   |     ^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `deltaui_reactive` (lib) generated 1 warning
+   Compiling wgpu-types v28.0.0
+   Compiling glow v0.16.0
+   Compiling ui-events-web v0.3.0
+   Compiling wgpu-core-deps-wasm v28.0.0
+   Compiling deltaui_vello_hybrid v0.0.9
+   Compiling imaging_wgpu v0.0.1
+   Compiling deltaui_imaging_vello_hybrid v0.0.5
+   Compiling deltaui v0.0.38 (/home/fabian/Dokumente/Projekte/NativeGUI/crates/deltaui)
+warning: unused imports: `main_button` and `show as show_modal`
+  --> crates/deltaui/src/widgets/mod.rs:64:26
+   |
+64 | pub(crate) use dialogs::{main_button, show as show_modal};
+   |                          ^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: constant `ZONE` is never used
+  --> crates/deltaui/src/edge_swipe.rs:13:7
+   |
+13 | const ZONE: f64 = 24.0;
+   |       ^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: constant `DISTANCE` is never used
+  --> crates/deltaui/src/edge_swipe.rs:15:7
+   |
+15 | const DISTANCE: f64 = 16.0;
+   |       ^^^^^^^^
+
+warning: struct `Track` is never constructed
+  --> crates/deltaui/src/edge_swipe.rs:25:8
+   |
+25 | struct Track {
+   |        ^^^^^
+
+warning: enum `Verdict` is never used
+  --> crates/deltaui/src/edge_swipe.rs:34:17
+   |
+34 | pub(crate) enum Verdict {
+   |                 ^^^^^^^
+
+warning: enum `Phase` is never used
+  --> crates/deltaui/src/edge_swipe.rs:56:17
+   |
+56 | pub(crate) enum Phase {
+   |                 ^^^^^
+
+warning: function `touch` is never used
+  --> crates/deltaui/src/edge_swipe.rs:63:15
+   |
+63 | pub(crate) fn touch(finger: u64, phase: Phase, at: (f64, f64), width: f64) -> Verdict {
+   |               ^^^^^
+
+warning: function `animating` is never used
+  --> crates/deltaui/src/widgets/controls.rs:80:15
+   |
+80 | pub(crate) fn animating() -> bool {
+   |               ^^^^^^^^^
+
+   Compiling gallery v0.0.38 (/home/fabian/Dokumente/Projekte/NativeGUI/crates/gallery)
+warning: `deltaui` (lib) generated 8 warnings (run `cargo fix --lib -p deltaui` to apply 1 suggestion)
+    Finished `web` profile [optimized] target(s) in 1m 06s
+2026-11-14T20:17:32.632812Z  INFO applying new distribution
+2026-11-14T20:17:32.633017Z  INFO ✅ success
+web build wall 71.30s
+web exit 0

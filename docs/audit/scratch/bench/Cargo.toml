@@ -1,0 +1,15 @@
+[package]
+name = "audit-bench"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Audit scratch program: its own workspace, so the library workspace is untouched.
+[workspace]
+
+[dependencies]
+deltaui = { path = "../../../../crates/deltaui", features = ["testing"] }
+
+[profile.release]
+opt-level = 3
+debug = false

@@ -1,0 +1,272 @@
+   Compiling cfg-if v1.0.5
+   Compiling bitflags v2.13.2
+   Compiling log v0.4.34
+   Compiling smallvec v1.16.3
+   Compiling arrayvec v0.7.8
+   Compiling equivalent v1.0.3
+   Compiling thiserror v2.0.21
+   Compiling allocator-api2 v0.2.21
+   Compiling foldhash v0.2.0
+   Compiling jni-sys v0.3.1
+   Compiling once_cell v1.21.4
+   Compiling simd-adler32 v0.3.10
+   Compiling adler2 v2.0.1
+   Compiling memchr v2.8.3
+   Compiling stable_deref_trait v1.2.1
+   Compiling raw-window-handle v0.6.2
+   Compiling linebender_resource_handle v0.1.1
+   Compiling hashbrown v0.17.1
+   Compiling winnow v1.0.4
+   Compiling writeable v0.6.4
+   Compiling libm v0.2.16
+   Compiling libc v0.2.191
+   Compiling crc32fast v1.5.3
+   Compiling libloading v0.8.9
+   Compiling zerocopy v0.8.63
+   Compiling toml_datetime v1.1.2+spec-1.1.0
+   Compiling thiserror v1.0.69
+   Compiling parking_lot_core v0.9.12
+   Compiling num-traits v0.2.19
+   Compiling ash v0.38.0+1.3.281
+   Compiling rustversion v1.0.23
+   Compiling bit-vec v0.8.0
+   Compiling jni-sys-macros v0.4.1
+   Compiling miniz_oxide v0.9.1
+   Compiling miniz_oxide v0.8.9
+   Compiling bytemuck v1.25.2
+   Compiling polycool v0.4.0
+   Compiling fdeflate v0.3.7
+   Compiling zerofrom v0.1.8
+   Compiling thiserror-impl v1.0.69
+   Compiling scopeguard v1.2.0
+   Compiling foldhash v0.1.5
+   Compiling unicode-width v0.2.2
+   Compiling semver v1.0.28
+   Compiling khronos-egl v6.0.0
+   Compiling lock_api v0.4.14
+   Compiling naga v28.0.0
+   Compiling gpu-descriptor-types v0.2.0
+   Compiling spirv v0.3.0+sdk-1.3.268.0
+   Compiling yoke v0.8.4
+   Compiling presser v0.3.1
+   Compiling same-file v1.0.6
+   Compiling hashbrown v0.15.5
+   Compiling kurbo v0.13.1
+   Compiling bit-set v0.8.0
+   Compiling hashbrown v0.16.1
+   Compiling codespan-reporting v0.12.0
+   Compiling unicode-ident v1.0.27
+   Compiling font-types v0.11.3
+   Compiling color v0.3.3
+   Compiling zerovec v0.11.9
+   Compiling rustc_version v0.4.1
+   Compiling litemap v0.8.3
+   Compiling bytes v1.12.1
+   Compiling rustc-hash v1.1.0
+   Compiling hexf-parse v0.2.1
+   Compiling zerotrie v0.2.5
+   Compiling wgpu-types v28.0.0
+   Compiling walkdir v2.5.0
+   Compiling wgpu-hal v28.0.1
+   Compiling glow v0.16.0
+   Compiling profiling v1.0.18
+   Compiling renderdoc-sys v1.1.0
+   Compiling shlex v2.0.1
+   Compiling jni-macros v0.22.4
+   Compiling find-msvc-tools v0.1.15
+   Compiling flate2 v1.1.10
+   Compiling indexmap v2.14.2
+   Compiling fearless_simd v0.4.1
+   Compiling simdutf8 v0.1.5
+   Compiling jni v0.22.4
+   Compiling slotmap v1.1.1
+   Compiling android_system_properties v0.1.6
+   Compiling utf8_iter v1.0.4
+   Compiling jni-sys v0.4.1
+   Compiling simd_cesu8 v1.2.0
+   Compiling wgpu-core v28.0.1
+   Compiling memmap2 v0.9.12
+   Compiling tracing-core v0.1.36
+   Compiling float-cmp v0.9.0
+   Compiling gpu-descriptor v0.3.2
+   Compiling parking_lot v0.12.5
+   Compiling combine v4.6.9
+   Compiling pin-project-lite v0.2.17
+   Compiling png v0.18.1
+   Compiling core_maths v0.1.1
+   Compiling ndk-sys v0.6.0+11769913
+   Compiling uuid v1.28.0
+   Compiling icu_properties_data v2.4.0
+   Compiling icu_locale_fallback_data v2.4.0
+   Compiling strict-num v0.1.1
+   Compiling wgpu v28.0.0
+   Compiling roxmltree v0.21.1
+   Compiling deltaui_winit v0.30.16
+   Compiling static_assertions v1.1.0
+   Compiling read-fonts v0.37.0
+   Compiling toml_parser v1.1.5+spec-1.1.0
+   Compiling ttf-parser v0.25.1
+   Compiling android-properties v0.2.2
+   Compiling arrayref v0.3.9
+   Compiling ndk-context v0.1.1
+   Compiling dpi v0.1.2
+   Compiling tracing v0.1.44
+   Compiling icu_normalizer_data v2.4.0
+   Compiling tiny-skia-path v0.12.0
+   Compiling icu_segmenter_data v2.4.0
+   Compiling jobserver v0.1.35
+   Compiling vello_sparse_shaders v0.0.7
+   Compiling accesskit v0.24.1
+   Compiling peniko v0.6.1
+   Compiling cesu8 v1.1.0
+   Compiling byteorder-lite v0.1.0
+   Compiling color_quant v1.1.0
+   Compiling quick-error v2.0.1
+   Compiling smol_str v0.2.2
+   Compiling unicode-ccc v0.4.0
+   Compiling tinystr v0.8.5
+   Compiling potential_utf v0.1.6
+   Compiling cursor-icon v1.2.0
+   Compiling siphasher v1.0.4
+   Compiling unicode-properties v0.1.4
+   Compiling cc v1.9.0
+   Compiling weezl v0.1.12
+   Compiling unicode-bidi-mirroring v0.4.0
+   Compiling icu_collections v2.4.0
+   Compiling vello_api v0.0.7
+   Compiling imaging v0.0.1
+   Compiling tinyvec v1.13.3
+   Compiling toml_edit v0.25.17+spec-1.1.0
+   Compiling unicode-script v0.5.8
+   Compiling zune-core v0.5.3
+   Compiling icu_locale_core v2.4.0
+   Compiling svgtypes v0.16.1
+   Compiling image-webp v0.2.4
+   Compiling is-docker v0.2.0
+   Compiling simplecss v0.2.2
+   Compiling accesskit_consumer v0.38.0
+   Compiling gif v0.14.2
+   Compiling euclid v0.22.14
+   Compiling ordered-float v5.5.0
+   Compiling zune-jpeg v0.5.15
+   Compiling keyboard-types v0.8.3
+   Compiling parlance v0.1.1
+   Compiling unicode-bidi v0.3.18
+   Compiling unicode-vo v0.1.0
+   Compiling xmlwriter v0.1.0
+   Compiling pico-args v0.5.0
+   Compiling data-url v0.3.2
+   Compiling imagesize v0.14.0
+   Compiling pxfm v0.1.30
+   Compiling base64 v0.22.1
+   Compiling pulldown-cmark v0.13.5
+   Compiling ui-events v0.3.0
+   Compiling proc-macro-crate v3.5.0
+   Compiling tiny-skia v0.12.0
+   Compiling is-wsl v0.4.0
+   Compiling iana-time-zone v0.1.65
+   Compiling rgb v0.8.53
+   Compiling rustc-hash v2.1.3
+   Compiling unicase v2.10.0
+   Compiling guillotiere v0.7.0
+   Compiling deltaui_reactive v0.0.38 (/home/fabian/Dokumente/Projekte/NativeGUI/crates/reactive)
+   Compiling chrono v0.4.45
+   Compiling open v5.4.5
+   Compiling taffy v0.15.1
+   Compiling sys-locale v0.3.2
+   Compiling pollster v0.4.0
+   Compiling num_enum_derive v0.7.6
+warning: field `warned` is never read
+  --> crates/reactive/src/runtime.rs:65:5
+   |
+51 | pub(crate) struct Node {
+   |                   ---- field in this struct
+...
+65 |     warned: bool,
+   |     ^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+   Compiling icu_provider v2.4.0
+   Compiling android-activity v0.6.1
+   Compiling icu_locale_fallback v2.4.0
+   Compiling icu_properties v2.4.0
+   Compiling icu_normalizer v2.4.0
+   Compiling icu_segmenter v2.4.0
+   Compiling fontdb v0.23.0
+   Compiling rustybuzz v0.20.1
+   Compiling num_enum v0.7.6
+warning: `deltaui_reactive` (lib) generated 1 warning
+   Compiling ndk v0.9.0
+   Compiling parley_data v0.8.0
+   Compiling softbuffer v0.4.8
+   Compiling moxcms v0.8.1
+   Compiling half v2.7.1
+   Compiling jni v0.21.1
+   Compiling usvg v0.47.0
+   Compiling resvg v0.47.0
+   Compiling skrifa v0.40.0
+   Compiling harfrust v0.5.2
+   Compiling fontique v0.8.0
+   Compiling image v0.25.10
+   Compiling deltaui_accesskit_android v0.7.5
+   Compiling deltaui_vello_common v0.0.8
+   Compiling vello_common v0.0.7
+   Compiling parley v0.8.0
+   Compiling gpu-allocator v0.28.0
+   Compiling vello_cpu v0.0.7
+   Compiling deltaui_vello_cpu v0.0.8
+   Compiling deltaui_accesskit_winit v0.32.2
+   Compiling deltaui_ui_events_winit v0.3.0
+   Compiling imaging_vello_cpu v0.0.1
+   Compiling wgpu-core-deps-windows-linux-android v28.0.0
+   Compiling deltaui_vello_hybrid v0.0.9
+   Compiling imaging_wgpu v0.0.1
+   Compiling deltaui_imaging_vello_hybrid v0.0.5
+   Compiling deltaui v0.0.38 (/home/fabian/Dokumente/Projekte/NativeGUI/crates/deltaui)
+warning: unused variable: `request`
+   --> crates/deltaui/src/desktop.rs:422:13
+    |
+422 |         for request in crate::drag_out::take_requests() {
+    |             ^^^^^^^ help: if this is intentional, prefix it with an underscore: `_request`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `handles_paste` is never used
+  --> crates/deltaui/src/clipboard.rs:45:19
+   |
+45 |     pub(crate) fn handles_paste() -> bool {
+   |                   ^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `forward_x11_to_wayland` is never used
+  --> crates/deltaui/src/clipboard.rs:48:19
+   |
+48 |     pub(crate) fn forward_x11_to_wayland() {}
+   |                   ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `forget_forwarded` is never used
+  --> crates/deltaui/src/clipboard.rs:49:19
+   |
+49 |     pub(crate) fn forget_forwarded() {}
+   |                   ^^^^^^^^^^^^^^^^
+
+warning: function `animating` is never used
+  --> crates/deltaui/src/widgets/controls.rs:80:15
+   |
+80 | pub(crate) fn animating() -> bool {
+   |               ^^^^^^^^^
+
+warning: `deltaui` (lib) generated 5 warnings (run `cargo fix --lib -p deltaui` to apply 1 suggestion)
+   Compiling gallery v0.0.38 (/home/fabian/Dokumente/Projekte/NativeGUI/crates/gallery)
+    Finished `release` profile [optimized] target(s) in 2m 08s
+Warnung: [options] Quellwert 8 ist veraltet und wird in einem zukünftigen Release entfernt
+Warnung: [options] Zielwert 8 ist veraltet und wird in einem zukünftigen Release entfernt
+Warnung: [options] Verwenden Sie -Xlint:-options, um Warnungen zu veralteten Optionen zu unterdrücken.
+Hinweis: /home/fabian/Dokumente/Projekte/NativeGUI/crates/deltaui/android/java/dev/hibas/deltaui/DeltauiActivity.java verwendet oder überschreibt eine veraltete API.
+Hinweis: Wiederholen Sie die Kompilierung mit -Xlint:deprecation, um Details zu erhalten.
+3 Warnungen
+built android/app/build/outputs/apk/release/app-release.apk
+android build wall 145.59s
+android exit 0

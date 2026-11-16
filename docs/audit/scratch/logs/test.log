@@ -1,0 +1,1254 @@
+   Compiling deltaui_macros v0.0.38 (/home/fabian/Dokumente/Projekte/NativeGUI/crates/macros)
+   Compiling deltaui_reactive v0.0.38 (/home/fabian/Dokumente/Projekte/NativeGUI/crates/reactive)
+   Compiling deltaui v0.0.38 (/home/fabian/Dokumente/Projekte/NativeGUI/crates/deltaui)
+   Compiling gallery v0.0.38 (/home/fabian/Dokumente/Projekte/NativeGUI/crates/gallery)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 28.53s
+     Running unittests src/lib.rs (target/debug/deps/deltaui-41686c2a1112650f)
+
+running 75 tests
+test camera::bgra::tests::bottom_up_flips_the_rows ... ok
+test camera::bgra::tests::top_down_with_padding ... ok
+test camera::bgra::tests::mirroring_and_short_data ... ok
+test camera::linux::tests::yuyv_gray_and_colors ... ok
+test camera::linux::tests::broken_jpeg_is_skipped ... ok
+test camera::linux::tests::yuyv_mirrors_and_rejects_short_data ... ok
+test dialog::backend::tests::a_dialog_that_closes_at_once_is_replaced_by_the_built_in_picker ... ok
+test dirs::tests::the_app_name_is_appended ... ok
+test camera::linux::tests::mjpeg_decodes_and_mirrors ... ok
+test drag_out::tests::existing_files_are_passed_through ... ok
+test file_picker::tests::leading_zeros_do_not_change_the_value_and_the_order_is_total ... ok
+test file_picker::tests::letters_ignore_case_and_text_comes_after_a_shorter_prefix ... ok
+test drag_out::tests::materialize_writes_contents_without_escaping_the_temp_dir ... ok
+test edge_swipe::tests::a_swipe_from_the_edge_fires_once_and_takes_the_touch ... ok
+test file_picker::tests::numbers_count_up ... ok
+test fuzzy::tests::folds_accents_and_case ... ok
+test file_picker::tests::numbers_inside_names_and_several_groups ... ok
+test fuzzy::tests::groups_by_folded_first_letter_with_symbols_last ... ok
+test fuzzy::tests::rank_puts_the_best_first_and_is_stable ... ok
+test fuzzy::tests::scores_in_order_of_quality ... ok
+test i18n::tests::interpolation ... ok
+test i18n::tests::numbers ... ok
+test i18n::tests::parse_format ... ok
+test i18n::tests::plural_rules ... ok
+test incoming::tests::content_that_arrives_before_a_handler_is_delivered_to_the_first_one ... ok
+test intent::tests::parses_what_the_activity_reports ... ok
+test intent::tests::home_pressed_only_reacts_to_the_home_category ... ok
+test intent::tests::user_leave_hint_reaches_handlers ... ok
+test permission::tests::names_of_the_runtime_permissions ... ok
+test permission::tests::answers_go_to_the_waiting_callbacks_of_that_permission ... ok
+test permission::tests::on_the_desktop_everything_is_granted ... ok
+test persist::tests::values_round_trip ... ok
+test persist::tests::text_survives_escaping ... ok
+test refresh::tests::a_blinking_caret_is_not_a_burst ... ok
+test refresh::tests::a_burst_of_frames_asks_for_the_high_rate_and_idleness_lets_go ... ok
+test refresh::tests::a_pause_between_scrolls_starts_a_new_burst ... ok
+test wayland_dnd::tests::encodes_paths_round_trip ... ok
+test wayland_dnd::tests::parses_uri_lists ... ok
+test widgets::chart::model::tests::a_point_finds_its_slice ... ok
+test widgets::chart::model::tests::a_single_slice_is_the_whole_circle ... ok
+test widgets::chart::model::tests::axes_use_round_steps_and_include_zero ... ok
+test widgets::chart::model::tests::extent_adds_up_stacks_per_direction ... ok
+test widgets::chart::model::tests::grouped_bars_share_the_band ... ok
+test widgets::chart::model::tests::missing_values_are_zero ... ok
+test widgets::chart::model::tests::negative_values_stack_downwards ... ok
+test widgets::chart::model::tests::numbers_are_compact ... ok
+test widgets::chart::model::tests::palette_keeps_its_order ... ok
+test widgets::chart::model::tests::slices_fill_the_circle ... ok
+test widgets::chart::model::tests::stacked_bars_sit_on_each_other ... ok
+test i18n::tests::lookup_falls_back ... ok
+test widgets::chart::model::tests::values_map_to_the_plot ... ok
+test widgets::chart::model::tests::zero_fill_gives_every_label_a_value ... ok
+test widgets::chart::widget::tests::a_donut_tooltip_shows_the_share ... ok
+test widgets::chart::widget::tests::a_tooltip_lists_the_visible_series ... ok
+test widgets::dropdown::tests::stepping_skips_disabled_and_wraps ... ok
+test widgets::dropdown::tests::type_ahead_matches_prefixes_and_cycles ... ok
+test widgets::node_editor::model::tests::an_input_takes_one_connection ... ok
+test widgets::node_editor::model::tests::arrange_puts_consumers_right_of_their_sources ... ok
+test widgets::node_editor::model::tests::a_tree_arranges_without_overlaps_and_centers_parents ... ok
+test widgets::node_editor::model::tests::arrange_survives_loops ... ok
+test widgets::node_editor::model::tests::connecting_checks_sides_types_and_nodes ... ok
+test widgets::node_editor::model::tests::fit_centers_the_area_and_does_not_enlarge_small_graphs ... ok
+test widgets::node_editor::model::tests::hit_tests_find_ports_nodes_and_edges ... ok
+test widgets::node_editor::model::tests::loops_are_refused_unless_allowed ... ok
+test widgets::node_editor::model::tests::duplicating_copies_the_connections_between_the_copies ... ok
+test widgets::node_editor::model::tests::nodes_on_top_win_hit_tests ... ok
+test widgets::node_editor::model::tests::ports_sit_on_the_sides_of_their_rows ... ok
+test widgets::node_editor::model::tests::removing_a_node_removes_its_connections ... ok
+test widgets::node_editor::model::tests::snapping_rounds_to_the_grid ... ok
+test widgets::node_editor::model::tests::the_grid_thins_out_when_zoomed_away ... ok
+test widgets::node_editor::model::tests::the_minimap_maps_both_ways ... ok
+test widgets::node_editor::model::tests::types_have_stable_colors ... ok
+test widgets::node_editor::model::tests::zooming_keeps_the_point_under_the_pointer ... ok
+test qr::tests::reads_the_grey_plane_and_finds_nothing_in_noise ... ok
+test qr::tests::reads_a_code ... ok
+
+test result: ok. 75 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/a11y.rs (target/debug/deps/a11y-d9f3d83089dee2fb)
+
+running 2 tests
+test names_come_from_accessible_name_and_labels_and_decoration_is_left_out ... ok
+test buttons_are_named_and_can_be_clicked ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/async_ui.rs (target/debug/deps/async_ui-7d8b2df019d0ade0)
+
+running 2 tests
+test suspense_shows_fallback_until_loaded ... ok
+test tweened_style_animates ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+     Running tests/basic.rs (target/debug/deps/basic-977859a5a175f737)
+
+running 17 tests
+test modal_and_popover ... ok
+test forms_and_dates ... ok
+test menus_and_gestures ... ok
+test dropdown_picks ... ok
+test tabs_dialogs_toast ... ok
+test bars ... ok
+test extras ... ok
+test routing ... ok
+test controls_render ... ok
+test visuals ... ok
+test text_fields ... ok
+test rich_text_and_markdown ... ok
+test virtual_list_scrolls ... ok
+test builtin_file_picker ... ok
+test counter_counts ... ok
+test table_and_tree ... ok
+test inputs_and_media ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.05s
+
+     Running tests/camera.rs (target/debug/deps/camera-1c8391fd5b8ec399)
+
+running 1 test
+test without_a_camera_the_error_says_so ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/card.rs (target/debug/deps/card-83352566adc7c291)
+
+running 2 tests
+test card_follows_the_theme_and_its_own_style ... ok
+test a_cards_own_style_merges_with_the_themes_states ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/chart.rs (target/debug/deps/chart-d7e1f4c32ed4f9ca)
+
+running 1 test
+test charts_render_and_hover ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/choosers.rs (target/debug/deps/choosers-53b28552ba9cf84d)
+
+running 7 tests
+test select_is_a_dropdown_over_indices ... ok
+test images_decode_and_load_async ... ok
+test dropdown_options_can_change_while_open ... ok
+test form_fields_validate_after_leaving_or_submitting ... ok
+test combobox_suggests_and_takes_suggestions ... ok
+test search_field_clears_and_debounces ... ok
+test dropdown_opens_selects_and_handles_keys ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.01s
+
+     Running tests/collapsible.rs (target/debug/deps/collapsible-e64ef120d2d303e6)
+
+running 1 test
+test header_label_toggles_and_state_is_bound ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/dashboard_layout.rs (target/debug/deps/dashboard_layout-7d9a42e86c31b6b8)
+
+running 7 tests
+test a_narrow_column_header_is_cut_with_an_ellipsis ... ok
+test fill_width_inside_a_vertical_scroll_takes_the_viewport_width ... ok
+test an_auto_height_table_shows_all_its_rows_even_with_buttons ... ok
+test a_table_with_scroll_x_still_fills_a_wide_window ... ok
+test an_auto_height_table_stops_growing_at_max_rows ... ok
+test a_dashboard_fits_a_phone_width ... ok
+test a_table_with_scroll_x_scrolls_when_its_columns_are_wider_than_the_window ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.34s
+
+     Running tests/dnd.rs (target/debug/deps/dnd-f59c03527459533a)
+
+running 3 tests
+test move_item_moves_to_the_index_in_both_directions ... ok
+test sortable_list ... ok
+test targets_only_accept_their_payload_type ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/drag_out.rs (target/debug/deps/drag_out-c3ad1e12fb92c741)
+
+running 1 test
+test drag_out_requests_an_os_drag_with_the_data ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/dynamic_swaps.rs (target/debug/deps/dynamic_swaps-7e2047b118e12645)
+
+running 1 test
+test a_dynamic_view_swapped_twice_in_one_frame_does_not_panic ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/fields.rs (target/debug/deps/fields-3bdeb99ec6bd7062)
+
+running 6 tests
+test search_field_autofocus_and_escape_on_empty ... ok
+test clipboard_round_trip ... ok
+test text_area_scroll_bar_can_be_dragged ... ok
+test long_text_scrolls_inside_the_fields ... ok
+test clicking_inputs_focuses_them ... ok
+test password_field_edits_masks_and_reveals ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.54s
+
+     Running tests/file_picker.rs (target/debug/deps/file_picker-0ccc8d8aaa75bf97)
+
+running 9 tests
+test opens_a_file_by_double_click ... ok
+test several_files_can_be_chosen ... ok
+test the_mode_decides_which_dialog_is_used ... ok
+test saves_and_asks_before_replacing ... ok
+test hidden_files_and_filters ... ok
+test chooses_a_folder ... ok
+test cancel_and_escape_choose_nothing ... ok
+test names_are_ordered_the_way_people_count ... ok
+test navigates_into_folders_and_picks_with_the_button ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.55s
+
+     Running tests/file_picker_narrow.rs (target/debug/deps/file_picker_narrow-81755b419679f65f)
+
+running 6 tests
+test a_short_window_gives_the_list_the_space ... ok
+test saving_fills_the_name_and_waits_for_the_button ... ok
+test tapping_a_folder_opens_it_and_tapping_a_file_chooses_it ... ok
+test the_layout_follows_the_window_and_keeps_the_state ... ok
+test everything_fits_a_phone_window ... ok
+test several_files_are_toggled_by_tapping ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.54s
+
+     Running tests/files.rs (target/debug/deps/files-4eaf388463e7b813)
+
+running 2 tests
+test drops_go_to_the_window_they_happened_in ... ok
+test dropped_files_reach_the_window_handlers ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/focus_and_lists.rs (target/debug/deps/focus_and_lists-7908a3e09985b24d)
+
+running 3 tests
+test removing_the_focused_field_hides_the_keyboard ... ok
+test a_keep_focus_button_leaves_the_focus_on_the_field ... ok
+test grouped_list_groups_then_ranks_while_searching ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/fonts.rs (target/debug/deps/fonts-4c845441344474b2)
+
+running 6 tests
+test tabular_features_make_digits_equally_wide ... ok
+test a_registered_monospace_font_is_what_code_spans_use ... ok
+test letter_spacing_and_line_height_change_the_size ... ok
+test registered_font_is_fallback ... ok
+test a_text_can_name_its_family ... ok
+test the_default_font_applies_to_labels_and_inputs_and_can_switch ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/fragments.rs (target/debug/deps/fragments-76e442c106547269)
+
+running 7 tests
+test a_list_in_a_row_lays_out_horizontally ... ok
+test fragments_add_no_widgets_of_their_own ... ok
+test an_absent_show_leaves_no_gap_and_a_shown_one_gets_the_gap ... ok
+test a_list_between_siblings_follows_the_columns_gap ... ok
+test neighboring_fragments_find_their_positions_independently ... ok
+test a_list_with_its_own_container_keeps_it ... ok
+test a_show_inside_a_container_still_works ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/gestures.rs (target/debug/deps/gestures-a22eeded0213b222)
+
+running 5 tests
+test drag_reports_start_moves_and_end ... ok
+test children_that_handle_the_pointer_keep_their_gestures ... ok
+test small_movements_are_taps_not_drags ... ok
+test pinch_with_two_fingers_touchpad_and_ctrl_wheel ... ok
+test tap_double_tap_and_long_press ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.64s
+
+     Running tests/gpu_text_shadow.rs (target/debug/deps/gpu_text_shadow-6d0d30115b2334a7)
+
+running 1 test
+test a_text_glow_still_draws_when_the_renderer_has_no_filters ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/highlight.rs (target/debug/deps/highlight-2dd5861201a227c2)
+
+running 4 tests
+test csharp_has_several_names ... ok
+test a_code_block_hook_draws_the_blocks ... ok
+test markdown_draws_highlighted_code_and_a_streaming_fence ... ok
+test every_bundled_language_highlights ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+
+     Running tests/i18n.rs (target/debug/deps/i18n-901ce73ecf02a99d)
+
+running 3 tests
+test locale_helpers ... ok
+test texts_follow_the_locale_and_fill_in_arguments_and_plurals ... ok
+test calendar_and_date_picker_use_the_language ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/i18n_choice.rs (target/debug/deps/i18n_choice-caf0c8ceea8ae8b3)
+
+running 1 test
+test the_choice_switches_and_is_remembered ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/icons.rs (target/debug/deps/icons-e417be892ef6f43b)
+
+running 2 tests
+test the_bundled_icons_parse ... ok
+test the_whole_set_parses ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/image_limits.rs (target/debug/deps/image_limits-e694d79b49a6cf98)
+
+running 4 tests
+test an_image_within_the_limit_keeps_its_size ... ok
+test a_huge_svg_is_drawn_without_a_huge_raster ... ok
+test raw_pixels_over_the_limit_are_scaled_down_too ... ok
+test a_decoded_photo_is_scaled_down_to_the_limit ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.27s
+
+     Running tests/ime_context.rs (target/debug/deps/ime_context-4ddfa8ef03b41ce6)
+
+running 2 tests
+test the_keyboard_gets_the_text_before_the_caret ... ok
+test only_the_last_characters_are_given ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/kit.rs (target/debug/deps/kit-a1319497e10e51d2)
+
+running 9 tests
+test max_width_leaves_a_narrow_window_alone ... ok
+test is_compact_follows_the_window ... ok
+test section_pill_and_empty_state_render ... ok
+test dialog_card_fits_a_phone_and_keeps_the_footer_reachable ... ok
+test button_variants_click_and_differ_in_color ... ok
+test show_some_follows_the_option ... ok
+test min_width_widens_a_small_box ... ok
+test max_width_caps_a_filled_column ... ok
+test containers_in_a_column_are_as_wide_as_the_column ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/limits.rs (target/debug/deps/limits-ec48bb62d48295ab)
+
+running 15 tests
+test an_empty_column_lays_out_to_zero_size ... ok
+test a_tinted_image_keeps_its_shape_and_takes_the_color ... ok
+test app_state_follows_window_focus_and_on_resume_fires_on_return ... ok
+test translate_and_opacity_move_and_fade_a_node_without_layout ... ok
+test a_translated_button_is_clicked_where_it_is_drawn ... ok
+test text_glow_colors_pixels_outside_the_glyphs ... ok
+test a_sized_async_image_keeps_its_size ... ok
+test terminal_input_signal_suggestions_and_history ... ok
+test an_empty_text_input_paints_its_placeholder ... ok
+test a_dynamic_keeps_its_grid_cell_when_it_rebuilds ... ok
+test an_auto_grid_fits_as_many_columns_as_the_width_allows ... ok
+test an_empty_text_area_paints_its_placeholder ... ok
+test a_drag_across_a_scroll_area_reaches_the_gesture_around_it ... ok
+test a_zstack_gives_a_long_page_the_size_of_the_window ... ok
+test removing_a_pull_to_refresh_area_during_the_settle_does_not_panic ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s
+
+     Running tests/menus.rs (target/debug/deps/menus-a626617b9885b939)
+
+running 12 tests
+test right_click_does_not_click_buttons ... ok
+test icons_and_check_marks_share_one_column ... ok
+test menu_bar_switches_menus ... ok
+test keyboard_navigation_skips_separators_and_disabled_entries ... ok
+test menus_without_icons_or_marks_have_no_leading_column ... ok
+test menu_items_with_icons_line_up ... ok
+test context_menu_opens_at_pointer_and_runs_entries ... ok
+test menus_stay_inside_the_window ... ok
+test submenus_open_with_keys_and_hover ... ok
+test tooltips_show_after_a_delay_and_hide ... ok
+test menu_button_toggles_and_returns_focus ... ok
+test an_empty_tooltip_shows_nothing ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.06s
+
+     Running tests/more_widgets.rs (target/debug/deps/more_widgets-5e87b651429c1b49)
+
+running 9 tests
+test range_slider_drags_and_keys ... ok
+test pagination_wraps_instead_of_overflowing ... ok
+test stepper_fills_the_width ... ok
+test tag_input_with_suggestions_takes_them_and_still_accepts_free_text ... ok
+test banners_accordion_stepper ... ok
+test tags_chips_and_wrap ... ok
+test breadcrumbs_and_pagination ... ok
+test drawer_slides_in_and_closes ... ok
+test a_drawer_follows_a_finger_and_closes_when_dragged_away ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.27s
+
+     Running tests/narrow_windows.rs (target/debug/deps/narrow_windows-f49b35ad2f76a3c8)
+
+running 6 tests
+test clipped_text_stays_inside_its_label ... ok
+test the_detail_of_a_dialog_wraps_inside_it ... ok
+test a_wrap_with_children_wider_than_the_line_stacks_them_at_their_own_height ... ok
+test a_dialog_fits_a_narrow_window ... ok
+test a_dialog_in_a_wide_window_is_400_px ... ok
+test a_drawer_leaves_room_to_tap_outside ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.44s
+
+     Running tests/navigation.rs (target/debug/deps/navigation-49a59fb7feb2e518)
+
+running 10 tests
+test a_sidebar_collapses_below_a_window_width ... ok
+test segmented_control ... ok
+test reorderable_list_by_drag_and_keyboard ... ok
+test sidebar_navigation ... ok
+test focusing_a_segment_does_not_move_the_layout ... ok
+test rich_text_links_and_markdown ... ok
+test dialogs_resolve ... ok
+test confirm_buttons ... ok
+test toolbar_overflows_into_a_menu ... ok
+test calendar_and_date_picker ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.01s
+
+     Running tests/net.rs (target/debug/deps/net-ef278063fcef3290)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/node_editor.rs (target/debug/deps/node_editor-3e8f72e5600f3e08)
+
+running 16 tests
+test ports_of_different_types_do_not_connect ... ok
+test a_read_only_editor_selects_but_does_not_move ... ok
+test pulling_a_connected_input_moves_the_connection ... ok
+test the_keyboard_moves_selects_and_duplicates ... ok
+test a_right_click_asks_for_a_menu_on_what_it_hits ... ok
+test delete_removes_the_selection_with_its_connections_and_undo_brings_it_back ... ok
+test dropping_a_picked_up_connection_on_empty_canvas_removes_it ... ok
+test dragging_a_node_moves_it_and_selects_it ... ok
+test letting_go_on_empty_canvas_reports_the_drop ... ok
+test dragging_from_an_output_to_an_input_connects ... ok
+test ctrl_scroll_zooms_and_plain_scroll_pans ... ok
+test an_empty_editor_shows_its_placeholder ... ok
+test dragging_a_box_selects_the_nodes_it_touches ... ok
+test clicking_a_connection_selects_it_and_delete_removes_it ... ok
+test it_draws_nodes_ports_and_connections ... ok
+test it_follows_the_cybercore_shape ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+
+     Running tests/node_editor_api.rs (target/debug/deps/node_editor_api-c4dfcd1b49698081)
+
+running 13 tests
+test an_input_can_take_several_connections_when_it_is_multi ... ok
+test select_nodes_only_ignores_connections ... ok
+test resizing_keeps_the_graph_point_in_the_middle ... ok
+test auto_fit_follows_the_graph_until_the_user_moves_the_view ... ok
+test replacing_a_node_keeps_its_id_selection_and_fitting_connections ... ok
+test the_viewport_is_readable_and_fit_shows_every_node ... ok
+test commands_given_before_the_first_layout_apply_after_it ... ok
+test center_on_puts_the_node_in_the_middle_and_keeps_the_zoom ... ok
+test node_size_reports_what_the_texts_need ... ok
+test a_long_label_stays_in_the_gap_and_is_cut ... ok
+test styles_and_lines_make_nodes_taller_and_draw ... ok
+test connections_carry_labels_that_follow_their_connection ... ok
+test clicks_are_reported_even_on_a_selected_node_and_double_clicks_activate ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.01s
+
+     Running tests/overlay.rs (target/debug/deps/overlay-0a9730cbfe5e8c2c)
+
+running 2 tests
+test modal_opens_closes_and_dismisses ... ok
+test popover_anchors_and_closes_on_outside_click ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.48s
+
+     Running tests/perf.rs (target/debug/deps/perf-5edb717d806af3f7)
+
+running 1 test
+test for_each_with_thousands_of_items ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.46s
+
+     Running tests/persist.rs (target/debug/deps/persist-7a273f70a9cf0e44)
+
+running 3 tests
+test a_value_that_no_longer_fits_the_type_is_ignored ... ok
+test changes_are_written_shortly_after_without_any_flush ... ok
+test values_are_restored_after_a_restart ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.52s
+
+     Running tests/popup_hover.rs (target/debug/deps/popup_hover-dc07d8baeb2f7bf0)
+
+running 4 tests
+test a_button_keeps_its_theme_label_color_inside_a_colored_container ... ok
+test cybercore_button_fills_and_its_label_turns_dark_on_hover ... ok
+test a_button_in_a_modal_keeps_its_theme_label_color ... ok
+test hovered_dropdown_option_gets_the_hover_color ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/progress_text.rs (target/debug/deps/progress_text-3d3f7d8f4f984610)
+
+running 4 tests
+test snapshot_of_several_values ... ok
+test text_on_picks_a_readable_color ... ok
+test the_text_changes_color_at_the_fill_edge ... ok
+test both_labels_get_the_colors_that_read_on_their_background ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/readme.rs (target/debug/deps/readme-729f971a04c8a697)
+
+running 3 tests
+test styling_example ... ok
+test stores_example ... ok
+test quick_start_counter ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.36s
+
+     Running tests/rich_selection.rs (target/debug/deps/rich_selection-6a9997323dd59b26)
+
+running 6 tests
+test a_drag_selects_and_ctrl_c_copies_it ... ok
+test a_plain_click_selects_nothing ... ok
+test a_drag_runs_through_several_blocks ... ok
+test ctrl_a_selects_everything_in_the_group ... ok
+test a_long_press_selects_a_word ... ok
+test a_finger_that_drags_over_selectable_text_scrolls_and_selects_nothing ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.75s
+
+     Running tests/router.rs (target/debug/deps/router-cb6c35ef1a4e8317)
+
+running 8 tests
+test patterns_capture_parameters ... ok
+test a_location_splits_path_and_query ... ok
+test a_location_prints_what_it_parsed ... ok
+test replace_does_not_add_an_entry ... ok
+test push_back_and_forward_walk_the_history ... ok
+test the_typed_router_follows_the_location ... ok
+test a_routed_sidebar_follows_and_drives_the_router ... ok
+test a_link_navigates_inside_the_app ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/schema_form.rs (target/debug/deps/schema_form-a9e090a852714926)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/scroll_cap.rs (target/debug/deps/scroll_cap-56d6dd8d45d3f16a)
+
+running 3 tests
+test flex_equal_gives_equal_widths ... ok
+test ellipsized_text_does_not_widen_the_scroll_extent ... ok
+test a_short_content_keeps_its_height_and_a_long_one_is_capped ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/scroll_repeat.rs (target/debug/deps/scroll_repeat-19e31002c9fe3be2)
+
+running 5 tests
+test a_tap_leaves_no_focus_ring_but_the_keyboard_brings_it_back ... ok
+test wheel_after_touch_keeps_working ... ok
+test a_lost_touch_up_does_not_block_later_scrolling ... ok
+test wheel_scrolls_while_a_tooltip_is_open ... ok
+test repeated_touch_scrolls_keep_working ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.47s
+
+     Running tests/shortcuts.rs (target/debug/deps/shortcuts-31a3311c28e94562)
+
+running 2 tests
+test shortcuts_are_removed_with_their_component ... ok
+test shortcuts_fire_unless_a_widget_handles_the_key ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/startup_helpers.rs (target/debug/deps/startup_helpers-540452d8e3295b5b)
+
+running 2 tests
+test first_frame_and_idle_tasks_run_in_order_and_with_their_component ... ok
+test a_lazy_font_loads_when_text_first_uses_its_family ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/store.rs (target/debug/deps/store-85d1f375eb850c61)
+
+running 3 tests
+test fields_are_tracked_individually ... ok
+test store_vec_items_keep_identity ... ok
+test store_list_in_ui ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/stress.rs (target/debug/deps/stress-7d34813a3b169e5a)
+
+running 1 test
+test tree_roots_selection_and_dynamic_edits_in_one_frame ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.68s
+
+     Running tests/svg.rs (target/debug/deps/svg-b0d0eba3052c9586)
+
+running 9 tests
+test natural_size_and_invalid_input ... ok
+test multicolor_svgs_keep_their_colors ... ok
+test icons_take_the_text_color ... ok
+test unsupported_features_fall_back_to_pixels ... ok
+test clips_and_group_opacity ... ok
+test stroked_icon_like_lucide ... ok
+test filled_paths_transforms_and_even_odd ... ok
+test gradients ... ok
+test icons_follow_inherited_color_and_theme ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/system_settings.rs (target/debug/deps/system_settings-e138e0ac7ff9da1f)
+
+running 1 test
+test theme_follows_the_system ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/tab_hover.rs (target/debug/deps/tab_hover-8d0f53d1c417eb68)
+
+running 2 tests
+test hovered_tab_changes_background ... ok
+test hovering_a_tab_changes_its_label_color_and_back ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/table_paging.rs (target/debug/deps/table_paging-da6d191e1597baee)
+
+running 3 tests
+test validators ... ok
+test stick_to_bottom_follows_new_lines ... ok
+test a_paged_table_shows_one_page_and_a_footer ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.00s
+
+     Running tests/table_tree.rs (target/debug/deps/table_tree-57ec5ccecae0d2c3)
+
+running 12 tests
+test table_rows_highlight_on_hover_also_when_selected ... ok
+test wheel_over_a_table_scrolls_the_table_before_the_page ... ok
+test column_resize_handle_shows_a_resize_cursor ... ok
+test table_columns_resize ... ok
+test tree_expands_navigates_and_activates ... ok
+test table_keyboard_scrolls_long_lists ... ok
+test an_async_tree_loads_children_on_first_expansion_and_shows_a_loading_row ... ok
+test long_tables_have_a_draggable_scrollbar ... ok
+test scrollbar_thumb_follows_the_wheel ... ok
+test tree_multi_selection ... ok
+test table_multi_selection ... ok
+test table_sorts_selects_and_activates ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.04s
+
+     Running tests/tabs_toasts.rs (target/debug/deps/tabs_toasts-9f87af7368b8131b)
+
+running 5 tests
+test an_action_toasts_its_result ... ok
+test dynamic_tabs_open_close_reorder_and_keep_state ... ok
+test tabs_switch_build_lazily_and_keep_state ... ok
+test at_most_four_toasts ... ok
+test toasts_show_stack_and_expire ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.03s
+
+     Running tests/terminal.rs (target/debug/deps/terminal-dbb5f5febee98307)
+
+running 3 tests
+test palette_falls_back_to_the_theme_and_cybercore_is_green ... ok
+test a_capped_log_shows_its_new_lines ... ok
+test shows_lines_and_submits_commands ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/theme_switch_layout.rs (target/debug/deps/theme_switch_layout-3e5d1c214f345b30)
+
+running 1 test
+test switching_from_a_square_theme_to_cybercore_relayouts_buttons ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/theme_tokens.rs (target/debug/deps/theme_tokens-9f96d6d313b170d1)
+
+running 3 tests
+test unset_tokens_derive_from_the_rest ... ok
+test cybercore_restyles_widgets_and_light_resets_them ... ok
+test cybercore_with_recolors_every_component ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/toast_width.rs (target/debug/deps/toast_width-0e54aab103a676d3)
+
+running 2 tests
+test a_toast_in_a_wide_window_is_at_most_360_px ... ok
+test a_toast_stays_inside_a_narrow_window_and_wraps ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/touch_controls.rs (target/debug/deps/touch_controls-f0920921294d4d79)
+
+running 3 tests
+test dragging_a_range_slider_does_not_scroll_the_page ... ok
+test dragging_a_slider_neither_scrolls_the_page_nor_drops_the_drag ... ok
+test dragging_in_a_color_picker_does_not_scroll_the_page ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.36s
+
+     Running tests/touch_scroll.rs (target/debug/deps/touch_scroll-9adbd2f7c0f5fbfb)
+
+running 4 tests
+test dragging_a_finger_scrolls_the_content ... ok
+test dragging_a_finger_scrolls_a_virtual_list ... ok
+test a_tap_on_a_button_clicks_but_a_drag_from_it_only_scrolls ... ok
+test pulling_down_at_the_top_refreshes ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.35s
+
+     Running tests/touch_selection.rs (target/debug/deps/touch_selection-cea703e636d58518)
+
+running 12 tests
+test dragging_the_caret_handle_moves_the_caret ... ok
+test a_tap_on_a_password_field_shows_the_caret_handle_for_pasting ... ok
+test a_tap_shows_the_caret_handle_and_tapping_that_shows_the_menu ... ok
+test a_drag_or_a_long_press_that_moves_does_not_start_a_selection ... ok
+test the_toolbar_stays_small_in_a_narrow_window ... ok
+test a_long_press_selects_a_word_and_shows_the_toolbar ... ok
+test ordinary_text_is_not_selectable ... ok
+test a_password_can_be_selected_by_long_press_but_not_copied ... ok
+test static_text_can_be_selected_and_copied ... ok
+test a_long_press_on_empty_space_only_places_the_caret ... ok
+test dragging_the_end_handle_extends_the_selection ... ok
+test copy_cut_paste_and_select_all_from_the_toolbar ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.03s
+
+     Running tests/typography.rs (target/debug/deps/typography-5245c1d4f5d28126)
+
+running 2 tests
+test tone_methods_use_the_theme ... ok
+test symbol_fonts_register ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/ui_macro.rs (target/debug/deps/ui_macro-128839cd4d95e6ec)
+
+running 8 tests
+test two_children_in_a_single_child_widget_panic_clearly - should panic ... ok
+test more_syntax ... ok
+test style_blocks_have_variants_and_conditions ... ok
+test single_child_widgets_take_a_block ... ok
+test for_loop_style_and_ordering_of_late_modifiers ... ok
+test components_take_children_and_spread ... ok
+test control_flow ... ok
+test nodes_arguments_children_and_text_interpolation ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.52s
+
+     Running tests/user_style.rs (target/debug/deps/user_style-11687c4d951e6250)
+
+running 28 tests
+test circular_progress_keeps_the_user_style ... ok
+test menu_bar_keeps_the_user_style ... ok
+test toolbar_keeps_the_user_style ... ok
+test badged_keeps_the_user_style ... ok
+test color_picker_keeps_the_user_style ... ok
+test accordion_keeps_the_user_style ... ok
+test tree_keeps_the_user_style ... ok
+test sidebar_keeps_the_user_style ... ok
+test carousel_keeps_the_user_style ... ok
+test checkbox_keeps_the_user_style ... ok
+test chip_keeps_the_user_style ... ok
+test button_keeps_the_user_style ... ok
+test dropdown_keeps_the_user_style ... ok
+test avatar_group_keeps_the_user_style ... ok
+test terminal_keeps_the_user_style ... ok
+test tabs_keeps_the_user_style ... ok
+test card_keeps_the_user_style ... ok
+test search_field_keeps_the_user_style ... ok
+test date_picker_keeps_the_user_style ... ok
+test banner_keeps_the_user_style ... ok
+test progress_keeps_the_user_style ... ok
+test combobox_keeps_the_user_style ... ok
+test segmented_keeps_the_user_style ... ok
+test avatar_keeps_the_user_style ... ok
+test field_keeps_the_user_style ... ok
+test text_input_keeps_the_user_style ... ok
+test password_input_keeps_the_user_style ... ok
+test calendar_keeps_the_user_style ... ok
+
+test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+
+     Running tests/visuals.rs (target/debug/deps/visuals-f4fa8e45d410b9cc)
+
+running 9 tests
+test badges_count_and_dot ... ok
+test font_size_follows_the_theme ... ok
+test carousel_with_images_and_avatar_photo ... ok
+test carousel_navigation ... ok
+test color_preview_shows_the_color ... ok
+test spacing_scales_control_padding ... ok
+test progress_skeleton_avatar_timeline ... ok
+test color_picker_area_hex_and_outside_changes ... ok
+test image_viewer_zooms_and_pans ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.54s
+
+     Running tests/widgets.rs (target/debug/deps/widgets-9fa30b12c24db2a1)
+
+running 8 tests
+test canvas_redraws_on_signal_change ... ok
+test the_box_state_can_be_driven_by_any_condition ... ok
+test badge_text_changes_more_than_once_between_frames ... ok
+test virtual_list_builds_only_visible_items ... ok
+test layout_containers ... ok
+test inputs_are_bound_two_way ... ok
+test a_group_checkbox_shows_the_box_state_and_sets_everything ... ok
+test multi_select_edits_a_set_over_dynamic_options ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.53s
+
+     Running tests/windows.rs (target/debug/deps/windows-f4ce4ede350b5c9d)
+
+running 5 tests
+test window_handle_reports_size_focus_and_applies_changes ... ok
+test theme_applies_to_all_windows ... ok
+test window_closes_with_its_component_and_owns_its_overlays ... ok
+test each_window_has_its_own_handle ... ok
+test open_share_state_and_close ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.53s
+
+     Running unittests src/lib.rs (target/debug/deps/deltaui_macros-63b90160c94c9502)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/deltaui_reactive-8b7aed1700822b09)
+
+running 23 tests
+test tests::an_effect_that_writes_what_it_reads_settles ... ok
+test tests::batch_defers_effects ... ok
+test tests::action_tracks_pending_and_value ... ok
+test tests::context_is_inherited ... ok
+test tests::detached_and_spawned_in_tasks_outlive_the_owner_that_started_them ... ok
+test tests::diamond_runs_effect_once_and_glitch_free ... ok
+test tests::dispose_frees_all_nodes_and_runs_cleanups ... ok
+test tests::effect_reruns_on_signal_change ... ok
+test tests::dynamic_dependencies ... ok
+test tests::effect_writing_its_own_dependency_reruns_after_it_returns ... ok
+test tests::effect_writing_other_signal ... ok
+test tests::memo_only_propagates_real_changes ... ok
+test tests::nested_effects_and_cleanups_are_disposed_on_rerun ... ok
+test tests::resource_refetches_and_cancels_stale_requests ... ok
+test tests::spawned_task_updates_signal ... ok
+test tests::task_is_aborted_when_owner_is_disposed ... ok
+test tests::ui_channel_send_fails_after_the_receiver_is_gone ... ok
+test tests::remote_setter_from_thread ... ok
+test tests::suspense_counts_loading_resources ... ok
+test tests::ui_channel_carries_values_from_threads_to_a_task ... ok
+test tests::sleep_and_interval_fire ... ok
+test tests::interval_skips_missed_ticks_instead_of_catching_up ... ok
+test tests::tween_reaches_target ... ok
+
+test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+     Running unittests src/lib.rs (target/debug/deps/gallery-edc3628a1294b424)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/main.rs (target/debug/deps/gallery-8f5b352d987f146f)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/bench_page.rs (target/debug/deps/bench_page-a19baba00dd0aef0)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/dropdowns.rs (target/debug/deps/dropdowns-ae132de4ee6c1f72)
+
+running 3 tests
+test language_select_in_the_sidebar_switches_the_language ... ok
+test select_opens_and_picks_an_option ... ok
+test language_select_in_the_drawer_on_a_phone ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.53s
+
+     Running tests/gestures_page.rs (target/debug/deps/gestures_page-e130bc1dc1397f8c)
+
+running 2 tests
+test dropping_on_the_last_item_moves_behind_it ... ok
+test reorder_delete_and_drop_files ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.19s
+
+     Running tests/idle.rs (target/debug/deps/idle-6a80b04baf4c957e)
+
+running 1 test
+test idle_gallery_requests_no_frames ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.26s
+
+     Running tests/languages.rs (target/debug/deps/languages-7e72225b61cfaa23)
+
+running 1 test
+test switching_the_language_translates_the_gallery ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+
+     Running tests/mobile.rs (target/debug/deps/mobile-b5dcad290bef6730)
+
+running 3 tests
+test the_drawer_keeps_its_settings_in_view_on_a_short_screen ... ok
+test back_closes_a_dialog_opened_by_touch ... ok
+test every_page_fits_phone_widths ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 13.54s
+
+     Running tests/more_pages.rs (target/debug/deps/more_pages-883113d28c9480cd)
+
+running 3 tests
+test table_and_tree_select_several_rows ... ok
+test dragging_the_list_scrollbar_lands_where_the_pointer_was_released ... ok
+test more_widgets_tabs_loading_and_alerts ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.90s
+
+     Running tests/narrow.rs (target/debug/deps/narrow-3304127c1b65c4b5)
+
+running 1 test
+test page_fits_a_narrow_window ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+
+     Running tests/perf.rs (target/debug/deps/perf-acb9e79c0fa73c9f)
+
+running 12 tests
+test split_drag ... ok
+test theme_editor_picker_move_only ... ok
+test pointer_move_over_big_list ... ok
+test gallery_startup ... ok
+test virtual_list_scroll ... ok
+test theme_editor_picker_drag ... ok
+test idle_pump ... ok
+test virtual_list_fast_scroll ... ok
+test theme_radius_only ... ok
+test big_list_scrollbar_drag ... ok
+test theme_change ... ok
+test virtual_list_long_scroll ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 18.55s
+
+     Running tests/phone_dump.rs (target/debug/deps/phone_dump-3025b724752ba6a9)
+
+running 1 test
+test dump ... ignored
+
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/theme_editor.rs (target/debug/deps/theme_editor-e0f4659c4bd1a4f4)
+
+running 7 tests
+test dragging_in_the_picker_restyles_only_once_things_settle ... ok
+test edit_a_color_and_copy_the_theme ... ok
+test buttons_in_a_dialog_keep_their_own_label_colors ... ok
+test hovering_an_options_item_keeps_its_text_readable ... ok
+test the_theme_choice_survives_the_sidebar_being_rebuilt ... ok
+test switching_to_cybercore_after_zeroing_the_radius_lays_out ... ok
+test every_page_survives_theme_switches ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 33.83s
+
+   Doc-tests deltaui
+
+running 189 tests
+test crates/deltaui/src/app.rs - app::App (line 8) ... ignored
+test crates/deltaui/src/app.rs - app::App::transparent (line 48) ... ignored
+test crates/deltaui/src/camera/mod.rs - camera (line 3) ... ignored
+test crates/deltaui/src/dialog.rs - dialog (line 3) ... ignored
+test crates/deltaui/src/drag_out.rs - drag_out (line 3) ... ignored
+test crates/deltaui/src/files.rs - files (line 3) ... ignored
+test crates/deltaui/src/highlight.rs - highlight (line 6) ... ignored
+test crates/deltaui/src/i18n.rs - i18n::init_with_user_choice (line 241) ... ignored
+test crates/deltaui/src/icons.rs - icons (line 6) ... ignored
+test crates/deltaui/src/incoming.rs - incoming (line 3) ... ignored
+test crates/deltaui/src/intent.rs - intent (line 5) ... ignored
+test crates/deltaui/src/notifications.rs - notifications (line 3) ... ignored
+test crates/deltaui/src/permission.rs - permission (line 3) ... ignored
+test crates/deltaui/src/persist.rs - persist (line 3) ... ignored
+test crates/deltaui/src/qr.rs - qr (line 4) ... ignored
+test crates/deltaui/src/router.rs - router (line 9) ... ignored
+test crates/deltaui/src/style.rs - style::Style (line 10) ... ignored
+test crates/deltaui/src/style.rs - style::animate_color (line 72) ... ignored
+test crates/deltaui/src/testing.rs - testing (line 4) ... ignored
+test crates/deltaui/src/text.rs - text::register_font_lazy (line 112) ... ignored
+test crates/deltaui/src/theme.rs - theme::Components (line 240) ... ignored
+test crates/deltaui/src/widgets/bars.rs - widgets::bars::segmented (line 38) ... ignored
+test crates/deltaui/src/widgets/bars.rs - widgets::bars::segmented (line 46) ... ignored
+test crates/deltaui/src/widgets/bars.rs - widgets::bars::sidebar (line 579) ... ignored
+test crates/deltaui/src/widgets/bars.rs - widgets::bars::sidebar (line 592) ... ignored
+test crates/deltaui/src/widgets/bars.rs - widgets::bars::sidebar_routed (line 612) ... ignored
+test crates/deltaui/src/widgets/bars.rs - widgets::bars::status_bar (line 523) ... ignored
+test crates/deltaui/src/widgets/bars.rs - widgets::bars::status_bar (line 535) ... ignored
+test crates/deltaui/src/widgets/bars.rs - widgets::bars::toolbar (line 194) ... ignored
+test crates/deltaui/src/widgets/bars.rs - widgets::bars::toolbar (line 208) ... ignored
+test crates/deltaui/src/widgets/basic.rs - widgets::basic::button (line 327) ... ignored
+test crates/deltaui/src/widgets/basic.rs - widgets::basic::button (line 335) ... ignored
+test crates/deltaui/src/widgets/basic.rs - widgets::basic::column (line 512) ... ignored
+test crates/deltaui/src/widgets/basic.rs - widgets::basic::column (line 524) ... ignored
+test crates/deltaui/src/widgets/basic.rs - widgets::basic::empty (line 622) ... ignored
+test crates/deltaui/src/widgets/basic.rs - widgets::basic::empty (line 630) ... ignored
+test crates/deltaui/src/widgets/basic.rs - widgets::basic::row (line 542) ... ignored
+test crates/deltaui/src/widgets/basic.rs - widgets::basic::row (line 554) ... ignored
+test crates/deltaui/src/widgets/basic.rs - widgets::basic::spacer (line 640) ... ignored
+test crates/deltaui/src/widgets/basic.rs - widgets::basic::spacer (line 652) ... ignored
+test crates/deltaui/src/widgets/basic.rs - widgets::basic::text (line 38) ... ignored
+test crates/deltaui/src/widgets/basic.rs - widgets::basic::text (line 46) ... ignored
+test crates/deltaui/src/widgets/chart/mod.rs - widgets::chart (line 3) ... ignored
+test crates/deltaui/src/widgets/chart/model.rs - widgets::chart::model::ChartData (line 69) ... ignored
+test crates/deltaui/src/widgets/chart/model.rs - widgets::chart::model::zero_fill (line 32) ... ignored
+test crates/deltaui/src/widgets/collapsible.rs - widgets::collapsible::collapsible (line 19) ... ignored
+test crates/deltaui/src/widgets/controls.rs - widgets::controls::checkbox (line 157) ... ignored
+test crates/deltaui/src/widgets/controls.rs - widgets::controls::checkbox (line 165) ... ignored
+test crates/deltaui/src/widgets/controls.rs - widgets::controls::checkbox_group (line 181) ... ignored
+test crates/deltaui/src/widgets/controls.rs - widgets::controls::progress (line 748) ... ignored
+test crates/deltaui/src/widgets/controls.rs - widgets::controls::radio_group (line 478) ... ignored
+test crates/deltaui/src/widgets/controls.rs - widgets::controls::slider (line 611) ... ignored
+test crates/deltaui/src/widgets/controls.rs - widgets::controls::switch (line 403) ... ignored
+test crates/deltaui/src/widgets/date.rs - widgets::date::calendar (line 123) ... ignored
+test crates/deltaui/src/widgets/date.rs - widgets::date::calendar (line 131) ... ignored
+test crates/deltaui/src/widgets/date.rs - widgets::date::date_picker (line 392) ... ignored
+test crates/deltaui/src/widgets/date.rs - widgets::date::date_picker (line 400) ... ignored
+test crates/deltaui/src/widgets/date.rs - widgets::date::time_input (line 30) ... ignored
+test crates/deltaui/src/widgets/date.rs - widgets::date::time_input (line 38) ... ignored
+test crates/deltaui/src/widgets/dialogs.rs - widgets::dialogs (line 3) ... ignored
+test crates/deltaui/src/widgets/display.rs - widgets::display::canvas (line 469) ... ignored
+test crates/deltaui/src/widgets/display.rs - widgets::display::image (line 204) ... ignored
+test crates/deltaui/src/widgets/display.rs - widgets::display::image_async (line 339) ... ignored
+test crates/deltaui/src/widgets/display.rs - widgets::display::image_async (line 348) ... ignored
+test crates/deltaui/src/widgets/display.rs - widgets::display::selectable_text (line 18) ... ignored
+test crates/deltaui/src/widgets/dropdown.rs - widgets::dropdown::combobox (line 477) ... ignored
+test crates/deltaui/src/widgets/dropdown.rs - widgets::dropdown::combobox (line 485) ... ignored
+test crates/deltaui/src/widgets/dropdown.rs - widgets::dropdown::dropdown (line 184) ... ignored
+test crates/deltaui/src/widgets/dropdown.rs - widgets::dropdown::dropdown (line 192) ... ignored
+test crates/deltaui/src/widgets/dropdown.rs - widgets::dropdown::dropdown_dynamic (line 207) ... ignored
+test crates/deltaui/src/widgets/dropdown.rs - widgets::dropdown::dropdown_dynamic (line 217) ... ignored
+test crates/deltaui/src/widgets/extras.rs - widgets::extras::accordion (line 874) ... ignored
+test crates/deltaui/src/widgets/extras.rs - widgets::extras::accordion (line 884) ... ignored
+test crates/deltaui/src/widgets/extras.rs - widgets::extras::banner (line 760) ... ignored
+test crates/deltaui/src/widgets/extras.rs - widgets::extras::banner (line 768) ... ignored
+test crates/deltaui/src/widgets/extras.rs - widgets::extras::breadcrumbs (line 525) ... ignored
+test crates/deltaui/src/widgets/extras.rs - widgets::extras::breadcrumbs (line 533) ... ignored
+test crates/deltaui/src/widgets/extras.rs - widgets::extras::chip (line 262) ... ignored
+test crates/deltaui/src/widgets/extras.rs - widgets::extras::chip (line 270) ... ignored
+test crates/deltaui/src/widgets/extras.rs - widgets::extras::load_more (line 712) ... ignored
+test crates/deltaui/src/widgets/extras.rs - widgets::extras::load_more (line 720) ... ignored
+test crates/deltaui/src/widgets/extras.rs - widgets::extras::pagination (line 630) ... ignored
+test crates/deltaui/src/widgets/extras.rs - widgets::extras::pagination (line 638) ... ignored
+test crates/deltaui/src/widgets/extras.rs - widgets::extras::range_slider (line 29) ... ignored
+test crates/deltaui/src/widgets/extras.rs - widgets::extras::stepper (line 981) ... ignored
+test crates/deltaui/src/widgets/extras.rs - widgets::extras::stepper (line 989) ... ignored
+test crates/deltaui/src/widgets/extras.rs - widgets::extras::tag_input (line 380) ... ignored
+test crates/deltaui/src/widgets/extras.rs - widgets::extras::tag_input (line 388) ... ignored
+test crates/deltaui/src/widgets/extras.rs - widgets::extras::tag_input_with (line 400) ... ignored
+test crates/deltaui/src/widgets/extras.rs - widgets::extras::wrap (line 210) ... ignored
+test crates/deltaui/src/widgets/fields.rs - widgets::fields::password_input (line 223) ... ignored
+test crates/deltaui/src/widgets/fields.rs - widgets::fields::search_field (line 341) ... ignored
+test crates/deltaui/src/widgets/fields.rs - widgets::fields::search_field (line 349) ... ignored
+test crates/deltaui/src/widgets/fields.rs - widgets::fields::text_area (line 147) ... ignored
+test crates/deltaui/src/widgets/fields.rs - widgets::fields::text_area (line 155) ... ignored
+test crates/deltaui/src/widgets/fields.rs - widgets::fields::text_input (line 42) ... ignored
+test crates/deltaui/src/widgets/fields.rs - widgets::fields::text_input (line 50) ... ignored
+test crates/deltaui/src/widgets/form.rs - widgets::form (line 3) ... ignored
+test crates/deltaui/src/widgets/form.rs - widgets::form::field (line 181) ... ignored
+test crates/deltaui/src/widgets/form.rs - widgets::form::field (line 189) ... ignored
+test crates/deltaui/src/widgets/gesture.rs - widgets::gesture (line 3) ... ignored
+test crates/deltaui/src/widgets/grouped_list.rs - widgets::grouped_list::grouped_list (line 108) ... ignored
+test crates/deltaui/src/widgets/icon.rs - widgets::icon::icon (line 202) ... ignored
+test crates/deltaui/src/widgets/icon.rs - widgets::icon::icon (line 210) ... ignored
+test crates/deltaui/src/widgets/icon.rs - widgets::icon::icon_dynamic (line 242) ... ignored
+test crates/deltaui/src/widgets/icon.rs - widgets::icon::icon_sized (line 219) ... ignored
+test crates/deltaui/src/widgets/icon.rs - widgets::icon::svg_icon (line 229) ... ignored
+test crates/deltaui/src/widgets/kit.rs - widgets::kit::dialog_card (line 121) ... ignored
+test crates/deltaui/src/widgets/layout.rs - widgets::layout::auto_grid (line 381) ... ignored
+test crates/deltaui/src/widgets/layout.rs - widgets::layout::card (line 56) ... ignored
+test crates/deltaui/src/widgets/layout.rs - widgets::layout::card (line 66) ... ignored
+test crates/deltaui/src/widgets/layout.rs - widgets::layout::center (line 101) ... ignored
+test crates/deltaui/src/widgets/layout.rs - widgets::layout::center (line 109) ... ignored
+test crates/deltaui/src/widgets/layout.rs - widgets::layout::container (line 27) ... ignored
+test crates/deltaui/src/widgets/layout.rs - widgets::layout::container (line 38) ... ignored
+test crates/deltaui/src/widgets/layout.rs - widgets::layout::grid (line 358) ... ignored
+test crates/deltaui/src/widgets/layout.rs - widgets::layout::place (line 118) ... ignored
+test crates/deltaui/src/widgets/layout.rs - widgets::layout::place (line 126) ... ignored
+test crates/deltaui/src/widgets/layout.rs - widgets::layout::scroll (line 180) ... ignored
+test crates/deltaui/src/widgets/layout.rs - widgets::layout::scroll (line 190) ... ignored
+test crates/deltaui/src/widgets/layout.rs - widgets::layout::split (line 507) ... ignored
+test crates/deltaui/src/widgets/layout.rs - widgets::layout::switcher (line 632) ... ignored
+test crates/deltaui/src/widgets/layout.rs - widgets::layout::zstack (line 465) ... ignored
+test crates/deltaui/src/widgets/media.rs - widgets::media::carousel (line 25) ... ignored
+test crates/deltaui/src/widgets/media.rs - widgets::media::carousel (line 34) ... ignored
+test crates/deltaui/src/widgets/media.rs - widgets::media::image_viewer (line 253) ... ignored
+test crates/deltaui/src/widgets/media.rs - widgets::media::image_viewer (line 261) ... ignored
+test crates/deltaui/src/widgets/media.rs - widgets::media::lightbox (line 413) ... ignored
+test crates/deltaui/src/widgets/media.rs - widgets::media::lightbox (line 421) ... ignored
+test crates/deltaui/src/widgets/menu.rs - widgets::menu (line 4) ... ignored
+test crates/deltaui/src/widgets/menu.rs - widgets::menu::menu_bar (line 712) ... ignored
+test crates/deltaui/src/widgets/menu.rs - widgets::menu::menu_button (line 649) ... ignored
+test crates/deltaui/src/widgets/node_editor/mod.rs - widgets::node_editor (line 4) ... ignored
+test crates/deltaui/src/widgets/node_editor/model.rs - widgets::node_editor::model::NodeSpec (line 344) ... ignored
+test crates/deltaui/src/widgets/number.rs - widgets::number::number_input (line 53) ... ignored
+test crates/deltaui/src/widgets/number.rs - widgets::number::select (line 167) ... ignored
+test crates/deltaui/src/widgets/overlay.rs - widgets::overlay::drawer (line 475) ... ignored
+test crates/deltaui/src/widgets/overlay.rs - widgets::overlay::modal (line 567) ... ignored
+test crates/deltaui/src/widgets/overlay.rs - widgets::overlay::popover (line 595) ... ignored
+test crates/deltaui/src/widgets/rich_text.rs - widgets::rich_text::Markdown::code_block (line 972) ... ignored
+test crates/deltaui/src/widgets/rich_text.rs - widgets::rich_text::SelectionGroup (line 449) ... ignored
+test crates/deltaui/src/widgets/rich_text.rs - widgets::rich_text::link (line 889) ... ignored
+test crates/deltaui/src/widgets/rich_text.rs - widgets::rich_text::markdown (line 928) ... ignored
+test crates/deltaui/src/widgets/rich_text.rs - widgets::rich_text::markdown (line 936) ... ignored
+test crates/deltaui/src/widgets/rich_text.rs - widgets::rich_text::rich_text (line 311) ... ignored
+test crates/deltaui/src/widgets/rows.rs - widgets::rows::move_item (line 202) ... ignored
+test crates/deltaui/src/widgets/rows.rs - widgets::rows::reorderable_list (line 220) ... ignored
+test crates/deltaui/src/widgets/rows.rs - widgets::rows::reorderable_list (line 228) ... ignored
+test crates/deltaui/src/widgets/svg.rs - widgets::svg::svg (line 631) ... ignored
+test crates/deltaui/src/widgets/svg.rs - widgets::svg::svg_dynamic (line 646) ... ignored
+test crates/deltaui/src/widgets/table.rs - widgets::table (line 4) ... ignored
+test crates/deltaui/src/widgets/table.rs - widgets::table::table (line 108) ... ignored
+test crates/deltaui/src/widgets/table.rs - widgets::table::table (line 98) ... ignored
+test crates/deltaui/src/widgets/tabs.rs - widgets::tabs::dynamic_tabs (line 249) ... ignored
+test crates/deltaui/src/widgets/tabs.rs - widgets::tabs::dynamic_tabs (line 265) ... ignored
+test crates/deltaui/src/widgets/tabs.rs - widgets::tabs::tabs (line 59) ... ignored
+test crates/deltaui/src/widgets/tabs.rs - widgets::tabs::tabs (line 75) ... ignored
+test crates/deltaui/src/widgets/terminal.rs - widgets::terminal (line 4) ... ignored
+test crates/deltaui/src/widgets/terminal.rs - widgets::terminal::terminal (line 100) ... ignored
+test crates/deltaui/src/widgets/terminal.rs - widgets::terminal::terminal (line 108) ... ignored
+test crates/deltaui/src/widgets/toast.rs - widgets::toast (line 3) ... ignored
+test crates/deltaui/src/widgets/tree.rs - widgets::tree (line 4) ... ignored
+test crates/deltaui/src/widgets/tree.rs - widgets::tree::tree (line 43) ... ignored
+test crates/deltaui/src/widgets/tree.rs - widgets::tree::tree (line 56) ... ignored
+test crates/deltaui/src/widgets/tree.rs - widgets::tree::tree_async (line 93) ... ignored
+test crates/deltaui/src/widgets/virtual_scroll.rs - widgets::virtual_scroll::virtual_list (line 144) ... ignored
+test crates/deltaui/src/widgets/visuals.rs - widgets::visuals::avatar (line 545) ... ignored
+test crates/deltaui/src/widgets/visuals.rs - widgets::visuals::avatar (line 553) ... ignored
+test crates/deltaui/src/widgets/visuals.rs - widgets::visuals::avatar_group (line 647) ... ignored
+test crates/deltaui/src/widgets/visuals.rs - widgets::visuals::avatar_group (line 655) ... ignored
+test crates/deltaui/src/widgets/visuals.rs - widgets::visuals::badged (line 879) ... ignored
+test crates/deltaui/src/widgets/visuals.rs - widgets::visuals::badged (line 887) ... ignored
+test crates/deltaui/src/widgets/visuals.rs - widgets::visuals::circular_progress (line 729) ... ignored
+test crates/deltaui/src/widgets/visuals.rs - widgets::visuals::circular_progress (line 737) ... ignored
+test crates/deltaui/src/widgets/visuals.rs - widgets::visuals::color_picker (line 108) ... ignored
+test crates/deltaui/src/widgets/visuals.rs - widgets::visuals::color_picker (line 99) ... ignored
+test crates/deltaui/src/widgets/visuals.rs - widgets::visuals::segmented_progress (line 835) ... ignored
+test crates/deltaui/src/widgets/visuals.rs - widgets::visuals::segmented_progress (line 843) ... ignored
+test crates/deltaui/src/widgets/visuals.rs - widgets::visuals::skeleton (line 368) ... ignored
+test crates/deltaui/src/widgets/visuals.rs - widgets::visuals::skeleton (line 376) ... ignored
+test crates/deltaui/src/widgets/visuals.rs - widgets::visuals::skeleton_circle (line 390) ... ignored
+test crates/deltaui/src/widgets/visuals.rs - widgets::visuals::skeleton_circle (line 398) ... ignored
+test crates/deltaui/src/widgets/visuals.rs - widgets::visuals::skeleton_text (line 412) ... ignored
+test crates/deltaui/src/widgets/visuals.rs - widgets::visuals::skeleton_text (line 420) ... ignored
+test crates/deltaui/src/widgets/visuals.rs - widgets::visuals::timeline (line 1048) ... ignored
+test crates/deltaui/src/widgets/visuals.rs - widgets::visuals::timeline (line 1059) ... ignored
+test crates/deltaui/src/window.rs - window (line 3) ... ignored
+test crates/deltaui/src/fuzzy.rs - fuzzy (line 4) ... ok
+test crates/deltaui/src/router.rs - router::Location::matches (line 117) ... ok
+
+test result: ok. 2 passed; 0 failed; 187 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 9 tests
+test crates/deltaui/src/clipboard.rs - clipboard (line 3) ... ignored
+test crates/deltaui/src/i18n.rs - i18n (line 3) ... ignored
+test crates/deltaui/src/i18n.rs - i18n::t (line 484) ... ignored
+test crates/deltaui/src/widgets/date.rs - widgets::date (line 3) ... ignored
+test crates/deltaui/src/widgets/dnd.rs - widgets::dnd (line 3) ... ignored
+test crates/deltaui/src/widgets/dropdown.rs - widgets::dropdown (line 3) ... ignored
+test crates/deltaui/src/widgets/rich_text.rs - widgets::rich_text (line 3) ... ignored
+test crates/deltaui/src/widgets/svg.rs - widgets::svg (line 9) ... ignored
+test crates/deltaui/src/window.rs - window::WindowHandle (line 258) ... ignored
+
+test result: ok. 0 passed; 0 failed; 9 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+all doctests ran in 1.74s; merged doctests compilation took 1.73s
+   Doc-tests deltaui_macros
+
+running 2 tests
+test crates/macros/src/lib.rs - derive_store (line 19) ... ignored
+test crates/macros/src/lib.rs - ui (line 193) ... ignored
+
+test result: ok. 0 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+all doctests ran in 0.13s; merged doctests compilation took 0.12s
+   Doc-tests deltaui_reactive
+
+running 5 tests
+test crates/reactive/src/executor.rs - executor::ui_channel (line 294) ... ignored
+test crates/reactive/src/resource.rs - resource::resource (line 24) ... ignored
+test crates/reactive/src/time.rs - time::animate (line 287) ... ignored
+test crates/reactive/src/time.rs - time::tween (line 243) ... ignored
+test crates/reactive/src/computed.rs - computed::memo (line 23) ... ok
+
+test result: ok. 1 passed; 0 failed; 4 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+all doctests ran in 0.18s; merged doctests compilation took 0.18s
+   Doc-tests gallery
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+test exit 0

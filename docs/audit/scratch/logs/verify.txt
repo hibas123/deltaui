@@ -1,0 +1,21 @@
+use_window() in on_click: PANIC: use_window() must be called inside a window's component tree
+a11y SetValue("xyz") on a field holding "abc": value is now "abcxyz"
+type "hello", Ctrl+Z: value "hello"
+Home, type "A": value "Ahello"
+app sets value to upper case, then type "B": value "AHELLOB" (caret was after "A")
+after PageDown / Alt+Left: value "AHELLOB"
+for_each [1,1,2] shows ["item 1", "item 1", "item 2"]
+for_each → [2,1,1,3] shows ["item 2", "item 1", "item 1", "item 3"]
+for_each → [1] shows ["item 1", "item 1"]
+disposed signal: try_with → None
+disposed signal .get(): PANIC: signal was disposed
+disposed signal .set(): PANIC: signal was disposed
+window(): titles after open = ["main", "Second"]
+nesting depth 500: ok (400x300)
+  (exit 0)
+nesting depth 2000: ok (400x300)
+  (exit 0)
+fatal runtime error: stack overflow, aborting
+  (exit 0)
+fatal runtime error: stack overflow, aborting
+  (exit 0)

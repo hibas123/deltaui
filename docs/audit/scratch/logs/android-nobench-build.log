@@ -1,0 +1,54 @@
+warning: field `warned` is never read
+  --> crates/reactive/src/runtime.rs:65:5
+   |
+51 | pub(crate) struct Node {
+   |                   ---- field in this struct
+...
+65 |     warned: bool,
+   |     ^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `deltaui_reactive` (lib) generated 1 warning
+warning: unused variable: `request`
+   --> crates/deltaui/src/desktop.rs:422:13
+    |
+422 |         for request in crate::drag_out::take_requests() {
+    |             ^^^^^^^ help: if this is intentional, prefix it with an underscore: `_request`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `handles_paste` is never used
+  --> crates/deltaui/src/clipboard.rs:45:19
+   |
+45 |     pub(crate) fn handles_paste() -> bool {
+   |                   ^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `forward_x11_to_wayland` is never used
+  --> crates/deltaui/src/clipboard.rs:48:19
+   |
+48 |     pub(crate) fn forward_x11_to_wayland() {}
+   |                   ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `forget_forwarded` is never used
+  --> crates/deltaui/src/clipboard.rs:49:19
+   |
+49 |     pub(crate) fn forget_forwarded() {}
+   |                   ^^^^^^^^^^^^^^^^
+
+warning: function `animating` is never used
+  --> crates/deltaui/src/widgets/controls.rs:80:15
+   |
+80 | pub(crate) fn animating() -> bool {
+   |               ^^^^^^^^^
+
+warning: `deltaui` (lib) generated 5 warnings (run `cargo fix --lib -p deltaui` to apply 1 suggestion)
+   Compiling gallery v0.0.38 (/home/fabian/Dokumente/Projekte/NativeGUI/crates/gallery)
+    Finished `release` profile [optimized] target(s) in 1m 25s
+built android/app/build/outputs/apk/release/app-release.apk
+Performing Streamed Install
+Success
+Starting: Intent { cmp=dev.hibas.deltaui.gallery/.MainActivity }
+exit 0

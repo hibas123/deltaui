@@ -1,0 +1,10 @@
+MESA: info: vulkan: No DRI3 support detected - required for presentation
+Note: you can probably enable DRI3 in your Xorg config
+MESA: info: vulkan: No DRI3 support detected - required for presentation
+Note: you can probably enable DRI3 in your Xorg config
+deltaui gpu: 397 frames/s | per frame: scene 0.08 ms, acquire 0.00, encode 2.31, present 0.00, gpu wait 0.00 | frame gap avg 2.5 max 30.5
+deltaui gpu: 410 frames/s | per frame: scene 0.08 ms, acquire 0.00, encode 2.30, present 0.00, gpu wait 0.00 | frame gap avg 2.4 max 2.8
+deltaui gpu: 406 frames/s | per frame: scene 0.08 ms, acquire 0.00, encode 2.31, present 0.00, gpu wait 0.00 | frame gap avg 2.5 max 3.6
+X connection to :99 broken (explicit kill or server shutdown).
+X connection to :99 broken (explicit kill or server shutdown).
+wine exit 0

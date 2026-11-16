@@ -1,0 +1,24 @@
+MESA-EGL: warning: DRI3 error: Could not get DRI3 device
+MESA-EGL: warning: Ensure your X server supports DRI3 to get accelerated rendering
+MESA-EGL: warning: DRI3 error: Could not get DRI3 device
+MESA-EGL: warning: Ensure your X server supports DRI3 to get accelerated rendering
+MESA: info: vulkan: No DRI3 support detected - required for presentation
+Note: you can probably enable DRI3 in your Xorg config
+MESA: info: vulkan: No DRI3 support detected - required for presentation
+Note: you can probably enable DRI3 in your Xorg config
+
+thread 'main' (36) panicked at /home/fabian/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/wgpu-28.0.0/src/backend/wgpu_core.rs:1386:26:
+wgpu error: Validation Error
+
+Caused by:
+  In Device::create_render_pipeline, label = 'Filter Pipeline'
+    Internal error in ShaderStages(FRAGMENT) shader: FXC D3DCompile error (Nicht implementiert. (0x80004001)): Filter Shader:68:14: E5017: Aborting due to not yet implemented feature: Shader model 5.1+ resource array.
+Filter Shader:69:52: E5000: Failed to evaluate constant expression.
+Filter Shader:69:52: E5008: Array size is not a positive integer constant.
+
+
+
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+X connection to :99 broken (explicit kill or server shutdown).
+X connection to :99 broken (explicit kill or server shutdown).
+wine exit 101
