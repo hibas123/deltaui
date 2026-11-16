@@ -135,6 +135,9 @@ pub use view::{
     ViewSeq, bind,
 };
 pub use widgets::*;
+#[cfg(feature = "testing")]
+#[doc(hidden)]
+pub use window::window_panel;
 pub use window::{
     Insets, WindowHandle, WindowOptions, close_window, set_system_bars_visible, use_window, window,
 };

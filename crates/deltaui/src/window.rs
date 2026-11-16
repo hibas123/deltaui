@@ -577,6 +577,11 @@ pub(crate) fn build_root<V: View>(
 /// Closes the window the current component lives in (like pressing its close button).
 /// In the main window this quits the app.
 pub fn close_window() {
+    // Inside a panel that stands in for a window (web, Android): close the panel.
+    if let Some(PanelClose(open)) = use_context::<PanelClose>() {
+        open.set(false);
+        return;
+    }
     let Some(key) = current_window_key() else {
         return;
     };
@@ -660,15 +665,75 @@ pub fn window<V: View>(
 
 /// On the web and on Android there are no OS windows: the window is shown as a floating panel
 /// with a title bar and a close button (kept inside the app's window, and closed by Back).
+///
+/// The panel lives in the app's window: [`use_window`] in it is that window, and
+/// [`close_window`] closes the panel. The size is the one asked for, as far as the screen has room;
+/// the content scrolls when it is taller.
 #[cfg(any(target_arch = "wasm32", target_os = "android"))]
 pub fn window<V: View>(
     open: Signal<bool>,
     options: WindowOptions,
     content: impl Fn() -> V + 'static,
 ) -> Element {
-    // Needs the modal; ported with the overlays.
-    let _ = (open, options, content);
-    crate::widgets::empty()
+    window_panel(open, options, content)
+}
+
+/// The height of a panel's title bar (padding and the close button).
+#[cfg(any(target_arch = "wasm32", target_os = "android", feature = "testing"))]
+const PANEL_TITLE_BAR: f64 = 52.0;
+
+/// Closes the floating panel that stands in for a window (see [`window`] on the web).
+#[derive(Clone)]
+struct PanelClose(Signal<bool>);
+
+/// [`window`] as a floating panel over the app, as on the web and Android (public for tests).
+#[cfg(any(target_arch = "wasm32", target_os = "android", feature = "testing"))]
+#[doc(hidden)]
+pub fn window_panel<V: View>(
+    open: Signal<bool>,
+    options: WindowOptions,
+    content: impl Fn() -> V + 'static,
+) -> Element {
+    use crate::view::ViewExt;
+    use crate::widgets::*;
+    let options = Rc::new(options);
+    let content = Rc::new(content);
+    modal(open, move || {
+        provide_context(PanelClose(open));
+        let window = current_window_handle();
+        let (width, height) = options.size;
+        let title = options.title.clone();
+        let content = content.clone();
+        column((
+            row((
+                text(move || title())
+                    .bold()
+                    .ellipsis()
+                    .style(|s| dialog_title_style(s.min_width(0.0)))
+                    .flex(1.0),
+                icon_button(Icon::Close, "Close").on_click(move || open.set(false)),
+            ))
+            .style(|s| {
+                s.padding_each(
+                    crate::space(8.0),
+                    crate::space(8.0),
+                    crate::space(8.0),
+                    crate::space(16.0),
+                )
+            }),
+            scroll(content()).flex(1.0),
+        ))
+        .style(move |s| {
+            dialog_style(
+                // The size asked for is the content's, as for a window; the title bar comes on top.
+                s.width(fit_width(window, width, 16.0)).height(fit_height(
+                    window,
+                    height + PANEL_TITLE_BAR,
+                    16.0,
+                )),
+            )
+        })
+    })
 }
 
 /// Shows or hides the system's status and navigation bar (Android; nothing elsewhere). Hidden bars

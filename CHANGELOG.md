@@ -9,6 +9,7 @@ changes.
 Phase 1 of the audit roadmap.
 
 ### Added
+- `window()` on the web and Android: a floating panel with the title and a close button, sized like the window would be (as far as the screen has room; the content scrolls), closed by the close button, Escape, Back or `close_window()` inside it. Before, nothing showed there (INC-02).
 - `deltaui_reactive::advance_clock(duration)`: moves this thread's clock ahead; timers and animations that are due wake up. The test harness lets time pass this way: `Harness::animate` and `pump_until` no longer sleep for the app's timers, and a second click no longer waits out the double-click time (INC-18). The gallery's all-pages theme test went from 35 s to 3 s.
 
 ### Changed
