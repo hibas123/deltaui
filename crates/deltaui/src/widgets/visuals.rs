@@ -585,10 +585,10 @@ fn avatar_color(name: &str) -> Color {
 /// ```ignore
 /// avatar("Ada Lovelace").size(40.0).image(photo)
 /// ```
-pub fn avatar(name: impl Into<String>) -> AvatarView {
+pub fn avatar(name: impl crate::view::IntoText) -> AvatarView {
     AvatarView {
         mods: Default::default(),
-        name: name.into(),
+        name: name.into_text(),
         image: None,
         size: 36.0,
         ring: None,
@@ -597,7 +597,7 @@ pub fn avatar(name: impl Into<String>) -> AvatarView {
 
 /// An avatar; see [`avatar`].
 pub struct AvatarView {
-    name: String,
+    name: crate::view::TextSource,
     image: Option<ImageSource>,
     size: f64,
     ring: Option<Color>,
@@ -626,15 +626,22 @@ impl AvatarView {
 impl crate::view::Widget for AvatarView {
     fn build_node(self) -> Element {
         let size = self.size;
-        let color = avatar_color(&self.name);
-        let label = initials(&self.name);
+        // The initials and the color follow a name that changes.
+        let name: Rc<dyn Fn() -> String> = match self.name {
+            crate::view::TextSource::Static(s) => Rc::new(move || s.to_string()),
+            crate::view::TextSource::Dynamic(f) => Rc::from(f),
+        };
+        let label = {
+            let name = name.clone();
+            move || initials(&name())
+        };
         let ring = self.ring;
         let mut layers: Vec<AnyView> = vec![
             center(text(label).font_size((size * 0.38) as f32).bold())
                 .style(move |s| {
                     s.size(size, size)
                         .radius(size / 2.0)
-                        .background(color)
+                        .background(avatar_color(&name()))
                         .color(Color::WHITE)
                 })
                 .into_any(),

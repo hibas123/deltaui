@@ -392,14 +392,14 @@ impl<R: Route> Router<R> {
     }
 
     /// A link to `route`: like [`link`](crate::link) but it navigates inside the app.
-    pub fn link(&self, route: R, label: impl Into<String> + 'static) -> Element {
+    pub fn link(&self, route: R, label: impl crate::IntoText + 'static) -> Element {
         link_to(route.to_url(), label)
     }
 }
 
 /// A link to the address `url` inside the app: like [`link`](crate::link), but it calls
 /// [`push`].
-pub fn link_to(url: impl Into<String>, label: impl Into<String> + 'static) -> Element {
+pub fn link_to(url: impl Into<String>, label: impl crate::IntoText + 'static) -> Element {
     let url = url.into();
     crate::view::View::build(crate::link(label, move || push(url.as_str())))
 }

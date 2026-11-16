@@ -30,7 +30,7 @@ use peniko::{Brush, Color};
 use crate::text::{Fonts, with_fonts};
 use crate::theme::{theme, theme_peek};
 use crate::tree::*;
-use crate::view::{Element, View, ViewExt};
+use crate::view::{Element, IntoText, View, ViewExt};
 use crate::widgets::controls::custom_leaf;
 use crate::widgets::{InteractAction, InteractFlags, InteractState, column, interact, row, text};
 use taffy::NodeId;
@@ -313,13 +313,39 @@ impl RichState {
 ///     rich_text([span("Press "), span("Ctrl+S").code(), span(" to "), span("save").bold(), span(".")])
 /// }
 /// ```
-pub fn rich_text(spans: impl IntoIterator<Item = impl Into<Span>>) -> Element {
-    rich_text_sized(spans, 1.0)
+pub fn rich_text(spans: impl IntoIterator<Item = impl Into<Span>>) -> RichTextView {
+    RichTextView {
+        spans: spans.into_iter().map(Into::into).collect(),
+        group: None,
+        mods: Default::default(),
+    }
 }
 
-fn rich_text_sized(spans: impl IntoIterator<Item = impl Into<Span>>, scale: f32) -> Element {
-    rich_text_in(None, spans, scale)
+/// Rich text; see [`rich_text`].
+pub struct RichTextView {
+    spans: Vec<Span>,
+    group: Option<SelectionGroup>,
+    mods: crate::view::Mods,
 }
+
+impl RichTextView {
+    /// Makes the text selectable and copyable, together with the other members of `group`.
+    pub fn selectable(mut self, group: &SelectionGroup) -> Self {
+        self.group = Some(group.clone());
+        self
+    }
+}
+
+impl crate::view::Widget for RichTextView {
+    fn build_node(self) -> Element {
+        rich_text_in(self.group.as_ref(), self.spans, 1.0)
+    }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
+}
+crate::view::modifiers!(widget RichTextView);
 
 fn rich_text_in(
     group: Option<&SelectionGroup>,
@@ -869,16 +895,18 @@ impl SelectionGroup {
 }
 
 /// Like [`rich_text`], but the text can be selected and copied; see [`SelectionGroup`].
+#[deprecated(since = "0.1.0", note = "use `rich_text(spans).selectable(group)`")]
 pub fn selectable_rich_text(
     group: &SelectionGroup,
     spans: impl IntoIterator<Item = impl Into<Span>>,
-) -> Element {
-    rich_text_in(Some(group), spans, 1.0)
+) -> RichTextView {
+    rich_text(spans).selectable(group)
 }
 
 /// Like [`markdown`], but the text can be selected and copied; see [`SelectionGroup`].
-pub fn selectable_markdown(group: &SelectionGroup, source: &str) -> Element {
-    markdown(source).selectable(group).build()
+#[deprecated(since = "0.1.0", note = "use `markdown(source).selectable(group)`")]
+pub fn selectable_markdown(group: &SelectionGroup, source: impl IntoText) -> Markdown {
+    markdown(source).selectable(group)
 }
 
 // --- MARK: Link
@@ -896,10 +924,18 @@ crate::view::element_view!(
 ///     link("Documentation", move || open_url("https://example.com/docs"))
 /// }
 /// ```
-pub fn link(label: impl Into<String> + 'static, on_click: impl FnMut() + 'static) -> LinkView {
+pub fn link(label: impl IntoText + 'static, on_click: impl FnMut() + 'static) -> LinkView {
     LinkView::new(move || {
         let on_click = crate::util::shared0(on_click);
-        let content = rich_text([span(label).underline()]);
+        let content = match label.into_text() {
+            crate::view::TextSource::Static(label) => {
+                rich_text([span(label.to_string()).underline()]).build()
+            }
+            crate::view::TextSource::Dynamic(f) => {
+                crate::control::dynamic(f, |label: String| rich_text([span(label).underline()]))
+                    .build()
+            }
+        };
         let element = interact(
             content,
             Role::Link,
@@ -948,10 +984,13 @@ pub fn link(label: impl Into<String> + 'static, on_click: impl FnMut() + 'static
 /// Code blocks are drawn as plain code, or highlighted with the `highlight` feature. Draw them
 /// yourself (a copy button, a picture for an SVG) with [`Markdown::code_block`]. A fence that is
 /// not closed yet, as in a streaming answer, runs to the end of the text and is a code block.
-pub fn markdown(source: &str) -> Markdown {
+///
+/// The source can change: `markdown(move || answer.get())` renders again when it does (a
+/// streaming answer).
+pub fn markdown(source: impl IntoText) -> Markdown {
     Markdown {
         mods: Default::default(),
-        source: source.to_owned(),
+        source: source.into_text(),
         group: None,
         code: None,
     }
@@ -962,7 +1001,7 @@ type CodeBlockFn = Rc<dyn Fn(&str, &str) -> crate::view::AnyView>;
 
 /// Markdown; see [`markdown`].
 pub struct Markdown {
-    source: String,
+    source: crate::view::TextSource,
     group: Option<SelectionGroup>,
     code: Option<CodeBlockFn>,
     mods: crate::view::Mods,
@@ -990,7 +1029,18 @@ impl Markdown {
 
 impl crate::view::Widget for Markdown {
     fn build_node(self) -> Element {
-        markdown_in(self.group.as_ref(), &self.source, self.code)
+        match self.source {
+            crate::view::TextSource::Static(source) => {
+                markdown_in(self.group.as_ref(), &source, self.code)
+            }
+            crate::view::TextSource::Dynamic(f) => {
+                let (group, code) = (self.group, self.code);
+                crate::control::dynamic(f, move |source: String| {
+                    markdown_in(group.as_ref(), &source, code.clone())
+                })
+                .build()
+            }
+        }
     }
 
     fn mods(&mut self) -> &mut crate::view::Mods {

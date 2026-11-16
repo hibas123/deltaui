@@ -3,7 +3,7 @@
 
 use deltaui::prelude::*;
 use deltaui::testing::Harness;
-use deltaui::{SelectionGroup, selectable_markdown, selectable_rich_text, span};
+use deltaui::{SelectionGroup, markdown, rich_text, span};
 use kurbo::Point;
 use ui_events::keyboard::Modifiers;
 
@@ -21,8 +21,8 @@ fn setup() -> Harness {
     Harness::with_size(400, 300, move || {
         let group = SelectionGroup::new();
         column((
-            selectable_markdown(&group, "First paragraph here\n\nSecond paragraph here"),
-            selectable_rich_text(&group, [span("Third "), span("block").bold()]),
+            markdown("First paragraph here\n\nSecond paragraph here").selectable(&group),
+            rich_text([span("Third "), span("block").bold()]).selectable(&group),
         ))
         .style(|s| s.padding(16.0).gap(8.0))
     })
@@ -94,7 +94,7 @@ fn a_finger_that_drags_over_selectable_text_scrolls_and_selects_nothing() {
     let mut h = Harness::with_size(300, 300, move || {
         let group = SelectionGroup::new();
         scroll(column((
-            selectable_markdown(&group, "Some text to press on"),
+            markdown("Some text to press on").selectable(&group),
             container(text("filler")).style(|s| s.height(1000.0)),
         )))
         .style(|s| s.padding(0.0))

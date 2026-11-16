@@ -101,6 +101,7 @@ pub use node_editor::{
 };
 #[allow(deprecated)]
 pub use number::{NumberInputView, SelectView, Steppable, number_input, select};
+#[allow(deprecated)]
 pub use rich_text::{
     Markdown, SelectionGroup, Span, link, markdown, open_url, rich_text, selectable_markdown,
     selectable_rich_text, span,

@@ -220,6 +220,7 @@ pub mod prelude {
     // Carousel and image viewer
     pub use crate::{carousel, image_viewer, lightbox};
     // Dialogs, links, rich text
+    #[allow(deprecated)]
     pub use crate::{
         Route, SelectionGroup, alert, confirm, dialog_style, dialog_title_style, link, link_to,
         markdown, navigate, open_url, prompt, rich_text, router, selectable_markdown,

@@ -25,7 +25,7 @@ use deltaui_reactive::{Effect, Owner, Signal};
 use taffy::NodeId;
 
 use crate::theme::theme;
-use crate::view::{Element, View};
+use crate::view::{Element, IntoText, TextSource, View};
 use crate::widgets::overlay::{OverlaySpec, layer_view};
 use crate::widgets::{button, column, row, spacer, text, text_input};
 
@@ -134,8 +134,8 @@ pub fn dialog_title_style(s: crate::Style) -> crate::Style {
 }
 
 fn panel(
-    title: String,
-    detail: Option<String>,
+    title: TextSource,
+    detail: Option<TextSource>,
     body: Option<Element>,
     buttons: Element,
 ) -> Element {
@@ -169,11 +169,11 @@ fn panel(
 }
 
 pub(crate) fn main_button(
-    label: String,
+    label: impl IntoText,
     danger: bool,
     on_click: impl FnMut() + 'static,
 ) -> Element {
-    button(label)
+    button(text(label))
         .on_click(on_click)
         .style(move |s| {
             let t = theme();
@@ -189,41 +189,41 @@ pub(crate) fn main_button(
 // --- MARK: Confirm
 
 /// Asks a yes/no question; `.await` gives `true` if confirmed.
-pub fn confirm(title: impl Into<String>) -> ConfirmDialog {
+pub fn confirm(title: impl IntoText) -> ConfirmDialog {
     ConfirmDialog {
-        title: title.into(),
+        title: title.into_text(),
         detail: None,
-        confirm: crate::i18n::ui("ok").get(),
-        cancel: crate::i18n::ui("cancel").get(),
+        confirm: crate::i18n::ui("ok").into_text(),
+        cancel: crate::i18n::ui("cancel").into_text(),
         danger: false,
     }
 }
 
 /// A confirmation dialog; see [`confirm`].
 pub struct ConfirmDialog {
-    title: String,
-    detail: Option<String>,
-    confirm: String,
-    cancel: String,
+    title: TextSource,
+    detail: Option<TextSource>,
+    confirm: TextSource,
+    cancel: TextSource,
     danger: bool,
 }
 
 impl ConfirmDialog {
     /// Text under the title.
-    pub fn detail(mut self, detail: impl Into<String>) -> Self {
-        self.detail = Some(detail.into());
+    pub fn detail(mut self, detail: impl IntoText) -> Self {
+        self.detail = Some(detail.into_text());
         self
     }
 
     /// The confirm button's label (default "OK").
-    pub fn confirm_label(mut self, label: impl Into<String>) -> Self {
-        self.confirm = label.into();
+    pub fn confirm_label(mut self, label: impl IntoText) -> Self {
+        self.confirm = label.into_text();
         self
     }
 
     /// The cancel button's label (default "Cancel").
-    pub fn cancel_label(mut self, label: impl Into<String>) -> Self {
-        self.cancel = label.into();
+    pub fn cancel_label(mut self, label: impl IntoText) -> Self {
+        self.cancel = label.into_text();
         self
     }
 
@@ -241,7 +241,9 @@ impl IntoFuture for ConfirmDialog {
     fn into_future(self) -> DialogFuture<bool> {
         show(false, move |finish, focus| {
             let (yes, no) = (finish.clone(), finish);
-            let cancel = button(self.cancel).on_click(move || no(false)).build();
+            let cancel = button(text(self.cancel))
+                .on_click(move || no(false))
+                .build();
             let confirm = main_button(self.confirm, self.danger, move || yes(true));
             focus.set(Some(if self.danger { cancel.id } else { confirm.id }));
             panel(
@@ -259,31 +261,31 @@ impl IntoFuture for ConfirmDialog {
 // --- MARK: Alert
 
 /// Shows a message with one button; `.await` returns once it's closed.
-pub fn alert(title: impl Into<String>) -> AlertDialog {
+pub fn alert(title: impl IntoText) -> AlertDialog {
     AlertDialog {
-        title: title.into(),
+        title: title.into_text(),
         detail: None,
-        button: crate::i18n::ui("ok").get(),
+        button: crate::i18n::ui("ok").into_text(),
     }
 }
 
 /// A message dialog; see [`alert`].
 pub struct AlertDialog {
-    title: String,
-    detail: Option<String>,
-    button: String,
+    title: TextSource,
+    detail: Option<TextSource>,
+    button: TextSource,
 }
 
 impl AlertDialog {
     /// Text under the title.
-    pub fn detail(mut self, detail: impl Into<String>) -> Self {
-        self.detail = Some(detail.into());
+    pub fn detail(mut self, detail: impl IntoText) -> Self {
+        self.detail = Some(detail.into_text());
         self
     }
 
     /// The button's label (default "OK").
-    pub fn button_label(mut self, label: impl Into<String>) -> Self {
-        self.button = label.into();
+    pub fn button_label(mut self, label: impl IntoText) -> Self {
+        self.button = label.into_text();
         self
     }
 }
@@ -304,29 +306,29 @@ impl IntoFuture for AlertDialog {
 // --- MARK: Prompt
 
 /// Asks for a line of text; `.await` gives `None` if cancelled.
-pub fn prompt(title: impl Into<String>) -> PromptDialog {
+pub fn prompt(title: impl IntoText) -> PromptDialog {
     PromptDialog {
-        title: title.into(),
+        title: title.into_text(),
         detail: None,
         default: String::new(),
         placeholder: None,
-        confirm: crate::i18n::ui("ok").get(),
+        confirm: crate::i18n::ui("ok").into_text(),
     }
 }
 
 /// A text input dialog; see [`prompt`].
 pub struct PromptDialog {
-    title: String,
-    detail: Option<String>,
+    title: TextSource,
+    detail: Option<TextSource>,
     default: String,
-    placeholder: Option<String>,
-    confirm: String,
+    placeholder: Option<TextSource>,
+    confirm: TextSource,
 }
 
 impl PromptDialog {
     /// Text under the title.
-    pub fn detail(mut self, detail: impl Into<String>) -> Self {
-        self.detail = Some(detail.into());
+    pub fn detail(mut self, detail: impl IntoText) -> Self {
+        self.detail = Some(detail.into_text());
         self
     }
 
@@ -337,14 +339,14 @@ impl PromptDialog {
     }
 
     /// Hint text while the field is empty.
-    pub fn placeholder(mut self, text: impl Into<String>) -> Self {
-        self.placeholder = Some(text.into());
+    pub fn placeholder(mut self, text: impl IntoText) -> Self {
+        self.placeholder = Some(text.into_text());
         self
     }
 
     /// The confirm button's label (default "OK").
-    pub fn confirm_label(mut self, label: impl Into<String>) -> Self {
-        self.confirm = label.into();
+    pub fn confirm_label(mut self, label: impl IntoText) -> Self {
+        self.confirm = label.into_text();
         self
     }
 }

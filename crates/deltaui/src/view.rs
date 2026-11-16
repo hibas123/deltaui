@@ -911,9 +911,16 @@ impl IntoText for TextSource {
     }
 }
 
-impl IntoText for &'static str {
+/// Any `&str` (copied): `text(&name)` works without `.clone()`.
+impl IntoText for &str {
     fn into_text(self) -> TextSource {
         TextSource::Static(self.into())
+    }
+}
+
+impl IntoText for &String {
+    fn into_text(self) -> TextSource {
+        TextSource::Static(self.as_str().into())
     }
 }
 

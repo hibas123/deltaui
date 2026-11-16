@@ -83,6 +83,12 @@ The old functions still work and warn with the replacement:
 | `tag_input_with(tags, f)` | `tag_input(tags).suggestions(f)` |
 | `dropdown_dynamic(v, f)` | `dropdown(v, f)` |
 | `select(i, labels)` | `dropdown(i, DropdownOption::indexed(labels))` |
+| `selectable_markdown(&g, src)` | `markdown(src).selectable(&g)` |
+| `selectable_rich_text(&g, spans)` | `rich_text(spans).selectable(&g)` |
 
 `dropdown(value, options)` takes an array or a `Vec` of options; an iterator (`.map(..)`) needs
 a `.collect::<Vec<_>>()`.
+
+`markdown(&text)` still works; a streaming text can be `markdown(move || answer.get())` instead
+of a `dynamic` around it. `confirm`, `alert`, `prompt`, `avatar` and `link` take a translation
+(`t("key")`) or a closure as well as a string.
