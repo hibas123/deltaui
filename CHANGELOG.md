@@ -21,6 +21,7 @@ Phases 1 and 2 of the audit roadmap. Phase 2 is the breaking release 0.1.0; the
 - `NodeRef` and `.node_ref(&r)` tell where a view is: `r.rect()` in window coordinates as of the last layout; `rect_of(id)` does the same for a `NodeId` and is `None` for a removed node (API-07).
 - A `NodeId` whose node was removed no longer addresses the node that reuses its slot: the tree's setters panic instead (API-07).
 - The style's state variants are `when_hovered`, `when_focused`, `when_pressed` and `when_disabled`; the old names are deprecated, so `Style::disabled` (a look) and `ViewExt::disabled` (disabling a view) no longer share a name. `ui!` style blocks keep `hovered { .. }` (API-09).
+- `deltaui::Error` is an enum (`Unsupported`, `PermissionDenied`, `Network`, `Platform`, non-exhaustive) instead of a string wrapper. `App::run` returns it, `notify` returns `Result<(), Error>` instead of `bool`, and `net::send` and `net::Stream::next` fail with `Error::Network` instead of a `String`. `CameraError` converts into it (API-10).
 - `docs/conventions.md` writes the API conventions down; `tests/conventions.rs` checks that constructors return builder views, inputs take bindings and callbacks are `FnMut` (API-02).
 
 ### Added

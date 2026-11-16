@@ -27,6 +27,7 @@ mod dialog;
 pub mod dirs;
 mod drag_out;
 mod edge_swipe;
+mod error;
 #[cfg(not(target_arch = "wasm32"))]
 mod file_picker;
 mod files;
@@ -104,12 +105,13 @@ mod winit_input;
 
 pub use crate::layout::UnitPoint;
 pub use accesskit;
-pub use app::{App, Error, Renderer};
+pub use app::{App, Renderer};
 pub use control::{Dynamic, For, Show, dynamic, for_each, show, suspense};
 pub use date::{Date, Time};
 pub use deltaui_reactive as reactive;
 pub use dialog::{FileDialog, FileDialogMode, set_file_dialog_mode};
 pub use drag_out::{DragData, DragOut};
+pub use error::Error;
 pub use files::{DroppedFile, on_file_drop};
 pub use frames::{first_frame, frames_painted, idle, on_first_frame, request_frame, spawn_idle};
 pub use haptics::{Haptic, haptic};

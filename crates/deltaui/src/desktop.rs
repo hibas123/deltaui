@@ -14,7 +14,8 @@ use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::window::{CursorIcon, Window, WindowId as WinitId};
 
-use crate::app::{App, Error};
+use crate::Error;
+use crate::app::App;
 use crate::gpu::Backend;
 use crate::input::{self, Mods, PointerEvent};
 use crate::tree::*;

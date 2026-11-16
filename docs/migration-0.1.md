@@ -121,3 +121,9 @@ What apps reached into the tree for has a modifier now:
 | `.disabled(\|\| true)` | `.disabled(true)` |
 
 Inside `ui!` style blocks nothing changes: `style: { hovered { background: .. } }`.
+
+## Errors
+
+`deltaui::Error` is an enum. `notify(n)` returns `Result<(), Error>`: `if notify(n) { .. }` becomes
+`if notify(n).is_ok() { .. }`. `net::send` fails with `Error::Network(String)`: where the `String`
+was used, write `e.to_string()`.

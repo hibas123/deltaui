@@ -19,7 +19,8 @@ use web_sys::{
     HtmlTextAreaElement, InputEvent, KeyboardEvent as WebKeyboardEvent,
 };
 
-use crate::app::{App, Error};
+use crate::Error;
+use crate::app::App;
 use crate::input::{self, Mods, PointerEvent};
 use crate::tree::*;
 use crate::view::View;

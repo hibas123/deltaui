@@ -67,18 +67,27 @@ pub async fn request_notification_permission() -> bool {
     false
 }
 
-/// Shows `notification`. Returns whether it was sent (`false` without the permission or where
-/// the platform has no notifications).
-pub fn notify(notification: Notification) -> bool {
+/// Shows `notification`. Fails with [`Error::PermissionDenied`](crate::Error::PermissionDenied)
+/// without the permission (see [`request_notification_permission`]) and with
+/// [`Error::Unsupported`](crate::Error::Unsupported) where the platform has no notifications.
+pub fn notify(notification: Notification) -> Result<(), crate::Error> {
     #[cfg(target_os = "android")]
     {
-        notifications_allowed()
-            && crate::android::notify(notification.id, &notification.title, &notification.body)
+        if !notifications_allowed() {
+            return Err(crate::Error::PermissionDenied);
+        }
+        if crate::android::notify(notification.id, &notification.title, &notification.body) {
+            Ok(())
+        } else {
+            Err(crate::Error::Platform(
+                "the notification was not posted".into(),
+            ))
+        }
     }
     #[cfg(not(target_os = "android"))]
     {
         let _ = notification;
-        false
+        Err(crate::Error::Unsupported)
     }
 }
 

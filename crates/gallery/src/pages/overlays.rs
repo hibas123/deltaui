@@ -19,17 +19,16 @@ pub fn overlays() -> impl View {
                     button("Send a notification", on_click: move || {
                         spawn_local(async move {
                             // Asks the first time (Android 13+); desktop platforms have none yet.
-                            if deltaui::request_notification_permission().await
-                                && deltaui::notify(
-                                    deltaui::Notification::new("deltaui gallery")
-                                        .body("This is a system notification.")
-                                        .id(1),
-                                )
-                            {
-                                last.set("notification sent".into());
-                            } else {
-                                last.set("notifications are not available or not allowed".into());
-                            }
+                            deltaui::request_notification_permission().await;
+                            let sent = deltaui::notify(
+                                deltaui::Notification::new("deltaui gallery")
+                                    .body("This is a system notification.")
+                                    .id(1),
+                            );
+                            last.set(match sent {
+                                Ok(()) => "notification sent".into(),
+                                Err(e) => format!("no notification: {e}"),
+                            });
                         });
                     }),
                 },

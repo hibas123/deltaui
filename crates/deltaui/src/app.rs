@@ -1,4 +1,4 @@
-use std::fmt;
+use crate::Error;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
 use crate::Theme;
@@ -193,24 +193,6 @@ impl App {
         return crate::web::run(self, root);
     }
 }
-
-/// An error that prevented the app from starting.
-#[derive(Debug)]
-pub struct Error(String);
-
-impl Error {
-    pub(crate) fn new(err: impl fmt::Display) -> Self {
-        Self(err.to_string())
-    }
-}
-
-impl fmt::Display for Error {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-impl std::error::Error for Error {}
 
 thread_local! {
     static THEME_SYNC: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
