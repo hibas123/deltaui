@@ -62,7 +62,7 @@ pub struct Harness {
     size: (u32, u32),
     renderer: Option<VelloCpuRenderer>,
     mods: Mods,
-    last_click: Vec<(std::time::Instant, Point)>,
+    last_click: Vec<(deltaui_reactive::Instant, Point)>,
     in_double: bool,
     /// Key and title of the window `win` is (the main one starts as "main").
     key: crate::window::WindowKey,
@@ -375,7 +375,8 @@ impl Harness {
     }
 
     /// Like [`pump`](Self::pump), but keeps going until `condition` holds (for async work
-    /// that finishes on other threads). Panics after `timeout`.
+    /// that finishes on other threads, or timers). Panics after `timeout` of real time; the
+    /// app's clock runs ahead a frame per round, so timers don't make the test wait.
     #[track_caller]
     pub fn pump_until(
         &mut self,
@@ -392,7 +393,8 @@ impl Harness {
                 start.elapsed() < timeout,
                 "condition not met within {timeout:?}"
             );
-            std::thread::sleep(std::time::Duration::from_millis(2));
+            deltaui_reactive::advance_clock(std::time::Duration::from_millis(16));
+            std::thread::sleep(std::time::Duration::from_millis(1));
         }
     }
 
@@ -482,13 +484,14 @@ impl Harness {
             let gap = std::time::Duration::from_millis(480);
             for (t, p) in &self.last_click {
                 if (*p - pos).hypot() < 8.0 && t.elapsed() < gap {
-                    std::thread::sleep(gap - t.elapsed());
+                    deltaui_reactive::advance_clock(gap - t.elapsed());
                 }
             }
         }
         self.last_click
             .retain(|(t, _)| t.elapsed() < std::time::Duration::from_millis(480));
-        self.last_click.push((std::time::Instant::now(), pos));
+        self.last_click
+            .push((deltaui_reactive::Instant::now(), pos));
     }
 
     pub fn click_at(&mut self, pos: impl Into<Point>) {
@@ -845,16 +848,18 @@ impl Harness {
         with_tree(|t| P::read(t.inherited_color(id)))
     }
 
-    /// Lets `ms` milliseconds pass (animations and timers run on the wall clock).
+    /// Lets `ms` milliseconds pass, frame by frame: animations and timers see the time go by
+    /// (on this thread's clock, see [`advance_clock`](deltaui_reactive::advance_clock)) without
+    /// the test waiting for it.
     pub fn animate(&mut self, ms: u64) {
-        let end = std::time::Instant::now() + std::time::Duration::from_millis(ms);
-        loop {
+        const FRAME: u64 = 16;
+        let mut left = ms;
+        self.pump();
+        while left > 0 {
+            let step = left.min(FRAME);
+            deltaui_reactive::advance_clock(std::time::Duration::from_millis(step));
+            left -= step;
             self.pump();
-            let now = std::time::Instant::now();
-            if now >= end {
-                break;
-            }
-            std::thread::sleep((end - now).min(std::time::Duration::from_millis(8)));
         }
     }
 

@@ -8,6 +8,12 @@ changes.
 
 Phase 1 of the audit roadmap.
 
+### Added
+- `deltaui_reactive::advance_clock(duration)`: moves this thread's clock ahead; timers and animations that are due wake up. The test harness lets time pass this way: `Harness::animate` and `pump_until` no longer sleep for the app's timers, and a second click no longer waits out the double-click time (INC-18). The gallery's all-pages theme test went from 35 s to 3 s.
+
+### Changed
+- `deltaui_reactive::Instant` is its own type (it was an alias of `std::time::Instant` / `web_time::Instant`) with the same methods and operators; it follows this thread's clock.
+
 ### Fixed
 - Event handlers (click, key, focus, hover, pointer, wheel, text, submit, …) run inside the component they were attached in: `use_window()`, `use_context`, `on_cleanup` and `spawn_local` work in them as in the component body. Before, `use_window()` in an `on_click` panicked (INC-04).
 - Nodes that are built but never mounted (a view built and dropped, an update that arrives after its place is gone) are freed when the component they were built in goes. Before, they stayed until the app ended (INC-07).

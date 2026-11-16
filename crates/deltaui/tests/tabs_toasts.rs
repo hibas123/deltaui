@@ -127,8 +127,7 @@ fn toasts_show_stack_and_expire() {
     h.click_text("Delete");
     let message = h.find_text("3 files deleted").unwrap();
     h.hover(message);
-    std::thread::sleep(Duration::from_millis(500));
-    h.pump();
+    h.animate(500);
     assert!(
         h.find_text("3 files deleted").is_some(),
         "kept while hovered"

@@ -455,13 +455,9 @@ fn an_empty_tooltip_shows_nothing() {
     assert_eq!(h.layer_roots().len(), 1, "no empty box");
 }
 
-/// Pumps for `d` (timers run in real time).
+/// Lets `d` pass.
 fn wait(h: &mut Harness, d: Duration) {
-    let start = std::time::Instant::now();
-    while start.elapsed() < d {
-        h.pump();
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    h.animate(d.as_millis() as u64);
 }
 
 /// VIS-08: an expanded sidebar's items open no (empty) tooltip on focus; collapsed ones show

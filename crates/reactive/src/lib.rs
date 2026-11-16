@@ -33,8 +33,8 @@ pub use resource::{Action, Resource, SuspenseContext, action, resource};
 pub use signal::{Signal, StoredValue, signal};
 pub use store::{Store, StoreVec, store};
 pub use time::{
-    Easing, Instant, Lerp, Sleep, animate, animate_with, debounced, interval, interval_while,
-    sleep, timeout, tween,
+    Easing, Instant, Lerp, Sleep, advance_clock, animate, animate_with, debounced, interval,
+    interval_while, sleep, timeout, tween,
 };
 
 #[cfg(test)]

@@ -10,67 +10,171 @@ use crate::executor::spawn_local;
 use crate::owner::untrack;
 use crate::signal::Signal;
 
+// --- MARK: Clock
+
+/// How far this thread's clock was moved ahead of the real one ([`advance_clock`]), in ns.
+/// Shared with the timer thread, which wakes this thread's timers by it.
+type Offset = std::sync::Arc<std::sync::atomic::AtomicU64>;
+
+thread_local! {
+    static OFFSET: Offset = Offset::default();
+}
+
+fn offset() -> Duration {
+    Duration::from_nanos(OFFSET.with(|o| o.load(std::sync::atomic::Ordering::Relaxed)))
+}
+
+/// Moves this thread's clock ahead by `by`: [`Instant::now`] jumps, and timers and animations
+/// that are due by then wake up. For tests (the harness lets time pass this way instead of
+/// sleeping). Other threads keep the real time.
+pub fn advance_clock(by: Duration) {
+    OFFSET.with(|o| {
+        o.fetch_add(by.as_nanos() as u64, std::sync::atomic::Ordering::Relaxed);
+    });
+    platform::wake_due();
+}
+
+/// A point in time, like `std::time::Instant` (and web-compatible on wasm), on this thread's
+/// clock: real time, unless a test moved it ahead with [`advance_clock`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Instant(platform::Now);
+
+impl Instant {
+    /// The current time.
+    pub fn now() -> Self {
+        Self(platform::Now::now() + offset())
+    }
+
+    /// The time passed since `self` (zero if `self` is later).
+    pub fn elapsed(&self) -> Duration {
+        Self::now().saturating_duration_since(*self)
+    }
+
+    /// The time from `earlier` to `self` (zero if `earlier` is later).
+    pub fn duration_since(&self, earlier: Instant) -> Duration {
+        self.saturating_duration_since(earlier)
+    }
+
+    /// The time from `earlier` to `self`, or `None` if `earlier` is later.
+    pub fn checked_duration_since(&self, earlier: Instant) -> Option<Duration> {
+        self.0.checked_duration_since(earlier.0)
+    }
+
+    /// The time from `earlier` to `self` (zero if `earlier` is later).
+    pub fn saturating_duration_since(&self, earlier: Instant) -> Duration {
+        self.0.saturating_duration_since(earlier.0)
+    }
+
+    /// `self + duration`, or `None` on overflow.
+    pub fn checked_add(&self, duration: Duration) -> Option<Instant> {
+        self.0.checked_add(duration).map(Self)
+    }
+
+    /// `self - duration`, or `None` on underflow.
+    pub fn checked_sub(&self, duration: Duration) -> Option<Instant> {
+        self.0.checked_sub(duration).map(Self)
+    }
+}
+
+impl std::ops::Add<Duration> for Instant {
+    type Output = Instant;
+    fn add(self, d: Duration) -> Instant {
+        Self(self.0 + d)
+    }
+}
+
+impl std::ops::AddAssign<Duration> for Instant {
+    fn add_assign(&mut self, d: Duration) {
+        self.0 += d;
+    }
+}
+
+impl std::ops::Sub<Duration> for Instant {
+    type Output = Instant;
+    fn sub(self, d: Duration) -> Instant {
+        Self(self.0 - d)
+    }
+}
+
+impl std::ops::SubAssign<Duration> for Instant {
+    fn sub_assign(&mut self, d: Duration) {
+        self.0 -= d;
+    }
+}
+
+impl std::ops::Sub<Instant> for Instant {
+    type Output = Duration;
+    fn sub(self, earlier: Instant) -> Duration {
+        self.saturating_duration_since(earlier)
+    }
+}
+
 // --- MARK: Platform timer
 
 #[cfg(not(target_arch = "wasm32"))]
 mod platform {
-    use std::cmp::Reverse;
-    use std::collections::BinaryHeap;
+    use std::sync::atomic::Ordering;
     use std::sync::{Condvar, Mutex, OnceLock};
     use std::task::Waker;
-    use std::time::Instant;
+    use std::time::{Duration, Instant};
 
     pub use std::time::Instant as Now;
 
+    use super::Offset;
+
     struct Entry {
+        /// The deadline on the clock of the thread that waits.
         at: Instant,
-        seq: u64,
+        clock: Offset,
         waker: Waker,
     }
 
-    impl PartialEq for Entry {
-        fn eq(&self, other: &Self) -> bool {
-            (self.at, self.seq) == (other.at, other.seq)
-        }
-    }
-    impl Eq for Entry {}
-    impl PartialOrd for Entry {
-        fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
-            Some(self.cmp(other))
-        }
-    }
-    impl Ord for Entry {
-        fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-            (self.at, self.seq).cmp(&(other.at, other.seq))
+    impl Entry {
+        /// The deadline in real time (earlier once that thread's clock moved ahead).
+        fn real(&self) -> Instant {
+            let ahead = Duration::from_nanos(self.clock.load(Ordering::Relaxed));
+            self.at.checked_sub(ahead).unwrap_or(self.at)
         }
     }
 
     struct Timers {
-        heap: Mutex<(BinaryHeap<Reverse<Entry>>, u64)>,
+        entries: Mutex<Vec<Entry>>,
         changed: Condvar,
     }
 
-    /// One background thread wakes all timers in deadline order.
+    /// Wakes the entries that are due and returns when the next one is.
+    fn wake(entries: &mut Vec<Entry>, now: Instant) -> Option<Instant> {
+        let mut next: Option<Instant> = None;
+        entries.retain(|e| {
+            let real = e.real();
+            if real <= now {
+                e.waker.wake_by_ref();
+                false
+            } else {
+                next = Some(next.map_or(real, |n| n.min(real)));
+                true
+            }
+        });
+        next
+    }
+
+    /// One background thread wakes the timers when they are due.
     fn timers() -> &'static Timers {
         static TIMERS: OnceLock<&'static Timers> = OnceLock::new();
         TIMERS.get_or_init(|| {
             let timers: &'static Timers = Box::leak(Box::new(Timers {
-                heap: Mutex::new((BinaryHeap::new(), 0)),
+                entries: Mutex::new(Vec::new()),
                 changed: Condvar::new(),
             }));
             std::thread::Builder::new()
                 .name("deltaui-timers".into())
                 .spawn(move || {
-                    let mut guard = timers.heap.lock().unwrap();
+                    let mut guard = timers.entries.lock().unwrap();
                     loop {
                         let now = Instant::now();
-                        while guard.0.peek().is_some_and(|Reverse(e)| e.at <= now) {
-                            let Reverse(entry) = guard.0.pop().unwrap();
-                            entry.waker.wake();
-                        }
-                        guard = match guard.0.peek() {
-                            Some(Reverse(next)) => {
-                                let wait = next.at.saturating_duration_since(now);
+                        guard = match wake(&mut guard, now) {
+                            Some(next) => {
+                                let wait = next.saturating_duration_since(now);
                                 timers.changed.wait_timeout(guard, wait).unwrap().0
                             }
                             None => timers.changed.wait(guard).unwrap(),
@@ -82,12 +186,21 @@ mod platform {
         })
     }
 
-    pub fn register(at: Instant, waker: Waker) {
+    pub fn register(at: super::Instant, waker: Waker) {
         let timers = timers();
-        let mut guard = timers.heap.lock().unwrap();
-        guard.1 += 1;
-        let seq = guard.1;
-        guard.0.push(Reverse(Entry { at, seq, waker }));
+        let clock = super::OFFSET.with(|o| o.clone());
+        timers.entries.lock().unwrap().push(Entry {
+            at: at.0,
+            clock,
+            waker,
+        });
+        timers.changed.notify_one();
+    }
+
+    /// Wakes what a clock that just moved ahead made due, before the caller goes on.
+    pub fn wake_due() {
+        let timers = timers();
+        wake(&mut timers.entries.lock().unwrap(), Instant::now());
         timers.changed.notify_one();
     }
 }
@@ -100,8 +213,10 @@ mod platform {
     use wasm_bindgen::closure::Closure;
     pub use web_time::Instant as Now;
 
-    pub fn register(at: Now, waker: Waker) {
-        let delay = at.saturating_duration_since(Now::now()).as_millis() as i32;
+    pub fn register(at: super::Instant, waker: Waker) {
+        let delay = at
+            .saturating_duration_since(super::Instant::now())
+            .as_millis() as i32;
         let callback = Closure::once_into_js(move || waker.wake());
         let global = js_sys::global();
         let set_timeout = js_sys::Reflect::get(&global, &"setTimeout".into())
@@ -109,10 +224,10 @@ mod platform {
             .unchecked_into::<js_sys::Function>();
         let _ = set_timeout.call2(&global, &callback, &delay.into());
     }
-}
 
-/// A point in time (`std::time::Instant`, or a web-compatible equivalent on wasm).
-pub type Instant = platform::Now;
+    /// Timers already handed to the browser fire on its clock.
+    pub fn wake_due() {}
+}
 
 /// Completes after `duration`.
 pub fn sleep(duration: Duration) -> Sleep {

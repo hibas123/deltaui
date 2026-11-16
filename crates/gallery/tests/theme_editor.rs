@@ -132,10 +132,7 @@ fn switching_to_cybercore_after_zeroing_the_radius_lays_out() {
 
 /// Lets the debounced theme changes of the page happen.
 fn settle(h: &mut Harness) {
-    for _ in 0..5 {
-        std::thread::sleep(std::time::Duration::from_millis(80));
-        h.pump();
-    }
+    h.animate(400);
 }
 
 #[test]

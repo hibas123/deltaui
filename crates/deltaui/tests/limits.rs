@@ -367,10 +367,7 @@ fn removing_a_pull_to_refresh_area_during_the_settle_does_not_panic() {
     h.touch_up(1, at);
     h.pump_settled();
     // Let the settle animation tick a few times after the area is gone.
-    for _ in 0..8 {
-        std::thread::sleep(std::time::Duration::from_millis(20));
-        h.pump();
-    }
+    h.animate(160);
     assert!(h.find_text("Other page").is_some());
 }
 
