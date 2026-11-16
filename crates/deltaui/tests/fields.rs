@@ -333,7 +333,9 @@ fn tapping_a_button_while_composing_commits_the_word() {
             text_input(value),
             button("Add").on_click(move || seen.set(value.get_untracked())),
         ))
-        .style(|s| s.padding(16.0).gap(12.0))
+        // The caret handle (36 px) hangs below the field: the button is out of its reach, with
+        // any font (the harness uses the system's, so sizes differ between machines).
+        .style(|s| s.padding(16.0).gap(60.0))
     });
     let field = h.inputs()[0];
     let add = h.find_text("Add").unwrap();
