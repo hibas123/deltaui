@@ -18,6 +18,7 @@ Phase 1 of the audit roadmap.
 - Event handlers (click, key, focus, hover, pointer, wheel, text, submit, …) run inside the component they were attached in: `use_window()`, `use_context`, `on_cleanup` and `spawn_local` work in them as in the component body. Before, `use_window()` in an `on_click` panicked (INC-04).
 - Nodes that are built but never mounted (a view built and dropped, an update that arrives after its place is gone) are freed when the component they were built in goes. Before, they stayed until the app ended (INC-07).
 - Two fingers at once each keep their own press: two sliders can be dragged together, and a second finger no longer takes the first one's button (it was clicked on neither release). Press, pointer capture and the scroll bar drag are tracked per pointer (INC-15).
+- A GPU renderer that can't start (a shader the driver can't compile, as with Wine's D3D compiler) no longer panics at startup: the app draws on the CPU instead. A GPU renderer whose frames keep failing is replaced by the CPU one after three frames. After the surface is set up again (outdated or lost), the frame is drawn at once instead of at the next event. `App::run` returns an error instead of panicking when the main window can't be opened (INC-08).
 
 ## 0.0.39 - 2026-11-16
 

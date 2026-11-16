@@ -58,7 +58,12 @@ struct HostWindow {
     transparent: bool,
     cursor: Cursor,
     last_frame: Instant,
+    /// Frames in a row the renderer failed to draw.
+    failed_frames: u32,
 }
+
+/// Failed frames in a row after which the GPU renderer is replaced by the CPU one.
+const FAILED_FRAMES_FOR_CPU: u32 = 3;
 
 /// What a window opened by `window()` needs when its OS window is created.
 struct WindowOptionsLite {
@@ -83,6 +88,8 @@ struct Stats {
 
 struct Host {
     windows: Vec<HostWindow>,
+    /// Why the app stopped (the main window could not be opened).
+    failed: Option<Error>,
     owner: Owner,
     stats: Stats,
     bench_until: Option<Instant>,
@@ -168,9 +175,11 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
         transparent: app.transparent,
         cursor: Cursor::Default,
         last_frame: Instant::now(),
+        failed_frames: 0,
     };
     let mut host = Host {
         windows: vec![main],
+        failed: None,
         owner,
         stats: Stats {
             on: std::env::var("DELTAUI_FRAME_STATS").is_ok(),
@@ -198,7 +207,11 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
         refresh: Default::default(),
     };
     event_loop.set_control_flow(ControlFlow::Wait);
-    event_loop.run_app(&mut host).map_err(Error::new)
+    event_loop.run_app(&mut host).map_err(Error::new)?;
+    match host.failed.take() {
+        Some(e) => Err(e),
+        None => Ok(()),
+    }
 }
 
 fn winit_cursor(c: Cursor) -> CursorIcon {
@@ -328,8 +341,11 @@ impl Host {
                         transparent,
                         cursor: Cursor::Default,
                         last_frame: Instant::now(),
+                        failed_frames: 0,
                     };
-                    hw.create(event_loop, &self.proxy);
+                    if let Err(e) = hw.create(event_loop, &self.proxy) {
+                        eprintln!("deltaui: {e}");
+                    }
                     self.windows.push(hw);
                     #[cfg(all(
                         unix,
@@ -538,10 +554,23 @@ impl Host {
             crate::android::mark("frame: scene built");
         }
         let t1 = Instant::now();
-        if let Some(backend) = self.windows[index].backend.as_mut() {
+        let hw = &mut self.windows[index];
+        if let Some(backend) = hw.backend.as_mut() {
             if let Err(e) = backend.render(&window, &mut scene, phys.width, phys.height) {
-                eprintln!("deltaui: render failed: {e}");
+                hw.failed_frames += 1;
+                if hw.failed_frames == 1 {
+                    eprintln!("deltaui: render failed: {e}");
+                }
+                if backend.is_gpu() && hw.failed_frames >= FAILED_FRAMES_FOR_CPU {
+                    eprintln!("deltaui: the GPU renderer keeps failing; drawing on the CPU");
+                    if let Some(cpu) = Backend::cpu(window.clone()) {
+                        hw.backend = Some(cpu);
+                        hw.failed_frames = 0;
+                        window.request_redraw();
+                    }
+                }
             } else {
+                hw.failed_frames = 0;
                 #[cfg(target_os = "android")]
                 crate::android::frame_presented();
             }
@@ -598,8 +627,16 @@ impl ApplicationHandler<Wake> for Host {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         #[cfg(target_os = "android")]
         crate::android::mark("resumed");
-        for w in &mut self.windows {
-            w.create(event_loop, &self.proxy);
+        for (i, w) in self.windows.iter_mut().enumerate() {
+            if let Err(e) = w.create(event_loop, &self.proxy) {
+                if i == 0 {
+                    // Without its main window the app can't run: `App::run` returns the error.
+                    self.failed = Some(e);
+                    event_loop.exit();
+                    return;
+                }
+                eprintln!("deltaui: {e}");
+            }
         }
         #[cfg(all(
             unix,
@@ -1004,9 +1041,13 @@ impl ApplicationHandler<Wake> for Host {
 
 impl HostWindow {
     /// Creates the OS window and its drawing backend.
-    fn create(&mut self, event_loop: &ActiveEventLoop, proxy: &EventLoopProxy<Wake>) {
+    fn create(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        proxy: &EventLoopProxy<Wake>,
+    ) -> Result<(), Error> {
         if self.window.is_some() {
-            return;
+            return Ok(());
         }
         let mut attrs = Window::default_attributes()
             .with_title(self.title.clone())
@@ -1035,7 +1076,10 @@ impl HostWindow {
         }
         #[cfg(target_os = "android")]
         crate::android::mark("window: create begin");
-        let window = Arc::new(event_loop.create_window(attrs).expect("window"));
+        let window =
+            Arc::new(event_loop.create_window(attrs).map_err(|e| {
+                Error::new(format!("can't open the window \"{}\": {e}", self.title))
+            })?);
         #[cfg(target_os = "android")]
         crate::android::mark("window: created");
         // The old adapter (from before a suspend on Android) has to go first: two of them on one
@@ -1062,7 +1106,14 @@ impl HostWindow {
         if let Some(h) = self.handle {
             h.report_resized(kurbo::Size::new(logical.0, logical.1), scale);
         }
+        if self.backend.is_none() {
+            eprintln!(
+                "deltaui: no renderer can draw to the window \"{}\"",
+                self.title
+            );
+        }
         window.request_redraw();
         self.window = Some(window);
+        Ok(())
     }
 }

@@ -19,6 +19,31 @@ pub(crate) struct Gpu {
     blitter: wgpu::util::TextureBlitter,
     renderer: imaging_vello_hybrid::VelloHybridRenderer,
     pub(crate) adapter_name: String,
+    errors: DeviceErrors,
+}
+
+/// The errors wgpu reports for a device. Without a handler wgpu panics on the first one (a
+/// shader the driver can't compile, a lost device); with it, the renderer gives up and the CPU
+/// renderer takes over.
+#[derive(Clone, Default)]
+struct DeviceErrors(Arc<std::sync::Mutex<Option<String>>>);
+
+impl DeviceErrors {
+    fn watch(device: &wgpu::Device) -> Self {
+        let errors = Self::default();
+        let sink = errors.0.clone();
+        device.on_uncaptured_error(Arc::new(move |e: wgpu::Error| {
+            let mut slot = sink.lock().unwrap_or_else(|e| e.into_inner());
+            if slot.is_none() {
+                *slot = Some(e.to_string());
+            }
+        }));
+        errors
+    }
+
+    fn take(&self) -> Option<String> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).take()
+    }
 }
 
 fn make_target(device: &wgpu::Device, w: u32, h: u32) -> wgpu::TextureView {
@@ -52,6 +77,7 @@ pub(crate) struct Warm {
     device: wgpu::Device,
     queue: wgpu::Queue,
     renderer: imaging_vello_hybrid::VelloHybridRenderer,
+    errors: DeviceErrors,
 }
 
 impl Warm {
@@ -75,13 +101,30 @@ impl Warm {
         .ok()?;
         #[cfg(target_os = "android")]
         crate::android::mark("gpu: device");
+        let errors = DeviceErrors::watch(&device);
         let cache = PipelineCacheFile::open(&adapter, &device);
-        let renderer = imaging_vello_hybrid::VelloHybridRenderer::new_with_options(
-            device.clone(),
-            queue.clone(),
-            cache.as_ref().map(|c| &c.cache),
-            atlas_size(),
-        );
+        // The renderer compiles its pipelines here; a driver that can't (Wine's D3D compiler)
+        // reports an error or panics. Either way there is no GPU renderer.
+        let renderer = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            imaging_vello_hybrid::VelloHybridRenderer::new_with_options(
+                device.clone(),
+                queue.clone(),
+                cache.as_ref().map(|c| &c.cache),
+                atlas_size(),
+            )
+        }));
+        let _ = device.poll(wgpu::PollType::Poll);
+        let renderer = match (renderer, errors.take()) {
+            (Ok(r), None) => r,
+            (Ok(_), Some(e)) => {
+                eprintln!("deltaui: the GPU renderer can't start ({e}); drawing on the CPU");
+                return None;
+            }
+            (Err(_), _) => {
+                eprintln!("deltaui: the GPU renderer can't start; drawing on the CPU");
+                return None;
+            }
+        };
         #[cfg(target_os = "android")]
         crate::android::mark("gpu: renderer");
         if let Some(cache) = cache {
@@ -93,6 +136,7 @@ impl Warm {
             device,
             queue,
             renderer,
+            errors,
         })
     }
 }
@@ -272,6 +316,7 @@ impl Gpu {
             device,
             queue,
             renderer,
+            errors,
             ..
         } = match warm {
             Some(w) => w,
@@ -316,6 +361,10 @@ impl Gpu {
         surface.configure(&device, &config);
         let target_view = make_target(&device, config.width, config.height);
         let blitter = wgpu::util::TextureBlitter::new(&device, format);
+        if let Some(e) = errors.take() {
+            eprintln!("deltaui: the GPU can't draw to this window ({e}); drawing on the CPU");
+            return None;
+        }
         #[cfg(target_os = "android")]
         crate::android::mark("gpu: surface configured");
         Some(Self {
@@ -328,6 +377,7 @@ impl Gpu {
             transparent,
             blitter,
             renderer,
+            errors,
         })
     }
 
@@ -352,7 +402,10 @@ impl Gpu {
         let frame = match self.surface.get_current_texture() {
             Ok(f) => f,
             Err(_) => {
+                // Outdated or lost (a resize storm): set it up again and draw the frame then,
+                // or the window shows the old one until the next event.
                 self.surface.configure(&self.device, &self.config);
+                window.request_redraw();
                 return Ok(());
             }
         };
@@ -412,7 +465,10 @@ impl Gpu {
         window.pre_present_notify();
         frame.present();
         let _ = self.device.poll(wgpu::PollType::Poll);
-        Ok(())
+        match self.errors.take() {
+            Some(e) => Err(e),
+            None => Ok(()),
+        }
     }
 }
 
@@ -481,8 +537,17 @@ impl Backend {
     }
 
     pub(crate) fn new(window: Arc<Window>, size: (u32, u32), transparent: bool) -> Option<Self> {
-        let vsync = crate::app::vsync();
         let cpu = crate::app::renderer() == crate::Renderer::Cpu;
+        Self::create(window, size, transparent, cpu)
+    }
+
+    /// The CPU renderer, for a window whose GPU renderer keeps failing.
+    pub(crate) fn cpu(window: Arc<Window>) -> Option<Self> {
+        Self::create(window, (0, 0), false, true)
+    }
+
+    fn create(window: Arc<Window>, size: (u32, u32), transparent: bool, cpu: bool) -> Option<Self> {
+        let vsync = crate::app::vsync();
         if !cpu && let Some(g) = Gpu::new(window.clone(), size, vsync, transparent) {
             // Vello Hybrid can't draw a blurred rounded rectangle (box shadows) and rejects
             // the whole frame ("Unsupported(BlurredRoundedRect)"): shadows draw an
@@ -493,6 +558,10 @@ impl Backend {
         // The CPU rasterizer blurs for real.
         crate::properties::set_blurred_shapes_supported(true);
         Cpu::new(window).map(Backend::Cpu)
+    }
+
+    pub(crate) fn is_gpu(&self) -> bool {
+        matches!(self, Backend::Gpu(_))
     }
 
     pub(crate) fn resize(&mut self, size: (u32, u32)) {
