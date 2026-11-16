@@ -4,7 +4,7 @@
 //! woken (possibly from another thread) or a closure is sent via [`UiDispatcher`], the
 //! handler is called; the event loop should then call [`run_tasks`] on the UI thread.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::future::Future;
 use std::marker::PhantomData;
@@ -102,24 +102,50 @@ impl TaskHandle {
 
 /// Spawns a future on the UI thread.
 ///
-/// The task belongs to the current owner: it is aborted when that owner is disposed or
-/// re-runs. While polled, the task runs inside its owner (so [`use_context`] works) and
-/// signal writes are batched.
+/// Spawned while a component is built (in its body, an effect, a resource), the task belongs
+/// to the current owner: it is aborted when that owner is disposed or re-runs. While polled,
+/// the task runs inside its owner (so [`use_context`] works) and signal writes are batched.
 ///
-/// **Work that must outlive a dialog, a `Show` branch or a list item** (saving something, then
-/// refreshing the page) must not be spawned from inside it: closing it cancels the task. Use
-/// [`spawn_detached`], or [`spawn_in`] with the owner that should keep it.
+/// Spawned by an event handler (a click, a key, a submit; see [`run_handler`]), the task runs
+/// to its end even when the handler's component goes away meanwhile, like the click that
+/// started it: a dialog's "Save" can save and close the dialog. It still sees the component's
+/// contexts while the component lives.
+///
+/// To tie work started by a handler to a component, call [`spawn_in`] with its owner, or keep
+/// the [`TaskHandle`] and abort it in an [`on_cleanup`](crate::on_cleanup).
 ///
 /// [`use_context`]: crate::use_context
 pub fn spawn_local(future: impl Future<Output = ()> + 'static) -> TaskHandle {
-    spawn_owned(Owner::current(), future)
+    let owner = Owner::current();
+    let from_handler = owner.is_some() && HANDLER_OWNER.with(Cell::get) == owner;
+    spawn_task(owner, !from_handler, future)
+}
+
+thread_local! {
+    /// The owner of the event handler that is running, see [`run_handler`].
+    static HANDLER_OWNER: Cell<Option<Owner>> = const { Cell::new(None) };
+}
+
+/// Runs the event handler `f` inside `owner` (the component it was attached in), so contexts,
+/// `on_cleanup` and the window of the component are available in it. Tasks that `f` spawns with
+/// [`spawn_local`] directly (not from a component it builds) keep running when `owner` is
+/// disposed. The UI calls this for every handler; custom widgets get it through the tree.
+pub fn run_handler<R>(owner: Owner, f: impl FnOnce() -> R) -> R {
+    struct Restore(Option<Owner>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            HANDLER_OWNER.with(|h| h.set(self.0));
+        }
+    }
+    let _restore = Restore(HANDLER_OWNER.with(|h| h.replace(Some(owner))));
+    owner.with(f)
 }
 
 /// Spawns a future that belongs to no owner: it runs until it finishes or is
 /// [aborted](TaskHandle::abort), whatever view started it. It has no context
 /// ([`use_context`](crate::use_context) finds nothing) and its signals must outlive it.
 pub fn spawn_detached(future: impl Future<Output = ()> + 'static) -> TaskHandle {
-    spawn_owned(None, future)
+    spawn_task(None, false, future)
 }
 
 /// Spawns a future owned by `owner`: it is aborted when `owner` is disposed, and runs inside it
@@ -127,10 +153,15 @@ pub fn spawn_detached(future: impl Future<Output = ()> + 'static) -> TaskHandle 
 /// `Owner::current()` where the long-lived owner is current (the app's root, say) to use it
 /// later from a dialog.
 pub fn spawn_in(owner: Owner, future: impl Future<Output = ()> + 'static) -> TaskHandle {
-    owner.with(|| spawn_local(future))
+    owner.with(|| spawn_task(Some(owner), true, future))
 }
 
-fn spawn_owned(owner: Option<Owner>, future: impl Future<Output = ()> + 'static) -> TaskHandle {
+/// Spawns `future`, polled inside `owner`; `abort_with_owner` ties its life to the owner.
+fn spawn_task(
+    owner: Option<Owner>,
+    abort_with_owner: bool,
+    future: impl Future<Output = ()> + 'static,
+) -> TaskHandle {
     let id = EXECUTOR.with(|ex| {
         let shared = ex.shared.clone();
         let id = ex.tasks.borrow_mut().insert_with_key(|id| Task {
@@ -143,7 +174,7 @@ fn spawn_owned(owner: Option<Owner>, future: impl Future<Output = ()> + 'static)
         id
     });
     let handle = TaskHandle { id };
-    if owner.is_some() {
+    if owner.is_some() && abort_with_owner {
         on_cleanup(move || handle.abort());
     }
     handle

@@ -153,7 +153,9 @@ thread_local! {
 pub(crate) fn capture_keys(f: impl Fn(NamedKey, Modifiers) -> bool + 'static) {
     let owner = deltaui_reactive::Owner::current();
     let capture: Capture = Rc::new(move |key, modifiers| match owner {
-        Some(owner) if !owner.is_disposed() => owner.with(|| f(key, modifiers)),
+        Some(owner) if !owner.is_disposed() => {
+            deltaui_reactive::run_handler(owner, || f(key, modifiers))
+        }
         _ => f(key, modifiers),
     });
     let registered = capture.clone();
@@ -209,7 +211,7 @@ pub fn on_shortcut(shortcut: Shortcut, mut f: impl FnMut() + 'static) {
 pub fn on_key(mut f: impl FnMut(&KeyboardEvent) -> bool + 'static) {
     let owner = deltaui_reactive::Owner::current();
     let handler: KeyHandler = Rc::new(RefCell::new(move |event: &KeyboardEvent| match owner {
-        Some(owner) if !owner.is_disposed() => owner.with(|| f(event)),
+        Some(owner) if !owner.is_disposed() => deltaui_reactive::run_handler(owner, || f(event)),
         _ => f(event),
     }));
     let registered = handler.clone();

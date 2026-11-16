@@ -510,3 +510,56 @@ fn a_disposed_signal_names_where_it_was_created() {
         "names the creation site: {message}"
     );
 }
+
+#[test]
+fn tasks_spawned_by_a_handler_finish_after_its_component_is_gone() {
+    let ((), root) = create_root(|| {});
+    let dialog = root.with(Owner::new);
+    let (saved, built) = (Rc::new(Cell::new(false)), Rc::new(Cell::new(false)));
+    let (save, build) = (Oneshot::<()>::default(), Oneshot::<()>::default());
+    let (wait_save, wait_build) = (save.wait(), build.wait());
+    let (s, b) = (saved.clone(), built.clone());
+    // A "Save" click in a dialog: saves, and a view it builds starts work of its own.
+    let (seen, _) = run_handler(dialog, || {
+        spawn_local(async move {
+            wait_save.await;
+            s.set(true);
+        });
+        let child = Owner::new();
+        child.with(|| {
+            spawn_local(async move {
+                wait_build.await;
+                b.set(true);
+            })
+        });
+        (use_context::<u8>(), child)
+    });
+    assert_eq!(seen, None);
+    run_tasks();
+    dialog.dispose(); // the click closed the dialog
+    save.complete(());
+    build.complete(());
+    run_tasks();
+    assert!(saved.get(), "the handler's own task ran to its end");
+    assert!(
+        !built.get(),
+        "the task of a component built in the handler went with it"
+    );
+    // Outside a handler, a task belongs to its component as before.
+    let comp = root.with(Owner::new);
+    let shot = Oneshot::<()>::default();
+    let wait = shot.wait();
+    let flag = Rc::new(Cell::new(false));
+    let f = flag.clone();
+    comp.with(|| {
+        spawn_local(async move {
+            wait.await;
+            f.set(true);
+        })
+    });
+    run_tasks();
+    comp.dispose();
+    shot.complete(());
+    run_tasks();
+    assert!(!flag.get());
+}

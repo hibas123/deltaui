@@ -154,7 +154,7 @@ impl Drop for HandlersMut<'_> {
                         if owner.is_disposed() {
                             f($($arg),*)
                         } else {
-                            owner.with(|| f($($arg),*))
+                            deltaui_reactive::run_handler(owner, || f($($arg),*))
                         }
                     }));
                 }

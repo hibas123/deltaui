@@ -49,7 +49,7 @@ pub fn on_incoming(f: impl FnMut(Incoming) + 'static) {
     let owner = Owner::current();
     let mut f = f;
     let handler: Handler = Rc::new(RefCell::new(move |content: Incoming| match owner {
-        Some(owner) if !owner.is_disposed() => owner.with(|| f(content)),
+        Some(owner) if !owner.is_disposed() => deltaui_reactive::run_handler(owner, || f(content)),
         _ => f(content),
     }));
     let registered = handler.clone();

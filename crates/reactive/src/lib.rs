@@ -24,8 +24,8 @@ mod time;
 pub use binding::Binding;
 pub use computed::{Effect, Memo, effect, memo};
 pub use executor::{
-    RemoteSetter, TaskHandle, UiDispatcher, UiReceiver, UiSender, has_pending_work, run_tasks,
-    set_wake_handler, spawn_detached, spawn_in, spawn_local, ui_channel, yield_now,
+    RemoteSetter, TaskHandle, UiDispatcher, UiReceiver, UiSender, has_pending_work, run_handler,
+    run_tasks, set_wake_handler, spawn_detached, spawn_in, spawn_local, ui_channel, yield_now,
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub use executor::{has_blocking_work, unblock};

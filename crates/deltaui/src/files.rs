@@ -136,7 +136,7 @@ pub fn on_file_drop(f: impl FnMut(Vec<DroppedFile>) + 'static) {
     let owner = Owner::current();
     let mut f = f;
     let handler: FileHandler = Rc::new(RefCell::new(move |files: Vec<DroppedFile>| match owner {
-        Some(owner) if !owner.is_disposed() => owner.with(|| f(files)),
+        Some(owner) if !owner.is_disposed() => deltaui_reactive::run_handler(owner, || f(files)),
         _ => f(files),
     }));
     let registered = handler.clone();

@@ -202,10 +202,10 @@ finishes.
 
 - Futures run on the UI thread (`spawn_local`) and belong to the current component.
   They are cancelled when it is removed, or when a resource's input changes.
-- A task belongs to the component whose code started it. From an event handler that is the
-  component the handler lives in, so if the handler's own widget is replaced meanwhile (a
-  button swapped for a spinner), the task is cancelled. Start such work with an `action`
-  created outside the replaced part and call `dispatch` in the handler.
+- A task started by an event handler (a click, a key, a submit) runs to its end, even if the
+  handler's component goes away meanwhile: a dialog's "Save" can save and close the dialog.
+  It sees the component's contexts while the component lives. Tie such work to a component
+  with `spawn_in(owner, ..)` where it should stop with it.
 - `sleep`, `interval`, `interval_while(active, period, f)` (pauses while e.g. a page is
   hidden), `timeout`, `debounced(delay, source)` and `tween(duration, easing,
   target)` for animations.
@@ -811,9 +811,10 @@ ArrangeDirection::TopToBottom))` lays out a tree without overlaps, with parents 
 children, using the measured node sizes. A connection's label sits in the gap next to its target
 and is cut with an ellipsis if the gap is too small.
 
-Work that must outlive the view that started it (a dialog that saves and then refreshes the
-graph) must not use `spawn_local` from inside the dialog: closing it cancels the task. Use
-`spawn_detached(future)`, or `spawn_in(owner, future)` with an owner you captured earlier.
+Work that a dialog starts from its body or an effect (not from a click) belongs to the dialog and
+is cancelled when it closes. For work that must outlive it there, use `spawn_detached(future)`,
+or `spawn_in(owner, future)` with an owner you captured earlier. Tasks started by event handlers
+run to their end anyway.
 
 ### Trees, forms and scroll areas
 

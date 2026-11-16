@@ -1,7 +1,12 @@
 # Async work and actions
 
-Futures run on the UI thread with `spawn_local` and belong to the component that started them:
-they are cancelled when it is removed. No runtime like tokio is needed.
+Futures run on the UI thread with `spawn_local`. No runtime like tokio is needed.
+
+- Started while a component is built (its body, an effect), a task belongs to the component: it
+  is cancelled when the component is removed.
+- Started by an event handler (a click, a key, a submit), a task runs to its end even if the
+  handler's component goes away meanwhile: a dialog's "Save" button can save and close the
+  dialog. While the component lives, the task sees its contexts.
 
 ## Resources
 
@@ -46,9 +51,8 @@ fn editor(doc: Signal<String>, id: u32) -> impl View {
 `.toast_with(success, error)` builds both texts (to translate an error, say), and
 `.on_result(|result| ..)` runs any code after each dispatch.
 
-Start long work from an action that lives outside the part of the view it changes: a task
-started in an event handler belongs to the component of that handler, and is cancelled if that
-component is replaced meanwhile (a button swapped for a spinner).
+To stop handler work together with a component, spawn it with `spawn_in(owner, ..)`, or keep
+the `TaskHandle` and abort it in an `on_cleanup`.
 
 ## Timers and threads
 
