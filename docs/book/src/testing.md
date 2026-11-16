@@ -9,6 +9,8 @@ deltaui = { version = "0.1", features = ["testing"] }
 ```
 
 ```rust,no_run
+# #[cfg(feature = "testing")]
+# mod example {
 # use deltaui::prelude::*;
 use deltaui::testing::Harness;
 
@@ -27,6 +29,7 @@ fn counts() {
     assert!(h.find_text("Count: 1").is_some());
     h.render().save("counter.png").unwrap();   // the CPU rasterizer, no GPU needed
 }
+# }
 # fn main() {}
 ```
 

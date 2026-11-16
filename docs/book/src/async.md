@@ -85,9 +85,10 @@ natively, `fetch` in the browser):
 
 ```rust,no_run
 # use deltaui::prelude::*;
+# #[cfg(feature = "net")]
+# fn main() {
 use deltaui::net::{self, Request};
 
-# fn main() {
 let body = signal(String::new());
 spawn_local(async move {
     match net::send(Request::get("https://example.org/data.json")).await {
@@ -97,6 +98,8 @@ spawn_local(async move {
     }
 });
 # }
+# #[cfg(not(feature = "net"))]
+# fn main() {}
 ```
 
 `net::stream` delivers a response in parts (server-sent events, a model's answer).
