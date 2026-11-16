@@ -454,9 +454,11 @@ impl TextLeaf {
         self.overflow == Overflow::Ellipsis && self.measure(None).0 > width + 0.5
     }
 
-    /// The longest prefix that fits `width` together with "…".
+    /// The longest prefix that fits `width` together with "…". It ends at a grapheme cluster
+    /// boundary, so an emoji sequence or a letter with combining marks is never cut in half.
     fn fit_ellipsis(&self, width: f32) -> String {
-        let chars: Vec<(usize, char)> = self.text.char_indices().collect();
+        use unicode_segmentation::UnicodeSegmentation;
+        let chars: Vec<(usize, &str)> = self.text.grapheme_indices(true).collect();
         let (mut lo, mut hi) = (0usize, chars.len());
         let fits = |n: usize| {
             let end = chars.get(n).map(|c| c.0).unwrap_or(self.text.len());
@@ -475,5 +477,41 @@ impl TextLeaf {
         }
         let end = chars.get(lo).map(|c| c.0).unwrap_or(self.text.len());
         format!("{}…", self.text[..end].trim_end())
+    }
+}
+
+#[cfg(test)]
+mod ellipsis_tests {
+    use super::*;
+
+    /// MIS-12: the ellipsis never cuts a grapheme cluster (an emoji with a skin tone, a family
+    /// emoji, a letter with a combining accent) in half.
+    #[test]
+    fn the_ellipsis_ends_at_a_cluster_boundary() {
+        let clusters = ["👍🏽", "👨‍👩‍👧", "e\u{301}", "a"];
+        let text: String = clusters.iter().copied().cycle().take(40).collect();
+        let leaf = TextLeaf::new(text.clone(), TextStyle::default(), None, Overflow::Ellipsis);
+        let full = leaf.clone_measure_width();
+        for step in 1..20 {
+            let cut = leaf.fit_ellipsis(full * step as f32 / 20.0);
+            let prefix = cut.strip_suffix('…').expect("ends with …");
+            assert!(text.starts_with(prefix));
+            let mut rest = prefix;
+            while !rest.is_empty() {
+                let c = clusters
+                    .iter()
+                    .find(|c| rest.starts_with(**c))
+                    .unwrap_or_else(|| panic!("{cut:?} cuts a cluster"));
+                rest = &rest[c.len()..];
+            }
+        }
+    }
+
+    impl TextLeaf {
+        fn clone_measure_width(&self) -> f32 {
+            let mut l = shape(&self.text, &self.style, 1.0);
+            l.break_all_lines(None);
+            l.full_width()
+        }
     }
 }

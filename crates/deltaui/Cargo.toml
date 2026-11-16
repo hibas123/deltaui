@@ -17,6 +17,7 @@ taffy = "0.15"
 kurbo = "0.13.1"
 peniko = "0.6.1"
 parley = { version = "0.8.0", features = ["accesskit"] }
+unicode-segmentation = "1.12"
 accesskit = "0.24.0"
 imaging = "0.0.1"
 ui-events = { version = "0.3.0", default-features = false, features = ["kurbo"] }

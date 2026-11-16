@@ -1182,6 +1182,7 @@ dependencies = [
  "tracing",
  "ui-events",
  "ui-events-web",
+ "unicode-segmentation",
  "v4l",
  "wasm-bindgen",
  "wasm-bindgen-futures",
