@@ -424,7 +424,12 @@ impl<V: View> View for Disabled<V> {
 
 // --- MARK: Sequences
 
-/// A list of children, implemented for tuples and `Vec`s of views.
+/// A list of children: a single view, a tuple of views (up to 16) or a `Vec` of views.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` is not a view or a list of views",
+    label = "expected a view, a tuple of views or a `Vec` of views",
+    note = "children are a single view, a tuple `(a, b, c)` (up to 16 views; nest or use a `Vec<AnyView>` for more) or a `Vec` of views"
+)]
 pub trait ViewSeq: 'static {
     /// Builds all views in order into `out`.
     fn build_seq(self, out: &mut Vec<Element>);
@@ -448,6 +453,17 @@ impl<V: View> ViewSeq for Vec<V> {
 
     fn build_children(self, out: &mut Vec<Child>) {
         out.extend(self.into_iter().map(View::build_child));
+    }
+}
+
+/// A single child: `column(for_each(..))` is the same as `column((for_each(..),))`.
+impl<V: View> ViewSeq for V {
+    fn build_seq(self, out: &mut Vec<Element>) {
+        out.push(self.build());
+    }
+
+    fn build_children(self, out: &mut Vec<Child>) {
+        out.push(self.build_child());
     }
 }
 

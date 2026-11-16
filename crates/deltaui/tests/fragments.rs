@@ -211,3 +211,45 @@ fn a_show_inside_a_container_still_works() {
     h.pump();
     assert!(h.find_text("inside").is_some());
 }
+
+/// INC-06: keys must be unique, but a list with duplicates still shows exactly its items.
+#[test]
+fn for_each_with_duplicate_keys_shows_exactly_the_items() {
+    let mut sig = None;
+    let mut h = Harness::with_size(400, 300, || {
+        let items = signal(vec![1, 1, 2]);
+        sig = Some(items);
+        column((for_each(
+            move || items.get(),
+            |i| *i,
+            |i| text(format!("item {i}")),
+        ),))
+    });
+    let items = sig.unwrap();
+    assert_eq!(h.all_texts(), ["item 1", "item 1", "item 2"]);
+    items.set(vec![2, 1, 1, 3]);
+    h.pump();
+    assert_eq!(h.all_texts(), ["item 2", "item 1", "item 1", "item 3"]);
+    items.set(vec![1]);
+    h.pump();
+    assert_eq!(h.all_texts(), ["item 1"]);
+    items.set(vec![3, 3, 3]);
+    h.pump();
+    assert_eq!(h.all_texts(), ["item 3", "item 3", "item 3"]);
+    items.set(vec![]);
+    h.pump();
+    assert!(h.all_texts().is_empty());
+}
+
+/// API-06: a single view is a list of children too, no one-tuple needed.
+#[test]
+fn a_single_view_is_a_list_of_children() {
+    let h = Harness::with_size(400, 300, || {
+        column(row(for_each(
+            || vec![1, 2],
+            |i| *i,
+            |i| text(format!("item {i}")),
+        )))
+    });
+    assert_eq!(h.all_texts(), ["item 1", "item 2"]);
+}

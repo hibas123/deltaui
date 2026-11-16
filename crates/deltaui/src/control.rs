@@ -265,7 +265,9 @@ impl View for Show {
 /// Renders a keyed list. Items whose key stays the same keep their nodes and state;
 /// new keys are rendered, removed keys are disposed, moved keys are reordered.
 ///
-/// Keys must be unique within the list.
+/// Keys must be unique within the list. Duplicates are reported (a `tracing` warning with the
+/// place of the call, once per list); their rows are matched by position.
+#[track_caller]
 pub fn for_each<T, K, V>(
     items: impl Fn() -> Vec<T> + 'static,
     key: impl Fn(&T) -> K + 'static,
@@ -283,6 +285,7 @@ where
         direction: FlexDirection::Column,
         align: AlignItems::START,
         own_container: false,
+        location: std::panic::Location::caller(),
     }
 }
 
@@ -296,6 +299,8 @@ pub struct For<T, K, V> {
     /// Set by `horizontal` and `align`: the list is a container of its own, not a fragment of
     /// the row or column it is in.
     own_container: bool,
+    /// Where `for_each` was called, for the duplicate-key warning.
+    location: &'static std::panic::Location<'static>,
 }
 
 impl<T, K, V> For<T, K, V> {
@@ -365,6 +370,17 @@ impl<T: 'static, K: Eq + Hash + Clone + 'static, V: View> For<T, K, V> {
     fn fragment(self) -> Fragment {
         let parent = Owner::current();
         let (items, key, view) = (self.items, self.key, self.view);
+        let location = self.location;
+        let warned = Cell::new(false);
+        let check_unique = move |unique: usize, total: usize| {
+            if unique != total && !warned.replace(true) {
+                tracing::warn!(
+                    "for_each at {location}: {} of {total} keys are duplicates; keys must be \
+                     unique (rows with a repeated key are matched by position)",
+                    total - unique
+                );
+            }
+        };
         let rows: RefCell<Vec<(K, Owner, NodeId)>> = RefCell::new(Vec::new());
         let anchor_cell: Rc<Cell<Option<NodeId>>> = Rc::default();
         let initial: Rc<RefCell<Option<Vec<Element>>>> = Rc::default();
@@ -384,18 +400,23 @@ impl<T: 'static, K: Eq + Hash + Clone + 'static, V: View> For<T, K, V> {
             if !started.replace(true) {
                 // First run: build all items directly.
                 let mut elements = Vec::with_capacity(list.len());
+                let mut seen = HashSet::with_capacity(list.len());
                 for item in list {
                     let k = key(&item);
+                    seen.insert(k.clone());
                     let (owner, element) = render_item(item);
                     rows.push((k, owner, element.id));
                     elements.push(element);
                 }
+                check_unique(seen.len(), rows.len());
                 *initial_slot.borrow_mut() = Some(elements);
                 return;
             }
 
             let new_keys: Vec<K> = list.iter().map(&key).collect();
             let keep: HashSet<&K> = new_keys.iter().collect();
+            check_unique(keep.len(), new_keys.len());
+            let len = new_keys.len();
             let mut ops = Vec::new();
 
             for i in (0..rows.len()).rev() {
@@ -416,6 +437,12 @@ impl<T: 'static, K: Eq + Hash + Clone + 'static, V: View> For<T, K, V> {
                     ops.push(ListOp::Insert(i, element.id));
                     rows.insert(i, (k, owner, element.id));
                 }
+            }
+            // With duplicate keys more rows can survive than there are items: drop the rest.
+            while rows.len() > len {
+                let i = rows.len() - 1;
+                ops.push(ListOp::Remove(i));
+                rows.remove(i).1.dispose();
             }
             if ops.is_empty() {
                 return;
