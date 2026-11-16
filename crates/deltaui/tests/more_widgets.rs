@@ -325,7 +325,7 @@ fn tag_input_with_suggestions_takes_them_and_still_accepts_free_text() {
     let mut h = Harness::with_size(360, 300, || {
         let tags = signal(vec!["gui".to_string()]);
         state = Some(tags);
-        column((tag_input_with(tags, |q| {
+        column((tag_input(tags).suggestions(|q| {
             ["gui", "graph", "grpc", "rust"]
                 .iter()
                 .filter(|k| !q.is_empty() && k.starts_with(q))

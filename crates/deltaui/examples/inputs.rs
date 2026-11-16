@@ -25,7 +25,7 @@ fn app() -> impl View {
             slider(volume, 0.0..=1.0, step: 0.1),
             row { switch(dark), text("Dark mode") },
             radio_group(size, [("S", "Small"), ("M", "Medium"), ("L", "Large")]).horizontal(),
-            select(color, ["Red", "Green", "Blue"]),
+            dropdown(color, DropdownOption::indexed(["Red", "Green", "Blue"])),
             number_input(amount, 1..=10),
             text_area(notes, placeholder: "Notes", style: { height: 70.0 }),
             checkbox(agree, "I agree"),

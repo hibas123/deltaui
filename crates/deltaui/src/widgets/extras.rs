@@ -15,8 +15,8 @@ use crate::view::{AnyView, Element, IntoText, View, ViewExt, ViewSeq};
 use crate::widgets::controls::{custom_leaf, dim, redraw_on};
 use crate::widgets::menu::{MenuAnchor, menu, menu_layer};
 use crate::widgets::{
-    Icon, InteractAction, InteractFlags, InteractState, button, column, container, icon,
-    icon_sized, interact, link, row, text, text_input,
+    Icon, InteractAction, InteractFlags, InteractState, button, column, container, icon, interact,
+    link, row, text, text_input,
 };
 
 // --- MARK: Range slider
@@ -342,7 +342,7 @@ impl ChipView {
 impl crate::view::Widget for ChipView {
     fn build_node(self) -> Element {
         let remove = self.on_remove.map(|f| {
-            button(icon_sized(Icon::Close, 12.0))
+            button(icon(Icon::Close).size(12.0))
                 .on_click(move || f())
                 .style(|s| {
                     s.padding(1.0)
@@ -357,7 +357,7 @@ impl crate::view::Widget for ChipView {
         let selected = self.selected.clone();
         let content = row((
             selected.clone().map(|s| {
-                crate::widgets::icon_dynamic(move || if s() { Icon::Check } else { Icon::None })
+                crate::widgets::icon(move || if s() { Icon::Check } else { Icon::None })
                     .style(|st| st.width(14.0))
             }),
             text(self.label),
@@ -425,26 +425,63 @@ crate::view::modifiers!(widget ChipView);
 /// ```ignore
 /// tag_input(tags)
 /// ```
-pub fn tag_input(tags: impl Into<deltaui_reactive::Binding<Vec<String>>>) -> Element {
-    let tags: deltaui_reactive::Binding<Vec<String>> = tags.into();
-    build_tag_input(tags, None)
+pub fn tag_input(tags: impl Into<deltaui_reactive::Binding<Vec<String>>>) -> TagInputView {
+    TagInputView {
+        tags: tags.into(),
+        suggestions: None,
+        mods: Default::default(),
+    }
 }
 
-/// Like [`tag_input`], with suggestions under the field while typing: `suggestions` gets the
-/// text typed so far and returns what to offer (tags that are added already are left out).
-/// Arrow keys and Enter or a click take one; Enter on typed text adds it as a new tag, so the
-/// user isn't limited to the suggestions.
-///
-/// ```ignore
-/// tag_input_with(tags, move |q| {
-///     known.iter().filter(|k| k.contains(q)).cloned().collect()
-/// })
-/// ```
+/// A tag input; see [`tag_input`].
+pub struct TagInputView {
+    tags: deltaui_reactive::Binding<Vec<String>>,
+    suggestions: Option<TagSuggestions>,
+    mods: crate::view::Mods,
+}
+
+impl TagInputView {
+    /// Suggestions under the field while typing: `f` gets the text typed so far and returns
+    /// what to offer (tags that are added already are left out). Arrow keys and Enter or a
+    /// click take one; Enter on typed text adds it as a new tag, so the user isn't limited to
+    /// the suggestions.
+    ///
+    /// ```ignore
+    /// tag_input(tags).suggestions(move |q| {
+    ///     known.iter().filter(|k| k.contains(q)).cloned().collect()
+    /// })
+    /// ```
+    pub fn suggestions(mut self, f: impl Fn(&str) -> Vec<String> + 'static) -> Self {
+        self.suggestions = Some(Rc::new(f));
+        self
+    }
+
+    /// Called when the user adds or removes a tag, with the new list. The bound value is set
+    /// first; changes made to it from elsewhere don't call it.
+    pub fn on_change(mut self, f: impl FnMut(Vec<String>) + 'static) -> Self {
+        self.tags = self.tags.on_set(f);
+        self
+    }
+}
+
+impl crate::view::Widget for TagInputView {
+    fn build_node(self) -> Element {
+        build_tag_input(self.tags, self.suggestions)
+    }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
+}
+crate::view::modifiers!(widget TagInputView);
+
+/// Like [`tag_input`], with suggestions under the field while typing.
+#[deprecated(since = "0.1.0", note = "use `tag_input(tags).suggestions(f)`")]
 pub fn tag_input_with(
     tags: impl Into<deltaui_reactive::Binding<Vec<String>>>,
     suggestions: impl Fn(&str) -> Vec<String> + 'static,
-) -> Element {
-    build_tag_input(tags.into(), Some(Rc::new(suggestions)))
+) -> TagInputView {
+    tag_input(tags).suggestions(suggestions)
 }
 
 type TagSuggestions = Rc<dyn Fn(&str) -> Vec<String>>;
@@ -988,7 +1025,7 @@ impl crate::view::Widget for AccordionView {
         for (index, (title, content)) in self.sections.into_iter().enumerate() {
             let is_open = move || open.get() == Some(index);
             let header = row((
-                crate::widgets::icon_dynamic(move || {
+                crate::widgets::icon(move || {
                     if is_open() {
                         Icon::ChevronDown
                     } else {

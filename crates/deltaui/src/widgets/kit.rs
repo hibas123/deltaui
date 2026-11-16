@@ -7,8 +7,7 @@ use crate::control::dynamic;
 use crate::theme::theme;
 use crate::view::{IntoText, View, ViewExt};
 use crate::widgets::{
-    Align, ButtonView, Icon, button, card, column, empty, icon_sized, row, scroll, spacer, spinner,
-    text,
+    Align, ButtonView, Icon, button, card, column, empty, row, scroll, spacer, spinner, text,
 };
 use peniko::Color;
 
@@ -60,7 +59,9 @@ pub fn title(content: impl IntoText) -> impl View {
 /// A button with only an icon (`label` is the name screen readers announce): no frame until
 /// hovered, muted color.
 pub fn icon_button(icon: Icon, label: impl IntoText) -> ButtonView {
-    button(icon_sized(icon, 18.0)).label(label).ghost()
+    button(crate::widgets::icon(icon).size(18.0))
+        .label(label)
+        .ghost()
 }
 
 // --- MARK: Containers
@@ -104,7 +105,9 @@ pub fn empty_state(
     action: impl View,
 ) -> impl View {
     column((
-        icon_sized(icon, 34.0).style(|s| s.color(theme().text_muted)),
+        crate::widgets::icon(icon)
+            .size(34.0)
+            .style(|s| s.color(theme().text_muted)),
         text(title).font_size(17.0).bold(),
         muted(hint).style(|s| s.max_width(420.0)),
         action,

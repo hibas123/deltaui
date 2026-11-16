@@ -367,7 +367,7 @@ fn inputs_and_media() {
     let mut h = Harness::with_size(480, 420, move || {
         column((
             number_input(n, 1..=5),
-            select(pick, ["Red", "Green", "Blue"]),
+            dropdown(pick, DropdownOption::indexed(["Red", "Green", "Blue"])),
             search_field(q),
             carousel(3, |i| center(text(format!("Slide {i}")))).height(120.0),
         ))

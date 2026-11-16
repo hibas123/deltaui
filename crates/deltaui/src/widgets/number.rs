@@ -187,17 +187,15 @@ crate::view::modifiers!(widget impl[T: Steppable] NumberInputView<T>);
 ///     select(choice, ["Red", "Green", "Blue"])
 /// }
 /// ```
+#[deprecated(
+    since = "0.1.0",
+    note = "use `dropdown(selected, DropdownOption::indexed(labels))`"
+)]
 pub fn select(
     selected: impl Into<deltaui_reactive::Binding<usize>>,
     options: impl IntoIterator<Item = impl Into<String>>,
 ) -> SelectView {
-    crate::widgets::dropdown(
-        selected,
-        options
-            .into_iter()
-            .enumerate()
-            .map(|(i, label)| DropdownOption::new(i, label)),
-    )
+    crate::widgets::dropdown(selected, DropdownOption::indexed(options))
 }
 
 /// A dropdown over indices; see [`select`].

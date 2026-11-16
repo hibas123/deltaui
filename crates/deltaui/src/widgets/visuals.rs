@@ -15,8 +15,8 @@ use crate::theme::theme;
 use crate::view::{AnyView, Element, View, ViewExt};
 use crate::widgets::controls::{animate, custom_leaf, secs};
 use crate::widgets::{
-    Align, BannerKind, Icon, ImageSource, canvas, center, column, container, empty, icon_sized,
-    place, row, spinner, text, text_input, wrap, zstack,
+    Align, BannerKind, Icon, ImageSource, canvas, center, column, container, empty, icon, place,
+    row, spinner, text, text_input, wrap, zstack,
 };
 
 // --- MARK: Color helpers
@@ -1156,7 +1156,7 @@ pub fn timeline(items: impl IntoIterator<Item = TimelineItem> + 'static) -> Time
                 // entry continues it to just above its own dot.
                 let has_next = index < last;
                 let marker: AnyView = match item.icon {
-                    Some(glyph) => center(icon_sized(glyph, 13.0))
+                    Some(glyph) => center(icon(glyph).size(13.0))
                         .style(move |s| {
                             s.size(22.0, 22.0)
                                 .radius(11.0)

@@ -15,7 +15,7 @@ pub fn icon_set() -> impl View {
                 button(ui! {
                     column(align: Align::Center) {
                         style { gap: 6.0, padding: 4.0 },
-                        icon_sized(Icon::svg(*svg), 28.0),
+                        icon(Icon::svg(*svg)).size(28.0),
                         caption(*name),
                     }
                 })

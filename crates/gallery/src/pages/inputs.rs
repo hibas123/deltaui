@@ -32,7 +32,7 @@ pub fn inputs() -> impl View {
         dynamic(compact, move |compact: bool| {
             let rows: Vec<(&'static str, AnyView)> = vec![
                 ("Name", ui! { text_input(name, placeholder: "Your name") }.into_any()),
-                ("Country", select(country, COUNTRIES).into_any()),
+                ("Country", dropdown(country, DropdownOption::indexed(COUNTRIES)).into_any()),
                 ("Volume", slider(volume, 0.0..=1.0).step(0.05).into_any()),
                 // In a row, so the grid cell doesn't center it.
                 ("Notifications", ui! { row { switch(notifications) } }.into_any()),

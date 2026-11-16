@@ -25,8 +25,8 @@ use crate::view::{Element, View};
 use crate::widgets::overlay::{OverlaySpec, Side, layer_view};
 use crate::widgets::rows::{RowNav, nav_target};
 use crate::widgets::{
-    Icon, InteractAction, InteractFlags, InteractState, NavKey, column, icon, icon_dynamic,
-    interact, row, text, virtual_list_ctl,
+    Icon, InteractAction, InteractFlags, InteractState, NavKey, column, icon, interact, row, text,
+    virtual_list_ctl,
 };
 
 /// Height of a row in the lists.
@@ -68,6 +68,18 @@ impl<T> DropdownOption<T> {
     pub fn disabled(mut self) -> Self {
         self.disabled = true;
         self
+    }
+}
+
+impl DropdownOption<usize> {
+    /// Options whose values are their positions: `dropdown(choice, DropdownOption::indexed(
+    /// ["Red", "Green", "Blue"]))` with a `Signal<usize>`.
+    pub fn indexed(labels: impl IntoIterator<Item = impl Into<String>>) -> Vec<Self> {
+        labels
+            .into_iter()
+            .enumerate()
+            .map(|(i, label)| Self::new(i, label))
+            .collect()
     }
 }
 
@@ -194,11 +206,42 @@ fn row_style(highlighted: bool) -> impl Fn(crate::Style) -> crate::Style {
 /// ```
 pub fn dropdown<T: Clone + PartialEq + 'static>(
     value: impl Into<deltaui_reactive::Binding<T>>,
-    options: impl IntoIterator<Item = impl Into<DropdownOption<T>>>,
+    options: impl IntoOptions<T>,
 ) -> DropdownView<T> {
-    let value: deltaui_reactive::Binding<T> = value.into();
-    let options: Vec<DropdownOption<T>> = options.into_iter().map(Into::into).collect();
-    dropdown_dynamic(value, move || options.clone())
+    DropdownView {
+        mods: Default::default(),
+        value: value.into(),
+        options: options.into_options(),
+        placeholder: None,
+    }
+}
+
+/// The options of a [`dropdown`]: an array or a `Vec` of options (or `(value, label)` pairs),
+/// or a closure returning a `Vec<DropdownOption<T>>`, which is run again whenever the signals
+/// it reads change (a list loaded from a server, options depending on another field). The
+/// shown label follows; a value without a matching option shows the placeholder.
+pub trait IntoOptions<T> {
+    #[doc(hidden)]
+    fn into_options(self) -> Rc<dyn Fn() -> Vec<DropdownOption<T>>>;
+}
+
+impl<T: Clone + 'static, O: Into<DropdownOption<T>>> IntoOptions<T> for Vec<O> {
+    fn into_options(self) -> Rc<dyn Fn() -> Vec<DropdownOption<T>>> {
+        let options: Vec<DropdownOption<T>> = self.into_iter().map(Into::into).collect();
+        Rc::new(move || options.clone())
+    }
+}
+
+impl<T: Clone + 'static, O: Into<DropdownOption<T>>, const N: usize> IntoOptions<T> for [O; N] {
+    fn into_options(self) -> Rc<dyn Fn() -> Vec<DropdownOption<T>>> {
+        Vec::from(self).into_options()
+    }
+}
+
+impl<T, F: Fn() -> Vec<DropdownOption<T>> + 'static> IntoOptions<T> for F {
+    fn into_options(self) -> Rc<dyn Fn() -> Vec<DropdownOption<T>>> {
+        Rc::new(self)
+    }
 }
 
 /// A dropdown whose options come from a function that is run again whenever the signals it
@@ -220,17 +263,15 @@ pub fn dropdown<T: Clone + PartialEq + 'static>(
 ///     cities.get().into_iter().map(|c| DropdownOption::new(c.id, c.name)).collect()
 /// })
 /// ```
+#[deprecated(
+    since = "0.1.0",
+    note = "use `dropdown(value, f)`: it takes a closure too"
+)]
 pub fn dropdown_dynamic<T: Clone + PartialEq + 'static>(
     value: impl Into<deltaui_reactive::Binding<T>>,
     options: impl Fn() -> Vec<DropdownOption<T>> + 'static,
 ) -> DropdownView<T> {
-    let value: deltaui_reactive::Binding<T> = value.into();
-    DropdownView {
-        mods: Default::default(),
-        value,
-        options: Rc::new(options),
-        placeholder: None,
-    }
+    dropdown(value, options)
 }
 
 /// A dropdown; see [`dropdown`].
@@ -301,7 +342,7 @@ impl<T: Clone + PartialEq + 'static> crate::view::Widget for DropdownView<T> {
             }
         };
         let content = row((
-            crate::control::show(has_icons, move || icon_dynamic(current_icon)),
+            crate::control::show(has_icons, move || icon(current_icon)),
             text(label).flex(1.0),
             icon(Icon::ChevronDown).style(|s| s.color(theme().text_muted)),
         ))

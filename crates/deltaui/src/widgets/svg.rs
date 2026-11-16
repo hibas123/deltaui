@@ -640,28 +640,56 @@ fn svg_node(source: SvgSource, alt: Option<String>) -> (NodeId, Rc<RefCell<SvgSo
 ///     svg(include_str!("logo.svg"), height: 32.0, alt: "Logo")
 /// }
 /// ```
-pub fn svg(source: impl Into<SvgSource>) -> SvgView {
+///
+/// It follows a closure: `svg(move || if dark.get() { LOGO_DARK.into() } else { LOGO_LIGHT.into() })`.
+pub fn svg(source: impl IntoSvg) -> SvgView {
     SvgView {
-        source: SourceKind::Static(source.into()),
+        source: source.into_svg(),
         alt: None,
         scale_to: None,
+        mods: Default::default(),
+    }
+}
+
+/// What [`svg`] shows: SVG text (`&'static str`, `String`), an [`SvgSource`], or a closure
+/// returning an `SvgSource` (the image follows it).
+pub trait IntoSvg {
+    #[doc(hidden)]
+    fn into_svg(self) -> SourceKind;
+}
+
+impl IntoSvg for SvgSource {
+    fn into_svg(self) -> SourceKind {
+        SourceKind::Static(self)
+    }
+}
+
+impl IntoSvg for &'static str {
+    fn into_svg(self) -> SourceKind {
+        SourceKind::Static(self.into())
+    }
+}
+
+impl IntoSvg for String {
+    fn into_svg(self) -> SourceKind {
+        SourceKind::Static(self.into())
+    }
+}
+
+impl<F: Fn() -> SvgSource + 'static> IntoSvg for F {
+    fn into_svg(self) -> SourceKind {
+        SourceKind::Dynamic(Box::new(self))
     }
 }
 
 /// An SVG that follows `f` (e.g. switching between two images).
-///
-/// ```ignore
-/// svg_dynamic(move || if dark.get() { LOGO_DARK.into() } else { LOGO_LIGHT.into() })
-/// ```
+#[deprecated(since = "0.1.0", note = "use `svg(f)`: it takes a closure too")]
 pub fn svg_dynamic(f: impl Fn() -> SvgSource + 'static) -> SvgView {
-    SvgView {
-        source: SourceKind::Dynamic(Box::new(f)),
-        alt: None,
-        scale_to: None,
-    }
+    svg(f)
 }
 
-enum SourceKind {
+#[doc(hidden)]
+pub enum SourceKind {
     Static(SvgSource),
     Dynamic(Box<dyn Fn() -> SvgSource>),
 }
@@ -677,6 +705,7 @@ pub struct SvgView {
     source: SourceKind,
     alt: Option<String>,
     scale_to: Option<(ScaleAxis, f64)>,
+    mods: crate::view::Mods,
 }
 
 impl SvgView {
@@ -699,8 +728,12 @@ impl SvgView {
     }
 }
 
-impl crate::view::View for SvgView {
-    fn build(self) -> Element {
+impl crate::view::Widget for SvgView {
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
+
+    fn build_node(self) -> Element {
         let cell: Rc<RefCell<Option<Rc<RefCell<SvgSource>>>>> = Rc::default();
         let node: Rc<std::cell::Cell<Option<NodeId>>> = Rc::default();
         let source = match self.source {
@@ -731,11 +764,10 @@ impl crate::view::View for SvgView {
                     ScaleAxis::Width => Size::new(px, px * natural.height / natural.width),
                     ScaleAxis::Height => Size::new(px * natural.width / natural.height, px),
                 };
-                element
-                    .style(move |s| s.size(size.width, size.height))
-                    .build()
+                element.style(move |s| s.size(size.width, size.height))
             }
             _ => element,
         }
     }
 }
+crate::view::modifiers!(widget SvgView);

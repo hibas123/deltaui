@@ -70,9 +70,11 @@ pub use display::{
 };
 pub use dnd::{Draggable, DropTarget, is_dragging};
 pub(crate) use dnd::{draggable, drop_target};
+#[allow(deprecated)]
 pub use dropdown::{
     ComboboxView, DropdownOption, DropdownView, combobox, dropdown, dropdown_dynamic,
 };
+#[allow(deprecated)]
 pub use extras::{
     AccordionView, BannerKind, BannerView, ChipView, RangeSliderView, WrapView, accordion, banner,
     breadcrumbs, chip, load_more, pagination, range_slider, stepper, tag_input, tag_input_with,
@@ -97,6 +99,7 @@ pub use node_editor::{
     MIN_NODE_WIDTH, NodeEditorView, NodeGraph, NodeSpec, NodeStyle, PORT_RADIUS, Port, PortRef,
     PortSide, ROW_HEIGHT, Selection, Viewport, node_editor, type_color,
 };
+#[allow(deprecated)]
 pub use number::{NumberInputView, SelectView, Steppable, number_input, select};
 pub use rich_text::{
     Markdown, SelectionGroup, Span, link, markdown, open_url, rich_text, selectable_markdown,
@@ -107,6 +110,7 @@ pub use rows::{move_item, reorderable_list};
 pub use schema_form::{
     SchemaError, SchemaFormView, default_for_schema, schema_form, validate_schema,
 };
+#[allow(deprecated)]
 pub use svg::{SvgError, SvgSource, SvgView, svg, svg_dynamic};
 pub use table::{TableColumn, TableView, table, table_column};
 pub use tabs::{DynamicTabsView, TabsView, dynamic_tabs, tab_indicator_style, tab_style, tabs};

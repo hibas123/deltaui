@@ -29,8 +29,8 @@ use crate::view::{AnyView, Element, View, ViewExt};
 use crate::widgets::menu::{Menu, MenuAnchor, menu_layer};
 use crate::widgets::rows::{MultiSelect, RowNav, action_modifier, nav_target};
 use crate::widgets::{
-    Icon, InteractAction, InteractFlags, InteractState, NavKey, empty, icon_dynamic, interact, row,
-    text, virtual_list_ctl,
+    Icon, InteractAction, InteractFlags, InteractState, NavKey, empty, icon, interact, row, text,
+    virtual_list_ctl,
 };
 
 /// Indentation per level.
@@ -367,7 +367,7 @@ impl<T: Clone + Eq + Hash + 'static> crate::view::Widget for TreeView<T> {
                     }
                     let (can_expand, is_expanded) = (node.has_children, node.expanded);
                     let toggle_item = node.item.clone();
-                    let chevron = icon_dynamic(move || match (can_expand, is_expanded) {
+                    let chevron = icon(move || match (can_expand, is_expanded) {
                         (true, true) => Icon::ChevronDown,
                         (true, false) => Icon::ChevronRight,
                         _ => Icon::None,

@@ -219,7 +219,7 @@ pub(crate) fn sidebar(current: Signal<Page>, in_drawer: bool) -> impl View {
         });
     }
     let toggle = (!in_drawer).then(|| {
-        button(icon_dynamic(move || {
+        button(icon(move || {
             if rail.get() {
                 deltaui::Icon::ChevronRight
             } else {

@@ -10,7 +10,7 @@ use crate::theme::theme;
 use crate::tree::with_tree;
 use crate::view::{Element, IntoChild, IntoText, TextSource, View};
 use crate::widgets::{
-    Icon, InteractAction, InteractFlags, InteractState, column, icon_dynamic, interact, row, text,
+    Icon, InteractAction, InteractFlags, InteractState, column, icon, interact, row, text,
 };
 
 /// A titled section the user can expand and collapse by clicking its header. It starts
@@ -76,7 +76,7 @@ impl crate::view::Widget for CollapsibleView {
         apply(open.get_untracked());
         deltaui_reactive::Effect::new(move || apply(open.get()));
         let header = row((
-            icon_dynamic(move || {
+            icon(move || {
                 if open.get() {
                     Icon::ChevronDown
                 } else {

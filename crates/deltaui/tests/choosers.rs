@@ -146,7 +146,7 @@ fn select_is_a_dropdown_over_indices() {
     let mut h = Harness::with_size(300, 300, || {
         let index = signal(1usize);
         state = Some(index);
-        select(index, ["Red", "Green", "Blue"])
+        dropdown(index, DropdownOption::indexed(["Red", "Green", "Blue"]))
     });
     h.click_text("Green");
     h.click_text("Blue");
@@ -319,7 +319,7 @@ fn dropdown_options_can_change_while_open() {
         let names = signal(vec![(1u32, "One".to_string()), (2, "Two".to_string())]);
         state = Some((id, names));
         column((
-            dropdown_dynamic(id, move || {
+            dropdown(id, move || {
                 names
                     .get()
                     .into_iter()

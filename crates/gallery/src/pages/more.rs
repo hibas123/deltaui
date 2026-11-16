@@ -174,7 +174,7 @@ fn loading_and_dialogs() -> impl View {
                     style { gap: 8.0, width: cap(220.0) },
                     text("Dependent dropdowns").bold(),
                     dropdown(country, [("de", "Germany"), ("fr", "France"), ("es", "Spain")]),
-                    dropdown_dynamic(city, cities),
+                    dropdown(city, cities),
                     button("Show an alert", on_click: notify),
                 }
             },
@@ -191,11 +191,11 @@ fn small_widgets() -> impl View {
                 style { gap: 12.0 },
                 text("Icons, dividers and placement").bold(),
                 wrap(gap: 12.0) {
-                    icon_sized(Icon::Check, 28.0),
+                    icon(Icon::Check).size(28.0),
                     vertical_divider(),
-                    icon_dynamic(move || if on.get() { Icon::Check } else { Icon::Close }),
+                    icon(move || if on.get() { Icon::Check } else { Icon::Close }),
                     vertical_divider(),
-                    svg_dynamic(move || if on.get() { ICON_SAVE.into() } else { ICON_TRASH.into() })
+                    svg(move || if on.get() { ICON_SAVE.into() } else { ICON_TRASH.into() })
                         .width(24.0),
                     vertical_divider(),
                     switch(on),

@@ -393,20 +393,17 @@ impl<T: Clone + 'static, K: Clone + PartialEq + std::hash::Hash + Eq + 'static> 
                 let title_text = title(&item);
                 let close = on_close.clone().map(|close| {
                     let k = k.clone();
-                    button(crate::widgets::icon_sized(
-                        crate::widgets::Icon::Close,
-                        12.0,
-                    ))
-                    .on_click(move || close(k.clone()))
-                    .style(|s| {
-                        s.padding(crate::space(2.0))
-                            .background(peniko::Color::TRANSPARENT)
-                            .border_color(peniko::Color::TRANSPARENT)
-                            .color(theme().text_muted)
-                            .hovered(|s| s.background(theme().control_hover))
-                    })
-                    .label(crate::i18n::ui("close"))
-                    .tooltip(crate::i18n::ui("close"))
+                    button(crate::widgets::icon(crate::widgets::Icon::Close).size(12.0))
+                        .on_click(move || close(k.clone()))
+                        .style(|s| {
+                            s.padding(crate::space(2.0))
+                                .background(peniko::Color::TRANSPARENT)
+                                .border_color(peniko::Color::TRANSPARENT)
+                                .color(theme().text_muted)
+                                .hovered(|s| s.background(theme().control_hover))
+                        })
+                        .label(crate::i18n::ui("close"))
+                        .tooltip(crate::i18n::ui("close"))
                 });
                 let label = column((
                     row((text(title_text), close)).style(|s| {

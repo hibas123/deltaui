@@ -32,8 +32,8 @@ use crate::tree::{LayerGroup, with_tree};
 use crate::view::{AnyView, Element, IntoText, TextSource, View, ViewExt};
 use crate::widgets::overlay::{OverlaySpec, Side, layer_view};
 use crate::widgets::{
-    Icon, InteractAction, InteractFlags, InteractState, NavKey, column, divider, icon,
-    icon_dynamic, interact, row, text,
+    Icon, InteractAction, InteractFlags, InteractState, NavKey, column, divider, icon, interact,
+    row, text,
 };
 
 /// How long the pointer rests on a submenu item before the submenu opens, and how long
@@ -283,7 +283,7 @@ fn build_menu(menu: Menu, cx: MenuCtx) -> BuiltMenu {
         let leading = (has_marks || has_icons).then(|| {
             let checked = checked.clone();
             let own_icon = item.icon.clone().unwrap_or(Icon::None);
-            icon_dynamic(move || match &checked {
+            icon(move || match &checked {
                 Some(checked) if checked() => {
                     if is_radio {
                         Icon::Dot

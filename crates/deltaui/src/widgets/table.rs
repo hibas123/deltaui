@@ -26,7 +26,7 @@ use crate::widgets::menu::{Menu, MenuAnchor, menu_layer};
 use crate::widgets::rows::{MultiSelect, RowNav, action_modifier, nav_target};
 use crate::widgets::{
     Align, DragPhase, Icon, InteractAction, InteractFlags, InteractState, column, container,
-    cursor_area, divider, empty, icon_button, icon_dynamic, interact, row, scroll, spacer, text,
+    cursor_area, divider, empty, icon, icon_button, interact, row, scroll, spacer, text,
     virtual_list_ctl,
 };
 
@@ -317,7 +317,7 @@ impl<T: Clone + PartialEq + 'static> crate::view::Widget for TableView<T> {
             let sortable = column.sort.is_some();
             let content = row((
                 text(title).bold().ellipsis().flex(1.0),
-                icon_dynamic(move || match sort.get() {
+                icon(move || match sort.get() {
                     Some((c, true)) if c == index => Icon::ChevronUp,
                     Some((c, false)) if c == index => Icon::ChevronDown,
                     _ => Icon::None,

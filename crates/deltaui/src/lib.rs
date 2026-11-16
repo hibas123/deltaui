@@ -165,6 +165,7 @@ pub mod prelude {
     // Views and control flow
     pub use crate::{Children, Either, View, ViewExt, dynamic, for_each, show, suspense, ui};
     // Widgets
+    #[allow(deprecated)]
     pub use crate::{
         Align, Icon, ImageSource, Justify, Track, auto_grid, badge, button, canvas, card,
         card_style, center, checkbox, checkbox_group, collapsible, column, container, cursor_area,
@@ -179,12 +180,15 @@ pub mod prelude {
         section, show_some, status_pill, title,
     };
     // Images and SVG
-    pub use crate::{
-        Cursor, Fit, icon_dynamic, icon_sized, image_async, svg, svg_dynamic, svg_icon,
-    };
+    #[allow(deprecated)]
+    pub use crate::{Cursor, Fit, image_async, svg, svg_dynamic, svg_icon};
+    // Old names, kept for the migration to 0.1; each says what replaces it.
+    #[allow(deprecated)]
+    pub use crate::{icon_dynamic, icon_sized};
     // Overlays and menus
     pub use crate::{Menu, menu, menu_bar, menu_button, menu_item, modal, popover};
     // Fields, dropdowns, dialogs, clipboard
+    #[allow(deprecated)]
     pub use crate::{
         DropdownOption, FileDialog, Form, clipboard, combobox, dropdown, dropdown_dynamic, field,
         labelled, password_input, search_field, validate,
@@ -192,6 +196,7 @@ pub mod prelude {
     // Lists and more
     #[cfg(feature = "node-editor")]
     pub use crate::widgets::node_editor::NodeId;
+    #[allow(deprecated)]
     pub use crate::{
         BannerKind, Edge, accordion, banner, breadcrumbs, chip, drawer, load_more, move_item,
         pagination, range_slider, reorderable_list, stepper, tag_input, tag_input_with, wrap,

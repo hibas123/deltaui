@@ -197,30 +197,105 @@ fn icon_node(icon: Icon, size: f64) -> (NodeId, Rc<RefCell<Icon>>) {
     (id, shared)
 }
 
-/// A 16 px icon in the current text color.
+/// What [`icon`] shows: an [`Icon`], or a closure returning one (the icon follows it).
+pub trait IntoIcon {
+    #[doc(hidden)]
+    fn into_icon(self) -> IconSource;
+}
+
+#[doc(hidden)]
+pub enum IconSource {
+    Static(Icon),
+    Dynamic(Box<dyn Fn() -> Icon>),
+}
+
+impl IntoIcon for Icon {
+    fn into_icon(self) -> IconSource {
+        IconSource::Static(self)
+    }
+}
+
+impl<F: Fn() -> Icon + 'static> IntoIcon for F {
+    fn into_icon(self) -> IconSource {
+        IconSource::Dynamic(Box::new(self))
+    }
+}
+
+/// An icon in the current text color, 16 px unless [`size`](IconView::size) says otherwise.
+/// It follows a closure: `icon(move || if shown.get() { Icon::Eye } else { Icon::EyeOff })`.
 ///
 /// ```ignore
 /// ui! {
-///     icon(Icon::Search)
+///     icon(Icon::Search, size: 24.0)
 /// }
 /// ```
 ///
 /// Without the macro:
 ///
 /// ```ignore
-/// icon(Icon::Search)
+/// icon(Icon::Search).size(24.0)
 /// ```
-pub fn icon(icon: Icon) -> Element {
-    icon_sized(icon, 16.0)
+pub fn icon(icon: impl IntoIcon) -> IconView {
+    IconView {
+        source: icon.into_icon(),
+        size: 16.0,
+        mods: Default::default(),
+    }
 }
 
+/// An icon; see [`icon`].
+pub struct IconView {
+    source: IconSource,
+    size: f64,
+    mods: crate::view::Mods,
+}
+
+impl IconView {
+    /// The size in logical pixels (default 16).
+    pub fn size(mut self, size: f64) -> Self {
+        self.size = size;
+        self
+    }
+}
+
+impl crate::view::Widget for IconView {
+    fn build_node(self) -> Element {
+        let size = self.size;
+        let f = match self.source {
+            IconSource::Static(icon) => return Element::new(icon_node(icon, size).0),
+            IconSource::Dynamic(f) => f,
+        };
+        let cell: Rc<RefCell<Option<Rc<RefCell<Icon>>>>> = Rc::default();
+        let node: Rc<std::cell::Cell<Option<NodeId>>> = Rc::default();
+        let (c2, n2) = (cell.clone(), node.clone());
+        let initial = bind(f, move |icon| {
+            if let (Some(shared), Some(id)) = (c2.borrow().as_ref(), n2.get())
+                && *shared.borrow() != icon
+            {
+                *shared.borrow_mut() = icon;
+                with_tree(|t| {
+                    if t.exists(id) {
+                        t.invalidate(id)
+                    }
+                });
+            }
+        });
+        let (id, shared) = icon_node(initial, size);
+        *cell.borrow_mut() = Some(shared);
+        node.set(Some(id));
+        Element::new(id)
+    }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
+}
+crate::view::modifiers!(widget IconView);
+
 /// An icon of `size` logical px.
-///
-/// ```ignore
-/// icon_sized(Icon::Search, 24.0)
-/// ```
-pub fn icon_sized(icon: Icon, size: f64) -> Element {
-    Element::new(icon_node(icon, size).0)
+#[deprecated(since = "0.1.0", note = "use `icon(i).size(size)`")]
+pub fn icon_sized(icon: Icon, size: f64) -> IconView {
+    self::icon(icon).size(size)
 }
 
 /// A 16 px SVG icon in the current text color (`currentColor` and black parts take it;
@@ -233,33 +308,12 @@ pub fn icon_sized(icon: Icon, size: f64) -> Element {
 ///     }
 /// }
 /// ```
-pub fn svg_icon(source: impl Into<crate::widgets::SvgSource>) -> Element {
+pub fn svg_icon(source: impl Into<crate::widgets::SvgSource>) -> IconView {
     icon(Icon::svg(source))
 }
 
 /// An icon that follows `f`.
-///
-/// ```ignore
-/// icon_dynamic(move || if shown.get() { Icon::Eye } else { Icon::EyeOff })
-/// ```
-pub fn icon_dynamic(f: impl Fn() -> Icon + 'static) -> Element {
-    let cell: Rc<RefCell<Option<Rc<RefCell<Icon>>>>> = Rc::default();
-    let node: Rc<std::cell::Cell<Option<NodeId>>> = Rc::default();
-    let (c2, n2) = (cell.clone(), node.clone());
-    let initial = bind(f, move |icon| {
-        if let (Some(shared), Some(id)) = (c2.borrow().as_ref(), n2.get())
-            && *shared.borrow() != icon
-        {
-            *shared.borrow_mut() = icon;
-            with_tree(|t| {
-                if t.exists(id) {
-                    t.invalidate(id)
-                }
-            });
-        }
-    });
-    let (id, shared) = icon_node(initial, 16.0);
-    *cell.borrow_mut() = Some(shared);
-    node.set(Some(id));
-    Element::new(id)
+#[deprecated(since = "0.1.0", note = "use `icon(f)`: it takes a closure too")]
+pub fn icon_dynamic(f: impl Fn() -> Icon + 'static) -> IconView {
+    icon(f)
 }

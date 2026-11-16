@@ -70,3 +70,19 @@ A custom component that forwarded a `Signal<T>` to an input can take
 constructors that returned an `Element` return a type of their own (`ContainerView`,
 `ModalView`, …). Where an `Element` is needed (a function declared `-> Element`, reading
 `.id()`), call `.build()`; better, declare the function `-> impl View`.
+
+## Variants are options (API-02)
+
+The old functions still work and warn with the replacement:
+
+| Before | After |
+|---|---|
+| `icon_sized(i, 24.0)` | `icon(i).size(24.0)` |
+| `icon_dynamic(f)` | `icon(f)` |
+| `svg_dynamic(f)` | `svg(f)` |
+| `tag_input_with(tags, f)` | `tag_input(tags).suggestions(f)` |
+| `dropdown_dynamic(v, f)` | `dropdown(v, f)` |
+| `select(i, labels)` | `dropdown(i, DropdownOption::indexed(labels))` |
+
+`dropdown(value, options)` takes an array or a `Vec` of options; an iterator (`.map(..)`) needs
+a `.collect::<Vec<_>>()`.

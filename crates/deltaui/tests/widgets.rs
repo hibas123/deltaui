@@ -28,7 +28,10 @@ fn inputs_are_bound_two_way() {
             )),
             row((text("Wi-Fi"), switch(wifi))),
             radio_group(size, [("S", "Small"), ("M", "Medium"), ("L", "Large")]).horizontal(),
-            select(fruit, ["Apple", "Banana", "Cherry"]),
+            dropdown(
+                fruit,
+                DropdownOption::indexed(["Apple", "Banana", "Cherry"]),
+            ),
             number_input(count, 0..=10).step(1),
             text_area(notes)
                 .placeholder("Notes…")
