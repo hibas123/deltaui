@@ -284,8 +284,9 @@ impl ScrollView {
     pub fn pull_to_refresh(
         mut self,
         on_refresh: impl FnMut() + 'static,
-        refreshing: impl Fn() -> bool + 'static,
+        refreshing: impl deltaui_reactive::IntoReactive<bool> + 'static,
     ) -> Self {
+        let refreshing = deltaui_reactive::IntoReactive::into_reactive(refreshing).into_fn();
         self.refresh = Some((crate::util::shared0(on_refresh), Box::new(refreshing)));
         self
     }
@@ -701,8 +702,12 @@ crate::view::element_view!(
 ///     switcher(move || mode.get() as usize) { overview(), details(), settings() }
 /// }
 /// ```
-pub fn switcher<C: ViewSeq>(active: impl Fn() -> usize + 'static, children: C) -> SwitcherView {
+pub fn switcher<C: ViewSeq>(
+    active: impl deltaui_reactive::IntoReactive<usize> + 'static,
+    children: C,
+) -> SwitcherView {
     SwitcherView::new(move || {
+        let active = deltaui_reactive::IntoReactive::into_reactive(active).into_fn();
         let mut built = Vec::new();
         children.build_seq(&mut built);
         let ids: Vec<NodeId> = built.iter().map(|e| e.id).collect();

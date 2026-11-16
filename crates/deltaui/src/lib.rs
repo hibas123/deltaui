@@ -145,7 +145,7 @@ pub use window::{
 };
 
 pub use deltaui_macros::{Store, ui};
-pub use deltaui_reactive::{Binding, Store as StoreTrait, StoreVec, store};
+pub use deltaui_reactive::{Binding, IntoReactive, Reactive, Store as StoreTrait, StoreVec, store};
 pub use ui_events::keyboard::{KeyboardEvent, Modifiers, NamedKey};
 
 /// Support for the code `ui!` generates; not part of the public API.

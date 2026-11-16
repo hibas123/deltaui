@@ -241,7 +241,8 @@ pub fn multi_select<T: Ord + Clone + 'static>(
 
 impl CheckboxView {
     /// Shows the box state while `f` is true: some, but not all, of a group are checked.
-    pub fn indeterminate(mut self, f: impl Fn() -> bool + 'static) -> Self {
+    pub fn indeterminate(mut self, f: impl deltaui_reactive::IntoReactive<bool> + 'static) -> Self {
+        let f = deltaui_reactive::IntoReactive::into_reactive(f).into_fn();
         self.indeterminate = Some(Box::new(f));
         self
     }
@@ -804,8 +805,9 @@ crate::view::element_view!(
 /// ```ignore
 /// progress(move || Some(done.get() as f64 / total.get() as f64))
 /// ```
-pub fn progress(value: impl Fn() -> Option<f64> + 'static) -> ProgressView {
+pub fn progress(value: impl deltaui_reactive::IntoReactive<Option<f64>> + 'static) -> ProgressView {
     ProgressView::new(move || {
+        let value = deltaui_reactive::IntoReactive::into_reactive(value).into_fn();
         const HEIGHT: f32 = 20.0;
         let value = Rc::new(value);
         let v = value.clone();

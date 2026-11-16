@@ -175,8 +175,9 @@ impl GroupedList {
     pub fn pull_to_refresh(
         mut self,
         on_refresh: impl FnMut() + 'static,
-        refreshing: impl Fn() -> bool + 'static,
+        refreshing: impl deltaui_reactive::IntoReactive<bool> + 'static,
     ) -> Self {
+        let refreshing = deltaui_reactive::IntoReactive::into_reactive(refreshing).into_fn();
         self.scroll = self.scroll.pull_to_refresh(on_refresh, refreshing);
         self
     }

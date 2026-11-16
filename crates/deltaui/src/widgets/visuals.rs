@@ -790,7 +790,10 @@ crate::view::modifiers!(widget AvatarGroupView);
 /// ```ignore
 /// circular_progress(move || Some(done.get())).size(48.0).label()
 /// ```
-pub fn circular_progress(value: impl Fn() -> Option<f64> + 'static) -> CircularProgressView {
+pub fn circular_progress(
+    value: impl deltaui_reactive::IntoReactive<Option<f64>> + 'static,
+) -> CircularProgressView {
+    let value = deltaui_reactive::IntoReactive::into_reactive(value).into_fn();
     CircularProgressView {
         mods: Default::default(),
         value: Rc::new(value),
@@ -909,28 +912,34 @@ crate::view::element_view!(
 /// segmented_progress(move || uploaded.get(), 5)
 /// ```
 pub fn segmented_progress(
-    done: impl Fn() -> usize + 'static,
-    total: usize,
+    done: impl deltaui_reactive::IntoReactive<usize> + 'static,
+    total: impl deltaui_reactive::IntoReactive<usize> + 'static,
 ) -> SegmentedProgressView {
     SegmentedProgressView::new(move || {
-        let done = Rc::new(done);
-        let segments: Vec<AnyView> = (0..total.max(1))
-            .map(|i| {
-                let done = done.clone();
-                container(empty())
-                    .style(move |s| {
-                        let t = theme();
-                        s.height(6.0).radius(3.0).background(if done() > i {
-                            t.accent
-                        } else {
-                            t.control_active
+        let done = Rc::new(deltaui_reactive::IntoReactive::into_reactive(done).into_fn());
+        let total = deltaui_reactive::IntoReactive::into_reactive(total).into_fn();
+        // One segment per step; a total that changes rebuilds them.
+        crate::control::dynamic(total, move |total: usize| {
+            let segments: Vec<AnyView> = (0..total.max(1))
+                .map(|i| {
+                    let done = done.clone();
+                    container(empty())
+                        .style(move |s| {
+                            let t = theme();
+                            s.height(6.0).radius(3.0).background(if done() > i {
+                                t.accent
+                            } else {
+                                t.control_active
+                            })
                         })
-                    })
-                    .flex(1.0)
-                    .into_any()
-            })
-            .collect();
-        row(segments).style(|s| s.gap(4.0).fill_width()).build()
+                        .flex(1.0)
+                        .into_any()
+                })
+                .collect();
+            row(segments).style(|s| s.gap(4.0).fill_width())
+        })
+        .style(|s| s.fill_width())
+        .build()
     })
 }
 
@@ -980,13 +989,15 @@ pub struct BadgedView {
 
 impl BadgedView {
     /// Shows a number, hidden while it is zero (see [`show_zero`](Self::show_zero)).
-    pub fn count(mut self, count: impl Fn() -> u32 + 'static) -> Self {
+    pub fn count(mut self, count: impl deltaui_reactive::IntoReactive<u32> + 'static) -> Self {
+        let count = deltaui_reactive::IntoReactive::into_reactive(count).into_fn();
         self.kind = BadgeKind::Count(Rc::new(count));
         self
     }
 
     /// Shows a plain dot while `visible()` is true.
-    pub fn dot(mut self, visible: impl Fn() -> bool + 'static) -> Self {
+    pub fn dot(mut self, visible: impl deltaui_reactive::IntoReactive<bool> + 'static) -> Self {
+        let visible = deltaui_reactive::IntoReactive::into_reactive(visible).into_fn();
         self.kind = BadgeKind::Dot(Rc::new(visible));
         self
     }

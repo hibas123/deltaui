@@ -77,7 +77,8 @@ impl MenuItem {
     }
 
     /// Disables the entry while `f` returns `true`.
-    pub fn disabled(mut self, f: impl Fn() -> bool + 'static) -> Self {
+    pub fn disabled(mut self, f: impl deltaui_reactive::IntoReactive<bool> + 'static) -> Self {
+        let f = deltaui_reactive::IntoReactive::into_reactive(f).into_fn();
         self.disabled = Some(Rc::new(f));
         self
     }

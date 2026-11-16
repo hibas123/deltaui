@@ -196,7 +196,11 @@ impl TerminalView {
 
     /// The cursor only blinks while `active` returns true (e.g. while the page is visible),
     /// so a hidden terminal doesn't wake the app up. It blinks always by default.
-    pub fn blink_while(mut self, active: impl Fn() -> bool + 'static) -> Self {
+    pub fn blink_while(
+        mut self,
+        active: impl deltaui_reactive::IntoReactive<bool> + 'static,
+    ) -> Self {
+        let active = deltaui_reactive::IntoReactive::into_reactive(active).into_fn();
         self.blink = Rc::new(active);
         self
     }

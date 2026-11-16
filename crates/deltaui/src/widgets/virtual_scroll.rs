@@ -147,9 +147,10 @@ crate::view::element_view!(
 /// }
 /// ```
 pub fn virtual_list<V: View>(
-    len: impl Fn() -> usize + 'static,
+    len: impl deltaui_reactive::IntoReactive<usize> + 'static,
     item: impl Fn(usize) -> V + 'static,
 ) -> VirtualListView {
+    let len = deltaui_reactive::IntoReactive::into_reactive(len).into_fn();
     VirtualListView::new(move || virtual_list_ctl(len, item, None).0)
 }
 

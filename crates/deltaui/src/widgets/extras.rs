@@ -333,7 +333,8 @@ impl ChipView {
     }
 
     /// Highlighted while `f` returns true (filter chips).
-    pub fn selected(mut self, f: impl Fn() -> bool + 'static) -> Self {
+    pub fn selected(mut self, f: impl deltaui_reactive::IntoReactive<bool> + 'static) -> Self {
+        let f = deltaui_reactive::IntoReactive::into_reactive(f).into_fn();
         self.selected = Some(Rc::new(f));
         self
     }
@@ -730,9 +731,10 @@ crate::view::element_view!(
 /// ```
 pub fn pagination(
     page: impl Into<deltaui_reactive::Binding<usize>> + 'static,
-    page_count: impl Fn() -> usize + 'static,
+    page_count: impl deltaui_reactive::IntoReactive<usize> + 'static,
 ) -> PaginationView {
     PaginationView::new(move || {
+        let page_count = deltaui_reactive::IntoReactive::into_reactive(page_count).into_fn();
         let page: deltaui_reactive::Binding<usize> = page.into();
         crate::control::dynamic(
             move || (page.get(), page_count()),
@@ -822,11 +824,13 @@ crate::view::element_view!(
 /// load_more(move || loading.get(), move || has_more.get(), load_next_page)
 /// ```
 pub fn load_more(
-    loading: impl Fn() -> bool + 'static,
-    has_more: impl Fn() -> bool + 'static,
+    loading: impl deltaui_reactive::IntoReactive<bool> + 'static,
+    has_more: impl deltaui_reactive::IntoReactive<bool> + 'static,
     on_load: impl FnMut() + 'static,
 ) -> LoadMoreView {
     LoadMoreView::new(move || {
+        let has_more = deltaui_reactive::IntoReactive::into_reactive(has_more).into_fn();
+        let loading = deltaui_reactive::IntoReactive::into_reactive(loading).into_fn();
         let loading = Rc::new(loading);
         let on_load = crate::util::shared0(on_load);
         crate::control::show(has_more, move || {

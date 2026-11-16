@@ -14,6 +14,7 @@ mod binding;
 mod computed;
 mod executor;
 mod owner;
+mod reactive_value;
 mod resource;
 mod runtime;
 mod signal;
@@ -31,6 +32,7 @@ pub use executor::{has_blocking_work, unblock};
 pub use owner::{
     Owner, batch, create_root, expect_context, on_cleanup, provide_context, untrack, use_context,
 };
+pub use reactive_value::{IntoReactive, Reactive};
 pub use resource::{Action, Resource, SuspenseContext, action, resource};
 pub use signal::{Signal, StoredValue, signal};
 pub use store::{Store, StoreVec, store};

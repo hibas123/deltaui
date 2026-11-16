@@ -262,7 +262,10 @@ macro_rules! modifiers {
 
             /// Disables the view (and its children) while `f` returns `true`. See
             /// [`ViewExt::disabled`](crate::ViewExt::disabled).
-            pub fn disabled(self, f: impl Fn() -> bool + 'static) -> Self {
+            pub fn disabled(
+                self,
+                f: impl $crate::reactive::IntoReactive<bool> + 'static,
+            ) -> Self {
                 $crate::view::Modify::modify(self, |m| {
                     m.wrap(move |e| $crate::view::apply::disabled(e, f))
                 })
@@ -485,8 +488,9 @@ pub trait ViewExt: View + Sized {
         Modified::new(self).keep_focus()
     }
 
-    /// Disables the view (and all its children) while `f` returns `true`.
-    fn disabled(self, f: impl Fn() -> bool + 'static) -> Modified<Self> {
+    /// Disables the view (and all its children): `.disabled(true)`, or while a signal or a
+    /// closure is `true` (`.disabled(move || busy.get())`).
+    fn disabled(self, f: impl deltaui_reactive::IntoReactive<bool> + 'static) -> Modified<Self> {
         Modified::new(self).disabled(f)
     }
 
@@ -616,7 +620,11 @@ pub mod apply {
         element
     }
 
-    pub fn disabled(element: Element, disabled: impl Fn() -> bool + 'static) -> Element {
+    pub fn disabled(
+        element: Element,
+        disabled: impl deltaui_reactive::IntoReactive<bool> + 'static,
+    ) -> Element {
+        let disabled = deltaui_reactive::IntoReactive::into_reactive(disabled).into_fn();
         let id = element.id;
         let initial = bind(disabled, move |disabled| {
             with_tree(|t| {

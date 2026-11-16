@@ -37,3 +37,33 @@ fn a_borrowed_string_is_text() {
     h.pump_settled();
     assert!(h.find_text("borrowed").is_some());
 }
+
+#[test]
+fn read_only_values_take_a_value_a_signal_or_a_closure() {
+    let total = signal(3_usize);
+    let busy = signal(false);
+    let mut h = Harness::with_size(400, 200, move || {
+        column((
+            progress(Some(0.5)),
+            progress(move || Some(0.25)),
+            deltaui::segmented_progress(1, total).style(|s| s.width(300.0)),
+            button("Fixed").disabled(true),
+            button("Busy").disabled(busy),
+        ))
+    });
+    h.pump_settled();
+    let fixed = h.find_text("Fixed").unwrap();
+    let b = h.find_text("Busy").unwrap();
+    assert!(h.is_disabled(fixed));
+    assert!(!h.is_disabled(b));
+    busy.set(true);
+    h.pump_settled();
+    assert!(h.is_disabled(b));
+    // The segments follow the total.
+    let count = || deltaui::with_tree(|t| t.node_count());
+    let before = count();
+    total.set(5);
+    h.pump_settled();
+    // Two more segments of two nodes each (a container and its content).
+    assert_eq!(count(), before + 4);
+}
