@@ -483,6 +483,19 @@ impl<T: 'static, K: Eq + Hash + Clone + 'static, V: View> For<T, K, V> {
 pub fn suspense<F: View, V: View>(
     fallback: impl FnOnce() -> F,
     content: impl FnOnce() -> V,
+) -> SuspenseView {
+    let view = suspense_element(fallback, content);
+    SuspenseView::new(move || view)
+}
+
+crate::view::element_view!(
+    /// A fallback until resources have loaded; see [`suspense`].
+    SuspenseView
+);
+
+fn suspense_element<F: View, V: View>(
+    fallback: impl FnOnce() -> F,
+    content: impl FnOnce() -> V,
 ) -> Element {
     let owner = Owner::new();
     let (ctx, content) = owner.with(|| {

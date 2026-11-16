@@ -255,6 +255,25 @@ pub fn reorderable_list<T, K, V>(
     items: deltaui_reactive::Signal<Vec<T>>,
     key: impl Fn(&T) -> K + 'static,
     row_view: impl Fn(T) -> V + 'static,
+) -> ReorderableListView
+where
+    T: Clone + 'static,
+    K: Clone + Eq + std::hash::Hash + 'static,
+    V: crate::view::View,
+{
+    let list = reorderable_list_element(items, key, row_view);
+    ReorderableListView::new(move || list)
+}
+
+crate::view::element_view!(
+    /// A list the user reorders; see [`reorderable_list`].
+    ReorderableListView
+);
+
+fn reorderable_list_element<T, K, V>(
+    items: deltaui_reactive::Signal<Vec<T>>,
+    key: impl Fn(&T) -> K + 'static,
+    row_view: impl Fn(T) -> V + 'static,
 ) -> crate::view::Element
 where
     T: Clone + 'static,

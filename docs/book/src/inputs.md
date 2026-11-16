@@ -1,0 +1,132 @@
+# Inputs and bindings
+
+Every input edits a value through a `Binding<T>`: a `Signal<T>`, a part of a larger value (a
+lens), or a getter and a setter. There is no second signal to keep in step and no effect that
+copies back.
+
+```rust,no_run
+# use deltaui::prelude::*;
+# #[derive(Clone)]
+# struct Person { name: String, age: u32 }
+# fn main() {
+let name = signal(String::new());
+let person = signal(Person { name: "Ada".into(), age: 36 });
+let amount = signal(0.0_f64);
+
+let a = text_input(name).placeholder("Your name");
+// A field of a struct:
+let b = text_input(person.lens(|p| p.name.clone(), |p, name| p.name = name));
+// A number edited as text:
+let c = text_input(Binding::new(
+    move || amount.get().to_string(),
+    move |t: String| {
+        if let Ok(n) = t.parse() {
+            amount.set(n)
+        }
+    },
+));
+# }
+```
+
+Every input has `on_change`, called after the user changed the value (not for changes made from
+code). Callbacks are `FnMut`, so they can keep state of their own.
+
+```rust,no_run
+# use deltaui::prelude::*;
+# fn main() {
+let wifi = signal(true);
+let volume = signal(0.5);
+let mut changes = 0;
+let s = switch(wifi).on_change(|on| println!("Wi-Fi {on}"));
+let v = slider(volume, 0.0..=1.0).on_change(move |v| {
+    changes += 1;
+    println!("volume {v} ({changes} changes)");
+});
+# }
+```
+
+## Text fields
+
+`text_input`, `text_area`, `password_input` and `search_field` share their options:
+`placeholder`, `on_submit`, `on_cancel`, `on_change`, `mono`, `family`, `font_size`, `read_only`
+and `autofocus`. In a text area, Ctrl+Enter (Cmd+Enter) submits.
+
+```rust,no_run
+# use deltaui::prelude::*;
+# fn main() {
+let message = signal(String::new());
+let send = move |text: String| println!("send {text}");
+let field = ui! {
+    text_area(message, placeholder: "Message", on_submit: send, style: { height: 120.0 })
+};
+# }
+```
+
+<details>
+<summary>Without the macro</summary>
+
+```rust,no_run
+# use deltaui::prelude::*;
+# fn main() {
+let message = signal(String::new());
+let send = move |text: String| println!("send {text}");
+let field = text_area(message)
+    .placeholder("Message")
+    .on_submit(send)
+    .style(|s| s.height(120.0));
+# }
+```
+
+</details>
+
+## Choices
+
+```rust,no_run
+# use deltaui::prelude::*;
+#[derive(Clone, PartialEq)]
+enum Plan { Free, Pro }
+
+# fn main() {
+let plan = signal(Plan::Free);
+let size = signal("m");
+let city = signal(String::new());
+let cities = ["Berlin", "Bern", "Bonn"];
+
+let p = dropdown(plan, [(Plan::Free, "Free"), (Plan::Pro, "Pro")]);
+let s = segmented(size, [("s", "Small"), ("m", "Medium"), ("l", "Large")]);
+let c = combobox(city, move |typed| {
+    cities.iter().filter(|c| c.starts_with(typed)).map(|c| c.to_string()).collect()
+})
+.placeholder("City");
+# }
+```
+
+A dropdown's options can also come from a closure, so they follow signals:
+`dropdown(choice, move || options.get())`.
+
+## Forms
+
+`field` puts a label, help text and an error around an input. A `Form` collects the checks:
+errors show once a field was left, or for every field after `submit()`, which also focuses the
+first invalid one.
+
+```rust,no_run
+# use deltaui::prelude::*;
+# fn main() {
+let email = signal(String::new());
+let form = Form::new();
+let sign_up = column((
+    field("Email", text_input(email))
+        .required()
+        .help("We'll never share it.")
+        .validate(&form, move || {
+            if email.with(|e| e.contains('@')) { Ok(()) } else { Err("Enter an email address".into()) }
+        }),
+    button("Sign up").primary().on_click(move || {
+        if form.submit() {
+            println!("signed up");
+        }
+    }),
+));
+# }
+```

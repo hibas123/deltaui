@@ -644,8 +644,8 @@ Shift+F10. Shortcut hints are only labels; register the shortcut with `on_shortc
 
 ```rust
 tabs(selected_tab)
-    .tab("General", general)      // built the first time it's shown, then kept
-    .tab("Network", network);
+    .tab(Tab::General, "General", general)   // built the first time it's shown, then kept
+    .tab(Tab::Network, "Network", network);
 
 table(move || files.get())
     .column(table_column("Name", |f: &File| text(f.name.clone())).sort_by_key(|f| f.name.clone()))
@@ -1137,6 +1137,8 @@ Most apps don't need the tree: `.clip()` cuts off what a view draws outside its 
 
 `scripts/screenshots.sh` regenerates the screenshots above.
 
-More documentation: [`docs/theming.md`](docs/theming.md) (themes, styles, writing a theme),
+More documentation: the book in [`docs/book`](docs/book/src/SUMMARY.md) (a guide through the
+concepts, widgets and platforms, and the [migration to 0.1](docs/migration-0.1.md); `mdbook
+serve docs/book` shows it as a site), [`docs/theming.md`](docs/theming.md) (themes, styles, writing a theme),
 [`docs/forks.md`](docs/forks.md) (the winit, accesskit and imaging forks and why),
 [`docs/ci.md`](docs/ci.md) (Woodpecker pipelines and running the same checks locally).

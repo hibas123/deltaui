@@ -1,0 +1,77 @@
+# Platforms
+
+Linux on Wayland, Android and the web are the main targets; Windows comes next, X11 and macOS
+after it. The README in the repository has a table of what has been run where.
+
+## Desktop
+
+```rust,no_run
+# use deltaui::prelude::*;
+# fn app() -> impl View { text("") }
+fn main() {
+    App::new("My app").size(800.0, 600.0).run(app).unwrap();
+}
+```
+
+The desktop draws with Vello Hybrid on wgpu, or with a CPU rasterizer where no GPU is usable.
+`App::renderer(Renderer::Cpu)` chooses the CPU (a "software rendering" setting), and
+`DELTAUI_RENDERER=cpu|gpu` overrides it.
+
+## The web
+
+The same `main` runs in the browser; build it with [trunk](https://trunkrs.dev):
+
+```sh
+trunk serve --open
+trunk build --release --cargo-profile web
+```
+
+- Build with WebAssembly SIMD (`-C target-feature=+simd128`, as `crates/gallery/.cargo/config.toml`
+  does): the rasterizer is much slower without it.
+- The `web-gpu` feature (on by default) draws with WebGPU, `web-webgl` adds WebGL2 for browsers
+  without WebGPU. Both fall back to the CPU rasterizer.
+- Only bundled fonts exist on the web. Register yours with `App::font(..)`.
+- `deltaui::net` uses `fetch`, persisted state goes to `localStorage`.
+
+## Android
+
+The app is a `cdylib` with an `android_main` entry point, packaged with Gradle around
+`GameActivity`:
+
+```rust,ignore
+#[unsafe(no_mangle)]
+fn android_main(app: deltaui::android::AndroidApp) {
+    deltaui::android::init(app);
+    deltaui::App::new("My app").run(my_app).unwrap();
+}
+```
+
+The activity extends `dev.hibas.deltaui.DeltauiActivity` (in `crates/deltaui/android/java`), which
+adds the document pickers, notifications and incoming shares. `android/build.sh [--release]
+[--install]` in the repository builds the gallery as an APK and is the template for your own app.
+
+- Touch: dragging scrolls with a fling, `scroll(..).pull_to_refresh(..)`, swipe-to-open drawers,
+  long press for context menus, text selection handles.
+- System: `follow_system_theme()`, `follow_system_font_scale()`, `haptic(..)`,
+  `use_window().safe_area()`, the Back button acting as Escape.
+- `notify(..)` shows a notification after `request_notification_permission().await`, and
+  `on_incoming(..)` receives what other apps share.
+
+## Platform errors
+
+Functions that can fail for platform reasons return `Result<_, deltaui::Error>`:
+
+```rust,no_run
+# use deltaui::prelude::*;
+use deltaui::{Notification, notify};
+
+# fn main() {
+spawn_local(async {
+    match notify(Notification::new("Backup finished")) {
+        Ok(()) => {}
+        Err(deltaui::Error::Unsupported) => {}      // this platform has no notifications
+        Err(e) => eprintln!("{e}"),
+    }
+});
+# }
+```

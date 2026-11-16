@@ -106,7 +106,7 @@ pub use rich_text::{
     Markdown, SelectionGroup, Span, link, markdown, open_url, rich_text, selectable_markdown,
     selectable_rich_text, span,
 };
-pub use rows::{move_item, reorderable_list};
+pub use rows::{ReorderableListView, move_item, reorderable_list};
 #[cfg(feature = "schema-form")]
 pub use schema_form::{
     SchemaError, SchemaFormView, default_for_schema, schema_form, validate_schema,

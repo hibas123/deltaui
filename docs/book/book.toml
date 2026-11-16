@@ -1,0 +1,8 @@
+[book]
+title = "deltaui"
+authors = ["Fabian Stamm"]
+language = "en"
+src = "src"
+
+[output.html]
+git-repository-url = ""

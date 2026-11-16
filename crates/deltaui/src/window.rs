@@ -610,6 +610,21 @@ pub fn window<V: View>(
     open: Signal<bool>,
     options: WindowOptions,
     content: impl Fn() -> V + 'static,
+) -> WindowView {
+    let window = os_window(open, options, content);
+    WindowView::new(move || window)
+}
+
+crate::view::element_view!(
+    /// A window; see [`window`].
+    WindowView
+);
+
+#[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+fn os_window<V: View>(
+    open: Signal<bool>,
+    options: WindowOptions,
+    content: impl Fn() -> V + 'static,
 ) -> Element {
     let parent = Owner::current();
     let options = Rc::new(options);
@@ -685,7 +700,7 @@ pub fn window<V: View>(
     open: Signal<bool>,
     options: WindowOptions,
     content: impl Fn() -> V + 'static,
-) -> Element {
+) -> WindowView {
     window_panel(open, options, content)
 }
 
@@ -701,6 +716,16 @@ struct PanelClose(Signal<bool>);
 #[cfg(any(target_arch = "wasm32", target_os = "android", feature = "testing"))]
 #[doc(hidden)]
 pub fn window_panel<V: View>(
+    open: Signal<bool>,
+    options: WindowOptions,
+    content: impl Fn() -> V + 'static,
+) -> WindowView {
+    let panel = window_panel_element(open, options, content);
+    WindowView::new(move || panel)
+}
+
+#[cfg(any(target_arch = "wasm32", target_os = "android", feature = "testing"))]
+fn window_panel_element<V: View>(
     open: Signal<bool>,
     options: WindowOptions,
     content: impl Fn() -> V + 'static,

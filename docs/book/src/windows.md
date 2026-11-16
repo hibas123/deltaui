@@ -1,0 +1,115 @@
+# Windows, dialogs and overlays
+
+## Dialogs
+
+`confirm`, `alert` and `prompt` are dialogs that can be awaited:
+
+```rust,no_run
+# use deltaui::prelude::*;
+# fn main() {
+spawn_local(async {
+    if confirm("Delete 3 files?").danger().confirm_label("Delete").await {
+        println!("deleted");
+    }
+    let name = prompt("Rename").default_text("notes.md").await;   // Option<String>
+    alert("Done").await;
+});
+# }
+```
+
+From an event handler, `.then(f)` runs `f` once the user confirmed, without a task of your own:
+`confirm("Delete?").then(move || delete.dispatch(id))`.
+
+`modal` shows your own view as a dialog while a signal is true, `drawer` slides a panel in from
+an edge:
+
+```rust,no_run
+# use deltaui::prelude::*;
+# fn main() {
+let open = signal(false);
+let menu_open = signal(false);
+let page = ui! {
+    column {
+        button("Settings…", on_click: move || open.set(true)),
+        modal(open, move || ui! {
+            column {
+                style { gap: 12.0 },
+                text("Settings").bold(),
+                button("Close", on_click: move || open.set(false)),
+            }
+        }),
+        drawer(menu_open, Edge::Left, || text("Menu")),
+    }
+};
+# }
+```
+
+Overlays never leave the window: they flip to the other side of their anchor or move inward.
+
+## Toasts and tooltips
+
+```rust,no_run
+# use deltaui::prelude::*;
+# fn main() {
+toast("Saved");
+toast(Toast::new("3 files deleted").action("Undo", || println!("restore")));
+toast(Toast::error("Couldn't reach the server"));
+let b = button("?").tooltip("Help");
+# }
+```
+
+## More windows
+
+On the desktop a `window` is a second OS window, open while its signal is true. Its content shares
+signals with the component around it. The OS close button sets the signal to false.
+
+```rust,no_run
+# use deltaui::prelude::*;
+# fn settings_page() -> impl View { text("") }
+# fn main() {
+let settings_open = signal(false);
+let user = signal(String::from("Ada"));
+let page = column((
+    button("Settings…").on_click(move || settings_open.set(true)),
+    window(
+        settings_open,
+        WindowOptions::new(move || format!("Settings – {}", user.get())).size(420.0, 320.0),
+        settings_page,
+    ),
+));
+# }
+```
+
+The web and Android have no OS windows; there a `window` is a floating panel with a title bar.
+
+`use_window()` is a handle to the window a component lives in: its size, scale, focus and
+maximized state are signals, and `set_size`, `set_title`, `minimize` or `close` change it.
+
+```rust,no_run
+# use deltaui::prelude::*;
+# fn main() {
+let win = use_window();
+let size = text(move || format!("{:.0} × {:.0}", win.width(), win.height()));
+let compact = button("Compact").on_click(move || win.set_size(420.0, 300.0));
+# }
+```
+
+## Files and the clipboard
+
+```rust,no_run
+# use deltaui::prelude::*;
+# fn main() {
+spawn_local(async {
+    if let Some(file) = FileDialog::new().filter("Images", &["png", "jpg"]).open_file().await {
+        let bytes = file.read().await;
+    }
+    FileDialog::new().file_name("report.csv").save(b"a,b\n1,2\n".to_vec()).await;
+    clipboard::write_text("copied");
+    let text = clipboard::read_text().await;
+});
+# }
+```
+
+The dialogs are the system's (an XDG portal on Linux, native on Windows, the document picker on
+Android, the browser's picker on the web). Where there is none, or it doesn't open, deltaui shows
+a built-in picker in the window.

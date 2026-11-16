@@ -91,6 +91,36 @@ mod web_a11y;
 mod web_gpu;
 mod widgets;
 
+/// The book's chapters (`docs/book`) and the migration guide: their code blocks are compiled
+/// as doc tests, so the guide can't drift from the API.
+#[cfg(doctest)]
+mod book {
+    macro_rules! chapters {
+        ($($name:ident = $file:literal),* $(,)?) => {
+            $(
+                #[doc = include_str!(concat!("../../../docs/", $file))]
+                pub struct $name;
+            )*
+        };
+    }
+    chapters!(
+        GettingStarted = "book/src/getting-started.md",
+        Signals = "book/src/signals.md",
+        Views = "book/src/views.md",
+        UiMacro = "book/src/ui-macro.md",
+        Inputs = "book/src/inputs.md",
+        Async = "book/src/async.md",
+        Styling = "book/src/styling.md",
+        Layout = "book/src/layout.md",
+        Widgets = "book/src/widgets.md",
+        Windows = "book/src/windows.md",
+        Platforms = "book/src/platforms.md",
+        Testing = "book/src/testing.md",
+        CustomWidgets = "book/src/custom-widgets.md",
+        Migration = "migration-0.1.md",
+    );
+}
+
 /// The node tree, input dispatch and text shaping under the widgets: for custom widgets
 /// (`with_tree`, handlers, custom drawing), platform backends and tests. Less stable than the
 /// rest of the API: it changes when the internals do.
@@ -106,7 +136,7 @@ mod winit_input;
 pub use crate::layout::UnitPoint;
 pub use accesskit;
 pub use app::{App, Renderer};
-pub use control::{Dynamic, For, Show, dynamic, for_each, show, suspense};
+pub use control::{Dynamic, For, Show, SuspenseView, dynamic, for_each, show, suspense};
 pub use date::{Date, Time};
 pub use deltaui_reactive as reactive;
 pub use dialog::{FileDialog, FileDialogMode, set_file_dialog_mode};
@@ -156,7 +186,8 @@ pub use widgets::*;
 #[doc(hidden)]
 pub use window::window_panel;
 pub use window::{
-    Insets, WindowHandle, WindowOptions, close_window, set_system_bars_visible, use_window, window,
+    Insets, WindowHandle, WindowOptions, WindowView, close_window, set_system_bars_visible,
+    use_window, window,
 };
 
 pub use deltaui_macros::{Store, ui};
@@ -182,12 +213,12 @@ pub mod prelude {
     // Widgets
     #[allow(deprecated)]
     pub use crate::{
-        Align, Icon, ImageSource, Justify, Track, auto_grid, badge, button, canvas, card,
-        card_style, center, checkbox, checkbox_group, collapsible, column, container, cursor_area,
-        divider, empty, grid, icon, image, multi_select, number_input, place, progress,
-        radio_group, row, scroll, select, selectable_text, slider, spacer, spinner, split, switch,
-        switcher, text, text_area, text_input, uniform_grid, vertical_divider, virtual_list,
-        zstack,
+        Align, Icon, ImageSource, Justify, TextAlign, Track, auto_grid, badge, button, canvas,
+        card, card_style, center, checkbox, checkbox_group, collapsible, column, container,
+        cursor_area, divider, empty, grid, icon, image, multi_select, number_input, place,
+        progress, radio_group, row, scroll, select, selectable_text, slider, spacer, spinner,
+        split, switch, switcher, text, text_area, text_input, uniform_grid, vertical_divider,
+        virtual_list, zstack,
     };
     // Building blocks
     pub use crate::{
@@ -202,6 +233,8 @@ pub mod prelude {
     pub use crate::{icon_dynamic, icon_sized};
     // Overlays and menus
     pub use crate::{Menu, menu, menu_bar, menu_button, menu_item, modal, popover};
+    // Where a view is
+    pub use crate::NodeRef;
     // Fields, dropdowns, dialogs, clipboard
     #[allow(deprecated)]
     pub use crate::{

@@ -16,10 +16,15 @@ fn sources() -> Vec<(String, String)> {
         }
     }
     let mut out = Vec::new();
-    walk(
-        &Path::new(env!("CARGO_MANIFEST_DIR")).join("src/widgets"),
-        &mut out,
-    );
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    walk(&src.join("widgets"), &mut out);
+    for file in ["window.rs", "control.rs"] {
+        let path = src.join(file);
+        out.push((
+            path.display().to_string(),
+            std::fs::read_to_string(&path).unwrap(),
+        ));
+    }
     out
 }
 
@@ -48,8 +53,11 @@ fn constructors_return_builder_views() {
     let offenders: Vec<_> = public_fns()
         .into_iter()
         .filter(|(_, _, sig)| {
-            let ret = sig.rsplit("->").next().unwrap_or("").trim();
-            !sig.contains("self") && (ret == "Element" || ret.starts_with("Element "))
+            // The return type, without a `where` clause or a path (`crate::view::Element`).
+            let ret = sig.rsplit("->").next().unwrap_or("");
+            let ret = ret.split("where").next().unwrap_or("").trim();
+            let ret = ret.rsplit("::").next().unwrap_or("").trim();
+            !sig.contains("self") && ret == "Element"
         })
         .map(|(file, name, _)| format!("{name} ({file})"))
         .collect();

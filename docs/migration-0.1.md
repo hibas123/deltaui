@@ -38,14 +38,20 @@ Nothing has to change, but most `.into_any()` calls can go:
 Passing a `Signal<T>` works as before. Code that kept a second signal in step with a struct or
 a parsed value can drop it:
 
-```rust
+```rust,no_run
+# use deltaui::prelude::*;
+# #[derive(Clone)]
+# struct Item { name: String }
+# fn main() {
+# let item = signal(Item { name: String::new() });
 // Before: a signal per field, and an effect that copies back.
 let name = signal(item.get_untracked().name);
 effect(move || { let n = name.get(); item.update(|i| i.name = n) });
-text_input(name)
+let before = text_input(name);
 
 // After
-text_input(item.lens(|i| i.name.clone(), |i, n| i.name = n))
+let after = text_input(item.lens(|i| i.name.clone(), |i, n| i.name = n));
+# }
 ```
 
 A custom component that forwarded a `Signal<T>` to an input can take
@@ -66,8 +72,8 @@ A custom component that forwarded a `Signal<T>` to an input can take
 
 ## Every widget returns a builder (API-02)
 
-`container`, `center`, `modal`, `badge`, `progress`, `divider`, `spacer` and the other
-constructors that returned an `Element` return a type of their own (`ContainerView`,
+`container`, `center`, `modal`, `badge`, `progress`, `divider`, `spacer`, `window`,
+`suspense`, `reorderable_list` and the other constructors that returned an `Element` return a type of their own (`ContainerView`,
 `ModalView`, …). Where an `Element` is needed (a function declared `-> Element`, reading
 `.id()`), call `.build()`; better, declare the function `-> impl View`.
 
