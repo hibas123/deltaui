@@ -275,3 +275,33 @@ fn unsupported_features_fall_back_to_pixels() {
         "blurred circle drawn: {center:?}"
     );
 }
+
+const WIDE: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" width="400" height="100"><rect width="400" height="100" fill="red"/></svg>"#;
+
+/// An SVG wider than the room shrinks to fit (aspect ratio kept), like `image`; `.width(..)` and
+/// `.height(..)` still win; icons keep their size.
+#[test]
+fn a_wide_svg_shrinks_to_the_width_on_offer() {
+    let h = Harness::with_size(200, 400, || {
+        column((
+            svg(SvgSource::from(WIDE)).alt("natural"),
+            svg(SvgSource::from(WIDE)).width(300.0).alt("fixed width"),
+            svg(SvgSource::from(WIDE)).height(20.0).alt("fixed height"),
+            svg_icon(SvgSource::from(WIDE)),
+        ))
+    });
+    let images = h.find_role(accesskit::Role::Image);
+    let size = |h: &Harness, i: usize| {
+        let r = h.rect_of(images[i]);
+        (r.width().round(), r.height().round())
+    };
+    assert_eq!(size(&h, 0), (200.0, 50.0), "shrunk to the window");
+    assert_eq!(size(&h, 1), (300.0, 75.0), ".width wins");
+    assert_eq!(size(&h, 2), (80.0, 20.0), ".height wins");
+    let icon = h.rect_of(h.find_tag("icon")[0]);
+    assert_eq!(
+        (icon.width().round(), icon.height().round()),
+        (16.0, 16.0),
+        "icons keep their size"
+    );
+}

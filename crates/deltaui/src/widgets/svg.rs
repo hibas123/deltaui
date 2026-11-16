@@ -597,9 +597,15 @@ fn svg_node(source: SvgSource, alt: Option<String>) -> (NodeId, Rc<RefCell<SvgSo
     let (s, s2) = (shared.clone(), shared.clone());
     let id = with_tree(|t| {
         let id = t.new_custom(Custom {
-            measure: Some(Rc::new(move |_| {
+            measure: Some(Rc::new(move |max_w| {
+                // The natural size, shrunk to fit the width on offer (as `image` does). A size
+                // set with `.width(..)`/`.height(..)` or a style is a definite size and wins.
                 let size = s2.borrow().size();
-                (size.width as f32, size.height as f32)
+                let (w, h) = (size.width as f32, size.height as f32);
+                match max_w {
+                    Some(m) if w > m && w > 0.0 => (m, h * m / w),
+                    _ => (w, h),
+                }
             })),
             draw: Some(Rc::new(move |p, size, state| {
                 paint_svg(
@@ -624,8 +630,9 @@ fn svg_node(source: SvgSource, alt: Option<String>) -> (NodeId, Rc<RefCell<SvgSo
 }
 
 /// An SVG image in its own colors (`currentColor` takes the text color). It's as large as
-/// the SVG declares; [`SvgView::width`] or [`SvgView::height`] scale it with the aspect
-/// ratio kept. A style size fits the image into that box (centered).
+/// the SVG declares, shrunk (aspect ratio kept) where less width is on offer; [`SvgView::width`]
+/// or [`SvgView::height`] scale it with the aspect ratio kept. A style size fits the image into
+/// that box (centered).
 /// See [`svg_icon`](crate::svg_icon) for icons that follow the text color.
 ///
 /// ```ignore
