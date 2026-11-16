@@ -79,14 +79,57 @@ pub(crate) fn app() -> Option<AndroidApp> {
     APP.lock().unwrap().clone()
 }
 
+/// Set when the window insets may have changed; [`take_insets_changed`] reads and clears it.
+static INSETS_STALE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+/// The insets have to be read again: the window was resized, got focus, the configuration
+/// changed, or the activity reported new insets (`DeltauiActivity.onApplyWindowInsets`).
+pub(crate) fn insets_changed() {
+    INSETS_STALE.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether the insets have to be read again (and from now on not, until the next change).
+pub(crate) fn take_insets_changed() -> bool {
+    INSETS_STALE.swap(false, std::sync::atomic::Ordering::Relaxed)
+}
+
+/// What [`system_insets`] needs from the platform that never changes while the process runs.
+struct InsetsQuery {
+    sdk: i32,
+    /// `WindowInsets.Type.systemBars() | displayCutout() | ime()` (API 30+).
+    types: i32,
+}
+
+static INSETS_QUERY: std::sync::OnceLock<InsetsQuery> = std::sync::OnceLock::new();
+
+fn insets_query(env: &mut jni::JNIEnv<'_>) -> jni::errors::Result<&'static InsetsQuery> {
+    if let Some(query) = INSETS_QUERY.get() {
+        return Ok(query);
+    }
+    let sdk = env
+        .get_static_field("android/os/Build$VERSION", "SDK_INT", "I")?
+        .i()?;
+    let mut types = 0;
+    if sdk >= 30 {
+        let class = env.find_class("android/view/WindowInsets$Type")?;
+        for name in ["systemBars", "displayCutout", "ime"] {
+            // The on-screen keyboard counts too: the app's content stays above it.
+            types |= env.call_static_method(&class, name, "()I", &[])?.i()?;
+        }
+    }
+    Ok(INSETS_QUERY.get_or_init(|| InsetsQuery { sdk, types }))
+}
+
 /// The system bars' and cutouts' size in physical px as `(left, top, right, bottom)`, from the
-/// activity's `WindowInsets`. `None` while the window isn't attached yet.
+/// activity's `WindowInsets`. `None` while the window isn't attached yet. Costs about ten JNI
+/// calls: only call it after [`take_insets_changed`] said so.
 pub(crate) fn system_insets(app: &AndroidApp) -> Option<(i32, i32, i32, i32)> {
     use jni::objects::JValue;
 
-    // Via `with_activity`: this runs on every event loop iteration, so the locals the
-    // queries create must die with a frame, not pile up on the attached thread.
+    // Via `with_activity`: the locals the queries create must die with a frame, not pile up on
+    // the attached thread.
     with_app_activity(app, |env, activity| {
+        let query = insets_query(env)?;
         let window = env
             .call_method(activity, "getWindow", "()Landroid/view/Window;", &[])?
             .l()?;
@@ -104,26 +147,14 @@ pub(crate) fn system_insets(app: &AndroidApp) -> Option<(i32, i32, i32, i32)> {
         if insets.is_null() {
             return Ok(None);
         }
-        // API 30+: the insets of the system bars and display cutout together.
-        let sdk = env
-            .get_static_field("android/os/Build$VERSION", "SDK_INT", "I")?
-            .i()?;
-        if sdk >= 30 {
-            let types = env.find_class("android/view/WindowInsets$Type")?;
-            let bars = env
-                .call_static_method(&types, "systemBars", "()I", &[])?
-                .i()?;
-            let cutout = env
-                .call_static_method(&types, "displayCutout", "()I", &[])?
-                .i()?;
-            // The on-screen keyboard counts too: the app's content stays above it.
-            let ime = env.call_static_method(&types, "ime", "()I", &[])?.i()?;
+        // API 30+: the insets of the system bars, display cutout and keyboard together.
+        if query.sdk >= 30 {
             let rect = env
                 .call_method(
                     &insets,
                     "getInsets",
                     "(I)Landroid/graphics/Insets;",
-                    &[JValue::Int(bars | cutout | ime)],
+                    &[JValue::Int(query.types)],
                 )?
                 .l()?;
             let mut get = |name: &str| env.get_field(&rect, name, "I")?.i();
@@ -904,6 +935,7 @@ fn deliver_events() {
         match kind.as_str() {
             "intent" => crate::intent::deliver_new_intent(crate::intent::parse(a, b, c)),
             "leave" => crate::intent::deliver_user_leave_hint(),
+            "insets" => insets_changed(),
             #[cfg(feature = "permission")]
             "permission" => crate::permission::deliver(a, b == "1"),
             _ => {}
@@ -1088,7 +1120,6 @@ pub(crate) fn set_ime_context(before_caret: &str) {
 }
 
 /// Writes a line to logcat (tag `deltaui`).
-#[allow(dead_code)]
 pub(crate) fn log(msg: &str) {
     unsafe extern "C" {
         fn __android_log_write(

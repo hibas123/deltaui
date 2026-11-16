@@ -12,13 +12,16 @@ use std::time::Duration;
 const BURST_GAP: Duration = Duration::from_millis(120);
 /// This many redraws in a burst ask for the high rate.
 const BURST_FRAMES: u32 = 3;
-/// No redraw for this long: back to the normal rate.
+/// No redraw that belongs to a burst for this long: back to the normal rate. Single redraws
+/// (a caret blink, a clock) don't hold the high rate.
 const IDLE_AFTER: Duration = Duration::from_millis(600);
 
 #[derive(Debug, Default)]
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 pub(crate) struct RefreshGovernor {
     last: Option<Instant>,
+    /// The last redraw that was part of a burst.
+    busy: Option<Instant>,
     burst: u32,
     high: bool,
 }
@@ -32,6 +35,9 @@ impl RefreshGovernor {
             _ => 1,
         };
         self.last = Some(now);
+        if self.burst >= 2 {
+            self.busy = Some(now);
+        }
         if !self.high && self.burst >= BURST_FRAMES {
             self.high = true;
             return Some(true);
@@ -41,8 +47,8 @@ impl RefreshGovernor {
 
     /// Called when the loop has nothing to do. `Some(false)`: let go of the high rate.
     pub(crate) fn idle(&mut self, now: Instant) -> Option<bool> {
-        let last = self.last?;
-        if self.high && now.duration_since(last) >= IDLE_AFTER {
+        let busy = self.busy?;
+        if self.high && now.duration_since(busy) >= IDLE_AFTER {
             self.high = false;
             self.burst = 0;
             return Some(false);
@@ -52,7 +58,7 @@ impl RefreshGovernor {
 
     /// When [`idle`](Self::idle) has to be called by, if the high rate is on.
     pub(crate) fn deadline(&self) -> Option<Instant> {
-        self.high.then(|| self.last.map(|last| last + IDLE_AFTER))?
+        self.high.then(|| self.busy.map(|busy| busy + IDLE_AFTER))?
     }
 }
 
@@ -86,6 +92,24 @@ mod tests {
         for i in 0..20 {
             assert_eq!(g.frame(ms(t0, i * 500)), None, "redraw {i}");
         }
+    }
+
+    #[test]
+    fn slow_redraws_after_a_burst_let_go_of_the_high_rate() {
+        // The case of INC-01: a page that redraws every 530 ms kept the high rate for good.
+        let t0 = Instant::now();
+        let mut g = RefreshGovernor::default();
+        g.frame(ms(t0, 0));
+        g.frame(ms(t0, 10));
+        assert_eq!(g.frame(ms(t0, 20)), Some(true));
+        let deadline = g.deadline().unwrap();
+        assert_eq!(g.frame(ms(t0, 550)), None);
+        assert_eq!(
+            g.deadline(),
+            Some(deadline),
+            "a single redraw is no reason to stay"
+        );
+        assert_eq!(g.idle(ms(t0, 620)), Some(false));
     }
 
     #[test]

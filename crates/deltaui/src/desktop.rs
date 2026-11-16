@@ -255,11 +255,18 @@ fn translate_back(event: &mut WindowEvent) -> bool {
 
 /// Tells the main window how much the system's bars cover (read from the activity).
 #[cfg(target_os = "android")]
+/// Reads the insets when something said they may have changed (PERF-04: reading them costs
+/// about ten JNI calls, too much for every loop iteration).
 fn report_android_insets(host: &Host) {
+    if !crate::android::take_insets_changed() {
+        return;
+    }
     let Some(app) = crate::android::app() else {
         return;
     };
     let Some((left, top, right, bottom)) = crate::android::system_insets(&app) else {
+        // Not attached yet: try again next time.
+        crate::android::insets_changed();
         return;
     };
     let Some(w) = host.windows.iter().find(|w| w.key == window::MAIN_WINDOW) else {
@@ -590,6 +597,7 @@ impl ApplicationHandler<Wake> for Host {
             crate::android::arm_cover();
             crate::android::restore_system_bars();
             crate::android::refresh_system_settings();
+            crate::android::insets_changed();
             crate::android::register_incoming_callback();
             #[cfg(feature = "bridge")]
             crate::bridge::register_native();
@@ -704,20 +712,13 @@ impl ApplicationHandler<Wake> for Host {
             if let Some(high) = self.refresh.idle(now) {
                 crate::android::set_high_refresh(high);
             }
-            if let Some(deadline) = self.refresh.deadline() {
-                match event_loop.control_flow() {
-                    ControlFlow::Wait => {
-                        event_loop.set_control_flow(ControlFlow::WaitUntil(deadline))
-                    }
-                    ControlFlow::WaitUntil(until) if until > deadline => {
-                        event_loop.set_control_flow(ControlFlow::WaitUntil(deadline))
-                    }
-                    _ => {}
-                }
-            } else if let ControlFlow::WaitUntil(until) = event_loop.control_flow()
-                && until <= now
-            {
-                event_loop.set_control_flow(ControlFlow::Wait);
+            // The loop only has to wake up by itself to let go of the high rate. Set the wait
+            // from scratch every time: a deadline kept from an earlier iteration lies in the past
+            // once the next frame moves the governor's deadline, and winit then polls without
+            // sleeping (a 100% CPU spin, INC-01).
+            match self.refresh.deadline() {
+                Some(deadline) => event_loop.set_control_flow(ControlFlow::WaitUntil(deadline)),
+                None => event_loop.set_control_flow(ControlFlow::Wait),
             }
         }
         let _ = &self.owner;
@@ -809,6 +810,7 @@ impl ApplicationHandler<Wake> for Host {
                 // Something may have been shared to the app while it was in the background.
                 #[cfg(target_os = "android")]
                 if *f {
+                    crate::android::insets_changed();
                     crate::android::restore_system_bars();
                     crate::android::deliver_incoming();
                     self.pump(event_loop);
@@ -818,6 +820,7 @@ impl ApplicationHandler<Wake> for Host {
             #[cfg(target_os = "android")]
             WindowEvent::ScaleFactorChanged { .. } => {
                 crate::android::refresh_system_settings();
+                crate::android::insets_changed();
             }
             WindowEvent::ThemeChanged(theme) => {
                 crate::system::report_dark(*theme == winit::window::Theme::Dark);
@@ -847,7 +850,12 @@ impl ApplicationHandler<Wake> for Host {
                 with_tree(|t| t.resize(win, (logical.0 as f32, logical.1 as f32), scale));
                 if let Some(h) = self.windows[index].handle {
                     h.report_resized(kurbo::Size::new(logical.0, logical.1), scale);
+                    if let Some(w) = &self.windows[index].window {
+                        h.report_maximized(w.is_maximized());
+                    }
                 }
+                #[cfg(target_os = "android")]
+                crate::android::insets_changed();
                 if let Some(w) = &self.windows[index].window {
                     w.request_redraw();
                 }

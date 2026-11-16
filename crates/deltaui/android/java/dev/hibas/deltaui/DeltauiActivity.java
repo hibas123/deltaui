@@ -83,6 +83,18 @@ public class DeltauiActivity extends GameActivity {
         addEvent("intent", describe(intent));
     }
 
+    /**
+     * The system bars, cutouts or keyboard changed: the native side reads the insets again. It
+     * reads them only when told so, since a read costs about ten JNI calls.
+     */
+    @Override
+    public androidx.core.view.WindowInsetsCompat onApplyWindowInsets(
+            View view, androidx.core.view.WindowInsetsCompat insets) {
+        androidx.core.view.WindowInsetsCompat result = super.onApplyWindowInsets(view, insets);
+        addEvent("insets");
+        return result;
+    }
+
     /** The user is leaving by their own choice (Home, recents), not because another activity came. */
     @Override
     protected void onUserLeaveHint() {

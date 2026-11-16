@@ -691,7 +691,8 @@ pub fn bench() -> impl View {
                     text("Event log (last {LOG_LINES} lines)").bold(),
                     terminal(move || live.log.get())
                         .title("events")
-                        .height(220.0),
+                        .height(220.0)
+                        .blink_while(visible.clone()),
                 },
             }
         }
