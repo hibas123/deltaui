@@ -94,13 +94,16 @@ pub fn register_font(data: &'static [u8]) {
     crate::tree::with_tree(|t| t.reshape_all());
 }
 
+static SYMBOLS: &[u8] = include_bytes!("../assets/fonts/Symbols-Subset.ttf");
+static SYMBOLS2: &[u8] = include_bytes!("../assets/fonts/Symbols2-Subset.ttf");
+
 /// The symbols that the bundled Roboto lacks (arrows `← → ↑ ↓ ↔`, triangles `▲ ▼ ◀ ▶ ▸ ▾`, `✓ ✗ ✕`,
 /// `● ○ ■ □ ★ ♥`, `⌘ ⇧ ⌥ ⏎`), as two small fonts (5 KB in all, Noto, OFL) registered as glyph
-/// fallbacks. The browser has no system fonts, so the web build calls this itself; desktop and
-/// Android find the symbols in the system's fonts, call it there for a system without any.
+/// fallbacks. They are registered on every platform by themselves, after the system's fonts, so
+/// these symbols show even where no installed font has them; calling this again does nothing.
 pub fn register_symbol_fonts() {
-    register_font(include_bytes!("../assets/fonts/Symbols-Subset.ttf"));
-    register_font(include_bytes!("../assets/fonts/Symbols2-Subset.ttf"));
+    register_font(SYMBOLS);
+    register_font(SYMBOLS2);
 }
 
 /// Registers a font that is loaded and parsed only when text first asks for one of `families`
@@ -143,7 +146,8 @@ impl Fonts {
         let fcx = FontContext::new();
         #[cfg(target_os = "android")]
         crate::android::mark("fonts: scan end");
-        Self {
+        #[allow(unused_mut)]
+        let mut fonts = Self {
             fcx,
             lcx: LayoutContext::new(),
             registered: Vec::new(),
@@ -151,7 +155,15 @@ impl Fonts {
             default: Vec::new(),
             families_of: Default::default(),
             lazy: Vec::new(),
+        };
+        // The last fallback for symbols (CON-05): the system's fonts come first. (The web host
+        // registers them itself, after its bundled text font.)
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            fonts.register(SYMBOLS);
+            fonts.register(SYMBOLS2);
         }
+        fonts
     }
 
     /// Registers the lazy font that brings the family `name`, if there is one and it wasn't
@@ -513,5 +525,32 @@ mod ellipsis_tests {
             l.break_all_lines(None);
             l.full_width()
         }
+    }
+}
+
+#[cfg(test)]
+mod symbol_tests {
+    use super::*;
+
+    /// CON-05: arrows and triangles have glyphs (not the empty box) whatever fonts are installed.
+    #[test]
+    fn symbols_have_glyphs() {
+        let symbols = "◀ ▶ ▸ ▾ ← → ↑ ↓ ✓ ✕ ● ★ ⌘ ⏎";
+        let mut layout = shape(symbols, &TextStyle::default(), 1.0);
+        layout.break_all_lines(None);
+        let mut glyphs = 0;
+        for line in layout.lines() {
+            for item in line.items() {
+                if let parley::PositionedLayoutItem::GlyphRun(run) = item {
+                    for g in run.glyphs() {
+                        glyphs += 1;
+                        assert_ne!(g.id, 0, "a symbol in {symbols:?} has no glyph");
+                    }
+                }
+            }
+        }
+        assert!(glyphs >= 14);
+        let registered = registered_fonts();
+        assert!(registered.iter().any(|f| std::ptr::eq(*f, SYMBOLS)));
     }
 }
