@@ -26,6 +26,8 @@ Phases 1 and 2 of the audit roadmap. Phase 2 is the breaking release 0.1.0; the
 - Family names are `impl AsRef<str>` in `TextView::family`, `Span::family` and the text fields' `family`; `family_name(name)` turns a name read at run time into the `&'static str` that `Theme::font_family` and `TextStyle` hold, once per distinct name (API-12, MIS-04).
 - `TextView::align(TextAlign::Start | Center | End | Justify)` places the lines of a label in its box, and `TextView::max_lines(n)` wraps onto at most `n` lines with "…" at the end of the last one (MIS-04).
 - `wrap` starts the items of a line at its top instead of centering them, so cards of different heights line up; `.center_items()` gives the old look (VIS-05).
+- `button(..).action(action, input)` dispatches an action and stays disabled with a spinner while it runs; `confirm(..).then(f)` runs `f` if confirmed, without an `async` block; `Action::on_result(f)` runs code after every dispatch (CON-04).
+- The README shows how to share app state without a `.clone()` per closure: `provide_context` / `expect_context` (also in handlers) and `StoredValue` (CON-02).
 - `docs/conventions.md` writes the API conventions down; `tests/conventions.rs` checks that constructors return builder views, inputs take bindings and callbacks are `FnMut` (API-02).
 
 ### Added

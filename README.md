@@ -108,6 +108,33 @@ fn greeting(name: Signal<String>) -> impl View {
 | `provide_context` / `use_context` | Dependency injection down the component tree. |
 | `on_cleanup(f)` | Runs when the owning component is removed. |
 
+### Sharing app state
+
+Signals are `Copy` and move into closures freely. Other handles (an API client, a settings
+object, an `Rc` of anything) don't need a `.clone()` per closure either:
+
+```rust
+#[derive(Clone)]
+struct Api { base: Rc<str> }
+
+fn app() -> impl View {
+    provide_context(Api { base: "https://example.org".into() });
+    settings_page()
+}
+
+fn settings_page() -> impl View {
+    button("Sync").on_click(|| {
+        let api = expect_context::<Api>();   // works in handlers, not only in the component body
+        spawn_local(async move { api.sync().await });
+    })
+}
+```
+
+- Put app-wide handles in `provide_context` at the top and fetch them where they are used,
+  also inside event handlers and tasks.
+- Keep a non-`Copy` value that several closures of one component need in a `StoredValue`
+  (`StoredValue::new(v)`), which is `Copy`: `stored.with_value(|v| ..)`.
+
 ### Stores
 
 `#[derive(Store)]` turns a struct into one signal per field. Nested stores and lists of
@@ -164,9 +191,14 @@ column(parts);
 let user = resource(move || user_id.get(), |id| async move { api::user(id).await });
 text(move || match user.get() { Some(u) => u.name, None => "Loading…".into() })
 
-let save = action(|user: User| async move { api::save(user).await });
-button("Save").on_click(move || save.dispatch(current())).disabled(move || save.pending())
+let save = action(|user: User| async move { api::save(user).await }).toast("Saved");
+button("Save").primary().action(save, current_user)   // disabled with a spinner while it runs
+confirm("Delete the account?").danger().then(move || delete.dispatch(id));
 ```
+
+`action(..).toast("Saved")` shows the success message or the error of a `Result`;
+`.toast_with(..)` builds both texts, and `.on_result(|r| ..)` runs any code when a dispatch
+finishes.
 
 - Futures run on the UI thread (`spawn_local`) and belong to the current component.
   They are cancelled when it is removed, or when a resource's input changes.

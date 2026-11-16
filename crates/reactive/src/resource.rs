@@ -140,10 +140,12 @@ impl SuspenseContext {
 // --- MARK: Action
 
 type ActionFn<I, O> = Rc<dyn Fn(I) -> Pin<Box<dyn Future<Output = O>>>>;
+type ResultFns<O> = Vec<Rc<dyn Fn(&O)>>;
 
 /// An async operation triggered explicitly, e.g. by a button (Solid's `action`).
 pub struct Action<I, O> {
     run: StoredValue<ActionFn<I, O>>,
+    on_result: StoredValue<ResultFns<O>>,
     pending: Signal<usize>,
     value: Signal<Option<O>>,
     owner: Option<Owner>,
@@ -159,6 +161,7 @@ where
     let run: ActionFn<I, O> = Rc::new(move |input| Box::pin(f(input)));
     Action {
         run: StoredValue::new(run),
+        on_result: StoredValue::new(Vec::new()),
         pending: Signal::new(0),
         value: Signal::new(None),
         owner: Owner::current(),
@@ -169,11 +172,15 @@ impl<I: 'static, O: 'static> Action<I, O> {
     /// Starts the action. Several dispatches may run concurrently.
     pub fn dispatch(&self, input: I) {
         let future = self.run.with_value(|run| run(input));
-        let (pending, value) = (self.pending, self.value);
+        let (pending, value, on_result) = (self.pending, self.value, self.on_result);
         pending.update(|p| *p += 1);
         let spawn = move || {
             spawn_local(async move {
                 let result = future.await;
+                let callbacks = on_result.try_with_value(|c| c.clone()).unwrap_or_default();
+                for f in callbacks {
+                    f(&result);
+                }
                 batch(|| {
                     value.set(Some(result));
                     pending.update(|p| *p -= 1);
@@ -185,6 +192,14 @@ impl<I: 'static, O: 'static> Action<I, O> {
             Some(owner) => owner.with(spawn),
             None => spawn(),
         };
+    }
+
+    /// Calls `f` with the result of every dispatch when it finishes (a toast, navigation),
+    /// before [`value`](Self::value) changes. Returns the action, so it can be chained after
+    /// [`action`].
+    pub fn on_result(self, f: impl Fn(&O) + 'static) -> Self {
+        self.on_result.update_value(|c| c.push(Rc::new(f)));
+        self
     }
 
     /// Whether a dispatch is still running (reactive).

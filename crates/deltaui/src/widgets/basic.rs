@@ -346,6 +346,35 @@ impl ButtonView {
         self.on_click = Some(Box::new(f));
         self
     }
+
+    /// Dispatches `action` with `input` when clicked. While it runs the button is disabled and
+    /// shows a spinner before its content, so it can't be started twice.
+    ///
+    /// ```ignore
+    /// button("Save").primary().action(save, doc)
+    /// ```
+    pub fn action<I: Clone + 'static, O: 'static>(
+        mut self,
+        action: deltaui_reactive::Action<I, O>,
+        input: I,
+    ) -> Self {
+        let busy = move || action.pending();
+        let spin = crate::control::show(busy, || {
+            crate::widgets::spinner().style(|s| s.size(14.0, 14.0))
+        });
+        let child = std::mem::replace(&mut self.child, crate::widgets::empty().build());
+        self.child = crate::widgets::row((spin, child))
+            .style(|s| s.gap(6.0))
+            .build();
+        self.on_click = Some(Box::new(move || {
+            if !action.pending() {
+                action.dispatch(input.clone());
+            }
+        }));
+        crate::view::Modify::modify(self, move |m| {
+            m.wrap(move |e| crate::view::apply::disabled(e, busy))
+        })
+    }
 }
 
 impl crate::view::Widget for ButtonView {

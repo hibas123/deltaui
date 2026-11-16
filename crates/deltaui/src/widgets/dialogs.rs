@@ -232,6 +232,16 @@ impl ConfirmDialog {
         self.danger = true;
         self
     }
+
+    /// Shows the dialog and runs `f` if it is confirmed, without an `async` block:
+    /// `confirm("Delete the file?").danger().then(move || delete.dispatch(id))`.
+    pub fn then(self, f: impl FnOnce() + 'static) {
+        deltaui_reactive::spawn_local(async move {
+            if self.await {
+                f();
+            }
+        });
+    }
 }
 
 impl IntoFuture for ConfirmDialog {
