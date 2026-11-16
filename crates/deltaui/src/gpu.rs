@@ -548,7 +548,18 @@ impl Backend {
 
     fn create(window: Arc<Window>, size: (u32, u32), transparent: bool, cpu: bool) -> Option<Self> {
         let vsync = crate::app::vsync();
-        if !cpu && let Some(g) = Gpu::new(window.clone(), size, vsync, transparent) {
+        // wgpu can panic while it looks for an adapter (Wine 10's D3D12 reports a shader model
+        // its DX12 backend doesn't know): that is no GPU renderer either.
+        let gpu = || {
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                Gpu::new(window.clone(), size, vsync, transparent)
+            }))
+            .unwrap_or_else(|_| {
+                eprintln!("deltaui: the GPU setup failed; drawing on the CPU");
+                None
+            })
+        };
+        if !cpu && let Some(g) = gpu() {
             // Vello Hybrid can't draw a blurred rounded rectangle (box shadows) and rejects
             // the whole frame ("Unsupported(BlurredRoundedRect)"): shadows draw an
             // approximation of stacked rounded rectangles while the GPU renders.
