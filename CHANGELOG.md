@@ -4,6 +4,39 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## 0.0.39 - 2026-11-16
+
+Phase 0 of the audit roadmap (`docs/audit/10-ROADMAP.md`).
+
+### Added
+- `App::renderer(Renderer::Auto | Gpu | Cpu)` (a "software rendering" setting) and `App::vsync(bool)`. `DELTAUI_RENDERER` and `DELTAUI_NOVSYNC` still override them; on the web the URL parameter does.
+- `background::try_run`: a `TaskFailed` error instead of a panic when the task panics or the runtime is gone. `background::run` re-raises the task's own panic.
+- Theme `scrollbar` tokens: thumb and held-thumb color, width, margin, minimum thumb length, grab zone, wheel line and page steps (unset tokens keep the previous look). Scroll areas and text areas share one scroll bar.
+- `Tooltip::only_when(..)`.
+- `DELTAUI_FRAME_STATS` names the renderer and adapter and reports the scene-build and render time per frame and the gap between frames.
+- `ViewSeq` for every `View`: `column(for_each(..))` works without a one-element tuple, and a type that is no list of children gets an error that says so.
+
+### Changed
+- **Android: tapping a button while typing clicks it and keeps the keyboard open.** A touch on any control that isn't a text field leaves the focus in the field (as Android's own views do); the word being composed is committed first, so the button's handler sees it. A tap on nothing focusable still ends the editing; mouse clicks move the focus as before.
+- **`svg(..)` shrinks to the width on offer** (aspect ratio kept), like `image(..)`. `.width(..)`/`.height(..)` still win; `svg_icon` is unchanged.
+- Only the windows that changed are redrawn.
+- A hover, press or focus change rebuilds a node's scene only when its look depends on that state (half the scene builds when moving between buttons in cards).
+- The symbol fonts (`register_symbol_fonts`) are the last font fallback on the desktop and Android too, not only on the web.
+- After a touch, focus shows no ring (and opens no tooltip) until a key is used; text fields keep theirs.
+- A fragment's items use the theme's stack gap instead of 8 px.
+- Using a disposed signal panics with the place it was created (debug builds) and points to `try_with`/`try_update`.
+- A keyed `for_each` with duplicate keys warns once (naming the call) and shows exactly the items.
+
+### Fixed
+- Android: the event loop no longer spins at 100% CPU when idle (about 1% now); insets are read over JNI only when the activity reports a change.
+- The window's maximized signal follows the window manager.
+- The accessibility SetValue action replaces a text field's text instead of inserting at the caret; when the app rewrites the bound value, the caret keeps its place instead of jumping to the end.
+- `ui!`: `keep_focus`, `accessible_name` and `flex_equal` before a widget method compile.
+- The ellipsis of truncated text cuts at grapheme clusters (emoji with skin tones, ZWJ sequences, combining accents).
+- Web: the canvas redraws when its container changes size without the window doing so; wheel steps come from the theme.
+- The sidebar's empty tooltip pill after opening a drawer; the toolbar separator is a 1 px line again.
+- No warnings on any target (default and all features, wasm, Windows, Android); dead code and Masonry-era leftovers removed.
+
 ## 0.0.38 - 2026-11-14
 
 ### Added
