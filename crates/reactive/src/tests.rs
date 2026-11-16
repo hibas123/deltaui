@@ -490,3 +490,23 @@ fn an_effect_that_writes_what_it_reads_settles() {
     assert_eq!(b.get(), 6);
     assert!(runs.get() < 10);
 }
+
+/// INC-17: using a disposed signal says which signal it was.
+#[test]
+fn a_disposed_signal_names_where_it_was_created() {
+    let (s, owner) = create_root(|| signal(1));
+    owner.dispose();
+    assert_eq!(s.try_with(|v| *v), None);
+    let caught = std::panic::catch_unwind(|| s.get()).expect_err("get panics");
+    let message = caught
+        .downcast_ref::<String>()
+        .cloned()
+        .or_else(|| caught.downcast_ref::<&str>().map(|s| s.to_string()))
+        .unwrap();
+    assert!(message.contains("disposed"), "{message}");
+    #[cfg(debug_assertions)]
+    assert!(
+        message.contains("tests.rs"),
+        "names the creation site: {message}"
+    );
+}

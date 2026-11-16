@@ -12,27 +12,57 @@ use crate::runtime::{Kind, NodeId, with_runtime};
 /// thread that created it (`!Send`); use [`Signal::remote_setter`] to write from another thread.
 pub struct Signal<T> {
     pub(crate) id: NodeId,
+    /// Where the signal was created, for the message when it is used after being disposed
+    /// (debug builds only).
+    #[cfg(debug_assertions)]
+    origin: Option<&'static std::panic::Location<'static>>,
     _marker: PhantomData<*const T>,
 }
 
 /// Creates a new [`Signal`] owned by the current owner.
+#[track_caller]
 pub fn signal<T: 'static>(value: T) -> Signal<T> {
     Signal::new(value)
 }
 
 impl<T: 'static> Signal<T> {
     /// Creates a signal owned by the current owner.
+    #[track_caller]
     pub fn new(value: T) -> Self {
         let value: Rc<dyn Any> = Rc::new(RefCell::new(value));
         let id = with_runtime(|rt| rt.create_node(Kind::Signal, Some(value)));
-        Self::from_id(id)
+        Self {
+            id,
+            #[cfg(debug_assertions)]
+            origin: Some(std::panic::Location::caller()),
+            _marker: PhantomData,
+        }
     }
 
     pub(crate) fn from_id(id: NodeId) -> Self {
         Self {
             id,
+            #[cfg(debug_assertions)]
+            origin: None,
             _marker: PhantomData,
         }
+    }
+
+    /// Panics because the signal was used after it was disposed, naming where it was created.
+    #[cold]
+    #[track_caller]
+    fn disposed(&self) -> ! {
+        #[cfg(debug_assertions)]
+        if let Some(origin) = self.origin {
+            panic!(
+                "the signal created at {origin} was used after it was disposed (the component or \
+                 effect that owned it was cleaned up); use `try_with`/`try_update` if that can happen"
+            );
+        }
+        panic!(
+            "a signal was used after it was disposed (the component or effect that owned it was \
+             cleaned up); use `try_with`/`try_update` if that can happen"
+        )
     }
 
     fn cell(&self) -> Option<Rc<RefCell<T>>> {
@@ -74,13 +104,19 @@ impl<T: 'static> Signal<T> {
     /// Panics if the signal was disposed.
     #[track_caller]
     pub fn with<R>(&self, f: impl FnOnce(&T) -> R) -> R {
-        self.try_with(f).expect("signal was disposed")
+        match self.try_with(f) {
+            Some(r) => r,
+            None => self.disposed(),
+        }
     }
 
     #[track_caller]
     /// Borrows the value without subscribing.
     pub fn with_untracked<R>(&self, f: impl FnOnce(&T) -> R) -> R {
-        self.try_with_untracked(f).expect("signal was disposed")
+        match self.try_with_untracked(f) {
+            Some(r) => r,
+            None => self.disposed(),
+        }
     }
 
     /// Mutates the value in place and notifies subscribers.
@@ -95,7 +131,10 @@ impl<T: 'static> Signal<T> {
     #[track_caller]
     /// Mutates the value in place and notifies subscribers.
     pub fn update<R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
-        self.try_update(f).expect("signal was disposed")
+        match self.try_update(f) {
+            Some(r) => r,
+            None => self.disposed(),
+        }
     }
 
     #[track_caller]
