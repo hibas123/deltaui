@@ -550,8 +550,14 @@ impl Host {
             if s.since.elapsed() >= Duration::from_secs(1) {
                 let n = s.frames.max(1) as f64;
                 let ms = |d: Duration| d.as_secs_f64() * 1000.0 / n;
+                let renderer = self.windows[index]
+                    .backend
+                    .as_ref()
+                    .map_or_else(|| "no renderer".to_owned(), |b| b.describe());
+                // `render` is encoding, submitting and presenting together (with the wait for the
+                // surface); they aren't timed apart.
                 eprintln!(
-                    "deltaui gpu: {} frames/s | per frame: scene {:.2} ms, acquire 0.00, encode {:.2}, present 0.00, gpu wait 0.00 | frame gap avg {:.1} max {:.1}",
+                    "deltaui {renderer}: {} frames/s | per frame: scene {:.2} ms, render {:.2} ms | frame gap avg {:.1} max {:.1} ms",
                     s.frames,
                     ms(s.scene),
                     ms(s.render),

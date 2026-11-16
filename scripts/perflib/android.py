@@ -17,8 +17,8 @@ import os, re, statistics, subprocess, threading, time
 from .result import Metrics, ROOT
 
 PAGES = ["lists", "table", "visuals", "canvas", "bench"]
-LINE = re.compile(r"deltaui gpu: (\d+) frames/s \| per frame: scene ([\d.]+) ms, acquire ([\d.]+), "
-                  r"encode ([\d.]+), present ([\d.]+), gpu wait ([\d.]+) \| frame gap avg ([\d.]+) max ([\d.]+)")
+LINE = re.compile(r"deltaui (?:gpu|cpu|no renderer).*?: (\d+) frames/s \| per frame: scene ([\d.]+) ms, "
+                  r"render ([\d.]+) ms \| frame gap avg ([\d.]+) max ([\d.]+)")
 PAUSE_MS = 150
 
 
@@ -134,13 +134,13 @@ def synthetic_page(dev, package, page, seconds, metrics):
         return
     if startup:
         metrics.add(f"{prefix}/start", startup, "ms")
-    scene, acquire, encode, present, wait = (statistics.mean(r[i] for r in rows) for i in range(1, 6))
+    # "encode" is the render call (encoding, submitting, presenting), as in the stored baselines.
+    scene, encode = (statistics.mean(r[i] for r in rows) for i in (1, 2))
     metrics.add(f"{prefix}/fps", statistics.mean(r[0] for r in rows), "fps")
     metrics.add(f"{prefix}/scene", scene, "ms")
     metrics.add(f"{prefix}/encode", encode, "ms")
-    metrics.add(f"{prefix}/present", present, "ms")
-    metrics.add(f"{prefix}/work", scene + encode + present + wait, "ms")
-    metrics.add(f"{prefix}/worst-gap", max(r[7] for r in rows), "ms", gate=False)
+    metrics.add(f"{prefix}/work", scene + encode, "ms")
+    metrics.add(f"{prefix}/worst-gap", max(r[4] for r in rows), "ms", gate=False)
 
 
 def run(args):

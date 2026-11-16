@@ -12,8 +12,8 @@ import argparse, os, re, subprocess, sys, statistics
 
 PAGES = ["counter", "inputs", "forms", "layout", "todos", "lists", "async", "overlays", "menus",
          "table", "more", "visuals", "canvas", "gestures", "windows", "theme", "languages"]
-LINE = re.compile(r"deltaui gpu: (\d+) frames/s \| per frame: scene ([\d.]+) ms, acquire ([\d.]+), "
-                  r"encode ([\d.]+), present ([\d.]+), gpu wait ([\d.]+) \| frame gap avg ([\d.]+) max ([\d.]+)")
+LINE = re.compile(r"deltaui (?:gpu|cpu|no renderer).*?: (\d+) frames/s \| per frame: scene ([\d.]+) ms, "
+                  r"render ([\d.]+) ms \| frame gap avg ([\d.]+) max ([\d.]+)")
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
 def run_on_hyprland(binary, page, size, seconds, workspace):
@@ -74,20 +74,20 @@ def main():
     import shutil
     if args.hypr_workspace is None:
         args.hypr_workspace = 0 if args.here or not shutil.which("hyprctl") else 7
-    print(f"{'page':10} {'fps':>5} {'scene':>6} {'encode':>7} {'present':>8} {'work':>6} {'cpu/frame':>10} {'rss MB':>7} {'worst gap':>10}  exit")
+    print(f"{'page':10} {'fps':>5} {'scene':>6} {'render':>7} {'work':>6} {'cpu/frame':>10} {'rss MB':>7} {'worst gap':>10}  exit")
     for page in args.pages or PAGES:
         code, rows, t, window = run(args.binary, page, args.size, args.seconds, args.hypr_workspace)
         if not rows or not t:
             print(f"{page:10} no data (exit {code})")
             continue
         fps = statistics.mean(r[0] for r in rows)
-        scene, encode, present, wait = (statistics.mean(r[i] for r in rows) for i in (1, 3, 4, 5))
-        work = scene + encode + present + wait
+        scene, render = (statistics.mean(r[i] for r in rows) for i in (1, 2))
+        work = scene + render
         user, system, rss, wall = float(t[1]), float(t[2]), int(t[3]), float(t[4])
         frames = fps * wall
         cpu = (user + system) * 1000 / max(frames, 1)
         size_note = f"  {window.group(1)}x{window.group(2)}@{window.group(3)}" if window else ""
-        print(f"{page:10} {fps:5.0f} {scene:6.2f} {encode:7.2f} {present:8.2f} {work:6.2f} {cpu:8.2f}ms {rss/1024:7.0f} {max(r[7] for r in rows):8.1f}ms  {code}{size_note}")
+        print(f"{page:10} {fps:5.0f} {scene:6.2f} {render:7.2f} {work:6.2f} {cpu:8.2f}ms {rss/1024:7.0f} {max(r[4] for r in rows):8.1f}ms  {code}{size_note}")
 
 if __name__ == "__main__":
     sys.exit(main())

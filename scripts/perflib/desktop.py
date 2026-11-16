@@ -33,15 +33,15 @@ def run(args):
             print(f"{page}: no data (exit {code})")
             continue
         fps = statistics.mean(r[0] for r in rows)
-        scene, acquire, encode, present, wait = (statistics.mean(r[i] for r in rows) for i in range(1, 6))
+        # "encode" is the render call (encoding, submitting, presenting), as in the stored baselines.
+        scene, encode = (statistics.mean(r[i] for r in rows) for i in (1, 2))
         user, system, rss, wall = float(t[1]), float(t[2]), int(t[3]), float(t[4])
         metrics.add(f"desktop/{page}/fps", fps, "fps")
         metrics.add(f"desktop/{page}/scene", scene, "ms")
         metrics.add(f"desktop/{page}/encode", encode, "ms")
-        metrics.add(f"desktop/{page}/present", present, "ms")
-        metrics.add(f"desktop/{page}/work", scene + encode + present + wait, "ms")
+        metrics.add(f"desktop/{page}/work", scene + encode, "ms")
         metrics.add(f"desktop/{page}/cpu-per-frame", (user + system) * 1000 / max(fps * wall, 1), "ms")
-        metrics.add(f"desktop/{page}/worst-gap", max(r[7] for r in rows), "ms", gate=False)
+        metrics.add(f"desktop/{page}/worst-gap", max(r[4] for r in rows), "ms", gate=False)
         metrics.add(f"desktop/{page}/rss", rss / 1024, "MB")
     if not metrics.items:
         raise SystemExit("no data: is the gallery built (cargo build --release -p gallery) and a display available?")

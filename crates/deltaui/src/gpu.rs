@@ -18,7 +18,6 @@ pub(crate) struct Gpu {
     transparent: bool,
     blitter: wgpu::util::TextureBlitter,
     renderer: imaging_vello_hybrid::VelloHybridRenderer,
-    #[allow(dead_code)]
     pub(crate) adapter_name: String,
 }
 
@@ -473,6 +472,14 @@ pub(crate) enum Backend {
 }
 
 impl Backend {
+    /// The renderer and the adapter it draws with, for the frame statistics.
+    pub(crate) fn describe(&self) -> String {
+        match self {
+            Backend::Gpu(g) => format!("gpu ({})", g.adapter_name),
+            Backend::Cpu(_) => "cpu".to_owned(),
+        }
+    }
+
     pub(crate) fn new(window: Arc<Window>, size: (u32, u32), transparent: bool) -> Option<Self> {
         let vsync = std::env::var("DELTAUI_NOVSYNC").is_err();
         let cpu = match std::env::var("DELTAUI_RENDERER").as_deref() {
