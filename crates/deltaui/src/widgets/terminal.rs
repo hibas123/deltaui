@@ -530,6 +530,6 @@ fn bare_input(s: crate::Style) -> crate::Style {
         .padding_xy(0.0, 2.0)
         .accent_bar(0.0, none)
         .shadow(0.0, 0.0, 0.0, none)
-        .hovered(|s| s.border_color(none))
-        .focused(|s| s.border_color(none).shadow(0.0, 0.0, 0.0, none))
+        .when_hovered(|s| s.border_color(none))
+        .when_focused(|s| s.border_color(none).shadow(0.0, 0.0, 0.0, none))
 }

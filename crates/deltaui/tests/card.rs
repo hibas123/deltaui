@@ -38,13 +38,16 @@ fn a_cards_own_style_merges_with_the_themes_states() {
     let red = rgb(255, 0, 0);
     let blue = rgb(0, 0, 255);
     set_theme(Theme::dark().component(|c| {
-        c.card = Style::default().hovered(move |s| s.background(red));
+        c.card = Style::default().when_hovered(move |s| s.background(red));
     }));
     let ids = std::rc::Rc::new(std::cell::Cell::new(None));
     let ids_in = ids.clone();
     let mut h = Harness::new(move || {
         let c = card(text("inside"))
-            .style(move |s| s.padding(4.0).hovered(|s| s.shadow(0.0, 0.0, 5.0, blue)))
+            .style(move |s| {
+                s.padding(4.0)
+                    .when_hovered(|s| s.shadow(0.0, 0.0, 5.0, blue))
+            })
             // A second style over the first is merged into the same manager.
             .style(move |s| s.border(3.0, blue))
             .build();

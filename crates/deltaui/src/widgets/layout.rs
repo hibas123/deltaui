@@ -654,7 +654,8 @@ impl crate::view::Widget for SplitView {
                 } else {
                     s.width(6.0)
                 };
-                s.background(t.border).hovered(|s| s.background(t.accent))
+                s.background(t.border)
+                    .when_hovered(|s| s.background(t.accent))
             })
         };
         let styled = crate::view::apply_style(Element::new(divider), Some(Rc::new(style)));

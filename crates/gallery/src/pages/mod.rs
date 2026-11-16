@@ -20,9 +20,9 @@ fn primary_style(s: Style) -> Style {
     s.background(theme().accent)
         .border_color(theme().accent)
         .color(theme().on_accent)
-        .hovered(|s| s.background(theme().accent_hover))
-        .pressed(|s| s.background(theme().accent_active))
-        .disabled(|s| {
+        .when_hovered(|s| s.background(theme().accent_hover))
+        .when_pressed(|s| s.background(theme().accent_active))
+        .when_disabled(|s| {
             s.background(theme().control_disabled)
                 .color(theme().text_disabled)
         })

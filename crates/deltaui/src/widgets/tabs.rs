@@ -25,7 +25,7 @@ pub fn tab_style(s: crate::Style, selected: bool) -> crate::Style {
     let base = crate::Style::default()
         .rounded_small()
         .color(if selected { t.text } else { t.text_muted })
-        .hovered(|s| s.background(t.control_hover).color(t.text));
+        .when_hovered(|s| s.background(t.control_hover).color(t.text));
     let s = s.merged(&base).merged(&t.components.tab);
     if selected {
         s.merged(&t.components.tab_selected)
@@ -400,7 +400,7 @@ impl<T: Clone + 'static, K: Clone + PartialEq + std::hash::Hash + Eq + 'static> 
                                 .background(peniko::Color::TRANSPARENT)
                                 .border_color(peniko::Color::TRANSPARENT)
                                 .color(theme().text_muted)
-                                .hovered(|s| s.background(theme().control_hover))
+                                .when_hovered(|s| s.background(theme().control_hover))
                         })
                         .label(crate::i18n::ui("close"))
                         .tooltip(crate::i18n::ui("close"))
@@ -483,7 +483,7 @@ impl<T: Clone + 'static, K: Clone + PartialEq + std::hash::Hash + Eq + 'static> 
                     s.padding_xy(crate::space(8.0), crate::space(2.0))
                         .background(peniko::Color::TRANSPARENT)
                         .border_color(peniko::Color::TRANSPARENT)
-                        .hovered(|s| s.background(theme().control_hover))
+                        .when_hovered(|s| s.background(theme().control_hover))
                 })
                 .label(crate::i18n::ui("new_tab"))
                 .tooltip(crate::i18n::ui("new_tab"))

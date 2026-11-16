@@ -273,7 +273,7 @@ pub struct Shadows {
 ///
 /// ```ignore
 /// Theme::dark().component(|c| {
-///     c.button = Style::default().radius(0.0).hovered(|s| s.shadow(0.0, 0.0, 8.0, glow));
+///     c.button = Style::default().radius(0.0).when_hovered(|s| s.shadow(0.0, 0.0, 8.0, glow));
 /// })
 /// ```
 ///
@@ -494,14 +494,14 @@ impl Theme {
             c.button = Style::default()
                 .color(cyan)
                 .border(2.0, cyan)
-                .hovered(|s| {
+                .when_hovered(|s| {
                     s.background(cyan)
                         .border_color(cyan)
                         .color(dark)
                         .shadow_of(hot)
                 })
-                .focused(|s| s.shadow_of(hot))
-                .pressed(|s| s.background(shade).color(dark));
+                .when_focused(|s| s.shadow_of(hot))
+                .when_pressed(|s| s.background(shade).color(dark));
             // Inputs sit on `--color-bg-tertiary` and light up when focused.
             // Inputs are borderless and sharp-cornered: a field on a darker ground with the 3 px
             // bar of `.cyber-input` (cyan) or `.cyber-select` (magenta) at its left, painted over
@@ -512,21 +512,21 @@ impl Theme {
                 .radius(0.0)
                 .accent_bar(3.0, cyan)
                 .padding_each(7.0, 11.0, 7.0, 15.0)
-                .focused(|s| s.shadow_of(soft));
+                .when_focused(|s| s.shadow_of(soft));
             c.dropdown = Style::default()
                 .border(0.0, none)
                 .radius(0.0)
                 .accent_bar(3.0, hex(0xff2a6d))
                 .padding_each(7.0, 15.0, 7.0, 19.0)
-                .hovered(|s| s.shadow_of(soft))
-                .focused(|s| s.shadow_of(soft));
+                .when_hovered(|s| s.shadow_of(soft))
+                .when_focused(|s| s.shadow_of(soft));
             c.step_input = Style::default()
                 .border(0.0, none)
                 .radius(0.0)
                 .background(hex(0x181a25))
-                .focused(|s| s.shadow_of(soft));
-            c.checkbox = Style::default().focused(|s| s.shadow_of(hot));
-            c.switch = Style::default().focused(|s| s.shadow_of(hot));
+                .when_focused(|s| s.shadow_of(soft));
+            c.checkbox = Style::default().when_focused(|s| s.shadow_of(hot));
+            c.switch = Style::default().when_focused(|s| s.shadow_of(hot));
             c.scroll_bar = Style::default().color(cyan.with_alpha(0.4));
             // `.cyber-tab`: flat, uppercase-ish chrome on a thin strip, the selected one
             // cyan on a lighter ground (with the glowing line from `Shadows::glow`).
@@ -534,11 +534,11 @@ impl Theme {
                 .radius(0.0)
                 .background(hex(0x12141d))
                 .color(hex(0xb2b7c7))
-                .hovered(|s| s.background(hex(0x1f2230)).color(hex(0xf0f1f5)));
+                .when_hovered(|s| s.background(hex(0x1f2230)).color(hex(0xf0f1f5)));
             c.tab_selected = Style::default()
                 .background(hex(0x181a25))
                 .color(cyan)
-                .hovered(|s| s.background(hex(0x1f2230)).color(cyan));
+                .when_hovered(|s| s.background(hex(0x1f2230)).color(cyan));
             // `.cyber-dropdown__menu`: cyan bar on the left, items brighten to cyan.
             c.popup = Style::default()
                 .border(1.0, hex(0x2a2d3a))
@@ -547,8 +547,8 @@ impl Theme {
                 .padding_each(4.0, 4.0, 4.0, 7.0);
             c.popup_item = Style::default()
                 .color(hex(0xb2b7c7))
-                .hovered(|s| s.color(cyan).background(cyan.with_alpha(0.1)))
-                .focused(|s| s.color(cyan).background(cyan.with_alpha(0.15)));
+                .when_hovered(|s| s.color(cyan).background(cyan.with_alpha(0.1)))
+                .when_focused(|s| s.color(cyan).background(cyan.with_alpha(0.15)));
             c.popup_item_active = Style::default()
                 .color(cyan)
                 .background(cyan.with_alpha(0.15));

@@ -9,7 +9,7 @@ caches its scene, and a signal writes straight into the node that reads it.
   widgets that read it are updated.
 - **Async built in.** Resources, actions, suspense, timers – all cancelled automatically
   when the component that started them goes away.
-- **Typed styles, no CSS.** `.style(|s| s.padding(8.0).hovered(|s| …))`, themes with dark and
+- **Typed styles, no CSS.** `.style(|s| s.padding(8.0).when_hovered(|s| …))`, themes with dark and
   light mode (and the neon Cybercore theme) that restyle every widget, switchable at runtime.
 - **One codebase for Linux (Wayland), Android and the web**, with Windows close behind and
   X11 and macOS following (see [Platforms](#platforms) for what is verified where). The
@@ -187,9 +187,9 @@ button("Save").style(|s| {
     s.background(theme().accent)
         .color(theme().on_accent)             // text color is inherited by labels inside
         .radius(8.0)
-        .hovered(|s| s.background(theme().accent_hover))
-        .pressed(|s| s.background(theme().accent_active))
-        .disabled(|s| s.background(theme().control_disabled))
+        .when_hovered(|s| s.background(theme().accent_hover))
+        .when_pressed(|s| s.background(theme().accent_active))
+        .when_disabled(|s| s.background(theme().control_disabled))
 })
 ```
 

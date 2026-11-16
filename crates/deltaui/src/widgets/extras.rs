@@ -350,7 +350,7 @@ impl crate::view::Widget for ChipView {
                         .radius(999.0)
                         .background(peniko::Color::TRANSPARENT)
                         .border_color(peniko::Color::TRANSPARENT)
-                        .hovered(|s| s.background(theme().control_active))
+                        .when_hovered(|s| s.background(theme().control_active))
                 })
                 .label(crate::i18n::ui("remove"))
                 .tooltip(crate::i18n::ui("remove"))
@@ -400,8 +400,10 @@ impl crate::view::Widget for ChipView {
                 } else {
                     s.background(t.control)
                 };
-                s.when(clickable, |s| s.hovered(|s| s.background(t.control_hover)))
-                    .focused(|s| s.border_color(t.focus))
+                s.when(clickable, |s| {
+                    s.when_hovered(|s| s.background(t.control_hover))
+                })
+                .when_focused(|s| s.border_color(t.focus))
             })
             .build()
     }
@@ -1068,9 +1070,9 @@ impl crate::view::Widget for AccordionView {
                         s.fill_width()
                             .padding_xy(8.0, 10.0)
                             .rounded()
-                            .hovered(|s| s.background(t.control_hover))
+                            .when_hovered(|s| s.background(t.control_hover))
                             .border(crate::theme::border_width(), peniko::Color::TRANSPARENT)
-                            .focused(|s| s.border_color(t.focus))
+                            .when_focused(|s| s.border_color(t.focus))
                     })
                     .into_any(),
             );

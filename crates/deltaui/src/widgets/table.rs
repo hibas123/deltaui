@@ -348,7 +348,7 @@ impl<T: Clone + PartialEq + 'static> crate::view::Widget for TableView<T> {
             let width = cell_width(widths, index);
             let cell = element.style(move |s| {
                 width(s.padding_xy(8.0, 6.0).rounded_small()).when(sortable, |s| {
-                    s.hovered(|s| s.background(theme().control_hover))
+                    s.when_hovered(|s| s.background(theme().control_hover))
                 })
             });
             header.push(match column.width {
@@ -642,7 +642,7 @@ fn resize_handle(widths: Signal<Vec<Width>>, column: usize) -> impl View {
             if dragging.get() {
                 s.background(theme().accent.with_alpha(0.5))
             } else {
-                s.hovered(|s| s.background(theme().border))
+                s.when_hovered(|s| s.background(theme().border))
             }
         })
         .on_drag(move |d| {

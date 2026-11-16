@@ -181,7 +181,7 @@ pub(crate) fn main_button(
             s.background(color)
                 .border_color(color)
                 .color(t.on_accent)
-                .hovered(|s| s.background(color.with_alpha(0.85)))
+                .when_hovered(|s| s.background(color.with_alpha(0.85)))
         })
         .build()
 }

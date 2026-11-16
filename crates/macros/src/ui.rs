@@ -543,7 +543,8 @@ fn gen_style_items<'a>(items: impl IntoIterator<Item = &'a StyleItem>) -> TokenS
         StyleItem::Set(name, Some(value)) => quote_spanned!(name.span()=> .#name(#value)),
         StyleItem::Variant(name, nested) => {
             let nested = gen_style_items(nested);
-            quote!(.#name(move |s| s #nested))
+            let method = syn::Ident::new(&format!("when_{name}"), name.span());
+            quote!(.#method(move |s| s #nested))
         }
         StyleItem::When(cond, nested) => {
             let nested = gen_style_items(nested);

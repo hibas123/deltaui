@@ -228,8 +228,8 @@ fn item_style(s: crate::Style) -> crate::Style {
         .rounded_small()
         .fill_width()
         // Translucent, so the inherited text color stays readable in both themes.
-        .focused(|s| s.background(t.accent.with_alpha(0.28)))
-        .disabled(|s| s.color(t.text_disabled));
+        .when_focused(|s| s.background(t.accent.with_alpha(0.28)))
+        .when_disabled(|s| s.color(t.text_disabled));
     crate::theme::popup_item_style(s, false)
 }
 
@@ -722,9 +722,9 @@ pub(crate) fn button_style(s: crate::Style) -> crate::Style {
         .rounded()
         .background(t.control)
         .border(crate::theme::border_width(), t.border)
-        .hovered(|s| s.background(t.control_hover).border_color(t.border_hover))
-        .pressed(|s| s.background(t.control_active))
-        .focused(|s| s.border_color(t.focus))
+        .when_hovered(|s| s.background(t.control_hover).border_color(t.border_hover))
+        .when_pressed(|s| s.background(t.control_active))
+        .when_focused(|s| s.border_color(t.focus))
 }
 
 // --- MARK: Menu bar
@@ -853,8 +853,8 @@ impl crate::view::Widget for MenuBar {
                         s.padding_xy(crate::space(10.0), crate::space(4.0))
                             .rounded_small()
                             .when(open.get(), |s| s.background(t.control_active))
-                            .hovered(|s| s.background(t.control_hover))
-                            .focused(|s| s.background(t.control_hover))
+                            .when_hovered(|s| s.background(t.control_hover))
+                            .when_focused(|s| s.background(t.control_hover))
                     })
                     .into_any(),
             );

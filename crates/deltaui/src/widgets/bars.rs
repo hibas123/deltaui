@@ -22,10 +22,10 @@ fn flat_button(s: crate::Style) -> crate::Style {
         .rounded()
         .background(peniko::Color::TRANSPARENT)
         .border(0.0, peniko::Color::TRANSPARENT)
-        .hovered(|s| s.background(t.control_hover))
-        .pressed(|s| s.background(t.control_active))
+        .when_hovered(|s| s.background(t.control_hover))
+        .when_pressed(|s| s.background(t.control_active))
         .border(crate::theme::border_width(), peniko::Color::TRANSPARENT)
-        .focused(|s| s.border_color(t.focus))
+        .when_focused(|s| s.border_color(t.focus))
 }
 
 // --- MARK: Segmented control
@@ -159,10 +159,10 @@ impl<T: Clone + PartialEq + 'static> crate::view::Widget for SegmentedView<T> {
                     let s = if is_selected() {
                         s.background(t.accent).color(t.on_accent)
                     } else {
-                        s.hovered(|s| s.background(t.control_hover))
+                        s.when_hovered(|s| s.background(t.control_hover))
                     };
                     s.border(crate::theme::border_width(), peniko::Color::TRANSPARENT)
-                        .focused(|s| s.border_color(t.focus))
+                        .when_focused(|s| s.border_color(t.focus))
                 })
                 .disabled(move || disabled);
             segments.push(match self.tooltips.get(index) {
@@ -840,10 +840,10 @@ impl<K: Clone + PartialEq + 'static> crate::view::Widget for SidebarView<K> {
                             s.background(t.accent.with_alpha(0.18)).color(t.text)
                         } else {
                             s.color(t.text_muted)
-                                .hovered(|s| s.background(t.control_hover))
+                                .when_hovered(|s| s.background(t.control_hover))
                         }
                         .border(crate::theme::border_width(), peniko::Color::TRANSPARENT)
-                        .focused(|s| s.border_color(t.focus))
+                        .when_focused(|s| s.border_color(t.focus))
                     });
                     children.push(
                         crate::widgets::tooltip_view(item, move || {

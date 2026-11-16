@@ -133,7 +133,7 @@ impl crate::view::Widget for CarouselView {
                         .background(Color::from_rgba8(0, 0, 0, 120))
                         .border_color(Color::TRANSPARENT)
                         .color(Color::WHITE)
-                        .hovered(|s| s.background(Color::from_rgba8(0, 0, 0, 170)))
+                        .when_hovered(|s| s.background(Color::from_rgba8(0, 0, 0, 170)))
                 })
                 .label(label.clone())
                 .tooltip(label)
@@ -239,7 +239,7 @@ impl crate::view::Widget for CarouselView {
         .style(|s| {
             s.fill_width()
                 .border(crate::theme::border_width(), Color::TRANSPARENT)
-                .focused(|s| s.border_color(theme().focus))
+                .when_focused(|s| s.border_color(theme().focus))
         })
         .build()
     }
@@ -384,7 +384,7 @@ pub fn image_viewer(source: impl Fn() -> ImageSource + 'static) -> ImageViewerVi
                         .background(Color::from_rgba8(0, 0, 0, 140))
                         .border_color(Color::TRANSPARENT)
                         .color(Color::WHITE)
-                        .hovered(|s| s.background(Color::from_rgba8(0, 0, 0, 190)))
+                        .when_hovered(|s| s.background(Color::from_rgba8(0, 0, 0, 190)))
                 })
                 .label(tip.clone())
                 .tooltip(tip)

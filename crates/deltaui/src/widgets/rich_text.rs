@@ -958,7 +958,7 @@ pub fn link(label: impl IntoText + 'static, on_click: impl FnMut() + 'static) ->
                 s.radius(3.0)
                     .color(theme().accent)
                     .border(crate::theme::border_width(), Color::TRANSPARENT)
-                    .focused(|s| s.border_color(theme().focus))
+                    .when_focused(|s| s.border_color(theme().focus))
             })
             .build()
     })

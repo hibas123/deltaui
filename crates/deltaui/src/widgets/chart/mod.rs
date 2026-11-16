@@ -294,8 +294,8 @@ fn legend_item(
     element
         .style(|s| {
             s.radius(4.0)
-                .hovered(|s| s.background(theme().control_hover))
-                .focused(|s| s.border_color(theme().focus))
+                .when_hovered(|s| s.background(theme().control_hover))
+                .when_focused(|s| s.border_color(theme().focus))
         })
         .build()
 }

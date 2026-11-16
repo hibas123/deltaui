@@ -109,7 +109,10 @@ impl crate::view::Widget for CollapsibleView {
             },
         );
         with_tree(|t| t.set_cursor(header.id, crate::tree::Cursor::Pointer));
-        let header = header.style(|s| s.rounded_small().focused(|s| s.border(1.5, theme().focus)));
+        let header = header.style(|s| {
+            s.rounded_small()
+                .when_focused(|s| s.border(1.5, theme().focus))
+        });
         column((header, body))
             .style(|s| s.gap(crate::space(6.0)))
             .build()

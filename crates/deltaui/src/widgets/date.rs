@@ -101,7 +101,7 @@ fn spin_field(value: Signal<i64>, max: i64) -> Element {
                     .background(peniko::Color::TRANSPARENT)
                     .border_color(peniko::Color::TRANSPARENT)
                     .color(theme().text_muted)
-                    .hovered(|s| s.background(theme().control_hover))
+                    .when_hovered(|s| s.background(theme().control_hover))
             })
             .tooltip(label)
     };
@@ -395,9 +395,9 @@ fn day_cell(
                 s.color(t.text_disabled)
             } else if outside {
                 s.color(t.text_muted)
-                    .hovered(|s| s.background(t.control_hover))
+                    .when_hovered(|s| s.background(t.control_hover))
             } else {
-                s.hovered(|s| s.background(t.control_hover))
+                s.when_hovered(|s| s.background(t.control_hover))
             };
             let s = if date == today && !selected {
                 s.border(crate::theme::border_width(), t.accent)
@@ -405,7 +405,7 @@ fn day_cell(
                 s
             };
             s.border(2.0, peniko::Color::TRANSPARENT)
-                .focused(|s| s.border_color(t.focus))
+                .when_focused(|s| s.border_color(t.focus))
         })
         .into_any()
 }

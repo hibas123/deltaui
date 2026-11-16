@@ -76,9 +76,9 @@ fn styling_example() {
             s.background(theme().accent)
                 .color(theme().on_accent)
                 .radius(8.0)
-                .hovered(|s| s.background(theme().accent_hover))
-                .pressed(|s| s.background(theme().accent_active))
-                .disabled(|s| s.background(theme().control_disabled))
+                .when_hovered(|s| s.background(theme().accent_hover))
+                .when_pressed(|s| s.background(theme().accent_active))
+                .when_disabled(|s| s.background(theme().control_disabled))
         })
     });
 }

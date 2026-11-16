@@ -12,8 +12,8 @@ use peniko::Color;
 ///     s.padding(8.0)
 ///         .background(rgb(30, 30, 40))
 ///         .radius(6.0)
-///         .hovered(|s| s.background(rgb(50, 50, 60)))
-///         .pressed(|s| s.background(rgb(20, 20, 30)))
+///         .when_hovered(|s| s.background(rgb(50, 50, 60)))
+///         .when_pressed(|s| s.background(rgb(20, 20, 30)))
 /// })
 /// ```
 ///
@@ -421,26 +421,54 @@ impl Style {
     }
 
     /// Overrides applied while the pointer is over the widget.
-    pub fn hovered(self, f: impl FnOnce(Self) -> Self) -> Self {
+    pub fn when_hovered(self, f: impl FnOnce(Self) -> Self) -> Self {
         self.variant(Variant::Hovered, f)
     }
 
     /// Overrides applied while the widget has keyboard focus.
-    pub fn focused(self, f: impl FnOnce(Self) -> Self) -> Self {
+    pub fn when_focused(self, f: impl FnOnce(Self) -> Self) -> Self {
         self.variant(Variant::Focused, f)
     }
 
     /// Overrides applied while the widget is being pressed.
-    pub fn pressed(self, f: impl FnOnce(Self) -> Self) -> Self {
+    pub fn when_pressed(self, f: impl FnOnce(Self) -> Self) -> Self {
         self.variant(Variant::Pressed, f)
     }
 
-    /// Overrides applied while the widget is disabled.
-    pub fn disabled(self, f: impl FnOnce(Self) -> Self) -> Self {
+    /// Overrides applied while the widget (or one of its parents) is disabled. Disabling a
+    /// view is [`ViewExt::disabled`](crate::ViewExt::disabled).
+    pub fn when_disabled(self, f: impl FnOnce(Self) -> Self) -> Self {
         self.variant(Variant::Disabled, f)
     }
 
-    /// Overrides applied in an interaction state; [`hovered`](Self::hovered) and friends are shortcuts.
+    #[deprecated(since = "0.1.0", note = "use `when_hovered`")]
+    #[doc(hidden)]
+    pub fn hovered(self, f: impl FnOnce(Self) -> Self) -> Self {
+        self.when_hovered(f)
+    }
+
+    #[deprecated(since = "0.1.0", note = "use `when_focused`")]
+    #[doc(hidden)]
+    pub fn focused(self, f: impl FnOnce(Self) -> Self) -> Self {
+        self.when_focused(f)
+    }
+
+    #[deprecated(since = "0.1.0", note = "use `when_pressed`")]
+    #[doc(hidden)]
+    pub fn pressed(self, f: impl FnOnce(Self) -> Self) -> Self {
+        self.when_pressed(f)
+    }
+
+    #[deprecated(
+        since = "0.1.0",
+        note = "use `when_disabled`; disabling a view is `ViewExt::disabled`"
+    )]
+    #[doc(hidden)]
+    pub fn disabled(self, f: impl FnOnce(Self) -> Self) -> Self {
+        self.when_disabled(f)
+    }
+
+    /// Overrides applied in an interaction state; [`when_hovered`](Self::when_hovered) and friends are shortcuts.
     pub fn variant(mut self, variant: Variant, f: impl FnOnce(Self) -> Self) -> Self {
         let style = f(Style::default());
         self.variants.retain(|(v, _)| *v != variant);

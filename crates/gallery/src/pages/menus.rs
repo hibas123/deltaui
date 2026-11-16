@@ -48,7 +48,7 @@ pub fn menus() -> impl View {
                                     menu().item("notes.md", say("notes.md")).item("plan.md", say("plan.md"))
                                 })
                                 .separator()
-                                .item(menu_item("Close").disabled(|| true), say("close"))
+                                .item(menu_item("Close").disabled(true), say("close"))
                         })
                         .menu("Edit", move || {
                             menu()

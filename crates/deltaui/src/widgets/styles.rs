@@ -25,10 +25,10 @@ pub(crate) fn button(s: Style) -> Style {
         let themed = frame(t, Style::default())
             .padding_xy(sp(t, 14.0), sp(t, 6.0))
             .background(t.control)
-            .hovered(|s| s.background(t.control_hover).border_color(t.border_hover))
-            .focused(|s| s.border_color(t.focus))
-            .pressed(|s| s.background(t.control_active))
-            .disabled(|s| s.background(t.control_disabled).border_color(t.border));
+            .when_hovered(|s| s.background(t.control_hover).border_color(t.border_hover))
+            .when_focused(|s| s.border_color(t.focus))
+            .when_pressed(|s| s.background(t.control_active))
+            .when_disabled(|s| s.background(t.control_disabled).border_color(t.border));
         // A hover background of the component keeps the label as it is.
         let mut themed = with_component(themed, &t.components.button);
         if t.components.button.sets_hover_background()
@@ -38,7 +38,7 @@ pub(crate) fn button(s: Style) -> Style {
                 .is_none()
             && let Some(c) = t.components.button.text_color()
         {
-            themed = themed.hovered(|s| s.color(c));
+            themed = themed.when_hovered(|s| s.color(c));
         }
         themed.merged(&s)
     })
@@ -61,19 +61,19 @@ pub(crate) fn button_kind(kind: ButtonKind, s: Style) -> Style {
             .background(t.accent)
             .border_color(t.accent)
             .color(t.on_accent)
-            .hovered(|s| s.background(t.accent_hover).border_color(t.accent_hover))
-            .pressed(|s| s.background(t.accent_active)),
+            .when_hovered(|s| s.background(t.accent_hover).border_color(t.accent_hover))
+            .when_pressed(|s| s.background(t.accent_active)),
         ButtonKind::Danger => Style::default()
             .color(t.danger)
             .border_color(t.danger.with_alpha(0.6))
-            .hovered(|s| s.background(t.danger.with_alpha(0.12)))
-            .pressed(|s| s.background(t.danger.with_alpha(0.2))),
+            .when_hovered(|s| s.background(t.danger.with_alpha(0.12)))
+            .when_pressed(|s| s.background(t.danger.with_alpha(0.2))),
         ButtonKind::Ghost => Style::default()
             .background(Color::TRANSPARENT)
             .border(0.0, Color::TRANSPARENT)
             .color(t.text_muted)
-            .hovered(|s| s.background(t.control_hover).color(t.text))
-            .pressed(|s| s.background(t.control_active)),
+            .when_hovered(|s| s.background(t.control_hover).color(t.text))
+            .when_pressed(|s| s.background(t.control_active)),
     });
     button(over.merged(&s))
 }
@@ -84,9 +84,9 @@ pub(crate) fn text_input(s: Style) -> Style {
             .border_color(t.border_input)
             .padding_xy(sp(t, 10.0), sp(t, 6.0))
             .background(t.input_background)
-            .hovered(|s| s.border_color(t.border_hover))
-            .focused(|s| s.border_color(t.focus))
-            .disabled(|s| s.background(t.control_disabled));
+            .when_hovered(|s| s.border_color(t.border_hover))
+            .when_focused(|s| s.border_color(t.focus))
+            .when_disabled(|s| s.background(t.control_disabled));
         with_component(themed, &t.components.text_input).merged(&s)
     })
 }

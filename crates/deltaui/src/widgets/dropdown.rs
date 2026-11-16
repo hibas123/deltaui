@@ -182,7 +182,7 @@ fn row_style(highlighted: bool) -> impl Fn(crate::Style) -> crate::Style {
             .padding_xy(10.0, 0.0)
             .rounded_small()
             .when(highlighted, |s| s.background(t.accent.with_alpha(0.28)))
-            .disabled(|s| s.color(t.text_disabled));
+            .when_disabled(|s| s.color(t.text_disabled));
         crate::theme::popup_item_style(s, highlighted)
     }
 }

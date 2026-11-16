@@ -111,3 +111,13 @@ What apps reached into the tree for has a modifier now:
 | `with_tree(\|t\| t.rect_of(id))` | `r.rect()` with `view.node_ref(&r)`, or `rect_of(id)` (an `Option`) |
 | `text(s).clip()` | unchanged (now the general `clip()`) |
 | `harness` + `with_tree(\|t\| t.rect_of(id))` | `harness.rect_of(id)` |
+
+## Style states
+
+| 0.0 | 0.1 |
+|---|---|
+| `s.hovered(\|s\| ..)` | `s.when_hovered(\|s\| ..)` |
+| `s.focused(..)`, `s.pressed(..)`, `s.disabled(..)` | `s.when_focused(..)`, `s.when_pressed(..)`, `s.when_disabled(..)` |
+| `.disabled(\|\| true)` | `.disabled(true)` |
+
+Inside `ui!` style blocks nothing changes: `style: { hovered { background: .. } }`.

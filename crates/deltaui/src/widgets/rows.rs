@@ -308,7 +308,7 @@ where
                         .rounded()
                         .when(hovered.get(), |s| s.background(t.control_hover))
                         .border(crate::theme::border_width(), peniko::Color::TRANSPARENT)
-                        .focused(|s| s.border_color(t.focus));
+                        .when_focused(|s| s.border_color(t.focus));
                     // Where the dragged row will land.
                     if over.get() {
                         s.border(2.0, t.accent)

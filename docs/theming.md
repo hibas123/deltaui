@@ -72,7 +72,7 @@ Theme::dark().component(|c| {
     c.button = Style::default()
         .radius(0.0)
         .border(1.0, neon)
-        .hovered(|s| s.background(neon).color(black).shadow(0.0, 0.0, 8.0, neon));
+        .when_hovered(|s| s.background(neon).color(black).shadow(0.0, 0.0, 8.0, neon));
     c.card = Style::default().corner_marks(30.0, 2.0, neon);
 })
 ```

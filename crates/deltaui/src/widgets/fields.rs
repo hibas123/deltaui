@@ -258,7 +258,7 @@ impl crate::view::Widget for PasswordInputView {
                 .background(peniko::Color::TRANSPARENT)
                 .border_color(peniko::Color::TRANSPARENT)
                 .color(theme().text_muted)
-                .hovered(|s| s.background(theme().control_hover))
+                .when_hovered(|s| s.background(theme().control_hover))
         });
         crate::row((field, toggle)).style(|s| s.gap(4.0)).build()
     }
@@ -406,7 +406,7 @@ impl crate::view::Widget for SearchFieldView {
                             .background(peniko::Color::TRANSPARENT)
                             .border_color(peniko::Color::TRANSPARENT)
                             .color(theme().text_muted)
-                            .hovered(|s| s.background(theme().control_hover))
+                            .when_hovered(|s| s.background(theme().control_hover))
                     })
                     .label(crate::i18n::ui("clear"))
                     .tooltip(crate::i18n::ui("clear"))
