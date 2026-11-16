@@ -220,7 +220,7 @@ impl Tree {
             }
             let (h, p, c, f) = {
                 let w = self.win(win);
-                (w.hovered, w.pressed, w.captured, w.focused)
+                (w.hovered, w.pressed, w.captured.clone(), w.focused)
             };
             if h.is_some_and(|x| gone.contains(&x)) {
                 self.set_hot(win, None, &mut sink);
@@ -228,8 +228,10 @@ impl Tree {
             if p.is_some_and(|x| gone.contains(&x)) {
                 self.set_active(win, None);
             }
-            if c.is_some_and(|(x, _)| gone.contains(&x)) {
-                self.win_mut(win).captured = None;
+            if c.iter().any(|(x, _)| gone.contains(x)) {
+                self.win_mut(win)
+                    .captured
+                    .retain(|(x, _)| !gone.contains(x));
             }
             if let Some(x) = f.filter(|x| gone.contains(x)) {
                 let was_text_input = self.node(x).h.text.is_some();
@@ -435,20 +437,25 @@ impl Tree {
         match ev.phase {
             Phase::Down if ev.button == 0 => {
                 // (A bar drag whose release got lost ends here.)
-                self.bar_drag = None;
-                if let Some(grab) = self.bar_hit(hit, x, y) {
+                if self.bar_pointer == ev.id {
+                    self.bar_drag = None;
+                }
+                if self.bar_drag.is_none()
+                    && let Some(grab) = self.bar_hit(hit, x, y)
+                {
                     self.bar_drag = Some(grab);
+                    self.bar_pointer = ev.id;
                     self.drag_bar(x, y);
                     // The thumb shows that it is held.
                     self.mark_window_dirty(win);
                     return calls;
                 }
             }
-            Phase::Move if self.bar_drag.is_some() => {
+            Phase::Move if self.bar_drag.is_some() && self.bar_pointer == ev.id => {
                 self.drag_bar(x, y);
                 return calls;
             }
-            Phase::Up | Phase::Cancel if self.bar_drag.is_some() => {
+            Phase::Up | Phase::Cancel if self.bar_drag.is_some() && self.bar_pointer == ev.id => {
                 self.bar_drag = None;
                 self.mark_window_dirty(win);
                 return calls;
@@ -677,8 +684,14 @@ impl Tree {
                     .copied()
                     .find(|i| self.node(*i).h.click.is_some() && !self.is_disabled(*i));
                 self.set_active(win, click_target.or(hit));
-                self.win_mut(win).captured = None;
-                self.press_target = if ev.button == 0 { click_target } else { None };
+                // Each pointer has its own press; one whose release got lost ends here.
+                self.win_mut(win).captured.retain(|(_, p)| *p != ev.id);
+                self.press_target.retain(|(p, _)| *p != ev.id);
+                if ev.button == 0
+                    && let Some(t) = click_target
+                {
+                    self.press_target.push((ev.id, t));
+                }
                 for id in chain {
                     if self.is_disabled(id) {
                         break;
@@ -689,8 +702,8 @@ impl Tree {
                             h(&p);
                         }));
                         // A pointer handler gets the moves and the release that follow.
-                        self.win_mut(win).captured = Some((id, ev.id));
-                        self.press_target = None;
+                        self.win_mut(win).captured.push((id, ev.id));
+                        self.press_target.retain(|(p, _)| *p != ev.id);
                         break;
                     }
                 }
@@ -707,7 +720,8 @@ impl Tree {
                         }));
                     }
                 }
-                if let Some((cap, _)) = self.win(win).captured {
+                let captured = self.win(win).captured.iter().find(|(_, p)| *p == ev.id);
+                if let Some(&(cap, _)) = captured {
                     if self.exists(cap)
                         && let Some(h) = self.node(cap).h.pointer.clone()
                     {
@@ -742,7 +756,11 @@ impl Tree {
                     }
                 }
                 self.win_mut(win).observing.retain(|(_, pid)| *pid != ev.id);
-                let captured = self.win_mut(win).captured.take();
+                let captured = {
+                    let caps = &mut self.win_mut(win).captured;
+                    let i = caps.iter().position(|(_, p)| *p == ev.id);
+                    i.map(|i| caps.remove(i))
+                };
                 if let Some((cap, _)) = captured
                     && self.exists(cap)
                     && let Some(h) = self.node(cap).h.pointer.clone()
@@ -752,8 +770,14 @@ impl Tree {
                         h(&p);
                     }));
                 }
-                let target = self.press_target.take();
-                self.set_active(win, None);
+                let target = self
+                    .press_target
+                    .iter()
+                    .position(|(p, _)| *p == ev.id)
+                    .map(|i| self.press_target.remove(i).1);
+                // Another finger still holding a button keeps it pressed.
+                let still = self.press_target.last().map(|(_, t)| *t);
+                self.set_active(win, still.filter(|t| self.exists(*t)));
                 self.set_hot(win, if ev.touch { None } else { hit }, &mut calls);
                 if ev.phase == Phase::Up
                     && let Some(t) = target
@@ -1266,10 +1290,10 @@ pub fn preedit(win: WinId, s: &str, cursor: Option<(usize, usize)>) -> bool {
     }
 }
 
-/// Cancels the click of the press in progress (a drag started on a button inside a card).
+/// Cancels the click of the presses in progress (a drag started on a button inside a card).
 pub fn cancel_press() {
     with_tree(|t| {
-        t.press_target = None;
+        t.press_target.clear();
     });
 }
 

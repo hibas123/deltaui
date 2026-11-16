@@ -330,7 +330,8 @@ pub(crate) struct Win {
     pub(crate) background: Color,
     pub(crate) hovered: Option<NodeId>,
     pub(crate) pressed: Option<NodeId>,
-    pub(crate) captured: Option<(NodeId, u64)>,
+    /// Pointer handlers that took a pointer on its press: the node and the pointer.
+    pub(crate) captured: Vec<(NodeId, u64)>,
     /// Observers of the presses in progress: the node and the pointer.
     pub(crate) observing: Vec<(NodeId, u64)>,
     pub(crate) focused: Option<NodeId>,
@@ -349,9 +350,12 @@ pub struct Tree {
     /// The gap of rows and columns without a gap of their own.
     pub stack_gap: f32,
     pub stats: Stats,
-    pub(crate) press_target: Option<NodeId>,
+    /// What each pointer that is down would click on release: the pointer and the node.
+    pub(crate) press_target: Vec<(u64, NodeId)>,
     /// A scroll bar thumb being dragged: area, vertical, grab offset along the bar.
     pub(crate) bar_drag: Option<(NodeId, bool, f64)>,
+    /// The pointer that drags the thumb.
+    pub(crate) bar_pointer: u64,
     /// A finger that may scroll a scroll area (it does once it has moved a little).
     pub(crate) touch_scroll: Option<TouchScroll>,
     /// Modifier keys as of the last input event.
@@ -441,8 +445,9 @@ impl Tree {
             disabled_text_color: Color::from_rgb8(120, 124, 135),
             stack_gap: 8.0,
             stats: Stats::default(),
-            press_target: None,
+            press_target: Vec::new(),
             bar_drag: None,
+            bar_pointer: 0,
             touch_scroll: None,
             mods: Default::default(),
             dirty: true,
@@ -1448,7 +1453,7 @@ impl Tree {
             background,
             hovered: None,
             pressed: None,
-            captured: None,
+            captured: Vec::new(),
             observing: Vec::new(),
             focused: None,
             cursor: Cursor::Default,
