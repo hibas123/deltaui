@@ -959,12 +959,13 @@ impl ApplicationHandler<Wake> for Host {
                     P::Scroll(s) => {
                         use ui_events::ScrollDelta;
                         let (x, y) = (s.state.position.x / scale, s.state.position.y / scale);
+                        let (line, page) = crate::theme::theme_peek(|t| t.wheel_steps());
                         let (dx, dy) = match s.delta {
                             ScrollDelta::LineDelta(x, y) => {
-                                (-(x as f64) * 48.0, -(y as f64) * 48.0)
+                                (-(x as f64) * line, -(y as f64) * line)
                             }
                             ScrollDelta::PageDelta(x, y) => {
-                                (-(x as f64) * 400.0, -(y as f64) * 400.0)
+                                (-(x as f64) * page, -(y as f64) * page)
                             }
                             ScrollDelta::PixelDelta(p) => (-p.x / scale, -p.y / scale),
                         };

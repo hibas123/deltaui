@@ -356,11 +356,8 @@ impl Fragment {
                 b.flex_direction = dir;
                 b.align_items = align;
             });
-            t.set_style(e.id, {
-                let mut s = crate::Style::default();
-                s = s.gap(8.0);
-                s
-            });
+            // Its items are spaced like a row's or column's (the theme's gap).
+            t.set_stack(e.id, true);
         });
         e
     }

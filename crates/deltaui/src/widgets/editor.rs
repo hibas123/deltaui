@@ -355,20 +355,17 @@ impl Ed {
         })
     }
 
-    /// The vertical scroll bar of a text area whose text is taller than it: (thumb start,
-    /// thumb length, how far the text can scroll).
+    /// The scroll bar of a text area whose text is taller than it: (thumb start, thumb length,
+    /// how far the text can scroll).
     fn bar(&mut self) -> Option<(f64, f64, f64)> {
         if !self.multiline || self.size.1 <= 0.0 {
             return None;
         }
         let total = with_fonts(|fo| self.editor.layout(&mut fo.fcx, &mut fo.lcx).height()) as f64;
         let max = total - self.size.1;
-        if max <= 0.5 {
-            return None;
-        }
-        let h = self.size.1;
-        let len = (h * h / total).clamp(24.0_f64.min(h), h);
-        Some((self.scroll.1 / max * (h - len), len, max))
+        let (start, len) =
+            crate::scrollbar::Look::current().thumb_span(self.size.1, max, self.scroll.1)?;
+        Some((start, len, max))
     }
 
     fn ensure_caret_visible(&mut self) {
@@ -452,12 +449,9 @@ impl Ed {
             }
         }
         if let Some((y, len, _)) = self.bar() {
-            let x = size.width;
-            p.fill(
-                kurbo::RoundedRect::new(x - 7.0, y, x - 3.0, y + len, 2.0),
-                t.text_disabled.with_alpha(0.55),
-            )
-            .draw();
+            let area = Rect::new(0.0, 0.0, size.width, size.height);
+            let active = self.bar_drag.is_some();
+            crate::scrollbar::Look::of(&t).paint(p, Affine::IDENTITY, area, true, (y, len), active);
         }
         let color = if disabled { t.text_disabled } else { t.text };
         with_fonts(|fo| {
@@ -496,7 +490,11 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
     let password = cfg.password;
     let autofocus = cfg.autofocus;
     let ed = Rc::new(RefCell::new(Ed::new(&cfg)));
-    ed.borrow_mut().set_text(&value.get_untracked());
+    {
+        let mut e = ed.borrow_mut();
+        e.set_text(&value.get_untracked());
+        e.with_driver(|d| d.move_to_text_end());
+    }
 
     let measure_ed = ed.clone();
     let draw_ed = ed.clone();
@@ -926,7 +924,7 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
                 Phase::Down
                     if e.button == 0
                         && !e.touch
-                        && x >= state.size.0 - 12.0
+                        && x >= state.size.0 - crate::scrollbar::Look::current().grab_zone
                         && state.bar().is_some() =>
                 {
                     let (start, len, max) = state.bar().unwrap();
@@ -936,21 +934,25 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
                         len / 2.0
                     };
                     state.bar_drag = Some(grab);
-                    let track = (state.size.1 - len).max(1.0);
-                    state.scroll.1 = ((y - grab) / track * max).clamp(0.0, max);
+                    let look = crate::scrollbar::Look::current();
+                    state.scroll.1 = look.offset_for(state.size.1, len, max, y - grab);
                     drop(state);
                     touch(leaf, false);
                 }
                 Phase::Move if state.bar_drag.is_some() => {
                     let grab = state.bar_drag.unwrap();
                     if let Some((_, len, max)) = state.bar() {
-                        let track = (state.size.1 - len).max(1.0);
-                        state.scroll.1 = ((y - grab) / track * max).clamp(0.0, max);
+                        let look = crate::scrollbar::Look::current();
+                        state.scroll.1 = look.offset_for(state.size.1, len, max, y - grab);
                     }
                     drop(state);
                     touch(leaf, false);
                 }
-                Phase::Up | Phase::Cancel if state.bar_drag.is_some() => state.bar_drag = None,
+                Phase::Up | Phase::Cancel if state.bar_drag.is_some() => {
+                    state.bar_drag = None;
+                    drop(state);
+                    touch(leaf, false);
+                }
                 Phase::Down if e.button == 0 => {
                     let now = Instant::now();
                     let pos = Point::new(e.wx, e.wy);

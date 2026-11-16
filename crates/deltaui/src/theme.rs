@@ -101,6 +101,40 @@ pub struct Theme {
     pub scrim: Option<Color>,
     /// Colors of the [`terminal`](crate::terminal).
     pub terminal: TerminalColors,
+    /// Scroll bars and how far the mouse wheel scrolls.
+    pub scrollbar: ScrollbarStyle,
+}
+
+/// The look of scroll bars (scroll areas, lists, text areas) and the wheel's scroll step;
+/// anything unset follows the other tokens.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ScrollbarStyle {
+    /// Color of the thumb (default: [`Theme::text_muted`], translucent).
+    pub thumb: Option<Color>,
+    /// Color of the thumb while it is dragged (default: [`Theme::text_muted`], less translucent).
+    pub thumb_active: Option<Color>,
+    /// Thickness of the thumb in px (default 4).
+    pub width: Option<f64>,
+    /// Space between the thumb and the edge of the area in px (default 3).
+    pub margin: Option<f64>,
+    /// Shortest thumb in px (default 24).
+    pub min_thumb: Option<f64>,
+    /// How far from the edge a press grabs the bar, in px (default 12).
+    pub grab_zone: Option<f64>,
+    /// How far one line of the mouse wheel scrolls, in px (default 48).
+    pub wheel_line: Option<f64>,
+    /// How far one page of the mouse wheel scrolls, in px (default 400).
+    pub wheel_page: Option<f64>,
+}
+
+impl Theme {
+    /// How far one line and one page of the mouse wheel scroll, in px (see [`ScrollbarStyle`]).
+    pub fn wheel_steps(&self) -> (f64, f64) {
+        (
+            self.scrollbar.wheel_line.unwrap_or(48.0),
+            self.scrollbar.wheel_page.unwrap_or(400.0),
+        )
+    }
 }
 
 /// Colors of the terminal widget; anything unset is taken from the theme's other colors, so
@@ -328,6 +362,7 @@ impl Theme {
             components: Arc::default(),
             scrim: None,
             terminal: TerminalColors::default(),
+            scrollbar: ScrollbarStyle::default(),
         }
     }
 
@@ -367,6 +402,7 @@ impl Theme {
             components: Arc::default(),
             scrim: None,
             terminal: TerminalColors::default(),
+            scrollbar: ScrollbarStyle::default(),
         }
     }
 
@@ -442,6 +478,11 @@ impl Theme {
             },
             // `--cyber-void-500` at 80%.
             scrim: Some(hex(0x0d0e14).with_alpha(0.8)),
+            scrollbar: ScrollbarStyle {
+                thumb: Some(cyan.with_alpha(0.45)),
+                thumb_active: Some(cyan),
+                ..ScrollbarStyle::default()
+            },
             ..Self::dark()
         }
         .component(|c| {

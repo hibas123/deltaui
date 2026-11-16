@@ -211,33 +211,16 @@ impl Tree {
     }
 
     fn paint_scrollbars(&mut self, id: NodeId, abs: Rect, xf: Affine, out: &mut Scene) {
-        let (mx, my) = self.scroll_max(id);
-        let (sx, sy) = self.node(id).scroll;
-        let thumb = Color::from_rgba8(160, 165, 180, 110);
+        let look = crate::scrollbar::Look::current();
+        let dragged = self
+            .bar_drag
+            .map(|(node, vertical, _)| (node == id).then_some(vertical));
         let mut p = Painter::new(out);
-        if my > 0.5 {
-            let view = abs.height();
-            let total = view + my;
-            let len = (view * view / total).max(24.0).min(view);
-            let y = abs.y0 + (view - len) * (sy / my);
-            p.fill(
-                kurbo::RoundedRect::new(abs.x1 - 7.0, y, abs.x1 - 3.0, y + len, 2.0),
-                thumb,
-            )
-            .transform(xf)
-            .draw();
-        }
-        if mx > 0.5 {
-            let view = abs.width();
-            let total = view + mx;
-            let len = (view * view / total).max(24.0).min(view);
-            let x = abs.x0 + (view - len) * (sx / mx);
-            p.fill(
-                kurbo::RoundedRect::new(x, abs.y1 - 7.0, x + len, abs.y1 - 3.0, 2.0),
-                thumb,
-            )
-            .transform(xf)
-            .draw();
+        for vertical in [true, false] {
+            if let Some(span) = self.bar_span(id, vertical, &look) {
+                let active = dragged.flatten() == Some(vertical);
+                look.paint(&mut p, xf, abs, vertical, span, active);
+            }
         }
     }
 

@@ -61,6 +61,7 @@ pub mod properties;
 pub mod qr;
 mod refresh;
 pub mod router;
+mod scrollbar;
 mod shortcuts;
 mod style;
 pub mod system;
