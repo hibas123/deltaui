@@ -10,6 +10,7 @@ Phase 1 of the audit roadmap.
 
 ### Fixed
 - Event handlers (click, key, focus, hover, pointer, wheel, text, submit, …) run inside the component they were attached in: `use_window()`, `use_context`, `on_cleanup` and `spawn_local` work in them as in the component body. Before, `use_window()` in an `on_click` panicked (INC-04).
+- Nodes that are built but never mounted (a view built and dropped, an update that arrives after its place is gone) are freed when the component they were built in goes. Before, they stayed until the app ended (INC-07).
 
 ## 0.0.39 - 2026-11-16
 

@@ -373,7 +373,51 @@ thread_local! {
 
 /// Runs `f` on the tree of this thread (all windows live in it).
 pub fn with_tree<R>(f: impl FnOnce(&mut Tree) -> R) -> R {
-    TREE.with(|t| f(&mut t.borrow_mut()))
+    TREE.with(|t| {
+        let mut t = t.borrow_mut();
+        if ORPHANS_PENDING.with(|p| p.get()) {
+            t.free_orphans();
+        }
+        f(&mut t)
+    })
+}
+
+thread_local! {
+    /// The nodes built under each owner, to free those that were never mounted when the owner
+    /// goes (INC-07).
+    static BUILT_IN: RefCell<std::collections::HashMap<deltaui_reactive::Owner, Vec<NodeId>>> =
+        RefCell::default();
+    /// Nodes of disposed owners, checked the next time the tree is free.
+    static ORPHANS: RefCell<Vec<NodeId>> = const { RefCell::new(Vec::new()) };
+    static ORPHANS_PENDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Remembers that `id` was built under the current owner.
+fn note_built(id: NodeId) {
+    let Some(owner) = deltaui_reactive::Owner::current() else {
+        return;
+    };
+    let first = BUILT_IN.with(|b| {
+        let mut b = b.borrow_mut();
+        let list = b.entry(owner).or_default();
+        list.push(id);
+        list.len() == 1
+    });
+    if first {
+        deltaui_reactive::on_cleanup(move || {
+            let Some(nodes) = BUILT_IN.with(|b| b.borrow_mut().remove(&owner)) else {
+                return;
+            };
+            ORPHANS.with(|o| o.borrow_mut().extend(nodes));
+            ORPHANS_PENDING.with(|p| p.set(true));
+            // Usually the tree is free now; otherwise the next `with_tree` does it.
+            TREE.with(|t| {
+                if let Ok(mut t) = t.try_borrow_mut() {
+                    t.free_orphans();
+                }
+            });
+        });
+    }
 }
 
 /// Taffy's ids are slotmap keys: the slot is the low 32 bits, the generation sits above.
@@ -503,7 +547,28 @@ impl Tree {
             && self.taffy.style(id).is_ok()
     }
 
+    /// Removes the nodes of disposed owners that never got a parent (built but not mounted)
+    /// with everything below them. Window and layer roots stay: their windows remove them.
+    fn free_orphans(&mut self) {
+        ORPHANS_PENDING.with(|p| p.set(false));
+        let orphans = ORPHANS.with(|o| std::mem::take(&mut *o.borrow_mut()));
+        for id in orphans {
+            if !self.exists(id) || self.node(id).parent.is_some() {
+                continue;
+            }
+            let is_root = self
+                .wins
+                .iter()
+                .flatten()
+                .any(|w| w.root == id || w.layers.iter().any(|l| l.root == id));
+            if !is_root {
+                self.remove_subtree(id);
+            }
+        }
+    }
+
     fn register(&mut self, id: NodeId, base: TStyle) -> NodeId {
+        note_built(id);
         if self.nodes.len() <= ix(id) {
             self.nodes.resize_with(ix(id) + 1, || None);
         }
