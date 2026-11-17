@@ -136,7 +136,8 @@ pub(crate) struct Sink<B: Backend> {
     tolerance: f64,
     error: Option<Error>,
     clips: Vec<LazyClip>,
-    groups: u32,
+    /// The layers each open group pushed (a chain of filters is one layer per filter).
+    groups: Vec<u32>,
     /// The extra paint transform of the image brush resolved last.
     image_scale: Affine,
     /// The glyphs of a run, collected (`glifo` wants to go over them more than once).
@@ -150,7 +151,7 @@ impl<B: Backend> Sink<B> {
             tolerance,
             error: None,
             clips: Vec::new(),
-            groups: 0,
+            groups: Vec::new(),
             image_scale: Affine::IDENTITY,
             glyphs: Vec::new(),
         }
@@ -161,7 +162,7 @@ impl<B: Backend> Sink<B> {
         let result = match self.error {
             Some(error) => Err(error),
             None if !self.clips.is_empty() => Err(Error::Internal("unbalanced clip stack")),
-            None if self.groups != 0 => Err(Error::Internal("unbalanced group stack")),
+            None if !self.groups.is_empty() => Err(Error::Internal("unbalanced group stack")),
             None => Ok(()),
         };
         (self.backend, result)
@@ -225,10 +226,12 @@ impl<B: Backend> Sink<B> {
         }
     }
 
-    fn filters(&mut self, filters: &[Filter]) -> Option<VelloFilter> {
-        let mut graph = FilterGraph::new();
-        let mut last = None;
+    /// One Vello filter per filter of the chain: Vello draws graphs of a single primitive, so a
+    /// chain is drawn as nested layers.
+    fn filters(filters: &[Filter]) -> Vec<VelloFilter> {
+        let mut out = Vec::with_capacity(filters.len());
         for filter in filters {
+            let mut graph = FilterGraph::new();
             let primitive = match *filter {
                 Filter::Flood { color } => FilterPrimitive::Flood { color },
                 Filter::Blur {
@@ -254,12 +257,13 @@ impl<B: Backend> Sink<B> {
                 },
                 Filter::Offset { dx, dy } => FilterPrimitive::Offset { dx, dy },
             };
-            last = Some(graph.add(primitive, None));
+            let output = graph.add(primitive, None);
+            graph.set_output(output);
+            out.push(VelloFilter {
+                graph: Arc::new(graph),
+            });
         }
-        graph.set_output(last?);
-        Some(VelloFilter {
-            graph: Arc::new(graph),
-        })
+        out
     }
 
     /// Pushes every clip that is still lazy for good (before a group opens above them).
@@ -412,7 +416,7 @@ impl<B: Backend> PaintSink for Sink<B> {
             },
             None => None,
         };
-        let filter = self.filters(group.filters);
+        let mut filters = Self::filters(group.filters);
         let clip = group.clip.map(|clip| {
             let (transform, path, fill_rule) = self.clip_to_path(clip);
             self.backend.set_transform(transform);
@@ -422,26 +426,35 @@ impl<B: Backend> PaintSink for Sink<B> {
         if clip.is_none() {
             self.backend.set_transform(Affine::IDENTITY);
         }
+        // The outer layer clips, masks and composites the result of the last filter; the
+        // filters before it are layers inside, the first innermost (it is applied first).
+        let last = filters.pop();
         self.backend.push_layer(
             clip.as_ref(),
             group.composite.blend,
             group.composite.alpha,
             mask,
-            filter,
+            last,
         );
-        self.groups += 1;
+        let layers = 1 + filters.len() as u32;
+        for filter in filters.into_iter().rev() {
+            self.backend
+                .push_layer(None, BlendMode::default(), 1.0, None, Some(filter));
+        }
+        self.groups.push(layers);
     }
 
     fn pop_group(&mut self) {
         if self.error.is_some() {
             return;
         }
-        if self.groups == 0 {
+        let Some(layers) = self.groups.pop() else {
             self.set_error_once(Error::Internal("pop_group underflow"));
             return;
+        };
+        for _ in 0..layers {
+            self.backend.pop_layer();
         }
-        self.backend.pop_layer();
-        self.groups -= 1;
     }
 
     fn fill(&mut self, draw: FillRef<'_>) {

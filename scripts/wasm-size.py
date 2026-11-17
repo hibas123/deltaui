@@ -21,7 +21,7 @@ G={
  'GPU: naga':['naga'],
  'GPU: wgpu/wgpu_core/wgpu_hal/hybrid':['wgpu','wgpu_core','wgpu_hal','wgpu_types','vello_hybrid','imaging_vello_hybrid','imaging_wgpu','web_sys','js_sys','wasm_bindgen'],
  'CPU rasterizer: vello_cpu/common/simd/kurbo':['vello_cpu','vello_common','fearless_simd','kurbo','peniko','imaging_vello_cpu','color','linebender_resource_handle'],
- 'SVG: usvg/resvg/tiny-skia/xml':['usvg','resvg','tiny_skia','tiny_skia_path','roxmltree','svgtypes','simplecss','strict_num','fontdb','data_url','imagesize','xmlwriter','base64','kurbo_svg','siphasher','unicode_script','unicode_vo'],
+ 'SVG: usvg/xml':['usvg','resvg','tiny_skia','tiny_skia_path','roxmltree','svgtypes','simplecss','strict_num','fontdb','data_url','imagesize','xmlwriter','base64','kurbo_svg','siphasher','unicode_script','unicode_vo'],
  'image codecs: png/jpeg/webp/gif':['png','zune_jpeg','zune_core','image_webp','image','fdeflate','miniz_oxide','weezl','gif','crc32fast','adler2','flate2','bytemuck_img'],
  'markdown (pulldown_cmark)':['pulldown_cmark','unicase'],
  'std/core/alloc/hashbrown/dlmalloc':['core','alloc','std','hashbrown','compiler_builtins','dlmalloc','smallvec','__rustc','hashbrown','slotmap','indexmap','bytemuck','memchr','log','tracing','tracing_core','libm','panic_unwind','unwind'],

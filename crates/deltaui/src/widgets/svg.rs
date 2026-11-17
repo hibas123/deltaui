@@ -2,9 +2,10 @@
 //!
 //! SVGs are parsed once (with `usvg`) and drawn as vector paths, so they stay sharp at any
 //! size and scale factor, on desktop and on the web. `currentColor` takes the current text
-//! color, so icons follow the theme and states like hover or disabled. Content that can't
-//! be drawn as paths (filters, masks, patterns, embedded images, blend modes) is rendered
-//! to pixels at the window's real resolution instead.
+//! color, so icons follow the theme and states like hover or disabled. SVGs with filters, masks,
+//! patterns, embedded images or blend modes are drawn into an image on the CPU, at the window's
+//! real resolution, with the same Vello renderer. Filters are drawn when they are a chain of
+//! `feGaussianBlur`, `feDropShadow`, `feOffset` and `feFlood`; others are left out.
 //!
 //! ```no_run
 //! # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
@@ -24,12 +25,13 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use accesskit::Role;
-use imaging::Painter;
+use imaging::record::{self, Scene};
+use imaging::{ClipRef, Composite, Filter, GroupRef, MaskMode, Painter};
 use kurbo::{Affine, BezPath, Cap, Join, Rect, Size, Stroke};
 use peniko::{
-    Blob, Brush, Color, Extend, Fill, Gradient, ImageAlphaType, ImageBrush, ImageData, ImageFormat,
+    BlendMode, Blob, Brush, Color, Compose, Extend, Fill, Gradient, ImageAlphaType, ImageBrush,
+    ImageData, ImageFormat, ImageQuality, Mix,
 };
-use resvg::{tiny_skia, usvg};
 
 use crate::tree::*;
 use crate::view::{Element, bind};
@@ -56,8 +58,6 @@ type RasterKey = (u32, u32, [u8; 4]);
 
 struct SvgData {
     tree: usvg::Tree,
-    /// The source with `currentColor` replaced (re-parsed with a real color for rasterizing).
-    text: String,
     /// Everything can be drawn as paths.
     vector: bool,
     /// Pixel fallback: (width, height, color) → image.
@@ -208,7 +208,6 @@ impl SvgSource {
         let vector = vector_ok(tree.root());
         Ok(Self(Some(Rc::new(SvgData {
             tree,
-            text,
             vector,
             raster: RefCell::new(None),
         }))))
@@ -282,16 +281,16 @@ pub(crate) fn paint_svg(
     let scale = (rect.width() / size.width).min(rect.height() / size.height);
     let fitted = Size::new(size.width * scale, size.height * scale);
     let origin = rect.center() - fitted.to_vec2() / 2.0;
-    let base = Affine::translate(origin.to_vec2()) * Affine::scale(scale);
+    let colors = Colors { current, mode };
     if data.vector {
-        let colors = Colors { current, mode };
+        let base = Affine::translate(origin.to_vec2()) * Affine::scale(scale);
         draw_group(painter, data.tree.root(), base, &colors);
     } else {
         paint_raster(
             painter,
             data,
             Rect::from_origin_size(origin, fitted),
-            current,
+            &colors,
             scale_factor,
         );
     }
@@ -314,7 +313,14 @@ impl Colors {
         color.multiply_alpha(opacity)
     }
 
-    fn brush(&self, paint: &usvg::Paint, opacity: f32) -> (Brush, Option<Affine>) {
+    /// The brush of `paint` and its transform in the shape's space; `transform` is the shape's
+    /// (a pattern's tile is rendered at its resolution).
+    fn brush(
+        &self,
+        paint: &usvg::Paint,
+        opacity: f32,
+        transform: Affine,
+    ) -> (Brush, Option<Affine>) {
         let stops = |stops: &[usvg::Stop]| -> Vec<(f32, Color)> {
             stops
                 .iter()
@@ -353,10 +359,63 @@ impl Colors {
                 .with_stops(stops(g.stops()).as_slice());
                 (Brush::Gradient(gradient), Some(affine(g.transform())))
             }
-            // Not drawn as vectors (see `vector_ok`).
-            usvg::Paint::Pattern(_) => (Brush::Solid(Color::TRANSPARENT), None),
+            usvg::Paint::Pattern(pattern) => match self.pattern(pattern, opacity, transform) {
+                Some((image, at)) => (Brush::Image(image), Some(at)),
+                None => (Brush::Solid(Color::TRANSPARENT), None),
+            },
         }
     }
+
+    /// A pattern as a repeating image: its tile rendered at the scale it is drawn at (as resvg
+    /// does), and the tile's transform in the shape's space.
+    fn pattern(
+        &self,
+        pattern: &usvg::Pattern,
+        opacity: f32,
+        transform: Affine,
+    ) -> Option<(ImageBrush, Affine)> {
+        let [a, b, c, d, _, _] = (transform * affine(pattern.transform())).as_coeffs();
+        let (sx, sy) = (a.hypot(b), c.hypot(d));
+        let rect = pattern.rect();
+        let width = (f64::from(rect.width()) * sx).round() as u32;
+        let height = (f64::from(rect.height()) * sy).round() as u32;
+        if width == 0 || height == 0 || width.max(height) > crate::widgets::MAX_IMAGE_SIDE {
+            return None;
+        }
+        let mut scene = Scene::new();
+        draw_group(
+            &mut Painter::new(&mut scene).as_dyn(),
+            pattern.root(),
+            Affine::scale_non_uniform(sx, sy),
+            self,
+        );
+        let mut image = rasterize(&scene, width, height)?;
+        image.sampler.x_extend = Extend::Repeat;
+        image.sampler.y_extend = Extend::Repeat;
+        image.sampler.alpha = opacity;
+        let at = affine(pattern.transform())
+            * Affine::translate((f64::from(rect.x()), f64::from(rect.y())))
+            * Affine::scale_non_uniform(1.0 / sx, 1.0 / sy);
+        Some((image, at))
+    }
+}
+
+/// Draws `scene` on the CPU into an image of `width` × `height` pixels.
+fn rasterize(scene: &Scene, width: u32, height: u32) -> Option<ImageBrush> {
+    let mut pixels = Vec::new();
+    if let Err(error) =
+        crate::render::CpuRenderer::new().render_into(scene, width, height, &mut pixels)
+    {
+        tracing::warn!("SVG: {error}");
+        return None;
+    }
+    Some(ImageBrush::new(ImageData {
+        data: Blob::new(Arc::new(pixels)),
+        format: ImageFormat::Rgba8,
+        alpha_type: ImageAlphaType::Alpha,
+        width,
+        height,
+    }))
 }
 
 fn affine(t: usvg::Transform) -> Affine {
@@ -370,22 +429,25 @@ fn affine(t: usvg::Transform) -> Affine {
     ])
 }
 
-fn bez_path(path: &tiny_skia::Path) -> BezPath {
+fn bez_path(path: &usvg::tiny_skia_path::Path) -> BezPath {
+    use usvg::tiny_skia_path::{PathSegment, Point};
     let mut out = BezPath::new();
-    let pt = |p: tiny_skia::Point| (p.x as f64, p.y as f64);
+    let pt = |p: Point| (p.x as f64, p.y as f64);
     for segment in path.segments() {
         match segment {
-            tiny_skia::PathSegment::MoveTo(p) => out.move_to(pt(p)),
-            tiny_skia::PathSegment::LineTo(p) => out.line_to(pt(p)),
-            tiny_skia::PathSegment::QuadTo(a, b) => out.quad_to(pt(a), pt(b)),
-            tiny_skia::PathSegment::CubicTo(a, b, c) => out.curve_to(pt(a), pt(b), pt(c)),
-            tiny_skia::PathSegment::Close => out.close_path(),
+            PathSegment::MoveTo(p) => out.move_to(pt(p)),
+            PathSegment::LineTo(p) => out.line_to(pt(p)),
+            PathSegment::QuadTo(a, b) => out.quad_to(pt(a), pt(b)),
+            PathSegment::CubicTo(a, b, c) => out.curve_to(pt(a), pt(b), pt(c)),
+            PathSegment::Close => out.close_path(),
         }
     }
     out
 }
 
-/// Whether everything below `group` can be drawn as paths.
+/// Whether everything below `group` can be drawn as paths straight into the window's scene.
+/// Otherwise the SVG is drawn on the CPU into an image: masks and filters are not drawn by
+/// every renderer.
 fn vector_ok(group: &usvg::Group) -> bool {
     group.filters().is_empty()
         && group.mask().is_none()
@@ -418,12 +480,15 @@ fn clip_ok(clip: &usvg::ClipPath) -> bool {
     clip.clip_path().is_none() && plain(clip.root())
 }
 
-/// The union of a clip path's shapes, in window coordinates.
-fn clip_shape(clip: &usvg::ClipPath, base: Affine) -> BezPath {
+/// The union of a clip path's shapes (text included), in window coordinates. `transform` is
+/// the user space of the element the clip applies to.
+fn clip_shape(clip: &usvg::ClipPath, transform: Affine) -> BezPath {
     fn collect(group: &usvg::Group, transform: Affine, out: &mut BezPath) {
+        let transform = transform * affine(group.transform());
         for node in group.children() {
             match node {
-                usvg::Node::Group(g) => collect(g, transform * affine(g.transform()), out),
+                usvg::Node::Group(g) => collect(g, transform, out),
+                usvg::Node::Text(t) => collect(t.flattened(), transform, out),
                 usvg::Node::Path(p) if p.is_visible() => {
                     let mut shape = bez_path(p.data());
                     shape.apply_affine(transform);
@@ -434,50 +499,220 @@ fn clip_shape(clip: &usvg::ClipPath, base: Affine) -> BezPath {
         }
     }
     let mut out = BezPath::new();
-    collect(clip.root(), base * affine(clip.transform()), &mut out);
+    collect(clip.root(), transform * affine(clip.transform()), &mut out);
     out
 }
 
-fn draw_group(painter: &mut Painter<'_>, group: &usvg::Group, base: Affine, colors: &Colors) {
-    // A clip is in the user space of the element using it (its own transform included).
-    let clip = group
-        .clip_path()
-        .map(|clip| clip_shape(clip, base * affine(group.abs_transform())));
-    if let Some(clip) = &clip {
-        painter.push_fill_clip(clip);
+/// The filters of a group as a chain the renderers draw (`feGaussianBlur`, `feDropShadow`,
+/// `feOffset` and `feFlood`, each taking the previous result), and the offset of the content;
+/// `None` for anything else, which is then drawn unfiltered.
+///
+/// Offsets become a translation of the content (a translation commutes with blurs and shadows,
+/// and a flood ignores its input) and consecutive blurs one blur, so most chains are a single
+/// filter: Vello draws one primitive per layer, and nested filter layers lose what moves out of
+/// their content's bounds.
+fn filter_chain(
+    filters: &[Arc<usvg::filter::Filter>],
+    colors: &Colors,
+) -> Option<(Vec<Filter>, (f32, f32))> {
+    use usvg::filter::{Input, Kind};
+    let mut chain: Vec<Filter> = Vec::new();
+    let mut offset = (0.0, 0.0);
+    for filter in filters {
+        let mut previous: Option<&str> = None;
+        for primitive in filter.primitives() {
+            // The input must be what came before: the source first, then the last result.
+            let chained = |input: &Input| match (input, previous) {
+                (Input::SourceGraphic, None) => true,
+                (Input::Reference(name), Some(last)) => name == last,
+                _ => false,
+            };
+            match primitive.kind() {
+                Kind::GaussianBlur(blur) if chained(blur.input()) => {
+                    let (x, y) = (blur.std_dev_x().get(), blur.std_dev_y().get());
+                    if let Some(Filter::Blur {
+                        std_deviation_x,
+                        std_deviation_y,
+                    }) = chain.last_mut()
+                    {
+                        *std_deviation_x = std_deviation_x.hypot(x);
+                        *std_deviation_y = std_deviation_y.hypot(y);
+                    } else {
+                        chain.push(Filter::Blur {
+                            std_deviation_x: x,
+                            std_deviation_y: y,
+                        });
+                    }
+                }
+                Kind::DropShadow(shadow) if chained(shadow.input()) => {
+                    chain.push(Filter::DropShadow {
+                        dx: shadow.dx(),
+                        dy: shadow.dy(),
+                        std_deviation_x: shadow.std_dev_x().get(),
+                        std_deviation_y: shadow.std_dev_y().get(),
+                        color: colors.color(shadow.color(), shadow.opacity().get()),
+                    });
+                }
+                Kind::Offset(o) if chained(o.input()) => {
+                    offset.0 += o.dx();
+                    offset.1 += o.dy();
+                }
+                Kind::Flood(flood) => {
+                    // What came before is replaced, the offset included.
+                    chain.clear();
+                    offset = (0.0, 0.0);
+                    chain.push(Filter::Flood {
+                        color: colors.color(flood.color(), flood.opacity().get()),
+                    });
+                }
+                _ => return None,
+            }
+            previous = Some(primitive.result());
+        }
     }
-    let opacity = group.opacity().get();
-    if opacity < 1.0 {
-        painter.push_group(
-            imaging::GroupRef::new()
-                .with_composite(imaging::Composite::new(Default::default(), opacity)),
+    Some((chain, offset))
+}
+
+fn blend_mode(mode: usvg::BlendMode) -> BlendMode {
+    use usvg::BlendMode as B;
+    let mix = match mode {
+        B::Normal => Mix::Normal,
+        B::Multiply => Mix::Multiply,
+        B::Screen => Mix::Screen,
+        B::Overlay => Mix::Overlay,
+        B::Darken => Mix::Darken,
+        B::Lighten => Mix::Lighten,
+        B::ColorDodge => Mix::ColorDodge,
+        B::ColorBurn => Mix::ColorBurn,
+        B::HardLight => Mix::HardLight,
+        B::SoftLight => Mix::SoftLight,
+        B::Difference => Mix::Difference,
+        B::Exclusion => Mix::Exclusion,
+        B::Hue => Mix::Hue,
+        B::Saturation => Mix::Saturation,
+        B::Color => Mix::Color,
+        B::Luminosity => Mix::Luminosity,
+    };
+    BlendMode::new(mix, Compose::SrcOver)
+}
+
+/// The mask of a group (and the masks of that mask), recorded in window coordinates.
+fn record_masks(
+    mask: &usvg::Mask,
+    transform: Affine,
+    colors: &Colors,
+    out: &mut Vec<record::Mask>,
+) {
+    let mode = match mask.kind() {
+        usvg::MaskType::Luminance => MaskMode::Luminance,
+        usvg::MaskType::Alpha => MaskMode::Alpha,
+    };
+    out.push(Painter::<Scene>::record_mask(mode, |p| {
+        let region = mask.rect().to_rect();
+        let region = Rect::new(
+            f64::from(region.left()),
+            f64::from(region.top()),
+            f64::from(region.right()),
+            f64::from(region.bottom()),
         );
+        p.with_fill_clip_transformed(region, transform, |p| {
+            draw_group(&mut p.as_dyn(), mask.root(), transform, colors);
+        });
+    }));
+    if let Some(inner) = mask.mask() {
+        record_masks(inner, transform, colors, out);
+    }
+}
+
+/// Draws a group: `transform` is its parent's user space. Transforms are composed per group, as
+/// resvg does.
+fn draw_group(painter: &mut Painter<'_>, group: &usvg::Group, transform: Affine, colors: &Colors) {
+    let transform = transform * affine(group.transform());
+    // A mask without content hides the group.
+    if group.mask().is_some_and(|m| m.root().children().is_empty()) {
+        return;
+    }
+    // A clip path can have a clip path of its own, in the same user space: each is a clip.
+    let mut clips = 0;
+    let mut clip = group.clip_path();
+    while let Some(c) = clip {
+        painter.push_fill_clip(clip_shape(c, transform));
+        clips += 1;
+        clip = c.clip_path();
+    }
+    let filtered = (!group.filters().is_empty())
+        .then(|| filter_chain(group.filters(), colors))
+        .flatten();
+    let content = match filtered {
+        Some((_, (dx, dy))) => transform * Affine::translate((f64::from(dx), f64::from(dy))),
+        None => transform,
+    };
+    let filters = filtered.map(|(chain, _)| chain);
+    let mut masks = Vec::new();
+    if let Some(mask) = group.mask() {
+        record_masks(mask, transform, colors, &mut masks);
+    }
+    let blend = group.blend_mode();
+    let opacity = group.opacity().get();
+    let mut groups = 0;
+    // The filter region clips the filtered result; it also gives the filter its user space.
+    let region = filters.as_ref().map(|_| {
+        let r = group.filters()[0].rect().to_rect();
+        Rect::new(
+            f64::from(r.left()),
+            f64::from(r.top()),
+            f64::from(r.right()),
+            f64::from(r.bottom()),
+        )
+    });
+    // SVG applies the filters to the content, then the clip and the mask, then opacity and
+    // blending. The innermost group is applied first, so the filter group is pushed last.
+    if opacity < 1.0 || blend != usvg::BlendMode::Normal {
+        painter
+            .push_group(GroupRef::new().with_composite(Composite::new(blend_mode(blend), opacity)));
+        groups += 1;
+    }
+    for mask in &masks {
+        painter.push_group(GroupRef::new().with_mask(mask.as_ref()));
+        groups += 1;
+    }
+    if let (Some(filters), Some(region)) = (&filters, &region) {
+        painter.push_group(
+            GroupRef::new()
+                .with_filters(filters)
+                .with_clip(ClipRef::Fill {
+                    transform,
+                    shape: (*region).into(),
+                    fill_rule: Fill::NonZero,
+                }),
+        );
+        groups += 1;
     }
     for node in group.children() {
         match node {
-            usvg::Node::Group(g) => draw_group(painter, g, base, colors),
-            usvg::Node::Path(p) => draw_path(painter, p, base, colors),
-            usvg::Node::Text(t) => draw_group(painter, t.flattened(), base, colors),
-            usvg::Node::Image(_) => {}
+            usvg::Node::Group(g) => draw_group(painter, g, content, colors),
+            usvg::Node::Path(p) => draw_path(painter, p, content, colors),
+            usvg::Node::Text(t) => draw_group(painter, t.flattened(), content, colors),
+            usvg::Node::Image(image) => draw_image(painter, image, content, colors),
         }
     }
-    if opacity < 1.0 {
+    for _ in 0..groups {
         painter.pop_group();
     }
-    if clip.is_some() {
+    for _ in 0..clips {
         painter.pop_clip();
     }
 }
 
-fn draw_path(painter: &mut Painter<'_>, path: &usvg::Path, base: Affine, colors: &Colors) {
+fn draw_path(painter: &mut Painter<'_>, path: &usvg::Path, transform: Affine, colors: &Colors) {
     if !path.is_visible() {
         return;
     }
-    let transform = base * affine(path.abs_transform());
     let shape = bez_path(path.data());
     let fill = |painter: &mut Painter<'_>| {
         if let Some(fill) = path.fill() {
-            let (brush, brush_transform) = colors.brush(fill.paint(), fill.opacity().get());
+            let (brush, brush_transform) =
+                colors.brush(fill.paint(), fill.opacity().get(), transform);
             let rule = match fill.rule() {
                 usvg::FillRule::NonZero => Fill::NonZero,
                 usvg::FillRule::EvenOdd => Fill::EvenOdd,
@@ -492,7 +727,7 @@ fn draw_path(painter: &mut Painter<'_>, path: &usvg::Path, base: Affine, colors:
     };
     let stroke = |painter: &mut Painter<'_>| {
         if let Some(s) = path.stroke() {
-            let (brush, brush_transform) = colors.brush(s.paint(), s.opacity().get());
+            let (brush, brush_transform) = colors.brush(s.paint(), s.opacity().get(), transform);
             let mut style = Stroke::new(s.width().get() as f64)
                 .with_caps(match s.linecap() {
                     usvg::LineCap::Butt => Cap::Butt,
@@ -527,12 +762,54 @@ fn draw_path(painter: &mut Painter<'_>, path: &usvg::Path, base: Affine, colors:
     }
 }
 
-/// Renders to pixels at the real resolution (`scale_factor`) and caches the result.
+/// An embedded image: an SVG is drawn as such, pixels are decoded with the formats deltaui
+/// reads (PNG, and JPEG, WebP and GIF with their features) and drawn at their pixel size, which
+/// usvg has already scaled into place.
+fn draw_image(painter: &mut Painter<'_>, image: &usvg::Image, transform: Affine, colors: &Colors) {
+    if !image.is_visible() {
+        return;
+    }
+    let (bytes, format) = match image.kind() {
+        usvg::ImageKind::SVG(tree) => {
+            draw_group(painter, tree.root(), transform, colors);
+            return;
+        }
+        usvg::ImageKind::PNG(data) => (data, image::ImageFormat::Png),
+        usvg::ImageKind::JPEG(data) => (data, image::ImageFormat::Jpeg),
+        usvg::ImageKind::WEBP(data) => (data, image::ImageFormat::WebP),
+        usvg::ImageKind::GIF(data) => (data, image::ImageFormat::Gif),
+    };
+    let decoded = match image::load_from_memory_with_format(bytes, format) {
+        Ok(decoded) => decoded.into_rgba8(),
+        Err(error) => {
+            tracing::warn!("SVG: an embedded {format:?} image can't be decoded: {error}");
+            return;
+        }
+    };
+    let (width, height) = decoded.dimensions();
+    let mut brush = ImageBrush::new(ImageData {
+        data: Blob::new(Arc::new(decoded.into_raw())),
+        format: ImageFormat::Rgba8,
+        alpha_type: ImageAlphaType::Alpha,
+        width,
+        height,
+    });
+    brush.sampler.quality = match image.rendering_mode() {
+        usvg::ImageRendering::OptimizeSpeed
+        | usvg::ImageRendering::CrispEdges
+        | usvg::ImageRendering::Pixelated => ImageQuality::Low,
+        _ => ImageQuality::Medium,
+    };
+    painter.draw_image(&brush, transform);
+}
+
+/// Draws the SVG on the CPU at the real resolution (`scale_factor`), caches the image and draws
+/// it: for SVGs with masks, filters, patterns, embedded images or blend modes.
 fn paint_raster(
     painter: &mut Painter<'_>,
     data: &SvgData,
     rect: Rect,
-    current: Color,
+    colors: &Colors,
     scale_factor: f64,
 ) {
     let width = (rect.width() * scale_factor).ceil() as u32;
@@ -540,25 +817,10 @@ fn paint_raster(
     if width == 0 || height == 0 {
         return;
     }
-    let rgba = current.to_rgba8();
+    let rgba = colors.current.to_rgba8();
     let key = (width, height, [rgba.r, rgba.g, rgba.b, rgba.a]);
     let mut cache = data.raster.borrow_mut();
     if cache.as_ref().is_none_or(|(k, _)| *k != key) {
-        // `currentColor` needs the real color here.
-        let hex = format!("#{:02x}{:02x}{:02x}", rgba.r, rgba.g, rgba.b);
-        let recolored;
-        let tree = if data.text.contains(CURRENT_HEX) {
-            let text = data.text.replace(CURRENT_HEX, &hex);
-            match usvg::Tree::from_str(&text, &options(&text)) {
-                Ok(tree) => {
-                    recolored = tree;
-                    &recolored
-                }
-                Err(_) => &data.tree,
-            }
-        } else {
-            &data.tree
-        };
         // The GPU renderer takes no image with a side over 4096 px: a huge SVG is rasterized
         // smaller and drawn scaled up.
         let shrink =
@@ -567,22 +829,20 @@ fn paint_raster(
             ((f64::from(width) * shrink).round() as u32).max(1),
             ((f64::from(height) * shrink).round() as u32).max(1),
         );
-        let Some(mut pixmap) = tiny_skia::Pixmap::new(raster_width, raster_height) else {
+        let size = data.tree.size();
+        let mut scene = Scene::new();
+        draw_group(
+            &mut Painter::new(&mut scene).as_dyn(),
+            data.tree.root(),
+            Affine::scale_non_uniform(
+                f64::from(raster_width) / f64::from(size.width()),
+                f64::from(raster_height) / f64::from(size.height()),
+            ),
+            colors,
+        );
+        let Some(image) = rasterize(&scene, raster_width, raster_height) else {
             return;
         };
-        let size = tree.size();
-        let transform = tiny_skia::Transform::from_scale(
-            raster_width as f32 / size.width(),
-            raster_height as f32 / size.height(),
-        );
-        resvg::render(tree, transform, &mut pixmap.as_mut());
-        let image = ImageBrush::new(ImageData {
-            data: Blob::new(Arc::new(pixmap.data().to_vec())),
-            format: ImageFormat::Rgba8,
-            alpha_type: ImageAlphaType::AlphaPremultiplied,
-            width: raster_width,
-            height: raster_height,
-        });
         *cache = Some((key, image));
     }
     if let Some((_, image)) = cache.as_ref() {

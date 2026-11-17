@@ -28,7 +28,7 @@ vello_cpu = { package = "deltaui_vello_cpu", version = "0.4.0", default-features
 glifo = { package = "deltaui_glifo", version = "0.5.0", default-features = false }
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 # A registered font's scripts, from its character map (both are in the tree already: skrifa
-# through the renderer, unicode-script through resvg).
+# through the renderer, unicode-script through usvg).
 skrifa = "0.40"
 unicode-script = "0.5.8"
 tracing = "0.1"
@@ -36,7 +36,8 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "wasm
 sys-locale = "0.3"
 serde_json = { version = "1", features = ["preserve_order"], optional = true }
 pulldown-cmark = { version = "0.13", default-features = false }
-resvg = "0.47"
+# SVG parsing (with text as paths); drawing is Vello's (`widgets/svg.rs`).
+usvg = { version = "0.47", default-features = false, features = ["text", "system-fonts", "memmap-fonts"] }
 ehttp = { version = "0.7", default-features = false, features = ["streaming"], optional = true }
 
 rqrr = { version = "0.11", default-features = false, optional = true }
@@ -161,5 +162,7 @@ camera = ["qr", "permission", "dep:ndk-sys", "dep:v4l", "dep:zune-jpeg", "dep:wi
 default = ["web-gpu", "web-webgl", "web-bold-font", "image-jpeg", "image-webp", "image-gif"]
 
 [dev-dependencies]
+# The reference for SVG drawing (`tests/svg.rs`).
+resvg = "0.47"
 qrcode = { version = "0.14", default-features = false }
 serde_json = { version = "1", features = ["preserve_order"] }

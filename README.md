@@ -420,8 +420,10 @@ transforms, clip paths, group opacity), so they're sharp at any size and DPI, al
 web. `svg_icon` gives `currentColor` and black (the SVG default) the current text color, so
 icon sets like Lucide, Tabler or Material Symbols follow the theme, hover and disabled
 states; other colors stay. `svg` keeps the colors (only `currentColor` follows the text).
-Filters, masks, patterns and embedded images are rendered to pixels at the window's real
-resolution instead. Text in SVGs only renders with fonts installed on the system (convert
+SVGs with filters, masks, patterns, embedded images or blend modes are drawn into an image at
+the window's real resolution, on the CPU with the same Vello renderer (no second rasterizer).
+Filters are drawn when they are a chain of `feGaussianBlur`, `feDropShadow`, `feOffset` and
+`feFlood`; other filter primitives are left out (the content is drawn unfiltered). Text in SVGs only renders with fonts installed on the system (convert
 text to paths for icons).
 
 All inputs bind two-way to a signal.
@@ -1061,18 +1063,18 @@ An app sets them in its own `Cargo.toml`:
 cost of leaving it out is that browsers without WebGPU (older Firefox and Safari) draw with the
 CPU rasterizer. WebGPU itself costs only about 0.3 MB. PNG always works; JPEG, WebP and GIF are
 the `image-*` features (`ImageSource::decode` returns an error for a format that is left out).
-Where the 7.3 MB of the default build come from (`scripts/wasm-size.py` prints this; needs
+Where the 7.25 MB of the default build come from (`scripts/wasm-size.py` prints this; needs
 `cargo install twiggy`):
 
 | | Size | |
 |---|---|---|
 | deltaui, the gallery, reactive | 1.1 MB | the widgets alone are 0.4 MB, the gallery's pages 0.2 MB |
 | text (parley, harfrust, skrifa, fonts) | 0.9 MB | shaping and font parsing, needed for any text |
-| SVG (usvg, resvg, tiny-skia) | 0.7 MB | the icons are SVGs, so it is always in |
+| SVG (usvg) | 0.34 MB | parsing, and text in SVGs as paths; the icons are SVGs, so it is always in. Drawing is Vello's |
 | wgpu, vello_gpu | 0.6 MB | the GPU renderer |
 | naga | 0.5 MB | WGSL parser, GLSL writer for WebGL |
 | core, alloc, std, hashbrown | 0.6 MB | |
-| image codecs | 0.4 MB | `png`, `zune-jpeg`, `image-webp` |
+| image codecs | 0.3 MB | `png`, `zune-jpeg`, `image-webp` |
 | vello_cpu, kurbo | 0.3 MB | the CPU rasterizer |
 | data (fonts 0.33 MB, shaders, tables) | 1.5 MB | not attributed to a crate |
 

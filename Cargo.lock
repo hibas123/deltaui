@@ -1252,6 +1252,7 @@ dependencies = [
  "ui-events-web",
  "unicode-script",
  "unicode-segmentation",
+ "usvg",
  "v4l",
  "wasm-bindgen",
  "wasm-bindgen-futures",

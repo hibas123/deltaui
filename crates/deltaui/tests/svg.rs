@@ -62,9 +62,20 @@ fn difference(a: &image::RgbaImage, b: &image::RgbaImage) -> (f64, f64) {
 }
 
 fn check(name: &str, svg: &'static str) {
-    assert!(
+    compare(name, svg, true);
+}
+
+/// Like [`check`], for SVGs drawn into an image on the CPU (masks, filters, patterns, images,
+/// blend modes).
+fn check_raster(name: &str, svg: &'static str) {
+    compare(name, svg, false);
+}
+
+fn compare(name: &str, svg: &'static str, vector: bool) {
+    assert_eq!(
         SvgSource::parse(svg).unwrap().is_vector(),
-        "{name} should be drawn as vectors"
+        vector,
+        "{name}: drawn as vectors?"
     );
     let (a, b) = (ours(svg), reference(svg));
     let dir = snapshot_dir();
@@ -304,4 +315,115 @@ fn a_wide_svg_shrinks_to_the_width_on_offer() {
         (16.0, 16.0),
         "icons keep their size"
     );
+}
+
+// --- Drawn on the CPU with Vello (no resvg in deltaui): compared with resvg too.
+
+#[test]
+fn gaussian_blur() {
+    check_raster(
+        "blur",
+        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><defs><filter id="b"><feGaussianBlur stdDeviation="2"/></filter></defs><circle cx="20" cy="20" r="12" fill="#2563eb" filter="url(#b)"/></svg>"##,
+    );
+}
+
+#[test]
+fn drop_shadow_in_a_transformed_group() {
+    check_raster(
+        "drop_shadow",
+        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><filter id="s" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="3" dy="4" stdDeviation="2" flood-color="#000" flood-opacity="0.6"/></filter></defs><g transform="translate(6 4) scale(0.9)"><rect x="10" y="10" width="36" height="28" rx="6" fill="#f59e0b" filter="url(#s)"/></g></svg>"##,
+    );
+}
+
+#[test]
+fn offset_and_flood_chain() {
+    check_raster(
+        "offset_flood",
+        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><defs><filter id="f"><feOffset dx="4" dy="4" result="o"/><feGaussianBlur in="o" stdDeviation="1"/></filter></defs><rect x="8" y="8" width="20" height="20" fill="#16a34a" filter="url(#f)"/></svg>"##,
+    );
+}
+
+#[test]
+fn luminance_and_alpha_masks() {
+    check_raster(
+        "mask_luminance",
+        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><defs><linearGradient id="g"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient><mask id="m"><rect width="40" height="40" fill="url(#g)"/></mask></defs><rect width="40" height="40" fill="#dc2626" mask="url(#m)"/></svg>"##,
+    );
+    check_raster(
+        "mask_alpha",
+        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><defs><mask id="m" mask-type="alpha"><circle cx="20" cy="20" r="14" fill="#000" fill-opacity="0.5"/><circle cx="20" cy="20" r="7" fill="#000"/></mask></defs><rect width="40" height="40" fill="#7c3aed" mask="url(#m)"/></svg>"##,
+    );
+}
+
+#[test]
+fn a_mask_with_its_own_mask() {
+    check_raster(
+        "mask_nested",
+        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><defs><mask id="inner"><rect x="0" y="0" width="40" height="20" fill="#fff"/></mask><mask id="m" mask="url(#inner)"><circle cx="20" cy="20" r="15" fill="#fff"/></mask></defs><rect width="40" height="40" fill="#0891b2" mask="url(#m)"/></svg>"##,
+    );
+}
+
+#[test]
+fn patterns() {
+    check_raster(
+        "pattern",
+        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><defs><pattern id="p" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(30)"><rect width="8" height="8" fill="#fde68a"/><circle cx="4" cy="4" r="2.5" fill="#b45309"/></pattern></defs><rect x="2" y="2" width="36" height="36" rx="6" fill="url(#p)" stroke="#78350f" stroke-width="2"/></svg>"##,
+    );
+}
+
+#[test]
+fn blend_modes() {
+    check_raster(
+        "blend",
+        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" fill="#fff"/><circle cx="15" cy="16" r="11" fill="#ef4444"/><circle cx="25" cy="16" r="11" fill="#3b82f6" style="mix-blend-mode:multiply"/><circle cx="20" cy="25" r="11" fill="#22c55e" style="mix-blend-mode:screen"/></svg>"##,
+    );
+}
+
+#[test]
+fn a_clip_path_with_its_own_clip_path() {
+    check_raster(
+        "clip_nested",
+        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><defs><clipPath id="a"><rect x="0" y="0" width="26" height="40"/></clipPath><clipPath id="b" clip-path="url(#a)"><circle cx="20" cy="20" r="16"/></clipPath><mask id="m"><rect width="40" height="40" fill="#fff"/></mask></defs><rect width="40" height="40" fill="#db2777" clip-path="url(#b)" mask="url(#m)"/></svg>"##,
+    );
+}
+
+/// Standard base64, for data URLs.
+fn base64(bytes: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::new();
+    for chunk in bytes.chunks(3) {
+        let n = chunk
+            .iter()
+            .enumerate()
+            .fold(0u32, |n, (i, b)| n | (u32::from(*b) << (16 - 8 * i)));
+        for i in 0..4 {
+            if i <= chunk.len() {
+                out.push(ALPHABET[(n >> (18 - 6 * i) & 63) as usize] as char);
+            } else {
+                out.push('=');
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn embedded_png_and_svg_images() {
+    let mut png = Vec::new();
+    let checker = image::RgbaImage::from_fn(8, 8, |x, y| {
+        if (x + y) % 2 == 0 {
+            image::Rgba([20, 120, 220, 255])
+        } else {
+            image::Rgba([250, 200, 40, 255])
+        }
+    });
+    checker
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .unwrap();
+    let svg = format!(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 40 40"><image x="2" y="2" width="20" height="20" image-rendering="pixelated" xlink:href="data:image/png;base64,{}"/><image x="20" y="18" width="18" height="18" xlink:href="data:image/svg+xml;base64,{}"/></svg>"##,
+        base64(&png),
+        base64(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="#9333ea"/></svg>"##),
+    );
+    check_raster("images", Box::leak(svg.into_boxed_str()));
 }
