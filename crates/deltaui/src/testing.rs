@@ -536,6 +536,14 @@ impl Harness {
         self.pointer(Phase::Up, self.mouse, 2, false, 1);
     }
 
+    /// A click with the middle button (Linux pastes the primary selection with it).
+    pub fn middle_click_at(&mut self, pos: impl Into<Point>) {
+        self.mouse = pos.into();
+        self.pointer(Phase::Move, self.mouse, 0, false, 1);
+        self.pointer(Phase::Down, self.mouse, 1, false, 1);
+        self.pointer(Phase::Up, self.mouse, 1, false, 1);
+    }
+
     pub fn drag(&mut self, from: impl Into<Point>, to: impl Into<Point>, steps: usize) {
         let (from, to) = (from.into(), to.into());
         self.mouse_move(from);

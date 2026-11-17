@@ -263,8 +263,10 @@ fn build_menu(menu: Menu, cx: MenuCtx) -> BuiltMenu {
     for entry in menu.entries {
         let (item, mut kind) = match entry {
             Entry::Separator => {
+                // The space around the line is a container's padding: the line's own padding
+                // would be drawn in its color.
                 children.push(
-                    divider()
+                    crate::widgets::container(divider())
                         .style(|s| s.padding_xy(crate::space(0.0), crate::space(4.0)))
                         .into_any(),
                 );
@@ -527,7 +529,14 @@ fn build_menu(menu: Menu, cx: MenuCtx) -> BuiltMenu {
         },
     );
     let container = list.id;
-    let first_item = nav.borrow().first().map(|(id, _)| *id);
+    // The first entry that can be chosen (opened from the keyboard, it takes the focus).
+    let first_item = {
+        let nav = nav.borrow();
+        nav.iter()
+            .find(|(_, disabled)| !disabled.as_ref().is_some_and(|d| d()))
+            .or(nav.first())
+            .map(|(id, _)| *id)
+    };
     let element = list
         .style(|s| {
             let t = theme();

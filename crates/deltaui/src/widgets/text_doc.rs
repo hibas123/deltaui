@@ -140,12 +140,10 @@ impl Doc {
         self.future.clear();
     }
 
-    #[allow(dead_code, reason = "the context menu (MIS-05) uses it next")]
     pub(crate) fn can_undo(&self) -> bool {
         !self.history.is_empty() && self.compose.is_none()
     }
 
-    #[allow(dead_code, reason = "the context menu (MIS-05) uses it next")]
     pub(crate) fn can_redo(&self) -> bool {
         !self.future.is_empty() && self.compose.is_none()
     }
@@ -499,6 +497,12 @@ impl Doc {
             Err(p) => p.saturating_sub(1),
         }
         .min(self.paras.len() - 1)
+    }
+
+    /// The byte offset of the character boundary nearest to a point (in the document's
+    /// coordinates), after `refresh`.
+    pub(crate) fn index_at_point(&self, x: f32, y: f32) -> usize {
+        self.index_of(self.pos_at_point(x, y))
     }
 
     fn pos_at_point(&self, x: f32, y: f32) -> Pos {
@@ -1059,6 +1063,46 @@ impl DocDriver<'_> {
     }
     pub(crate) fn select_down(&mut self) {
         self.vertical(true, true);
+    }
+
+    /// A page up or down (`height`, the visible height): the caret moves that far, keeping its
+    /// horizontal position; past the first or last line it goes to the start or the end.
+    pub(crate) fn page(&mut self, down: bool, height: f32, extend: bool) {
+        let doc = &*self.doc;
+        let f = doc.focus;
+        let layout = &doc.paras[f.p].layout;
+        let caret = doc.cursor(f).geometry(layout, 1.0);
+        let x = doc.h_pos.unwrap_or(caret.x0 as f32);
+        let y = doc.tops[f.p] + ((caret.y0 + caret.y1) / 2.0) as f32;
+        let target = if down { y + height } else { y - height };
+        let pos = if target < 0.0 {
+            Pos::new(0, 0)
+        } else if target >= doc.height {
+            doc.end_of(doc.paras.len() - 1)
+        } else {
+            doc.pos_at_point(x, target)
+        };
+        self.go(pos, extend);
+        self.doc.h_pos = Some(x);
+    }
+
+    /// To the start of the paragraph, or of the one before when already there (`down`: to the
+    /// start of the next paragraph, or the end of the text).
+    pub(crate) fn paragraph(&mut self, down: bool, extend: bool) {
+        let doc = &*self.doc;
+        let f = doc.focus;
+        let pos = if down {
+            if f.p + 1 < doc.paras.len() {
+                Pos::new(f.p + 1, 0)
+            } else {
+                doc.end_of(f.p)
+            }
+        } else if f.i > 0 || f.p == 0 {
+            Pos::new(f.p, 0)
+        } else {
+            Pos::new(f.p - 1, 0)
+        };
+        self.go(pos, extend);
     }
 
     fn line_edge(&mut self, end: bool, extend: bool) {

@@ -85,6 +85,11 @@ starts the history over (after sending a message, Ctrl+Z doesn't bring it back),
 fields keep none. Long texts are cheap to edit: a text area lays out and draws by paragraph, so a
 key costs the same in a 5,000-line log as in a short note.
 
+A right-click (or the Menu key) opens the field's menu: undo, redo, cut, copy, paste, select all.
+Text areas move by page with PageUp/PageDown and by paragraph with Ctrl+Up/Down; macOS uses its
+own keys (Option for words, Cmd for the edges of lines and the text). On Linux, selecting text
+sets the primary selection and the middle button pastes it.
+
 Tell the on-screen keyboard what a field takes, and password managers what it holds:
 
 ```rust,no_run

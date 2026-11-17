@@ -43,6 +43,35 @@ pub async fn read_text() -> Option<String> {
     }
 }
 
+/// Puts `text` on the primary selection: on Linux, selected text is pasted with the middle
+/// button. Elsewhere this does nothing.
+pub(crate) fn write_primary(text: &str) {
+    #[cfg(all(
+        unix,
+        not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+    ))]
+    backend::write_primary(text);
+    #[cfg(not(all(
+        unix,
+        not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+    )))]
+    let _ = text;
+}
+
+/// The text of the primary selection (Linux; `None` elsewhere).
+pub(crate) async fn read_primary() -> Option<String> {
+    #[cfg(all(
+        unix,
+        not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+    ))]
+    return backend::read_primary();
+    #[cfg(not(all(
+        unix,
+        not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+    )))]
+    None
+}
+
 /// The system's `ClipboardManager` over JNI.
 #[cfg(target_os = "android")]
 pub(crate) mod backend {
@@ -67,6 +96,10 @@ pub(crate) mod backend {
 
     thread_local! {
         static SYSTEM: RefCell<Option<Box<dyn ClipboardProvider>>> = const { RefCell::new(None) };
+        /// The primary selection (Linux).
+        static PRIMARY: RefCell<Option<Box<dyn ClipboardProvider>>> = const { RefCell::new(None) };
+        /// What was last put on the primary selection, for when there is no system one.
+        static PRIMARY_MEMORY: RefCell<Option<String>> = const { RefCell::new(None) };
         /// Whether `SYSTEM` talks to Wayland directly (then reading tries the data-control
         /// protocol first).
         static WAYLAND: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
@@ -87,12 +120,13 @@ pub(crate) mod backend {
                 && let RawDisplayHandle::Wayland(display) = handle.as_raw()
             {
                 // SAFETY: the display belongs to winit and outlives the event loop.
-                let (_, clipboard) = unsafe {
+                let (primary, clipboard) = unsafe {
                     copypasta::wayland_clipboard::create_clipboards_from_external(
                         display.display.as_ptr(),
                     )
                 };
                 SYSTEM.with(|s| *s.borrow_mut() = Some(Box::new(clipboard)));
+                PRIMARY.with(|s| *s.borrow_mut() = Some(Box::new(primary)));
                 WAYLAND.with(|w| w.set(true));
                 return;
             }
@@ -100,6 +134,16 @@ pub(crate) mod backend {
         let _ = window;
         if let Ok(context) = copypasta::ClipboardContext::new() {
             SYSTEM.with(|s| *s.borrow_mut() = Some(Box::new(context)));
+        }
+        #[cfg(all(
+            unix,
+            not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+        ))]
+        if let Ok(primary) = copypasta::x11_clipboard::X11ClipboardContext::<
+            copypasta::x11_clipboard::Primary,
+        >::new()
+        {
+            PRIMARY.with(|s| *s.borrow_mut() = Some(Box::new(primary)));
         }
     }
 
@@ -110,6 +154,9 @@ pub(crate) mod backend {
     pub(crate) fn shutdown() {
         if let Some(clipboard) = SYSTEM.with(|s| s.borrow_mut().take()) {
             std::mem::forget(clipboard);
+        }
+        if let Some(primary) = PRIMARY.with(|s| s.borrow_mut().take()) {
+            std::mem::forget(primary);
         }
     }
 
@@ -147,11 +194,18 @@ pub(crate) mod backend {
         not(any(target_os = "macos", target_os = "ios", target_os = "android"))
     ))]
     fn read_data_control() -> Option<String> {
+        read_data_control_of(wl_clipboard_rs::paste::ClipboardType::Regular)
+    }
+
+    #[cfg(all(
+        unix,
+        not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+    ))]
+    fn read_data_control_of(which: wl_clipboard_rs::paste::ClipboardType) -> Option<String> {
         use std::io::Read;
 
-        use wl_clipboard_rs::paste::{ClipboardType, MimeType, Seat, get_contents};
-        let (mut pipe, _) =
-            get_contents(ClipboardType::Regular, Seat::Unspecified, MimeType::Text).ok()?;
+        use wl_clipboard_rs::paste::{MimeType, Seat, get_contents};
+        let (mut pipe, _) = get_contents(which, Seat::Unspecified, MimeType::Text).ok()?;
         let mut text = String::new();
         pipe.read_to_string(&mut text).ok()?;
         Some(text)
@@ -159,6 +213,42 @@ pub(crate) mod backend {
 
     pub(crate) async fn read() -> Option<Option<String>> {
         read_now()
+    }
+
+    #[cfg(all(
+        unix,
+        not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+    ))]
+    pub(crate) fn write_primary(text: &str) {
+        let written = PRIMARY.with(|s| {
+            s.borrow_mut()
+                .as_mut()
+                .is_some_and(|c| c.set_contents(text.to_owned()).is_ok())
+        });
+        if !written {
+            PRIMARY_MEMORY.with(|m| *m.borrow_mut() = Some(text.to_owned()));
+        }
+    }
+
+    #[cfg(all(
+        unix,
+        not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+    ))]
+    pub(crate) fn read_primary() -> Option<String> {
+        if WAYLAND.with(|w| w.get())
+            && let Some(text) = read_data_control_of(wl_clipboard_rs::paste::ClipboardType::Primary)
+        {
+            return Some(text).filter(|t| !t.is_empty());
+        }
+        let system = PRIMARY.with(|s| {
+            s.borrow_mut()
+                .as_mut()
+                .map(|c| c.get_contents().ok().filter(|t| !t.is_empty()))
+        });
+        match system {
+            Some(text) => text,
+            None => PRIMARY_MEMORY.with(|m| m.borrow().clone()),
+        }
     }
 }
 

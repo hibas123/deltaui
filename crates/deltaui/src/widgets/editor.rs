@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use crate::paint_util::{BrushIndex, render_text, render_text_lines};
 use accesskit::Role;
-use deltaui_reactive::{Effect, Signal};
+use deltaui_reactive::{Effect, Signal, untrack};
 use kurbo::{Affine, Point, Rect};
 use parley::style::StyleProperty;
 use peniko::Brush;
@@ -121,6 +121,9 @@ struct Ed {
     scroll: (f64, f64),
     caret_on: bool,
     focused: bool,
+    /// The field's context menu is open: the selection stays visible (dimmed) while the menu has
+    /// the focus.
+    menu_open: bool,
     placeholder: String,
     dragging: bool,
     clicks: (Instant, Point, u32),
@@ -159,6 +162,7 @@ impl Ed {
             scroll: (0.0, 0.0),
             caret_on: true,
             focused: false,
+            menu_open: false,
             placeholder: String::new(),
             dragging: false,
             clicks: (
@@ -552,8 +556,8 @@ impl Ed {
                 false,
             );
         }
-        if self.focused && !disabled {
-            let sel = t.accent.with_alpha(0.35);
+        if (self.focused || self.menu_open) && !disabled {
+            let sel = t.accent.with_alpha(if self.focused { 0.35 } else { 0.2 });
             let (top, bottom) = (self.scroll.1 as f32, (self.scroll.1 + size.height) as f32);
             for rect in self.editor.selection_geometry(top, bottom) {
                 p.fill(
@@ -742,7 +746,32 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
     };
 
     // After something changed the editor: write the value, scroll, redraw.
+    // Selected text becomes the primary selection (Linux: the middle button pastes it), once the
+    // selection rests for a moment (not at every step of a drag).
+    let claim_primary: Rc<dyn Fn()> = {
+        let ed = ed.clone();
+        let pending = Rc::new(std::cell::Cell::new(false));
+        Rc::new(move || {
+            if cfg!(not(target_os = "linux")) || ed.borrow().password || pending.get() {
+                return;
+            }
+            if ed.borrow().editor.is_collapsed() {
+                return;
+            }
+            pending.set(true);
+            let (ed, pending) = (ed.clone(), pending.clone());
+            deltaui_reactive::timeout(std::time::Duration::from_millis(100), move || {
+                pending.set(false);
+                if let Ok(e) = ed.try_borrow()
+                    && let Some(text) = e.selected()
+                {
+                    crate::clipboard::write_primary(&text);
+                }
+            });
+        })
+    };
     let after: Rc<dyn Fn(bool, bool)> = {
+        let claim_primary = claim_primary.clone();
         let report_ime = report_ime.clone();
         let revision = revision.clone();
         let ed = ed.clone();
@@ -773,6 +802,7 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
             if edited {
                 ed.borrow_mut().touch_mode = false;
             }
+            claim_primary();
             if let Some(f) = refresh_cell.borrow().clone() {
                 f();
             }
@@ -895,9 +925,72 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
         })
     };
 
+    // The context menu: a right-click, the Menu key or Shift+F10.
+    let open_menu: Rc<dyn Fn(Point, bool)> = {
+        use crate::widgets::menu::{MenuAnchor, menu_layer};
+        let open = Signal::new(false);
+        let anchor = Rc::new(std::cell::Cell::new(MenuAnchor::Point(Point::ZERO)));
+        let focus_first = Rc::new(std::cell::Cell::new(false));
+        let items: Rc<dyn Fn() -> crate::Menu> = {
+            let (ed, after, insert) = (ed.clone(), after.clone(), insert.clone());
+            Rc::new(move || field_menu(&ed, &after, &insert))
+        };
+        menu_layer(open, anchor.clone(), items, None, focus_first.clone());
+        {
+            let (ed, after) = (ed.clone(), after.clone());
+            Effect::new(move || {
+                let o = open.get();
+                let changed = ed.try_borrow_mut().is_ok_and(|mut e| {
+                    let changed = e.menu_open != o;
+                    e.menu_open = o;
+                    changed
+                });
+                if changed {
+                    untrack(|| after(false, false));
+                }
+            });
+        }
+        Rc::new(move |at: Point, keyboard: bool| {
+            anchor.set(MenuAnchor::Point(at));
+            // Opened from the keyboard: the first entry has the focus.
+            focus_first.set(keyboard);
+            // Reopens at the new place if it was open already.
+            open.set(false);
+            open.set(true);
+        })
+    };
+    let secondary: Rc<dyn Fn(Point)> = {
+        let ed = ed.clone();
+        let after = after.clone();
+        let open_menu = open_menu.clone();
+        Rc::new(move |at: Point| {
+            crate::input::focus(wrapper);
+            {
+                let mut e = ed.borrow_mut();
+                // A click outside the selection moves the caret there; inside, the menu acts on
+                // the selection.
+                let off = with_tree(|t| t.location_of(leaf));
+                let (px, py) = (
+                    (at.x - off.0 as f64 + e.scroll.0) as f32,
+                    (at.y - off.1 as f64 + e.scroll.1) as f32,
+                );
+                let w = e.size.0 as f32;
+                e.prepare_layout(Some(w));
+                let at_index = e.editor.index_at_point(px, py);
+                let sel = e.editor.selection_range();
+                if sel.is_empty() || !(sel.start..=sel.end).contains(&at_index) {
+                    e.with_driver(|d| d.move_to_point(px, py));
+                }
+            }
+            after(false, true);
+            open_menu(at, false);
+        })
+    };
+
     let key: KeyFn = {
         let ed = ed.clone();
         let after = after.clone();
+        let open_menu = open_menu.clone();
         let insert = insert.clone();
         Rc::new(move |ev: &KeyboardEvent| {
             if ev.state != KeyState::Down {
@@ -916,6 +1009,25 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
             } else {
                 ev.modifiers.ctrl()
             };
+            if ev.key == Key::Named(NamedKey::ContextMenu)
+                || (ev.key == Key::Named(NamedKey::F10) && shift)
+            {
+                // At the caret.
+                let origin = with_tree(|t| t.rect_of(leaf));
+                let at = ed
+                    .borrow_mut()
+                    .ime_area((origin.x0, origin.y0))
+                    .map_or(origin.center(), |r| Point::new(r.x0, r.y1));
+                open_menu(at, true);
+                return true;
+            }
+            // Words: Ctrl, Option on macOS, where Cmd goes to the edges of lines and the text.
+            let word = if cfg!(target_os = "macos") {
+                ev.modifiers.alt()
+            } else {
+                ev.modifiers.ctrl()
+            };
+            let mac_line = cfg!(target_os = "macos") && ev.modifiers.meta();
             let mut edited = false;
             let mut moved = true;
             {
@@ -964,18 +1076,36 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
                             }
                         });
                     }
-                    Key::Named(NamedKey::ArrowLeft) => e.with_driver(|d| match (action, shift) {
+                    // macOS: Cmd+Left/Right go to the line's edges, Cmd+Up/Down to the text's.
+                    Key::Named(NamedKey::ArrowLeft) if mac_line => {
+                        e.with_driver(|d| line_or_text_edge(d, false, false, shift))
+                    }
+                    Key::Named(NamedKey::ArrowRight) if mac_line => {
+                        e.with_driver(|d| line_or_text_edge(d, true, false, shift))
+                    }
+                    Key::Named(NamedKey::ArrowUp) if mac_line => {
+                        e.with_driver(|d| line_or_text_edge(d, false, true, shift))
+                    }
+                    Key::Named(NamedKey::ArrowDown) if mac_line => {
+                        e.with_driver(|d| line_or_text_edge(d, true, true, shift))
+                    }
+                    Key::Named(NamedKey::ArrowLeft) => e.with_driver(|d| match (word, shift) {
                         (true, true) => d.select_word_left(),
                         (true, false) => d.move_word_left(),
                         (false, true) => d.select_left(),
                         (false, false) => d.move_left(),
                     }),
-                    Key::Named(NamedKey::ArrowRight) => e.with_driver(|d| match (action, shift) {
+                    Key::Named(NamedKey::ArrowRight) => e.with_driver(|d| match (word, shift) {
                         (true, true) => d.select_word_right(),
                         (true, false) => d.move_word_right(),
                         (false, true) => d.select_right(),
                         (false, false) => d.move_right(),
                     }),
+                    // Ctrl+Up/Down (Option on macOS): by paragraph.
+                    Key::Named(NamedKey::ArrowUp | NamedKey::ArrowDown) if e.multiline && word => {
+                        let down = ev.key == Key::Named(NamedKey::ArrowDown);
+                        e.with_driver(|d| d.paragraph(down, shift))
+                    }
                     Key::Named(NamedKey::ArrowUp) if e.multiline => {
                         e.with_driver(|d| if shift { d.select_up() } else { d.move_up() })
                     }
@@ -986,6 +1116,13 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
                             d.move_down()
                         }
                     }),
+                    Key::Named(NamedKey::PageUp | NamedKey::PageDown) if e.multiline => {
+                        let down = ev.key == Key::Named(NamedKey::PageDown);
+                        // A page is the visible height, less a line that stays in view.
+                        let line = e.editor.first_line_height();
+                        let height = (e.size.1 as f32 - line).max(line);
+                        e.with_driver(|d| d.page(down, height, shift))
+                    }
                     Key::Named(NamedKey::Home) => e.with_driver(|d| match (action, shift) {
                         (true, true) => d.select_to_text_start(),
                         (true, false) => d.move_to_text_start(),
@@ -999,12 +1136,23 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
                         (false, false) => d.move_to_line_end(),
                     }),
                     Key::Named(NamedKey::Delete) if !e.read_only => {
-                        e.delete_with(|d| if action { d.delete_word() } else { d.delete() });
+                        e.delete_with(|d| if word { d.delete_word() } else { d.delete() });
+                        edited = true;
+                    }
+                    // macOS: Cmd+Backspace deletes to the line's start.
+                    Key::Named(NamedKey::Backspace) if !e.read_only && mac_line => {
+                        let collapsed = e.editor.is_collapsed();
+                        e.delete_with(|d| {
+                            if collapsed {
+                                d.select_to_line_start();
+                            }
+                            d.delete_selection();
+                        });
                         edited = true;
                     }
                     Key::Named(NamedKey::Backspace) if !e.read_only => {
                         e.delete_with(|d| {
-                            if action {
+                            if word {
                                 d.backdelete_word()
                             } else {
                                 d.backdelete()
@@ -1055,12 +1203,27 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
     let pointer: PointerFn = {
         let ed = ed.clone();
         let after = after.clone();
+        let insert = insert.clone();
         Rc::new(move |e: &Ptr| {
             let off = with_tree(|t| t.location_of(leaf));
             let (x, y) = (e.x - off.0 as f64, e.y - off.1 as f64);
             let mut state = ed.borrow_mut();
             let (px, py) = ((x + state.scroll.0) as f32, (y + state.scroll.1) as f32);
             match e.phase {
+                // Linux: the middle button pastes the primary selection where it is pressed.
+                Phase::Down if e.button == 1 && cfg!(target_os = "linux") && !state.read_only => {
+                    state.with_driver(|d| d.move_to_point(px, py));
+                    drop(state);
+                    crate::input::focus(wrapper);
+                    after(false, true);
+                    let insert = insert.clone();
+                    deltaui_reactive::spawn_local(async move {
+                        if let Some(text) = crate::clipboard::read_primary().await {
+                            insert(&text);
+                        }
+                    });
+                    return true;
+                }
                 Phase::Down
                     if e.button == 0
                         && !e.touch
@@ -1287,6 +1450,7 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
         h.focus = Some(focus);
         h.text = Some(insert.clone());
         h.preedit = Some(preedit);
+        h.secondary = Some(secondary);
     });
     // A tap on a button while a word is being composed: the word becomes text (so the button's
     // handler sees it in the value) and the keyboard starts over with it as context.
@@ -1385,5 +1549,121 @@ fn map_offset(old: &str, new: &str, at: usize) -> usize {
         new.len() - (old.len() - at)
     } else {
         new.len() - suffix
+    }
+}
+
+/// The menu of a text field: undo, redo, cut, copy, paste, select all. What doesn't apply is
+/// disabled: cut and copy without a selection or in a password field, editing in a read-only
+/// one.
+fn field_menu(
+    ed: &Rc<RefCell<Ed>>,
+    after: &Rc<dyn Fn(bool, bool)>,
+    insert: &Rc<dyn Fn(&str)>,
+) -> crate::Menu {
+    use crate::{Shortcut, menu_item, t};
+    let (can_undo, can_redo, has_selection, password, read_only) = {
+        let e = ed.borrow();
+        (
+            e.editor.can_undo(),
+            e.editor.can_redo(),
+            !e.editor.is_collapsed(),
+            e.password,
+            e.read_only,
+        )
+    };
+    let edit = |redo: bool| {
+        let (ed, after) = (ed.clone(), after.clone());
+        move || {
+            let edited = ed
+                .borrow_mut()
+                .with_driver(|d| if redo { d.redo() } else { d.undo() });
+            after(edited, true);
+        }
+    };
+    let mut menu = crate::menu();
+    if !read_only && !password {
+        menu = menu
+            .item(
+                menu_item(t("ui.undo"))
+                    .shortcut(Shortcut::cmd_or_ctrl("z"))
+                    .disabled(!can_undo),
+                edit(false),
+            )
+            .item(
+                menu_item(t("ui.redo"))
+                    .shortcut(Shortcut::cmd_or_ctrl("z").shift())
+                    .disabled(!can_redo),
+                edit(true),
+            )
+            .separator();
+    }
+    let copy = {
+        let ed = ed.clone();
+        move || {
+            if let Some(text) = ed.borrow().selected() {
+                crate::clipboard::write_text(text);
+            }
+        }
+    };
+    if !read_only {
+        let (ed, after) = (ed.clone(), after.clone());
+        menu = menu.item(
+            menu_item(t("ui.cut"))
+                .shortcut(Shortcut::cmd_or_ctrl("x"))
+                .disabled(!has_selection || password),
+            move || {
+                {
+                    let mut e = ed.borrow_mut();
+                    let Some(text) = e.selected() else {
+                        return;
+                    };
+                    crate::clipboard::write_text(text);
+                    e.delete_with(|d| d.delete_selection());
+                }
+                after(true, true);
+            },
+        );
+    }
+    menu = menu.item(
+        menu_item(t("ui.copy"))
+            .shortcut(Shortcut::cmd_or_ctrl("c"))
+            .disabled(!has_selection || password),
+        copy,
+    );
+    if !read_only {
+        let insert = insert.clone();
+        menu = menu.item(
+            menu_item(t("ui.paste")).shortcut(Shortcut::cmd_or_ctrl("v")),
+            move || {
+                let insert = insert.clone();
+                deltaui_reactive::spawn_local(async move {
+                    if let Some(text) = crate::clipboard::read_text().await {
+                        insert(&text);
+                    }
+                });
+            },
+        );
+    }
+    let (ed, after) = (ed.clone(), after.clone());
+    menu.separator().item(
+        menu_item(t("ui.select_all")).shortcut(Shortcut::cmd_or_ctrl("a")),
+        move || {
+            ed.borrow_mut().with_driver(|d| d.select_all());
+            after(false, true);
+        },
+    )
+}
+
+/// To the start or end (`end`) of the line, or of the text (`text`); `extend` keeps the anchor.
+fn line_or_text_edge(d: &mut DocDriver<'_>, end: bool, text: bool, extend: bool) {
+    match (text, end, extend) {
+        (false, false, false) => d.move_to_line_start(),
+        (false, false, true) => d.select_to_line_start(),
+        (false, true, false) => d.move_to_line_end(),
+        (false, true, true) => d.select_to_line_end(),
+        (true, false, false) => d.move_to_text_start(),
+        (true, false, true) => d.select_to_text_start(),
+        (true, true, false) => d.move_to_text_end(),
+        (true, true, true) => d.select_to_text_end(),
     }
 }
