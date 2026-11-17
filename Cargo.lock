@@ -1267,6 +1267,8 @@ dependencies = [
 [[package]]
 name = "deltaui_accesskit_winit"
 version = "0.34.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fc61a88cab6a6bec08b34a0b290ff64970584a169e5533bb556049267f79c352"
 dependencies = [
  "accesskit",
  "accesskit_android",
@@ -1280,6 +1282,8 @@ dependencies = [
 [[package]]
 name = "deltaui_glifo"
 version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b373832bb87738247883ea55f00e966f103592689068dce2bab4fc5d9e1109f0"
 dependencies = [
  "bytemuck",
  "deltaui_vello_common",
@@ -1316,6 +1320,8 @@ dependencies = [
 [[package]]
 name = "deltaui_vello_common"
 version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "40eea68f534267a5f064f16ffa2d0f923852f21ecb115dc26781e1f78ad1099f"
 dependencies = [
  "bytemuck",
  "fearless_simd",
@@ -1331,6 +1337,8 @@ dependencies = [
 [[package]]
 name = "deltaui_vello_cpu"
 version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ff96d35c9df7893ef41a0a1da40e197c8855cbaf1c603202d8f678fbe046b27f"
 dependencies = [
  "bytemuck",
  "deltaui_glifo",
@@ -1343,6 +1351,8 @@ dependencies = [
 [[package]]
 name = "deltaui_vello_gpu"
 version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "771aba928532bbe48cca5be842c15a229b2302788a67ad6a3f10db8e7e9bc1a0"
 dependencies = [
  "bytemuck",
  "deltaui_glifo",
@@ -5059,6 +5069,8 @@ dependencies = [
 [[package]]
 name = "vello_gpu_shaders"
 version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e22815682cf60d24cf8781bd445f309622930e8b8885459b21109b4f6b205b76"
 dependencies = [
  "naga",
  "wesl",

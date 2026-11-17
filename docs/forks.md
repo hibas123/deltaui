@@ -41,10 +41,6 @@ Use `cargo publish --dry-run` first. A published version can't be changed, only 
    crates that depend on it, and raise the version in the workspace `Cargo.toml`.
 3. Run the tests (`crates/deltaui/tests`); the Android patches need a run on a device.
 
-The Vello 0.4 crates and `deltaui_accesskit_winit` 0.34.2 are not published yet: until they are,
-the workspace `Cargo.toml` points `[patch.crates-io]` at `../deltaui-forks/vello-0.4` and
-`../deltaui-forks/accesskit-0.25/adapters/winit`, so building deltaui needs those checkouts.
-
 To try a change before publishing, pass the fork's directory in a config file:
 `cargo --config local.toml test`, with `[patch.crates-io] deltaui_winit = { path = "…" }`.
 

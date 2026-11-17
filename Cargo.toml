@@ -48,13 +48,3 @@ opt-level = 3
 opt-level = 3
 [profile.web.package.tiny-skia]
 opt-level = 3
-
-# The rebased forks, until they are published: clones next to this repository of
-# https://git.hibas.dev/DeltaUI/vello (branch `publish-0.4`, Vello sparse strips 0.4, FORK-02) and
-# https://git.hibas.dev/DeltaUI/accesskit (branch `publish-0.25`, accesskit_winit 0.34.2).
-[patch.crates-io]
-deltaui_vello_common = { path = "../deltaui-forks/vello-0.4/vello_common" }
-deltaui_vello_cpu = { path = "../deltaui-forks/vello-0.4/vello_cpu" }
-deltaui_vello_gpu = { path = "../deltaui-forks/vello-0.4/vello_gpu" }
-deltaui_glifo = { path = "../deltaui-forks/vello-0.4/glifo" }
-deltaui_accesskit_winit = { path = "../deltaui-forks/accesskit-0.25/adapters/winit" }
