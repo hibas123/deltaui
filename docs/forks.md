@@ -32,13 +32,18 @@ Each crate can only be published after the ones it depends on:
 3. `deltaui_accesskit_winit`
 4. `deltaui_reactive`, `deltaui_macros`, `deltaui`
 
-Use `cargo publish --dry-run` first. A published version can't be changed, only yanked.
+`scripts/publish.py` does this: it lists every crate whose version isn't on crates.io yet and
+what stands in the way (a fork not on its publish branch, uncommitted changes, deltaui still
+asking for the old version), and `scripts/publish.py --publish` publishes them in this order.
+The forks are expected in `../deltaui-forks` (`DELTAUI_FORKS` for another place). A published
+version can't be changed, only yanked.
 
 ## Changing a fork
 
 1. Commit to the fork and add the change to its `PATCHES.md`.
-2. Raise the version of the crate (a published version can't be replaced), publish it and the
-   crates that depend on it, and raise the version in the workspace `Cargo.toml`.
+2. Raise the version of the crate (a published version can't be replaced) and of the fork
+   crates that depend on it, raise the version in the workspace `Cargo.toml`, commit both and run
+   `scripts/publish.py --publish`.
 3. Run the tests (`crates/deltaui/tests`); the Android patches need a run on a device.
 
 To try a change before publishing, pass the fork's directory in a config file:
