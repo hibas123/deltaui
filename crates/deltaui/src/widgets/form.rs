@@ -420,3 +420,96 @@ impl<V: View> crate::view::Widget for AccessibleName<V> {
     }
 }
 crate::view::modifiers!(widget impl[V: View] AccessibleName<V>);
+
+// --- MARK: Form grid
+
+/// Rows of label and control with one rhythm (VIS-04): labels in a column of their own, each
+/// centred on the first line of its control, every row at least
+/// [`control_height`](crate::control_height) tall so a switch and a text field take the same
+/// space. In a compact window ([`is_compact`](crate::is_compact)) each label sits above its
+/// control. The label is the control's name for screen readers.
+///
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let (name, notify, volume) = (signal(String::new()), signal(true), signal(0.5));
+/// form_grid()
+///     .row("Name", text_input(name))
+///     .row("Notifications", switch(notify))
+///     .row("Volume", slider(volume, 0.0..=1.0))
+/// # }; }
+/// ```
+pub fn form_grid() -> FormGrid {
+    FormGrid {
+        rows: Vec::new(),
+        label_width: 140.0,
+        mods: Default::default(),
+    }
+}
+
+/// What [`form_grid`] returns.
+pub struct FormGrid {
+    rows: Vec<(TextSource, crate::view::AnyView)>,
+    label_width: f64,
+    mods: crate::view::Mods,
+}
+
+impl FormGrid {
+    /// Adds a row: `label` beside (or above) `control`.
+    pub fn row(mut self, label: impl IntoText, control: impl View) -> Self {
+        self.rows.push((label.into_text(), control.into_any()));
+        self
+    }
+
+    /// The width of the label column in px (default 140).
+    pub fn label_width(mut self, width: f64) -> Self {
+        self.label_width = width;
+        self
+    }
+}
+
+impl crate::view::Widget for FormGrid {
+    fn build_node(self) -> Element {
+        let label_width = self.label_width;
+        let rows: Vec<crate::view::AnyView> = self
+            .rows
+            .into_iter()
+            .map(|(label, control)| {
+                let (label, control) = labelled(
+                    crate::widgets::text(label)
+                        .wrap()
+                        .style(|s| s.color(theme().text_muted)),
+                    control,
+                );
+                let label = crate::widgets::row(label).style(move |s| {
+                    if crate::is_compact() {
+                        s.width_ratio(1.0)
+                    } else {
+                        // The label's line in the middle of the control's first line.
+                        s.width(label_width)
+                            .min_height(crate::control_height())
+                            .padding_each(0.0, crate::space(8.0), 0.0, 0.0)
+                    }
+                });
+                let control = crate::widgets::column(control)
+                    .justify(crate::widgets::Justify::Center)
+                    .style(|s| s.min_height(crate::control_height()))
+                    .flex_equal(1.0);
+                crate::widgets::wrap((label, control))
+                    .gap(crate::space(4.0))
+                    .style(|s| s.fill_width())
+                    .into_any()
+            })
+            .collect();
+        crate::widgets::column(rows)
+            .style(|s| s.gap(crate::space(10.0)).fill_width())
+            .build()
+    }
+
+    fn mods(&mut self) -> &mut crate::view::Mods {
+        &mut self.mods
+    }
+}
+crate::view::modifiers!(widget FormGrid);

@@ -89,7 +89,9 @@ pub use extras::{
 };
 pub use fields::*;
 pub(crate) use form::accessible_name;
-pub use form::{AccessibleName, FieldView, Form, Validation, field, labelled, validate};
+pub use form::{
+    AccessibleName, FieldView, Form, FormGrid, Validation, field, form_grid, labelled, validate,
+};
 pub use gesture::{DragEvent, DragPhase, Gestures, PinchEvent, TapEvent};
 pub use grouped_list::{GroupedList, GroupedListHandle, Listing, grouped_list};
 pub use icon::*;

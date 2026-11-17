@@ -115,6 +115,7 @@ fn spin_field(value: Signal<i64>, max: i64) -> Element {
             .on_click(move || step(by))
             .style(|s| {
                 s.padding(3.0)
+                    .min_height(0.0)
                     .background(peniko::Color::TRANSPARENT)
                     .border_color(peniko::Color::TRANSPARENT)
                     .color(theme().text_muted)

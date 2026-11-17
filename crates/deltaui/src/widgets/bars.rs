@@ -19,6 +19,7 @@ use crate::widgets::{
 fn flat_button(s: crate::Style) -> crate::Style {
     let t = theme();
     s.padding(crate::space(6.0))
+        .min_height(0.0)
         .rounded()
         .background(peniko::Color::TRANSPARENT)
         .border(0.0, peniko::Color::TRANSPARENT)

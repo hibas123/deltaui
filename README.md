@@ -396,6 +396,7 @@ Every widget is a function returning a `View`; the full signatures are in the ru
 | `date_picker`, `calendar`, `time_input` | Dates and times |
 | `color_picker` | Area, hue, opacity, hex field, swatches |
 | `field` | Label, help text and error around any input |
+| `form_grid` | Rows of label and control with one row height; labels above on phones |
 
 **Display**
 

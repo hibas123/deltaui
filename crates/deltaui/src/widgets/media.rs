@@ -144,6 +144,7 @@ impl crate::view::Widget for CarouselView {
                 .on_click(on_click)
                 .style(|s| {
                     s.padding(6.0)
+                        .min_height(0.0)
                         .radius(999.0)
                         .background(Color::from_rgba8(0, 0, 0, 120))
                         .border_color(Color::TRANSPARENT)
@@ -408,6 +409,7 @@ pub fn image_viewer(source: impl Fn() -> ImageSource + 'static) -> ImageViewerVi
                 .on_click(on_click)
                 .style(|s| {
                     s.padding_xy(10.0, 4.0)
+                        .min_height(0.0)
                         .background(Color::from_rgba8(0, 0, 0, 140))
                         .border_color(Color::TRANSPARENT)
                         .color(Color::WHITE)

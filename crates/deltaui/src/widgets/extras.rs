@@ -417,6 +417,7 @@ impl crate::view::Widget for ChipView {
                 .on_click(move || f())
                 .style(|s| {
                     s.padding(1.0)
+                        .min_height(0.0)
                         .radius(999.0)
                         .background(peniko::Color::TRANSPARENT)
                         .border_color(peniko::Color::TRANSPARENT)
@@ -792,6 +793,7 @@ fn ellipsis_menu<K: Clone + 'static>(
         .on_click(move || open.update(|o| *o = !*o))
         .style(|s| {
             s.padding_xy(6.0, 0.0)
+                .min_height(0.0)
                 .background(peniko::Color::TRANSPARENT)
                 .border_color(peniko::Color::TRANSPARENT)
         })
@@ -900,11 +902,13 @@ pub fn pagination(
                             .on_click(move || page.set(p))
                             .style(move |s| {
                                 let t = theme();
-                                s.padding_xy(9.0, 4.0).when(is_current, |s| {
-                                    s.background(t.accent)
-                                        .border_color(t.accent)
-                                        .color(t.on_accent)
-                                })
+                                s.padding_xy(9.0, 4.0)
+                                    .min_height(0.0)
+                                    .when(is_current, |s| {
+                                        s.background(t.accent)
+                                            .border_color(t.accent)
+                                            .color(t.on_accent)
+                                    })
                             })
                             .into_any(),
                     );
@@ -1080,6 +1084,7 @@ impl crate::view::Widget for BannerView {
                     .on_click(move || f())
                     .style(|s| {
                         s.padding(3.0)
+                            .min_height(0.0)
                             .background(peniko::Color::TRANSPARENT)
                             .border_color(peniko::Color::TRANSPARENT)
                     })

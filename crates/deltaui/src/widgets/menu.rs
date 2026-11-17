@@ -746,6 +746,7 @@ pub fn menu_button(
 pub(crate) fn button_style(s: crate::Style) -> crate::Style {
     let t = theme();
     s.padding_xy(crate::space(12.0), crate::space(6.0))
+        .min_height(crate::control_height())
         .rounded()
         .background(t.control)
         .border(crate::theme::border_width(), t.border)

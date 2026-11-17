@@ -16,6 +16,7 @@ changes.
 - A theme for part of the app: `themed(|outer| theme, view)` (in the prelude). Inside, `theme()` is the scoped theme for styles, widgets, custom drawing and the menus and dialogs opened from there; it follows the theme around it. `Theme::high_contrast_dark()` and `Theme::high_contrast_light()` (text 7:1 on every surface, borders and tracks 3:1, 2 px borders), which `follow_system_theme()` picks when the system asks for more contrast; `Theme::with_accent`. The gallery's Theme page shows the built-in themes side by side (MIS-11). Right-to-left layout stays out of scope for 0.x (decision D-6).
 - `key_value_editor(rows)`: editable key/value rows bound to a `Signal<Vec<(String, String)>>`, with a field or a choice of keys (`.keys(..)`), column titles, add and remove; editing keeps the fields and the focus. `i18n::format_money`, `parse_money`, `parse_number` and `currency_digits`: amounts in minor units written and read as the current language does. `wrap(for_each(..))` is documented (and tested) as the keyed wrapping list. The gallery's Forms page shows both (MIS-14).
 - `router::back_or(fallback)` and `Router::back_or`: back when that stays in the app, else replace the current entry with `fallback` (a detail page opened from a link or bookmark). On the web each history entry now carries its depth in the app, so `can_go_back()` is true only when going back stays in the app, also after a reload. BuddyBox runs on the router now (CON-03).
+- `Theme::control_height` (36 px at the default spacing; `control_height()` reads it): text fields, dropdowns, number, date and time fields, comboboxes and buttons are at least that tall, so they line up in a row. `form_grid()` lays out label and control rows with that height, labels centred on the control's first line and above it in a compact window; the gallery's Inputs page uses it (VIS-04).
 
 ### Fixed
 - A password field gave screen readers its text; it now gives the bullets shown.
@@ -25,6 +26,7 @@ changes.
 - Linear gradients at 0° and 180° ran the wrong way (the first color was at the end the angle points to).
 
 ### Changed
+- Buttons and single-line fields are 36 px tall by default (were 34–35 px), from the new `Theme::control_height`; ghost buttons and the small buttons inside widgets keep their size. A theme written as a struct literal without `..Theme::dark()` needs the field.
 - The test harness starts with reduced motion on, so every frame shows where a change ends up; `Harness::set_motion(true)` turns motion on. `Harness::property` reads the look as it is drawn now, `Harness::opacity` the opacity.
 - `Theme` has a new field, `motion`: a theme written as a struct literal without `..Theme::dark()` needs it.
 

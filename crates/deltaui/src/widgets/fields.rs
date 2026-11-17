@@ -486,6 +486,7 @@ impl crate::view::Widget for SearchFieldView {
                     .on_click(move || query.set(String::new()))
                     .style(|s| {
                         s.padding(3.0)
+                            .min_height(0.0)
                             .background(peniko::Color::TRANSPARENT)
                             .border_color(peniko::Color::TRANSPARENT)
                             .color(theme().text_muted)

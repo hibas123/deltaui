@@ -162,3 +162,19 @@ let sign_up = column((
 ));
 # }
 ```
+
+Settings-style forms put the labels in a column of their own. `form_grid` does that with one
+rhythm: every row is at least the theme's `control_height` (36 px at the default spacing) tall,
+so a switch takes the same room as a text field, and each label sits in the middle of its
+control's first line. In a compact window the labels move above their controls.
+
+```rust,no_run
+# use deltaui::prelude::*;
+# fn main() {
+let (name, notify, volume) = (signal(String::new()), signal(true), signal(0.5));
+let settings = form_grid()
+    .row("Name", text_input(name))
+    .row("Notifications", switch(notify))
+    .row("Volume", slider(volume, 0.0..=1.0));
+# }
+```

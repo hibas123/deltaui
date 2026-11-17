@@ -257,7 +257,7 @@ pub mod prelude {
     #[allow(deprecated)]
     pub use crate::{
         DropdownOption, FileDialog, Form, clipboard, combobox, dropdown, dropdown_dynamic, field,
-        key_value_editor, labelled, password_input, search_field, validate,
+        form_grid, key_value_editor, labelled, password_input, search_field, validate,
     };
     // Lists and more
     #[cfg(feature = "node-editor")]

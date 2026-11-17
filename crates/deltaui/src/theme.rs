@@ -89,6 +89,11 @@ pub struct Theme {
     /// Base unit for padding and gaps in px; 4 is the default density. Controls scale their
     /// padding with it, and [`space`](Self::space) converts a size written for the default.
     pub spacing: f64,
+    /// Height of single-line controls in px at the default spacing (default 36): text fields,
+    /// dropdowns, buttons with text, and the rows [`labelled`](crate::labelled) builds, so a
+    /// form keeps one rhythm. Scales with [`spacing`](Self::spacing); controls with taller
+    /// content grow past it. Read it with [`control_height`](crate::control_height).
+    pub control_height: f64,
     /// Border widths and the radii derived from [`radius`](Self::radius); everything unset
     /// follows from the other tokens.
     pub shape: Shape,
@@ -421,6 +426,7 @@ impl Theme {
             scrollbar: ScrollbarStyle::default(),
             motion: crate::motion::Motion::default(),
             breakpoints: Breakpoints::default(),
+            control_height: 36.0,
         }
     }
 
@@ -463,6 +469,7 @@ impl Theme {
             scrollbar: ScrollbarStyle::default(),
             motion: crate::motion::Motion::default(),
             breakpoints: Breakpoints::default(),
+            control_height: 36.0,
         }
     }
 
@@ -819,6 +826,12 @@ impl Theme {
         (px * self.spacing / 4.0).round()
     }
 
+    /// The height of single-line controls at this theme's spacing; see
+    /// [`control_height`](Self::control_height).
+    pub fn control_min_height(&self) -> f64 {
+        self.space(self.control_height)
+    }
+
     /// Size of normal text in px.
     pub fn font_base(&self) -> f32 {
         self.font_size
@@ -907,6 +920,9 @@ impl Theme {
         }
         if self.shadows != Shadows::default() {
             out.push_str(&format!("    shadows: {:?},\n", self.shadows));
+        }
+        if self.control_height != 36.0 {
+            out.push_str(&format!("    control_height: {:?},\n", self.control_height));
         }
         if self.breakpoints != Breakpoints::default() {
             out.push_str(&format!(
@@ -1039,6 +1055,12 @@ pub fn theme_peek<R>(f: impl FnOnce(&Theme) -> R) -> R {
 /// style follow theme changes.
 pub fn space(px: f64) -> f64 {
     theme_signal().with(|t| t.space(px))
+}
+
+/// The height of single-line controls in the current theme (reactive): text fields, dropdowns,
+/// buttons with text and form rows. See [`Theme::control_height`].
+pub fn control_height() -> f64 {
+    theme_signal().with(Theme::control_min_height)
 }
 
 /// Width of borders in the current theme.

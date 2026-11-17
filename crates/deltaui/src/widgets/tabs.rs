@@ -432,6 +432,7 @@ impl<T: Clone + 'static, K: Clone + PartialEq + std::hash::Hash + Eq + 'static> 
                         .on_click(move || close(k.clone()))
                         .style(|s| {
                             s.padding(crate::space(2.0))
+                                .min_height(0.0)
                                 .background(peniko::Color::TRANSPARENT)
                                 .border_color(peniko::Color::TRANSPARENT)
                                 .color(theme().text_muted)
@@ -516,6 +517,7 @@ impl<T: Clone + 'static, K: Clone + PartialEq + std::hash::Hash + Eq + 'static> 
                 .on_click(move || add())
                 .style(|s| {
                     s.padding_xy(crate::space(8.0), crate::space(2.0))
+                        .min_height(0.0)
                         .background(peniko::Color::TRANSPARENT)
                         .border_color(peniko::Color::TRANSPARENT)
                         .when_hovered(|s| s.background(theme().control_hover))

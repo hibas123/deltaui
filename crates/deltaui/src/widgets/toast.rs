@@ -295,6 +295,7 @@ fn toast_view(host: Host, id: u64, entry: Rc<ToastEntry>) -> Element {
             .on_click(move || close(toasts, id))
             .style(|s| {
                 s.padding(crate::space(2.0))
+                    .min_height(0.0)
                     .background(peniko::Color::TRANSPARENT)
                     .border_color(peniko::Color::TRANSPARENT)
                     .when_hovered(|s| s.background(theme().control_hover))

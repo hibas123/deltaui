@@ -26,54 +26,23 @@ pub fn inputs() -> impl View {
         )
     };
 
-    let label = |t: &'static str| ui! { text(t, style: { color: theme().text_muted }) };
-    // Label and control side by side in a grid; on a small page the label sits above its control.
+    // Label beside control, one row height; on a small page the label sits above its control.
     let form = move || {
-        dynamic(compact, move |compact: bool| {
-            let rows: Vec<(&'static str, AnyView)> = vec![
-                ("Name", ui! { text_input(name, placeholder: "Your name") }.into_any()),
-                ("Country", dropdown(country, DropdownOption::indexed(COUNTRIES)).into_any()),
-                ("Volume", slider(volume, 0.0..=1.0).step(0.05).into_any()),
-                // In a row, so the grid cell doesn't center it.
-                ("Notifications", ui! { row { switch(notifications) } }.into_any()),
-                (
-                    "Plan",
-                    radio_group(plan, [("free", "Free"), ("pro", "Pro"), ("team", "Team")])
-                        .horizontal()
-                        .into_any(),
-                ),
-                ("Seats", number_input(seats, 1..=50).step(1).into_any()),
-                (
-                    "Bio",
-                    ui! { text_area(bio, placeholder: "Tell us about yourself", style: { height: 90.0 }) }
-                        .into_any(),
-                ),
-            ];
-            if compact {
-                let stacked: Vec<AnyView> = rows
-                    .into_iter()
-                    .map(|(name, control)| {
-                        let (name, control) = labelled(label(name), control);
-                        ui! {
-                            column {
-                                style { gap: 4.0 },
-                                name,
-                                control,
-                            }
-                        }
-                        .into_any()
-                    })
-                    .collect();
-                ui! { column { style { gap: 10.0, fill_width }, ..stacked } }.into_any()
-            } else {
-                let mut cells = grid([Track::Px(130.0), Track::Fr(1.0)], [Track::Auto; 7]);
-                for (row, (name, control)) in (0u16..).zip(rows) {
-                    let (name, control) = labelled(label(name), control);
-                    cells = cells.cell(0, row, name).cell(1, row, control);
-                }
-                cells.style(|s| s.gap(10.0).fill_width()).into_any()
-            }
-        })
+        form_grid()
+            .row("Name", ui! { text_input(name, placeholder: "Your name") })
+            .row("Country", dropdown(country, DropdownOption::indexed(COUNTRIES)))
+            .row("Volume", slider(volume, 0.0..=1.0).step(0.05))
+            .row("Notifications", switch(notifications))
+            .row(
+                "Plan",
+                radio_group(plan, [("free", "Free"), ("pro", "Pro"), ("team", "Team")])
+                    .horizontal(),
+            )
+            .row("Seats", number_input(seats, 1..=50).step(1))
+            .row(
+                "Bio",
+                ui! { text_area(bio, placeholder: "Tell us about yourself", style: { height: 90.0 }) },
+            )
     };
     ui! {
         page("Inputs", "Every control is bound two-way to a signal.") {

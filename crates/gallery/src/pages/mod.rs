@@ -2,7 +2,7 @@
 
 use crate::{cap, compact};
 use deltaui::prelude::*;
-use deltaui::{AnyView, ButtonView, IntoChild};
+use deltaui::{ButtonView, IntoChild};
 
 /// The title, an introduction and the page's content.
 fn page(title: &'static str, intro: &'static str, content: impl IntoChild) -> impl View {

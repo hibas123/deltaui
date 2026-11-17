@@ -24,6 +24,7 @@ pub(crate) fn button(s: Style) -> Style {
     theme_with(|t| {
         let themed = frame(t, Style::default())
             .padding_xy(sp(t, 14.0), sp(t, 6.0))
+            .min_height(t.control_min_height())
             .background(t.control)
             .when_hovered(|s| s.background(t.control_hover).border_color(t.border_hover))
             .when_focused(|s| s.border_color(t.focus))
@@ -68,7 +69,9 @@ pub(crate) fn button_kind(kind: ButtonKind, s: Style) -> Style {
             .border_color(t.danger.with_alpha(0.6))
             .when_hovered(|s| s.background(t.danger.with_alpha(0.12)))
             .when_pressed(|s| s.background(t.danger.with_alpha(0.2))),
+        // Icon buttons in bars and rows keep their own size.
         ButtonKind::Ghost => Style::default()
+            .min_height(0.0)
             .background(Color::TRANSPARENT)
             .border(0.0, Color::TRANSPARENT)
             .color(t.text_muted)
@@ -83,6 +86,7 @@ pub(crate) fn text_input(s: Style) -> Style {
         let themed = frame(t, Style::default())
             .border_color(t.border_input)
             .padding_xy(sp(t, 10.0), sp(t, 6.0))
+            .min_height(t.control_min_height())
             .background(t.input_background)
             .when_hovered(|s| s.border_color(t.border_hover))
             .when_focused(|s| s.border_color(t.focus))

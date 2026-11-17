@@ -197,7 +197,7 @@ impl<T: Steppable> crate::view::Widget for NumberInputView<T> {
                     value.set_if_changed(clamp(if plus { v.plus(step) } else { v.minus(step) }));
                 })
                 .label(crate::i18n::ui(label))
-                .style(|s| s.padding(6.0).color(theme().text))
+                .style(|s| s.padding(6.0).min_height(0.0).color(theme().text))
         };
         let row = row((
             stepper("−", "decrease", false),
