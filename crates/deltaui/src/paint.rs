@@ -320,7 +320,7 @@ impl Tree {
                                 &[Brush::Solid(core)],
                                 false,
                             );
-                            render_text(&mut p, at, layout, &[Brush::Solid(color)], false);
+                            render_text(&mut p, at, layout, &[Brush::Solid(color)], true);
                         }
                         Some(shadow) => {
                             // The blur is the filter's standard deviation, which is half the radius.
@@ -333,10 +333,10 @@ impl Tree {
                                 color: shadow.color,
                             }];
                             p.with_group(imaging::GroupRef::new().with_filters(&filters), |p| {
-                                render_text(p, at, layout, &[Brush::Solid(color)], false);
+                                render_text(p, at, layout, &[Brush::Solid(color)], true);
                             });
                         }
-                        None => render_text(&mut p, at, layout, &[Brush::Solid(color)], false),
+                        None => render_text(&mut p, at, layout, &[Brush::Solid(color)], true),
                     }
                 }
                 Some(Ctx::Custom(c)) => {

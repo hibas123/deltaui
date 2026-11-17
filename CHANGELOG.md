@@ -21,6 +21,7 @@ Phase 3 of the audit roadmap: text input that feels native.
 - Menu separators are thin lines again (the space around them was drawn in their color).
 
 ### Changed
+- Text is crisper: labels, fields, placeholders and chart labels are drawn with vertical hinting at the size they appear at (the display's scale included) and with baselines on whole device pixels. Horizontal strokes (the bar of an H, the tops of lowercase letters) cover one row of pixels instead of two half-covered ones; at 1.5× the half-covered pixels along edges drop by about 13 %. A frame of only text takes about 7 % longer on the CPU renderer. `Harness::render_scaled(scale)` renders a window as a display with that scale shows it (VIS-02).
 - A text area's cost follows what is visible, not the length of the text: the text is kept as paragraphs, each laid out on its own, so a key re-shapes the paragraph it changed, and only the lines in view are drawn. With 5,000 lines a typed key took 664 ms and a caret blink 144 ms; now 0.3 ms and 0.08 ms, the same as with 200 lines (PERF-01).
 
 ## 0.1.0 - 2026-11-16

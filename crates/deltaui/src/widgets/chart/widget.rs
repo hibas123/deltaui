@@ -190,7 +190,7 @@ fn draw_label(p: &mut Painter<'_>, l: &Label, at: Point, color: Color) {
         Affine::translate((at.x, at.y)),
         &l.layout,
         &[Brush::Solid(color)],
-        false,
+        true,
     );
 }
 

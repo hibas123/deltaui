@@ -553,7 +553,7 @@ impl Ed {
                 Affine::IDENTITY,
                 &layout,
                 &[Brush::Solid(t.placeholder)],
-                false,
+                true,
             );
         }
         if (self.focused || self.menu_open) && !disabled {
@@ -578,7 +578,7 @@ impl Ed {
         for (y, layout) in self.editor.visible(top, bottom) {
             let at = origin * Affine::translate((0.0, y as f64));
             let range = Some((top - y, bottom - y));
-            render_text_lines(p, at, layout, &[Brush::Solid(color)], false, range);
+            render_text_lines(p, at, layout, &[Brush::Solid(color)], true, range);
         }
         if self.focused
             && self.caret_on

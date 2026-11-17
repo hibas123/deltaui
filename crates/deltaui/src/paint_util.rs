@@ -23,7 +23,10 @@ pub struct BrushIndex(pub usize);
 
 /// A function that renders laid out glyphs through imaging's [`Painter`].
 ///
-/// The `BrushIndex` values of the runs are indices into `brushes`.
+/// The `BrushIndex` values of the runs are indices into `brushes`. `hint` lines the glyphs up
+/// with the device's pixel rows: vertical hinting at the size they are drawn at (window scale
+/// included) and baselines on whole device pixels, for crisper body text. It is off for copies
+/// offset by fractions of a pixel on purpose (soft shadows) and for text that zooms.
 pub fn render_text(
     painter: &mut Painter<'_, impl PaintSink + ?Sized>,
     transform: Affine,
