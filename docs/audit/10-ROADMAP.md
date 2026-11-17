@@ -190,6 +190,15 @@ field pass a per-widget accessibility test (role, name, value, actions); BuddyBo
 | 11 | MIS-16 | Templates for desktop, web and Android | M | phase 2 (stable API) |
 | 12 | MIS-15 | Debug overlay | L | phase 4 #5 |
 
+## After the roadmap
+
+Added after the audit; comes after phase 5 and is not part of its exit criteria.
+
+| # | Finding | What | Effort | Depends on |
+|---|---|---|---|---|
+| 1 | MIS-18 | Devtools, step 1: inspector window in the app (widget tree, properties, reactive graph, values of named signals and stores, selection highlighted by the overlay) | L | phase 5 #12 |
+| 2 | MIS-18 | Devtools, step 2: separate app over a WebSocket protocol, for the web and Android | L | #1 |
+
 ---
 
 ## Quick wins (again, as one list)
@@ -224,5 +233,6 @@ VIS-08 and VIS-10 (after verifying), CON-05, PLAT-03, FORK-04, FORK-01 (the thre
 | 3 | PERF-01, MIS-01, MIS-02, MIS-03, MIS-05, MIS-13, VIS-02 |
 | 4 | FORK-02, FORK-03, FORK-07, FORK-08, PERF-02, PERF-03, PERF-05, PERF-06, PERF-08, PERF-09, PERF-10, VIS-01 |
 | 5 | MIS-06, MIS-07, MIS-08, MIS-09, MIS-10, MIS-11, MIS-14, MIS-15, MIS-16, VIS-03, VIS-04, VIS-11, CON-01, CON-03 |
+| after | MIS-18 |
 
-27 + 10 + 15 + 7 + 12 + 14 = 85 findings.
+27 + 10 + 15 + 7 + 12 + 14 = 85 findings from the audit, plus MIS-18 added later.
