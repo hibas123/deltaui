@@ -6,7 +6,11 @@ changes.
 
 ## Unreleased
 
-Phase 3 of the audit roadmap: text input that feels native. Phase 4 (scale and stack) has begun.
+## 0.2.0 - 2026-11-17
+
+Phase 3 of the audit roadmap: text input that feels native, and most of phase 4 (scale and
+stack): faster, smaller frames and trees, Vello 0.4 and wgpu 30, AccessKit 0.25, one rasterizer
+for SVGs. Breaking: the `accesskit` re-export is AccessKit 0.25 (`Tree` is now `TreeInfo`).
 
 ### Added
 - The input method knows where the caret is: a Chinese, Japanese or Korean input method opens its candidates under the caret or the word being composed, on the desktop (`set_ime_cursor_area`) and on the web (the hidden field moves to the caret). It is on only while a text field has the focus, so keys on a button or in a list aren't composed, and a password field tells it not to compose or suggest. On the web, phones show their keyboard for text fields only (`inputmode`) (MIS-02).
