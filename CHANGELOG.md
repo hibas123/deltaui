@@ -6,13 +6,17 @@ changes.
 
 ## Unreleased
 
-Phase 5 of the audit roadmap (complete for applications) has begun.
+## 0.2.1 - 2026-11-17
+
+Phase 5 of the audit roadmap (complete for applications) has begun: window control. Also shared
+text layouts (PERF-10), a CPU/GPU shadow test and a script that publishes the crates.
 
 ### Added
 - Window control: `WindowOptions::fullscreen`, `decorations`, `icon` (`WindowIcon::from_png` or `from_rgba`), `level` (`WindowLevel::AlwaysOnTop`, `AlwaysOnBottom`) and `modal` (the declaring window takes no input while it is open; an owned window on Windows, a child window on macOS, a dialog on X11). `WindowHandle` gained `set_fullscreen`/`is_fullscreen`, `set_decorations`, `set_level`, `set_icon`, `start_drag`, `start_resize(ResizeEdge)` and `monitor()`. `window_drag_area(view)` is the title bar of a window without decorations: a press moves the window, a double press maximizes it. `monitors()` lists the screens. `App::decorations`, `App::fullscreen`, `App::icon` set them for the main window, and `App::quit_on(QuitOn::LastWindowClosed)` keeps the app running until the last window is closed. The gallery's Windows page shows all of it (MIS-06).
 
 ### Fixed
 - A `window(..)` in a row or column no longer adds the row's gap: its placeholder is out of the layout.
+- The documentation builds with `RUSTDOCFLAGS=-D warnings` again: `layout_of` linked to a private method.
 
 ### Changed
 - Text that is not wrapped and starts at the left (button labels, column headers, list labels) shares its shaped layout with every other text that shows the same string in the same style: a page of "OK" buttons shapes "OK" once. A text node also no longer reserves room for two layouts it mostly doesn't have. A button takes 1.6 KB instead of 4 KB, 10,000 rows of a text and a button mount in 312 ms instead of 362 ms with 3.6 KB per node instead of 4.3 KB (PERF-10).
