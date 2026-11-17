@@ -16,9 +16,9 @@ deltaui_macros.workspace = true
 taffy = "0.15"
 kurbo = "0.13.1"
 peniko = "0.6.1"
-parley = { version = "0.8.0", features = ["accesskit"] }
+parley = "0.8.0"
 unicode-segmentation = "1.12"
-accesskit = "0.24.0"
+accesskit = "0.25.2"
 imaging = "0.0.1"
 ui-events = { version = "0.3.0", default-features = false, features = ["kurbo"] }
 smallvec = "1.15.1"
@@ -55,10 +55,10 @@ copypasta = "0.10.2"
 rfd = "0.17"
 
 # Screen readers: AccessKit's winit adapter on Windows and macOS; on Linux the AT-SPI adapter
-# directly (the one inside accesskit_winit 0.32 predates at-spi2-core 2.60, which dropped the
+# directly (the one inside accesskit_winit predates at-spi2-core 2.60, which dropped the
 # `ScreenReaderEnabled` property it waits for, so it never activates there).
 [target.'cfg(all(not(target_arch = "wasm32"), not(target_os = "android"), not(all(unix, not(target_os = "macos")))))'.dependencies]
-accesskit_winit = { package = "deltaui_accesskit_winit", version = "0.32.2", default-features = false, features = ["rwh_06"] }
+accesskit_winit = { package = "deltaui_accesskit_winit", version = "0.34.2", default-features = false, features = ["rwh_06"] }
 
 # Wayland file drops (winit doesn't support them): we attach to winit's own connection.
 [target.'cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android", target_arch = "wasm32"))))'.dependencies]
@@ -66,7 +66,7 @@ wayland-client = "0.31.10"
 wayland-backend = { version = "0.3.10", features = ["client_system"] }
 # Reading the clipboard through the data-control protocol, which doesn't depend on focus.
 wl-clipboard-rs = "0.9.4"
-accesskit_unix = "0.22"
+accesskit_unix = "0.24"
 
 # Android: winit needs an activity implementation; `game-activity` gives a real soft keyboard (IME).
 [target.'cfg(target_os = "android")'.dependencies]
@@ -74,7 +74,7 @@ winit = { package = "deltaui_winit", version = "0.30.16", features = ["android-g
 jni = "0.21"
 ndk-sys = { version = "0.6", optional = true }
 # Screen reader (TalkBack) support: the adapter is part of accesskit_winit, behind this feature.
-accesskit_winit = { package = "deltaui_accesskit_winit", version = "0.32.2", default-features = false, features = ["accesskit_android", "rwh_06"] }
+accesskit_winit = { package = "deltaui_accesskit_winit", version = "0.34.2", default-features = false, features = ["accesskit_android", "rwh_06"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 rfd = { version = "0.17", features = ["file-handle-inner"] }

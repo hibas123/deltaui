@@ -6,8 +6,8 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use accesskit::{
-    Action, ActionData, ActionRequest, Node, NodeId as AkId, Rect as AkRect, Role, Toggled,
-    Tree as AkTree, TreeId, TreeUpdate,
+    Action, ActionData, ActionRequest, Node, NodeId as AkId, Rect as AkRect, Role, Toggled, TreeId,
+    TreeInfo as AkTree, TreeUpdate,
 };
 use kurbo::Vec2;
 use taffy::NodeId;

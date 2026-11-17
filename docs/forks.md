@@ -15,8 +15,7 @@ commit on top (`publish` branches).
 | Published as | Fork | Based on | Why |
 |---|---|---|---|
 | `deltaui_winit` | `deltaui/winit` | tag `v0.30.13` | Android: soft-keyboard text input (`TextEvent` to IME events), the editor action as an Enter key, `Destroy` leaves the event loop, the time of a touch event. See `PATCHES.md`. |
-| `deltaui_accesskit_android` | `DeltaUI/accesskit` | release `0.7.5` | A Java exception while raising events no longer aborts the app. |
-| `deltaui_accesskit_winit` | `DeltaUI/accesskit` | release `0.32.2` | Unchanged, but it has to use `deltaui_winit` and `deltaui_accesskit_android`. Used on Windows, macOS and Android; on Linux we use `accesskit_unix` 0.22 directly (`access.rs`), because the adapter inside 0.32.2 waits for `ScreenReaderEnabled`, which at-spi2-core 2.60+ no longer has. |
+| `deltaui_accesskit_winit` | `DeltaUI/accesskit` (branch `publish-0.25`) | release `0.34.2` | Unchanged, but it has to use `deltaui_winit`; the other accesskit crates (`accesskit_android` 0.9.1 among them) are upstream's. Used on Windows, macOS and Android; on Linux we use `accesskit_unix` directly (`access.rs`), because the adapter inside accesskit_winit waits for `ScreenReaderEnabled`, which at-spi2-core 2.60+ no longer has. See `adapters/winit/PATCHES.md`. |
 | `deltaui_vello_common`, `deltaui_vello_cpu`, `deltaui_vello_gpu`, `deltaui_glifo` | `deltaui/vello` (branch `publish-0.4`) | tag `sparse-strips-v0.4.0` | `ClipContext` remembers the strips of clip paths (a seventh of the main thread on a phone), and the strip generator reuses the strips of paths drawn the same way in two frames in a row. Only `vello_common` has changes; the other three depend on it and follow. Drop when the caches are upstream. See `PATCHES.md`. |
 
 Every crate that depends on `winit` must be one of ours, otherwise the build gets two copies of
@@ -29,7 +28,7 @@ copies of those either.
 Each crate can only be published after the ones it depends on:
 
 1. `deltaui_vello_common`, then `deltaui_glifo`, then `deltaui_vello_cpu` and `deltaui_vello_gpu`
-2. `deltaui_winit`, `deltaui_accesskit_android`
+2. `deltaui_winit`
 3. `deltaui_accesskit_winit`
 4. `deltaui_reactive`, `deltaui_macros`, `deltaui`
 
@@ -42,8 +41,9 @@ Use `cargo publish --dry-run` first. A published version can't be changed, only 
    crates that depend on it, and raise the version in the workspace `Cargo.toml`.
 3. Run the tests (`crates/deltaui/tests`); the Android patches need a run on a device.
 
-The Vello 0.4 crates are not published yet: until they are, the workspace `Cargo.toml` points
-`[patch.crates-io]` at `../deltaui-forks/vello-0.4`, so building deltaui needs that checkout.
+The Vello 0.4 crates and `deltaui_accesskit_winit` 0.34.2 are not published yet: until they are,
+the workspace `Cargo.toml` points `[patch.crates-io]` at `../deltaui-forks/vello-0.4` and
+`../deltaui-forks/accesskit-0.25/adapters/winit`, so building deltaui needs those checkouts.
 
 To try a change before publishing, pass the fork's directory in a config file:
 `cargo --config local.toml test`, with `[patch.crates-io] deltaui_winit = { path = "…" }`.
@@ -61,6 +61,10 @@ the upstream `imaging_vello_cpu` and `imaging_wgpu` are no longer dependencies: 
 its `imaging` scenes into Vello itself (`src/render/`), on the GPU and the CPU with the same
 Vello fork. Scene reuse, the image registry, lazy clips and the atlas options moved there; the
 glyph image cache is now Vello's own (`glifo`). The published versions stay on crates.io.
+
+`deltaui_accesskit_android` is no longer needed: upstream `accesskit_android` checks that
+accessibility is on before it raises events (0.8, accesskit #803), which is what the patch was
+for (a screen reader or uiautomator disconnecting aborted the app).
 
 Masonry (`deltaui/xilem`, published as `deltaui_masonry*`, `deltaui_tree_arena` and
 `deltaui_include_doc_path`) is no longer a dependency: deltaui has its own core, and the layout

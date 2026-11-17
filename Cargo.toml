@@ -25,7 +25,7 @@ opt-level = 2
 debug = false
 
 # Release builds (the Android APK is one): whole-program optimization makes the library 15%
-# smaller and faster. `panic` stays "unwind": the Android glue catches panics (accesskit_android).
+# smaller and faster. `panic` stays "unwind": the Android glue catches panics.
 [profile.release]
 lto = "fat"
 codegen-units = 1
@@ -49,10 +49,12 @@ opt-level = 3
 [profile.web.package.tiny-skia]
 opt-level = 3
 
-# The Vello fork rebased onto sparse strips 0.4 (FORK-02), until it is published: a clone of
-# https://git.hibas.dev/DeltaUI/vello (branch `publish-0.4`) next to this repository.
+# The rebased forks, until they are published: clones next to this repository of
+# https://git.hibas.dev/DeltaUI/vello (branch `publish-0.4`, Vello sparse strips 0.4, FORK-02) and
+# https://git.hibas.dev/DeltaUI/accesskit (branch `publish-0.25`, accesskit_winit 0.34.2).
 [patch.crates-io]
 deltaui_vello_common = { path = "../deltaui-forks/vello-0.4/vello_common" }
 deltaui_vello_cpu = { path = "../deltaui-forks/vello-0.4/vello_cpu" }
 deltaui_vello_gpu = { path = "../deltaui-forks/vello-0.4/vello_gpu" }
 deltaui_glifo = { path = "../deltaui-forks/vello-0.4/glifo" }
+deltaui_accesskit_winit = { path = "../deltaui-forks/accesskit-0.25/adapters/winit" }
