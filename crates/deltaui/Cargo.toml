@@ -89,6 +89,7 @@ web-sys = { version = "0.3", features = [
     "ResizeObserverEntry", "MediaQueryList", "Performance", "console", "Location", "Storage",
     "DragEvent", "History", "File", "FileList", "Blob", "HtmlCollection", "BlobPropertyBag", "Url",
     "MediaDevices", "MediaStream", "MediaStreamConstraints", "MediaStreamTrack", "HtmlVideoElement",
+    "HtmlInputElement", "HtmlFormElement",
 ] }
 
 [target.'cfg(all(target_os = "linux", not(target_os = "android")))'.dependencies]

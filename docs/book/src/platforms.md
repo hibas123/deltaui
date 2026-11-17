@@ -32,6 +32,10 @@ trunk build --release --cargo-profile web
   without WebGPU. Both fall back to the CPU rasterizer.
 - Only bundled fonts exist on the web. Register yours with `App::font(..)`.
 - `deltaui::net` uses `fetch`, persisted state goes to `localStorage`.
+- A hidden browser field mirrors the focused text field (its text and selection), so phones'
+  keyboards predict and correct words, and their Backspace works. Fields with an `autofill` hint
+  and passwords each get a field of their own in a hidden `<form>`, which the browser's password
+  manager fills and offers to save.
 
 ## Android
 

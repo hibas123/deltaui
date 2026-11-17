@@ -85,6 +85,27 @@ starts the history over (after sending a message, Ctrl+Z doesn't bring it back),
 fields keep none. Long texts are cheap to edit: a text area lays out and draws by paragraph, so a
 key costs the same in a 5,000-line log as in a short note.
 
+Tell the on-screen keyboard what a field takes, and password managers what it holds:
+
+```rust,no_run
+# use deltaui::prelude::*;
+# fn main() {
+let (user, mail, pass) = (signal(String::new()), signal(String::new()), signal(String::new()));
+let login = column((
+    text_input(user).autofill(Autofill::Username),
+    text_input(mail).kind(InputKind::Email).autofill(Autofill::Email),
+    password_input(pass), // `Autofill::CurrentPassword` unless told otherwise
+));
+# }
+```
+
+`kind` picks the keyboard: digits for `InputKind::Number` and `Decimal` (`number_input` and
+`time_input` ask for them), `@` for `Email`, a dial pad for `Phone`, a "search" key for `Search`
+(`search_field`). `capitalize(..)` says which letters the keyboard capitalizes (text areas
+capitalize sentences, single-line fields nothing) and `autocorrect(false)` turns off corrections
+(they are off for e-mail addresses, links, numbers and passwords). `autofill(..)` matters on the
+web: the browser's password manager and address autofill fill those fields.
+
 ## Choices
 
 ```rust,no_run

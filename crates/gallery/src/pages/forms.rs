@@ -89,14 +89,14 @@ pub fn forms() -> impl View {
                 card {
                     column {
                         style { gap: 12.0, width: cap(420.0) },
-                        field("Name", text_input(name))
+                        field("Name", text_input(name).capitalize(Capitalize::Words).autofill(Autofill::Name))
                             .required()
                             .validate(&form, move || validate::required(&name.get())),
-                        field("Email", text_input(email))
+                        field("Email", text_input(email).kind(InputKind::Email).autofill(Autofill::Email))
                             .required()
                             .help("We'll never share it.")
                             .validate(&form, move || validate::email(&email.get())),
-                        field("Password", password_input(password))
+                        field("Password", password_input(password).autofill(Autofill::NewPassword))
                             .required()
                             .validate(&form, move || validate::min_length(&password.get(), 8)),
                         field("Favorite language",

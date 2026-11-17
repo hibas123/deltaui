@@ -124,6 +124,7 @@ fn spin_field(value: Signal<i64>, max: i64) -> Element {
     };
     crate::widgets::zstack((
         crate::widgets::text_input(digits)
+            .kind(crate::InputKind::Number)
             .style(|s| s.fill_width().padding_each(6.0, 26.0, 6.0, 26.0)),
         crate::widgets::place(
             crate::layout::UnitPoint::LEFT,

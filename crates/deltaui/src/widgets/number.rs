@@ -21,6 +21,11 @@ pub trait Steppable: Copy + PartialOrd + Display + FromStr + 'static {
     fn plus(self, step: Self) -> Self;
     /// `self - step`, saturating for integers.
     fn minus(self, step: Self) -> Self;
+    /// The on-screen keyboard for typing one: digits, with a decimal separator unless it is a
+    /// whole number.
+    fn input_kind() -> crate::InputKind {
+        crate::InputKind::Decimal
+    }
 }
 
 macro_rules! int_steppable {
@@ -29,6 +34,7 @@ macro_rules! int_steppable {
             fn min_step() -> Self { 1 }
             fn plus(self, step: Self) -> Self { self.saturating_add(step) }
             fn minus(self, step: Self) -> Self { self.saturating_sub(step) }
+            fn input_kind() -> crate::InputKind { crate::InputKind::Number }
         }
     )*};
 }
@@ -139,6 +145,7 @@ impl<T: Steppable> crate::view::Widget for NumberInputView<T> {
             }
         });
         let field = text_input(shown)
+            .kind(T::input_kind())
             .on_submit(move |_| shown.set(clamp(value.get_untracked()).to_string()))
             .style(|s| s.width(90.0));
         // Leaving the field settles an out-of-range or unparsable text.

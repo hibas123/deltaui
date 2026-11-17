@@ -47,6 +47,12 @@ pub(crate) struct EditorConfig {
     pub read_only: bool,
     /// Takes the focus once it is mounted.
     pub autofocus: bool,
+    /// The keyboard: what the field takes, capitalization and corrections (`None`: the field's
+    /// default), and what it holds for autofill.
+    pub kind: crate::ime::InputKind,
+    pub capitalize: Option<crate::ime::Capitalize>,
+    pub autocorrect: Option<bool>,
+    pub autofill: Option<crate::ime::Autofill>,
 }
 
 impl EditorConfig {
@@ -64,6 +70,28 @@ impl EditorConfig {
             family: None,
             read_only: false,
             autofocus: false,
+            kind: crate::ime::InputKind::Text,
+            capitalize: None,
+            autocorrect: None,
+            autofill: None,
+        }
+    }
+
+    /// The keyboard the field asks for: text areas capitalize sentences, e-mail addresses, links
+    /// and passwords get no corrections.
+    pub(crate) fn keyboard(&self) -> crate::ime::Keyboard {
+        use crate::ime::{Capitalize, InputKind, Keyboard};
+        let plain = matches!(self.kind, InputKind::Text | InputKind::Search);
+        Keyboard {
+            kind: self.kind,
+            multiline: self.multiline,
+            password: self.password,
+            capitalize: self.capitalize.unwrap_or(if self.multiline {
+                Capitalize::Sentences
+            } else {
+                Capitalize::None
+            }),
+            autocorrect: !self.password && self.autocorrect.unwrap_or(plain),
         }
     }
 
@@ -244,6 +272,46 @@ impl Ed {
         let (anchor, focus) = (to_byte(anchor), to_byte(focus));
         self.with_driver(|d| d.select_byte_range(anchor, focus));
         self.ensure_caret_visible();
+    }
+
+    /// The editor's byte offset of a byte offset into the real text (they differ for passwords,
+    /// whose editor holds bullets).
+    fn real_to_doc(&self, at: usize) -> usize {
+        if self.password {
+            let at = at.min(self.real.len());
+            self.real[..at].chars().count() * BULLET_LEN
+        } else {
+            at
+        }
+    }
+
+    /// The byte offset into the real text of an editor offset.
+    fn doc_to_real(&self, at: usize) -> usize {
+        if self.password {
+            self.real
+                .char_indices()
+                .nth(at / BULLET_LEN)
+                .map_or(self.real.len(), |(i, _)| i)
+        } else {
+            at
+        }
+    }
+
+    /// The selection (anchor, focus) as byte offsets into the real text.
+    fn real_selection(&self) -> (usize, usize) {
+        (
+            self.doc_to_real(self.editor.anchor_index()),
+            self.doc_to_real(self.editor.focus_index()),
+        )
+    }
+
+    /// Selects `anchor..focus` (real text offsets) unless it is selected already (moving the
+    /// selection would end the undo step).
+    fn select_real(&mut self, anchor: usize, focus: usize) {
+        let (a, f) = (self.real_to_doc(anchor), self.real_to_doc(focus));
+        if (self.editor.anchor_index(), self.editor.focus_index()) != (a, f) {
+            self.with_driver(|d| d.select_byte_range(a, f));
+        }
     }
 
     fn selection_chars(&self) -> (usize, usize) {
@@ -538,6 +606,9 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
     let multiline = cfg.multiline;
     let password = cfg.password;
     let autofocus = cfg.autofocus;
+    let keyboard = cfg.keyboard();
+    // Counts changes of text and selection (for hosts that mirror the field).
+    let revision = Rc::new(std::cell::Cell::new(0u64));
     let ed = Rc::new(RefCell::new(Ed::new(&cfg)));
     {
         let mut e = ed.borrow_mut();
@@ -607,10 +678,12 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
     // The value signal writes into the editor (unless the editor is where it came from).
     {
         let ed = ed.clone();
+        let revision = revision.clone();
         Effect::new(move || {
             let v = value.get();
             let differs = ed.borrow().text() != v;
             if differs {
+                revision.set(revision.get() + 1);
                 ed.borrow_mut().set_text(&v);
                 crate::ime::set_context(&ed.borrow().text());
                 touch(leaf, true);
@@ -671,9 +744,11 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
     // After something changed the editor: write the value, scroll, redraw.
     let after: Rc<dyn Fn(bool, bool)> = {
         let report_ime = report_ime.clone();
+        let revision = revision.clone();
         let ed = ed.clone();
         let refresh_cell = refresh_cell.clone();
         Rc::new(move |edited: bool, moved: bool| {
+            revision.set(revision.get() + 1);
             let text = {
                 let mut e = ed.borrow_mut();
                 e.caret_on = true;
@@ -1174,16 +1249,12 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
             }
             let win = with_tree(|t| t.exists(leaf).then(|| t.window_of(leaf)).flatten());
             if f {
-                crate::ime::set_multiline(multiline);
-                crate::ime::set_password(password);
                 let before = ed.borrow().before_caret();
                 crate::ime::set_context(&before);
-                crate::ime::set_active(win, true, password);
+                crate::ime::set_active(win, true, keyboard);
                 report_ime();
             } else {
-                crate::ime::set_password(false);
-                crate::ime::set_multiline(false);
-                crate::ime::set_active(win, false, false);
+                crate::ime::set_active(win, false, keyboard);
             }
             touch(leaf, false);
         })
@@ -1234,6 +1305,49 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
             crate::ime::restart(&ed.borrow().before_caret());
         })
     });
+    // Hosts that mirror the field in a platform one (the web) see its text and edit it.
+    crate::input::register_text_bridge(
+        wrapper,
+        crate::input::TextBridge {
+            text: {
+                let ed = ed.clone();
+                Rc::new(move || ed.borrow().text())
+            },
+            selection: {
+                let ed = ed.clone();
+                Rc::new(move || ed.borrow().real_selection())
+            },
+            edit: {
+                let ed = ed.clone();
+                let after = after.clone();
+                Rc::new(
+                    move |range: std::ops::Range<usize>, text: &str, sel: (usize, usize)| {
+                        let edited = {
+                            let mut e = ed.borrow_mut();
+                            if e.editor.is_composing() {
+                                e.with_driver(|d| d.clear_compose());
+                            }
+                            let edited = !range.is_empty() || !text.is_empty();
+                            if edited && !e.read_only {
+                                e.select_real(range.start, range.end);
+                                if text.is_empty() {
+                                    e.delete_with(|d| d.delete_selection());
+                                } else {
+                                    e.insert(text);
+                                }
+                            }
+                            e.select_real(sel.0, sel.1);
+                            edited && !e.read_only
+                        };
+                        after(edited, true);
+                    },
+                )
+            },
+            revision: revision.clone(),
+            keyboard,
+            autofill: cfg.autofill,
+        },
+    );
     crate::input::register_replace_text(wrapper, {
         let ed = ed.clone();
         Rc::new(move |s: &str| {

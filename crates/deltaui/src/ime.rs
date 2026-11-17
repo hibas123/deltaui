@@ -7,6 +7,112 @@ use kurbo::Rect;
 
 use crate::tree::WinId;
 
+/// What a single-line text field takes. It picks the on-screen keyboard (digits, a key for `@`,
+/// one for `.com`) and, on the web, the type of the browser's field, which the browser's
+/// suggestions and autofill go by.
+///
+/// ```no_run
+/// # use deltaui::prelude::*;
+/// # fn main() {
+/// let mail = signal(String::new());
+/// let field = text_input(mail).kind(InputKind::Email).autofill(Autofill::Email);
+/// # }
+/// ```
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum InputKind {
+    #[default]
+    Text,
+    /// Whole numbers: a keypad with digits and a minus sign.
+    Number,
+    /// Numbers with a decimal separator.
+    Decimal,
+    Email,
+    Url,
+    /// A phone number: the dial pad.
+    Phone,
+    /// A search query: the keyboard's Enter key says "search".
+    Search,
+}
+
+/// Which letters the on-screen keyboard capitalizes by itself.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Capitalize {
+    /// None (the default of single-line fields: user names, codes, search terms).
+    #[default]
+    None,
+    /// The first letter of each sentence (the default of text areas).
+    Sentences,
+    /// The first letter of each word (names, titles).
+    Words,
+    /// Every letter (codes, licence plates).
+    Characters,
+}
+
+/// What a field holds, for password managers and the browser's autofill. On the web it is the
+/// field's `autocomplete`; a login form whose name field has [`Autofill::Username`] and whose
+/// password field is a [`password_input`](crate::widgets::password_input) can be filled by the
+/// browser's password manager. Other platforms ignore it for now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Autofill {
+    Username,
+    Email,
+    /// The password of an existing account (the default of `password_input`).
+    CurrentPassword,
+    /// A password being chosen: password managers offer to generate one.
+    NewPassword,
+    /// A code sent by text message or e-mail.
+    OneTimeCode,
+    Name,
+    GivenName,
+    FamilyName,
+    Phone,
+    Organization,
+    StreetAddress,
+    PostalCode,
+    City,
+    Country,
+    /// Any other token of HTML's `autocomplete` attribute.
+    Other(&'static str),
+}
+
+impl Autofill {
+    /// The token of HTML's `autocomplete` attribute.
+    pub fn token(self) -> &'static str {
+        match self {
+            Self::Username => "username",
+            Self::Email => "email",
+            Self::CurrentPassword => "current-password",
+            Self::NewPassword => "new-password",
+            Self::OneTimeCode => "one-time-code",
+            Self::Name => "name",
+            Self::GivenName => "given-name",
+            Self::FamilyName => "family-name",
+            Self::Phone => "tel",
+            Self::Organization => "organization",
+            Self::StreetAddress => "street-address",
+            Self::PostalCode => "postal-code",
+            Self::City => "address-level2",
+            Self::Country => "country-name",
+            Self::Other(token) => token,
+        }
+    }
+}
+
+/// The keyboard a focused field asks for.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub(crate) struct Keyboard {
+    pub kind: InputKind,
+    /// Several lines: Enter is a newline, not "done".
+    pub multiline: bool,
+    /// A password: no suggestions, no learning, no composing.
+    pub password: bool,
+    pub capitalize: Capitalize,
+    /// Whether the keyboard may correct and suggest words.
+    pub autocorrect: bool,
+}
+
 /// What a window's input method should be told; the host applies it after each event.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Request {
@@ -16,10 +122,20 @@ pub(crate) struct Request {
     /// Where the caret or the composed word is, in logical window coordinates: the candidate
     /// window opens below it.
     pub area: Option<Rect>,
-    /// The field takes a password: no composing, no suggestions.
-    pub password: Option<bool>,
+    /// The keyboard the focused field asks for.
+    pub keyboard: Option<Keyboard>,
     /// The field's font size, for a host that mirrors the field (the web).
     pub font_size: Option<f32>,
+}
+
+impl Request {
+    /// Takes what `newer` says, keeping the rest.
+    fn update(&mut self, newer: Request) {
+        self.allowed = newer.allowed.or(self.allowed);
+        self.area = newer.area.or(self.area);
+        self.keyboard = newer.keyboard.or(self.keyboard);
+        self.font_size = newer.font_size.or(self.font_size);
+    }
 }
 
 thread_local! {
@@ -38,14 +154,7 @@ fn request(win: WinId, f: impl FnOnce(&mut Request)) {
         };
         f(&mut all[at].1);
         #[cfg(feature = "testing")]
-        LAST_REQUEST.with(|l| {
-            let mut l = l.borrow_mut();
-            let req = all[at].1;
-            l.allowed = req.allowed.or(l.allowed);
-            l.area = req.area.or(l.area);
-            l.password = req.password.or(l.password);
-            l.font_size = req.font_size.or(l.font_size);
-        });
+        LAST_REQUEST.with(|l| l.borrow_mut().update(all[at].1));
     });
     crate::frames::request_frame();
 }
@@ -66,10 +175,9 @@ pub(crate) fn put_back(win: WinId, old: Request) {
         let mut all = r.borrow_mut();
         match all.iter_mut().find(|(w, _)| *w == win) {
             Some((_, new)) => {
-                new.allowed = new.allowed.or(old.allowed);
-                new.area = new.area.or(old.area);
-                new.password = new.password.or(old.password);
-                new.font_size = new.font_size.or(old.font_size);
+                let mut merged = old;
+                merged.update(*new);
+                *new = merged;
             }
             None => all.push((win, old)),
         }
@@ -85,55 +193,30 @@ pub(crate) fn set_area(win: WinId, area: Rect, font_size: f32) {
     });
 }
 
-/// Whether the focused field takes several lines (Enter inserts a newline) or one (Enter is
-/// "done"). Only Android's on-screen keyboard cares; elsewhere this does nothing.
-pub(crate) fn set_multiline(multiline: bool) {
-    set_kind(if multiline {
-        Kind::Multiline
-    } else {
-        Kind::Text
-    });
-}
-
-/// A password is being typed (`true`) or the field lost focus: the keyboard then offers no
-/// predictions, suggestions or learning.
-pub(crate) fn set_password(password: bool) {
-    set_kind(if password { Kind::Password } else { Kind::Text });
-}
-
-/// A text field in `win` gained (`true`) or lost focus: the on-screen keyboard comes up or goes
-/// away, and the input method is switched on or off. `password` says what the field takes.
-pub(crate) fn set_active(win: Option<WinId>, active: bool, password: bool) {
+/// A text field in `win` gained (`true`) or lost focus: the on-screen keyboard comes up (the
+/// kind `keyboard` describes) or goes away, and the input method is switched on or off.
+pub(crate) fn set_active(win: Option<WinId>, active: bool, keyboard: Keyboard) {
     #[cfg(feature = "testing")]
     LAST_ACTIVE.with(|a| a.set(Some(active)));
+    let keyboard = if active {
+        keyboard
+    } else {
+        Keyboard::default()
+    };
     if let Some(win) = win {
         request(win, |r| {
             r.allowed = Some(active);
-            r.password = Some(active && password);
+            r.keyboard = Some(keyboard);
         });
     }
+    // The kind matters when a field takes the focus (the keyboard is hidden after a blur).
     #[cfg(target_os = "android")]
-    crate::android::set_ime_visible(active);
-    #[cfg(not(target_os = "android"))]
-    let _ = active;
-}
-
-/// The kind of text the on-screen keyboard is asked for.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Kind {
-    /// One line; Enter is "done".
-    Text,
-    /// Several lines; Enter is a newline.
-    Multiline,
-    /// A password.
-    Password,
-}
-
-fn set_kind(kind: Kind) {
-    #[cfg(target_os = "android")]
-    crate::android::set_ime_kind(kind);
-    #[cfg(not(target_os = "android"))]
-    let _ = kind;
+    {
+        if active {
+            crate::android::set_ime_kind(keyboard);
+        }
+        crate::android::set_ime_visible(active);
+    }
 }
 
 /// Gives the on-screen keyboard the text before the caret of the focused field, as context for
@@ -168,7 +251,7 @@ thread_local! {
     static LAST_REQUEST: std::cell::RefCell<Request> = const { std::cell::RefCell::new(Request {
         allowed: None,
         area: None,
-        password: None,
+        keyboard: None,
         font_size: None,
     }) };
 }
@@ -180,7 +263,19 @@ thread_local! {
 pub fn last_request() -> (Option<bool>, Option<Rect>, Option<bool>) {
     LAST_REQUEST.with(|l| {
         let l = l.borrow();
-        (l.allowed, l.area, l.password)
+        (l.allowed, l.area, l.keyboard.map(|k| k.password))
+    })
+}
+
+/// The keyboard the last focused field asked for: its kind, capitalization, and whether it
+/// corrects words (tests).
+#[cfg(feature = "testing")]
+#[doc(hidden)]
+pub fn last_keyboard() -> Option<(InputKind, Capitalize, bool)> {
+    LAST_REQUEST.with(|l| {
+        l.borrow()
+            .keyboard
+            .map(|k| (k.kind, k.capitalize, k.autocorrect))
     })
 }
 

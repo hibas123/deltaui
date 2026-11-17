@@ -45,6 +45,7 @@ pub mod i18n;
 pub mod icons;
 #[doc(hidden)]
 pub mod ime;
+pub use ime::{Autofill, Capitalize, InputKind};
 mod incoming;
 mod input;
 mod intent;
@@ -215,12 +216,12 @@ pub mod prelude {
     // Widgets
     #[allow(deprecated)]
     pub use crate::{
-        Align, Icon, ImageSource, Justify, TextAlign, Track, auto_grid, badge, button, canvas,
-        card, card_style, center, checkbox, checkbox_group, collapsible, column, container,
-        cursor_area, divider, empty, grid, icon, image, multi_select, number_input, place,
-        progress, radio_group, row, scroll, select, selectable_text, slider, spacer, spinner,
-        split, switch, switcher, text, text_area, text_input, uniform_grid, vertical_divider,
-        virtual_list, zstack,
+        Align, Autofill, Capitalize, Icon, ImageSource, InputKind, Justify, TextAlign, Track,
+        auto_grid, badge, button, canvas, card, card_style, center, checkbox, checkbox_group,
+        collapsible, column, container, cursor_area, divider, empty, grid, icon, image,
+        multi_select, number_input, place, progress, radio_group, row, scroll, select,
+        selectable_text, slider, spacer, spinner, split, switch, switcher, text, text_area,
+        text_input, uniform_grid, vertical_divider, virtual_list, zstack,
     };
     // Building blocks
     pub use crate::{

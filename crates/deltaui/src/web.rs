@@ -16,7 +16,8 @@ use wasm_bindgen::prelude::*;
 use wasm_bindgen::{Clamped, JsCast};
 use web_sys::{
     CanvasRenderingContext2d, CompositionEvent, Event, HtmlCanvasElement, HtmlElement,
-    HtmlTextAreaElement, InputEvent, KeyboardEvent as WebKeyboardEvent,
+    HtmlFormElement, HtmlInputElement, HtmlTextAreaElement, InputEvent,
+    KeyboardEvent as WebKeyboardEvent,
 };
 
 use crate::Error;
@@ -26,6 +27,7 @@ use crate::tree::*;
 use crate::view::View;
 use crate::web_a11y::A11yMirror;
 use crate::window::{self, WindowHandle};
+use taffy::NodeId;
 
 const DEFAULT_FONT: &[u8] = include_bytes!("../assets/fonts/Roboto-Regular.ttf");
 /// Without a bold face the browser build has nothing to pick for `.bold()` (no system fonts).
@@ -37,7 +39,16 @@ struct Shell {
     handle: WindowHandle,
     canvas: HtmlCanvasElement,
     context: CanvasRenderingContext2d,
+    /// The browser field for keys, input methods and pastes: this text area mirrors the
+    /// focused text area, or nothing; `line` the focused single-line field.
     input: HtmlTextAreaElement,
+    line: HtmlInputElement,
+    /// Fields with an autofill hint and passwords, each mirrored all the time, in a form a
+    /// password manager can fill.
+    form: HtmlFormElement,
+    autofill: Vec<(NodeId, HtmlInputElement, u64)>,
+    autofill_generation: u64,
+    active: Option<Active>,
     renderer: Option<VelloCpuRenderer>,
     scale: f64,
     size: (u32, u32),
@@ -170,6 +181,33 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
     input.set_attribute("role", "application").ok();
     input.set_attribute("aria-label", &app.title).ok();
     container.append_child(&input).map_err(js_err)?;
+    // The single-line twin of the text area above.
+    let line: HtmlInputElement = document
+        .create_element("input")
+        .map_err(js_err)?
+        .unchecked_into();
+    style(
+        &line,
+        "position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;border:0;padding:0;\
+         pointer-events:none;caret-color:transparent;font-size:16px;",
+    );
+    line.set_attribute("aria-hidden", "true").ok();
+    container.append_child(&line).map_err(js_err)?;
+    install_text_listeners(Field::Line(line.clone()), None);
+    // The autofill form: its fields lie over the text fields they mirror, invisible, so a
+    // password manager sees a login form and puts its suggestions under them.
+    let form: HtmlFormElement = document
+        .create_element("form")
+        .map_err(js_err)?
+        .unchecked_into();
+    style(
+        &form,
+        "position:fixed;left:0;top:0;width:0;height:0;margin:0;",
+    );
+    form.set_attribute("aria-hidden", "true").ok();
+    // Submitting tells the password manager a login happened; the page stays.
+    listen::<Event>(&form, "submit", false, |e| e.prevent_default());
+    container.append_child(&form).map_err(js_err)?;
 
     let context: CanvasRenderingContext2d = canvas
         .get_context("2d")
@@ -224,6 +262,11 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
             canvas: canvas.clone(),
             context,
             input: input.clone(),
+            line: line.clone(),
+            form: form.clone(),
+            autofill: Vec::new(),
+            autofill_generation: u64::MAX,
+            active: None,
             renderer: None,
             scale,
             size,
@@ -464,6 +507,228 @@ fn schedule_gpu_restart() {
         .ok();
 }
 
+/// A browser field that stands in for a text field: it holds the same text and selection, so
+/// the browser's keyboard, input methods, autocorrect and autofill work on the real text.
+#[derive(Clone)]
+enum Field {
+    Area(HtmlTextAreaElement),
+    Line(HtmlInputElement),
+}
+
+impl Field {
+    fn element(&self) -> &HtmlElement {
+        match self {
+            Field::Area(e) => e,
+            Field::Line(e) => e,
+        }
+    }
+
+    fn value(&self) -> String {
+        match self {
+            Field::Area(e) => e.value(),
+            Field::Line(e) => e.value(),
+        }
+    }
+
+    fn set_value(&self, v: &str) {
+        match self {
+            Field::Area(e) => e.set_value(v),
+            Field::Line(e) => e.set_value(v),
+        }
+    }
+
+    /// The selection as (anchor, focus), in UTF-16 units.
+    fn selection(&self) -> (u32, u32) {
+        let (start, end, dir) = match self {
+            Field::Area(e) => (
+                e.selection_start().ok().flatten(),
+                e.selection_end().ok().flatten(),
+                e.selection_direction().ok().flatten(),
+            ),
+            Field::Line(e) => (
+                e.selection_start().ok().flatten(),
+                e.selection_end().ok().flatten(),
+                e.selection_direction().ok().flatten(),
+            ),
+        };
+        let (start, end) = (start.unwrap_or(0), end.unwrap_or(0));
+        if dir.as_deref() == Some("backward") {
+            (end, start)
+        } else {
+            (start, end)
+        }
+    }
+
+    fn set_selection(&self, anchor: u32, focus: u32) {
+        let (start, end, dir) = if focus < anchor {
+            (focus, anchor, "backward")
+        } else {
+            (anchor, focus, "forward")
+        };
+        let _ = match self {
+            Field::Area(e) => e.set_selection_range_with_direction(start, end, dir),
+            Field::Line(e) => e.set_selection_range_with_direction(start, end, dir),
+        };
+    }
+
+    fn same(&self, other: &Field) -> bool {
+        let (a, b): (&JsValue, &JsValue) = (self.element().as_ref(), other.element().as_ref());
+        a == b
+    }
+
+    /// Asks the browser for the keyboard and the help a text field wants.
+    fn configure(&self, keyboard: crate::ime::Keyboard, autofill: Option<crate::ime::Autofill>) {
+        use crate::ime::{Capitalize, InputKind};
+        let el = self.element();
+        let mode = match keyboard.kind {
+            InputKind::Number => "numeric",
+            InputKind::Decimal => "decimal",
+            InputKind::Email => "email",
+            InputKind::Url => "url",
+            InputKind::Phone => "tel",
+            InputKind::Search => "search",
+            _ => "text",
+        };
+        let caps = match keyboard.capitalize {
+            Capitalize::None => "off",
+            Capitalize::Sentences => "sentences",
+            Capitalize::Words => "words",
+            Capitalize::Characters => "characters",
+        };
+        let enter = if keyboard.multiline {
+            "enter"
+        } else if keyboard.kind == InputKind::Search {
+            "search"
+        } else {
+            "done"
+        };
+        let on = |b: bool| if b { "on" } else { "off" };
+        let _ = el.set_attribute("inputmode", mode);
+        let _ = el.set_attribute("autocapitalize", caps);
+        let _ = el.set_attribute("autocorrect", on(keyboard.autocorrect));
+        let _ = el.set_attribute(
+            "spellcheck",
+            if keyboard.autocorrect {
+                "true"
+            } else {
+                "false"
+            },
+        );
+        let _ = el.set_attribute("enterkeyhint", enter);
+        let _ = el.set_attribute("autocomplete", autofill.map_or("off", |a| a.token()));
+        if let Field::Line(e) = self {
+            // `type=email` and the like have no selection API: the kind goes through `inputmode`.
+            e.set_type(if keyboard.password {
+                "password"
+            } else {
+                "text"
+            });
+        }
+    }
+
+    /// No text field has the focus: the field takes keys for shortcuts, without a keyboard.
+    fn configure_idle(&self) {
+        let _ = self.element().set_attribute("inputmode", "none");
+        let _ = self.element().set_attribute("autocomplete", "off");
+        self.set_value("");
+    }
+}
+
+/// The text field a browser field mirrors.
+struct Active {
+    /// The text field (`None`: no text field has the focus).
+    node: Option<NodeId>,
+    field: Field,
+    /// The field's revision last copied into the browser's.
+    revision: u64,
+}
+
+/// Keys, input methods, typing, pastes and autofill in a browser field. `node` is the text field
+/// it always mirrors (the autofill form's), or `None` for the shared ones that mirror whichever
+/// field has the focus.
+fn install_text_listeners(field: Field, node: Option<NodeId>) {
+    let target: web_sys::EventTarget = field.element().clone().unchecked_into();
+    for up in [false, true] {
+        listen::<WebKeyboardEvent>(
+            &target,
+            if up { "keyup" } else { "keydown" },
+            false,
+            move |e| {
+                if e.is_composing() || e.key() == "Process" || e.key_code() == 229 {
+                    return; // Delivered through composition/input events.
+                }
+                let event = if up {
+                    ui_events_web::keyboard::from_web_keyup_event(&e)
+                } else {
+                    ui_events_web::keyboard::from_web_keydown_event(&e)
+                };
+                if !up {
+                    let action_mod = event.modifiers.ctrl() || event.modifiers.meta();
+                    if let Key::Character(c) = &event.key
+                        && action_mod
+                        && c.eq_ignore_ascii_case("v")
+                    {
+                        return; // Let the browser fire a `paste` event.
+                    }
+                    // The browser's own keys (zoom, reload, the developer tools) are left to it; the
+                    // field's text changes through the app's editor, then is copied back.
+                    if !is_browser_key(&event) {
+                        e.prevent_default();
+                    }
+                }
+                with_shell(|shell| {
+                    input::key(shell.win, &event);
+                    shell.pump();
+                });
+            },
+        );
+    }
+    listen::<CompositionEvent>(&target, "compositionstart", true, |_| {
+        COMPOSING.with(|c| c.set(true))
+    });
+    listen::<CompositionEvent>(&target, "compositionupdate", true, |e| {
+        let text = e.data().unwrap_or_default();
+        let len = text.len();
+        with_shell(|shell| {
+            input::preedit(shell.win, &text, Some((len, len)));
+            shell.pump();
+        });
+    });
+    let composed = field.clone();
+    listen::<CompositionEvent>(&target, "compositionend", true, move |_| {
+        COMPOSING.with(|c| c.set(false));
+        with_shell(|shell| {
+            // The word is in the browser's field now: it comes over with the rest.
+            input::preedit(shell.win, "", None);
+            shell.take_field(&composed, node);
+            shell.pump();
+        });
+    });
+    let typed = field.clone();
+    listen::<InputEvent>(&target, "input", true, move |e| {
+        // Typing on an on-screen keyboard, its Backspace, autocorrect, swiped words, autofill:
+        // whatever the browser changed in its field becomes an edit of the text field.
+        if COMPOSING.with(Cell::get) || e.is_composing() {
+            return;
+        }
+        with_shell(|shell| {
+            shell.take_field(&typed, node);
+            shell.pump();
+        });
+    });
+    listen::<web_sys::ClipboardEvent>(&target, "paste", false, |e| {
+        e.prevent_default();
+        let text = e
+            .clipboard_data()
+            .and_then(|d| d.get_data("text").ok())
+            .unwrap_or_default();
+        with_shell(|shell| {
+            input::commit_text(shell.win, &text);
+            shell.pump();
+        });
+    });
+}
+
 fn css_cursor(c: Cursor) -> &'static str {
     match c {
         Cursor::Default => "default",
@@ -523,11 +788,11 @@ impl Shell {
                 .style()
                 .set_property("cursor", css_cursor(cursor));
         }
-        // The hidden field follows keyboard focus, so virtual keyboards come up.
-        if input::focused_node(self.win).is_some() {
-            let _ = self.input.focus();
-        }
         self.apply_ime();
+        // The browser field follows keyboard focus, so virtual keyboards come up.
+        if input::focused_node(self.win).is_some() {
+            self.focus_field();
+        }
     }
 
     /// What the focused field asked of the input method: the keyboard only for text fields
@@ -539,20 +804,238 @@ impl Shell {
                 continue;
             }
             if let Some(allowed) = req.allowed {
-                let mode = if allowed { "text" } else { "none" };
-                let _ = self.input.set_attribute("inputmode", mode);
+                self.activate(allowed);
             }
             if let Some(a) = req.area {
-                let at = self.canvas.get_bounding_client_rect();
-                let style = self.input.style();
+                // The shared fields lie at the caret, so the input method's candidates open there
+                // (the autofill form's lie over their own fields).
+                let field = self.active.as_ref().map(|a| a.field.clone());
+                if let Some(field) = field.filter(|f| self.is_shared(f)) {
+                    let at = self.canvas.get_bounding_client_rect();
+                    let style = field.element().style();
+                    let px = |v: f64| format!("{v:.1}px");
+                    let _ = style.set_property("left", &px(at.left() + a.x0));
+                    let _ = style.set_property("top", &px(at.top() + a.y0));
+                    let _ = style.set_property("height", &px(a.height().max(1.0)));
+                    let _ = style.set_property("line-height", &px(a.height().max(1.0)));
+                    // Below 16 px iOS zooms the page into the field.
+                    let size = req.font_size.unwrap_or(16.0).max(16.0);
+                    let _ = style.set_property("font-size", &px(size as f64));
+                }
+            }
+        }
+        self.sync_autofill();
+        self.sync_active();
+    }
+
+    fn is_shared(&self, field: &Field) -> bool {
+        field.same(&Field::Area(self.input.clone())) || field.same(&Field::Line(self.line.clone()))
+    }
+
+    /// A text field gained (`true`) or lost the focus: the browser field that stands in for it
+    /// takes the browser's focus, with the keyboard the field asks for.
+    fn activate(&mut self, on: bool) {
+        let bridge = on
+            .then(|| input::focused_node(self.win))
+            .flatten()
+            .and_then(input::text_bridge);
+        let field = match &bridge {
+            Some((node, b)) => {
+                let own = self
+                    .autofill
+                    .iter()
+                    .find(|(n, _, _)| n == node)
+                    .map(|(_, e, _)| Field::Line(e.clone()));
+                let field = own.unwrap_or_else(|| {
+                    if b.keyboard.multiline {
+                        Field::Area(self.input.clone())
+                    } else {
+                        Field::Line(self.line.clone())
+                    }
+                });
+                field.configure(b.keyboard, b.autofill);
+                field
+            }
+            None => {
+                let field = Field::Area(self.input.clone());
+                field.configure_idle();
+                field
+            }
+        };
+        let had_focus = window_()
+            .document()
+            .and_then(|d| d.active_element())
+            .is_some_and(|el| {
+                let el: &JsValue = el.as_ref();
+                [
+                    JsValue::from(self.input.clone()),
+                    JsValue::from(self.line.clone()),
+                ]
+                .iter()
+                .chain(self.autofill.iter().map(|(_, e, _)| e.as_ref()))
+                .any(|f| f == el)
+            });
+        let changed = self.active.as_ref().is_none_or(|a| !a.field.same(&field));
+        if changed && had_focus {
+            let _ = field.element().focus();
+        }
+        self.active = Some(Active {
+            node: bridge.map(|(n, _)| n),
+            field,
+            revision: u64::MAX,
+        });
+    }
+
+    /// Gives the browser's focus to the field that stands in for the focused text field (a
+    /// press: the on-screen keyboard only comes up for a focus during a user's gesture).
+    fn focus_field(&self) {
+        match &self.active {
+            Some(a) => {
+                let _ = a.field.element().focus();
+            }
+            None => {
+                let _ = self.input.focus();
+            }
+        }
+    }
+
+    /// Copies the focused text field's text and selection into the browser field, when they
+    /// changed (not while the browser composes a word in it).
+    fn sync_active(&mut self) {
+        if COMPOSING.with(Cell::get) {
+            return;
+        }
+        let Some(active) = &mut self.active else {
+            return;
+        };
+        let Some((_, bridge)) = active.node.and_then(input::text_bridge) else {
+            return;
+        };
+        let revision = bridge.revision.get();
+        if revision == active.revision {
+            return;
+        }
+        active.revision = revision;
+        let text = (bridge.text)();
+        if active.field.value() != text {
+            active.field.set_value(&text);
+        }
+        let (anchor, focus) = (bridge.selection)();
+        active.field.set_selection(
+            input::byte_to_utf16(&text, anchor),
+            input::byte_to_utf16(&text, focus),
+        );
+    }
+
+    /// What the browser changed in one of its fields: typing, an on-screen keyboard's
+    /// Backspace, autocorrect, a composed word, autofill. `node` is the text field the browser
+    /// field always mirrors, `None` for the shared ones.
+    fn take_field(&mut self, field: &Field, node: Option<NodeId>) {
+        let node = node.or_else(|| {
+            self.active
+                .as_ref()
+                .filter(|a| a.field.same(field))
+                .and_then(|a| a.node)
+        });
+        let value = field.value();
+        let Some(node) = node else {
+            // No text field has the focus: whatever arrived goes to the window as typed text.
+            if !value.is_empty() {
+                field.set_value("");
+                input::commit_text(self.win, &value);
+            }
+            return;
+        };
+        input::mirror_input(node, &value, field.selection());
+        // The field took the text as it is: no need to write it back (which would disturb the
+        // browser's own state of the word, its autocorrect and composing).
+        if let Some((_, bridge)) = input::text_bridge(node)
+            && (bridge.text)() == value
+        {
+            let revision = bridge.revision.get();
+            if let Some(a) = self.active.as_mut().filter(|a| a.node == Some(node)) {
+                a.revision = revision;
+            }
+            if let Some(entry) = self.autofill.iter_mut().find(|(n, _, _)| *n == node) {
+                entry.2 = revision;
+            }
+        }
+    }
+
+    /// Keeps a browser field for each text field with an autofill hint or a password, inside
+    /// a form, over the field it mirrors, with its text: a password manager sees a login form,
+    /// fills it and offers to save what was typed.
+    fn sync_autofill(&mut self) {
+        let generation = input::autofill_fields().0;
+        if generation != self.autofill_generation {
+            self.autofill_generation = generation;
+            let fields = input::autofill_fields().1;
+            // Fields that are gone.
+            self.autofill.retain(|(node, el, _)| {
+                let keep = fields.iter().any(|(n, _)| n == node);
+                if !keep {
+                    el.remove();
+                }
+                keep
+            });
+            for (node, bridge) in fields {
+                if self.autofill.iter().any(|(n, _, _)| *n == node) {
+                    continue;
+                }
+                let Some(el) = window_()
+                    .document()
+                    .and_then(|d| d.create_element("input").ok())
+                    .map(|e| e.unchecked_into::<HtmlInputElement>())
+                else {
+                    continue;
+                };
+                style(
+                    &el,
+                    "position:fixed;opacity:0;border:0;padding:0;margin:0;\
+                     pointer-events:none;caret-color:transparent;font-size:16px;",
+                );
+                let field = Field::Line(el.clone());
+                field.configure(bridge.keyboard, bridge.autofill);
+                if let Some(autofill) = bridge.autofill {
+                    let _ = el.set_attribute("name", autofill.token());
+                }
+                let _ = self.form.append_child(&el);
+                install_text_listeners(field, Some(node));
+                self.autofill.push((node, el, u64::MAX));
+            }
+        }
+        if self.autofill.is_empty() {
+            return;
+        }
+        let at = self.canvas.get_bounding_client_rect();
+        let composing = COMPOSING.with(Cell::get);
+        for (node, el, seen) in &mut self.autofill {
+            let Some((_, bridge)) = input::text_bridge(*node) else {
+                continue;
+            };
+            let shown = with_tree(|t| t.exists(*node) && t.visible(*node));
+            let rect = crate::view::rect_of(*node).filter(|r| shown && r.area() > 0.0);
+            // Hidden fields stay out of the form, so a password manager sees only what is shown.
+            let _ = el
+                .style()
+                .set_property("display", if rect.is_some() { "block" } else { "none" });
+            if let Some(r) = rect {
+                let s = el.style();
                 let px = |v: f64| format!("{v:.1}px");
-                let _ = style.set_property("left", &px(at.left() + a.x0));
-                let _ = style.set_property("top", &px(at.top() + a.y0));
-                let _ = style.set_property("height", &px(a.height().max(1.0)));
-                let _ = style.set_property("line-height", &px(a.height().max(1.0)));
-                // Below 16 px iOS zooms the page into the field.
-                let size = req.font_size.unwrap_or(16.0).max(16.0);
-                let _ = style.set_property("font-size", &px(size as f64));
+                let _ = s.set_property("left", &px(at.left() + r.x0));
+                let _ = s.set_property("top", &px(at.top() + r.y0));
+                let _ = s.set_property("width", &px(r.width().max(1.0)));
+                let _ = s.set_property("height", &px(r.height().max(1.0)));
+            }
+            let revision = bridge.revision.get();
+            let active = self.active.as_ref().is_some_and(|a| a.node == Some(*node));
+            // The focused one is kept by `sync_active`, with its selection.
+            if revision != *seen && !active && !composing {
+                *seen = revision;
+                let text = (bridge.text)();
+                if el.value() != text {
+                    el.set_value(&text);
+                }
             }
         }
     }
@@ -900,7 +1383,14 @@ fn install_listeners(canvas: &HtmlCanvasElement, input: &HtmlTextAreaElement) {
                     let _ = canvas_ref.set_pointer_capture(e.pointer_id());
                     // Keep keyboard focus on the hidden field (and avoid focusing the canvas).
                     e.prevent_default();
-                    let _ = input_ref.focus();
+                    with_shell(|shell| shell.focus_field());
+                }
+                // A tap focuses a text field on release: its browser field takes the focus
+                // during the gesture, so the on-screen keyboard comes up.
+                "pointerup" if e.pointer_type() != "mouse" => {
+                    let _ = canvas_ref.remove_attribute("draggable");
+                    crate::drag_out::disarm(None);
+                    with_shell(|shell| shell.focus_field());
                 }
                 "pointerup" => {
                     let _ = canvas_ref.remove_attribute("draggable");
@@ -969,91 +1459,7 @@ fn install_listeners(canvas: &HtmlCanvasElement, input: &HtmlTextAreaElement) {
         with_shell(Shell::pump);
     });
 
-    let input_target: &web_sys::EventTarget = input.as_ref();
-    for up in [false, true] {
-        listen::<WebKeyboardEvent>(
-            input_target,
-            if up { "keyup" } else { "keydown" },
-            false,
-            move |e| {
-                if e.is_composing() || e.key() == "Process" || e.key_code() == 229 {
-                    return; // Delivered through composition/input events.
-                }
-                let event = if up {
-                    ui_events_web::keyboard::from_web_keyup_event(&e)
-                } else {
-                    ui_events_web::keyboard::from_web_keydown_event(&e)
-                };
-                if !up {
-                    let action_mod = event.modifiers.ctrl() || event.modifiers.meta();
-                    if let Key::Character(c) = &event.key
-                        && action_mod
-                        && c.eq_ignore_ascii_case("v")
-                    {
-                        return; // Let the browser fire a `paste` event.
-                    }
-                    // The browser's own keys (zoom, reload, the developer tools) are left to it.
-                    if !is_browser_key(&event) {
-                        e.prevent_default();
-                    }
-                }
-                with_shell(|shell| {
-                    input::key(shell.win, &event);
-                    shell.pump();
-                });
-            },
-        );
-    }
-    listen::<CompositionEvent>(input_target, "compositionstart", true, |_| {
-        COMPOSING.with(|c| c.set(true))
-    });
-    listen::<CompositionEvent>(input_target, "compositionupdate", true, |e| {
-        let text = e.data().unwrap_or_default();
-        let len = text.len();
-        with_shell(|shell| {
-            input::preedit(shell.win, &text, Some((len, len)));
-            shell.pump();
-        });
-    });
-    let input_clear = input.clone();
-    listen::<CompositionEvent>(input_target, "compositionend", true, move |e| {
-        COMPOSING.with(|c| c.set(false));
-        let text = e.data().unwrap_or_default();
-        input_clear.set_value("");
-        with_shell(|shell| {
-            input::preedit(shell.win, "", None);
-            if !text.is_empty() {
-                input::commit_text(shell.win, &text);
-            }
-            shell.pump();
-        });
-    });
-    let input_clear = input.clone();
-    listen::<InputEvent>(input_target, "input", true, move |e| {
-        // Virtual keyboards often skip keydown and only send `input`.
-        if COMPOSING.with(Cell::get) || e.is_composing() {
-            return;
-        }
-        let text = e.data().unwrap_or_default();
-        input_clear.set_value("");
-        if e.input_type() == "insertText" && !text.is_empty() {
-            with_shell(|shell| {
-                input::commit_text(shell.win, &text);
-                shell.pump();
-            });
-        }
-    });
-    listen::<web_sys::ClipboardEvent>(input_target, "paste", false, |e| {
-        e.prevent_default();
-        let text = e
-            .clipboard_data()
-            .and_then(|d| d.get_data("text").ok())
-            .unwrap_or_default();
-        with_shell(|shell| {
-            input::commit_text(shell.win, &text);
-            shell.pump();
-        });
-    });
+    install_text_listeners(Field::Area(input.clone()), None);
 
     let win: web_sys::EventTarget = window_().unchecked_into();
     listen::<Event>(&win, "resize", true, |_| request_frame());

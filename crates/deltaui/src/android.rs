@@ -745,54 +745,87 @@ pub(crate) fn clipboard_read(app: &AndroidApp) -> Option<String> {
     .flatten()
 }
 
-/// Tells the on-screen keyboard what kind of field is focused: Enter inserts a newline in a
-/// multi-line one, and a password gets no predictions.
+/// Tells the on-screen keyboard what kind of field is focused: digits for a number, `@` for an
+/// e-mail address, Enter as a newline in a multi-line field, no predictions for a password, and
+/// which letters to capitalize.
 ///
 /// The keyboard reads this when it starts a new input session, which may have happened already
-/// (it is shown as the field gains focus), so a change to a special kind restarts it. That
-/// flickers once when the kind of field changes, and not at all between fields of the same kind.
-pub(crate) fn set_ime_kind(kind: crate::ime::Kind) {
-    use std::sync::atomic::{AtomicU8, Ordering};
+/// (it is shown as the field gains focus), so a change of kind restarts it. That flickers once
+/// when the kind of field changes, and not at all between fields of the same kind.
+pub(crate) fn set_ime_kind(keyboard: crate::ime::Keyboard) {
+    use std::sync::Mutex;
 
-    use crate::ime::Kind;
+    use crate::ime::{Capitalize, InputKind, Keyboard};
     use winit::platform::android::activity::input::{ImeOptions, InputType, TextInputAction};
 
-    static CURRENT: AtomicU8 = AtomicU8::new(0);
-    let code = match kind {
-        Kind::Text => 0,
-        Kind::Multiline => 1,
-        Kind::Password => 2,
-    };
-    if CURRENT.swap(code, Ordering::Relaxed) == code {
-        return;
+    static CURRENT: Mutex<Option<Keyboard>> = Mutex::new(None);
+    {
+        let mut current = CURRENT.lock().unwrap_or_else(|e| e.into_inner());
+        if *current == Some(keyboard) {
+            return;
+        }
+        let first = current.is_none();
+        *current = Some(keyboard);
+        // The keyboard starts with a plain text session: nothing to tell it yet.
+        if first && keyboard == Keyboard::default() {
+            return;
+        }
     }
     let Some(app) = app() else {
         return;
     };
-    let (input_type, action, options) = match kind {
-        Kind::Text => (
-            InputType::TYPE_CLASS_TEXT,
-            TextInputAction::Done,
-            ImeOptions::empty(),
-        ),
-        Kind::Multiline => (
-            InputType::TYPE_CLASS_TEXT | InputType::TYPE_TEXT_FLAG_MULTI_LINE,
+    let mut input_type = match keyboard.kind {
+        InputKind::Number => InputType::TYPE_CLASS_NUMBER | InputType::TYPE_NUMBER_FLAG_SIGNED,
+        InputKind::Decimal => {
+            InputType::TYPE_CLASS_NUMBER
+                | InputType::TYPE_NUMBER_FLAG_SIGNED
+                | InputType::TYPE_NUMBER_FLAG_DECIMAL
+        }
+        InputKind::Phone => InputType::TYPE_CLASS_PHONE,
+        _ => InputType::TYPE_CLASS_TEXT,
+    };
+    if input_type.contains(InputType::TYPE_CLASS_TEXT) {
+        input_type |= if keyboard.password {
+            InputType::TYPE_TEXT_VARIATION_PASSWORD
+        } else {
+            match keyboard.kind {
+                InputKind::Email => InputType::TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+                InputKind::Url => InputType::TYPE_TEXT_VARIATION_URI,
+                _ => InputType::TYPE_TEXT_VARIATION_NORMAL,
+            }
+        };
+        input_type |= match keyboard.capitalize {
+            Capitalize::None => InputType::empty(),
+            Capitalize::Sentences => InputType::TYPE_TEXT_FLAG_CAP_SENTENCES,
+            Capitalize::Words => InputType::TYPE_TEXT_FLAG_CAP_WORDS,
+            Capitalize::Characters => InputType::TYPE_TEXT_FLAG_CAP_CHARACTERS,
+        };
+        if keyboard.multiline {
+            input_type |= InputType::TYPE_TEXT_FLAG_MULTI_LINE;
+        }
+        if !keyboard.password {
+            input_type |= if keyboard.autocorrect {
+                InputType::TYPE_TEXT_FLAG_AUTO_CORRECT
+            } else {
+                InputType::TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            };
+        }
+    }
+    let (action, options) = if keyboard.multiline {
+        // What Android's own `EditText` sets for several lines: Enter is a newline.
+        (
             TextInputAction::Unspecified,
-            // What Android's own `EditText` sets for several lines: Enter is a newline.
             ImeOptions::IME_FLAG_NO_ENTER_ACTION,
-        ),
-        Kind::Password => (
-            InputType::TYPE_CLASS_TEXT | InputType::TYPE_TEXT_VARIATION_PASSWORD,
-            TextInputAction::Done,
-            ImeOptions::empty(),
-        ),
+        )
+    } else if keyboard.kind == InputKind::Search {
+        (TextInputAction::Search, ImeOptions::empty())
+    } else {
+        (TextInputAction::Done, ImeOptions::empty())
     };
     app.set_ime_editor_info(input_type, action, options);
-    if kind != Kind::Text {
-        // Only when going to a special field: the keyboard is already up for it.
-        app.hide_soft_input(true);
-        app.show_soft_input(true);
-    }
+    // The keyboard is already up for the field: it reads the new kind when it starts again.
+    app.hide_soft_input(true);
+    app.show_soft_input(true);
 }
 
 /// Shows or hides the on-screen keyboard (a text field gained or lost focus).

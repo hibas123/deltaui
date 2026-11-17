@@ -93,6 +93,28 @@ macro_rules! text_field_options {
                 self.cfg.autofocus = true;
                 self
             }
+
+            /// Which letters the on-screen keyboard capitalizes by itself. Text areas default to
+            /// [`Capitalize::Sentences`](crate::Capitalize), single-line fields to none.
+            pub fn capitalize(mut self, capitalize: crate::Capitalize) -> Self {
+                self.cfg.capitalize = Some(capitalize);
+                self
+            }
+
+            /// Whether the on-screen keyboard may correct and suggest words. On by default,
+            /// except for e-mail addresses, links, numbers and passwords.
+            pub fn autocorrect(mut self, on: bool) -> Self {
+                self.cfg.autocorrect = Some(on);
+                self
+            }
+
+            /// What the field holds, for password managers and the browser's autofill (the web):
+            /// `text_input(name).autofill(Autofill::Username)` next to a `password_input` makes a
+            /// login form the browser can fill.
+            pub fn autofill(mut self, autofill: crate::Autofill) -> Self {
+                self.cfg.autofill = Some(autofill);
+                self
+            }
         }
     };
 }
@@ -141,6 +163,15 @@ pub fn text_input(value: impl Into<deltaui_reactive::Binding<String>>) -> TextIn
 }
 
 text_field_options!(TextInputView);
+
+impl TextInputView {
+    /// What the field takes: the on-screen keyboard for it (digits, `@`, a dial pad) and, on the
+    /// web, the type of the browser's field.
+    pub fn kind(mut self, kind: crate::InputKind) -> Self {
+        self.cfg.kind = kind;
+        self
+    }
+}
 field_view!(TextInputView);
 
 // --- MARK: Text area
@@ -260,6 +291,9 @@ impl crate::view::Widget for PasswordInputView {
                         on_cancel: cfg.on_cancel.clone(),
                         on_change: cfg.on_change.clone(),
                         autofocus: autofocus.replace(false),
+                        capitalize: cfg.capitalize,
+                        autocorrect: cfg.autocorrect,
+                        autofill: Some(cfg.autofill.unwrap_or(crate::Autofill::CurrentPassword)),
                         ..EditorConfig::new(cfg.value)
                     }
                     .with_font(
@@ -428,6 +462,7 @@ impl crate::view::Widget for SearchFieldView {
         let (submit, clear) = (report.clone(), report);
         let mut on_close = self.on_close;
         let mut input = crate::widgets::text_input(query)
+            .kind(crate::InputKind::Search)
             .placeholder(self.placeholder)
             .on_submit(move |text| submit(text))
             .on_cancel(move || {

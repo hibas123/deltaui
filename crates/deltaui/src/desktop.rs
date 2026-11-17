@@ -474,7 +474,7 @@ impl Host {
             if let Some(allowed) = req.allowed {
                 window.set_ime_allowed(allowed);
             }
-            if let Some(password) = req.password {
+            if let Some(password) = req.keyboard.map(|k| k.password) {
                 window.set_ime_purpose(if password {
                     winit::window::ImePurpose::Password
                 } else {

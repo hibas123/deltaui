@@ -1,6 +1,10 @@
 //! Input: hit testing, pointer routing with capture, hover/press/focus state, keyboard
 //! traversal. Handlers never run while the tree is borrowed: routing collects them first.
 
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::rc::Rc;
+
 use kurbo::{Point, Rect, Vec2};
 use taffy::prelude::*;
 use ui_events::keyboard::KeyboardEvent;
@@ -240,7 +244,7 @@ impl Tree {
                 // the on-screen keyboard to go away: do it here. A field that takes the focus
                 // later brings the keyboard back.
                 if was_text_input {
-                    crate::ime::set_active(Some(win), false, false);
+                    crate::ime::set_active(Some(win), false, Default::default());
                 }
             }
         }
@@ -1224,6 +1228,135 @@ fn end_composition(id: NodeId) {
     if let Some(h) = handler {
         h();
     }
+}
+
+/// A text field as a host that mirrors it in a platform field (the web's `<input>`) sees it:
+/// its text and selection (byte offsets), and an edit.
+#[derive(Clone)]
+pub(crate) struct TextBridge {
+    pub text: Rc<dyn Fn() -> String>,
+    /// The selection: anchor and focus.
+    pub selection: Rc<dyn Fn() -> (usize, usize)>,
+    /// Replaces a byte range with a text, then selects (anchor, focus) in the new text.
+    pub edit: Rc<dyn Fn(std::ops::Range<usize>, &str, (usize, usize))>,
+    /// Counts the changes of text and selection, so a host copies them only when they change.
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+    pub revision: Rc<Cell<u64>>,
+    pub keyboard: crate::ime::Keyboard,
+    pub autofill: Option<crate::ime::Autofill>,
+}
+
+thread_local! {
+    static BRIDGES: RefCell<HashMap<NodeId, TextBridge>> = RefCell::new(HashMap::new());
+    /// Counts registrations and removals: the web host rebuilds its autofill form when it changes.
+    static BRIDGE_GENERATION: Cell<u64> = const { Cell::new(0) };
+}
+
+/// Registers the text field `id` for hosts that mirror it, until the current owner is cleaned up.
+pub(crate) fn register_text_bridge(id: NodeId, bridge: TextBridge) {
+    BRIDGES.with(|m| m.borrow_mut().insert(id, bridge));
+    BRIDGE_GENERATION.with(|g| g.set(g.get() + 1));
+    deltaui_reactive::on_cleanup(move || {
+        let _ = BRIDGES.try_with(|m| m.borrow_mut().remove(&id));
+        let _ = BRIDGE_GENERATION.try_with(|g| g.set(g.get() + 1));
+    });
+}
+
+/// The text field `id` (or the field it belongs to) as a host mirrors it.
+pub(crate) fn text_bridge(id: NodeId) -> Option<(NodeId, TextBridge)> {
+    with_tree(|t| {
+        let mut cur = Some(id);
+        while let Some(i) = cur {
+            if !t.exists(i) {
+                return None;
+            }
+            if let Some(b) = BRIDGES.with(|m| m.borrow().get(&i).cloned()) {
+                return Some((i, b));
+            }
+            cur = t.node(i).parent;
+        }
+        None
+    })
+}
+
+/// All text fields with an autofill hint or a password, and a number that changes when they do.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+pub(crate) fn autofill_fields() -> (u64, Vec<(NodeId, TextBridge)>) {
+    let generation = BRIDGE_GENERATION.with(Cell::get);
+    let mut fields: Vec<_> = BRIDGES.with(|m| {
+        m.borrow()
+            .iter()
+            .filter(|(_, b)| b.autofill.is_some() || b.keyboard.password)
+            .map(|(id, b)| (*id, b.clone()))
+            .collect()
+    });
+    fields.sort_by_key(|(id, _)| u64::from(*id));
+    (generation, fields)
+}
+
+/// The text field `id` is mirrored in a platform field whose value is now `value`, with the
+/// selection `selection` (UTF-16 offsets, as browsers count): the difference becomes one edit of
+/// the field. Typing, Backspace from an on-screen keyboard, autocorrect, a swiped word and the
+/// browser's autofill all arrive this way. Returns whether the field changed.
+pub fn mirror_input(id: NodeId, value: &str, selection: (u32, u32)) -> bool {
+    let Some((_, bridge)) = text_bridge(id) else {
+        return false;
+    };
+    let old = (bridge.text)();
+    let sel = (
+        utf16_to_byte(value, selection.0),
+        utf16_to_byte(value, selection.1),
+    );
+    if old == value {
+        if (bridge.selection)() != sel {
+            (bridge.edit)(0..0, "", sel);
+            return true;
+        }
+        return false;
+    }
+    // The changed part: what is between the common start and the common end.
+    let prefix = old
+        .char_indices()
+        .zip(value.chars())
+        .take_while(|((_, a), b)| a == b)
+        .last()
+        .map_or(0, |((i, a), _)| i + a.len_utf8());
+    let max_suffix = (old.len() - prefix).min(value.len() - prefix);
+    let suffix = old[prefix..]
+        .chars()
+        .rev()
+        .zip(value[prefix..].chars().rev())
+        .take_while(|(a, b)| a == b)
+        .map(|(a, _)| a.len_utf8())
+        .scan(0, |n, l| {
+            *n += l;
+            Some(*n)
+        })
+        .take_while(|n| *n <= max_suffix)
+        .last()
+        .unwrap_or(0);
+    let range = prefix..old.len() - suffix;
+    let inserted = &value[prefix..value.len() - suffix];
+    (bridge.edit)(range, inserted, sel);
+    true
+}
+
+/// The byte offset in `s` of the UTF-16 offset `at` (clamped to the end).
+pub(crate) fn utf16_to_byte(s: &str, at: u32) -> usize {
+    let mut units = 0;
+    for (i, c) in s.char_indices() {
+        if units >= at as usize {
+            return i;
+        }
+        units += c.len_utf16();
+    }
+    s.len()
+}
+
+/// The UTF-16 offset of the byte offset `at` in `s`.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+pub(crate) fn byte_to_utf16(s: &str, at: usize) -> u32 {
+    s[..at.min(s.len())].encode_utf16().count() as u32
 }
 
 thread_local! {
