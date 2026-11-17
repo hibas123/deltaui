@@ -1203,8 +1203,12 @@ impl Tree {
                     if is_x { s.size.width } else { s.size.height }
                 }
                 Dim::Stretch => {
+                    // (Not with a margin: the full width would overflow by it.)
+                    let capped = if is_x { st.max_width } else { st.max_height }.is_some()
+                        && st.margin.is_none();
                     if pdisp == Display::Grid {
                         // grid items stretch by default
+                        auto()
                     } else if is_x == main_is_x {
                         s.flex_grow = s.flex_grow.max(1.0);
                         if is_x {
@@ -1214,10 +1218,16 @@ impl Tree {
                         } else if s.min_size.height == auto() {
                             s.min_size.height = length(0.0);
                         }
+                        auto()
+                    } else if capped {
+                        // The full width up to the cap, placed by the parent's alignment
+                        // (centred in a centred column); stretched, the capped box would sit
+                        // at the start, as in CSS.
+                        percent(1.0)
                     } else {
                         s.align_self = Some(AlignItems::STRETCH);
+                        auto()
                     }
-                    auto()
                 }
                 _ => auto(),
             };

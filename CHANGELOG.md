@@ -21,6 +21,7 @@ changes.
 - A debug overlay (feature `debug-overlay`; F12, `DELTAUI_DEBUG_OVERLAY=1`, `?debug-overlay` on the web, `debug::set_overlay`): node boxes, flashes where drawings are rebuilt, the node under the pointer with its style layers and ancestors, and per-frame counts of layouts, rebuilt drawings, effect and memo runs. `deltaui_reactive::stats()` gives the run counters it reads (MIS-15).
 
 ### Fixed
+- `fill_width().max_width(..)` (and `fill_height().max_height(..)`) across a column (row) sat at the start once the cap applied, also in a centred column; it is now placed by the parent's alignment, so the documented "full width up to N px" column is centred where its parent centres.
 - A password field gave screen readers its text; it now gives the bullets shown.
 - A text area was announced as a single-line field; it is a multi-line one now.
 - A number input's name (from `labelled` or `accessible_name`) reaches its field.

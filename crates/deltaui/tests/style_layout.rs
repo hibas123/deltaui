@@ -147,3 +147,27 @@ fn linear_gradient_at_180_degrees_runs_top_to_bottom() {
     assert!(px(2.0) < 20, "first color at the top: {}", px(2.0));
     assert!(px(97.0) > 235, "last at the bottom: {}", px(97.0));
 }
+
+/// `fill_width().max_width(..)` in a centred column is centred once the cap applies, and full
+/// width below it; in a start-aligned column it sits at the start.
+#[test]
+fn capped_fill_width_follows_the_parent_alignment() {
+    for (align, window, x0, width) in [
+        (Align::Center, 600, 150.0, 300.0),
+        (Align::Center, 200, 0.0, 200.0),
+        (Align::Start, 600, 0.0, 300.0),
+    ] {
+        let r = NodeRef::new();
+        let r2 = r.clone();
+        let mut h = Harness::with_size(window, 300, move || {
+            column((empty()
+                .node_ref(&r2)
+                .style(|s| s.fill_width().max_width(300.0).height(20.0)),))
+            .align(align)
+            .style(|s| s.fill_width())
+        });
+        h.pump_settled();
+        let b = r.rect().unwrap();
+        assert_eq!((b.x0, b.width()), (x0, width), "{align:?} in {window} px");
+    }
+}
