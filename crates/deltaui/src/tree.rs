@@ -213,6 +213,10 @@ pub(crate) struct Node {
     pub(crate) id: NodeId,
     /// Keeps the end of a scroll area in view while its content grows.
     pub(crate) follow_end: bool,
+    /// Something below this node may draw outside its layout box (a shadow, a transform), so
+    /// paint can't skip the subtree from its overflow box alone. Set when such a style is set or
+    /// such a subtree is attached; never cleared (a missed skip costs time, not pixels).
+    pub(crate) ink_below: bool,
     /// A row or column: gets the theme's default gap.
     pub(crate) stack: bool,
     /// A transparent wrapper (`dynamic`, `show`): it takes the size wishes of its child.
@@ -366,6 +370,8 @@ pub struct Tree {
     /// [`DIRTY_NODES`] entries, or when the node can't be known, `dirty_all` is set instead.
     dirty_nodes: Vec<NodeId>,
     dirty_all: bool,
+    /// The scroll areas that keep their end in view (`follow_end`); may hold removed nodes.
+    follow: Vec<NodeId>,
 }
 
 /// How many changed nodes are remembered before every window counts as changed.
@@ -436,7 +442,9 @@ fn len(v: f64) -> LengthPercentage {
 impl Tree {
     fn new() -> Self {
         let mut taffy = TaffyTree::new();
-        taffy.enable_rounding();
+        // Rounded when read (`rounded_at`): Taffy's own pass walks the whole tree after every
+        // layout, the main cost of a small change in a long list (PERF-02).
+        taffy.disable_rounding();
         Self {
             taffy,
             nodes: Vec::new(),
@@ -453,6 +461,7 @@ impl Tree {
             dirty: true,
             dirty_nodes: Vec::new(),
             dirty_all: true,
+            follow: Vec::new(),
         }
     }
 
@@ -588,6 +597,7 @@ impl Tree {
         self.nodes[ix(id)] = Some(Node {
             id,
             follow_end: false,
+            ink_below: false,
             stack: false,
             mirrored: false,
             parent: None,
@@ -695,6 +705,27 @@ impl Tree {
         self.node_mut(parent).scene = None;
         self.compose(child);
         self.compose(parent);
+        self.note_ink(child);
+    }
+
+    /// Notes on the ancestors of `id` that something below them draws outside its box, if `id`
+    /// or its subtree does.
+    fn note_ink(&mut self, id: NodeId) {
+        let n = self.node(id);
+        if !(n.ink_below || n.style.draws_outside()) {
+            return;
+        }
+        let mut cur = n.parent;
+        while let Some(p) = cur {
+            let Some(node) = self.nodes[ix(p)].as_mut() else {
+                return;
+            };
+            if node.ink_below {
+                return;
+            }
+            node.ink_below = true;
+            cur = node.parent;
+        }
     }
 
     pub fn add_child(&mut self, parent: NodeId, child: NodeId) {
@@ -815,6 +846,8 @@ impl Tree {
         let layer_only = n.style.without_layer() == style.without_layer();
         let node = self.node_mut(id);
         node.style = style;
+        self.note_ink(id);
+        let node = self.node_mut(id);
         if layer_only {
             return;
         }
@@ -1182,6 +1215,9 @@ impl Tree {
 
     pub fn set_follow_end(&mut self, id: NodeId, follow: bool) {
         self.node_mut(id).follow_end = follow;
+        if follow && !self.follow.contains(&id) {
+            self.follow.push(id);
+        }
     }
 
     pub(crate) fn set_a11y(&mut self, id: NodeId, state: A11yState) {
@@ -1664,10 +1700,14 @@ impl Tree {
             )
         };
         let mut did = false;
+        let mut kept = std::mem::take(&mut self.follow);
+        kept.retain(|n| self.exists(*n) && self.node(*n).follow_end);
+        self.follow = kept;
         let follow: Vec<(NodeId, bool)> = self
-            .window_nodes(win)
-            .into_iter()
-            .filter(|n| self.node(*n).follow_end)
+            .follow
+            .iter()
+            .copied()
+            .filter(|n| self.window_of(*n) == Some(win))
             .map(|n| {
                 let (_, my) = self.scroll_max(n);
                 (n, self.node(n).scroll.1 >= my - 1.0)
@@ -1727,6 +1767,57 @@ impl Tree {
 
     // ---- Geometry
 
+    /// The node's layout rounded to whole pixels as Taffy's rounding pass does it
+    /// (`taffy::round_layout`), for a node whose parent sits at `at` (unrounded, from the layout
+    /// root). Rounding on read touches only the nodes that are read.
+    pub(crate) fn rounded_at(&self, id: NodeId, at: (f32, f32)) -> taffy::Layout {
+        let u = *self.taffy.unrounded_layout(id);
+        let (px, py) = at;
+        let (x, y) = (px + u.location.x, py + u.location.y);
+        let r = f32::round;
+        let mut l = u;
+        l.location.x = r(x) - r(px);
+        l.location.y = r(y) - r(py);
+        l.size.width = r(x + u.size.width) - r(x);
+        l.size.height = r(y + u.size.height) - r(y);
+        l.scrollbar_size.width = r(u.scrollbar_size.width);
+        l.scrollbar_size.height = r(u.scrollbar_size.height);
+        l.border.left = r(x + u.border.left) - r(x);
+        l.border.right = r(x + u.size.width) - r(x + u.size.width - u.border.right);
+        l.border.top = r(y + u.border.top) - r(y);
+        l.border.bottom = r(y + u.size.height) - r(y + u.size.height - u.border.bottom);
+        l.padding.left = r(x + u.padding.left) - r(x);
+        l.padding.right = r(x + u.size.width) - r(x + u.size.width - u.padding.right);
+        l.padding.top = r(y + u.padding.top) - r(y);
+        l.padding.bottom = r(y + u.size.height) - r(y + u.size.height - u.padding.bottom);
+        let o = u.scrollable_overflow_rect;
+        l.scrollable_overflow_rect.left = r(x + o.left) - r(x);
+        l.scrollable_overflow_rect.right = r(x + o.right) - r(x);
+        l.scrollable_overflow_rect.top = r(y + o.top) - r(y);
+        l.scrollable_overflow_rect.bottom = r(y + o.bottom) - r(y);
+        l
+    }
+
+    /// Where a node's children are measured from, unrounded, from the layout root: the input of
+    /// [`rounded_at`](Self::rounded_at) for its children.
+    pub(crate) fn unrounded_below(&self, at: (f32, f32), id: NodeId) -> (f32, f32) {
+        let u = self.taffy.unrounded_layout(id);
+        (at.0 + u.location.x, at.1 + u.location.y)
+    }
+
+    /// The node's layout, rounded (see [`rounded_at`](Self::rounded_at)).
+    pub fn layout_of(&self, id: NodeId) -> taffy::Layout {
+        let mut at = (0.0, 0.0);
+        let mut cur = self.node(id).parent;
+        while let Some(p) = cur {
+            let u = self.taffy.unrounded_layout(p);
+            at.0 += u.location.x;
+            at.1 += u.location.y;
+            cur = self.node(p).parent;
+        }
+        self.rounded_at(id, at)
+    }
+
     /// Scrolls the scroll areas around `id` so that it is inside their views (like a person
     /// scrolling to what they want to click).
     pub fn reveal(&mut self, id: NodeId) {
@@ -1774,8 +1865,12 @@ impl Tree {
             x += l.pos.0 as f64;
             y += l.pos.1 as f64;
         }
+        let mut at = (0.0, 0.0);
+        let mut size = (0.0, 0.0);
         for (i, n) in chain.iter().rev().enumerate() {
-            let l = self.taffy.layout(*n).unwrap();
+            let l = self.rounded_at(*n, at);
+            at = self.unrounded_below(at, *n);
+            size = (l.size.width as f64, l.size.height as f64);
             if i > 0 {
                 x += l.location.x as f64;
                 y += l.location.y as f64;
@@ -1786,25 +1881,24 @@ impl Tree {
                 y -= s.1;
             }
         }
-        let l = self.taffy.layout(id).unwrap();
-        kurbo::Rect::from_origin_size((x, y), (l.size.width as f64, l.size.height as f64))
+        kurbo::Rect::from_origin_size((x, y), size)
     }
 
     /// Size of a node as laid out.
     pub fn size_of(&self, id: NodeId) -> (f32, f32) {
-        let l = self.taffy.layout(id).unwrap();
+        let l = self.layout_of(id);
         (l.size.width, l.size.height)
     }
 
     /// The position of a node relative to its parent.
     pub fn location_of(&self, id: NodeId) -> (f32, f32) {
-        let l = self.taffy.layout(id).unwrap();
+        let l = self.layout_of(id);
         (l.location.x, l.location.y)
     }
 
     /// Size of the content of a scroll area.
     pub fn content_size(&self, id: NodeId) -> (f32, f32) {
-        let l = self.taffy.layout(id).unwrap();
+        let l = self.layout_of(id);
         (
             l.scrollable_overflow_rect.right - l.scrollable_overflow_rect.left,
             l.scrollable_overflow_rect.bottom - l.scrollable_overflow_rect.top,
@@ -1819,7 +1913,7 @@ impl Tree {
 
     /// The largest scroll offset on both axes.
     pub fn scroll_max(&self, id: NodeId) -> (f64, f64) {
-        let l = self.taffy.layout(id).unwrap();
+        let l = self.layout_of(id);
         (l.scroll_width() as f64, l.scroll_height() as f64)
     }
 

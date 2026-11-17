@@ -7,7 +7,6 @@ use std::time::{Duration, Instant};
 use crate::winit_input::{Input, ScrollDelta, Translator};
 use deltaui_reactive::{Owner, run_tasks, set_wake_handler};
 use imaging::record::Scene;
-use kurbo::Affine;
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalSize};
 use winit::event::WindowEvent;
@@ -61,6 +60,8 @@ struct HostWindow {
     last_frame: Instant,
     /// Frames in a row the renderer failed to draw.
     failed_frames: u32,
+    /// The last frame's scene: refilled every frame, so its buffers are reused.
+    scene: Scene,
 }
 
 /// Failed frames in a row after which the GPU renderer is replaced by the CPU one.
@@ -177,6 +178,7 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
         cursor: Cursor::Default,
         last_frame: Instant::now(),
         failed_frames: 0,
+        scene: Scene::new(),
     };
     let mut host = Host {
         windows: vec![main],
@@ -343,6 +345,7 @@ impl Host {
                         cursor: Cursor::Default,
                         last_frame: Instant::now(),
                         failed_frames: 0,
+                        scene: Scene::new(),
                     };
                     if let Err(e) = hw.create(event_loop, &self.proxy) {
                         eprintln!("deltaui: {e}");
@@ -566,7 +569,8 @@ impl Host {
             )
         });
         crate::tree::settle(win);
-        let mut scene = with_tree(|t| {
+        let mut scene = std::mem::take(&mut self.windows[index].scene);
+        with_tree(|t| {
             t.resize(
                 win,
                 (
@@ -575,15 +579,8 @@ impl Host {
                 ),
                 scale,
             );
-            let logical = t.frame(win);
+            t.frame_into(win, scale, &mut scene);
             t.clear_dirty_for(win);
-            if scale == 1.0 {
-                logical
-            } else {
-                let mut s = Scene::new();
-                s.append_transformed(&logical, Affine::scale(scale));
-                s
-            }
         });
         let scene_time = t0.elapsed();
         #[cfg(target_os = "android")]
@@ -613,6 +610,7 @@ impl Host {
             }
         }
         let render_time = t1.elapsed();
+        self.windows[index].scene = scene;
         let gap = self.windows[index].last_frame.elapsed();
         self.windows[index].last_frame = Instant::now();
         if self.stats.on {

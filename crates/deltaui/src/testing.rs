@@ -963,24 +963,27 @@ impl Harness {
     }
 }
 
+/// Draws a scene into an image of `width` × `height` with the CPU rasterizer the harness uses.
+pub fn rasterize(scene: &mut Scene, width: u32, height: u32) -> RgbaImage {
+    let image = VelloCpuRenderer::new(1, 1)
+        .render_source(scene, width.max(1), height.max(1))
+        .expect("rendering failed");
+    RgbaImage::from_vec(image.width, image.height, image.data).expect("invalid image")
+}
+
 impl Harness {
     /// The window as a display with `scale` device pixels per logical pixel shows it (1.25 and
     /// 1.5 are common laptop settings): the frame is scaled as a host scales it.
     pub fn render_scaled(&mut self, scale: f64) -> RgbaImage {
         self.pump();
         let (w, h) = self.size;
-        let logical = with_tree(|t| t.frame(self.win));
         let mut scene = Scene::new();
-        scene.append_transformed(&logical, kurbo::Affine::scale(scale));
+        with_tree(|t| t.frame_into(self.win, scale, &mut scene));
         let (w, h) = (
             (f64::from(w) * scale).round() as u32,
             (f64::from(h) * scale).round() as u32,
         );
-        let mut renderer = VelloCpuRenderer::new(1, 1);
-        let image = renderer
-            .render_source(&mut scene, w.max(1), h.max(1))
-            .expect("rendering failed");
-        RgbaImage::from_vec(image.width, image.height, image.data).expect("invalid image")
+        rasterize(&mut scene, w, h)
     }
 }
 

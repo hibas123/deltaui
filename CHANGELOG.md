@@ -6,7 +6,7 @@ changes.
 
 ## Unreleased
 
-Phase 3 of the audit roadmap: text input that feels native.
+Phase 3 of the audit roadmap: text input that feels native. Phase 4 (scale and stack) has begun.
 
 ### Added
 - The input method knows where the caret is: a Chinese, Japanese or Korean input method opens its candidates under the caret or the word being composed, on the desktop (`set_ime_cursor_area`) and on the web (the hidden field moves to the caret). It is on only while a text field has the focus, so keys on a button or in a list aren't composed, and a password field tells it not to compose or suggest. On the web, phones show their keyboard for text fields only (`inputmode`) (MIS-02).
@@ -23,6 +23,7 @@ Phase 3 of the audit roadmap: text input that feels native.
 
 ### Changed
 - Text is crisper: labels, fields, placeholders and chart labels are drawn with vertical hinting at the size they appear at (the display's scale included) and with baselines on whole device pixels. Horizontal strokes (the bar of an H, the tops of lowercase letters) cover one row of pixels instead of two half-covered ones; at 1.5× the half-covered pixels along edges drop by about 13 %. A frame of only text takes about 7 % longer on the CPU renderer. `Harness::render_scaled(scale)` renders a window as a display with that scale shows it (VIS-02).
+- A frame's cost follows what is visible, not the size of the window's tree: paint and hit testing skip a subtree that is out of view together with what overflows from it (Taffy's overflow box; subtrees with shadows or transforms are still walked), layout looks up the scroll areas that keep their end in view from a short list instead of walking the window, and layouts are rounded to pixels when they are read instead of for the whole tree after every layout pass. With 10,000 rows in a scroll area, a frame with nothing changed took 4.6 ms and allocated 2.6 MB, one changed text 10.9 ms; now 0.1 ms with 1.6 KB, and 0.14 ms. The pixels are the same. `Tree::frame_into(win, scale, &mut scene)` paints into a scene the host keeps (the desktop and web hosts do), at the display's scale, instead of a new scene that is then copied once more to scale it; `testing::rasterize` draws a scene into an image (PERF-02).
 - A text area's cost follows what is visible, not the length of the text: the text is kept as paragraphs, each laid out on its own, so a key re-shapes the paragraph it changed, and only the lines in view are drawn. With 5,000 lines a typed key took 664 ms and a caret blink 144 ms; now 0.3 ms and 0.08 ms, the same as with 200 lines (PERF-01).
 
 ## 0.1.0 - 2026-11-16

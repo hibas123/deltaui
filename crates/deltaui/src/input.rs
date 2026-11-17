@@ -41,12 +41,22 @@ impl Tree {
                 .any(|(v, _)| *v == crate::style::Variant::Hovered)
     }
 
-    fn hit_in(&self, id: NodeId, origin: Vec2, x: f64, y: f64, any: bool) -> Option<NodeId> {
+    /// `at`: where the parent sits, unrounded, from the layout root (see `Tree::rounded_at`).
+    fn hit_in(
+        &self,
+        id: NodeId,
+        origin: Vec2,
+        at: (f32, f32),
+        x: f64,
+        y: f64,
+        any: bool,
+    ) -> Option<NodeId> {
         let n = self.node(id);
         if !n.shown {
             return None;
         }
-        let l = self.taffy.layout(id).unwrap();
+        let l = self.rounded_at(id, at);
+        let at = self.unrounded_below(at, id);
         let (x0, y0) = (
             origin.x + l.location.x as f64,
             origin.y + l.location.y as f64,
@@ -67,9 +77,22 @@ impl Tree {
         if n.clip && !inside {
             return None;
         }
+        // Nothing below reaches beyond Taffy's overflow box (from the padding box's corner),
+        // unless it is moved by a transform: skip the subtree when the point is outside it.
+        if !inside && !n.ink_below {
+            let o = l.scrollable_overflow_rect;
+            let (bx, by) = (x0 + l.border.left as f64, y0 + l.border.top as f64);
+            if !(x >= bx + o.left as f64
+                && x < bx + o.right as f64
+                && y >= by + o.top as f64
+                && y < by + o.bottom as f64)
+            {
+                return None;
+            }
+        }
         let child_origin = Vec2::new(x0 - n.scroll.0, y0 - n.scroll.1);
         for c in n.children.iter().rev() {
-            if let Some(hit) = self.hit_in(*c, child_origin, x, y, any) {
+            if let Some(hit) = self.hit_in(*c, child_origin, at, x, y, any) {
                 return Some(hit);
             }
         }
@@ -89,13 +112,18 @@ impl Tree {
     fn hit_with(&self, win: WinId, x: f64, y: f64, any: bool) -> Option<NodeId> {
         let w = self.win(win);
         for l in w.layers.iter().rev() {
-            if let Some(h) =
-                self.hit_in(l.root, Vec2::new(l.pos.0 as f64, l.pos.1 as f64), x, y, any)
-            {
+            if let Some(h) = self.hit_in(
+                l.root,
+                Vec2::new(l.pos.0 as f64, l.pos.1 as f64),
+                (0.0, 0.0),
+                x,
+                y,
+                any,
+            ) {
                 return Some(h);
             }
         }
-        self.hit_in(w.root, Vec2::ZERO, x, y, any)
+        self.hit_in(w.root, Vec2::ZERO, (0.0, 0.0), x, y, any)
     }
 
     fn chain(&self, id: Option<NodeId>) -> Vec<NodeId> {
@@ -818,6 +846,7 @@ impl Tree {
             let hit = self.hit_in(
                 l.root,
                 Vec2::new(l.pos.0 as f64, l.pos.1 as f64),
+                (0.0, 0.0),
                 x,
                 y,
                 true,
@@ -825,7 +854,10 @@ impl Tree {
             let blocks = hit.is_some() && self.node(l.root).block;
             starts.push((hit, blocks));
         }
-        starts.push((self.hit_in(w.root, Vec2::ZERO, x, y, true), true));
+        starts.push((
+            self.hit_in(w.root, Vec2::ZERO, (0.0, 0.0), x, y, true),
+            true,
+        ));
         for (hit, blocks) in starts {
             if hit.is_some() && self.wheel_from(hit, x, y, dx, dy, calls) {
                 return true;

@@ -92,39 +92,84 @@ impl Tree {
 
     /// Lays out (if needed) and paints the window into a scene in logical pixels.
     pub fn frame(&mut self, win: WinId) -> Scene {
-        self.layout(win);
-        let (w, h) = self.win(win).size;
-        let bg = self.win(win).background;
         let mut out = Scene::new();
-        Painter::new(&mut out).fill_rect(Rect::new(0.0, 0.0, w as f64, h as f64), bg);
-        let clip = Rect::new(0.0, 0.0, w as f64, h as f64);
-        let root = self.win(win).root;
-        self.paint(root, Vec2::ZERO, clip, Affine::IDENTITY, &mut out);
-        let layers: Vec<_> = self
-            .win(win)
-            .layers
-            .iter()
-            .map(|l| (l.root, l.pos))
-            .collect();
-        for (root, pos) in layers {
-            self.paint(
-                root,
-                Vec2::new(pos.0 as f64, pos.1 as f64),
-                clip,
-                Affine::IDENTITY,
-                &mut out,
-            );
-        }
+        self.frame_into(win, 1.0, &mut out);
         out
     }
 
+    /// Lays out (if needed) and paints the window into `out`, scaled by `scale` (to physical
+    /// pixels). `out` is cleared first and keeps its buffers: a host that passes the same scene
+    /// every frame allocates nothing for it once it has grown.
+    pub fn frame_into(&mut self, win: WinId, scale: f64, out: &mut Scene) {
+        self.layout(win);
+        out.clear();
+        let (w, h) = self.win(win).size;
+        let bg = self.win(win).background;
+        let xf = Affine::scale(scale);
+        Painter::new(&mut *out)
+            .fill_rect(Rect::new(0.0, 0.0, w as f64 * scale, h as f64 * scale), bg);
+        let clip = Rect::new(0.0, 0.0, w as f64, h as f64);
+        let root = self.win(win).root;
+        self.paint(root, Vec2::ZERO, (0.0, 0.0), clip, xf, out);
+        for i in 0..self.win(win).layers.len() {
+            let l = &self.win(win).layers[i];
+            let (root, pos) = (l.root, l.pos);
+            self.paint(
+                root,
+                Vec2::new(pos.0 as f64, pos.1 as f64),
+                (0.0, 0.0),
+                clip,
+                xf,
+                out,
+            );
+        }
+    }
+
     /// Paints `id` and below. `xf` is the transform of the ancestors (identity for most trees);
-    /// positions and `clip` are the untransformed layout ones.
-    fn paint(&mut self, id: NodeId, origin: Vec2, clip: Rect, xf: Affine, out: &mut Scene) {
-        if !self.node(id).shown {
+    /// positions and `clip` are the untransformed layout ones. `at`: where the parent sits,
+    /// unrounded, from the layout root (see `Tree::rounded_at`).
+    fn paint(
+        &mut self,
+        id: NodeId,
+        origin: Vec2,
+        at: (f32, f32),
+        clip: Rect,
+        xf: Affine,
+        out: &mut Scene,
+    ) {
+        let n = self.node(id);
+        if !n.shown {
             return;
         }
-        let l = *self.taffy.layout(id).unwrap();
+        // Off screen with everything below: decided on the unrounded box (a pixel to spare),
+        // before rounding, since most nodes of a long list end here.
+        if !n.ink_below && !n.style.draws_outside() {
+            let u = self.taffy.unrounded_layout(id);
+            let (x, y) = (
+                origin.x + u.location.x as f64,
+                origin.y + u.location.y as f64,
+            );
+            let o = u.scrollable_overflow_rect;
+            let (bx, by) = (x + u.border.left as f64, y + u.border.top as f64);
+            let reach = Rect::new(x, y, x + u.size.width as f64, y + u.size.height as f64)
+                .union(Rect::new(
+                    bx + o.left as f64,
+                    by + o.top as f64,
+                    bx + o.right as f64,
+                    by + o.bottom as f64,
+                ))
+                .inflate(1.0, 1.0);
+            if !(reach.x1 > clip.x0
+                && reach.x0 < clip.x1
+                && reach.y1 > clip.y0
+                && reach.y0 < clip.y1)
+            {
+                self.stats.culled += 1;
+                return;
+            }
+        }
+        let l = self.rounded_at(id, at);
+        let at = self.unrounded_below(at, id);
         let abs = Rect::from_origin_size(
             (
                 origin.x + l.location.x as f64,
@@ -155,6 +200,25 @@ impl Tree {
             if clips {
                 return; // the children are inside this box, so they are outside the clip as well
             }
+            // The children may overflow this box: Taffy's overflow rectangle holds them (from
+            // the padding box's corner), unless something below draws outside its own box.
+            if !self.node(id).ink_below {
+                let o = l.scrollable_overflow_rect;
+                let (x, y) = (abs.x0 + l.border.left as f64, abs.y0 + l.border.top as f64);
+                let below = Rect::new(
+                    x + o.left as f64,
+                    y + o.top as f64,
+                    x + o.right as f64,
+                    y + o.bottom as f64,
+                );
+                if !(below.x1 > clip.x0
+                    && below.x0 < clip.x1
+                    && below.y1 > clip.y0
+                    && below.y0 < clip.y1)
+                {
+                    return;
+                }
+            }
         }
         let layered = opacity < 1.0;
         if layered {
@@ -179,7 +243,7 @@ impl Tree {
             clip
         };
         if visible {
-            self.ensure_scene(id, (l.size.width, l.size.height));
+            self.ensure_scene(id, &l);
             let scene = &self.node(id).scene.as_ref().unwrap().0;
             out.append_transformed(scene, xf * Affine::translate((abs.x0, abs.y0)));
             self.stats.scene_appends += 1;
@@ -188,7 +252,7 @@ impl Tree {
         let child_origin = Vec2::new(abs.x0 - scroll.0, abs.y0 - scroll.1);
         for i in 0..self.node(id).children.len() {
             let c = self.node(id).children[i];
-            self.paint(c, child_origin, child_clip, xf, out);
+            self.paint(c, child_origin, at, child_clip, xf, out);
         }
         if clips {
             if visible
@@ -224,7 +288,8 @@ impl Tree {
         }
     }
 
-    fn ensure_scene(&mut self, id: NodeId, size: (f32, f32)) {
+    fn ensure_scene(&mut self, id: NodeId, lay: &taffy::Layout) {
+        let size = (lay.size.width, lay.size.height);
         if matches!(&self.node(id).scene, Some((_, s)) if *s == size) {
             return;
         }
@@ -269,7 +334,6 @@ impl Tree {
             if let Some(marks) = &style.corner_marks {
                 paint_corner_marks(&mut p.as_dyn(), bbox, marks);
             }
-            let lay = *self.taffy.layout(id).unwrap();
             let (ix0, iy0) = (
                 lay.border.left + lay.padding.left,
                 lay.border.top + lay.padding.top,

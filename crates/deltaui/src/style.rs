@@ -511,6 +511,17 @@ impl Style {
             .any(|(v, s)| *v == Variant::Hovered && s.background.is_some())
     }
 
+    /// Whether a node with this style may draw outside its layout box: a shadow, a glow or a
+    /// transform, in any state.
+    pub(crate) fn draws_outside(&self) -> bool {
+        self.shadow.is_some()
+            || self.text_shadow.is_some()
+            || self.translate.is_some()
+            || self.scale.is_some()
+            || self.rotate.is_some()
+            || self.variants.iter().any(|(_, s)| s.draws_outside())
+    }
+
     /// Whether this style sets opacity or a transform.
     pub(crate) fn has_layer(&self) -> bool {
         self.opacity.is_some()

@@ -486,10 +486,10 @@ impl crate::view::Widget for ToolbarView {
                     return false;
                 }
                 // The room inside the bar's padding.
-                let pad = t.taffy.layout(bar_node).ok().map(|l| {
-                    (l.padding.left + l.padding.right + l.border.left + l.border.right) as f64
-                });
-                let width = t.size_of(bar_node).0 as f64 - pad.unwrap_or(0.0);
+                let l = t.layout_of(bar_node);
+                let pad =
+                    (l.padding.left + l.padding.right + l.border.left + l.border.right) as f64;
+                let width = t.size_of(bar_node).0 as f64 - pad;
                 let gap = 2.0;
                 let mut widths = widths.borrow_mut();
                 let all: Vec<NodeId> = nodes

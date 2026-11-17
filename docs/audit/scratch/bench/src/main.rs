@@ -72,8 +72,15 @@ fn report(name: &str, s: Snap) {
 fn frame(h: &mut Harness) {
     h.pump();
     let win = h.window();
-    let scene = with_tree(|t| t.frame(win));
-    std::hint::black_box(&scene);
+    // As the hosts do: one scene per window, refilled every frame.
+    SCENE.with_borrow_mut(|scene| {
+        with_tree(|t| t.frame_into(win, 1.0, scene));
+        std::hint::black_box(&scene);
+    });
+}
+
+thread_local! {
+    static SCENE: std::cell::RefCell<deltaui::imaging::record::Scene> = Default::default();
 }
 
 fn live() -> usize {

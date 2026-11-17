@@ -10,7 +10,6 @@ use deltaui_reactive::{Owner, run_tasks, set_wake_handler};
 use imaging::ImageRenderer as _;
 use imaging::record::Scene;
 use imaging_vello_cpu::VelloCpuRenderer;
-use kurbo::Affine;
 use ui_events::keyboard::{Key, NamedKey};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::{Clamped, JsCast};
@@ -50,6 +49,8 @@ struct Shell {
     autofill_generation: u64,
     active: Option<Active>,
     renderer: Option<VelloCpuRenderer>,
+    /// The last frame's scene: refilled every frame, so its buffers are reused.
+    scene: Scene,
     scale: f64,
     size: (u32, u32),
     cursor: Cursor,
@@ -268,6 +269,7 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
             autofill_generation: u64::MAX,
             active: None,
             renderer: None,
+            scene: Scene::new(),
             scale,
             size,
             cursor: Cursor::Default,
@@ -1114,22 +1116,22 @@ impl Shell {
         }
         let (w, h) = self.size;
         let scale = self.scale;
-        let mut scene = with_tree(|t| {
-            let logical = t.frame(self.win);
+        let mut scene = std::mem::take(&mut self.scene);
+        with_tree(|t| {
+            t.frame_into(self.win, scale, &mut scene);
             t.take_dirty();
-            if scale == 1.0 {
-                logical
-            } else {
-                let mut s = Scene::new();
-                s.append_transformed(&logical, Affine::scale(scale));
-                s
-            }
         });
         self.scene_ms = window_().performance().map_or(0.0, |p| p.now()) - frame_start;
+        self.present(&mut scene, w, h);
+        self.scene = scene;
+    }
+
+    /// Draws the frame's scene on the GPU, or on the CPU into the canvas.
+    fn present(&mut self, scene: &mut Scene, w: u32, h: u32) {
         #[cfg(feature = "web-gpu")]
         if let Some(gpu) = self.gpu.as_mut() {
             gpu.resize(w, h);
-            match gpu.render(&mut scene, None) {
+            match gpu.render(scene, None) {
                 Ok(()) => {
                     crate::frames::painted();
                     return;
@@ -1149,7 +1151,7 @@ impl Shell {
         let renderer = self
             .renderer
             .get_or_insert_with(|| VelloCpuRenderer::new(1, 1));
-        match renderer.render_source(&mut scene, w, h) {
+        match renderer.render_source(scene, w, h) {
             Ok(image) => match web_sys::ImageData::new_with_u8_clamped_array_and_sh(
                 Clamped(&image.data),
                 image.width,
