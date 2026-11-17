@@ -988,7 +988,8 @@ pub fn link(label: impl IntoText + 'static, on_click: impl FnMut() + 'static) ->
 // --- MARK: Markdown
 
 /// Renders simple Markdown: headings, paragraphs, **bold**, *italic*, `code`, links,
-/// lists, block quotes, code blocks and rules. Links open in the browser.
+/// lists, block quotes, code blocks, rules and tables (GitHub's pipe tables, with their column
+/// alignment; a table wider than the space scrolls sideways). Links open in the browser.
 ///
 /// ```no_run
 /// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
@@ -1092,7 +1093,9 @@ fn markdown_in(
     source: &str,
     code_hook: Option<CodeBlockFn>,
 ) -> Element {
-    use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
+    use pulldown_cmark::{
+        Alignment, CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd,
+    };
 
     enum Block {
         Paragraph(Vec<Span>),
@@ -1101,6 +1104,8 @@ fn markdown_in(
         Quote(Vec<Span>),
         Code(String, String),
         Rule,
+        /// Column alignments, then the rows (the head first), each a list of cells.
+        Table(Vec<Alignment>, Vec<Vec<Vec<Span>>>),
     }
 
     let mut blocks = Vec::new();
@@ -1112,6 +1117,8 @@ fn markdown_in(
     let mut heading = None;
     let mut quote = 0;
     let mut code_block: Option<(String, String)> = None;
+    // The table being read: alignments and the rows so far.
+    let mut table: Option<(Vec<Alignment>, Vec<Vec<Vec<Span>>>)> = None;
 
     let styled = |text: &str, bold: i32, italic: i32, strike: i32, link: &Option<String>| {
         let mut s = span(text);
@@ -1148,8 +1155,28 @@ fn markdown_in(
         });
     };
 
-    for event in Parser::new_ext(source, Options::ENABLE_STRIKETHROUGH) {
+    for event in Parser::new_ext(
+        source,
+        Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TABLES,
+    ) {
         match event {
+            Event::Start(Tag::Table(alignments)) => table = Some((alignments, Vec::new())),
+            Event::End(TagEnd::Table) => {
+                if let Some((alignments, rows)) = table.take() {
+                    blocks.push(Block::Table(alignments, rows));
+                }
+            }
+            // The head holds its cells directly, a body row in a `TableRow`.
+            Event::Start(Tag::TableHead | Tag::TableRow) => {
+                if let Some((_, rows)) = &mut table {
+                    rows.push(Vec::new());
+                }
+            }
+            Event::End(TagEnd::TableCell) => {
+                if let Some(row) = table.as_mut().and_then(|(_, rows)| rows.last_mut()) {
+                    row.push(std::mem::take(&mut spans));
+                }
+            }
             Event::Start(Tag::Heading { level, .. }) => heading = Some(level),
             Event::End(TagEnd::Heading(_)) => {
                 flush(&mut spans, &mut blocks, heading, &lists, item_number, quote);
@@ -1260,9 +1287,73 @@ fn markdown_in(
                 None => default_code_block(group, &lang, &code).into_any(),
             },
             Block::Rule => crate::widgets::divider().into_any(),
+            Block::Table(alignments, rows) => markdown_table(group, &alignments, rows),
         })
         .collect();
     column(views).style(|s| s.gap(8.0)).build()
+}
+
+/// A Markdown table: columns as wide as their content, the head row bold on the control color,
+/// lines between the cells (the grid's 1 px gaps over the border color), the column alignment
+/// of the delimiter row. It scrolls sideways when it is wider than the space.
+fn markdown_table(
+    group: Option<&SelectionGroup>,
+    alignments: &[pulldown_cmark::Alignment],
+    rows: Vec<Vec<Vec<Span>>>,
+) -> crate::view::AnyView {
+    use crate::UnitPoint;
+    use pulldown_cmark::Alignment;
+    let columns = rows
+        .iter()
+        .map(Vec::len)
+        .max()
+        .unwrap_or(0)
+        .max(alignments.len());
+    let mut grid = crate::widgets::grid(
+        vec![crate::widgets::Track::Auto; columns],
+        vec![crate::widgets::Track::Auto; rows.len()],
+    );
+    for (r, row) in rows.into_iter().enumerate() {
+        let head = r == 0;
+        let mut cells = row.into_iter();
+        // A short row gets empty cells, so the lines stay whole.
+        for c in 0..columns {
+            let spans = cells.next().unwrap_or_default();
+            let spans: Vec<Span> = if head {
+                spans.into_iter().map(Span::bold).collect()
+            } else {
+                spans
+            };
+            let align = match alignments.get(c) {
+                Some(Alignment::Center) => UnitPoint::CENTER,
+                Some(Alignment::Right) => UnitPoint::RIGHT,
+                _ => UnitPoint::LEFT,
+            };
+            // A `zstack` places its child by `align_self` across, too (a container is a column).
+            let cell = crate::widgets::zstack(rich_text_in(group, spans, 1.0).align_self(align))
+                .style(move |s| {
+                    let t = theme();
+                    s.padding_each(6.0, 10.0, 6.0, 10.0).background(if head {
+                        t.control
+                    } else {
+                        t.background
+                    })
+                });
+            grid = grid.cell(c as u16, r as u16, cell);
+        }
+    }
+    let table = grid.style(|s| {
+        let t = theme();
+        s.gap(1.0)
+            .background(t.border)
+            .border(1.0, t.border)
+            .rounded_small()
+    });
+    // `max_height`: as tall as the table, instead of taking the column's free height.
+    crate::widgets::scroll(crate::widgets::container(table).clip())
+        .horizontal()
+        .max_height(1.0e6)
+        .into_any()
 }
 
 /// The code block of [`markdown`] when the app draws none: a box with the code, highlighted

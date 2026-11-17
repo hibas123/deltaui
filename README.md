@@ -330,7 +330,7 @@ Every widget is a function returning a `View`; the full signatures are in the ru
 | `text` | Label; pass a closure for reactive text |
 | `selectable_text` | Text that can be selected and copied |
 | `rich_text` + `span` | Mixed styles in one wrapping paragraph, clickable links |
-| `markdown` | Simple Markdown: headings, emphasis, code, links, lists |
+| `markdown` | Simple Markdown: headings, emphasis, code, links, lists, tables |
 | `link`, `open_url` | Accent-colored clickable text; open a URL in the browser |
 
 **Buttons and inputs** (all bind two-way to a signal)
