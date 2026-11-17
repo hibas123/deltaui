@@ -1,0 +1,7 @@
+/target
+/dist
+/android/build
+/android/app/build
+/android/.gradle
+/android/app/src/main/jniLibs
+/android/*.keystore

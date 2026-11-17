@@ -1,0 +1,15 @@
+[template]
+cargo_generate_version = ">=0.21"
+# Generated output, not part of the template.
+ignore = ["target", "dist", "android/build", "android/app/build", "android/.gradle"]
+
+[placeholders.title]
+type = "string"
+prompt = "The app's name as people see it (window title, launcher)"
+default = "My App"
+
+[placeholders.app_id]
+type = "string"
+prompt = "Android application id (reverse domain, e.g. com.example.myapp)"
+regex = "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$"
+default = "com.example.app"

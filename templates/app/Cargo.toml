@@ -1,0 +1,25 @@
+[package]
+name = "{{project-name}}"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+# A plain library on purpose: the Android app (`lib{{crate_name}}.so`) is built with
+# `cargo rustc --lib --crate-type cdylib` (android/build.sh); a `cdylib` here would make Trunk
+# find two wasm files.
+crate-type = ["lib"]
+
+[dependencies]
+deltaui = "0.2"
+
+# Vello and Parley are far too slow unoptimized: the dependencies are optimized in debug builds
+# too (the app's own code stays debuggable).
+[profile.dev.package."*"]
+opt-level = 2
+debug = false
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+# Keep panic = "unwind" (the default): the Android glue catches panics instead of aborting.

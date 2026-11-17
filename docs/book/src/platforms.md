@@ -50,9 +50,12 @@ fn android_main(app: deltaui::android::AndroidApp) {
 }
 ```
 
-The activity extends `dev.hibas.deltaui.DeltauiActivity` (in `crates/deltaui/android/java`), which
-adds the document pickers, notifications and incoming shares. `android/build.sh [--release]
-[--install]` in the repository builds the gallery as an APK and is the template for your own app.
+The activity is `dev.hibas.deltaui.DeltauiActivity` (in `crates/deltaui/android/java`, shipped
+inside the crate), which adds the document pickers, notifications and incoming shares; the
+manifest names it with the library to load (`android.app.lib_name`), so an app needs no Java of
+its own. The app template (`templates/app`, see [Getting started](getting-started.md)) has the
+Gradle project and an `android/build.sh [--release|--aab] [--install]` that finds the Java part in
+the deltaui crate; `android/build.sh` in the repository does the same for the gallery.
 
 - Touch: dragging scrolls with a fling, `scroll(..).pull_to_refresh(..)`, swipe-to-open drawers,
   long press for context menus, text selection handles.
