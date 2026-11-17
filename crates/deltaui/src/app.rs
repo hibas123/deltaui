@@ -25,6 +25,26 @@ pub struct App {
     pub(crate) blur: bool,
     pub(crate) renderer: Renderer,
     pub(crate) vsync: bool,
+    #[cfg_attr(any(target_arch = "wasm32", target_os = "android"), allow(dead_code))]
+    pub(crate) decorations: bool,
+    #[cfg_attr(any(target_arch = "wasm32", target_os = "android"), allow(dead_code))]
+    pub(crate) fullscreen: bool,
+    #[cfg_attr(any(target_arch = "wasm32", target_os = "android"), allow(dead_code))]
+    pub(crate) icon: Option<crate::WindowIcon>,
+    #[cfg_attr(any(target_arch = "wasm32", target_os = "android"), allow(dead_code))]
+    pub(crate) quit_on: QuitOn,
+}
+
+/// When a desktop app ends ([`App::quit_on`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum QuitOn {
+    /// When the main window is closed, even while other windows are open (the default).
+    #[default]
+    MainWindowClosed,
+    /// When the last window is closed: the main window can be closed while a document window
+    /// stays open.
+    LastWindowClosed,
 }
 
 /// Which renderer draws the windows ([`App::renderer`]).
@@ -83,7 +103,38 @@ impl App {
             blur: false,
             renderer: Renderer::Auto,
             vsync: true,
+            decorations: true,
+            fullscreen: false,
+            icon: None,
+            quit_on: QuitOn::MainWindowClosed,
         }
+    }
+
+    /// Whether the system draws the main window's title bar and borders (default: yes); see
+    /// [`WindowOptions::decorations`](crate::WindowOptions::decorations).
+    pub fn decorations(mut self, decorations: bool) -> Self {
+        self.decorations = decorations;
+        self
+    }
+
+    /// Opens the main window fullscreen (a kiosk screen, a game); see
+    /// [`WindowHandle::set_fullscreen`](crate::WindowHandle::set_fullscreen).
+    pub fn fullscreen(mut self, fullscreen: bool) -> Self {
+        self.fullscreen = fullscreen;
+        self
+    }
+
+    /// The main window's icon; see [`WindowOptions::icon`](crate::WindowOptions::icon).
+    pub fn icon(mut self, icon: crate::WindowIcon) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    /// When the app ends on the desktop: when the main window is closed (the default) or the
+    /// last one. Phones and the web have one window that the system closes.
+    pub fn quit_on(mut self, quit_on: QuitOn) -> Self {
+        self.quit_on = quit_on;
+        self
     }
 
     /// Chooses the renderer, e.g. from a "software rendering" setting. The environment variable

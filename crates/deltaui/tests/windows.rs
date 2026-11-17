@@ -195,3 +195,66 @@ fn each_window_has_its_own_handle() {
     h.switch_to_window("main");
     assert!(h.find_text("main 480").is_some());
 }
+
+/// MIS-06: fullscreen, modal windows and window icons.
+#[test]
+fn fullscreen_modal_and_icons() {
+    let mut s = None;
+    let mut h = Harness::new(|| {
+        let win = use_window();
+        let dialog = signal(false);
+        let tool = signal(false);
+        s = Some((win, dialog));
+        column((
+            text(move || {
+                if win.is_fullscreen() {
+                    "full"
+                } else {
+                    "windowed"
+                }
+            }),
+            window(dialog, WindowOptions::new("Confirm").modal(true), || {
+                text("Sure?")
+            }),
+            window(
+                tool,
+                WindowOptions::new("Tool")
+                    .decorations(false)
+                    .level(WindowLevel::AlwaysOnTop),
+                || window_drag_area(text("Tool bar")),
+            ),
+            button("Tool").on_click(move || tool.set(true)),
+        ))
+    });
+    let (win, dialog) = s.unwrap();
+    assert!(h.find_text("windowed").is_some());
+    win.set_fullscreen(true);
+    h.pump();
+    assert!(win.is_fullscreen() && h.find_text("full").is_some());
+    win.set_fullscreen(false);
+    h.pump();
+    assert!(!win.is_fullscreen());
+
+    dialog.set(true);
+    h.pump();
+    assert_eq!(h.modal_parent("Confirm").as_deref(), Some("main"));
+    h.click_text("Tool");
+    assert_eq!(h.modal_parent("Tool"), None, "not modal");
+    // The drag area is built in a window (it needs the window's handle).
+    h.switch_to_window("Tool");
+    assert!(h.find_text("Tool bar").is_some());
+
+    // Icons: RGBA of the right length, or a PNG.
+    assert!(WindowIcon::from_rgba(vec![0; 16], 2, 2).is_ok());
+    assert!(WindowIcon::from_rgba(vec![0; 15], 2, 2).is_err());
+    let mut png = Vec::new();
+    image::RgbaImage::from_pixel(3, 2, image::Rgba([1, 2, 3, 4]))
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .unwrap();
+    let icon = WindowIcon::from_png(&png).unwrap();
+    assert_eq!(
+        icon,
+        WindowIcon::from_rgba([1, 2, 3, 4].repeat(6), 3, 2).unwrap()
+    );
+    assert!(WindowIcon::from_png(b"not a png").is_err());
+}

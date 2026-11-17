@@ -704,9 +704,19 @@ button("Compact").on_click(move || win.set_size(420.0, 300.0))
 | `scale_factor()` | `set_position` (not on Wayland) |
 | `is_focused()` | `set_maximized`, `minimize`, `focus` |
 | `is_maximized()` | `set_resizable`, `set_title`, `close` |
-| `position()` (`None` on Wayland and the web) | |
+| `is_fullscreen()` | `set_fullscreen`, `set_decorations`, `set_level`, `set_icon` |
+| `position()` (`None` on Wayland and the web) | `start_drag`, `start_resize(edge)` (for own title bars and borders) |
+| `monitor()` (the screen it is on) | |
 
-`WindowOptions` also takes `.position(x, y)`, `.min_size`, `.max_size` and `.maximized(true)`.
+`WindowOptions` also takes `.position(x, y)`, `.min_size`, `.max_size`, `.maximized(true)`,
+`.fullscreen(true)`, `.decorations(false)`, `.icon(WindowIcon::from_png(..)?)`,
+`.level(WindowLevel::AlwaysOnTop)` and `.modal(true)`. A modal window blocks the input of the
+window that declares it and stays above it where the platform allows (Windows, macOS; X11 gets
+a dialog). A window without decorations draws its own title bar: `window_drag_area(bar)` moves
+the window when pressed and maximizes it on a double press. `monitors()` lists the screens.
+`App` takes `.decorations`, `.fullscreen` and `.icon` for the main window, and
+`.quit_on(QuitOn::LastWindowClosed)` keeps the app running while any window is open (by default
+closing the main window quits). On the web and on phones these do nothing.
 The window manager has the last word, and `size()` always reports the actual size. On
 Wayland, tiled windows can't resize themselves. Hyprland marks *every* window as tiled
 (floating ones too), so `set_size` has no effect there. Use Hyprland's own resize

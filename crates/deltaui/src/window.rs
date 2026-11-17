@@ -41,6 +41,12 @@ pub(crate) type WindowKey = usize;
 /// Title, size and behavior of a [`window`].
 pub struct WindowOptions {
     pub(crate) title: Rc<dyn Fn() -> String>,
+    pub(crate) attrs: Attrs,
+}
+
+/// Everything about a window but its title, as the host needs it to make the window.
+#[derive(Clone, Debug)]
+pub(crate) struct Attrs {
     pub(crate) size: (f64, f64),
     pub(crate) min_size: Option<(f64, f64)>,
     pub(crate) max_size: Option<(f64, f64)>,
@@ -49,6 +55,34 @@ pub struct WindowOptions {
     pub(crate) resizable: bool,
     pub(crate) transparent: bool,
     pub(crate) blur: bool,
+    pub(crate) fullscreen: bool,
+    pub(crate) decorations: bool,
+    pub(crate) icon: Option<WindowIcon>,
+    pub(crate) level: WindowLevel,
+    pub(crate) modal: bool,
+    /// The window that declared this one (set for modal windows when it opens).
+    pub(crate) parent: Option<WindowKey>,
+}
+
+impl Attrs {
+    pub(crate) fn new(size: (f64, f64)) -> Self {
+        Self {
+            size,
+            min_size: None,
+            max_size: None,
+            position: None,
+            maximized: false,
+            resizable: true,
+            transparent: false,
+            blur: false,
+            fullscreen: false,
+            decorations: true,
+            icon: None,
+            level: WindowLevel::Normal,
+            modal: false,
+            parent: None,
+        }
+    }
 }
 
 impl WindowOptions {
@@ -60,65 +94,198 @@ impl WindowOptions {
         };
         Self {
             title,
-            size: (480.0, 360.0),
-            min_size: None,
-            max_size: None,
-            position: None,
-            maximized: false,
-            resizable: true,
-            transparent: false,
-            blur: false,
+            attrs: Attrs::new((480.0, 360.0)),
         }
     }
 
     /// Initial size in logical pixels.
     pub fn size(mut self, width: f64, height: f64) -> Self {
-        self.size = (width, height);
+        self.attrs.size = (width, height);
         self
     }
 
     /// The smallest size the user can resize the window to.
     pub fn min_size(mut self, width: f64, height: f64) -> Self {
-        self.min_size = Some((width, height));
+        self.attrs.min_size = Some((width, height));
         self
     }
 
     /// The largest size the user can resize the window to.
     pub fn max_size(mut self, width: f64, height: f64) -> Self {
-        self.max_size = Some((width, height));
+        self.attrs.max_size = Some((width, height));
         self
     }
 
     /// Initial position of the window's top-left corner on screen (logical px).
     /// Ignored where the platform doesn't allow it (Wayland).
     pub fn position(mut self, x: f64, y: f64) -> Self {
-        self.position = Some((x, y));
+        self.attrs.position = Some((x, y));
         self
     }
 
     /// Opens the window maximized.
     pub fn maximized(mut self, maximized: bool) -> Self {
-        self.maximized = maximized;
+        self.attrs.maximized = maximized;
         self
     }
 
     /// Whether the user can resize the window (default: yes).
     pub fn resizable(mut self, resizable: bool) -> Self {
-        self.resizable = resizable;
+        self.attrs.resizable = resizable;
         self
     }
 
     /// Makes the window transparent, see [`App::transparent`](crate::App::transparent).
     pub fn transparent(mut self, transparent: bool) -> Self {
-        self.transparent = transparent;
+        self.attrs.transparent = transparent;
         self
     }
 
     /// Blurs what is behind a transparent window, see [`App::blur`](crate::App::blur).
     pub fn blur(mut self, blur: bool) -> Self {
-        self.blur = blur;
+        self.attrs.blur = blur;
         self
     }
+
+    /// Opens the window fullscreen on its monitor (without a title bar and borders; the
+    /// system's video mode stays). See [`WindowHandle::set_fullscreen`].
+    pub fn fullscreen(mut self, fullscreen: bool) -> Self {
+        self.attrs.fullscreen = fullscreen;
+        self
+    }
+
+    /// Whether the system draws a title bar and borders (default: yes). Without them, draw
+    /// your own title bar and let it move the window with [`WindowHandle::start_drag`].
+    pub fn decorations(mut self, decorations: bool) -> Self {
+        self.attrs.decorations = decorations;
+        self
+    }
+
+    /// The icon in the title bar and the task bar (Windows, X11; on macOS and Wayland the app's
+    /// icon comes from its bundle or `.desktop` file).
+    pub fn icon(mut self, icon: WindowIcon) -> Self {
+        self.attrs.icon = Some(icon);
+        self
+    }
+
+    /// Keeps the window above (or below) the others: a tool palette, a picture-in-picture
+    /// player. Not on Wayland, where the compositor decides.
+    pub fn level(mut self, level: WindowLevel) -> Self {
+        self.attrs.level = level;
+        self
+    }
+
+    /// Makes the window modal to the window that declares it: that window takes no input while
+    /// this one is open (a click on it brings this one to the front instead), and where the
+    /// platform supports it (Windows, macOS, X11) this window stays above it.
+    pub fn modal(mut self, modal: bool) -> Self {
+        self.attrs.modal = modal;
+        self
+    }
+}
+
+/// Where a window sits among the others ([`WindowOptions::level`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum WindowLevel {
+    /// Like any other window.
+    #[default]
+    Normal,
+    /// Above the windows that are not.
+    AlwaysOnTop,
+    /// Below the windows that are not (a desktop widget).
+    AlwaysOnBottom,
+}
+
+/// The edge or corner of a window to resize from ([`WindowHandle::start_resize`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[allow(missing_docs)]
+pub enum ResizeEdge {
+    Top,
+    Bottom,
+    Left,
+    Right,
+    TopLeft,
+    TopRight,
+    BottomLeft,
+    BottomRight,
+}
+
+/// A window's icon ([`WindowOptions::icon`], [`App::icon`](crate::App::icon)).
+#[derive(Clone, Debug, PartialEq)]
+pub struct WindowIcon {
+    pub(crate) rgba: Rc<[u8]>,
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+}
+
+impl WindowIcon {
+    /// From RGBA pixels (straight alpha), `width` × `height`.
+    pub fn from_rgba(rgba: Vec<u8>, width: u32, height: u32) -> Result<Self, crate::Error> {
+        if rgba.len() as u64 != u64::from(width) * u64::from(height) * 4 || width == 0 {
+            return Err(crate::Error::new(format!(
+                "a {width} × {height} icon needs {} bytes of RGBA, not {}",
+                u64::from(width) * u64::from(height) * 4,
+                rgba.len()
+            )));
+        }
+        Ok(Self {
+            rgba: rgba.into(),
+            width,
+            height,
+        })
+    }
+
+    /// From the bytes of a PNG file (`include_bytes!("icon.png")`).
+    pub fn from_png(bytes: &[u8]) -> Result<Self, crate::Error> {
+        let image = image::load_from_memory_with_format(bytes, image::ImageFormat::Png)
+            .map_err(crate::Error::new)?
+            .into_rgba8();
+        let (width, height) = image.dimensions();
+        Self::from_rgba(image.into_raw(), width, height)
+    }
+}
+
+/// A screen, as [`monitors`] and [`WindowHandle::monitor`] report it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Monitor {
+    /// The name the system gives it (`DP-1`, `\\.\DISPLAY1`), if any.
+    pub name: Option<String>,
+    /// Its top-left corner in the desktop's coordinates, in physical pixels.
+    pub position: (i32, i32),
+    /// Its size in physical pixels.
+    pub size: (u32, u32),
+    /// Physical pixels per logical pixel on it.
+    pub scale_factor: f64,
+    /// Refreshes per second, if known.
+    pub refresh_rate: Option<f64>,
+    /// Whether it is the system's primary monitor.
+    pub primary: bool,
+}
+
+impl Monitor {
+    /// Its size in logical pixels.
+    pub fn logical_size(&self) -> Size {
+        Size::new(
+            f64::from(self.size.0) / self.scale_factor,
+            f64::from(self.size.1) / self.scale_factor,
+        )
+    }
+}
+
+thread_local! {
+    static MONITORS: RefCell<Vec<Monitor>> = const { RefCell::new(Vec::new()) };
+}
+
+/// The monitors connected, as the desktop host saw them last (it looks again when a window is
+/// opened, moved or changes its scale). Empty on the web, on Android and before the first window
+/// is open.
+pub fn monitors() -> Vec<Monitor> {
+    MONITORS.with(|m| m.borrow().clone())
+}
+
+#[cfg_attr(any(target_arch = "wasm32", target_os = "android"), allow(dead_code))]
+pub(crate) fn report_monitors(monitors: Vec<Monitor>) {
+    MONITORS.with(|m| *m.borrow_mut() = monitors);
 }
 
 // --- MARK: Ops for the host
@@ -128,14 +295,7 @@ pub(crate) enum WindowOp {
     Open {
         key: WindowKey,
         title: String,
-        size: (f64, f64),
-        min_size: Option<(f64, f64)>,
-        max_size: Option<(f64, f64)>,
-        position: Option<(f64, f64)>,
-        maximized: bool,
-        resizable: bool,
-        transparent: bool,
-        blur: bool,
+        attrs: Attrs,
         /// The window's root node (already built).
         root: taffy::NodeId,
     },
@@ -150,6 +310,38 @@ pub(crate) enum WindowOp {
     Focus(WindowKey),
     SetResizable(WindowKey, bool),
     SetBlur(WindowKey, bool),
+    SetFullscreen(WindowKey, bool),
+    SetDecorations(WindowKey, bool),
+    SetLevel(WindowKey, WindowLevel),
+    SetIcon(WindowKey, Option<WindowIcon>),
+    StartDrag(WindowKey),
+    StartResize(WindowKey, ResizeEdge),
+}
+
+impl WindowOp {
+    /// The window an op other than `Open` and `Close` is for.
+    #[cfg_attr(any(target_arch = "wasm32", target_os = "android"), allow(dead_code))]
+    pub(crate) fn key(&self) -> WindowKey {
+        match self {
+            WindowOp::Open { key, .. } | WindowOp::Close(key) => *key,
+            WindowOp::SetTitle(k, _)
+            | WindowOp::SetSize(k, _)
+            | WindowOp::SetMinSize(k, _)
+            | WindowOp::SetMaxSize(k, _)
+            | WindowOp::SetPosition(k, _)
+            | WindowOp::SetMaximized(k, _)
+            | WindowOp::Minimize(k)
+            | WindowOp::Focus(k)
+            | WindowOp::SetResizable(k, _)
+            | WindowOp::SetBlur(k, _)
+            | WindowOp::SetFullscreen(k, _)
+            | WindowOp::SetDecorations(k, _)
+            | WindowOp::SetLevel(k, _)
+            | WindowOp::SetIcon(k, _)
+            | WindowOp::StartDrag(k)
+            | WindowOp::StartResize(k, _) => *k,
+        }
+    }
 }
 
 type CloseHandler = Rc<dyn Fn()>;
@@ -279,6 +471,8 @@ pub struct WindowHandle {
     focused: Signal<bool>,
     position: Signal<Option<Point>>,
     maximized: Signal<bool>,
+    fullscreen: Signal<bool>,
+    monitor: Signal<Option<usize>>,
     file_hover: Signal<bool>,
     safe_area: Signal<Insets>,
 }
@@ -307,6 +501,8 @@ impl WindowHandle {
             focused: Signal::new(true),
             position: Signal::new(None),
             maximized: Signal::new(maximized),
+            fullscreen: Signal::new(false),
+            monitor: Signal::new(None),
             file_hover: Signal::new(false),
             safe_area: Signal::new(Insets::default()),
         }
@@ -353,6 +549,18 @@ impl WindowHandle {
     /// Whether the window is maximized.
     pub fn is_maximized(&self) -> bool {
         self.maximized.get()
+    }
+
+    /// Whether the window is fullscreen.
+    pub fn is_fullscreen(&self) -> bool {
+        self.fullscreen.get()
+    }
+
+    /// The monitor the window is on (reactive: it changes when the window is moved to another
+    /// one). `None` on the web, on Android and where the platform doesn't say.
+    pub fn monitor(&self) -> Option<Monitor> {
+        let i = self.monitor.get()?;
+        MONITORS.with(|m| m.borrow().get(i).cloned())
     }
 
     /// `true` while files from the OS are dragged over the window.
@@ -405,6 +613,40 @@ impl WindowHandle {
         queue(WindowOp::SetBlur(self.key, blur));
     }
 
+    /// Makes the window fullscreen on its monitor, or a window again.
+    pub fn set_fullscreen(&self, fullscreen: bool) {
+        queue(WindowOp::SetFullscreen(self.key, fullscreen));
+    }
+
+    /// Shows or hides the system's title bar and borders.
+    pub fn set_decorations(&self, decorations: bool) {
+        queue(WindowOp::SetDecorations(self.key, decorations));
+    }
+
+    /// Keeps the window above or below the others, or neither (see [`WindowOptions::level`]).
+    pub fn set_level(&self, level: WindowLevel) {
+        queue(WindowOp::SetLevel(self.key, level));
+    }
+
+    /// Changes the window's icon (`None`: the default one).
+    pub fn set_icon(&self, icon: Option<WindowIcon>) {
+        queue(WindowOp::SetIcon(self.key, icon));
+    }
+
+    /// Lets the user move the window with the pointer that is pressed now: call it from the
+    /// press of your own title bar (`on_press`), for a window without
+    /// [decorations](WindowOptions::decorations). The system moves the window until the button
+    /// is released.
+    pub fn start_drag(&self) {
+        queue(WindowOp::StartDrag(self.key));
+    }
+
+    /// Like [`start_drag`](Self::start_drag), but resizes the window from `edge`: for the
+    /// borders of a window without decorations.
+    pub fn start_resize(&self, edge: ResizeEdge) {
+        queue(WindowOp::StartResize(self.key, edge));
+    }
+
     /// Changes the window title.
     pub fn set_title(&self, title: impl Into<String>) {
         queue(WindowOp::SetTitle(self.key, title.into()));
@@ -447,6 +689,17 @@ impl WindowHandle {
 
     pub(crate) fn report_maximized(&self, maximized: bool) {
         self.maximized.set_if_changed(maximized);
+    }
+
+    #[cfg_attr(any(target_arch = "wasm32", target_os = "android"), allow(dead_code))]
+    pub(crate) fn report_fullscreen(&self, fullscreen: bool) {
+        self.fullscreen.set_if_changed(fullscreen);
+    }
+
+    /// The index in [`monitors`] of the window's monitor.
+    #[cfg_attr(any(target_arch = "wasm32", target_os = "android"), allow(dead_code))]
+    pub(crate) fn report_monitor(&self, monitor: Option<usize>) {
+        self.monitor.set_if_changed(monitor);
     }
 }
 
@@ -603,6 +856,39 @@ pub fn close_window() {
 
 // --- MARK: View
 
+/// The title bar of a window without [decorations](WindowOptions::decorations): pressing it
+/// moves the window, a double press maximizes or restores it, as system title bars do. On the
+/// web and on phones, where windows don't move, it does nothing.
+///
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// window_drag_area(row((text("My tool").bold(), spacer(), button("×").on_click(close_window))))
+/// # }; }
+/// ```
+pub fn window_drag_area<V: View>(child: V) -> crate::Gestures<V> {
+    use deltaui_reactive::Instant;
+    use std::cell::Cell;
+    let win = use_window();
+    let last_press: Cell<Option<Instant>> = Cell::new(None);
+    crate::Gestures::new(child).on_press(move |_| {
+        let now = Instant::now();
+        // The system takes the pointer when a move starts, so the release of the first press may
+        // never arrive: a double press is two presses in a short time.
+        let double = last_press
+            .replace(Some(now))
+            .is_some_and(|t| now.duration_since(t).as_millis() < 400);
+        if double {
+            last_press.set(None);
+            win.set_maximized(!win.is_maximized());
+        } else {
+            win.start_drag();
+        }
+    })
+}
+
 /// A separate window, open while `open` is `true`. Place it anywhere in your view tree
 /// (it takes no space); its content shares the surrounding component's state.
 #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
@@ -627,6 +913,7 @@ fn os_window<V: View>(
     content: impl Fn() -> V + 'static,
 ) -> Element {
     let parent = Owner::current();
+    let parent_window = current_window_key();
     let options = Rc::new(options);
     let current: Rc<RefCell<Option<(WindowKey, Owner)>>> = Rc::default();
 
@@ -660,7 +947,8 @@ fn os_window<V: View>(
             };
             let options = options.clone();
             let (root, title) = owner.with(|| {
-                let (root, _) = build_root(key, options.size, options.maximized, &content);
+                let (root, _) =
+                    build_root(key, options.attrs.size, options.attrs.maximized, &content);
                 let title_fn = options.title.clone();
                 let title = title_fn();
                 // The title follows its signals.
@@ -670,23 +958,23 @@ fn os_window<V: View>(
             CLOSE_HANDLERS.with(|h| {
                 h.borrow_mut().insert(key, Rc::new(move || open.set(false)));
             });
+            let mut attrs = options.attrs.clone();
+            attrs.parent = parent_window.filter(|_| attrs.modal);
             queue(WindowOp::Open {
                 key,
                 title,
-                size: options.size,
-                min_size: options.min_size,
-                max_size: options.max_size,
-                position: options.position,
-                maximized: options.maximized,
-                resizable: options.resizable,
-                transparent: options.transparent,
-                blur: options.blur,
+                attrs,
                 root,
             });
             *current.borrow_mut() = Some((key, owner));
         });
     });
-    crate::view::View::build(crate::widgets::empty())
+    // Out of the flow: no size, and no gap of a row or column around it either.
+    let placeholder = crate::view::View::build(crate::widgets::empty());
+    crate::tree::with_tree(|t| {
+        t.set_base(placeholder.id(), |s| s.position = taffy::Position::Absolute)
+    });
+    placeholder
 }
 
 /// On the web and on Android there are no OS windows: the window is shown as a floating panel
@@ -736,7 +1024,7 @@ fn window_panel_element<V: View>(
     crate::view::View::build(modal(open, move || {
         provide_context(PanelClose(open));
         let window = current_window_handle();
-        let (width, height) = options.size;
+        let (width, height) = options.attrs.size;
         let title = options.title.clone();
         let content = content.clone();
         column((

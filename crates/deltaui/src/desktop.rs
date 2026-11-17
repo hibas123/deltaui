@@ -11,10 +11,10 @@ use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalSize};
 use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
-use winit::window::{CursorIcon, Window, WindowId as WinitId};
+use winit::window::{CursorIcon, Fullscreen, Window, WindowId as WinitId};
 
 use crate::Error;
-use crate::app::App;
+use crate::app::{App, QuitOn};
 use crate::gpu::Backend;
 use crate::input::{self, Mods, PointerEvent};
 use crate::tree::*;
@@ -46,7 +46,7 @@ struct HostWindow {
     win: WinId,
     key: WindowKey,
     handle: Option<WindowHandle>,
-    options: Option<WindowOptionsLite>,
+    attrs: window::Attrs,
     winit_id: Option<WinitId>,
     window: Option<Arc<Window>>,
     backend: Option<Backend>,
@@ -54,8 +54,6 @@ struct HostWindow {
     /// The screen reader connection (AccessKit).
     access: Option<crate::access::Access>,
     title: String,
-    size: (f64, f64),
-    transparent: bool,
     cursor: Cursor,
     last_frame: Instant,
     /// Frames in a row the renderer failed to draw.
@@ -66,16 +64,6 @@ struct HostWindow {
 
 /// Failed frames in a row after which the GPU renderer is replaced by the CPU one.
 const FAILED_FRAMES_FOR_CPU: u32 = 3;
-
-/// What a window opened by `window()` needs when its OS window is created.
-struct WindowOptionsLite {
-    min_size: Option<(f64, f64)>,
-    max_size: Option<(f64, f64)>,
-    position: Option<(f64, f64)>,
-    maximized: bool,
-    resizable: bool,
-    blur: bool,
-}
 
 /// What the frame-stats env vars ask for.
 struct Stats {
@@ -106,6 +94,7 @@ struct Host {
     wayland: Option<crate::wayland_dnd::WaylandDnd>,
     /// Files dropped by the system (not Wayland), delivered once the event is over.
     dropped: Vec<(WindowKey, std::path::PathBuf)>,
+    quit_on: QuitOn,
     /// Android: the high refresh rate only while something moves (see `refresh.rs`).
     #[cfg(target_os = "android")]
     refresh: crate::refresh::RefreshGovernor,
@@ -166,15 +155,20 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
         win,
         key: window::MAIN_WINDOW,
         handle: Some(handle),
-        options: None,
+        attrs: window::Attrs {
+            transparent: app.transparent,
+            blur: app.blur,
+            decorations: app.decorations,
+            fullscreen: app.fullscreen,
+            icon: app.icon.clone(),
+            ..window::Attrs::new(size)
+        },
         winit_id: None,
         window: None,
         backend: None,
         input: Translator::default(),
         access: None,
         title: app.title.clone(),
-        size,
-        transparent: app.transparent,
         cursor: Cursor::Default,
         last_frame: Instant::now(),
         failed_frames: 0,
@@ -206,6 +200,7 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
         ))]
         wayland: None,
         dropped: Vec::new(),
+        quit_on: app.quit_on,
         #[cfg(target_os = "android")]
         refresh: Default::default(),
     };
@@ -308,49 +303,35 @@ impl Host {
                 WindowOp::Open {
                     key,
                     title,
-                    size,
-                    min_size,
-                    max_size,
-                    position,
-                    maximized,
-                    resizable,
-                    transparent,
-                    blur,
+                    attrs,
                     root,
                 } => {
                     let bg = crate::theme::theme_peek(|t| t.background);
-                    let win =
-                        with_tree(|t| t.new_window(root, (size.0 as f32, size.1 as f32), 1.0, bg));
+                    let size = (attrs.size.0 as f32, attrs.size.1 as f32);
+                    let win = with_tree(|t| t.new_window(root, size, 1.0, bg));
                     window::register(key, win);
+                    let parent = attrs.parent.and_then(|p| self.window_of(p));
                     let mut hw = HostWindow {
                         win,
                         key,
                         handle: window::handle_of(key),
-                        options: Some(WindowOptionsLite {
-                            min_size,
-                            max_size,
-                            position,
-                            maximized,
-                            resizable,
-                            blur,
-                        }),
+                        attrs,
                         winit_id: None,
                         window: None,
                         backend: None,
                         input: Translator::default(),
                         access: None,
                         title,
-                        size,
-                        transparent,
                         cursor: Cursor::Default,
                         last_frame: Instant::now(),
                         failed_frames: 0,
                         scene: Scene::new(),
                     };
-                    if let Err(e) = hw.create(event_loop, &self.proxy) {
+                    if let Err(e) = hw.create(event_loop, &self.proxy, parent.as_deref()) {
                         eprintln!("deltaui: {e}");
                     }
                     self.windows.push(hw);
+                    self.report_monitors();
                     #[cfg(all(
                         unix,
                         not(any(target_os = "macos", target_os = "ios", target_os = "android"))
@@ -359,33 +340,12 @@ impl Host {
                 }
                 WindowOp::Close(key) => {
                     if let Some(i) = self.windows.iter().position(|w| w.key == key) {
-                        if key == window::MAIN_WINDOW {
-                            event_loop.exit();
-                        } else {
-                            self.close_window(i);
-                        }
+                        self.close_or_quit(i, event_loop);
                     }
                 }
                 other => {
-                    let key = match &other {
-                        WindowOp::SetTitle(k, _)
-                        | WindowOp::SetSize(k, _)
-                        | WindowOp::SetMinSize(k, _)
-                        | WindowOp::SetMaxSize(k, _)
-                        | WindowOp::SetPosition(k, _)
-                        | WindowOp::SetMaximized(k, _)
-                        | WindowOp::Minimize(k)
-                        | WindowOp::Focus(k)
-                        | WindowOp::SetResizable(k, _)
-                        | WindowOp::SetBlur(k, _) => *k,
-                        _ => continue,
-                    };
-                    let Some(w) = self
-                        .windows
-                        .iter()
-                        .find(|w| w.key == key)
-                        .and_then(|w| w.window.clone())
-                    else {
+                    let key = other.key();
+                    let Some(w) = self.window_of(key) else {
                         continue;
                     };
                     let logical = |s: kurbo::Size| LogicalSize::new(s.width, s.height);
@@ -404,9 +364,98 @@ impl Host {
                         WindowOp::Focus(_) => w.focus_window(),
                         WindowOp::SetResizable(_, r) => w.set_resizable(r),
                         WindowOp::SetBlur(_, b) => w.set_blur(b),
+                        WindowOp::SetFullscreen(_, f) => {
+                            w.set_fullscreen(f.then_some(Fullscreen::Borderless(None)));
+                            if let Some(h) = self.handle_of(key) {
+                                h.report_fullscreen(w.fullscreen().is_some());
+                            }
+                        }
+                        WindowOp::SetDecorations(_, d) => w.set_decorations(d),
+                        WindowOp::SetLevel(_, l) => w.set_window_level(winit_level(l)),
+                        WindowOp::SetIcon(_, icon) => w.set_window_icon(icon.and_then(winit_icon)),
+                        WindowOp::StartDrag(_) => {
+                            let _ = w.drag_window();
+                        }
+                        WindowOp::StartResize(_, edge) => {
+                            let _ = w.drag_resize_window(winit_resize(edge));
+                        }
                         _ => {}
                     }
                 }
+            }
+        }
+    }
+
+    /// The OS window of `key`, if it is open.
+    fn window_of(&self, key: WindowKey) -> Option<Arc<Window>> {
+        self.windows
+            .iter()
+            .find(|w| w.key == key)
+            .and_then(|w| w.window.clone())
+    }
+
+    fn handle_of(&self, key: WindowKey) -> Option<WindowHandle> {
+        self.windows.iter().find(|w| w.key == key)?.handle
+    }
+
+    /// Closes the window at `index`, or ends the app if that is what closing it means.
+    fn close_or_quit(&mut self, index: usize, event_loop: &ActiveEventLoop) {
+        let main = self.windows[index].key == window::MAIN_WINDOW;
+        if main && self.quit_on == QuitOn::MainWindowClosed {
+            event_loop.exit();
+            return;
+        }
+        self.close_window(index);
+        if self.windows.is_empty() {
+            event_loop.exit();
+        }
+    }
+
+    /// The modal window open over the window at `index`, if any.
+    fn modal_over(&self, index: usize) -> Option<Arc<Window>> {
+        let key = self.windows[index].key;
+        self.windows
+            .iter()
+            .find(|w| w.attrs.modal && w.attrs.parent == Some(key))
+            .and_then(|w| w.window.clone())
+    }
+
+    /// Looks at the monitors again and tells each window which one it is on.
+    fn report_monitors(&self) {
+        let Some(any) = self.windows.iter().find_map(|w| w.window.clone()) else {
+            return;
+        };
+        let primary = any.primary_monitor();
+        // Wayland can list an output twice (winit 0.30): one entry per name, place and size.
+        let mut handles: Vec<winit::monitor::MonitorHandle> = Vec::new();
+        for m in any.available_monitors() {
+            let same = |o: &winit::monitor::MonitorHandle| {
+                o.name() == m.name() && o.position() == m.position() && o.size() == m.size()
+            };
+            if !handles.iter().any(same) {
+                handles.push(m);
+            }
+        }
+        let monitors = handles
+            .iter()
+            .map(|m| window::Monitor {
+                name: m.name(),
+                position: (m.position().x, m.position().y),
+                size: (m.size().width, m.size().height),
+                scale_factor: m.scale_factor(),
+                refresh_rate: m.refresh_rate_millihertz().map(|r| f64::from(r) / 1000.0),
+                primary: primary.as_ref() == Some(m),
+            })
+            .collect();
+        window::report_monitors(monitors);
+        for w in &self.windows {
+            if let (Some(h), Some(win)) = (w.handle, &w.window) {
+                let current = win.current_monitor();
+                h.report_monitor(current.and_then(|c| {
+                    handles
+                        .iter()
+                        .position(|m| m.name() == c.name() && m.position() == c.position())
+                }));
             }
         }
     }
@@ -663,7 +712,7 @@ impl ApplicationHandler<Wake> for Host {
         #[cfg(target_os = "android")]
         crate::android::mark("resumed");
         for (i, w) in self.windows.iter_mut().enumerate() {
-            if let Err(e) = w.create(event_loop, &self.proxy) {
+            if let Err(e) = w.create(event_loop, &self.proxy, None) {
                 if i == 0 {
                     // Without its main window the app can't run: `App::run` returns the error.
                     self.failed = Some(e);
@@ -862,15 +911,34 @@ impl ApplicationHandler<Wake> for Host {
                 }
             }
         }
+        // A modal window is open over this one: input goes to it instead.
+        if let Some(modal) = self.modal_over(index) {
+            match &event {
+                WindowEvent::MouseInput {
+                    state: winit::event::ElementState::Pressed,
+                    ..
+                }
+                | WindowEvent::KeyboardInput { .. }
+                | WindowEvent::Touch(_)
+                | WindowEvent::CloseRequested => {
+                    modal.focus_window();
+                    return;
+                }
+                WindowEvent::MouseInput { .. }
+                | WindowEvent::MouseWheel { .. }
+                | WindowEvent::CursorMoved { .. }
+                | WindowEvent::Ime(_)
+                | WindowEvent::DroppedFile(_) => return,
+                _ => {}
+            }
+        }
         match &event {
             WindowEvent::CloseRequested => {
                 let key = self.windows[index].key;
                 if window::request_close(key) {
                     self.pump(event_loop);
-                } else if key == window::MAIN_WINDOW {
-                    event_loop.exit();
                 } else {
-                    self.close_window(index);
+                    self.close_or_quit(index, event_loop);
                 }
                 return;
             }
@@ -919,6 +987,7 @@ impl ApplicationHandler<Wake> for Host {
                         p.y as f64 / scale,
                     )));
                 }
+                self.report_monitors();
             }
             WindowEvent::RedrawRequested => {
                 #[cfg(target_os = "android")]
@@ -939,8 +1008,11 @@ impl ApplicationHandler<Wake> for Host {
                     h.report_resized(kurbo::Size::new(logical.0, logical.1), scale);
                     if let Some(w) = &self.windows[index].window {
                         h.report_maximized(w.is_maximized());
+                        h.report_fullscreen(w.fullscreen().is_some());
                     }
                 }
+                // A new scale or fullscreen: the window may be on another monitor.
+                self.report_monitors();
                 #[cfg(target_os = "android")]
                 crate::android::insets_changed();
                 if let Some(w) = &self.windows[index].window {
@@ -1045,37 +1117,42 @@ impl ApplicationHandler<Wake> for Host {
 
 impl HostWindow {
     /// Creates the OS window and its drawing backend.
+    /// `parent`: the window a modal window belongs to.
     fn create(
         &mut self,
         event_loop: &ActiveEventLoop,
         proxy: &EventLoopProxy<Wake>,
+        parent: Option<&Window>,
     ) -> Result<(), Error> {
         if self.window.is_some() {
             return Ok(());
         }
+        let a = &self.attrs;
         let mut attrs = Window::default_attributes()
             .with_title(self.title.clone())
-            .with_inner_size(LogicalSize::new(self.size.0, self.size.1))
-            .with_transparent(self.transparent)
+            .with_inner_size(LogicalSize::new(a.size.0, a.size.1))
+            .with_transparent(a.transparent)
+            .with_resizable(a.resizable)
+            .with_maximized(a.maximized)
+            .with_blur(a.blur)
+            .with_decorations(a.decorations)
+            .with_window_level(winit_level(a.level))
+            .with_window_icon(a.icon.clone().and_then(winit_icon))
+            .with_fullscreen(a.fullscreen.then_some(Fullscreen::Borderless(None)))
             // Shown once the screen reader adapter is attached.
             .with_visible(false);
-        if let Some(o) = &self.options {
-            attrs = attrs
-                .with_resizable(o.resizable)
-                .with_maximized(o.maximized)
-                .with_blur(o.blur);
-            if let Some((w, h)) = o.min_size {
-                attrs = attrs.with_min_inner_size(LogicalSize::new(w, h));
-            }
-            if let Some((w, h)) = o.max_size {
-                attrs = attrs.with_max_inner_size(LogicalSize::new(w, h));
-            }
-            if let Some((x, y)) = o.position {
-                attrs = attrs.with_position(winit::dpi::LogicalPosition::new(x, y));
-            }
+        if let Some((w, h)) = a.min_size {
+            attrs = attrs.with_min_inner_size(LogicalSize::new(w, h));
         }
+        if let Some((w, h)) = a.max_size {
+            attrs = attrs.with_max_inner_size(LogicalSize::new(w, h));
+        }
+        if let Some((x, y)) = a.position {
+            attrs = attrs.with_position(winit::dpi::LogicalPosition::new(x, y));
+        }
+        attrs = with_parent(attrs, parent);
         #[cfg(target_os = "android")]
-        if self.transparent {
+        if self.attrs.transparent {
             crate::android::set_window_transparent(true);
         }
         #[cfg(target_os = "android")]
@@ -1103,7 +1180,11 @@ impl HostWindow {
         window.set_ime_allowed(cfg!(target_os = "android"));
         let phys: PhysicalSize<u32> = window.inner_size();
         let scale = window.scale_factor();
-        self.backend = Backend::new(window.clone(), (phys.width, phys.height), self.transparent);
+        self.backend = Backend::new(
+            window.clone(),
+            (phys.width, phys.height),
+            self.attrs.transparent,
+        );
         #[cfg(target_os = "android")]
         crate::android::mark("window: backend ready");
         self.winit_id = Some(window.id());
@@ -1111,6 +1192,7 @@ impl HostWindow {
         with_tree(|t| t.resize(self.win, (logical.0 as f32, logical.1 as f32), scale));
         if let Some(h) = self.handle {
             h.report_resized(kurbo::Size::new(logical.0, logical.1), scale);
+            h.report_fullscreen(window.fullscreen().is_some());
         }
         if self.backend.is_none() {
             eprintln!(
@@ -1122,4 +1204,73 @@ impl HostWindow {
         self.window = Some(window);
         Ok(())
     }
+}
+
+fn winit_level(level: window::WindowLevel) -> winit::window::WindowLevel {
+    use winit::window::WindowLevel as W;
+    match level {
+        window::WindowLevel::Normal => W::Normal,
+        window::WindowLevel::AlwaysOnTop => W::AlwaysOnTop,
+        window::WindowLevel::AlwaysOnBottom => W::AlwaysOnBottom,
+    }
+}
+
+fn winit_icon(icon: window::WindowIcon) -> Option<winit::window::Icon> {
+    winit::window::Icon::from_rgba(icon.rgba.to_vec(), icon.width, icon.height).ok()
+}
+
+fn winit_resize(edge: window::ResizeEdge) -> winit::window::ResizeDirection {
+    use window::ResizeEdge as E;
+    use winit::window::ResizeDirection as D;
+    match edge {
+        E::Top => D::North,
+        E::Bottom => D::South,
+        E::Left => D::West,
+        E::Right => D::East,
+        E::TopLeft => D::NorthWest,
+        E::TopRight => D::NorthEast,
+        E::BottomLeft => D::SouthWest,
+        E::BottomRight => D::SouthEast,
+    }
+}
+
+/// Keeps a modal window with the window it belongs to: Windows makes it an owned window (above
+/// its owner, minimized with it), macOS a child window; X11 gets a dialog. Wayland has nothing in
+/// winit 0.30 (the input of the parent is blocked either way, see `modal_over`).
+#[allow(unused_variables, unused_mut)]
+fn with_parent(
+    mut attrs: winit::window::WindowAttributes,
+    parent: Option<&Window>,
+) -> winit::window::WindowAttributes {
+    let Some(parent) = parent else {
+        return attrs;
+    };
+    #[cfg(target_os = "windows")]
+    {
+        use winit::platform::windows::WindowAttributesExtWindows;
+        use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+        if let Ok(h) = parent.window_handle()
+            && let RawWindowHandle::Win32(h) = h.as_raw()
+        {
+            attrs = attrs.with_owner_window(h.hwnd.get());
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        use winit::raw_window_handle::HasWindowHandle;
+        if let Ok(h) = parent.window_handle() {
+            // SAFETY: the parent window outlives the modal one: closing it closes the app or
+            // its component, and with it this window.
+            attrs = unsafe { attrs.with_parent_window(Some(h.as_raw())) };
+        }
+    }
+    #[cfg(all(
+        unix,
+        not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+    ))]
+    {
+        use winit::platform::x11::{WindowAttributesExtX11, WindowType};
+        attrs = attrs.with_x11_window_type(vec![WindowType::Dialog]);
+    }
+    attrs
 }

@@ -75,6 +75,8 @@ pub struct Harness {
     title: String,
     /// The other open windows: key, title, tree window, size.
     others: Vec<(crate::window::WindowKey, String, WinId, (u32, u32))>,
+    /// The window each modal window belongs to.
+    modal_parents: std::collections::HashMap<crate::window::WindowKey, crate::window::WindowKey>,
     exited: bool,
 }
 
@@ -113,6 +115,7 @@ impl Harness {
             key: crate::window::MAIN_WINDOW,
             title: "main".into(),
             others: Vec::new(),
+            modal_parents: Default::default(),
             exited: false,
         };
         h.pump();
@@ -156,10 +159,16 @@ impl Harness {
                 WindowOp::Open {
                     key,
                     title,
-                    size,
+                    attrs,
                     root,
-                    ..
                 } => {
+                    let size = attrs.size;
+                    if let Some(parent) = attrs.parent {
+                        self.modal_parents.insert(key, parent);
+                    }
+                    if let Some(h) = crate::window::handle_of(key) {
+                        h.report_fullscreen(attrs.fullscreen);
+                    }
                     let bg = crate::theme::theme_peek(|t| t.background);
                     let win =
                         with_tree(|t| t.new_window(root, (size.0 as f32, size.1 as f32), 1.0, bg));
@@ -204,6 +213,11 @@ impl Harness {
                         if let Some(h) = crate::window::handle_of(key) {
                             h.report_resized(size, 1.0);
                         }
+                    }
+                }
+                WindowOp::SetFullscreen(key, f) => {
+                    if let Some(h) = crate::window::handle_of(key) {
+                        h.report_fullscreen(f);
                     }
                 }
                 WindowOp::SetMaximized(key, m) => {
@@ -262,6 +276,28 @@ impl Harness {
         std::iter::once(self.title.clone())
             .chain(self.others.iter().map(|w| w.1.clone()))
             .collect()
+    }
+
+    /// The title of the window that the modal window `title` belongs to (`None` if it isn't
+    /// modal).
+    #[track_caller]
+    pub fn modal_parent(&self, title: &str) -> Option<String> {
+        let key_of = |title: &str| {
+            if self.title == title {
+                Some(self.key)
+            } else {
+                self.others.iter().find(|w| w.1 == title).map(|w| w.0)
+            }
+        };
+        let key = key_of(title).unwrap_or_else(|| panic!("no window titled {title:?}"));
+        let parent = *self.modal_parents.get(&key)?;
+        if parent == self.key {
+            return Some(self.title.clone());
+        }
+        self.others
+            .iter()
+            .find(|w| w.0 == parent)
+            .map(|w| w.1.clone())
     }
 
     /// Makes the window with `title` the target of input, inspection and rendering.

@@ -137,7 +137,7 @@ mod winit_input;
 
 pub use crate::layout::UnitPoint;
 pub use accesskit;
-pub use app::{App, Renderer};
+pub use app::{App, QuitOn, Renderer};
 pub use control::{Dynamic, For, Show, SuspenseView, dynamic, for_each, show, suspense};
 pub use date::{Date, Time};
 pub use deltaui_reactive as reactive;
@@ -188,8 +188,8 @@ pub use widgets::*;
 #[doc(hidden)]
 pub use window::window_panel;
 pub use window::{
-    Insets, WindowHandle, WindowOptions, WindowView, close_window, set_system_bars_visible,
-    use_window, window,
+    Insets, Monitor, ResizeEdge, WindowHandle, WindowIcon, WindowLevel, WindowOptions, WindowView,
+    close_window, monitors, set_system_bars_visible, use_window, window, window_drag_area,
 };
 
 pub use deltaui_macros::{Store, ui};
@@ -207,8 +207,9 @@ pub mod prelude {
     // App, windows, theme, styles
     pub use crate::persist::{persist, persisted};
     pub use crate::{
-        App, Color, Style, Theme, UnitPoint, WindowHandle, WindowOptions, close_window, hex, rgb,
-        rgba, set_theme, space, theme, theme_with, update_theme, use_window, window,
+        App, Color, Style, Theme, UnitPoint, WindowHandle, WindowIcon, WindowLevel, WindowOptions,
+        close_window, hex, rgb, rgba, set_theme, space, theme, theme_with, update_theme,
+        use_window, window, window_drag_area,
     };
     // Views and control flow
     pub use crate::{

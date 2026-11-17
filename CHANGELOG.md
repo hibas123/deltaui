@@ -6,6 +6,14 @@ changes.
 
 ## Unreleased
 
+Phase 5 of the audit roadmap (complete for applications) has begun.
+
+### Added
+- Window control: `WindowOptions::fullscreen`, `decorations`, `icon` (`WindowIcon::from_png` or `from_rgba`), `level` (`WindowLevel::AlwaysOnTop`, `AlwaysOnBottom`) and `modal` (the declaring window takes no input while it is open; an owned window on Windows, a child window on macOS, a dialog on X11). `WindowHandle` gained `set_fullscreen`/`is_fullscreen`, `set_decorations`, `set_level`, `set_icon`, `start_drag`, `start_resize(ResizeEdge)` and `monitor()`. `window_drag_area(view)` is the title bar of a window without decorations: a press moves the window, a double press maximizes it. `monitors()` lists the screens. `App::decorations`, `App::fullscreen`, `App::icon` set them for the main window, and `App::quit_on(QuitOn::LastWindowClosed)` keeps the app running until the last window is closed. The gallery's Windows page shows all of it (MIS-06).
+
+### Fixed
+- A `window(..)` in a row or column no longer adds the row's gap: its placeholder is out of the layout.
+
 ### Changed
 - Text that is not wrapped and starts at the left (button labels, column headers, list labels) shares its shaped layout with every other text that shows the same string in the same style: a page of "OK" buttons shapes "OK" once. A text node also no longer reserves room for two layouts it mostly doesn't have. A button takes 1.6 KB instead of 4 KB, 10,000 rows of a text and a button mount in 312 ms instead of 362 ms with 3.6 KB per node instead of 4.3 KB (PERF-10).
 - Shadows look the same on the GPU and the CPU: both blur for real. A harness test (`tests/shadow_parity.rs`) draws box shadows, text shadows and glows with both renderers. No pixel is more than 3 levels apart, and 15% more blur already makes 15. Exact equality isn't possible while the CPU blends in 8 bits and the GPU in floats, since even a translucent fill is one level off on some pixels (VIS-01).
