@@ -50,6 +50,7 @@ mod incoming;
 mod input;
 mod intent;
 pub mod layout;
+mod motion;
 #[cfg(feature = "net")]
 pub mod net;
 mod notifications;
@@ -153,6 +154,7 @@ pub use incoming::{Incoming, on_incoming};
 pub use input::{focus, focus_when_mounted};
 pub use intent::{IntentInfo, on_home_pressed, on_new_intent, on_user_leave_hint};
 pub use kurbo;
+pub use motion::{Motion, Transition, motion_tween, reduced_motion, set_reduced_motion};
 pub use notifications::{
     Notification, cancel_notification, notifications_allowed, notify,
     request_notification_permission,

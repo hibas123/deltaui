@@ -275,6 +275,10 @@ pub(crate) struct Node {
     pub(crate) style_layers: Vec<Style>,
     /// How many layers the node has (`style_layers` is empty while it is one).
     pub(crate) layer_count: u8,
+    /// It was painted at least once (a change before that has nothing to move from).
+    pub(crate) painted: bool,
+    /// On its way from one look to the next (see `motion.rs`).
+    pub(crate) motion: Option<Box<crate::motion::NodeMotion>>,
 }
 
 thread_local! {
@@ -351,6 +355,8 @@ pub(crate) struct Layer {
 pub(crate) struct Win {
     pub(crate) root: NodeId,
     pub(crate) layers: Vec<Layer>,
+    /// Removed nodes still painted while they move to their exit look.
+    pub(crate) ghosts: Vec<crate::motion::Ghost>,
     pub(crate) size: (f32, f32),
     pub(crate) scale: f64,
     pub(crate) background: Color,
@@ -398,6 +404,8 @@ pub struct Tree {
     bases: Vec<Rc<TStyle>>,
     /// Recently set merged styles, newest first (see `shared_style`).
     styles: Vec<Rc<Style>>,
+    /// Transitions in progress (see `motion.rs`).
+    pub(crate) moving: crate::motion::Moving,
 }
 
 /// How many structure styles `Tree::shared_base` remembers.
@@ -493,6 +501,7 @@ impl Tree {
             follow: Vec::new(),
             bases: Vec::new(),
             styles: Vec::new(),
+            moving: Default::default(),
         }
     }
 
@@ -514,7 +523,7 @@ impl Tree {
     }
 
     /// `id` changed: its window has to be drawn again.
-    fn note_dirty(&mut self, id: NodeId) {
+    pub(crate) fn note_dirty(&mut self, id: NodeId) {
         self.dirty = true;
         if self.dirty_all || self.dirty_nodes.last() == Some(&id) {
             return;
@@ -584,12 +593,14 @@ impl Tree {
                 self.dirty_all = false;
                 self.dirty = false;
             }
+            self.keep_moving();
             return;
         }
         let mut nodes = std::mem::take(&mut self.dirty_nodes);
         nodes.retain(|&id| self.exists(id) && self.window_of(id).is_some_and(|w| w != win));
         self.dirty = !nodes.is_empty();
         self.dirty_nodes = nodes;
+        self.keep_moving();
     }
 
     pub fn exists(&self, id: NodeId) -> bool {
@@ -694,6 +705,8 @@ impl Tree {
             interactive: false,
             style_layers: Vec::new(),
             layer_count: 0,
+            painted: false,
+            motion: None,
         });
         id
     }
@@ -885,12 +898,19 @@ impl Tree {
         if !self.exists(id) {
             return;
         }
+        if self.exit_if_styled(id) {
+            return;
+        }
         let all = self.descendants(id);
         self.detach(id);
         self.drop_interaction_state(&all);
+        let places = !self.moving.places.is_empty();
         for n in all.iter().rev() {
             let _ = self.taffy.remove(*n);
             self.nodes[ix(*n)] = None;
+            if places {
+                self.moving.places.remove(n);
+            }
         }
     }
 
@@ -956,10 +976,15 @@ impl Tree {
         // Opacity and transform are applied when the window scene is put together: changing
         // them keeps the node's own cached scene.
         let layer_only = n.style.without_layer() == style.without_layer();
+        let enters = style.enter.is_some() && n.style.enter.is_none();
+        self.before_style_change(id, &style);
         let style = self.shared_style(style);
         let node = self.node_mut(id);
         node.style = style;
         self.note_ink(id);
+        if enters {
+            self.begin_enter(id);
+        }
         let node = self.node_mut(id);
         if layer_only {
             return;
@@ -1630,6 +1655,7 @@ impl Tree {
         let win = Win {
             root,
             layers: Vec::new(),
+            ghosts: Vec::new(),
             size,
             scale,
             background,
@@ -1661,6 +1687,9 @@ impl Tree {
         if let Some(w) = self.wins.get_mut(win).and_then(|w| w.take()) {
             for l in w.layers {
                 self.remove_subtree(l.root);
+            }
+            for g in w.ghosts {
+                self.remove_subtree(g.root);
             }
             self.remove_subtree(w.root);
         }
@@ -1735,8 +1764,11 @@ impl Tree {
             id = p;
         }
         self.wins.iter().position(|w| {
-            w.as_ref()
-                .is_some_and(|w| w.root == id || w.layers.iter().any(|l| l.root == id))
+            w.as_ref().is_some_and(|w| {
+                w.root == id
+                    || w.layers.iter().any(|l| l.root == id)
+                    || w.ghosts.iter().any(|g| g.root == id)
+            })
         })
     }
 
@@ -1780,11 +1812,18 @@ impl Tree {
     }
 
     pub fn remove_layer(&mut self, root: NodeId) {
-        if let Some(win) = self.window_of(root) {
+        let win = self.window_of(root);
+        if let Some(win) = win {
             self.mark_window_dirty(win);
         }
         for w in self.wins.iter_mut().flatten() {
             w.layers.retain(|l| l.root != root);
+        }
+        if let Some(win) = win
+            && self.exists(root)
+            && self.begin_exit(root, win)
+        {
+            return;
         }
         self.remove_subtree(root);
     }
@@ -2057,7 +2096,9 @@ impl Tree {
     pub fn take_dirty(&mut self) -> bool {
         self.dirty_nodes.clear();
         self.dirty_all = false;
-        std::mem::replace(&mut self.dirty, false)
+        let was = std::mem::replace(&mut self.dirty, false);
+        self.keep_moving();
+        was
     }
 
     pub fn node_count(&self) -> usize {

@@ -164,6 +164,7 @@ impl Tree {
         }
         let (a, b) = (self.chain(old), self.chain(new));
         for id in a.iter().filter(|i| !b.contains(i)) {
+            self.before_state_change(*id, crate::Variant::Hovered);
             self.node_mut(*id).hot = false;
             self.state_changed(*id);
             if let Some(h) = self.node(*id).h().hover.clone() {
@@ -171,6 +172,7 @@ impl Tree {
             }
         }
         for id in b.iter().filter(|i| !a.contains(i)) {
+            self.before_state_change(*id, crate::Variant::Hovered);
             self.node_mut(*id).hot = true;
             self.state_changed(*id);
             if let Some(h) = self.node(*id).h().hover.clone() {
@@ -194,10 +196,12 @@ impl Tree {
         }
         let (a, b) = (self.chain(old), self.chain(new));
         for id in a.iter().filter(|i| !b.contains(i)) {
+            self.before_state_change(*id, crate::Variant::Pressed);
             self.node_mut(*id).active = false;
             self.state_changed(*id);
         }
         for id in b.iter().filter(|i| !a.contains(i)) {
+            self.before_state_change(*id, crate::Variant::Pressed);
             self.node_mut(*id).active = true;
             self.state_changed(*id);
         }
@@ -211,6 +215,7 @@ impl Tree {
         }
         let (a, b) = (self.chain(old), self.chain(new));
         for id in a.iter().filter(|i| !b.contains(i)) {
+            self.before_state_change(*id, crate::Variant::Focused);
             self.node_mut(*id).focus_within = false;
             self.state_changed(*id);
             if let Some(h) = self.node(*id).h().focus_within.clone() {
@@ -221,6 +226,7 @@ impl Tree {
         // keep theirs: they show where typing goes).
         let hidden = self.win(win).touch && new.is_some_and(|t| self.node(t).h().text.is_none());
         for id in b.iter().filter(|i| !a.contains(i)) {
+            self.before_state_change(*id, crate::Variant::Focused);
             self.node_mut(*id).focus_within = true;
             self.node_mut(*id).focus_hidden = hidden;
             self.state_changed(*id);

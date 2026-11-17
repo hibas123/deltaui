@@ -45,6 +45,10 @@ impl Tree {
     /// node, if it has any.
     fn layer_of(&self, id: NodeId, rect: Rect) -> (f32, Option<Affine>) {
         let n = self.node(id);
+        if n.motion.is_some() {
+            let style = self.displayed_style(id);
+            return (style.opacity.unwrap_or(1.0), style.layer_transform(rect));
+        }
         let layered = n.style.has_layer() || n.style.variants.iter().any(|(_, s)| s.has_layer());
         if !layered {
             return (1.0, None);
@@ -64,7 +68,9 @@ impl Tree {
         while let Some(i) = cur {
             let n = self.node(i);
             let mut color = n.style.color.map(|c| c.color);
-            if !n.style.variants.is_empty() {
+            if n.motion.is_some() {
+                color = self.displayed_style(i).color.map(|c| c.color);
+            } else if !n.style.variants.is_empty() {
                 let disabled = self.is_disabled(i);
                 for v in VARIANT_ORDER {
                     if v.active_in(n, disabled)
@@ -101,6 +107,7 @@ impl Tree {
     /// pixels). `out` is cleared first and keeps its buffers: a host that passes the same scene
     /// every frame allocates nothing for it once it has grown.
     pub fn frame_into(&mut self, win: WinId, scale: f64, out: &mut Scene) {
+        self.step_motion();
         self.layout(win);
         out.clear();
         let (w, h) = self.win(win).size;
@@ -111,6 +118,7 @@ impl Tree {
         let clip = Rect::new(0.0, 0.0, w as f64, h as f64);
         let root = self.win(win).root;
         self.paint(root, Vec2::ZERO, (0.0, 0.0), clip, xf, out);
+        self.paint_ghosts(win, false, out);
         for i in 0..self.win(win).layers.len() {
             let l = &self.win(win).layers[i];
             let (root, pos) = (l.root, l.pos);
@@ -123,12 +131,13 @@ impl Tree {
                 out,
             );
         }
+        self.paint_ghosts(win, true, out);
     }
 
     /// Paints `id` and below. `xf` is the transform of the ancestors (identity for most trees);
     /// positions and `clip` are the untransformed layout ones. `at`: where the parent sits,
     /// unrounded, from the layout root (see `Tree::rounded_at`).
-    fn paint(
+    pub(crate) fn paint(
         &mut self,
         id: NodeId,
         origin: Vec2,
@@ -167,6 +176,15 @@ impl Tree {
                 self.stats.culled += 1;
                 return;
             }
+        }
+        if self.node(id).style.exit.is_some() {
+            let place = crate::motion::Place {
+                origin,
+                at,
+                clip,
+                xf,
+            };
+            self.note_place(id, place);
         }
         let l = self.rounded_at(id, at);
         let at = self.unrounded_below(at, id);
@@ -248,6 +266,7 @@ impl Tree {
             out.append_transformed(scene, xf * Affine::translate((abs.x0, abs.y0)));
             self.stats.scene_appends += 1;
         }
+        self.after_paint_motion(id);
         let scroll = self.node(id).scroll;
         let child_origin = Vec2::new(abs.x0 - scroll.0, abs.y0 - scroll.1);
         for i in 0..self.node(id).children.len() {
@@ -294,7 +313,7 @@ impl Tree {
             return;
         }
         self.stats.scene_builds += 1;
-        let style = self.resolved_style(id);
+        let style = self.displayed_style(id);
         let inherited = self.inherited_color(id);
         let inherits = matches!(self.taffy.get_node_context(id), Some(Ctx::Custom(c)) if c.inherit);
         let state_of = if inherits {

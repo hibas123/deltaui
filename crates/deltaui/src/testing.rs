@@ -87,8 +87,12 @@ impl Harness {
     }
 
     /// Builds `view` in a window of `width` × `height` px.
+    ///
+    /// Motion is off ([`reduced_motion`](crate::reduced_motion) is on), so every frame shows
+    /// where a change ends up; [`set_motion`](Self::set_motion) turns it on.
     pub fn with_size<V: View>(width: u32, height: u32, view: impl FnOnce() -> V) -> Self {
         crate::persist::use_memory_backend();
+        crate::motion::set_reduced_motion(true);
         crate::app::init_headless();
         let owner = Owner::new_root();
         let (element, handle) = owner.with(|| {
@@ -333,6 +337,13 @@ impl Harness {
     /// Pretends the system switched to dark (or light) mode.
     pub fn set_system_dark(&mut self, dark: bool) {
         crate::system::report_dark(dark);
+        self.pump();
+    }
+
+    /// Turns transitions, enter and exit animations on (or off again): with them on, a frame
+    /// right after a change shows where it starts; [`animate`](Self::animate) moves time on.
+    pub fn set_motion(&mut self, on: bool) {
+        crate::motion::set_reduced_motion(!on);
         self.pump();
     }
 
@@ -898,7 +909,12 @@ impl Harness {
 
     /// A style property of a node as it is drawn now (state variants applied).
     pub fn property<P: StyleProp>(&self, id: NodeId) -> P {
-        with_tree(|t| P::read(&t.resolved_style(id)))
+        with_tree(|t| P::read(&t.displayed_style(id)))
+    }
+
+    /// The opacity a node is drawn with now (1 when it sets none).
+    pub fn opacity(&self, id: NodeId) -> f32 {
+        with_tree(|t| t.displayed_style(id).opacity.unwrap_or(1.0))
     }
 
     /// The text color a node inherits as it is drawn now.

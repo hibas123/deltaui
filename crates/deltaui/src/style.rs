@@ -1,4 +1,5 @@
 use crate::layout::{Dim, Length};
+use crate::motion::Transition;
 use crate::properties::{
     AccentBar, Background, BorderColor, BorderWidth, BoxShadow, ContentColor, CornerMarks,
     CornerRadius, Gap, Padding,
@@ -45,6 +46,12 @@ pub struct Style {
     pub(crate) scale: Option<(f64, f64)>,
     pub(crate) rotate: Option<f64>,
     pub(crate) text_shadow: Option<TextShadow>,
+    /// How changes of the paint properties move (see [`Style::transition`]).
+    pub(crate) transition: Option<Transition>,
+    /// The look a node comes in from (see [`Style::enter`]).
+    pub(crate) enter: Option<Box<Style>>,
+    /// The look a node goes away to (see [`Style::exit`]).
+    pub(crate) exit: Option<Box<Style>>,
     pub(crate) variants: Vec<(Variant, Style)>,
     /// Where `fill_width` was called (for the migration report, see `testing::fill_width_report`).
     #[cfg(feature = "testing")]
@@ -239,7 +246,10 @@ impl Style {
             translate,
             scale,
             rotate,
-            text_shadow
+            text_shadow,
+            transition,
+            enter,
+            exit
         );
         #[cfg(feature = "testing")]
         if other.width.is_some() {
@@ -423,6 +433,50 @@ impl Style {
         self
     }
 
+    /// Makes changes of this style's colors, opacity, transform, corner radius and shadow move
+    /// over `transition` instead of snapping: states (hover, press, focus), changes from a
+    /// signal the style closure reads, and [`enter`](Self::enter) / [`exit`](Self::exit). Sizes
+    /// and padding still snap (animate them with [`motion_tween`](crate::motion_tween)).
+    ///
+    /// Styles with states and no transition use the theme's
+    /// [`motion.state`](crate::Motion::state); [`Transition::NONE`] turns that off. Under
+    /// [`reduced_motion`](crate::reduced_motion) everything snaps.
+    pub fn transition(mut self, transition: Transition) -> Self {
+        self.transition = Some(transition);
+        self
+    }
+
+    /// The look the node comes in from when it appears (shown by [`show`](crate::show), added
+    /// by [`for_each`](crate::for_each), opened in a layer): it moves from this style laid over
+    /// its own to its own, over its [`transition`](Self::transition) or the theme's
+    /// [`motion.presence`](crate::Motion::presence).
+    ///
+    /// ```no_run
+    /// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+    /// # use deltaui::prelude::*;
+    /// # use deltaui::*;
+    /// # fn main() { let _ = {
+    /// card(text("Saved")).style(|s| s.enter(|s| s.opacity(0.0).translate(0.0, 8.0)))
+    /// # }; }
+    /// ```
+    pub fn enter(mut self, f: impl FnOnce(Self) -> Self) -> Self {
+        self.enter = Some(Box::new(f(Style::default())));
+        self
+    }
+
+    /// The look the node goes away to when it is removed: it stays on screen (above its old
+    /// place, not taking part in layout or input) while it moves there, then it is gone. The
+    /// counterpart of [`enter`](Self::enter).
+    pub fn exit(mut self, f: impl FnOnce(Self) -> Self) -> Self {
+        self.exit = Some(Box::new(f(Style::default())));
+        self
+    }
+
+    /// Fades in and out: [`enter`](Self::enter) and [`exit`](Self::exit) at opacity 0.
+    pub fn fade(self) -> Self {
+        self.enter(|s| s.opacity(0.0)).exit(|s| s.opacity(0.0))
+    }
+
     /// Text and icon color.
     pub fn color(mut self, color: Color) -> Self {
         self.color = Some(ContentColor::new(color));
@@ -519,6 +573,8 @@ impl Style {
             || self.translate.is_some()
             || self.scale.is_some()
             || self.rotate.is_some()
+            || self.enter.as_ref().is_some_and(|s| s.draws_outside())
+            || self.exit.as_ref().is_some_and(|s| s.draws_outside())
             || self.variants.iter().any(|(_, s)| s.draws_outside())
     }
 
@@ -558,5 +614,104 @@ impl Style {
 
     pub(crate) fn has_variants(&self) -> bool {
         !self.variants.is_empty()
+    }
+
+    /// Whether the properties a transition moves without rebuilding the node's scene (opacity
+    /// and transform) are the same in both.
+    pub(crate) fn same_layer(&self, other: &Style) -> bool {
+        self.opacity == other.opacity
+            && self.translate == other.translate
+            && self.scale == other.scale
+            && self.rotate == other.rotate
+    }
+
+    /// Whether the properties a transition moves in the node's own scene are the same in both.
+    pub(crate) fn same_paint(&self, other: &Style) -> bool {
+        self.background == other.background
+            && self.border_color == other.border_color
+            && self.color == other.color
+            && self.corner_radius == other.corner_radius
+            && self.shadow == other.shadow
+    }
+
+    /// `to` with what a transition moves taken `t` (0–1) of the way from `self`: colors,
+    /// opacity, transform, corner radius and shadow. Everything else is `to`'s.
+    pub(crate) fn toward(&self, to: &Style, t: f64) -> Style {
+        let mut out = to.clone();
+        let tf = t as f32;
+        let mix = |a: Color, b: Color| a.lerp_rect(b, tf);
+        // A color that comes or goes fades from or to its transparent self.
+        let fade = |a: Option<Color>, b: Option<Color>| match (a, b) {
+            (Some(a), Some(b)) => Some(mix(a, b)),
+            (None, Some(b)) => Some(mix(b.with_alpha(0.0), b)),
+            (Some(a), None) => Some(mix(a, a.with_alpha(0.0))),
+            (None, None) => None,
+        };
+        let solid = |b: &Option<Background>| match b {
+            Some(Background::Color(c)) => Some(Some(*c)),
+            None => Some(None),
+            Some(Background::Gradient(_)) => None,
+        };
+        if let (Some(a), Some(b)) = (solid(&self.background), solid(&to.background)) {
+            out.background = fade(a, b).map(Background::Color);
+        }
+        out.border_color = fade(
+            self.border_color.map(|c| c.color),
+            to.border_color.map(|c| c.color),
+        )
+        .map(|color| BorderColor { color });
+        if let (Some(a), Some(b)) = (self.color, to.color) {
+            out.color = Some(ContentColor {
+                color: mix(a.color, b.color),
+            });
+        }
+        let num = |a: f64, b: f64| a + (b - a) * t;
+        let pair = |a: (f64, f64), b: (f64, f64)| (num(a.0, b.0), num(a.1, b.1));
+        if self.opacity.is_some() || to.opacity.is_some() {
+            let (a, b) = (self.opacity.unwrap_or(1.0), to.opacity.unwrap_or(1.0));
+            out.opacity = Some(a + (b - a) * tf);
+        }
+        if self.translate.is_some() || to.translate.is_some() {
+            let z = (0.0, 0.0);
+            out.translate = Some(pair(self.translate.unwrap_or(z), to.translate.unwrap_or(z)));
+        }
+        if self.scale.is_some() || to.scale.is_some() {
+            let one = (1.0, 1.0);
+            out.scale = Some(pair(self.scale.unwrap_or(one), to.scale.unwrap_or(one)));
+        }
+        if self.rotate.is_some() || to.rotate.is_some() {
+            out.rotate = Some(num(self.rotate.unwrap_or(0.0), to.rotate.unwrap_or(0.0)));
+        }
+        if let (Some(a), Some(b)) = (self.corner_radius, to.corner_radius) {
+            let l = |a: Length, b: Length| Length::px(num(a.get(), b.get()).max(0.0));
+            out.corner_radius = Some(CornerRadius {
+                top_left: l(a.top_left, b.top_left),
+                top_right: l(a.top_right, b.top_right),
+                bottom_right: l(a.bottom_right, b.bottom_right),
+                bottom_left: l(a.bottom_left, b.bottom_left),
+            });
+        }
+        let gone = |s: BoxShadow| BoxShadow {
+            color: s.color.with_alpha(0.0),
+            ..s
+        };
+        out.shadow = match (self.shadow, to.shadow) {
+            (None, None) => None,
+            (a, b) => {
+                let (a, b) = (
+                    a.unwrap_or_else(|| gone(b.unwrap())),
+                    b.unwrap_or_else(|| gone(a.unwrap())),
+                );
+                Some(BoxShadow {
+                    color: mix(a.color, b.color),
+                    offset: kurbo::Point::new(
+                        num(a.offset.x, b.offset.x),
+                        num(a.offset.y, b.offset.y),
+                    ),
+                    blur_radius: Length::px(num(a.blur_radius.get(), b.blur_radius.get()).max(0.0)),
+                })
+            }
+        };
+        out
     }
 }

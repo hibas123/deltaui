@@ -464,7 +464,14 @@ impl<T: 'static, K: Eq + Hash + Clone + 'static, V: View> For<T, K, V> {
                     return;
                 };
                 let base = t.index_in_parent(anchor).unwrap() + 1;
-                t.splice_children(parent, base, old_len, &kids);
+                // Rows with an exit look leave their place now and stay painted while they go.
+                let mut len = old_len;
+                for id in &gone {
+                    if t.exit_if_styled(*id) {
+                        len -= 1;
+                    }
+                }
+                t.splice_children(parent, base, len, &kids);
                 for id in gone {
                     t.remove_subtree(id);
                 }

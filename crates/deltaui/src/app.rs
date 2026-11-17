@@ -273,7 +273,9 @@ pub(crate) fn init_theme_sync() {
     owner.with(|| {
         deltaui_reactive::Effect::new(|| {
             let t = crate::theme::theme();
+            let reduced = crate::motion::reduced_motion().get();
             crate::tree::with_tree(|tree| {
+                tree.set_motion(t.motion, reduced);
                 tree.set_theme_values(t.text, t.text_disabled, t.space(8.0) as f32);
                 tree.retheme_text(&t);
                 for w in 0..tree.wins.len() {

@@ -103,6 +103,10 @@ pub struct Theme {
     pub terminal: TerminalColors,
     /// Scroll bars and how far the mouse wheel scrolls.
     pub scrollbar: ScrollbarStyle,
+    /// How long changes of state, movements, appearing and going away take
+    /// ([`Motion::NONE`](crate::Motion::NONE): no motion). Off under
+    /// [`reduced_motion`](crate::reduced_motion) whatever it says.
+    pub motion: crate::motion::Motion,
 }
 
 /// The look of scroll bars (scroll areas, lists, text areas) and the wheel's scroll step;
@@ -369,6 +373,7 @@ impl Theme {
             scrim: None,
             terminal: TerminalColors::default(),
             scrollbar: ScrollbarStyle::default(),
+            motion: crate::motion::Motion::default(),
         }
     }
 
@@ -409,6 +414,7 @@ impl Theme {
             scrim: None,
             terminal: TerminalColors::default(),
             scrollbar: ScrollbarStyle::default(),
+            motion: crate::motion::Motion::default(),
         }
     }
 
@@ -759,6 +765,21 @@ impl Theme {
         }
         if self.shadows != Shadows::default() {
             out.push_str(&format!("    shadows: {:?},\n", self.shadows));
+        }
+        if self.motion != crate::motion::Motion::default() {
+            let t = |t: crate::motion::Transition| {
+                format!(
+                    "Transition::new(Duration::from_millis({}), Easing::{:?})",
+                    t.duration.as_millis(),
+                    t.easing
+                )
+            };
+            out.push_str(&format!(
+                "    motion: Motion {{\n        state: {},\n        movement: {},\n        presence: {},\n    }},\n",
+                t(self.motion.state),
+                t(self.motion.movement),
+                t(self.motion.presence)
+            ));
         }
         out.push_str("    ..Theme::dark()\n}");
         out
