@@ -578,6 +578,7 @@ toolbar()                                         // items that don't fit go int
 sidebar(page).item(Page::Inbox, Icon::svg(INBOX), "Inbox").section("Labels").collapsed(narrow);
 sidebar(page).item(..).collapse_below(700.0);     // icons only while the window is narrower
 sidebar_routed(router::<Page>()).item(..);         // follows and drives the router, no signal
+router::<Page>().back_or(&Page::Users);            // back, or to the list when opened from a link
 status_bar((text("Ready"), spacer(), text("UTF-8")));
 breadcrumbs(move || path(), open_folder);         // long paths collapse into "…"
 pagination(page, || page_count);

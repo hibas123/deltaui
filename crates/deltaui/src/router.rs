@@ -227,7 +227,8 @@ struct State {
     /// The history on platforms without a browser; the browser keeps its own on the web.
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     stack: Vec<Location>,
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    /// How many entries of this app lie before the current one (on the web it travels with
+    /// each history entry, so it survives reloads and the browser's buttons).
     index: usize,
     hash_mode: bool,
 }
@@ -244,7 +245,7 @@ fn with_state<R>(f: impl FnOnce(&mut State) -> R) -> R {
             State {
                 location: Signal::new(start.clone()),
                 stack: vec![start],
-                index: 0,
+                index: platform::initial_index(),
                 hash_mode: false,
             }
         });
@@ -267,12 +268,13 @@ pub fn push(url: impl Into<Location>) {
     if signal.with_untracked(|l| *l == target) {
         return;
     }
-    platform::push(&target, hash, false);
-    with_state(|s| {
+    let index = with_state(|s| {
         s.stack.truncate(s.index + 1);
         s.stack.push(target.clone());
         s.index += 1;
+        s.index
     });
+    platform::push(&target, hash, false, index);
     signal.set(target);
 }
 
@@ -280,11 +282,14 @@ pub fn push(url: impl Into<Location>) {
 pub fn replace(url: impl Into<Location>) {
     let target = url.into();
     let (signal, hash) = with_state(|s| (s.location, s.hash_mode));
-    platform::push(&target, hash, true);
-    with_state(|s| {
+    let index = with_state(|s| {
         let index = s.index;
-        s.stack[index] = target.clone();
+        if let Some(entry) = s.stack.get_mut(index) {
+            *entry = target.clone();
+        }
+        index
     });
+    platform::push(&target, hash, true, index);
     signal.set_if_changed(target);
 }
 
@@ -317,9 +322,23 @@ fn go(delta: isize) {
     }
 }
 
-/// Whether [`back`] has somewhere to go (always true on the web, where the browser knows).
+/// Whether [`back`] stays in the app: there is an earlier entry of this app in the history. On
+/// the web a page opened from a link or a bookmark has none, even when the browser's back
+/// button would go to another site.
 pub fn can_go_back() -> bool {
-    cfg!(target_arch = "wasm32") || with_state(|s| s.index > 0)
+    #[cfg(target_arch = "wasm32")]
+    platform::listen_once();
+    with_state(|s| s.index > 0)
+}
+
+/// Goes back when that stays in the app, else replaces the current entry with `fallback`: a
+/// detail page's back arrow, which leads to its list when the page was opened directly.
+pub fn back_or(fallback: impl Into<Location>) {
+    if can_go_back() {
+        back();
+    } else {
+        replace(fallback);
+    }
 }
 
 /// Uses `#/path` instead of `/path` in the browser's address bar, which works with hosting that
@@ -330,7 +349,7 @@ pub fn set_hash_mode(enabled: bool) {
         let start = platform::initial(enabled);
         s.location.set_if_changed(start.clone());
         s.stack = vec![start];
-        s.index = 0;
+        s.index = platform::initial_index();
     });
 }
 
@@ -399,6 +418,11 @@ impl<R: Route> Router<R> {
         replace(route.to_url());
     }
 
+    /// Back when that stays in the app, else to `fallback`; see [`back_or`].
+    pub fn back_or(&self, fallback: &R) {
+        back_or(fallback.to_url());
+    }
+
     /// A link to `route`: like [`link`](crate::link) but it navigates inside the app.
     pub fn link(&self, route: R, label: impl crate::IntoText + 'static) -> Element {
         link_to(route.to_url(), label)
@@ -422,7 +446,11 @@ mod platform {
         Location::parse("/")
     }
 
-    pub fn push(_: &Location, _: bool, _: bool) {}
+    pub fn initial_index() -> usize {
+        0
+    }
+
+    pub fn push(_: &Location, _: bool, _: bool, _: usize) {}
 
     pub fn navigate(url: &str) {
         crate::open_url(url);
@@ -459,7 +487,21 @@ mod platform {
         read(hash)
     }
 
-    pub fn push(target: &Location, hash: bool, replace: bool) {
+    /// The index stored with the current entry (after a reload), else 0, stored now.
+    pub fn initial_index() -> usize {
+        let Ok(history) = window().history() else {
+            return 0;
+        };
+        match history.state().ok().and_then(|s| s.as_f64()) {
+            Some(n) if n >= 0.0 => n as usize,
+            _ => {
+                let _ = history.replace_state(&wasm_bindgen::JsValue::from(0), "");
+                0
+            }
+        }
+    }
+
+    pub fn push(target: &Location, hash: bool, replace: bool, index: usize) {
         let Ok(history) = window().history() else {
             return;
         };
@@ -468,10 +510,11 @@ mod platform {
         } else {
             target.to_string()
         };
+        let state = wasm_bindgen::JsValue::from(index as f64);
         let _ = if replace {
-            history.replace_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some(&url))
+            history.replace_state_with_url(&state, "", Some(&url))
         } else {
-            history.push_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some(&url))
+            history.push_state_with_url(&state, "", Some(&url))
         };
     }
 
@@ -497,8 +540,28 @@ mod platform {
             let (signal, hash) = with_state(|s| (s.location, s.hash_mode));
             signal.set_if_changed(read(hash));
         });
+        // The entry the browser went to says how deep it is; one typed into the address bar
+        // (a new hash) has no index yet and lies one past the last.
+        let popstate = Closure::<dyn FnMut()>::new(|| {
+            let state = window().history().ok().and_then(|h| h.state().ok());
+            let index = with_state(|s| {
+                s.index = match state.as_ref().and_then(|s| s.as_f64()) {
+                    Some(n) if n >= 0.0 => n as usize,
+                    _ => s.index + 1,
+                };
+                s.index
+            });
+            if state.as_ref().is_none_or(|s| s.as_f64().is_none())
+                && let Ok(history) = window().history()
+            {
+                let _ = history.replace_state(&wasm_bindgen::JsValue::from(index as f64), "");
+            }
+        });
         let window = window();
         let target: &web_sys::EventTarget = window.as_ref();
+        let _ =
+            target.add_event_listener_with_callback("popstate", popstate.as_ref().unchecked_ref());
+        popstate.forget();
         let _ =
             target.add_event_listener_with_callback("popstate", closure.as_ref().unchecked_ref());
         let _ =

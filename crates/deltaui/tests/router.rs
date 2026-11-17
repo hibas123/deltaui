@@ -158,3 +158,32 @@ fn a_routed_sidebar_follows_and_drives_the_router() {
     h.pump();
     assert!(h.find_text("page: Overview").is_some());
 }
+
+/// CON-03: a detail page's back arrow goes back when the app has an earlier entry, else to the
+/// list (a page opened from a bookmark).
+#[test]
+fn back_or_falls_back_when_there_is_nothing_to_go_back_to() {
+    let pages = router::<Page>();
+    // Opened right on a user's page.
+    router::replace("/users/7");
+    assert!(!router::can_go_back());
+    pages.back_or(&Page::Users);
+    assert_eq!(pages.get(), Page::Users, "replaced: nothing behind it");
+    assert!(!router::can_go_back(), "and still nothing behind it");
+    // From the list into a user and back.
+    pages.push(&Page::User(3));
+    assert!(router::can_go_back());
+    pages.back_or(&Page::Overview);
+    assert_eq!(pages.get(), Page::Users, "went back, not to the fallback");
+}
+
+/// CON-03: a query parameter, as in BuddyBox's `/loans/new?item=id`, survives the round trip.
+#[test]
+fn query_parameters_round_trip() {
+    let at = Location::parse("/loans/new").with_query("item", "a b&c");
+    assert_eq!(at.to_string(), "/loans/new?item=a%20b%26c");
+    assert_eq!(
+        Location::parse(&at.to_string()).query("item"),
+        Some("a b&c")
+    );
+}
