@@ -1105,6 +1105,7 @@ impl Shell {
                         .owner_document()
                         .map(|d| d.title())
                         .unwrap_or_default(),
+                    false,
                 )
             });
             let focused = a11y.update(update);

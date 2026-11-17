@@ -5,9 +5,9 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::time::Instant;
 
+use deltaui::low_level::{Stats, with_tree};
 use deltaui::prelude::*;
 use deltaui::testing::Harness;
-use deltaui::low_level::{Stats, with_tree};
 
 struct Counting;
 static ALLOCS: AtomicUsize = AtomicUsize::new(0);
@@ -173,7 +173,10 @@ fn hover(n: usize) {
         h.mouse_move((300.0, 12.0 + (i as f64) * 9.0));
         frame(&mut h);
     }
-    report(&format!("50 mouse moves over plain rows ({n} rows) + frames"), s);
+    report(
+        &format!("50 mouse moves over plain rows ({n} rows) + frames"),
+        s,
+    );
     let s = snap();
     for i in 0..50 {
         h.mouse_move((300.5 + (i % 2) as f64, 200.0));
@@ -311,19 +314,47 @@ fn theme_switch(n: usize) {
 
 /// The accessibility tree as built on every frame while a screen reader is active.
 fn a11y(n: usize) {
-    let mut h = Harness::with_size(800, 600, move || {
-        scroll(column(
-            (0..n)
-                .map(|i| row((text(format!("row {i}")), button("ok"))))
-                .collect::<Vec<_>>(),
+    let mut count = None;
+    let mut h = Harness::with_size(800, 600, || {
+        let c = signal(0u32);
+        count = Some(c);
+        column((
+            text(move || format!("count {}", c.get())),
+            scroll(column(
+                (0..n)
+                    .map(|i| row((text(format!("row {i}")), button("ok"))))
+                    .collect::<Vec<_>>(),
+            )),
         ))
     });
+    let count = count.unwrap();
     frame(&mut h);
     let s = snap();
     let update = h.accessibility_tree();
     report(
         &format!(
             "accessibility tree for {n} rows ({} nodes)",
+            update.nodes.len()
+        ),
+        s,
+    );
+    // What a running screen reader gets after each frame.
+    let s = snap();
+    let update = h.accessibility_changes();
+    report(
+        &format!(
+            "  update, nothing changed ({} nodes sent)",
+            update.nodes.len()
+        ),
+        s,
+    );
+    count.set(1);
+    frame(&mut h);
+    let s = snap();
+    let update = h.accessibility_changes();
+    report(
+        &format!(
+            "  update, one text changed ({} nodes sent)",
             update.nodes.len()
         ),
         s,
@@ -433,7 +464,6 @@ fn leaks() {
     println!("after the harness is dropped: nodes {n2}");
 }
 
-
 /// Memory and build time per widget kind.
 fn mem(n: usize) {
     fn one<V: View>(name: &str, n: usize, make: impl Fn(usize) -> V + 'static) {
@@ -467,7 +497,9 @@ fn mem(n: usize) {
     one("text_input", n, |_| text_input(signal(String::new())));
     one("slider", n, |_| slider(signal(0.5), 0.0..=1.0));
     one("card(text)", n, |i| card(text(format!("row {i}"))));
-    one("show(false) (nothing rendered)", n, |_| show(|| false, || text("x")));
+    one("show(false) (nothing rendered)", n, |_| {
+        show(|| false, || text("x"))
+    });
 }
 
 /// Hover over buttons: scenes rebuilt per hover change.
@@ -565,9 +597,11 @@ fn textarea_blink(lines: usize) {
         });
         frame(&mut h);
     }
-    report(&format!("text_area {lines} lines: 10 repaints (as a caret blink does)"), s);
+    report(
+        &format!("text_area {lines} lines: 10 repaints (as a caret blink does)"),
+        s,
+    );
 }
-
 
 /// HiDPI: the hosts copy the whole window scene through `append_transformed` when scale != 1.
 fn scale_copy() {
@@ -649,13 +683,15 @@ fn main() {
         reactive(100_000);
     }
     if run("sizes") {
-        println!("size_of Style {} B, taffy::Style {} B, Theme {} B, Handlers {} B, Spec {} B, TextStyle {} B",
+        println!(
+            "size_of Style {} B, taffy::Style {} B, Theme {} B, Handlers {} B, Spec {} B, TextStyle {} B",
             std::mem::size_of::<deltaui::Style>(),
             std::mem::size_of::<deltaui::taffy::Style>(),
             std::mem::size_of::<Theme>(),
             std::mem::size_of::<deltaui::low_level::Handlers>(),
             std::mem::size_of::<deltaui::low_level::Spec>(),
-            std::mem::size_of::<deltaui::low_level::TextStyle>());
+            std::mem::size_of::<deltaui::low_level::TextStyle>()
+        );
     }
     if run("mem") {
         mem(2_000);

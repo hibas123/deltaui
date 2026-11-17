@@ -350,7 +350,13 @@ impl Harness {
 
     /// The accessibility tree a screen reader would get.
     pub fn accessibility_tree(&self) -> accesskit::TreeUpdate {
-        with_tree(|t| crate::a11y::tree_update(t, self.win, ""))
+        with_tree(|t| crate::a11y::tree_update(t, self.win, "", true))
+    }
+
+    /// What changed in the accessibility tree since the last call (or `accessibility_tree`):
+    /// the update a running screen reader gets after a frame.
+    pub fn accessibility_changes(&self) -> accesskit::TreeUpdate {
+        with_tree(|t| crate::a11y::tree_update(t, self.win, "", false))
     }
 
     /// Sends an action request as a screen reader would.

@@ -650,7 +650,7 @@ impl Host {
         }
         let title = window.title();
         if let Some(a) = &mut self.windows[index].access {
-            a.update_if_active(|| with_tree(|t| crate::a11y::tree_update(t, win, &title)));
+            a.update_if_active(|| with_tree(|t| crate::a11y::tree_update(t, win, &title, false)));
         }
         if crate::frames::take_requested() {
             window.request_redraw();
@@ -735,7 +735,7 @@ impl ApplicationHandler<Wake> for Host {
                         .unwrap_or_default();
                     if let Some(a) = &mut self.windows[i].access {
                         a.update_if_active(|| {
-                            with_tree(|t| crate::a11y::tree_update(t, win, &title))
+                            with_tree(|t| crate::a11y::tree_update(t, win, &title, true))
                         });
                     }
                 }

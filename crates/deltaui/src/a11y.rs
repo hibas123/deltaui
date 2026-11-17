@@ -2,10 +2,14 @@
 //! sends back. The hosts (winit's adapter on the desktop and Android, an ARIA mirror on the
 //! web) call [`tree_update`] when a screen reader is active and [`do_action`] for its requests.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+
 use accesskit::{
     Action, ActionData, ActionRequest, Node, NodeId as AkId, Rect as AkRect, Role, Toggled,
     Tree as AkTree, TreeId, TreeUpdate,
 };
+use kurbo::Vec2;
 use taffy::NodeId;
 
 use crate::tree::*;
@@ -60,9 +64,18 @@ fn texts_below(t: &Tree, id: NodeId, out: &mut Vec<String>) {
     }
 }
 
+/// Where a node's parent puts it: its origin in the window (scroll offsets applied) and, for
+/// rounding, where the parent sits unrounded (see `Tree::rounded_at`).
+#[derive(Clone, Copy)]
+struct Place {
+    origin: Vec2,
+    at: (f32, f32),
+}
+
 fn build(
     t: &Tree,
     id: NodeId,
+    place: Place,
     scale: f64,
     out: &mut Vec<(AkId, Node)>,
     parent_named: bool,
@@ -71,6 +84,19 @@ fn build(
     if !n.shown {
         return None;
     }
+    // The bounds come down the tree with the walk, not from a walk up to the root per node.
+    let l = t.rounded_at(id, place.at);
+    let r = kurbo::Rect::from_origin_size(
+        (
+            place.origin.x + f64::from(l.location.x),
+            place.origin.y + f64::from(l.location.y),
+        ),
+        (f64::from(l.size.width), f64::from(l.size.height)),
+    );
+    let below = Place {
+        origin: Vec2::new(r.x0 - n.scroll.0, r.y0 - n.scroll.1),
+        at: t.unrounded_below(place.at, id),
+    };
     let is_text = t.is_text(id);
     // Text inside a node that takes its name from it is not repeated.
     if is_text && parent_named {
@@ -88,7 +114,6 @@ fn build(
         Role::GenericContainer
     });
     let mut node = Node::new(role);
-    let r = t.rect_of(id);
     node.set_bounds(AkRect::new(
         r.x0 * scale,
         r.y0 * scale,
@@ -156,7 +181,7 @@ fn build(
     }
     let mut children = Vec::new();
     for c in &n.children {
-        if let Some(k) = build(t, *c, scale, out, parent_named || named) {
+        if let Some(k) = build(t, *c, below, scale, out, parent_named || named) {
             children.push(k);
         }
     }
@@ -166,15 +191,31 @@ fn build(
     Some(ak)
 }
 
-/// The whole accessibility tree of a window (the layers above the app are children of the
-/// window next to its root).
-pub(crate) fn tree_update(t: &Tree, win: WinId, title: &str) -> TreeUpdate {
+thread_local! {
+    /// What was sent last for each window, to send only what changed since.
+    static SENT: RefCell<HashMap<WinId, HashMap<AkId, Node>>> = RefCell::default();
+}
+
+/// The accessibility tree of a window (the layers above the app are children of the window
+/// next to its root), as an update to what was sent before: only the nodes that changed
+/// (PERF-08). `full`, and the first update of a window, send all of it, as a screen reader that
+/// just started needs.
+pub(crate) fn tree_update(t: &Tree, win: WinId, title: &str, full: bool) -> TreeUpdate {
     let w = t.win(win);
     let scale = w.scale;
     let mut nodes = Vec::new();
     let mut top = Vec::new();
-    for root in std::iter::once(w.root).chain(w.layers.iter().map(|l| l.root)) {
-        if let Some(k) = build(t, root, scale, &mut nodes, false) {
+    let roots = std::iter::once((w.root, Vec2::ZERO)).chain(
+        w.layers
+            .iter()
+            .map(|l| (l.root, Vec2::new(f64::from(l.pos.0), f64::from(l.pos.1)))),
+    );
+    for (root, origin) in roots {
+        let place = Place {
+            origin,
+            at: (0.0, 0.0),
+        };
+        if let Some(k) = build(t, root, place, scale, &mut nodes, false) {
             top.push(k);
         }
     }
@@ -190,18 +231,31 @@ pub(crate) fn tree_update(t: &Tree, win: WinId, title: &str) -> TreeUpdate {
         f64::from(w.size.1) * scale,
     ));
     nodes.push((WINDOW, window));
-    // The focus is a node that is part of the tree (a hidden one falls back to the window).
-    let focus = w
-        .focused
-        .map(ak_id)
-        .filter(|f| nodes.iter().any(|(id, _)| id == f))
-        .unwrap_or(WINDOW);
-    TreeUpdate {
-        nodes,
-        tree: Some(AkTree::new(WINDOW)),
-        tree_id: TreeId::ROOT,
-        focus,
-    }
+    SENT.with_borrow_mut(|sent| {
+        let full = full || !sent.contains_key(&win);
+        let last = sent.entry(win).or_default();
+        let mut now = HashMap::with_capacity(nodes.len());
+        let mut changed = Vec::new();
+        for (id, node) in nodes {
+            if full || last.get(&id) != Some(&node) {
+                changed.push((id, node.clone()));
+            }
+            now.insert(id, node);
+        }
+        // The focus is a node that is part of the tree (a hidden one falls back to the window).
+        let focus = w
+            .focused
+            .map(ak_id)
+            .filter(|f| now.contains_key(f))
+            .unwrap_or(WINDOW);
+        *last = now;
+        TreeUpdate {
+            nodes: changed,
+            tree: full.then(|| AkTree::new(WINDOW)),
+            tree_id: TreeId::ROOT,
+            focus,
+        }
+    })
 }
 
 /// Carries out what a screen reader asked for.
