@@ -9,12 +9,39 @@ use parley::style::{FontWeight, StyleProperty};
 use parley::{FontContext, FontFamily, Layout, LayoutContext};
 use peniko::Color;
 
-/// Scripts for which registered fonts are added to the fallback chain. `Zyyy` (common)
-/// covers symbols, arrows, punctuation and emoji.
-const SCRIPTS: &[[u8; 4]] = &[
-    *b"Zyyy", *b"Zinh", *b"Latn", *b"Grek", *b"Cyrl", *b"Arab", *b"Hebr", *b"Deva", *b"Thai",
-    *b"Hani", *b"Hira", *b"Kana", *b"Hang",
-];
+/// Scripts every registered font is a fallback for: `Zyyy` (common) covers symbols, arrows,
+/// punctuation and emoji, `Zinh` (inherited) combining marks. The others come from the font's
+/// own characters ([`covered_scripts`]).
+const ALWAYS: &[[u8; 4]] = &[*b"Zyyy", *b"Zinh"];
+
+/// The scripts a font has characters for, from its character map (in the order of their
+/// ISO 15924 codes).
+fn covered_scripts(data: &[u8], fonts: &[fontique::FontInfo]) -> Vec<Script> {
+    use skrifa::MetadataProvider;
+    use unicode_script::{Script as Uscript, UnicodeScript};
+    let mut found = std::collections::BTreeSet::new();
+    for info in fonts {
+        let Ok(font) = skrifa::FontRef::from_index(data, info.index()) else {
+            continue;
+        };
+        for (codepoint, _) in font.charmap().mappings() {
+            let Some(c) = char::from_u32(codepoint) else {
+                continue;
+            };
+            let script = c.script();
+            if matches!(
+                script,
+                Uscript::Common | Uscript::Inherited | Uscript::Unknown
+            ) {
+                continue;
+            }
+            if let Ok(tag) = <[u8; 4]>::try_from(script.short_name().as_bytes()) {
+                found.insert(tag);
+            }
+        }
+    }
+    found.into_iter().map(Script::from_bytes).collect()
+}
 
 /// The bytes of a font file (TTF, OTF or TTC): `include_bytes!(..)`, a `Vec<u8>` read at run
 /// time (from a file, the network), an `Arc<[u8]>` or a [`peniko::Blob`]. Cheap to clone; a
@@ -301,16 +328,17 @@ impl Fonts {
             self.registered.push(data.clone());
         }
         let known = self.families_of.contains_key(&key);
+        let mut scripts = Vec::new();
         let families: Vec<_> = match self.families_of.get(&key) {
             Some(known) => known.clone(),
             None => {
-                let new: Vec<_> = self
-                    .fcx
-                    .collection
-                    .register_fonts(data.blob(), None)
-                    .into_iter()
-                    .map(|(family, _)| family)
+                let registered = self.fcx.collection.register_fonts(data.blob(), None);
+                let infos: Vec<_> = registered
+                    .iter()
+                    .flat_map(|(_, fonts)| fonts.iter().cloned())
                     .collect();
+                scripts = covered_scripts(data.bytes(), &infos);
+                let new: Vec<_> = registered.into_iter().map(|(family, _)| family).collect();
                 self.families_of.insert(key, new.clone());
                 new
             }
@@ -346,11 +374,11 @@ impl Fonts {
                 .register_fonts(Blob::new(Arc::new(Vec::<u8>::new())), None);
             return;
         }
-        for script in SCRIPTS {
-            self.fcx.collection.append_fallbacks(
-                FallbackKey::new(Script::from_bytes(*script), None),
-                families.iter().copied(),
-            );
+        let always = ALWAYS.iter().map(|s| Script::from_bytes(*s));
+        for script in always.chain(scripts) {
+            self.fcx
+                .collection
+                .append_fallbacks(FallbackKey::new(script, None), families.iter().copied());
         }
         // Registering an empty blob makes the context forget what it resolved before the
         // fallbacks existed.
@@ -730,5 +758,63 @@ mod symbol_tests {
         assert!(glyphs >= 14);
         let registered = registered_fonts();
         assert!(registered.iter().any(|f| std::ptr::eq(f.bytes(), SYMBOLS)));
+    }
+}
+
+#[cfg(test)]
+mod fallback_tests {
+    use super::*;
+    use parley::fontique::{Collection, CollectionOptions, SourceCache};
+
+    static GEORGIAN: &[u8] = include_bytes!("../tests/fonts/NotoSansGeorgian-Subset.ttf");
+    static LATIN: &[u8] = include_bytes!("../assets/fonts/Roboto-Regular.ttf");
+
+    /// MIS-13: a registered font is a fallback for every script it covers, not a fixed list.
+    /// Without system fonts (the web), Georgian text finds the Georgian font the app brought.
+    #[test]
+    fn a_registered_font_is_the_fallback_for_the_scripts_it_covers() {
+        let mut fonts = Fonts {
+            fcx: FontContext {
+                collection: Collection::new(CollectionOptions {
+                    system_fonts: false,
+                    ..Default::default()
+                }),
+                source_cache: SourceCache::default(),
+            },
+            lcx: LayoutContext::new(),
+            registered: Vec::new(),
+            monospace: Vec::new(),
+            default: Vec::new(),
+            families_of: Default::default(),
+            lazy: Vec::new(),
+        };
+        let latin = FontData::from(LATIN);
+        fonts.default.push(latin.key());
+        fonts.register(latin);
+        fonts.register(GEORGIAN.into());
+
+        let text = "Tbilisi თბილისი";
+        let mut b = fonts.lcx.ranged_builder(&mut fonts.fcx, text, 1.0, true);
+        TextStyle::default().apply(&mut b);
+        let mut layout = b.build(text);
+        layout.break_all_lines(None);
+        let mut georgian_glyphs = 0;
+        for line in layout.lines() {
+            for item in line.items() {
+                if let parley::PositionedLayoutItem::GlyphRun(run) = item {
+                    let font = run.run().font().data.data();
+                    for g in run.glyphs() {
+                        assert_ne!(g.id, 0, "a character has no glyph");
+                        if std::ptr::eq(font, GEORGIAN) {
+                            georgian_glyphs += 1;
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(
+            georgian_glyphs, 7,
+            "the Georgian word is drawn with the Georgian font"
+        );
     }
 }

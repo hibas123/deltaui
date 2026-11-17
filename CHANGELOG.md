@@ -17,6 +17,7 @@ Phase 3 of the audit roadmap: text input that feels native.
 - Text fields have a context menu: a right-click, the Menu key or Shift+F10 opens undo, redo, cut, copy, paste and select all (what doesn't apply is disabled; read-only fields offer copy and select all). A right-click outside the selection moves the caret there first; the selection stays visible while the menu is open. Text areas move by a page with PageUp and PageDown and by paragraph with Ctrl+Up and Ctrl+Down. On Linux selected text becomes the primary selection and the middle button pastes it. On macOS Option moves and deletes by word, Cmd+Left/Right go to the line's edges, Cmd+Up/Down to the text's, Cmd+Backspace deletes to the line's start (MIS-05).
 
 ### Fixed
+- A registered font is the fallback for every script it has characters for (read from its character map), not only for 13 fixed ones: on the web, where there are no system fonts, Georgian, Armenian, Bengali, Tamil, Ethiopic and the rest were drawn as empty boxes even when the app brought a font for them (MIS-13).
 - A menu opened from the keyboard focuses its first entry that can be chosen, not a disabled one.
 - Menu separators are thin lines again (the space around them was drawn in their color).
 

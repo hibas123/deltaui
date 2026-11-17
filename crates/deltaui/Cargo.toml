@@ -24,6 +24,10 @@ ui-events = { version = "0.3.0", default-features = false, features = ["kurbo"] 
 smallvec = "1.15.1"
 imaging_vello_cpu = "0.0.1"
 image = { version = "0.25.10", default-features = false, features = ["png"] }
+# A registered font's scripts, from its character map (both are in the tree already: skrifa
+# through the renderer, unicode-script through resvg).
+skrifa = "0.40"
+unicode-script = "0.5.8"
 tracing = "0.1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "wasmbind"] }
 sys-locale = "0.3"
