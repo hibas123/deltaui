@@ -4,10 +4,11 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use accesskit::{
-    Action, ActionData, ActionRequest, Node, NodeId as AkId, Rect as AkRect, Role, Toggled, TreeId,
-    TreeInfo as AkTree, TreeUpdate,
+    Action, ActionData, ActionRequest, Node, NodeId as AkId, Rect as AkRect, Role, TextPosition,
+    TextSelection, Toggled, TreeId, TreeInfo as AkTree, TreeUpdate,
 };
 use kurbo::Vec2;
 use taffy::NodeId;
@@ -22,7 +23,103 @@ fn ak_id(id: NodeId) -> AkId {
 }
 
 fn node_of(id: AkId) -> Option<NodeId> {
-    (id != WINDOW).then(|| NodeId::from(id.0))
+    (id != WINDOW && id.0 & RUN_BIT == 0).then(|| NodeId::from(id.0))
+}
+
+/// Marks the ids of text runs (a field's lines), which aren't nodes of the tree. Node ids keep
+/// their slot in the low 32 bits and a small version above, so the top bit is free.
+const RUN_BIT: u64 = 1 << 63;
+
+/// The id of line `line` of the field `id`.
+fn run_id(id: NodeId, line: usize) -> AkId {
+    AkId(RUN_BIT | ((u64::from(id) & 0xFFFF_FFFF) << 24) | line as u64)
+}
+
+/// What a screen reader sees of a text field beyond its value: the caret and the selection, and
+/// how to move them. Offsets are bytes into `text`, the text as shown (bullets for a password).
+pub(crate) struct TextAccess {
+    pub text: Box<dyn Fn() -> String>,
+    pub selection: Box<dyn Fn() -> (usize, usize)>,
+    pub select: Box<dyn Fn(usize, usize)>,
+}
+
+thread_local! {
+    static TEXT_ACCESS: RefCell<HashMap<NodeId, Rc<TextAccess>>> = RefCell::default();
+}
+
+/// Gives the field `id` a caret and selection for screen readers, until the current owner is
+/// disposed.
+pub(crate) fn register_text_access(id: NodeId, access: TextAccess) {
+    TEXT_ACCESS.with_borrow_mut(|m| m.insert(id, Rc::new(access)));
+    deltaui_reactive::on_cleanup(move || {
+        let _ = TEXT_ACCESS.try_with(|m| m.borrow_mut().remove(&id));
+    });
+}
+
+fn text_access(id: NodeId) -> Option<Rc<TextAccess>> {
+    TEXT_ACCESS.with_borrow(|m| m.get(&id).cloned())
+}
+
+/// The lines of `text` (each with its line break) as text runs under the field, and where the
+/// byte offset `at` is among them.
+fn text_runs(id: NodeId, text: &str, bounds: AkRect, out: &mut Vec<(AkId, Node)>) -> Vec<AkId> {
+    let mut ids = Vec::new();
+    for (i, line) in text
+        .split_inclusive('\n')
+        .chain(text.is_empty().then_some(""))
+        .enumerate()
+    {
+        let mut run = Node::new(Role::TextRun);
+        run.set_value(line);
+        run.set_character_lengths(line.chars().map(|c| c.len_utf8() as u8).collect::<Vec<_>>());
+        run.set_bounds(bounds);
+        if i > 0 {
+            run.set_previous_on_line(run_id(id, i - 1));
+        }
+        let ak = run_id(id, i);
+        out.push((ak, run));
+        ids.push(ak);
+    }
+    ids
+}
+
+/// The text position of byte offset `at` in `text` (split into runs as by [`text_runs`]).
+fn position_of(id: NodeId, text: &str, at: usize) -> TextPosition {
+    let mut start = 0;
+    let lines: Vec<&str> = text.split_inclusive('\n').collect();
+    for (i, line) in lines.iter().enumerate() {
+        let end = start + line.len();
+        // The end of a line that ends in a break is the start of the next one.
+        let last = i + 1 == lines.len();
+        if at < end || (last && at <= end) {
+            let chars = line[..(at - start).min(line.len())].chars().count();
+            return TextPosition {
+                node: run_id(id, i),
+                character_index: chars,
+            };
+        }
+        start = end;
+    }
+    TextPosition {
+        node: run_id(id, lines.len().saturating_sub(1)),
+        character_index: lines.last().map_or(0, |l| l.chars().count()),
+    }
+}
+
+/// The byte offset of a text position (the inverse of [`position_of`]).
+fn offset_of(id: NodeId, text: &str, pos: &TextPosition) -> Option<usize> {
+    let mut start = 0;
+    for (i, line) in text.split_inclusive('\n').enumerate() {
+        if run_id(id, i) == pos.node {
+            let within = line
+                .char_indices()
+                .nth(pos.character_index)
+                .map_or(line.len(), |(b, _)| b);
+            return Some(start + within);
+        }
+        start += line.len();
+    }
+    (text.is_empty() && pos.node == run_id(id, 0)).then_some(0)
 }
 
 /// Roles whose name is the text inside them.
@@ -124,11 +221,22 @@ fn build(
         node.set_value(t.text_of(id));
     }
     let named = n.role.is_some_and(named_from_content);
-    let name = match (&n.label, named) {
+    // A number input's field takes the name given to the whole widget (its group).
+    let (label, labelled_by) = match (n.role, n.parent) {
+        (Some(Role::SpinButton), Some(p))
+            if n.label.is_none()
+                && n.labelled_by.is_none()
+                && t.node(p).role == Some(Role::Group) =>
+        {
+            (t.node(p).label.clone(), t.node(p).labelled_by)
+        }
+        _ => (n.label.clone(), n.labelled_by),
+    };
+    let name = match (&label, named) {
         (Some(l), _) => Some(l.to_string()),
-        (None, _) if n.labelled_by.is_some_and(|l| t.exists(l)) => {
+        (None, _) if labelled_by.is_some_and(|l| t.exists(l)) => {
             let mut parts = Vec::new();
-            texts_below(t, n.labelled_by.unwrap(), &mut parts);
+            texts_below(t, labelled_by.unwrap(), &mut parts);
             (!parts.is_empty()).then(|| parts.join(" "))
         }
         (None, true) => {
@@ -143,6 +251,18 @@ fn build(
     }
     if let Some(v) = t.value_of(id) {
         node.set_value(v);
+    }
+    let mut runs = Vec::new();
+    if let Some(access) = text_access(id) {
+        let text = (access.text)();
+        let (anchor, focus) = (access.selection)();
+        runs = text_runs(id, &text, node.bounds().unwrap_or_default(), out);
+        node.set_value(text.clone());
+        node.set_text_selection(TextSelection {
+            anchor: position_of(id, &text, anchor),
+            focus: position_of(id, &text, focus),
+        });
+        node.add_action(Action::SetTextSelection);
     }
     if t.is_disabled(id) {
         node.set_disabled();
@@ -166,6 +286,26 @@ fn build(
     if let Some(d) = &a.description {
         node.set_description(d.clone());
     }
+    if let Some(num) = a.numeric.as_deref() {
+        node.set_numeric_value(num.value);
+        if let Some(v) = num.min {
+            node.set_min_numeric_value(v);
+        }
+        if let Some(v) = num.max {
+            node.set_max_numeric_value(v);
+        }
+        if let Some(v) = num.step {
+            node.set_numeric_value_step(v);
+        }
+        if n.h().set_number.is_some() {
+            node.add_action(Action::Increment);
+            node.add_action(Action::Decrement);
+            node.add_action(Action::SetValue);
+        }
+    }
+    if let Some(live) = a.live {
+        node.set_live(live);
+    }
     if n.h().click.is_some() {
         node.add_action(Action::Click);
     }
@@ -179,7 +319,7 @@ fn build(
     if n.h().text.is_some() {
         node.add_action(Action::SetValue);
     }
-    let mut children = Vec::new();
+    let mut children = runs;
     for c in &n.children {
         if let Some(k) = build(t, *c, below, scale, out, parent_named || named) {
             children.push(k);
@@ -189,6 +329,27 @@ fn build(
     let ak = ak_id(id);
     out.push((ak, node));
     Some(ak)
+}
+
+/// What a screen reader gets for the node `id`: its role, name, value, state and actions (the
+/// node as it would be sent, without its position). `None` when it is hidden, decoration, or
+/// text that is part of its parent's name. For inspectors and tests.
+pub fn accessibility_node(id: NodeId) -> Option<Node> {
+    with_tree(|t| {
+        if !t.exists(id) {
+            return None;
+        }
+        let mut out = Vec::new();
+        let place = Place {
+            origin: Vec2::ZERO,
+            at: (0.0, 0.0),
+        };
+        let ak = build(t, id, place, 1.0, &mut out, false)?;
+        out.into_iter().find(|(i, _)| *i == ak).map(|(_, mut n)| {
+            n.clear_bounds();
+            n
+        })
+    })
 }
 
 thread_local! {
@@ -287,6 +448,43 @@ pub(crate) fn do_action(win: WinId, req: &ActionRequest) {
                 let (x, y) = t.node(id).scroll;
                 t.scroll_to(id, x, y + dy);
             });
+        }
+        Action::Increment | Action::Decrement => {
+            let (set, num) = with_tree(|t| {
+                let n = t.node(id);
+                (n.h().set_number.clone(), n.a11y.numeric.as_deref().copied())
+            });
+            if let (Some(set), Some(num)) = (set, num) {
+                let step = num.step.unwrap_or_else(|| match (num.min, num.max) {
+                    (Some(lo), Some(hi)) if hi > lo => (hi - lo) / 20.0,
+                    _ => 1.0,
+                });
+                let sign = if req.action == Action::Increment {
+                    1.0
+                } else {
+                    -1.0
+                };
+                set(num.value + sign * step);
+            }
+        }
+        Action::SetTextSelection => {
+            if let (Some(access), Some(ActionData::SetTextSelection(sel))) =
+                (text_access(id), &req.data)
+            {
+                let text = (access.text)();
+                if let (Some(a), Some(f)) = (
+                    offset_of(id, &text, &sel.anchor),
+                    offset_of(id, &text, &sel.focus),
+                ) {
+                    (access.select)(a, f);
+                }
+            }
+        }
+        Action::SetValue if matches!(req.data, Some(ActionData::NumericValue(_))) => {
+            let set = with_tree(|t| t.node(id).h().set_number.clone());
+            if let (Some(set), Some(ActionData::NumericValue(v))) = (set, &req.data) {
+                set(*v);
+            }
         }
         Action::SetValue => {
             if let Some(ActionData::Value(v)) = &req.data {

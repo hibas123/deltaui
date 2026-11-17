@@ -28,6 +28,7 @@ fn primary_style(s: Style) -> Style {
         })
 }
 
+mod accessibility;
 mod async_page;
 #[cfg(feature = "bench")]
 mod bench;
@@ -53,6 +54,7 @@ mod todos;
 mod visuals;
 mod windows;
 
+pub use accessibility::accessibility;
 pub use async_page::async_page;
 #[cfg(feature = "bench")]
 pub use bench::bench;

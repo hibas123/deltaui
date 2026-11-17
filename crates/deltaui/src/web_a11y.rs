@@ -254,7 +254,8 @@ fn attrs_of(node: &Node) -> Attrs {
     let role = node.role();
     let mut attributes: Vec<(&'static str, Option<String>)> = Vec::with_capacity(16);
     attributes.push(("role", aria_role(role).map(str::to_owned)));
-    let is_text = matches!(role, Role::Label | Role::Paragraph | Role::TextRun);
+    // A field's lines (for native caret tracking) would repeat its value here.
+    let is_text = matches!(role, Role::Label | Role::Paragraph);
     let label = node.label().map(str::to_owned);
     let value = node.value().map(str::to_owned);
     let mut text = None;
@@ -291,7 +292,11 @@ fn attrs_of(node: &Node) -> Attrs {
         }),
     ));
     attributes.push(("aria-disabled", node.is_disabled().then(|| "true".into())));
-    attributes.push(("aria-hidden", node.is_hidden().then(|| "true".into())));
+    attributes.push((
+        "aria-hidden",
+        (node.is_hidden() || role == Role::TextRun).then(|| "true".into()),
+    ));
+
     attributes.push(("aria-expanded", node.is_expanded().map(|e| e.to_string())));
     attributes.push(("aria-selected", node.is_selected().map(|s| s.to_string())));
     attributes.push(("aria-valuenow", node.numeric_value().map(|v| v.to_string())));

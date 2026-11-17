@@ -244,13 +244,16 @@ fn create_host(win: Option<WinId>) -> Host {
                 )
                 .style(|s| s.gap(crate::space(8.0)))
                 .build();
-                interact(
+                let list = interact(
                     list,
                     Role::Status,
                     InteractFlags::default(),
                     InteractState::default(),
                     |_| {},
-                )
+                );
+                // New toasts are read out when the screen reader is done speaking.
+                crate::tree::with_tree(|t| t.set_live(list.id, Some(accesskit::Live::Polite)));
+                list
             }),
         );
         toasts

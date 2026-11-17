@@ -21,6 +21,7 @@ pub struct TextView {
     weight: Option<f32>,
     overflow: Overflow,
     selectable: bool,
+    live: bool,
     mono: bool,
     family: Option<&'static str>,
     italic: bool,
@@ -70,6 +71,7 @@ pub fn text(text: impl IntoText) -> TextView {
         align: crate::text::TextAlign::Start,
         max_lines: None,
         selectable: false,
+        live: false,
         mono: false,
         family: None,
         italic: false,
@@ -176,6 +178,13 @@ impl TextView {
         self
     }
 
+    /// Screen readers announce the text when it changes, once they are done speaking (a
+    /// status line, an error under a field).
+    pub fn live(mut self) -> Self {
+        self.live = true;
+        self
+    }
+
     /// Lets the text be selected and copied.
     pub fn selectable(mut self) -> Self {
         self.selectable = true;
@@ -272,6 +281,9 @@ impl crate::view::Widget for TextView {
             }
             if self.size.is_none() {
                 t.set_text_rule(id, self.themed_size);
+            }
+            if self.live {
+                t.set_live(id, Some(accesskit::Live::Polite));
             }
             id
         });

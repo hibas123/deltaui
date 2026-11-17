@@ -1,12 +1,14 @@
 //! A numeric input with steppers, and the index-based `select` dropdown.
 
 use std::fmt::Display;
+use std::rc::Rc;
 use std::str::FromStr;
 
 use accesskit::Role;
 use deltaui_reactive::{Effect, Signal, untrack};
 
 use crate::theme::theme;
+use crate::tree::with_tree;
 use crate::view::{Element, View};
 use crate::widgets::{
     DropdownOption, DropdownView, InteractAction, InteractFlags, InteractState, button, interact,
@@ -168,6 +170,26 @@ impl<T: Steppable> crate::view::Widget for NumberInputView<T> {
                 }
             },
         );
+        // Screen readers read the number and step it like a slider.
+        let num = |v: T| v.to_string().parse::<f64>().ok();
+        crate::widgets::controls::expose_number(
+            field.id,
+            move || num(value.get()),
+            num(min),
+            num(max),
+            num(step),
+        );
+        with_tree(|t| {
+            t.handlers_mut(field.id).set_number = Some(Rc::new(move |v: f64| {
+                let parsed = v
+                    .to_string()
+                    .parse::<T>()
+                    .or_else(|_| v.round().to_string().parse::<T>());
+                if let Ok(v) = parsed {
+                    value.set_if_changed(clamp(v));
+                }
+            }));
+        });
         let stepper = |glyph: &'static str, label: &'static str, plus: bool| {
             button(glyph)
                 .on_click(move || {
@@ -177,13 +199,17 @@ impl<T: Steppable> crate::view::Widget for NumberInputView<T> {
                 .label(crate::i18n::ui(label))
                 .style(|s| s.padding(6.0).color(theme().text))
         };
-        row((
+        let row = row((
             stepper("−", "decrease", false),
             field,
             stepper("+", "increase", true),
         ))
         .style(|s| s.gap(4.0))
-        .build()
+        .build();
+        // The name given to the widget (`labelled`, `accessible_name`) lands on the group; the
+        // field inside takes it from there.
+        with_tree(|t| t.set_role(row.id, Role::Group));
+        row
     }
 
     fn mods(&mut self) -> &mut crate::view::Mods {

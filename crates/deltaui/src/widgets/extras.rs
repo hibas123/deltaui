@@ -151,12 +151,33 @@ impl crate::view::Widget for RangeSliderView {
                 });
             })
         };
+        {
+            // The thumb that has the keyboard is the value a screen reader reads and sets.
+            let active = active.clone();
+            crate::widgets::controls::expose_number(
+                id,
+                move || {
+                    Some(if active.get() == 0 {
+                        low.get()
+                    } else {
+                        high.get()
+                    })
+                },
+                Some(min),
+                Some(max),
+                (step > 0.0).then_some(step),
+            );
+        }
         with_tree(|t| {
             t.set_focusable(id, true);
             t.set_role(id, Role::Slider);
             t.set_cursor(id, Cursor::Pointer);
             t.set_base(id, |s| s.flex_grow = 0.0);
             let mut h = t.handlers_mut(id);
+            {
+                let set_active = set_active.clone();
+                h.set_number = Some(Rc::new(move |v| set_active(v)));
+            }
             {
                 let (set_active, active) = (set_active.clone(), active.clone());
                 let dragging = Cell::new(false);

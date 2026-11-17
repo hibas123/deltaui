@@ -145,6 +145,8 @@ pub(crate) fn set_state(node: taffy::NodeId, state: &InteractState) {
                 level: state.level,
                 has_popup: state.has_popup,
                 description: state.description.clone(),
+                numeric: None,
+                live: None,
             },
         );
     });

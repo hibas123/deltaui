@@ -128,6 +128,7 @@ mod book {
 /// (`with_tree`, handlers, custom drawing), platform backends and tests. Less stable than the
 /// rest of the API: it changes when the internals do.
 pub mod low_level {
+    pub use crate::a11y::accessibility_node;
     pub use crate::input::*;
     pub use crate::text::*;
     pub use crate::tree::*;

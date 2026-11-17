@@ -658,6 +658,8 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
             w,
             if password {
                 Role::PasswordInput
+            } else if multiline {
+                Role::MultilineTextInput
             } else {
                 Role::TextInput
             },
@@ -1512,6 +1514,22 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
             autofill: cfg.autofill,
         },
     );
+    // Screen readers follow the caret and can move it (offsets into the shown text, so a
+    // password's bullets).
+    crate::a11y::register_text_access(wrapper, {
+        let (e1, e2, e3) = (ed.clone(), ed.clone(), ed.clone());
+        crate::a11y::TextAccess {
+            text: Box::new(move || e1.borrow().editor.raw_text()),
+            selection: Box::new(move || {
+                let e = e2.borrow();
+                (e.editor.anchor_index(), e.editor.focus_index())
+            }),
+            select: Box::new(move |a, f| {
+                e3.borrow_mut().with_driver(|d| d.select_byte_range(a, f));
+                touch(leaf, false);
+            }),
+        }
+    });
     crate::input::register_replace_text(wrapper, {
         let ed = ed.clone();
         Rc::new(move |s: &str| {

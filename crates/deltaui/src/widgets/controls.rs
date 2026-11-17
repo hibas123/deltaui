@@ -806,6 +806,7 @@ impl crate::view::Widget for SliderView {
             value.set_if_changed(v);
         });
         let width = Rc::new(Cell::new(160.0f64));
+        expose_number(id, move || Some(value.get()), Some(min), Some(max), step);
         with_tree(|t| {
             t.set_focusable(id, true);
             t.set_role(id, Role::Slider);
@@ -813,6 +814,10 @@ impl crate::view::Widget for SliderView {
             // The base style stretches the slider in a column.
             t.set_base(id, |s| s.flex_grow = 0.0);
             let mut h = t.handlers_mut(id);
+            {
+                let set = set.clone();
+                h.set_number = Some(Rc::new(move |v| set(v)));
+            }
             {
                 let set = set.clone();
                 let width = width.clone();
@@ -854,6 +859,29 @@ impl crate::view::Widget for SliderView {
     }
 }
 crate::view::modifiers!(widget SliderView);
+
+/// Tells screen readers the number on `id` (read from `read`, kept current) and its range.
+pub(crate) fn expose_number(
+    id: NodeId,
+    read: impl Fn() -> Option<f64> + 'static,
+    min: Option<f64>,
+    max: Option<f64>,
+    step: Option<f64>,
+) {
+    Effect::new(move || {
+        let value = read().map(|value| NumericValue {
+            value,
+            min,
+            max,
+            step,
+        });
+        with_tree(|t| {
+            if t.exists(id) {
+                t.set_numeric(id, value);
+            }
+        });
+    });
+}
 
 // --- MARK: Progress, spinner
 
@@ -1044,6 +1072,10 @@ pub fn progress(value: impl deltaui_reactive::IntoReactive<Option<f64>> + 'stati
             });
         }
         with_tree(|t| t.set_role(root, Role::ProgressIndicator));
+        {
+            let value = value.clone();
+            expose_number(root, move || value(), Some(0.0), Some(1.0), None);
+        }
         let el = Element::new(root);
         apply_style(
             el,

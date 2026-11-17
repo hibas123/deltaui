@@ -11,8 +11,12 @@ changes.
 
 - Styles: `linear_gradient(degrees, colors)` and `background_gradient(Gradient)`, `border_each(top, right, bottom, left, color)`, `margin`, `margin_xy`, `margin_each`, `min_height`, `max_height`, `aspect_ratio`, and `absolute(Inset)`, which places a widget at distances from its parent's edges, out of the flow of its siblings. `Inset` and `Transition` are in the prelude. The gallery's Layout page has a Shape tab (MIS-08).
 - Responsive layouts by the room a view has: `responsive(|class| view)` builds for the `SizeClass` (`Compact`, `Regular`, `Wide`) of its own laid-out width and again when it crosses a breakpoint, in the same frame; `ViewExt::on_width(|w| ..)` reports any view's width after layout. The breakpoints are theme tokens (`Theme::breakpoints`, 760 and 1200 px), and `is_compact()` and the new `size_class()` read them. The gallery measures its page width this way instead of computing it from the window (CON-01).
+- Screen readers: sliders, range sliders, number inputs and progress bars expose their number, range and step, and sliders and number inputs take Increment, Decrement and a numeric set-value. Text fields expose their caret and selection (one text run per line) and take SetTextSelection, so a screen reader can follow and move the caret. Toasts and the error under a field are live regions (announced when they appear); `text(..).live()` makes any text one. `low_level::accessibility_node(id)` returns what a screen reader gets for a node. The gallery has an Accessibility page that shows it live under each widget (MIS-10).
 
 ### Fixed
+- A password field gave screen readers its text; it now gives the bullets shown.
+- A text area was announced as a single-line field; it is a multi-line one now.
+- A number input's name (from `labelled` or `accessible_name`) reaches its field.
 - Absolutely placed nodes are placed in their parent, not in the window: Taffy follows CSS (the nearest positioned ancestor), so every node is now positioned.
 - Linear gradients at 0° and 180° ran the wrong way (the first color was at the end the angle points to).
 

@@ -1033,7 +1033,7 @@ fn android_main(app: deltaui::android::AndroidApp) {
 }
 ```
 
-Screen readers: the node tree is exposed through AccessKit (`a11y.rs`): roles, names, checked / selected / expanded state, values, bounds, focus, and the Click, Focus, scroll and set-value actions. TalkBack works through AccessKit's Android adapter (`accesskit_winit` with its `accesskit_android` feature, patched in our `accesskit` fork  so a Java exception while sending events can't abort the app). The widget tree is exposed as it is on the desktop (roles, names, checked / selected state, values); icon-only buttons take a name with `button(icon(..)).label("Close")`, any other view with `.accessible_name(..)` (a switch next to its caption) (the library's own close, clear, previous / next buttons have one); `field(label, control)` and `labelled(label, control)` make the label the control's name.
+Screen readers: the node tree is exposed through AccessKit (`a11y.rs`): roles, names, checked / selected / expanded state, values, bounds, focus, and the Click, Focus, scroll and set-value actions. Sliders, number inputs and progress bars give their number, range and step (Increment and Decrement step them); text fields give their caret and selection and take SetTextSelection; toasts, field errors and `text(..).live()` are live regions. `low_level::accessibility_node(id)` shows what a screen reader gets for a node, and the gallery's Accessibility page shows it under each widget. TalkBack works through AccessKit's Android adapter (`accesskit_winit` with its `accesskit_android` feature, patched in our `accesskit` fork  so a Java exception while sending events can't abort the app). The widget tree is exposed as it is on the desktop (roles, names, checked / selected state, values); icon-only buttons take a name with `button(icon(..)).label("Close")`, any other view with `.accessible_name(..)` (a switch next to its caption) (the library's own close, clear, previous / next buttons have one); `field(label, control)` and `labelled(label, control)` make the label the control's name.
 
 Notifications: `request_notification_permission().await` (the system prompt on Android 13+, the manifest declares `POST_NOTIFICATIONS`), then `notify(Notification::new("Title").body("Text").id(1))` shows a system notification that brings the app back when tapped; `cancel_notification(id)` removes it. Other platforms return `false` for now.
 
@@ -1174,7 +1174,7 @@ Most apps don't need the tree: `.clip()` cuts off what a view draws outside its 
 
 ## Known gaps
 
-- Screen readers: text selection and caret, live regions, and a test with a real screen reader are missing.
+- Screen readers: a test with a real screen reader (Orca, TalkBack, NVDA) is missing; text runs carry no per-character positions yet, so a screen reader's caret highlight covers the whole line.
 - "Reduce motion" is read from the system only in browsers so far; on the desktop and Android it comes with the settings portal (MIS-07). Sizes don't animate by themselves (use `motion_tween`).
 - Drag out of the app into the OS works on Wayland and the web; Windows (OLE), macOS and X11 are missing.
 - Android: only arm64 is built, and there is no touch-specific styling yet. The Android CI workflow has not run yet.

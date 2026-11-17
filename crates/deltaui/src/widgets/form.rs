@@ -335,6 +335,7 @@ impl<V: View> crate::view::Widget for FieldView<V> {
                 move || {
                     let (shown, error) = (shown.clone(), error);
                     text(move || shown().unwrap_or_default())
+                        .live()
                         .font_xsmall()
                         .style(move |s| {
                             let t = theme();

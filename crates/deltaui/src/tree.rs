@@ -118,6 +118,9 @@ pub struct Handlers {
     pub observe: Option<PointerFn>,
     /// A pinch: the scale factor and the center, local to the node.
     pub pinch: Option<Rc<dyn Fn(f64, f64, f64) -> bool>>,
+    /// Sets the node's number (a screen reader's increment, decrement or new value); see
+    /// [`NumericValue`].
+    pub set_number: Option<Rc<dyn Fn(f64)>>,
 }
 
 /// Access to a node's handlers from [`Tree::handlers_mut`]. When it goes away, every handler
@@ -174,6 +177,7 @@ impl Drop for HandlersMut<'_> {
             preedit(t: &str, c: Option<(usize, usize)>);
             observe(e: &Ptr) -> bool;
             pinch(s: f64, x: f64, y: f64) -> bool;
+            set_number(v: f64);
         }
     }
 }
@@ -192,6 +196,7 @@ impl Handlers {
             || self.preedit.is_some()
             || self.observe.is_some()
             || self.pinch.is_some()
+            || self.set_number.is_some()
     }
 }
 
@@ -305,6 +310,21 @@ pub struct A11yState {
     pub level: Option<usize>,
     pub has_popup: bool,
     pub description: Option<String>,
+    /// A number with its range (sliders, number inputs, progress bars); boxed, as few nodes
+    /// have one.
+    pub numeric: Option<Box<NumericValue>>,
+    /// Changes of the node's text are announced (toasts, field errors).
+    pub live: Option<accesskit::Live>,
+}
+
+/// A numeric value as screen readers see it: the value, its range and the step of one
+/// increment.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct NumericValue {
+    pub value: f64,
+    pub min: Option<f64>,
+    pub max: Option<f64>,
+    pub step: Option<f64>,
 }
 
 /// The state of a finger that goes down on content inside a scroll area.
@@ -1412,8 +1432,28 @@ impl Tree {
         }
     }
 
-    pub(crate) fn set_a11y(&mut self, id: NodeId, state: A11yState) {
+    /// Sets what `interact` knows of a node; its number and live setting stay (they are set
+    /// on their own, see [`set_numeric`](Self::set_numeric)).
+    pub(crate) fn set_a11y(&mut self, id: NodeId, mut state: A11yState) {
+        let old = &self.node(id).a11y;
+        state.numeric = state.numeric.or_else(|| old.numeric.clone());
+        state.live = state.live.or(old.live);
         self.node_mut(id).a11y = state;
+    }
+
+    /// The number a screen reader reads on the node (a slider's value and range).
+    pub fn set_numeric(&mut self, id: NodeId, value: Option<NumericValue>) {
+        if self.node(id).a11y.numeric.as_deref() != value.as_ref() {
+            self.node_mut(id).a11y.numeric = value.map(Box::new);
+        }
+    }
+
+    /// Makes a screen reader announce changes of the node's text (`Polite`: when it is done
+    /// speaking; `Assertive`: at once).
+    pub fn set_live(&mut self, id: NodeId, live: Option<accesskit::Live>) {
+        if self.node(id).a11y.live != live {
+            self.node_mut(id).a11y.live = live;
+        }
     }
 
     pub fn set_label(&mut self, id: NodeId, label: Option<Rc<str>>) {
