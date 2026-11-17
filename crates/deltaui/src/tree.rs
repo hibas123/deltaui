@@ -1919,7 +1919,8 @@ impl Tree {
         (at.0 + u.location.x, at.1 + u.location.y)
     }
 
-    /// The node's layout, rounded (see [`rounded_at`](Self::rounded_at)).
+    /// The node's layout, rounded to whole pixels the way Taffy's rounding pass does it
+    /// (`taffy::round_layout`).
     pub fn layout_of(&self, id: NodeId) -> taffy::Layout {
         let mut at = (0.0, 0.0);
         let mut cur = self.node(id).parent;
