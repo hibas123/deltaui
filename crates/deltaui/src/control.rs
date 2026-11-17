@@ -1,5 +1,5 @@
 use std::cell::{Cell, RefCell};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 use std::rc::Rc;
 
@@ -324,12 +324,6 @@ impl<T, K, V> For<T, K, V> {
     }
 }
 
-enum ListOp {
-    Remove(usize),
-    Swap(usize, usize),
-    Insert(usize, NodeId),
-}
-
 impl<T: 'static, K: Eq + Hash + Clone + 'static, V: View> View for For<T, K, V> {
     fn build(self) -> Element {
         let (dir, align) = (self.direction, self.align);
@@ -411,43 +405,57 @@ impl<T: 'static, K: Eq + Hash + Clone + 'static, V: View> For<T, K, V> {
             }
 
             let new_keys: Vec<K> = list.iter().map(&key).collect();
-            let keep: HashSet<&K> = new_keys.iter().collect();
-            check_unique(keep.len(), new_keys.len());
-            let len = new_keys.len();
-            let mut ops = Vec::new();
-
-            for i in (0..rows.len()).rev() {
-                if !keep.contains(&rows[i].0) {
-                    ops.push(ListOp::Remove(i));
-                    rows.remove(i).1.dispose();
+            if new_keys.len() == rows.len()
+                && new_keys.iter().zip(rows.iter()).all(|(k, r)| *k == r.0)
+            {
+                return; // the same keys in the same order: the rows follow their items themselves
+            }
+            // Old rows by key; rows with a repeated key are chained in order and matched by
+            // position (the first new one gets the first old one).
+            let mut first: HashMap<&K, usize> = HashMap::with_capacity(rows.len());
+            let mut next_same = vec![None; rows.len()];
+            for (i, row) in rows.iter().enumerate().rev() {
+                next_same[i] = first.insert(&row.0, i);
+            }
+            let mut unique = HashSet::with_capacity(new_keys.len());
+            let reused: Vec<Option<usize>> = new_keys
+                .iter()
+                .map(|k| {
+                    unique.insert(k);
+                    let j = first.get(k).copied()?;
+                    match next_same[j] {
+                        Some(n) => first.insert(k, n),
+                        None => first.remove(k),
+                    };
+                    Some(j)
+                })
+                .collect();
+            check_unique(unique.len(), new_keys.len());
+            drop(first);
+            let old_len = rows.len();
+            let mut old: Vec<Option<(K, Owner, NodeId)>> = rows.drain(..).map(Some).collect();
+            for (item, (k, j)) in list.into_iter().zip(new_keys.into_iter().zip(reused)) {
+                match j.and_then(|j| old[j].take()) {
+                    Some(row) => rows.push(row),
+                    None => {
+                        let (owner, element) = render_item(item);
+                        rows.push((k, owner, element.id));
+                    }
                 }
             }
-            for (i, (item, k)) in list.into_iter().zip(new_keys).enumerate() {
-                if rows.get(i).is_some_and(|(existing, _, _)| *existing == k) {
-                    continue;
-                }
-                if let Some(j) = rows[i..].iter().position(|(existing, _, _)| *existing == k) {
-                    ops.push(ListOp::Swap(i, i + j));
-                    rows.swap(i, i + j);
-                } else {
-                    let (owner, element) = render_item(item);
-                    ops.push(ListOp::Insert(i, element.id));
-                    rows.insert(i, (k, owner, element.id));
-                }
-            }
-            // With duplicate keys more rows can survive than there are items: drop the rest.
-            while rows.len() > len {
-                let i = rows.len() - 1;
-                ops.push(ListOp::Remove(i));
-                rows.remove(i).1.dispose();
-            }
-            if ops.is_empty() {
-                return;
-            }
+            // What is left of the old rows is gone.
+            let gone: Vec<NodeId> = old
+                .into_iter()
+                .flatten()
+                .map(|(_, owner, id)| {
+                    owner.dispose();
+                    id
+                })
+                .collect();
             let Some(anchor) = anchor_for_update.get() else {
                 return;
             };
-            // Removed ids in order of the ops: remember which node sat at each removed index.
+            let kids: Vec<NodeId> = rows.iter().map(|r| r.2).collect();
             with_tree(|t| {
                 if !t.exists(anchor) {
                     return;
@@ -456,15 +464,9 @@ impl<T: 'static, K: Eq + Hash + Clone + 'static, V: View> For<T, K, V> {
                     return;
                 };
                 let base = t.index_in_parent(anchor).unwrap() + 1;
-                for op in ops {
-                    match op {
-                        ListOp::Remove(i) => {
-                            let id = t.children(parent)[base + i];
-                            t.remove_subtree(id);
-                        }
-                        ListOp::Swap(a, b) => t.swap_children(parent, base + a, base + b),
-                        ListOp::Insert(i, id) => t.insert_child(parent, base + i, id),
-                    }
+                t.splice_children(parent, base, old_len, &kids);
+                for id in gone {
+                    t.remove_subtree(id);
                 }
             });
         });

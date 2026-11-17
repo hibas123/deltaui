@@ -2,6 +2,7 @@
 //! focus in `input.rs`.
 
 use std::cell::RefCell;
+use std::collections::HashSet;
 use std::rc::Rc;
 
 use crate::layout::Dim;
@@ -741,6 +742,43 @@ impl Tree {
         for (i, k) in kids.iter().enumerate() {
             self.insert_child(parent, i, *k);
         }
+    }
+
+    /// Replaces the `len` children of `parent` from `start` on with `kids`, in one step: a
+    /// child of that range that is in `kids` moves to its new place, one that isn't is
+    /// detached (still alive), and the rest of `kids` must be detached nodes. Any reordering
+    /// costs one pass over the children, not one per moved child (PERF-06).
+    pub fn splice_children(&mut self, parent: NodeId, start: usize, len: usize, kids: &[NodeId]) {
+        let old: Vec<NodeId> = self.node(parent).children[start..start + len].to_vec();
+        let staying: HashSet<NodeId> = kids.iter().copied().collect();
+        let gone: Vec<NodeId> = old
+            .iter()
+            .copied()
+            .filter(|c| !staying.contains(c))
+            .collect();
+        if !gone.is_empty() {
+            let mut all = Vec::new();
+            for g in &gone {
+                all.extend(self.descendants(*g));
+            }
+            self.drop_interaction_state(&all);
+            for g in &gone {
+                self.node_mut(*g).parent = None;
+            }
+        }
+        let mut children = std::mem::take(&mut self.node_mut(parent).children);
+        children.splice(start..start + len, kids.iter().copied());
+        self.taffy.set_children(parent, &children).unwrap();
+        self.node_mut(parent).children = children;
+        for k in kids {
+            if self.node(*k).parent.is_none() {
+                self.node_mut(*k).parent = Some(parent);
+                self.compose(*k);
+                self.note_ink(*k);
+            }
+        }
+        self.node_mut(parent).scene = None;
+        self.compose(parent);
     }
 
     /// Takes `id` out of its parent without destroying it.
