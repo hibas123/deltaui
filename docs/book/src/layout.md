@@ -82,5 +82,25 @@ let page = show(move || win.width() >= 700.0, wide).fallback(narrow);
 # }
 ```
 
+The theme's `breakpoints` (`compact` 760 and `wide` 1200 px by default) name the classes:
+`is_compact()` and `size_class()` are the window's. A view that sits in a sidebar layout, a split
+pane or a dialog has less room than the window, so `responsive` asks for the class of its *own*
+width instead, and builds again when it crosses a breakpoint, in the same frame:
+
+```rust,no_run
+# use deltaui::prelude::*;
+# use deltaui::responsive;
+# fn main() {
+let form = responsive(|class| match class {
+    SizeClass::Compact => column((text("Name"), text_input(signal(String::new())))).into_any(),
+    _ => row((text("Name"), text_input(signal(String::new())))).into_any(),
+});
+# }
+```
+
+`.on_width(|w| ..)` calls a closure with any view's laid-out width when it changes, for your own
+breakpoints. For a column that should be as wide as its room but not wider, no width has to be
+computed at all: `s.fill_width().max_width(820.0)`.
+
 `sidebar(..).collapse_below(700.0)` shows only icons in a narrow window, and `wrap` lets a row of
 buttons break onto more lines on a phone.

@@ -209,9 +209,9 @@ pub mod prelude {
     // App, windows, theme, styles
     pub use crate::persist::{persist, persisted};
     pub use crate::{
-        App, Color, Inset, Style, Theme, Transition, UnitPoint, WindowHandle, WindowIcon,
-        WindowLevel, WindowOptions, close_window, hex, rgb, rgba, set_theme, space, theme,
-        theme_with, update_theme, use_window, window, window_drag_area,
+        App, Color, Inset, SizeClass, Style, Theme, Transition, UnitPoint, WindowHandle,
+        WindowIcon, WindowLevel, WindowOptions, close_window, hex, rgb, rgba, set_theme, space,
+        theme, theme_with, update_theme, use_window, window, window_drag_area,
     };
     // Views and control flow
     pub use crate::{
@@ -230,7 +230,7 @@ pub mod prelude {
     // Building blocks
     pub use crate::{
         caption, dialog_card, empty_state, heading, icon_button, is_compact, loading_row, muted,
-        section, show_some, status_pill, title,
+        responsive, section, show_some, size_class, status_pill, title,
     };
     // Images and SVG
     #[allow(deprecated)]

@@ -107,6 +107,52 @@ pub struct Theme {
     /// ([`Motion::NONE`](crate::Motion::NONE): no motion). Off under
     /// [`reduced_motion`](crate::reduced_motion) whatever it says.
     pub motion: crate::motion::Motion,
+    /// The widths where layouts change: [`is_compact`](crate::is_compact),
+    /// [`size_class`](crate::size_class) and [`responsive`](crate::responsive) read them.
+    pub breakpoints: Breakpoints,
+}
+
+/// Widths (logical px) where layouts change. Below `compact` is a phone or a narrow window,
+/// from `wide` on a wide desktop window; in between is [`SizeClass::Regular`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Breakpoints {
+    /// Below this width a layout is [`SizeClass::Compact`] (default 760).
+    pub compact: f64,
+    /// From this width on a layout is [`SizeClass::Wide`] (default 1200).
+    pub wide: f64,
+}
+
+impl Default for Breakpoints {
+    fn default() -> Self {
+        Self {
+            compact: crate::widgets::COMPACT_WIDTH,
+            wide: 1200.0,
+        }
+    }
+}
+
+impl Breakpoints {
+    /// The class of a window or view `width` px wide.
+    pub fn class(&self, width: f64) -> SizeClass {
+        if width < self.compact {
+            SizeClass::Compact
+        } else if width >= self.wide {
+            SizeClass::Wide
+        } else {
+            SizeClass::Regular
+        }
+    }
+}
+
+/// How much room a layout has, by the theme's [`Breakpoints`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum SizeClass {
+    /// A phone or a narrow window: one column, navigation in a drawer.
+    Compact,
+    /// A laptop or a half-screen window.
+    Regular,
+    /// A wide desktop window: room for side panels.
+    Wide,
 }
 
 /// The look of scroll bars (scroll areas, lists, text areas) and the wheel's scroll step;
@@ -374,6 +420,7 @@ impl Theme {
             terminal: TerminalColors::default(),
             scrollbar: ScrollbarStyle::default(),
             motion: crate::motion::Motion::default(),
+            breakpoints: Breakpoints::default(),
         }
     }
 
@@ -415,6 +462,7 @@ impl Theme {
             terminal: TerminalColors::default(),
             scrollbar: ScrollbarStyle::default(),
             motion: crate::motion::Motion::default(),
+            breakpoints: Breakpoints::default(),
         }
     }
 
@@ -765,6 +813,12 @@ impl Theme {
         }
         if self.shadows != Shadows::default() {
             out.push_str(&format!("    shadows: {:?},\n", self.shadows));
+        }
+        if self.breakpoints != Breakpoints::default() {
+            out.push_str(&format!(
+                "    breakpoints: Breakpoints {{ compact: {:?}, wide: {:?} }},\n",
+                self.breakpoints.compact, self.breakpoints.wide
+            ));
         }
         if self.motion != crate::motion::Motion::default() {
             let t = |t: crate::motion::Transition| {

@@ -354,6 +354,11 @@ A child of a `row` or `column` is only as large as its content. To take the rema
 give it `.flex(1.0)`: the page area next to a `sidebar` (for example a `scroll(..)`) needs it,
 otherwise it gets only the width of its widest child.
 
+Responsive layouts don't need the window width: `responsive(|class| view)` builds for the
+`SizeClass` (`Compact`, `Regular`, `Wide`) of its own width, by the theme's `breakpoints`, and
+`.on_width(|w| ..)` reports any view's laid-out width. `is_compact()` and `size_class()` are the
+window's class by the same breakpoints. A content column is `fill_width().max_width(820.0)`.
+
 ### Widgets
 
 Every widget is a function returning a `View`; the full signatures are in the rustdoc

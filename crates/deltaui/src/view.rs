@@ -267,6 +267,14 @@ macro_rules! modifiers {
                 })
             }
 
+            /// Calls `f` with the view's width whenever its layout gives it a new one. See
+            /// [`ViewExt::on_width`](crate::ViewExt::on_width).
+            pub fn on_width(self, f: impl FnMut(f64) + 'static) -> Self {
+                $crate::view::Modify::modify(self, move |m| {
+                    m.wrap(move |e| $crate::view::apply::on_width(e, f))
+                })
+            }
+
             /// Pressing the view leaves the focus where it is. See
             /// [`ViewExt::keep_focus`](crate::ViewExt::keep_focus).
             pub fn keep_focus(self) -> Self {
@@ -530,6 +538,24 @@ pub trait ViewExt: View + Sized {
         Modified::new(self).node_ref(r)
     }
 
+    /// Calls `f` with the view's own width (logical px) after a layout gave it a new one, before
+    /// the frame is drawn: what `f` changes (a signal a style or a `dynamic` reads) is laid out
+    /// in the same frame. For a view that adapts to the room it has rather than to the window
+    /// (see also [`responsive`](crate::responsive)).
+    ///
+    /// ```no_run
+    /// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+    /// # use deltaui::prelude::*;
+    /// # fn main() { let _ = {
+    /// let narrow = signal(false);
+    /// column((text("Name"), text_input(signal(String::new()))))
+    ///     .on_width(move |w| narrow.set_if_changed(w < 400.0))
+    /// # }; }
+    /// ```
+    fn on_width(self, f: impl FnMut(f64) + 'static) -> Modified<Self> {
+        Modified::new(self).on_width(f)
+    }
+
     /// Disables the view (and all its children): `.disabled(true)`, or while a signal or a
     /// closure is `true` (`.disabled(move || busy.get())`).
     fn disabled(self, f: impl deltaui_reactive::IntoReactive<bool> + 'static) -> Modified<Self> {
@@ -671,6 +697,28 @@ pub mod apply {
                 t.set_text_overflow(element.id, crate::text::Overflow::Clip);
             }
         });
+        element
+    }
+
+    pub fn on_width(element: Element, f: impl FnMut(f64) + 'static) -> Element {
+        let id = element.id;
+        let f = std::cell::RefCell::new(f);
+        let last = std::cell::Cell::new(f64::NAN);
+        let hook = crate::tree::add_layout_hook(Rc::new(move || {
+            let width = with_tree(|t| {
+                (t.exists(id) && t.window_of(id).is_some()).then(|| t.size_of(id).0 as f64)
+            });
+            match width {
+                Some(w) if w != last.get() => {
+                    last.set(w);
+                    (f.borrow_mut())(w);
+                    // What `f` changed is laid out again before the frame is drawn.
+                    true
+                }
+                _ => false,
+            }
+        }));
+        deltaui_reactive::on_cleanup(move || crate::tree::remove_layout_hook(hook));
         element
     }
 

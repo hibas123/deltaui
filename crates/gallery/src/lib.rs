@@ -93,20 +93,19 @@ pub fn app() -> impl View {
         };
         deltaui::toast(deltaui::Toast::new(message));
     });
-    {
-        let window = use_window();
-        let room = move || {
-            let width = window.size().width;
-            if width < NARROW {
-                width - 24.0
-            } else {
-                width - sidebar_width(sidebar_collapsed().get()) - 48.0
-            }
+    // The page's room: measured on the page itself (below), guessed from the window until the
+    // first layout.
+    let room = {
+        let width = use_window().size().width;
+        let guess = if width < NARROW {
+            width - 24.0
+        } else {
+            width - sidebar_width(sidebar_collapsed().get_untracked()) - 48.0
         };
-        let signal = Signal::new(room());
+        let signal = Signal::new(guess);
         ROOM.with(|r| *r.borrow_mut() = Some(signal));
-        effect(move || signal.set_if_changed(room()));
-    }
+        signal
+    };
     // The page you were on survives a restart (and Android killing the app in the background);
     // a page named in the URL wins.
     let current = persisted("page", Page::Counter);
@@ -157,9 +156,13 @@ pub fn app() -> impl View {
     // Pulling the page down at the top refreshes it: the Async page loads again, the rest just
     // shows the spinner for a moment.
     let refreshing = signal(false);
-    let page = scroll(ui! {
-        switcher(active, style: { padding: if narrow() { 12.0 } else { 24.0 } }) { ..pages }
-    })
+    let padding = move || if narrow() { 12.0 } else { 24.0 };
+    let page = scroll(
+        ui! {
+            switcher(active, style: { padding: padding() }) { ..pages }
+        }
+        .on_width(move |w| room.set_if_changed(w - 2.0 * untrack(padding))),
+    )
     .pull_to_refresh(
         move || {
             refreshing.set(true);

@@ -11,16 +11,53 @@ use crate::widgets::{
 };
 use peniko::Color;
 
-/// Window width (logical px) below which [`is_compact`] is true: phones and narrow windows.
+/// The default of [`Breakpoints::compact`](crate::Breakpoints::compact): the window width
+/// (logical px) below which [`is_compact`] is true.
 pub const COMPACT_WIDTH: f64 = 760.0;
 
-/// Whether the window is narrow (a phone, a half-screen window): the width is below
-/// [`COMPACT_WIDTH`]. Reactive, so call it where a signal read is tracked (a `style` closure, a
-/// `dynamic` source, an `effect`).
+/// Whether the window is narrow (a phone, a half-screen window): the width is below the
+/// theme's [`breakpoints.compact`](crate::Breakpoints::compact). Reactive, so call it where a
+/// signal read is tracked (a `style` closure, a `dynamic` source, an `effect`). For the room a
+/// view has rather than the window's, see [`responsive`].
 ///
 /// Panics outside of a window, like [`use_window`](crate::use_window).
 pub fn is_compact() -> bool {
-    crate::use_window().width() < COMPACT_WIDTH
+    size_class() == crate::SizeClass::Compact
+}
+
+/// The [`SizeClass`](crate::SizeClass) of the window by the theme's breakpoints (reactive, like
+/// [`is_compact`]).
+pub fn size_class() -> crate::SizeClass {
+    let width = crate::use_window().width();
+    theme().breakpoints.class(width)
+}
+
+/// A view built for the room it has: `view` gets the [`SizeClass`](crate::SizeClass) of this
+/// view's own width (by the theme's breakpoints) and is built again when the width crosses one,
+/// in the same frame. It fills the width it is given, so it can sit in a sidebar layout, a split
+/// pane or a dialog and still pick the right arrangement.
+///
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// responsive(|class| match class {
+///     SizeClass::Compact => column((text("Name"), text("Value"))).into_any(),
+///     _ => row((text("Name"), text("Value"))).into_any(),
+/// })
+/// # }; }
+/// ```
+pub fn responsive<V: View>(view: impl Fn(crate::SizeClass) -> V + 'static) -> impl View {
+    // Until the first layout: the window's class, which is right for a view as wide as it.
+    let class = deltaui_reactive::Signal::new(deltaui_reactive::untrack(size_class));
+    let content = dynamic(move || class.get(), view);
+    crate::widgets::container(content)
+        .style(|s| s.fill_width().padding(0.0))
+        .on_width(move |w| {
+            let c = crate::theme::theme_peek(|t| t.breakpoints.class(w));
+            class.set_if_changed(c);
+        })
 }
 
 // --- MARK: Typography
@@ -140,7 +177,7 @@ pub fn dialog_card(title: impl IntoText, body: impl View, footer: impl View) -> 
     let width = (window.width - 32.0).clamp(280.0, 520.0);
     let body = scroll(body).max_height((window.height * 0.5).max(160.0));
     let title = text(title).font_size(19.0).bold();
-    let content = if window.width < COMPACT_WIDTH {
+    let content = if crate::theme::theme_peek(|t| window.width < t.breakpoints.compact) {
         column((
             row((title.ellipsis().flex_equal(1.0), footer))
                 .align(Align::Center)
