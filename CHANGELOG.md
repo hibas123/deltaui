@@ -8,6 +8,9 @@ changes.
 
 Phase 3 of the audit roadmap: text input that feels native.
 
+### Added
+- Undo and redo in text fields: Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y (Cmd on macOS). Typing is one step per word, a run of Backspaces or Deletes one step, a word from the input method one step; a caret move or a pause of a second starts a new one. A value set from code starts the history over; password fields keep none (MIS-01).
+
 ### Changed
 - A text area's cost follows what is visible, not the length of the text: the text is kept as paragraphs, each laid out on its own, so a key re-shapes the paragraph it changed, and only the lines in view are drawn. With 5,000 lines a typed key took 664 ms and a caret blink 144 ms; now 0.3 ms and 0.08 ms, the same as with 200 lines (PERF-01).
 

@@ -154,6 +154,8 @@ impl Ed {
             family: cfg.family,
         };
         editor.edit_styles().insert(StyleProperty::FontSize(size));
+        // A password's history would hold the bullets, not the text.
+        editor.set_undoable(!cfg.password);
         ed.editor = editor;
         ed.apply_base_styles();
         ed
@@ -839,6 +841,15 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
                             }
                         });
                         return true;
+                    }
+                    // Ctrl+Z undoes, Ctrl+Shift+Z and Ctrl+Y redo (Cmd on macOS).
+                    Key::Character(c)
+                        if action
+                            && !e.read_only
+                            && (c.eq_ignore_ascii_case("z") || c.eq_ignore_ascii_case("y")) =>
+                    {
+                        let redo = shift || c.eq_ignore_ascii_case("y");
+                        edited = e.with_driver(|d| if redo { d.redo() } else { d.undo() });
                     }
                     Key::Character(c) if action && c.eq_ignore_ascii_case("a") => {
                         e.with_driver(|d| {

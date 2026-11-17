@@ -12,7 +12,35 @@ use parley::{
     Selection, StyleProperty, StyleSet,
 };
 
+use deltaui_reactive::Instant;
+
 use crate::paint_util::BrushIndex;
+
+/// How many steps undo goes back at most.
+const HISTORY: usize = 500;
+/// Typing after a pause this long is a step of its own.
+const PAUSE: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// One step of the undo history: at `at`, `removed` was replaced by `inserted`.
+struct Edit {
+    at: usize,
+    removed: String,
+    inserted: String,
+    /// The selection before and after (anchor, focus), as byte offsets.
+    before: (usize, usize),
+    after: (usize, usize),
+    kind: EditKind,
+    when: Instant,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum EditKind {
+    /// One character typed: runs of them are one step.
+    Typing,
+    /// Backspace or Delete without a selection: runs of them are one step.
+    Deleting,
+    Other,
+}
 
 /// A place in the text: paragraph, byte offset in it, and which side of a line break it sticks to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -74,6 +102,12 @@ pub(crate) struct Doc {
     full_width: f32,
     /// Something was laid out since `tops` and `starts` were computed.
     stale: bool,
+    /// Undo and redo; off for passwords.
+    history: Vec<Edit>,
+    future: Vec<Edit>,
+    undoable: bool,
+    /// The next edit starts a new step (the caret was moved since the last one).
+    seal: bool,
 }
 
 impl Doc {
@@ -92,7 +126,28 @@ impl Doc {
             height: 0.0,
             full_width: 0.0,
             stale: true,
+            history: Vec::new(),
+            future: Vec::new(),
+            undoable: true,
+            seal: true,
         }
+    }
+
+    /// Whether edits can be undone (not in a password field).
+    pub(crate) fn set_undoable(&mut self, on: bool) {
+        self.undoable = on;
+        self.history.clear();
+        self.future.clear();
+    }
+
+    #[allow(dead_code, reason = "the context menu (MIS-05) uses it next")]
+    pub(crate) fn can_undo(&self) -> bool {
+        !self.history.is_empty() && self.compose.is_none()
+    }
+
+    #[allow(dead_code, reason = "the context menu (MIS-05) uses it next")]
+    pub(crate) fn can_redo(&self) -> bool {
+        !self.future.is_empty() && self.compose.is_none()
     }
 
     // --- MARK: Setup
@@ -114,8 +169,12 @@ impl Doc {
         }
     }
 
-    /// Replaces the whole text; the caret goes to the start.
+    /// Replaces the whole text (from outside: the history starts over); the caret goes to the
+    /// start.
     pub(crate) fn set_text(&mut self, text: &str) {
+        self.history.clear();
+        self.future.clear();
+        self.seal = true;
         self.paras = text.split('\n').map(|t| Para::new(t.to_owned())).collect();
         self.anchor = Pos::new(0, 0);
         self.focus = self.anchor;
@@ -262,6 +321,11 @@ impl Doc {
             return None;
         }
         let (a, b) = self.ordered();
+        Some(self.text_between(a, b))
+    }
+
+    /// The text from `a` to `b` (ordered).
+    fn text_between(&self, a: Pos, b: Pos) -> String {
         let mut s = String::new();
         for p in a.p..=b.p {
             let t = &self.paras[p].text;
@@ -272,7 +336,7 @@ impl Doc {
             }
             s.push_str(&t[from..to]);
         }
-        Some(s)
+        s
     }
 
     pub(crate) fn height(&self) -> f32 {
@@ -492,7 +556,14 @@ impl DocDriver<'_> {
         self.doc.refresh(self.fcx, self.lcx);
     }
 
+    /// Moves the selection; the next edit starts a new undo step.
     fn set(&mut self, anchor: Pos, focus: Pos) {
+        self.place(anchor, focus);
+        self.doc.seal = true;
+    }
+
+    /// Puts the selection where an edit left it.
+    fn place(&mut self, anchor: Pos, focus: Pos) {
         self.doc.anchor = anchor;
         self.doc.focus = focus;
         self.doc.h_pos = None;
@@ -510,8 +581,118 @@ impl DocDriver<'_> {
 
     // --- MARK: Editing
 
-    /// Replaces the text between `a` and `b` (ordered) with `s`; returns where the new text ends.
+    /// Replaces the text between `a` and `b` (ordered) with `s` as a step of the history; returns
+    /// where the new text ends.
     fn replace(&mut self, a: Pos, b: Pos, s: &str) -> Pos {
+        if self.doc.undoable {
+            self.record(a, b, s);
+        }
+        self.replace_raw(a, b, s)
+    }
+
+    /// Adds the replacement of `a..b` by `s` to the history, or extends the last step with it.
+    fn record(&mut self, a: Pos, b: Pos, s: &str) {
+        let doc = &mut *self.doc;
+        let at = doc.index_of(a);
+        let removed = doc.text_between(a, b);
+        let before = (doc.index_of(doc.anchor), doc.index_of(doc.focus));
+        let after = (at + s.len(), at + s.len());
+        let mut chars = s.chars();
+        let kind = match (chars.next(), chars.next()) {
+            (Some(c), None) if removed.is_empty() && c != '\n' => EditKind::Typing,
+            (None, _) if before.0 == before.1 && !removed.is_empty() => EditKind::Deleting,
+            _ => EditKind::Other,
+        };
+        let now = Instant::now();
+        doc.future.clear();
+        if let Some(last) = doc.history.last_mut()
+            && !doc.seal
+            && kind != EditKind::Other
+            && last.kind == kind
+            && now.duration_since(last.when) < PAUSE
+        {
+            let merged = match kind {
+                // A new word starts a new step: "hello world" undoes "world" first.
+                EditKind::Typing => {
+                    let word_start = !s.starts_with(char::is_whitespace)
+                        && last.inserted.ends_with(char::is_whitespace);
+                    (last.at + last.inserted.len() == at && !word_start).then(|| {
+                        last.inserted.push_str(s);
+                    })
+                }
+                EditKind::Deleting if at + removed.len() == last.at => {
+                    last.at = at;
+                    last.removed.insert_str(0, &removed);
+                    Some(())
+                }
+                EditKind::Deleting if at == last.at => {
+                    last.removed.push_str(&removed);
+                    Some(())
+                }
+                _ => None,
+            };
+            if merged.is_some() {
+                last.after = after;
+                last.when = now;
+                doc.seal = false;
+                return;
+            }
+        }
+        doc.history.push(Edit {
+            at,
+            removed,
+            inserted: s.to_owned(),
+            before,
+            after,
+            kind,
+            when: now,
+        });
+        if doc.history.len() > HISTORY {
+            doc.history.remove(0);
+        }
+        doc.seal = false;
+    }
+
+    /// Undoes the last step; returns whether there was one.
+    pub(crate) fn undo(&mut self) -> bool {
+        if self.doc.compose.is_some() {
+            return false;
+        }
+        let Some(e) = self.doc.history.pop() else {
+            return false;
+        };
+        let (a, b) = (
+            self.doc.pos_of(e.at),
+            self.doc.pos_of(e.at + e.inserted.len()),
+        );
+        self.replace_raw(a, b, &e.removed);
+        let (anchor, focus) = (self.doc.pos_of(e.before.0), self.doc.pos_of(e.before.1));
+        self.set(anchor, focus);
+        self.doc.future.push(e);
+        true
+    }
+
+    /// Does the last undone step again; returns whether there was one.
+    pub(crate) fn redo(&mut self) -> bool {
+        if self.doc.compose.is_some() {
+            return false;
+        }
+        let Some(e) = self.doc.future.pop() else {
+            return false;
+        };
+        let (a, b) = (
+            self.doc.pos_of(e.at),
+            self.doc.pos_of(e.at + e.removed.len()),
+        );
+        self.replace_raw(a, b, &e.inserted);
+        let (anchor, focus) = (self.doc.pos_of(e.after.0), self.doc.pos_of(e.after.1));
+        self.set(anchor, focus);
+        self.doc.history.push(e);
+        true
+    }
+
+    /// Replaces the text between `a` and `b` (ordered) with `s`; returns where the new text ends.
+    fn replace_raw(&mut self, a: Pos, b: Pos, s: &str) -> Pos {
         let doc = &mut *self.doc;
         let suffix = doc.paras[b.p].text[b.i..].to_owned();
         let mut lines = s.split('\n');
@@ -555,7 +736,7 @@ impl DocDriver<'_> {
         } else {
             Affinity::Upstream
         };
-        self.caret(end);
+        self.place(end, end);
     }
 
     pub(crate) fn delete_selection(&mut self) {
@@ -567,7 +748,7 @@ impl DocDriver<'_> {
             return;
         }
         let end = self.replace(a, b, "");
-        self.caret(end);
+        self.place(end, end);
     }
 
     /// Delete the selection or the next character (Delete).
@@ -704,6 +885,21 @@ impl DocDriver<'_> {
 
     /// Keeps the composed word as text.
     pub(crate) fn finish_compose(&mut self) {
+        if let Some((p, range)) = self.doc.compose.clone()
+            && self.doc.undoable
+            && !range.is_empty()
+        {
+            // The composed word becomes one step, as if it had been inserted at once.
+            let word = self.doc.paras[p].text[range.clone()].to_owned();
+            let at = Pos::new(p, range.start);
+            let (anchor, focus) = (self.doc.anchor, self.doc.focus);
+            self.doc.anchor = at;
+            self.doc.focus = at;
+            self.doc.seal = true;
+            self.record(at, at, &word);
+            self.doc.anchor = anchor;
+            self.doc.focus = focus;
+        }
         if let Some((p, _)) = self.doc.compose.take() {
             self.doc.paras[p].shape = true;
             self.doc.show_cursor = true;

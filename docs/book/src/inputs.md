@@ -79,6 +79,12 @@ let field = text_area(message)
 
 </details>
 
+Fields keep an undo history: Ctrl+Z undoes, Ctrl+Shift+Z or Ctrl+Y redoes (Cmd on macOS).
+Typing is undone a word at a time, and a run of Backspaces at once. Setting the value from code
+starts the history over (after sending a message, Ctrl+Z doesn't bring it back), and password
+fields keep none. Long texts are cheap to edit: a text area lays out and draws by paragraph, so a
+key costs the same in a 5,000-line log as in a short note.
+
 ## Choices
 
 ```rust,no_run
