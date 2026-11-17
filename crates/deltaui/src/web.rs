@@ -162,6 +162,8 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
         "position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;border:0;padding:0;resize:none;\
          overflow:hidden;pointer-events:none;caret-color:transparent;font-size:16px;",
     );
+    // No keyboard until a text field has the focus (`Shell::apply_ime`).
+    input.set_attribute("inputmode", "none").ok();
     input.set_attribute("autocapitalize", "off").ok();
     input.set_attribute("autocomplete", "off").ok();
     input.set_attribute("spellcheck", "false").ok();
@@ -524,6 +526,34 @@ impl Shell {
         // The hidden field follows keyboard focus, so virtual keyboards come up.
         if input::focused_node(self.win).is_some() {
             let _ = self.input.focus();
+        }
+        self.apply_ime();
+    }
+
+    /// What the focused field asked of the input method: the keyboard only for text fields
+    /// (`inputmode`), and the hidden field at the caret, so the browser opens the candidates of
+    /// a Chinese or Japanese input method there.
+    fn apply_ime(&mut self) {
+        for (win, req) in crate::ime::take_requests() {
+            if win != self.win {
+                continue;
+            }
+            if let Some(allowed) = req.allowed {
+                let mode = if allowed { "text" } else { "none" };
+                let _ = self.input.set_attribute("inputmode", mode);
+            }
+            if let Some(a) = req.area {
+                let at = self.canvas.get_bounding_client_rect();
+                let style = self.input.style();
+                let px = |v: f64| format!("{v:.1}px");
+                let _ = style.set_property("left", &px(at.left() + a.x0));
+                let _ = style.set_property("top", &px(at.top() + a.y0));
+                let _ = style.set_property("height", &px(a.height().max(1.0)));
+                let _ = style.set_property("line-height", &px(a.height().max(1.0)));
+                // Below 16 px iOS zooms the page into the field.
+                let size = req.font_size.unwrap_or(16.0).max(16.0);
+                let _ = style.set_property("font-size", &px(size as f64));
+            }
         }
     }
 

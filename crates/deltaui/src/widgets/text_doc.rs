@@ -414,7 +414,6 @@ impl Doc {
     }
 
     /// The area the input method should keep clear: the composed text, or the caret.
-    #[allow(dead_code, reason = "the IME caret rectangle (MIS-02) uses it next")]
     pub(crate) fn ime_area(&self) -> Option<BoundingBox> {
         let (p, range) = match &self.compose {
             Some((p, r)) => (*p, r.clone()),

@@ -457,12 +457,48 @@ impl Host {
     }
 
     /// Runs async tasks, then asks for a redraw if the tree changed.
+    /// Tells each window's input method what the focused field asked for: on only while a text
+    /// field has the focus, the candidates under its caret, no composing in a password. Android's
+    /// keyboard is managed through its own host.
+    fn apply_ime(&mut self) {
+        let requests = crate::ime::take_requests();
+        #[cfg(not(target_os = "android"))]
+        for (win, req) in requests {
+            let Some(w) = self.windows.iter().find(|w| w.win == win) else {
+                continue; // closed
+            };
+            let Some(window) = w.window.as_ref() else {
+                crate::ime::put_back(win, req); // not open yet
+                continue;
+            };
+            if let Some(allowed) = req.allowed {
+                window.set_ime_allowed(allowed);
+            }
+            if let Some(password) = req.password {
+                window.set_ime_purpose(if password {
+                    winit::window::ImePurpose::Password
+                } else {
+                    winit::window::ImePurpose::Normal
+                });
+            }
+            if let Some(a) = req.area {
+                window.set_ime_cursor_area(
+                    winit::dpi::LogicalPosition::new(a.x0, a.y0),
+                    winit::dpi::LogicalSize::new(a.width().max(1.0), a.height().max(1.0)),
+                );
+            }
+        }
+        #[cfg(target_os = "android")]
+        let _ = requests;
+    }
+
     fn pump(&mut self, event_loop: &ActiveEventLoop) {
         self.wake.store(false, Ordering::Release);
         run_tasks();
         self.apply_ops(event_loop);
         self.start_drags();
         run_tasks();
+        self.apply_ime();
         // A field committed the word the keyboard was composing: the keyboard starts over (an
         // empty buffer, then the text before the caret), or its next key would compose that
         // word again.
@@ -1064,7 +1100,9 @@ impl HostWindow {
         crate::android::mark("window: a11y attached");
         window.set_visible(true);
         crate::clipboard::backend::init(&window);
-        window.set_ime_allowed(true);
+        // The input method is on while a text field has the focus (`apply_ime`); Android's
+        // keyboard is shown and hidden by its own host.
+        window.set_ime_allowed(cfg!(target_os = "android"));
         let phys: PhysicalSize<u32> = window.inner_size();
         let scale = window.scale_factor();
         self.backend = Backend::new(window.clone(), (phys.width, phys.height), self.transparent);

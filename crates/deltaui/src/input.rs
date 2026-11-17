@@ -240,7 +240,7 @@ impl Tree {
                 // the on-screen keyboard to go away: do it here. A field that takes the focus
                 // later brings the keyboard back.
                 if was_text_input {
-                    crate::ime::set_active(false);
+                    crate::ime::set_active(Some(win), false, false);
                 }
             }
         }

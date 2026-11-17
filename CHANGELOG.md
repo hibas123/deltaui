@@ -9,6 +9,7 @@ changes.
 Phase 3 of the audit roadmap: text input that feels native.
 
 ### Added
+- The input method knows where the caret is: a Chinese, Japanese or Korean input method opens its candidates under the caret or the word being composed, on the desktop (`set_ime_cursor_area`) and on the web (the hidden field moves to the caret). It is on only while a text field has the focus, so keys on a button or in a list aren't composed, and a password field tells it not to compose or suggest. On the web, phones show their keyboard for text fields only (`inputmode`) (MIS-02).
 - Undo and redo in text fields: Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y (Cmd on macOS). Typing is one step per word, a run of Backspaces or Deletes one step, a word from the input method one step; a caret move or a pause of a second starts a new one. A value set from code starts the history over; password fields keep none (MIS-01).
 
 ### Changed

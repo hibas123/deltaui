@@ -395,6 +395,14 @@ impl Ed {
         })
     }
 
+    /// Where the input method should open its candidates (the composed word, or the caret), in
+    /// window coordinates (`origin` is the editor's).
+    fn ime_area(&mut self, origin: (f64, f64)) -> Option<Rect> {
+        let b = self.doc().ime_area()?;
+        let (x, y) = (origin.0 - self.scroll.0, origin.1 - self.scroll.1);
+        Some(Rect::new(b.x0 + x, b.y0 + y, b.x1 + x, b.y1 + y))
+    }
+
     /// The scroll bar of a text area whose text is taller than it: (thumb start, thumb length,
     /// how far the text can scroll).
     fn bar(&mut self) -> Option<(f64, f64, f64)> {
@@ -641,8 +649,28 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
     // Refreshes the touch selection handles (set once they exist; `after` needs it first).
     let refresh_cell: Rc<RefCell<Option<Rc<dyn Fn()>>>> = Rc::default();
 
+    // Tells the input method where the caret is, while the field has the focus.
+    let report_ime: Rc<dyn Fn()> = {
+        let ed = ed.clone();
+        Rc::new(move || {
+            if !ed.borrow().focused {
+                return;
+            }
+            let Some((win, origin)) =
+                with_tree(|t| t.exists(leaf).then(|| (t.window_of(leaf), t.rect_of(leaf))))
+            else {
+                return;
+            };
+            let mut e = ed.borrow_mut();
+            if let (Some(win), Some(area)) = (win, e.ime_area((origin.x0, origin.y0))) {
+                crate::ime::set_area(win, area, e.applied_size);
+            }
+        })
+    };
+
     // After something changed the editor: write the value, scroll, redraw.
     let after: Rc<dyn Fn(bool, bool)> = {
+        let report_ime = report_ime.clone();
         let ed = ed.clone();
         let refresh_cell = refresh_cell.clone();
         Rc::new(move |edited: bool, moved: bool| {
@@ -665,6 +693,7 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
             if edited || moved {
                 let before = ed.borrow().before_caret();
                 crate::ime::set_context(&before);
+                report_ime();
             }
             if edited {
                 ed.borrow_mut().touch_mode = false;
@@ -1143,16 +1172,18 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
             if let Some(r) = refresh_cell.borrow().clone() {
                 r();
             }
+            let win = with_tree(|t| t.exists(leaf).then(|| t.window_of(leaf)).flatten());
             if f {
                 crate::ime::set_multiline(multiline);
                 crate::ime::set_password(password);
                 let before = ed.borrow().before_caret();
                 crate::ime::set_context(&before);
-                crate::ime::set_active(true);
+                crate::ime::set_active(win, true, password);
+                report_ime();
             } else {
                 crate::ime::set_password(false);
                 crate::ime::set_multiline(false);
-                crate::ime::set_active(false);
+                crate::ime::set_active(win, false, false);
             }
             touch(leaf, false);
         })
