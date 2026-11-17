@@ -663,6 +663,25 @@ impl Theme {
             .unwrap_or(self.text)
     }
 
+    /// This theme with another accent color: `accent` and the hover, pressed and focus shades
+    /// made from it, and text on it in white, or in black where white would be too faint (a
+    /// contrast below 3, the minimum for controls). For the
+    /// desktop's accent see [`follow_system_accent`](crate::follow_system_accent).
+    pub fn with_accent(mut self, accent: Color) -> Self {
+        let white = Color::WHITE;
+        let black = Color::BLACK;
+        self.accent = accent;
+        self.accent_hover = mix(accent, white, 0.2);
+        self.accent_active = mix(accent, black, 0.2);
+        self.focus = mix(accent, if self.is_dark { white } else { black }, 0.35);
+        self.on_accent = if contrast_ratio(white, accent) >= 3.0 {
+            white
+        } else {
+            black
+        };
+        self
+    }
+
     /// The dimmed layer behind dialogs.
     pub fn scrim_color(&self) -> Color {
         self.scrim

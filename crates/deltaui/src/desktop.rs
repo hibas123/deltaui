@@ -726,7 +726,10 @@ impl ApplicationHandler<Wake> for Host {
             unix,
             not(any(target_os = "macos", target_os = "ios", target_os = "android"))
         ))]
-        self.sync_wayland();
+        {
+            self.sync_wayland();
+            crate::portal::start();
+        }
         #[cfg(target_os = "android")]
         {
             crate::system::report_suspended(false);

@@ -92,6 +92,7 @@ impl Harness {
     /// where a change ends up; [`set_motion`](Self::set_motion) turns it on.
     pub fn with_size<V: View>(width: u32, height: u32, view: impl FnOnce() -> V) -> Self {
         crate::persist::use_memory_backend();
+        crate::notifications::capture();
         crate::motion::set_reduced_motion(true);
         crate::app::init_headless();
         let owner = Owner::new_root();
@@ -338,6 +339,12 @@ impl Harness {
     pub fn set_system_dark(&mut self, dark: bool) {
         crate::system::report_dark(dark);
         self.pump();
+    }
+
+    /// The notifications on screen, as (id, title, body): in the harness they never reach the
+    /// system, and [`notify`](crate::notify) always may.
+    pub fn notifications(&self) -> Vec<(i32, String, String)> {
+        crate::notifications::captured()
     }
 
     /// Turns transitions, enter and exit animations on (or off again): with them on, a frame

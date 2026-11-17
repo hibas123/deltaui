@@ -18,7 +18,8 @@ pub fn overlays() -> impl View {
                     menu,
                     button("Send a notification", on_click: move || {
                         spawn_local(async move {
-                            // Asks the first time (Android 13+); desktop platforms have none yet.
+                            // Asks the first time (Android 13+, browsers); Linux needs no
+                            // permission, Windows and macOS have none yet.
                             deltaui::request_notification_permission().await;
                             let sent = deltaui::notify(
                                 deltaui::Notification::new("deltaui gallery")
@@ -28,6 +29,28 @@ pub fn overlays() -> impl View {
                             last.set(match sent {
                                 Ok(()) => "notification sent".into(),
                                 Err(e) => format!("no notification: {e}"),
+                            });
+                        });
+                    }),
+                    button("Copy an image", on_click: move || {
+                        // A small gradient, as other apps get it: a PNG.
+                        let (w, h) = (64u32, 32u32);
+                        let mut rgba = Vec::with_capacity((w * h * 4) as usize);
+                        for y in 0..h {
+                            for x in 0..w {
+                                rgba.extend([(x * 4) as u8, (y * 8) as u8, 220, 255]);
+                            }
+                        }
+                        if let Some(image) = deltaui::clipboard::ClipboardImage::new(w, h, rgba) {
+                            deltaui::clipboard::write_image(image);
+                            last.set("copied a 64 × 32 image".into());
+                        }
+                    }),
+                    button("Paste an image", on_click: move || {
+                        spawn_local(async move {
+                            last.set(match deltaui::clipboard::read_image().await {
+                                Some(i) => format!("pasted a {} × {} image", i.width, i.height),
+                                None => "no image on the clipboard".into(),
                             });
                         });
                     }),

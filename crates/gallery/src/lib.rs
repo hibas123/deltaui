@@ -65,9 +65,10 @@ pub fn app() -> impl View {
     // signal, in the same thread, is disposed).
     let refreshes = signal(0u32);
     REFRESHES.with(|r| *r.borrow_mut() = Some(refreshes));
-    // Dark / light mode and the font size follow the system's settings where the platform
-    // reports them (Android, Windows, the web, ...).
+    // Dark / light mode, the accent color and the font size follow the system's settings where
+    // the platform reports them (the Linux settings portal, Android, Windows, the web, ...).
     deltaui::follow_system_theme();
+    deltaui::follow_system_accent();
     deltaui::follow_system_font_scale();
     // The theme choice lives as long as the app: the sidebar is rebuilt every time the drawer of a
     // narrow window opens, and a choice made there would be gone (and reset the theme) with it.

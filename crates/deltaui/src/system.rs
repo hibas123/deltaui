@@ -1,7 +1,9 @@
-//! Settings the user made in the system: dark or light mode, font size.
+//! Settings the user made in the system: dark or light mode, accent color, high contrast, font
+//! size.
 //!
-//! The hosts report them (winit's theme on the desktop, `Configuration` on Android,
-//! `prefers-color-scheme` on the web); [`follow_system_theme`] and
+//! The hosts report them (the settings portal and winit's theme on the Linux desktop, winit's
+//! theme on Windows and macOS, `Configuration` on Android, `prefers-color-scheme` and
+//! `prefers-contrast` on the web); [`follow_system_theme`], [`follow_system_accent`] and
 //! [`follow_system_font_scale`] apply them to the app's theme.
 
 use std::cell::RefCell;
@@ -15,6 +17,8 @@ struct Settings {
     /// Whether the host has told us the mode at all (some platforms never do).
     dark_known: Signal<bool>,
     font_scale: Signal<f64>,
+    accent: Signal<Option<peniko::Color>>,
+    high_contrast: Signal<bool>,
     app_state: Signal<AppState>,
     /// Windows that currently have focus.
     focused: RefCell<Vec<usize>>,
@@ -43,6 +47,8 @@ fn with_settings<R>(f: impl FnOnce(&Settings) -> R) -> R {
                 dark: Signal::new(false),
                 dark_known: Signal::new(false),
                 font_scale: Signal::new(1.0),
+                accent: Signal::new(None),
+                high_contrast: Signal::new(false),
                 app_state: Signal::new(AppState::Foreground),
                 focused: RefCell::new(Vec::new()),
             })
@@ -60,6 +66,18 @@ pub fn prefers_dark() -> Signal<bool> {
 /// Android this is "Font size" in the display settings.
 pub fn font_scale() -> Signal<f64> {
     with_settings(|s| s.font_scale)
+}
+
+/// The accent color the person chose for the desktop (reactive; `None` where there is none or
+/// the platform doesn't say). Linux (the settings portal) reports it so far.
+pub fn accent_color() -> Signal<Option<peniko::Color>> {
+    with_settings(|s| s.accent)
+}
+
+/// Whether the person asked for more contrast (reactive): the desktop's high contrast setting
+/// on Linux, `prefers-contrast: more` on the web.
+pub fn prefers_high_contrast() -> Signal<bool> {
+    with_settings(|s| s.high_contrast)
 }
 
 /// Whether the app is in the foreground (reactive): one of its windows has focus, or on Android
@@ -137,7 +155,17 @@ pub(crate) fn report_dark(dark: bool) {
     });
 }
 
-#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+#[allow(dead_code)]
+pub(crate) fn report_accent(accent: Option<peniko::Color>) {
+    accent_color().set_if_changed(accent);
+}
+
+#[allow(dead_code)]
+pub(crate) fn report_high_contrast(on: bool) {
+    prefers_high_contrast().set_if_changed(on);
+}
+
+#[allow(dead_code)]
 pub(crate) fn report_font_scale(scale: f64) {
     font_scale().set_if_changed(scale.clamp(0.5, 3.0));
 }
@@ -163,6 +191,24 @@ pub fn follow_system_theme() {
         next.radius = current.radius;
         next.spacing = current.spacing;
         crate::theme::set_theme(next);
+    });
+}
+
+/// Uses the desktop's accent color in the theme ([`Theme::with_accent`]), now and whenever it
+/// changes; where the desktop has none, the theme's own accent stays. Call it after
+/// [`follow_system_theme`] if you use both, while building the app.
+pub fn follow_system_accent() {
+    let accent = accent_color();
+    let dark = prefers_dark();
+    Effect::new(move || {
+        // Read with the mode: switching dark and light builds a new theme with its own accent.
+        dark.get();
+        if let Some(a) = accent.get() {
+            let current = crate::theme::theme_untracked();
+            if current.accent != a {
+                crate::theme::set_theme(current.with_accent(a));
+            }
+        }
     });
 }
 

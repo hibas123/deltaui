@@ -59,6 +59,16 @@ mod paint_util;
 #[cfg(feature = "permission")]
 pub mod permission;
 pub mod persist;
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "android",
+        target_arch = "wasm32"
+    ))
+))]
+mod portal;
 pub mod properties;
 #[cfg(feature = "qr")]
 pub mod qr;
@@ -167,8 +177,8 @@ pub use router::{Location, Route, Router, link_to, navigate, router};
 pub use shortcuts::{Shortcut, ShortcutKey, on_key, on_shortcut};
 pub use style::{Inset, Style, Variant, animate_color, hex, rgb, rgba};
 pub use system::{
-    AppState, app_state, follow_system_font_scale, follow_system_theme, font_scale, on_pause,
-    on_resume, prefers_dark,
+    AppState, accent_color, app_state, follow_system_accent, follow_system_font_scale,
+    follow_system_theme, font_scale, on_pause, on_resume, prefers_dark, prefers_high_contrast,
 };
 pub use taffy;
 pub use taffy::NodeId;

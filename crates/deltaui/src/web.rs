@@ -236,6 +236,15 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
         });
     }
 
+    if let Ok(Some(query)) = window_().match_media("(prefers-contrast: more)") {
+        crate::system::report_high_contrast(query.matches());
+        listen::<Event>(&query, "change", true, move |_| {
+            if let Ok(Some(query)) = window_().match_media("(prefers-contrast: more)") {
+                crate::system::report_high_contrast(query.matches());
+            }
+        });
+    }
+
     // The browser has no system fonts: the bundled ones, then the app's.
     crate::text::register_font(DEFAULT_FONT);
     crate::text::register_symbol_fonts();

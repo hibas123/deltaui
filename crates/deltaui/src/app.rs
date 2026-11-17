@@ -237,6 +237,7 @@ impl App {
     /// and the app keeps running in the browser's event loop.
     pub fn run<V: View>(self, root: impl FnOnce() -> V) -> Result<(), Error> {
         RENDERER.store(self.renderer as u8, Ordering::Relaxed);
+        crate::notifications::set_app_name(&self.title);
         VSYNC.store(self.vsync, Ordering::Relaxed);
         // Headless screenshot mode, e.g. for docs and CI:
         // `DELTAUI_SCREENSHOT=out.png cargo run --example todo --features testing`

@@ -54,6 +54,8 @@ tokio = { version = "1", default-features = false, features = ["rt-multi-thread"
 winit = { package = "deltaui_winit", version = "0.30.16" }
 copypasta = "0.10.2"
 rfd = "0.17"
+# Images on the clipboard on X11, Windows and macOS (text stays with copypasta).
+arboard = { version = "3.7", default-features = false, features = ["image-data"] }
 
 # Screen readers: AccessKit's winit adapter on Windows and macOS; on Linux the AT-SPI adapter
 # directly (the one inside accesskit_winit predates at-spi2-core 2.60, which dropped the
@@ -68,6 +70,9 @@ wayland-backend = { version = "0.3.10", features = ["client_system"] }
 # Reading the clipboard through the data-control protocol, which doesn't depend on focus.
 wl-clipboard-rs = "0.9.4"
 accesskit_unix = "0.24"
+# The settings portal (dark mode, accent, contrast, reduced motion, text scale) and desktop
+# notifications; already in the tree through accesskit_unix.
+zbus = { version = "5.19", default-features = false, features = ["async-io", "blocking-api"] }
 
 # Android: winit needs an activity implementation; `game-activity` gives a real soft keyboard (IME).
 [target.'cfg(target_os = "android")'.dependencies]
@@ -95,7 +100,8 @@ web-sys = { version = "0.3", features = [
     "ResizeObserverEntry", "MediaQueryList", "Performance", "console", "Location", "Storage",
     "DragEvent", "History", "File", "FileList", "Blob", "HtmlCollection", "BlobPropertyBag", "Url",
     "MediaDevices", "MediaStream", "MediaStreamConstraints", "MediaStreamTrack", "HtmlVideoElement",
-    "HtmlInputElement", "HtmlFormElement",
+    "HtmlInputElement", "HtmlFormElement", "Notification", "NotificationOptions",
+    "NotificationPermission", "ClipboardItem",
 ] }
 
 [target.'cfg(all(target_os = "linux", not(target_os = "android")))'.dependencies]
