@@ -6,6 +6,15 @@ changes.
 
 ## Unreleased
 
+## 0.3.0 - 2026-11-18
+
+Phase 5 of the audit roadmap (complete for applications) is done: motion, more styles, responsive
+layouts, accessibility values and actions, system integration, scoped and high-contrast themes,
+key/value editing, the router's `back_or`, one control height, an app template and a debug
+overlay. Breaking: `Theme` has new fields (`control_height`, `breakpoints`, `motion`; a theme
+written without `..Theme::dark()` needs them), controls are 36 px tall, and a capped
+`fill_width` follows its parent's alignment.
+
 ### Added
 - Motion. `Style::transition(Transition)` moves colors, opacity, transform, corner radius and shadow from one look to the next: hover, press and focus states, and style closures that read signals. Styles with states and no transition of their own use the theme's new `motion` tokens (`Motion { state, movement, presence }`: 120, 200 and 160 ms, ease-out). `Style::enter(..)`, `exit(..)` and `fade()` give the look a node comes in from and goes out to; a removed node stays painted where it was until it gets there (`show`, `for_each`, layers). `motion_tween` animates values a style can't, over a theme token. The built-in widgets move: hover and press colors, the switch's knob, checkbox and radio marks, tabs, collapsible bodies, dialogs, menus, popovers and toasts. `reduced_motion()` (the browser's `prefers-reduced-motion`, `DELTAUI_REDUCED_MOTION`, `set_reduced_motion`) makes everything snap. The gallery has a Motion page (MIS-09, VIS-03, VIS-11).
 

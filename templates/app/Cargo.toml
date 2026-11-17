@@ -11,7 +11,7 @@ publish = false
 crate-type = ["lib"]
 
 [dependencies]
-deltaui = "0.2"
+deltaui = "0.3"
 
 # Vello and Parley are far too slow unoptimized: the dependencies are optimized in debug builds
 # too (the app's own code stays debuggable).
