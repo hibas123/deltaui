@@ -141,7 +141,7 @@ fn build(
     if let Some(d) = &a.description {
         node.set_description(d.clone());
     }
-    if n.h.click.is_some() {
+    if n.h().click.is_some() {
         node.add_action(Action::Click);
     }
     if n.focusable {
@@ -151,7 +151,7 @@ fn build(
         node.add_action(Action::ScrollDown);
         node.add_action(Action::ScrollUp);
     }
-    if n.h.text.is_some() {
+    if n.h().text.is_some() {
         node.add_action(Action::SetValue);
     }
     let mut children = Vec::new();
@@ -214,7 +214,7 @@ pub(crate) fn do_action(win: WinId, req: &ActionRequest) {
     }
     match req.action {
         Action::Click => {
-            let h = with_tree(|t| t.node(id).h.click.clone());
+            let h = with_tree(|t| t.node(id).h().click.clone());
             if let Some(h) = h {
                 h();
             }

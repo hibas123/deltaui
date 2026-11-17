@@ -361,7 +361,7 @@ impl Harness {
 
     /// Triggers the default accessibility action (like a screen reader would).
     pub fn accessibility_click(&mut self, id: NodeId) {
-        let h = with_tree(|t| t.node(id).h.click.clone());
+        let h = with_tree(|t| t.node(id).h().click.clone());
         if let Some(h) = h {
             h();
         }

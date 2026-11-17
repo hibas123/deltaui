@@ -43,10 +43,10 @@ pub struct Custom {
     pub inherit: bool,
 }
 
-#[allow(clippy::large_enum_variant)]
+/// Boxed: Taffy keeps a slot of this size for every node, with a context or not.
 pub(crate) enum Ctx {
-    Text(TextLeaf),
-    Custom(Custom),
+    Text(Box<TextLeaf>),
+    Custom(Box<Custom>),
 }
 
 /// How a view wants to sit in its parent, beyond what its style says.
@@ -224,16 +224,19 @@ pub(crate) struct Node {
     pub(crate) mirrored: bool,
     pub(crate) parent: Option<NodeId>,
     pub(crate) children: Vec<NodeId>,
-    /// Structure: display, direction, alignment, overflow.
-    pub(crate) base: TStyle,
+    /// Structure: display, direction, alignment, overflow. Shared between nodes with the same
+    /// structure (see `Tree::shared_base`): a Taffy style is 560 bytes.
+    pub(crate) base: Rc<TStyle>,
     pub(crate) spec: Spec,
-    pub(crate) style: Style,
+    /// The merged style, shared like `base` (see `Tree::shared_style`).
+    pub(crate) style: Rc<Style>,
     pub(crate) shown: bool,
     /// The node's own drawing in its local coordinates; rebuilt when it, or its size, changes.
-    pub(crate) scene: Option<(Scene, (f32, f32))>,
+    pub(crate) scene: Option<Box<(Scene, (f32, f32))>>,
     pub(crate) clip: bool,
     pub(crate) scroll: (f64, f64),
-    pub(crate) h: Handlers,
+    /// Created with the first handler: most nodes have none (see [`Node::h`]).
+    pub(crate) handlers: Option<Box<Handlers>>,
     pub(crate) focusable: bool,
     /// Takes part in Tab traversal (default for focusable).
     pub(crate) tab_stop: bool,
@@ -267,8 +270,26 @@ pub(crate) struct Node {
     /// Made interactive by `interact` (tests look for these).
     pub(crate) interactive: bool,
     /// Styles applied by views that wrap each other (a widget's own look, then the user's),
-    /// merged in order into `style`.
+    /// merged in order into `style`. Kept only from the second layer on: with one, `style` is
+    /// that layer.
     pub(crate) style_layers: Vec<Style>,
+    /// How many layers the node has (`style_layers` is empty while it is one).
+    pub(crate) layer_count: u8,
+}
+
+thread_local! {
+    /// What a node without handlers reads: none of them.
+    static NO_HANDLERS: &'static Handlers = Box::leak(Box::default());
+}
+
+impl Node {
+    /// The node's handlers (none set: all empty).
+    pub(crate) fn h(&self) -> &Handlers {
+        match &self.handlers {
+            Some(h) => h,
+            None => NO_HANDLERS.with(|h| *h),
+        }
+    }
 }
 
 /// Accessible state of a node set by `interact`.
@@ -373,7 +394,14 @@ pub struct Tree {
     dirty_all: bool,
     /// The scroll areas that keep their end in view (`follow_end`); may hold removed nodes.
     follow: Vec<NodeId>,
+    /// Recently used structure styles, newest first (see `shared_base`).
+    bases: Vec<Rc<TStyle>>,
+    /// Recently set merged styles, newest first (see `shared_style`).
+    styles: Vec<Rc<Style>>,
 }
+
+/// How many structure styles `Tree::shared_base` remembers.
+const SHARED_BASES: usize = 8;
 
 /// How many changed nodes are remembered before every window counts as changed.
 const DIRTY_NODES: usize = 256;
@@ -463,6 +491,8 @@ impl Tree {
             dirty_nodes: Vec::new(),
             dirty_all: true,
             follow: Vec::new(),
+            bases: Vec::new(),
+            styles: Vec::new(),
         }
     }
 
@@ -590,8 +620,40 @@ impl Tree {
         }
     }
 
+    /// One shared copy of each structure in use: nodes of the same kind (the rows of a list)
+    /// point to the same style. A few recent ones are remembered; the newest is tried first.
+    fn shared_base(&mut self, base: TStyle) -> Rc<TStyle> {
+        if let Some(i) = self.bases.iter().position(|b| **b == base) {
+            let b = self.bases.remove(i);
+            self.bases.insert(0, b.clone());
+            return b;
+        }
+        let b = Rc::new(base);
+        if self.bases.len() >= SHARED_BASES {
+            self.bases.pop();
+        }
+        self.bases.insert(0, b.clone());
+        b
+    }
+
+    /// Like `shared_base`, for the merged styles: the buttons of a list share theirs.
+    fn shared_style(&mut self, style: Style) -> Rc<Style> {
+        if let Some(i) = self.styles.iter().position(|s| **s == style) {
+            let s = self.styles.remove(i);
+            self.styles.insert(0, s.clone());
+            return s;
+        }
+        let s = Rc::new(style);
+        if self.styles.len() >= SHARED_BASES {
+            self.styles.pop();
+        }
+        self.styles.insert(0, s.clone());
+        s
+    }
+
     fn register(&mut self, id: NodeId, base: TStyle) -> NodeId {
         note_built(id);
+        let base = self.shared_base(base);
         if self.nodes.len() <= ix(id) {
             self.nodes.resize_with(ix(id) + 1, || None);
         }
@@ -605,12 +667,12 @@ impl Tree {
             children: Vec::new(),
             base,
             spec: Spec::default(),
-            style: Style::default(),
+            style: self.shared_style(Style::default()),
             shown: true,
             scene: None,
             clip: false,
             scroll: (0.0, 0.0),
-            h: Handlers::default(),
+            handlers: None,
             focusable: false,
             tab_stop: true,
             cursor: Cursor::Default,
@@ -631,6 +693,7 @@ impl Tree {
             labelled_by: None,
             interactive: false,
             style_layers: Vec::new(),
+            layer_count: 0,
         });
         id
     }
@@ -659,7 +722,7 @@ impl Tree {
         }
         let id = self
             .taffy
-            .new_leaf_with_context(base.clone(), Ctx::Text(leaf))
+            .new_leaf_with_context(base.clone(), Ctx::Text(Box::new(leaf)))
             .unwrap();
         self.register(id, base)
     }
@@ -671,7 +734,7 @@ impl Tree {
         };
         let id = self
             .taffy
-            .new_leaf_with_context(base.clone(), Ctx::Custom(custom))
+            .new_leaf_with_context(base.clone(), Ctx::Custom(Box::new(custom)))
             .unwrap();
         self.register(id, base)
     }
@@ -846,12 +909,23 @@ impl Tree {
     /// Adds a layer to the style of a node and returns its slot; see [`set_style_layer`](Self::set_style_layer).
     pub(crate) fn add_style_layer(&mut self, id: NodeId) -> usize {
         let n = self.node_mut(id);
-        n.style_layers.push(Style::default());
-        n.style_layers.len() - 1
+        n.layer_count += 1;
+        if n.layer_count == 2 {
+            // The first layer was the node's style: from now on the layers are kept.
+            let first = Style::clone(&n.style);
+            n.style_layers = vec![first, Style::default()];
+        } else if n.layer_count > 2 {
+            n.style_layers.push(Style::default());
+        }
+        usize::from(n.layer_count) - 1
     }
 
     /// Sets one layer of a node's style; the node shows the layers merged, later over earlier.
     pub(crate) fn set_style_layer(&mut self, id: NodeId, slot: usize, style: Style) {
+        if self.node(id).layer_count <= 1 {
+            self.set_style(id, style);
+            return;
+        }
         let merged = {
             let n = self.node_mut(id);
             if slot >= n.style_layers.len() {
@@ -868,7 +942,7 @@ impl Tree {
     /// Sets the style of a node: visual look, padding, border, gap and size.
     pub fn set_style(&mut self, id: NodeId, style: Style) {
         let n = self.node(id);
-        if n.style == style {
+        if *n.style == style {
             return;
         }
         let color_changed = n.style.color != style.color
@@ -882,6 +956,7 @@ impl Tree {
         // Opacity and transform are applied when the window scene is put together: changing
         // them keeps the node's own cached scene.
         let layer_only = n.style.without_layer() == style.without_layer();
+        let style = self.shared_style(style);
         let node = self.node_mut(id);
         node.style = style;
         self.note_ink(id);
@@ -907,8 +982,9 @@ impl Tree {
 
     /// Changes the structure style (direction, alignment, …) of a node.
     pub fn set_base(&mut self, id: NodeId, f: impl FnOnce(&mut TStyle)) {
-        let mut b = self.node(id).base.clone();
+        let mut b = TStyle::clone(&self.node(id).base);
         f(&mut b);
+        let b = self.shared_base(b);
         self.node_mut(id).base = b;
         self.compose(id);
         for c in self.node(id).children.clone() {
@@ -938,7 +1014,7 @@ impl Tree {
     /// parent.
     pub(crate) fn compose(&mut self, id: NodeId) {
         let n = self.node(id);
-        let mut s = n.base.clone();
+        let mut s = TStyle::clone(&n.base);
         let st = &n.style;
         if let Some(p) = st.padding {
             s.padding = taffy::Rect {
@@ -1363,7 +1439,7 @@ impl Tree {
     /// The node's handlers, to set some. Handlers set through it run inside the owner that is
     /// current now (the component's), so `use_window`, `use_context` and `on_cleanup` work in them.
     pub fn handlers_mut(&mut self, id: NodeId) -> HandlersMut<'_> {
-        let h = &mut self.node_mut(id).h;
+        let h = &mut **self.node_mut(id).handlers.get_or_insert_default();
         HandlersMut {
             before: h.clone(),
             owner: deltaui_reactive::Owner::current(),
@@ -1503,7 +1579,7 @@ impl Tree {
 
     pub fn set_custom(&mut self, id: NodeId, custom: Custom) {
         if let Some(Ctx::Custom(c)) = self.taffy.get_node_context_mut(id) {
-            *c = custom;
+            **c = custom;
         }
         self.invalidate_layout(id);
     }
@@ -2015,7 +2091,7 @@ impl Tree {
     /// Whether the node and all its ancestors are displayed.
     /// Whether typed text goes to this node (a text field).
     pub fn node_accepts_text(&self, id: NodeId) -> bool {
-        self.node(id).h.text.is_some()
+        self.node(id).h().text.is_some()
     }
 
     pub fn visible(&self, mut id: NodeId) -> bool {
@@ -2157,5 +2233,20 @@ mod dirty_tests {
             }
             assert_eq!(t.take_dirty_windows(), Some(vec![wa, wb]));
         });
+    }
+}
+
+#[cfg(test)]
+mod sizes {
+    /// What every node costs besides Taffy's own data (PERF-03): the tree's node and the slot
+    /// Taffy keeps for its context. Shared and boxed parts keep these small.
+    #[test]
+    fn a_node_stays_small() {
+        assert!(
+            std::mem::size_of::<super::Node>() <= 320,
+            "{}",
+            std::mem::size_of::<super::Node>()
+        );
+        assert!(std::mem::size_of::<super::Ctx>() <= 16);
     }
 }

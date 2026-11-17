@@ -26,10 +26,10 @@ impl Tree {
     pub(crate) fn resolved_style(&self, id: NodeId) -> Style {
         let n = self.node(id);
         if n.style.variants.is_empty() {
-            return n.style.clone();
+            return Style::clone(&n.style);
         }
         let disabled = self.is_disabled(id);
-        let mut s = n.style.clone();
+        let mut s = Style::clone(&n.style);
         s.variants.clear();
         for v in VARIANT_ORDER {
             if v.active_in(n, disabled)
@@ -290,7 +290,7 @@ impl Tree {
 
     fn ensure_scene(&mut self, id: NodeId, lay: &taffy::Layout) {
         let size = (lay.size.width, lay.size.height);
-        if matches!(&self.node(id).scene, Some((_, s)) if *s == size) {
+        if matches!(&self.node(id).scene, Some(cached) if cached.1 == size) {
             return;
         }
         self.stats.scene_builds += 1;
@@ -416,6 +416,6 @@ impl Tree {
             }
         }
         // Not `node_mut`: building a scene is not a change that needs another frame.
-        self.nodes[ix(id)].as_mut().unwrap().scene = Some((scene, size));
+        self.nodes[ix(id)].as_mut().unwrap().scene = Some(Box::new((scene, size)));
     }
 }

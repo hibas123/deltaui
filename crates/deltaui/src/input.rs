@@ -31,7 +31,7 @@ fn run(calls: Vec<Call>) {
 
 impl Tree {
     fn interactive(n: &Node) -> bool {
-        n.h.any()
+        n.h().any()
             || n.block
             || n.focusable
             || n.cursor != Cursor::Default
@@ -166,14 +166,14 @@ impl Tree {
         for id in a.iter().filter(|i| !b.contains(i)) {
             self.node_mut(*id).hot = false;
             self.state_changed(*id);
-            if let Some(h) = self.node(*id).h.hover.clone() {
+            if let Some(h) = self.node(*id).h().hover.clone() {
                 calls.push(Box::new(move || h(false)));
             }
         }
         for id in b.iter().filter(|i| !a.contains(i)) {
             self.node_mut(*id).hot = true;
             self.state_changed(*id);
-            if let Some(h) = self.node(*id).h.hover.clone() {
+            if let Some(h) = self.node(*id).h().hover.clone() {
                 calls.push(Box::new(move || h(true)));
             }
         }
@@ -213,30 +213,30 @@ impl Tree {
         for id in a.iter().filter(|i| !b.contains(i)) {
             self.node_mut(*id).focus_within = false;
             self.state_changed(*id);
-            if let Some(h) = self.node(*id).h.focus_within.clone() {
+            if let Some(h) = self.node(*id).h().focus_within.clone() {
                 calls.push(Box::new(move || h(false)));
             }
         }
         // After a touch, a ring would stay on a button nobody uses the keyboard for (text fields
         // keep theirs: they show where typing goes).
-        let hidden = self.win(win).touch && new.is_some_and(|t| self.node(t).h.text.is_none());
+        let hidden = self.win(win).touch && new.is_some_and(|t| self.node(t).h().text.is_none());
         for id in b.iter().filter(|i| !a.contains(i)) {
             self.node_mut(*id).focus_within = true;
             self.node_mut(*id).focus_hidden = hidden;
             self.state_changed(*id);
-            if let Some(h) = self.node(*id).h.focus_within.clone() {
+            if let Some(h) = self.node(*id).h().focus_within.clone() {
                 calls.push(Box::new(move || h(true)));
             }
         }
         if let Some(o) = old {
             self.node_mut(o).own_focus = false;
-            if let Some(h) = self.node(o).h.focus.clone() {
+            if let Some(h) = self.node(o).h().focus.clone() {
                 calls.push(Box::new(move || h(false)));
             }
         }
         if let Some(n) = new {
             self.node_mut(n).own_focus = true;
-            if let Some(h) = self.node(n).h.focus.clone() {
+            if let Some(h) = self.node(n).h().focus.clone() {
                 calls.push(Box::new(move || h(true)));
             }
         }
@@ -266,7 +266,7 @@ impl Tree {
                     .retain(|(x, _)| !gone.contains(x));
             }
             if let Some(x) = f.filter(|x| gone.contains(x)) {
-                let was_text_input = self.node(x).h.text.is_some();
+                let was_text_input = self.node(x).h().text.is_some();
                 self.set_focus_inner(win, None, &mut sink);
                 // The field's own focus handler is dropped with it (below), so it can't tell
                 // the on-screen keyboard to go away: do it here. A field that takes the focus
@@ -405,7 +405,7 @@ impl Tree {
                     return Some(id);
                 }
             }
-            if self.node(id).h.pointer.is_some() && !self.node(id).touch_scroll_through {
+            if self.node(id).h().pointer.is_some() && !self.node(id).touch_scroll_through {
                 return None;
             }
         }
@@ -646,7 +646,7 @@ impl Tree {
                 if ev.button == 2
                     && let Some(h) = chain
                         .iter()
-                        .find_map(|i| self.node(*i).h.secondary.clone().map(|h| (*i, h)))
+                        .find_map(|i| self.node(*i).h().secondary.clone().map(|h| (*i, h)))
                 {
                     let p = Point::new(x, y);
                     calls.push(Box::new(move || (h.1)(p)));
@@ -657,7 +657,7 @@ impl Tree {
                 // list).
                 let owner_depth = chain.iter().position(|i| {
                     let n = self.node(*i);
-                    n.h.click.is_some() || n.h.pointer.is_some()
+                    n.h().click.is_some() || n.h().pointer.is_some()
                 });
                 let mut observed = chain.clone();
                 let mut above = chain
@@ -673,7 +673,7 @@ impl Tree {
                     above = self.node(id).parent;
                 }
                 for (depth, id) in observed.iter().enumerate() {
-                    if let Some(h) = self.node(*id).h.observe.clone() {
+                    if let Some(h) = self.node(*id).h().observe.clone() {
                         let mut p = mk(self, *id, Phase::Down);
                         p.owned = owner_depth.is_some_and(|d| d < depth);
                         calls.push(Box::new(move || {
@@ -691,9 +691,9 @@ impl Tree {
                 let typing = self
                     .win(win)
                     .focused
-                    .is_some_and(|f| self.node(f).h.text.is_some());
+                    .is_some_and(|f| self.node(f).h().text.is_some());
                 let keep_typing =
-                    ev.touch && typing && target.is_some_and(|t| self.node(t).h.text.is_none());
+                    ev.touch && typing && target.is_some_and(|t| self.node(t).h().text.is_none());
                 if keep_typing && let Some(field) = self.win(win).focused {
                     // The word being composed is part of the text before the button acts on it.
                     calls.push(Box::new(move || end_composition(field)));
@@ -703,7 +703,7 @@ impl Tree {
                     self.set_focus_inner(win, target, &mut calls);
                     // A tap on a button doesn't leave a focus ring on it (text fields keep theirs).
                     if ev.touch
-                        && let Some(t) = target.filter(|t| self.node(*t).h.text.is_none())
+                        && let Some(t) = target.filter(|t| self.node(*t).h().text.is_none())
                     {
                         for id in self.chain(Some(t)) {
                             self.node_mut(id).focus_hidden = true;
@@ -714,7 +714,7 @@ impl Tree {
                 let click_target = chain
                     .iter()
                     .copied()
-                    .find(|i| self.node(*i).h.click.is_some() && !self.is_disabled(*i));
+                    .find(|i| self.node(*i).h().click.is_some() && !self.is_disabled(*i));
                 self.set_active(win, click_target.or(hit));
                 // Each pointer has its own press; one whose release got lost ends here.
                 self.win_mut(win).captured.retain(|(_, p)| *p != ev.id);
@@ -728,7 +728,7 @@ impl Tree {
                     if self.is_disabled(id) {
                         break;
                     }
-                    if let Some(h) = self.node(id).h.pointer.clone() {
+                    if let Some(h) = self.node(id).h().pointer.clone() {
                         let p = mk(self, id, Phase::Down);
                         calls.push(Box::new(move || {
                             h(&p);
@@ -744,7 +744,7 @@ impl Tree {
                 for (id, pid) in self.win(win).observing.clone() {
                     if pid == ev.id
                         && self.exists(id)
-                        && let Some(h) = self.node(id).h.observe.clone()
+                        && let Some(h) = self.node(id).h().observe.clone()
                     {
                         let p = mk(self, id, Phase::Move);
                         calls.push(Box::new(move || {
@@ -755,7 +755,7 @@ impl Tree {
                 let captured = self.win(win).captured.iter().find(|(_, p)| *p == ev.id);
                 if let Some(&(cap, _)) = captured {
                     if self.exists(cap)
-                        && let Some(h) = self.node(cap).h.pointer.clone()
+                        && let Some(h) = self.node(cap).h().pointer.clone()
                     {
                         let p = mk(self, cap, Phase::Move);
                         calls.push(Box::new(move || {
@@ -766,7 +766,7 @@ impl Tree {
                 }
                 self.set_hot(win, hit, &mut calls);
                 for id in self.chain(hit) {
-                    if let Some(h) = self.node(id).h.pointer.clone() {
+                    if let Some(h) = self.node(id).h().pointer.clone() {
                         let p = mk(self, id, Phase::Move);
                         calls.push(Box::new(move || {
                             h(&p);
@@ -779,7 +779,7 @@ impl Tree {
                 for (id, pid) in self.win(win).observing.clone() {
                     if pid == ev.id
                         && self.exists(id)
-                        && let Some(h) = self.node(id).h.observe.clone()
+                        && let Some(h) = self.node(id).h().observe.clone()
                     {
                         let p = mk(self, id, ev.phase);
                         calls.push(Box::new(move || {
@@ -795,7 +795,7 @@ impl Tree {
                 };
                 if let Some((cap, _)) = captured
                     && self.exists(cap)
-                    && let Some(h) = self.node(cap).h.pointer.clone()
+                    && let Some(h) = self.node(cap).h().pointer.clone()
                 {
                     let p = mk(self, cap, ev.phase);
                     calls.push(Box::new(move || {
@@ -817,7 +817,7 @@ impl Tree {
                     let chain = self.chain(hit);
                     if chain.contains(&t)
                         && self.exists(t)
-                        && let Some(h) = self.node(t).h.click.clone()
+                        && let Some(h) = self.node(t).h().click.clone()
                     {
                         calls.push(Box::new(move || h()));
                     }
@@ -883,7 +883,7 @@ impl Tree {
         if self.mods.ctrl || self.mods.meta {
             let mut c = cur;
             while let Some(id) = c {
-                if let Some(h) = self.node(id).h.pinch.clone() {
+                if let Some(h) = self.node(id).h().pinch.clone() {
                     let r = self.rect_of(id);
                     let (lx, ly) = (x - r.x0, y - r.y0);
                     let scale = (-dy * 0.002).exp();
@@ -896,7 +896,7 @@ impl Tree {
             }
         }
         while let Some(id) = cur {
-            if let Some(h) = self.node(id).h.wheel.clone() {
+            if let Some(h) = self.node(id).h().wheel.clone() {
                 calls.push(Box::new(move || {
                     h(dx, dy);
                 }));
@@ -938,7 +938,7 @@ impl Tree {
             if self.is_disabled(id) {
                 continue;
             }
-            if let Some(h) = self.node(id).h.key.clone() {
+            if let Some(h) = self.node(id).h().key.clone() {
                 let ev = ev.clone();
                 // Handlers decide; the first to return true consumes the event.
                 calls.push(Box::new(move || {
@@ -1125,7 +1125,7 @@ fn activate(win: WinId) -> bool {
     let click = with_tree(|t| {
         let mut cur = t.win(win).focused;
         while let Some(i) = cur {
-            if let Some(h) = t.node(i).h.click.clone() {
+            if let Some(h) = t.node(i).h().click.clone() {
                 return Some(h);
             }
             cur = t.node(i).parent;
@@ -1211,7 +1211,7 @@ pub fn commit_text(win: WinId, s: &str) -> bool {
         }
         let mut cur = t.win(win).focused;
         while let Some(i) = cur {
-            if let Some(h) = t.node(i).h.text.clone() {
+            if let Some(h) = t.node(i).h().text.clone() {
                 return Some(h);
             }
             cur = t.node(i).parent;
@@ -1439,7 +1439,7 @@ pub fn preedit(win: WinId, s: &str, cursor: Option<(usize, usize)>) -> bool {
         }
         let mut cur = t.win(win).focused;
         while let Some(i) = cur {
-            if let Some(h) = t.node(i).h.preedit.clone() {
+            if let Some(h) = t.node(i).h().preedit.clone() {
                 return Some(h);
             }
             cur = t.node(i).parent;
@@ -1475,7 +1475,7 @@ pub fn pinch(win: WinId, x: f64, y: f64, scale: f64) -> bool {
         }
         let mut cur = t.hit_any(win, x, y);
         while let Some(i) = cur {
-            if let Some(h) = t.node(i).h.pinch.clone() {
+            if let Some(h) = t.node(i).h().pinch.clone() {
                 let r = t.rect_of(i);
                 return Some((h, x - r.x0, y - r.y0));
             }
