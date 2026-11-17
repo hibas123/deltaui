@@ -31,7 +31,29 @@ pub fn render_text(
     brushes: &[Brush],
     hint: bool,
 ) {
+    render_text_lines(painter, transform, layout, brushes, hint, None);
+}
+
+/// [`render_text`] for the lines that reach into `visible` (top and bottom, in the layout's
+/// coordinates) only: a long text in a scrolled box records what can be seen.
+pub(crate) fn render_text_lines(
+    painter: &mut Painter<'_, impl PaintSink + ?Sized>,
+    transform: Affine,
+    layout: &Layout<BrushIndex>,
+    brushes: &[Brush],
+    hint: bool,
+    visible: Option<(f32, f32)>,
+) {
     for line in layout.lines() {
+        if let Some((top, bottom)) = visible {
+            let m = line.metrics();
+            if m.max_coord < top {
+                continue;
+            }
+            if m.min_coord > bottom {
+                break; // lines go down the page
+            }
+        }
         for item in line.items() {
             let PositionedLayoutItem::GlyphRun(glyph_run) = item else {
                 continue;

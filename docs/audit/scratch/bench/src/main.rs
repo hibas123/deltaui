@@ -7,7 +7,7 @@ use std::time::Instant;
 
 use deltaui::prelude::*;
 use deltaui::testing::Harness;
-use deltaui::{Stats, with_tree};
+use deltaui::low_level::{Stats, with_tree};
 
 struct Counting;
 static ALLOCS: AtomicUsize = AtomicUsize::new(0);
@@ -646,9 +646,9 @@ fn main() {
             std::mem::size_of::<deltaui::Style>(),
             std::mem::size_of::<deltaui::taffy::Style>(),
             std::mem::size_of::<Theme>(),
-            std::mem::size_of::<deltaui::Handlers>(),
-            std::mem::size_of::<deltaui::Spec>(),
-            std::mem::size_of::<deltaui::TextStyle>());
+            std::mem::size_of::<deltaui::low_level::Handlers>(),
+            std::mem::size_of::<deltaui::low_level::Spec>(),
+            std::mem::size_of::<deltaui::low_level::TextStyle>());
     }
     if run("mem") {
         mem(2_000);

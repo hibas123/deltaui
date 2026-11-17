@@ -774,7 +774,7 @@ checksum = "be1e0bca6c3637f992fc1cc7cbc52a78c1ef6db076dbf1059c4323d6a2048376"
 
 [[package]]
 name = "deltaui"
-version = "0.0.38"
+version = "0.1.0"
 dependencies = [
  "accesskit",
  "accesskit_unix",
@@ -785,7 +785,6 @@ dependencies = [
  "deltaui_imaging_vello_hybrid",
  "deltaui_macros",
  "deltaui_reactive",
- "deltaui_ui_events_winit",
  "deltaui_winit",
  "image",
  "imaging",
@@ -808,6 +807,7 @@ dependencies = [
  "tracing",
  "ui-events",
  "ui-events-web",
+ "unicode-segmentation",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "wayland-backend",
@@ -861,7 +861,7 @@ dependencies = [
 
 [[package]]
 name = "deltaui_macros"
-version = "0.0.38"
+version = "0.1.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -870,24 +870,13 @@ dependencies = [
 
 [[package]]
 name = "deltaui_reactive"
-version = "0.0.38"
+version = "0.1.0"
 dependencies = [
  "indexmap",
  "js-sys",
  "rustc-hash 2.1.3",
  "slotmap",
  "wasm-bindgen",
- "web-time",
-]
-
-[[package]]
-name = "deltaui_ui_events_winit"
-version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f08e085ba2888790530a47c1991712c5224e604f6f82e622dc2cec788844f99d"
-dependencies = [
- "deltaui_winit",
- "ui-events",
  "web-time",
 ]
 

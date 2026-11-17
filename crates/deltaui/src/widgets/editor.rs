@@ -6,7 +6,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
-use crate::paint_util::{BrushIndex, render_text};
+use crate::paint_util::{BrushIndex, render_text, render_text_lines};
 use accesskit::Role;
 use deltaui_reactive::{Effect, Signal};
 use kurbo::{Affine, Point, Rect};
@@ -111,6 +111,8 @@ struct Ed {
     size: (f64, f64),
     explicit_size: Option<f32>,
     applied_size: f32,
+    /// The width the editor lays out for (`set_width` re-shapes the whole text, even unchanged).
+    applied_width: Option<Option<f32>>,
     mono: bool,
     family: Option<&'static str>,
 }
@@ -148,6 +150,7 @@ impl Ed {
             size: (0.0, 0.0),
             explicit_size: cfg.font_size,
             applied_size: size,
+            applied_width: None,
             mono: cfg.mono,
             family: cfg.family,
         };
@@ -301,8 +304,11 @@ impl Ed {
 
     fn prepare_layout(&mut self, width: Option<f32>) {
         self.sync_size();
-        self.editor
-            .set_width(if self.multiline { width } else { None });
+        let width = if self.multiline { width } else { None };
+        if self.applied_width != Some(width) {
+            self.applied_width = Some(width);
+            self.editor.set_width(width);
+        }
         with_fonts(|fo| {
             self.editor.layout(&mut fo.fcx, &mut fo.lcx);
         });
@@ -472,7 +478,11 @@ impl Ed {
         }
         if self.focused && !disabled {
             let sel = t.accent.with_alpha(0.35);
+            let (top, bottom) = (self.scroll.1, self.scroll.1 + size.height);
             for (rect, _) in self.editor.selection_geometry().iter() {
+                if rect.y1 < top || rect.y0 > bottom {
+                    continue;
+                }
                 p.fill(
                     Rect::new(rect.x0, rect.y0, rect.x1, rect.y1) + origin.translation(),
                     sel,
@@ -489,7 +499,9 @@ impl Ed {
         with_fonts(|fo| {
             // The layout is borrowed from the editor, so it is drawn inside the closure.
             let l = self.editor.layout(&mut fo.fcx, &mut fo.lcx);
-            render_text(p, origin, l, &[Brush::Solid(color)], false);
+            let top = self.scroll.1 as f32;
+            let visible = Some((top, top + size.height as f32));
+            render_text_lines(p, origin, l, &[Brush::Solid(color)], false, visible);
         });
         if self.focused
             && self.caret_on
