@@ -2,8 +2,8 @@
 //! appended with the right translation. Off-screen nodes are skipped.
 
 use crate::paint_util::{
-    paint_accent_bar, paint_background, paint_border, paint_box_shadow, paint_corner_marks,
-    render_text,
+    paint_accent_bar, paint_background, paint_background_sides, paint_border, paint_border_sides,
+    paint_box_shadow, paint_corner_marks, render_text,
 };
 use imaging::Painter;
 use imaging::record::Scene;
@@ -341,11 +341,20 @@ impl Tree {
             if let Some(shadow) = style.shadow {
                 paint_box_shadow(&mut p.as_dyn(), bbox, &shadow, &radius);
             }
-            if let Some(bg) = &style.background {
-                paint_background(&mut p.as_dyn(), bbox, bg, &width, &radius);
-            }
-            if let Some(color) = style.border_color {
-                paint_border(&mut p.as_dyn(), bbox, &color, &width, &radius);
+            if let Some(sides) = style.border_sides {
+                if let Some(bg) = &style.background {
+                    paint_background_sides(&mut p.as_dyn(), bbox, bg, sides, &radius);
+                }
+                if let Some(color) = style.border_color {
+                    paint_border_sides(&mut p.as_dyn(), bbox, &color, sides, &radius);
+                }
+            } else {
+                if let Some(bg) = &style.background {
+                    paint_background(&mut p.as_dyn(), bbox, bg, &width, &radius);
+                }
+                if let Some(color) = style.border_color {
+                    paint_border(&mut p.as_dyn(), bbox, &color, &width, &radius);
+                }
             }
             if let Some(bar) = &style.accent_bar {
                 paint_accent_bar(&mut p.as_dyn(), bbox, bar, &radius);

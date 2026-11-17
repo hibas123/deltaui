@@ -49,6 +49,25 @@ let row = ui! {
 # }
 ```
 
+Gradients, borders per side, margins, height limits, aspect ratio and absolute placement are
+styles too:
+
+```rust,no_run
+# use deltaui::prelude::*;
+# fn main() {
+let header = container(text("Inbox")).style(|s| {
+    s.linear_gradient(90.0, [hex(0x6366f1), hex(0xec4899)])
+        .border_each(0.0, 0.0, 1.0, 0.0, theme().border)
+        .margin_xy(0.0, 8.0)
+});
+let video = container(empty()).style(|s| s.fill_width().aspect_ratio(16.0 / 9.0).max_height(360.0));
+let card = column((
+    text("Photo"),
+    text("New").style(|s| s.absolute(Inset::new().top(8.0).right(8.0))),
+));
+# }
+```
+
 ## Motion
 
 State changes move instead of snapping. Styles with hover, press or focus states fade between

@@ -27,6 +27,7 @@ pub fn layout() -> impl View {
                     tab_button(0, "Grid"),
                     tab_button(1, "Overlay"),
                     tab_button(2, "Split"),
+                    tab_button(3, "Shape"),
                 },
                 switcher(move || tab.get()) {
                     card {
@@ -63,6 +64,7 @@ pub fn layout() -> impl View {
                         )
                         .fraction(0.4)
                     },
+                    card { shape() },
                 },
                 collapsible("Details (collapsible)", collapsed: true) {
                     text("Collapsible sections keep their content alive."),
@@ -76,4 +78,62 @@ pub fn layout() -> impl View {
             }
         }
     }
+}
+
+/// Gradients, per-side borders, margins, height limits, aspect ratio and absolute placement.
+fn shape() -> impl View {
+    let t = theme();
+    column((
+        container(text("A gradient header").style(|s| s.color(Color::WHITE))).style(|s| {
+            s.padding_xy(16.0, 12.0)
+                .rounded_large()
+                .linear_gradient(90.0, [hex(0x6366f1), hex(0xec4899)])
+        }),
+        row((
+            text("Underlined").style(move |s| {
+                s.padding_xy(4.0, 6.0)
+                    .border_each(0.0, 0.0, 2.0, 0.0, t.accent)
+            }),
+            text("Left bar").style(move |s| {
+                s.padding_xy(8.0, 6.0)
+                    .background(t.control)
+                    .border_each(0.0, 0.0, 0.0, 4.0, t.warning)
+            }),
+            text("Margin 12")
+                .style(move |s| s.padding(6.0).background(t.control).margin_xy(12.0, 0.0)),
+        ))
+        .style(|s| s.gap(0.0)),
+        row((
+            column((
+                container(empty()).style(move |s| {
+                    s.size(cap(200.0), 112.0)
+                        .background(t.surface)
+                        .border(1.0, t.border)
+                        .rounded()
+                }),
+                badge("New").style(|s| s.absolute(Inset::new().top(8.0).right(8.0))),
+                text("absolute").style(|s| s.absolute(Inset::new().left(10.0).bottom(8.0))),
+            )),
+            container(text("16 : 9").style(|s| s.color(Color::WHITE))).style(|s| {
+                s.width(cap(160.0))
+                    .aspect_ratio(16.0 / 9.0)
+                    .linear_gradient(180.0, [hex(0x0ea5e9), hex(0x1e3a8a)])
+                    .rounded()
+                    .padding(8.0)
+            }),
+        ))
+        .style(|s| s.gap(16.0)),
+        scroll(column(
+            (1..=12)
+                .map(|i| text(format!("max_height(120): line {i}")))
+                .collect::<Vec<_>>(),
+        ))
+        .style(move |s| {
+            s.max_height(120.0)
+                .background(t.control)
+                .rounded()
+                .padding(8.0)
+        }),
+    ))
+    .style(|s| s.gap(14.0))
 }

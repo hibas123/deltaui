@@ -257,8 +257,11 @@ impl GradientShape {
         let gradient_line_length = (size.width * sin_a).abs() + (size.height * cos_a).abs();
 
         let center = rect.center();
+        // PATCH (deltaui): the angle's direction is (sin A, -cos A) on the screen, whose y axis
+        // points down: 0 runs to the top, 180 to the bottom (the first stop was at the wrong end
+        // for vertical gradients).
         let x = sin_a * gradient_line_length / 2.0;
-        let y = cos_a * gradient_line_length / 2.0;
+        let y = -cos_a * gradient_line_length / 2.0;
 
         let start = Point::new(center.x - x, center.y - y);
         let end = Point::new(center.x + x, center.y + y);

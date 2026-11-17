@@ -228,6 +228,12 @@ button("Save").style(|s| {
 - Styles are typed: `padding`, `background`, `border`, `radius`, `shadow`, `width`,
   `height`, `gap`, `color`, … plus `hover`, `pressed`, `focused` and `disabled` variants.
 - A style closure that reads signals is reactive: `s.when(selected.get(), |s| …)`.
+- Beyond colors and boxes: `linear_gradient(degrees, [colors])` (or `background_gradient` with
+  any `Gradient`), `border_each(top, right, bottom, left, color)`, `margin`/`margin_xy`/
+  `margin_each`, `min_height`/`max_height`, `aspect_ratio(16.0 / 9.0)`, and
+  `absolute(Inset::new().top(8.0).right(8.0))`, which takes a widget out of the flow and places
+  it in its parent (a badge in a corner). The gallery's Layout page has a "Shape" tab with all
+  of them.
 - `Theme::dark()`, `Theme::light()` and `Theme::cybercore()` hold the design tokens: colors, the
   base radius, text size and spacing, plus the shape of corners and borders, shadows, the dialog
   scrim, terminal colors and a style per widget (`Components`). `set_theme(...)` restyles the

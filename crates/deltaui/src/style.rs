@@ -39,6 +39,17 @@ pub struct Style {
     pub(crate) height: Option<Dim>,
     pub(crate) max_width: Option<f64>,
     pub(crate) min_width: Option<f64>,
+    pub(crate) max_height: Option<f64>,
+    pub(crate) min_height: Option<f64>,
+    /// Width divided by height.
+    pub(crate) aspect_ratio: Option<f64>,
+    /// Space outside the border: top, right, bottom, left.
+    pub(crate) margin: Option<[f64; 4]>,
+    /// A border of its own width on each side (top, right, bottom, left), instead of
+    /// `border_width`.
+    pub(crate) border_sides: Option<[f64; 4]>,
+    /// Placed at these distances from the parent's edges, out of the flow of its siblings.
+    pub(crate) inset: Option<Inset>,
     pub(crate) gap: Option<Gap>,
     pub(crate) color: Option<ContentColor>,
     pub(crate) opacity: Option<f32>,
@@ -56,6 +67,72 @@ pub struct Style {
     /// Where `fill_width` was called (for the migration report, see `testing::fill_width_report`).
     #[cfg(feature = "testing")]
     pub(crate) fill_loc: Option<&'static std::panic::Location<'static>>,
+}
+
+/// Distances from the edges of the parent for [`Style::absolute`]; unset sides follow from the
+/// size. `Inset::new().top(8.0).right(8.0)` is the top right corner, `Inset::all(0.0)` covers the
+/// parent.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Inset {
+    /// Distance from the parent's top edge.
+    pub top: Option<f64>,
+    /// Distance from the parent's right edge.
+    pub right: Option<f64>,
+    /// Distance from the parent's bottom edge.
+    pub bottom: Option<f64>,
+    /// Distance from the parent's left edge.
+    pub left: Option<f64>,
+}
+
+impl Inset {
+    /// No side set: where it would be in the flow.
+    pub const fn new() -> Self {
+        Self {
+            top: None,
+            right: None,
+            bottom: None,
+            left: None,
+        }
+    }
+
+    /// `px` from every edge (`Inset::all(0.0)` covers the parent).
+    pub const fn all(px: f64) -> Self {
+        Self {
+            top: Some(px),
+            right: Some(px),
+            bottom: Some(px),
+            left: Some(px),
+        }
+    }
+
+    /// Its top left corner at (`x`, `y`) in the parent.
+    pub const fn at(x: f64, y: f64) -> Self {
+        Self::new().left(x).top(y)
+    }
+
+    /// With the distance from the top edge.
+    pub const fn top(mut self, px: f64) -> Self {
+        self.top = Some(px);
+        self
+    }
+
+    /// With the distance from the right edge.
+    pub const fn right(mut self, px: f64) -> Self {
+        self.right = Some(px);
+        self
+    }
+
+    /// With the distance from the bottom edge.
+    pub const fn bottom(mut self, px: f64) -> Self {
+        self.bottom = Some(px);
+        self
+    }
+
+    /// With the distance from the left edge.
+    pub const fn left(mut self, px: f64) -> Self {
+        self.left = Some(px);
+        self
+    }
 }
 
 /// A shadow behind the glyphs of a text; see [`Style::text_shadow`].
@@ -153,10 +230,109 @@ impl Style {
         self
     }
 
+    /// A gradient as the background:
+    /// `s.background_gradient(Gradient::new_linear(0.0).with_stops([top, bottom]))`. See also
+    /// [`linear_gradient`](Self::linear_gradient).
+    pub fn background_gradient(mut self, gradient: crate::properties::types::Gradient) -> Self {
+        self.background = Some(Background::Gradient(gradient));
+        self
+    }
+
+    /// A linear gradient background through `colors`, evenly spaced, at `degrees` the way CSS
+    /// measures it: 180 runs from top to bottom, 90 from left to right.
+    ///
+    /// ```no_run
+    /// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+    /// # use deltaui::prelude::*;
+    /// # fn main() { let _ = {
+    /// container(text("Header")).style(|s| s.linear_gradient(90.0, [hex(0x6366f1), hex(0xec4899)]))
+    /// # }; }
+    /// ```
+    pub fn linear_gradient<const N: usize>(self, degrees: f64, colors: [Color; N]) -> Self {
+        self.background_gradient(
+            crate::properties::types::Gradient::new_linear(degrees.to_radians())
+                .with_stops(colors.as_slice()),
+        )
+    }
+
     /// A border of `width` px in `color`.
     pub fn border(mut self, width: f64, color: Color) -> Self {
         self.border_width = Some(BorderWidth::all(Length::px(width)));
+        self.border_sides = None;
         self.border_color = Some(BorderColor::new(color));
+        self
+    }
+
+    /// A border of its own width on each side, in `color`: `border_each(0.0, 0.0, 1.0, 0.0, c)`
+    /// is a line under the widget.
+    pub fn border_each(
+        mut self,
+        top: f64,
+        right: f64,
+        bottom: f64,
+        left: f64,
+        color: Color,
+    ) -> Self {
+        self.border_sides = Some([top, right, bottom, left].map(|w| w.max(0.0)));
+        self.border_width = None;
+        self.border_color = Some(BorderColor::new(color));
+        self
+    }
+
+    /// Space around the widget, outside its border (the same on every side). Unlike a parent's
+    /// gap it belongs to the widget; negative values pull it over its neighbors.
+    pub fn margin(self, px: f64) -> Self {
+        self.margin_each(px, px, px, px)
+    }
+
+    /// Space around the widget: `horizontal` left and right, `vertical` above and below.
+    pub fn margin_xy(self, horizontal: f64, vertical: f64) -> Self {
+        self.margin_each(vertical, horizontal, vertical, horizontal)
+    }
+
+    /// Space around the widget, per side.
+    pub fn margin_each(mut self, top: f64, right: f64, bottom: f64, left: f64) -> Self {
+        self.margin = Some([top, right, bottom, left]);
+        self
+    }
+
+    /// The tallest this may get (logical px); content beyond it overflows (put it in a
+    /// [`scroll`](crate::scroll) to scroll).
+    pub fn max_height(mut self, px: f64) -> Self {
+        self.max_height = Some(px);
+        self
+    }
+
+    /// The shortest this may get (logical px).
+    pub fn min_height(mut self, px: f64) -> Self {
+        self.min_height = Some(px);
+        self
+    }
+
+    /// Keeps width ÷ height at `ratio` (16.0 / 9.0 for video) when one of them is free: a
+    /// `fill_width()` box with `aspect_ratio(2.0)` is half as tall as it is wide.
+    pub fn aspect_ratio(mut self, ratio: f64) -> Self {
+        self.aspect_ratio = (ratio > 0.0 && ratio.is_finite()).then_some(ratio);
+        self
+    }
+
+    /// Takes the widget out of the flow of its siblings and places it at the distances `inset`
+    /// gives from its parent's edges (inside the parent's border): a badge in a corner, a
+    /// close button over an image. Later siblings are drawn over earlier ones.
+    ///
+    /// ```no_run
+    /// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+    /// # use deltaui::prelude::*;
+    /// # use deltaui::*;
+    /// # fn main() { let _ = {
+    /// column((
+    ///     container(empty()).style(|s| s.size(240.0, 160.0).background(theme().surface)),
+    ///     text("New").style(|s| s.absolute(Inset::new().top(8.0).right(8.0))),
+    /// ))
+    /// # }; }
+    /// ```
+    pub fn absolute(mut self, inset: Inset) -> Self {
+        self.inset = Some(inset);
         self
     }
 
@@ -240,6 +416,12 @@ impl Style {
             height,
             max_width,
             min_width,
+            max_height,
+            min_height,
+            aspect_ratio,
+            margin,
+            border_sides,
+            inset,
             gap,
             color,
             opacity,

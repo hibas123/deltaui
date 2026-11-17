@@ -164,7 +164,7 @@ pub use peniko;
 pub use peniko::Color;
 pub use router::{Location, Route, Router, link_to, navigate, router};
 pub use shortcuts::{Shortcut, ShortcutKey, on_key, on_shortcut};
-pub use style::{Style, Variant, animate_color, hex, rgb, rgba};
+pub use style::{Inset, Style, Variant, animate_color, hex, rgb, rgba};
 pub use system::{
     AppState, app_state, follow_system_font_scale, follow_system_theme, font_scale, on_pause,
     on_resume, prefers_dark,
@@ -209,9 +209,9 @@ pub mod prelude {
     // App, windows, theme, styles
     pub use crate::persist::{persist, persisted};
     pub use crate::{
-        App, Color, Style, Theme, UnitPoint, WindowHandle, WindowIcon, WindowLevel, WindowOptions,
-        close_window, hex, rgb, rgba, set_theme, space, theme, theme_with, update_theme,
-        use_window, window, window_drag_area,
+        App, Color, Inset, Style, Theme, Transition, UnitPoint, WindowHandle, WindowIcon,
+        WindowLevel, WindowOptions, close_window, hex, rgb, rgba, set_theme, space, theme,
+        theme_with, update_theme, use_window, window, window_drag_area,
     };
     // Views and control flow
     pub use crate::{

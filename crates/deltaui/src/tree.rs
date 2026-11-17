@@ -714,7 +714,11 @@ impl Tree {
     // ---- Creation
 
     /// A flex container (column by default).
-    pub fn new_box(&mut self, base: TStyle) -> NodeId {
+    pub fn new_box(&mut self, mut base: TStyle) -> NodeId {
+        // A containing block for absolute children, like every composed node (see `compose`).
+        if base.position == Position::Static {
+            base.position = Position::Relative;
+        }
         let id = self.taffy.new_leaf(base.clone()).unwrap();
         self.register(id, base)
     }
@@ -972,7 +976,15 @@ impl Tree {
             || n.style.border_width != style.border_width
             || n.style.gap != style.gap
             || n.style.width != style.width
-            || n.style.height != style.height;
+            || n.style.height != style.height
+            || n.style.min_width != style.min_width
+            || n.style.max_width != style.max_width
+            || n.style.min_height != style.min_height
+            || n.style.max_height != style.max_height
+            || n.style.aspect_ratio != style.aspect_ratio
+            || n.style.margin != style.margin
+            || n.style.border_sides != style.border_sides
+            || n.style.inset != style.inset;
         // Opacity and transform are applied when the window scene is put together: changing
         // them keeps the node's own cached scene.
         let layer_only = n.style.without_layer() == style.without_layer();
@@ -1057,6 +1069,36 @@ impl Tree {
                 top: w,
                 bottom: w,
             };
+        }
+        if let Some([top, right, bottom, left]) = st.border_sides {
+            s.border = taffy::Rect {
+                left: len(left),
+                right: len(right),
+                top: len(top),
+                bottom: len(bottom),
+            };
+        }
+        if let Some([top, right, bottom, left]) = st.margin {
+            let m = |v: f64| length(v as f32);
+            s.margin = taffy::Rect {
+                left: m(left),
+                right: m(right),
+                top: m(top),
+                bottom: m(bottom),
+            };
+        }
+        if let Some(inset) = st.inset {
+            let side = |v: Option<f64>| v.map_or(auto(), |v| length(v as f32));
+            s.position = Position::Absolute;
+            s.inset = taffy::Rect {
+                left: side(inset.left),
+                right: side(inset.right),
+                top: side(inset.top),
+                bottom: side(inset.bottom),
+            };
+        }
+        if let Some(a) = st.aspect_ratio {
+            s.aspect_ratio = Some(a as f32);
         }
         if let Some(g) = st.gap {
             let v = len(g.gap.get());
@@ -1164,6 +1206,12 @@ impl Tree {
         if let Some(m) = st.min_width {
             s.min_size.width = length(m as f32);
         }
+        if let Some(m) = st.max_height {
+            s.max_size.height = length(m as f32);
+        }
+        if let Some(m) = st.min_height {
+            s.min_size.height = length(m as f32);
+        }
         // A box in a column is as wide as its content, but never wider than the column (CSS's
         // fit-content): Taffy doesn't clamp a flex container to the room it is offered.
         if pdisp == Display::Flex
@@ -1254,6 +1302,11 @@ impl Tree {
         }
         if !n.shown {
             s.display = Display::None;
+        }
+        // Absolute children are placed in their parent (Taffy follows CSS: in the nearest
+        // positioned ancestor).
+        if s.position == Position::Static {
+            s.position = Position::Relative;
         }
         if self.taffy.style(id).map(|old| *old != s).unwrap_or(true) {
             self.taffy.set_style(id, s).unwrap();

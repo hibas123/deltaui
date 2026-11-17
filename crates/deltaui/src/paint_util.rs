@@ -261,3 +261,58 @@ pub fn paint_corner_marks(painter: &mut Painter<'_>, border_box: Rect, marks: &C
         painter.fill(rect, color).draw();
     }
 }
+
+/// The inside of a border with its own width per side (top, right, bottom, left): the box inset
+/// by them, each corner's radius less the wider of the two sides it joins.
+fn inside_sides(border_box: Rect, sides: [f64; 4], radius: &CornerRadius) -> kurbo::RoundedRect {
+    let [top, right, bottom, left] = sides;
+    let r = |corner: Length, a: f64, b: f64| (corner.get() - a.max(b)).max(0.0);
+    Rect::new(
+        border_box.x0 + left,
+        border_box.y0 + top,
+        (border_box.x1 - right).max(border_box.x0 + left),
+        (border_box.y1 - bottom).max(border_box.y0 + top),
+    )
+    .to_rounded_rect(kurbo::RoundedRectRadii::new(
+        r(radius.top_left, top, left),
+        r(radius.top_right, top, right),
+        r(radius.bottom_right, bottom, right),
+        r(radius.bottom_left, bottom, left),
+    ))
+}
+
+/// Paints the background inside a border with a width per side (see [`Style::border_each`](crate::Style::border_each)).
+pub(crate) fn paint_background_sides(
+    painter: &mut Painter<'_>,
+    border_box: Rect,
+    background: &Background,
+    sides: [f64; 4],
+    corner_radius: &CornerRadius,
+) {
+    if !background.is_visible() {
+        return;
+    }
+    let inside = inside_sides(border_box, sides, corner_radius);
+    let brush = background.get_peniko_brush_for_rect(inside.rect());
+    painter.fill(inside, &brush).draw();
+}
+
+/// Paints a border with a width per side: the rounded box less its inside.
+pub(crate) fn paint_border_sides(
+    painter: &mut Painter<'_>,
+    border_box: Rect,
+    border_color: &BorderColor,
+    sides: [f64; 4],
+    corner_radius: &CornerRadius,
+) {
+    if sides.iter().all(|w| *w <= 0.0) || !border_color.is_visible() {
+        return;
+    }
+    let outside = border_box.to_rounded_rect(corner_radius.radii_inset(Length::ZERO));
+    let mut ring = outside.to_path(0.1);
+    ring.extend(inside_sides(border_box, sides, corner_radius).to_path(0.1));
+    painter
+        .fill(&ring, border_color.color)
+        .fill_rule(Fill::EvenOdd)
+        .draw();
+}
