@@ -148,3 +148,28 @@ fn a_moved_row_keeps_its_state_and_the_focus() {
         "and it is first now"
     );
 }
+
+/// MIS-14: a keyed list that wraps onto several lines is `wrap(for_each(..))`; items keep their
+/// nodes when others come and go.
+#[test]
+fn a_keyed_list_wraps() {
+    let items = signal(vec![1, 2, 3, 4, 5, 6]);
+    let mut h = deltaui::testing::Harness::with_size(200, 300, move || {
+        wrap(for_each(
+            move || items.get(),
+            |i| *i,
+            |i| text(format!("item{i}")).style(|s| s.width(80.0)),
+        ))
+        .gap(8.0)
+    });
+    let row_of = |h: &deltaui::testing::Harness, i: u32| {
+        h.rect_of(h.find_text(&format!("item{i}")).unwrap()).y0
+    };
+    assert_eq!(row_of(&h, 1), row_of(&h, 2));
+    assert!(row_of(&h, 3) > row_of(&h, 1), "two per line");
+    let kept = h.find_text("item2").unwrap();
+    items.update(|v| v.insert(0, 0));
+    h.pump();
+    assert_eq!(h.find_text("item2"), Some(kept), "kept its node");
+    assert!(row_of(&h, 2) > row_of(&h, 0), "moved to the next line");
+}

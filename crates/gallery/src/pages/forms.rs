@@ -132,7 +132,38 @@ pub fn forms() -> impl View {
                         picture_view,
                     }
                 },
+                card { headers_and_money() },
             }
         }
     }
+}
+
+/// An editable key/value table, and money typed and shown in the current language.
+fn headers_and_money() -> impl View {
+    let headers = signal(vec![
+        ("Accept".to_string(), "application/json".to_string()),
+        ("X-Trace".to_string(), "on".to_string()),
+    ]);
+    let price = signal(String::from("1234,5"));
+    let shown = move || match deltaui::i18n::parse_money(&price.get(), "EUR") {
+        Some(cents) => format!(
+            "{} · {} · {}",
+            deltaui::i18n::format_money(cents, "EUR"),
+            deltaui::i18n::format_money(cents, "USD"),
+            deltaui::i18n::format_money(cents * 160, "JPY"),
+        ),
+        None => "not an amount".into(),
+    };
+    column((
+        text("Request headers").bold(),
+        deltaui::key_value_editor(headers)
+            .keys(&["Accept", "Authorization", "Content-Type", "X-Trace"])
+            .headers("Header", "Value"),
+        text(move || format!("{} headers", headers.with(Vec::len)))
+            .style(|s| s.color(theme().text_muted)),
+        text("Price").bold(),
+        text_input(price).style(|s| s.width(cap(200.0))),
+        text(shown).style(|s| s.color(theme().text_muted)),
+    ))
+    .style(|s| s.gap(8.0).width(cap(480.0)))
 }

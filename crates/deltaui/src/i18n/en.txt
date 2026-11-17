@@ -6,6 +6,7 @@ ui.search = Search
 ui.close = Close
 ui.dismiss = Dismiss
 ui.remove = Remove
+ui.add_row = Add
 ui.more = More
 ui.show_password = Show password
 ui.hide_password = Hide password

@@ -631,6 +631,165 @@ pub fn format_number(n: f64, max_decimals: usize) -> String {
     format_number_in(&locale(), n, max_decimals)
 }
 
+/// Digits of a currency's minor unit (ISO 4217): 0 for the yen, 3 for the dinars, else 2.
+pub fn currency_digits(currency: &str) -> u32 {
+    match currency.to_ascii_uppercase().as_str() {
+        "JPY" | "KRW" | "VND" | "CLP" | "ISK" | "PYG" | "UGX" | "XAF" | "XOF" | "HUF" => 0,
+        "BHD" | "KWD" | "OMR" | "JOD" | "TND" | "LYD" | "IQD" => 3,
+        _ => 2,
+    }
+}
+
+fn currency_symbol(currency: &str) -> Option<&'static str> {
+    Some(match currency.to_ascii_uppercase().as_str() {
+        "EUR" => "€",
+        "USD" => "$",
+        "GBP" => "£",
+        "JPY" => "¥",
+        "INR" => "₹",
+        "KRW" => "₩",
+        "PLN" => "zł",
+        "RUB" => "₽",
+        "UAH" => "₴",
+        "TRY" => "₺",
+        "ILS" => "₪",
+        "BRL" => "R$",
+        _ => return None,
+    })
+}
+
+fn group_digits(digits: &str, group: &str) -> String {
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push_str(group);
+        }
+        out.push(c);
+    }
+    out
+}
+
+fn format_money_in(locale: &str, minor: i64, currency: &str) -> String {
+    let (group, decimal) = separators(locale);
+    let digits = currency_digits(currency);
+    let abs = minor.unsigned_abs();
+    let scale = 10u64.pow(digits);
+    let whole = group_digits(&(abs / scale).to_string(), group);
+    let amount = if digits == 0 {
+        whole
+    } else {
+        format!(
+            "{whole}{decimal}{:0width$}",
+            abs % scale,
+            width = digits as usize
+        )
+    };
+    let sign = if minor < 0 { "-" } else { "" };
+    let lang = normalize(locale);
+    let lang = lang.split('-').next().unwrap_or("");
+    // English and East Asian languages put the symbol first; most others after, with a space.
+    let before =
+        matches!(lang, "en" | "ja" | "zh" | "ko" | "he" | "th" | "hi" | "") || lang == "nl";
+    match (currency_symbol(currency), before) {
+        (Some(sym), true) if lang == "nl" => format!("{sym}\u{a0}{sign}{amount}"),
+        (Some(sym), true) => format!("{sign}{sym}{amount}"),
+        (None, true) => format!("{sign}{}\u{a0}{amount}", currency.to_ascii_uppercase()),
+        (sym, false) => format!(
+            "{sign}{amount}\u{a0}{}",
+            sym.map_or_else(|| currency.to_ascii_uppercase(), str::to_owned)
+        ),
+    }
+}
+
+/// An amount of money in minor units (cents) as the current language writes it:
+/// `format_money(123450, "EUR")` is `€1,234.50` in English, `1.234,50 €` in German. The digits
+/// after the separator follow the currency (none for the yen). Reactive like [`Tr::get`].
+pub fn format_money(minor: i64, currency: &str) -> String {
+    format_money_in(&locale(), minor, currency)
+}
+
+fn parse_number_in(locale: &str, input: &str) -> Option<f64> {
+    let (_, decimal) = separators(locale);
+    // A currency sign or code, and the minus, before or after the digits.
+    let outer = |c: char| {
+        c.is_alphabetic()
+            || c.is_whitespace()
+            || matches!(
+                c,
+                '-' | '−' | '€' | '$' | '£' | '¥' | '₹' | '₩' | '₽' | '₴' | '₺' | '₪'
+            )
+    };
+    let t = input.trim();
+    let start = t.find(|c: char| !outer(c)).unwrap_or(t.len());
+    let negative = t[..start].contains(['-', '−']);
+    let core = t[start..].trim_end_matches(outer);
+    let mut cleaned = String::new();
+    for c in core.chars() {
+        match c {
+            '0'..='9' | '.' | ',' => cleaned.push(c),
+            // Group separators that are spaces or apostrophes.
+            _ if c.is_whitespace() || matches!(c, '\'' | '’' | '\u{202f}') => {}
+            _ => return None,
+        }
+    }
+    if cleaned.is_empty() {
+        return None;
+    }
+    let (commas, dots) = (cleaned.matches(',').count(), cleaned.matches('.').count());
+    let decimal_sep = match (commas, dots) {
+        (0, 0) => None,
+        // Both: the last one is the decimal separator.
+        (_, _) if commas > 0 && dots > 0 => {
+            if cleaned.rfind(',') > cleaned.rfind('.') {
+                Some(',')
+            } else {
+                Some('.')
+            }
+        }
+        // One kind, several times: grouping.
+        (n, 0) | (0, n) if n > 1 => None,
+        // One separator once: the language's decimal one, or a group of exactly three digits.
+        _ => {
+            let sep = if commas == 1 { ',' } else { '.' };
+            let after = cleaned.len() - cleaned.find(sep).unwrap() - 1;
+            if decimal.starts_with(sep) || after != 3 {
+                Some(sep)
+            } else {
+                None
+            }
+        }
+    };
+    let normalized: String = cleaned
+        .chars()
+        .filter_map(|c| match c {
+            '.' | ',' if Some(c) == decimal_sep => Some('.'),
+            '.' | ',' => None,
+            c => Some(c),
+        })
+        .collect();
+    let value: f64 = normalized.parse().ok()?;
+    value
+        .is_finite()
+        .then_some(if negative { -value } else { value })
+}
+
+/// A number as people type it in the current language: `1,234.5` or `1.234,5`, `1 234,5`,
+/// `12,50 €`. Grouping separators, spaces and currency signs are skipped; with both `.` and
+/// `,` the last one is the decimal separator; a single one is decimal unless it is the
+/// language's grouping separator before exactly three digits. `None` for anything else.
+pub fn parse_number(input: &str) -> Option<f64> {
+    parse_number_in(&locale(), input)
+}
+
+/// An amount of money typed in the current language, in minor units of `currency`:
+/// `parse_money("12,50 €", "EUR")` is `Some(1250)` in German. Rounded to the currency's
+/// digits.
+pub fn parse_money(input: &str, currency: &str) -> Option<i64> {
+    let value = parse_number(input)?;
+    let minor = (value * 10f64.powi(currency_digits(currency) as i32)).round();
+    (minor.abs() < 9.0e15).then_some(minor as i64)
+}
+
 /// How much of a date [`format_date`] writes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DateStyle {
@@ -673,6 +832,49 @@ pub fn weekday_short(weekday: u8) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn money_is_written_as_the_language_does() {
+        assert_eq!(super::format_money_in("en", 123450, "EUR"), "€1,234.50");
+        assert_eq!(super::format_money_in("en-US", -500, "usd"), "-$5.00");
+        assert_eq!(
+            super::format_money_in("de", 123450, "EUR"),
+            "1.234,50\u{a0}€"
+        );
+        assert_eq!(super::format_money_in("de", 5, "EUR"), "0,05\u{a0}€");
+        assert_eq!(
+            super::format_money_in("fr", 123450, "CHF"),
+            "1\u{202f}234,50\u{a0}CHF"
+        );
+        assert_eq!(
+            super::format_money_in("en", 123450, "CHF"),
+            "CHF\u{a0}1,234.50"
+        );
+        assert_eq!(super::format_money_in("ja", 1500, "JPY"), "¥1,500");
+        assert_eq!(super::format_money_in("en", 1500, "KWD"), "KWD\u{a0}1.500");
+    }
+
+    #[test]
+    fn numbers_are_read_as_people_type_them() {
+        let en = |s| super::parse_number_in("en", s);
+        let de = |s| super::parse_number_in("de", s);
+        assert_eq!(en("1,234.5"), Some(1234.5));
+        assert_eq!(en("1,234"), Some(1234.0), "English grouping");
+        assert_eq!(de("1,234"), Some(1.234), "German decimal");
+        assert_eq!(de("1.234"), Some(1234.0), "German grouping");
+        assert_eq!(de("1.234,50 €"), Some(1234.5));
+        assert_eq!(en("12.5"), Some(12.5));
+        assert_eq!(en("12,50"), Some(12.5), "two digits after: decimal");
+        assert_eq!(de("1 299,00"), Some(1299.0));
+        assert_eq!(en("1,000,000"), Some(1e6));
+        assert_eq!(en("-€3.10"), Some(-3.1));
+        assert_eq!(en("CHF 1'234.50"), Some(1234.5));
+        assert_eq!(en(""), None);
+        assert_eq!(en("12 kg"), Some(12.0), "a unit after the digits");
+        assert_eq!(en("12a3"), None, "but not between them");
+        assert_eq!(en("€-3.10"), Some(-3.1));
+        assert_eq!(en("1/2"), None);
+    }
+
     use super::*;
 
     #[test]

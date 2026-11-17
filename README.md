@@ -387,6 +387,7 @@ Every widget is a function returning a `View`; the full signatures are in the ru
 | `search_field` | Magnifier, clear button, Escape to clear |
 | `number_input` | Stepper field with a range |
 | `tag_input` | List of tags as removable chips |
+| `key_value_editor` | Editable key/value rows (a field or a choice of keys, a value field, add and remove), bound to a `Signal<Vec<(String, String)>>` |
 | `checkbox`, `switch` | Boolean; a checkbox can show a third, box state (see below) |
 | `radio_group`, `segmented` | One of several options |
 | `select`, `dropdown`, `dropdown_dynamic` | Dropdowns (by index, by value, options from a function) |
@@ -639,6 +640,8 @@ i18n::use_system_locale();                      // or i18n::set_locale("de")
 text(t("welcome").arg("name", user));           // follows set_locale at runtime
 text(move || t("files").count(n.get()).get());  // "1 Datei" / "1.234 Dateien"
 i18n::format_number(1234.5, 2);                 // 1,234.5 / 1.234,5 / 1 234,5
+i18n::format_money(123450, "EUR");              // €1,234.50 / 1.234,50 € (cents in, yen without)
+i18n::parse_money("1.234,50 €", "EUR");         // Some(123450); parse_number reads plain numbers
 i18n::format_date(date, DateStyle::Long);       // October 15, 2026 / 15. Oktober 2026
 ```
 

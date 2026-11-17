@@ -264,6 +264,19 @@ crate::view::modifiers!(widget RangeSliderView);
 /// }
 /// # }; }
 /// ```
+///
+/// For items from a list, wrap a keyed [`for_each`](crate::for_each): items that stay keep
+/// their nodes (and state) when others come and go, nothing is rebuilt.
+///
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// let tags = signal(vec!["rust".to_string(), "gui".to_string()]);
+/// wrap(for_each(move || tags.get(), |t| t.clone(), |t| chip(t))).gap(6.0)
+/// # }; }
+/// ```
 pub fn wrap<C: ViewSeq>(children: C) -> WrapView<C> {
     WrapView {
         mods: Default::default(),
