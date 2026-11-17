@@ -23,6 +23,7 @@ pub(crate) enum Page {
     Charts,
     Nodes,
     Gestures,
+    Motion,
     Windows,
     Theme,
     Languages,
@@ -50,6 +51,7 @@ pub(crate) const PAGES: &[(Page, &str)] = &[
     (Page::Charts, "charts"),
     (Page::Nodes, "nodes"),
     (Page::Gestures, "gestures"),
+    (Page::Motion, "motion"),
     (Page::Windows, "windows"),
     (Page::Theme, "theme"),
     (Page::Languages, "languages"),
@@ -145,6 +147,7 @@ fn page_icon(page: Page) -> &'static str {
         Page::Gestures => nav_svg!(
             r#"<path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"/>"#
         ),
+        Page::Motion => nav_svg!(r#"<path d="M3 12h4l3-8 4 16 3-8h4"/>"#),
         Page::Windows => {
             nav_svg!(r#"<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/>"#)
         }
@@ -174,6 +177,7 @@ fn section_of(page: Page) -> &'static str {
         | Page::Charts
         | Page::Nodes
         | Page::Gestures
+        | Page::Motion
         | Page::Windows => "interface",
         Page::Theme | Page::Languages => "app",
         #[cfg(feature = "bench")]

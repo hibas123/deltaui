@@ -59,6 +59,15 @@ ones.
 `terminal: TerminalColors` sets the colors of the `terminal` widget; every unset one is taken
 from the theme's other colors, so Cybercore sets only its greens.
 
+### Motion
+
+`motion: Motion { state, movement, presence }`, each a `Transition` (a duration and an
+easing). `state` is used by every style with hover, press or focus states that has no
+transition of its own and by the color changes of the built-in widgets (120 ms); `movement` by
+things that move or change size, such as a switch's knob (200 ms); `presence` by enter and exit
+looks: dialogs, menus, toasts (160 ms). `Motion::NONE` makes a theme without motion. Under
+`reduced_motion()` everything snaps, whatever the theme says.
+
 ### Components: a style per widget
 
 `Theme::components` holds one `Style` for each widget that has a name in it: `button`,

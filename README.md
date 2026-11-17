@@ -246,6 +246,36 @@ button("Save").style(|s| {
 - The gallery's "Theme editor" page edits every token live; `theme().to_rust()` (also behind its
   "Copy theme" button) gives the result as Rust code to paste into your app.
 
+### Motion
+
+```rust
+// Hover, press and focus states fade by themselves (the theme's `motion.state`, 120 ms).
+// A style that changes with a signal moves when it asks for a transition:
+container(text("Row")).style(move |s| {
+    s.background(if selected.get() { theme().accent } else { theme().surface })
+        .transition(theme().motion.state)
+});
+// Coming in and going out (`show`, `for_each`, layers):
+card(text("Saved")).style(|s| s.enter(|s| s.opacity(0.0).translate(0.0, 8.0)).exit(|s| s.opacity(0.0)));
+// Values a style can't move by itself:
+let width = motion_tween(|| theme().motion.movement, move || if open.get() { 240.0 } else { 0.0 });
+```
+
+- `Style::transition(Transition)` moves colors, opacity, `translate`/`scale`/`rotate`, the corner
+  radius and the shadow from the old look to the new one; sizes and padding snap.
+  `Transition::NONE` turns the default for states off.
+- `enter(..)` is the look a node comes in from, `exit(..)` the one it goes to when it is removed:
+  it stays painted where it was, out of layout and input, until it gets there. `fade()` is both
+  at opacity 0.
+- The theme's `motion: Motion { state, movement, presence }` sets the durations (120, 200 and
+  160 ms, ease-out); `Motion::NONE` turns motion off for a theme.
+- The built-in widgets move: hover and press colors, the switch's knob, checkbox and radio
+  marks, tabs, collapsible bodies, dialogs, menus, popovers and toasts (fade), drawers (slide).
+- `reduced_motion()` is a signal: the browser's `prefers-reduced-motion`,
+  `DELTAUI_REDUCED_MOTION=1`, or `set_reduced_motion(true)`. While it is on everything snaps.
+  The test harness starts with it on, so frames show where a change ends up;
+  `h.set_motion(true)` and `h.animate(ms)` test the motion itself.
+
 ### Transparent windows and blur
 
 ```rust
@@ -1134,6 +1164,7 @@ Most apps don't need the tree: `.clip()` cuts off what a view draws outside its 
 ## Known gaps
 
 - Screen readers: text selection and caret, live regions, and a test with a real screen reader are missing.
+- "Reduce motion" is read from the system only in browsers so far; on the desktop and Android it comes with the settings portal (MIS-07). Sizes don't animate by themselves (use `motion_tween`).
 - Drag out of the app into the OS works on Wayland and the web; Windows (OLE), macOS and X11 are missing.
 - Android: only arm64 is built, and there is no touch-specific styling yet. The Android CI workflow has not run yet.
 - Background blur on Windows (acrylic) and in the browser (`backdrop-filter`) is compiled but not visually checked; the web canvas cannot be transparent yet.

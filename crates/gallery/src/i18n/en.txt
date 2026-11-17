@@ -16,6 +16,7 @@ nav.canvas = Canvas
 nav.charts = Charts
 nav.nodes = Node editor
 nav.gestures = Gestures & drop
+nav.motion = Motion
 nav.windows = Windows
 nav.theme = Theme editor
 nav.languages = Languages

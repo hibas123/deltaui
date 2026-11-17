@@ -211,9 +211,13 @@ pub(crate) fn open_overlay(
             },
             ..Default::default()
         });
+        // The whole layer (scrim and content) fades in, and out when it closes.
+        let look = Style::default().fade();
         if scrimmed {
-            t.set_style(root, Style::default().background(scrim));
+            t.set_style(root, look.background(scrim));
             t.set_block(root, true);
+        } else {
+            t.set_style(root, look);
         }
         t.add_child(root, content);
         if !spec.passive {
@@ -741,6 +745,12 @@ mod slide {
                     .duration_since(last_tick.replace(now))
                     .as_secs_f64()
                     .min(0.05);
+                // Under reduced motion it gets where it goes in one step.
+                let slide = if crate::motion::reduced_motion().get_untracked() {
+                    1e-9
+                } else {
+                    SLIDE
+                };
                 let mut st = tick_state.borrow_mut();
                 let alive = with_tree(|t| t.exists(content));
                 if !alive {
@@ -755,7 +765,7 @@ mod slide {
                 }
                 match st.mode {
                     Mode::Opening(p) => {
-                        let p = (p + dt / SLIDE).min(1.0);
+                        let p = (p + dt / slide).min(1.0);
                         st.hidden = 1.0 - p * (2.0 - p);
                         st.mode = if p >= 1.0 {
                             Mode::Idle
@@ -764,7 +774,7 @@ mod slide {
                         };
                     }
                     Mode::Settle(target) => {
-                        let step = dt / SLIDE;
+                        let step = dt / slide;
                         st.hidden = if target > st.hidden {
                             (st.hidden + step).min(target)
                         } else {

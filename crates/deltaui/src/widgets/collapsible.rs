@@ -69,18 +69,34 @@ impl crate::view::Widget for CollapsibleView {
             .unwrap_or_else(|| Signal::new(self.initially_open));
         let body = self.child;
         let body_node = body.id;
+        // The body fades in when it opens and out before it closes (the height snaps).
+        let level = crate::motion::motion_tween(
+            || theme().motion.state,
+            move || if open.get() { 1.0 } else { 0.0 },
+        );
+        let fade = with_tree(|t| t.add_style_layer(body_node));
         let applied = Rc::new(Cell::new(None::<bool>));
-        let apply = move |is_open: bool| {
-            if applied.replace(Some(is_open)) != Some(is_open) {
-                with_tree(|t| {
-                    if t.exists(body_node) {
-                        t.set_displayed(body_node, is_open);
-                    }
-                });
-            }
+        let apply = move |shown: bool, k: f64| {
+            with_tree(|t| {
+                if !t.exists(body_node) {
+                    return;
+                }
+                if applied.replace(Some(shown)) != Some(shown) {
+                    t.set_displayed(body_node, shown);
+                }
+                let look = if k < 1.0 {
+                    crate::Style::default().opacity(k as f32)
+                } else {
+                    crate::Style::default()
+                };
+                t.set_style_layer(body_node, fade, look);
+            });
         };
-        apply(open.get_untracked());
-        deltaui_reactive::Effect::new(move || apply(open.get()));
+        apply(open.get_untracked(), level.get_untracked());
+        deltaui_reactive::Effect::new(move || {
+            let k = level.get();
+            apply(open.get() || k > 0.0, k);
+        });
         let header = row((
             icon(move || {
                 if open.get() {

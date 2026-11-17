@@ -22,6 +22,7 @@ const PAGES: &[&str] = &[
     "charts",
     "nodes",
     "gestures",
+    "motion",
     "windows",
     "theme",
     "languages",

@@ -286,34 +286,23 @@ impl crate::view::Widget for CheckboxView {
             Some(f) => Rc::from(f),
             None => Rc::new(|| false),
         };
+        // How far the box is checked (0–1): it fills and the mark fades in over the theme's
+        // state motion.
+        let level = {
+            let mixed = mixed.clone();
+            crate::motion::motion_tween(
+                || theme().motion.state,
+                move || if checked.get() || mixed() { 1.0 } else { 0.0 },
+            )
+        };
         let bx = {
             let mixed = mixed.clone();
             custom_leaf(fixed(BOX, BOX), true, move |p, size, state| {
                 let t = theme_peek(|t| t.clone());
-                let on = checked.get_untracked();
+                let k = level.get_untracked() as f32;
                 let mix = untrack(|| mixed());
                 let r = RoundedRect::from_origin_size(Point::ZERO, size, (t.radius * 0.4).max(2.0));
-                if on || mix {
-                    p.fill(r, dim(t.accent, state.disabled)).draw();
-                    let mark = dim(t.on_accent, state.disabled);
-                    let mut path = BezPath::new();
-                    if mix {
-                        path.move_to((4.5, 9.0));
-                        path.line_to((13.5, 9.0));
-                    } else {
-                        path.move_to((4.5, 9.5));
-                        path.line_to((7.8, 12.8));
-                        path.line_to((13.5, 5.8));
-                    }
-                    p.stroke(
-                        &path,
-                        &Stroke::new(2.0)
-                            .with_caps(kurbo::Cap::Round)
-                            .with_join(kurbo::Join::Round),
-                        mark,
-                    )
-                    .draw();
-                } else {
+                if k < 1.0 {
                     let bg = if state.hovered {
                         t.control_hover
                     } else {
@@ -331,6 +320,28 @@ impl crate::view::Widget for CheckboxView {
                     )
                     .draw();
                 }
+                if k > 0.0 {
+                    p.fill(r, dim(t.accent, state.disabled).multiply_alpha(k))
+                        .draw();
+                    let mark = dim(t.on_accent, state.disabled).multiply_alpha(k);
+                    let mut path = BezPath::new();
+                    if mix {
+                        path.move_to((4.5, 9.0));
+                        path.line_to((13.5, 9.0));
+                    } else {
+                        path.move_to((4.5, 9.5));
+                        path.line_to((7.8, 12.8));
+                        path.line_to((13.5, 5.8));
+                    }
+                    p.stroke(
+                        &path,
+                        &Stroke::new(2.0)
+                            .with_caps(kurbo::Cap::Round)
+                            .with_join(kurbo::Join::Round),
+                        mark,
+                    )
+                    .draw();
+                }
                 focus_ring(
                     p,
                     r.rect()
@@ -345,6 +356,7 @@ impl crate::view::Widget for CheckboxView {
             redraw_on(bx, move || {
                 checked.get();
                 mixed();
+                level.get();
             });
         }
         let label = text(self.label).build();
@@ -449,27 +461,30 @@ impl SwitchView {
 impl crate::view::Widget for SwitchView {
     fn build_node(self) -> Element {
         let on = self.on;
+        // How far the switch is on (0–1): the knob slides and the track takes the accent color
+        // over the theme's movement motion.
+        let level = crate::motion::motion_tween(
+            || theme().motion.movement,
+            move || if on.get() { 1.0 } else { 0.0 },
+        );
         let id = custom_leaf(fixed(38.0, 22.0), false, move |p, size, state| {
             let t = theme_peek(|t| t.clone());
-            let is_on = on.get_untracked();
+            let k = level.get_untracked();
+            let kf = k as f32;
             let track = RoundedRect::from_origin_size(Point::ZERO, size, size.height / 2.0);
-            let color = if is_on {
-                if state.hovered {
-                    t.accent_hover
-                } else {
-                    t.accent
-                }
-            } else if state.hovered {
-                t.control_hover
+            let (off, on_color) = if state.hovered {
+                (t.control_hover, t.accent_hover)
             } else {
-                t.control_active
+                (t.control_active, t.accent)
             };
+            let color = off.lerp_rect(on_color, kf);
             p.fill(track, dim(color, state.disabled)).draw();
-            if !is_on {
-                p.stroke(track, &Stroke::new(1.0), t.border).draw();
+            if k < 1.0 {
+                p.stroke(track, &Stroke::new(1.0), t.border.multiply_alpha(1.0 - kf))
+                    .draw();
             }
-            let x = if is_on { size.width - 11.0 } else { 11.0 };
-            let knob = if is_on { t.on_accent } else { t.text };
+            let x = 11.0 + (size.width - 22.0) * k;
+            let knob = t.text.lerp_rect(t.on_accent, kf);
             p.fill(
                 Circle::new((x, size.height / 2.0), 7.0),
                 dim(knob, state.disabled),
@@ -486,6 +501,7 @@ impl crate::view::Widget for SwitchView {
         });
         redraw_on(id, move || {
             on.get();
+            level.get();
         });
         with_tree(|t| {
             t.set_focusable(id, true);
@@ -571,24 +587,37 @@ impl<T: PartialEq + Clone + 'static> crate::view::Widget for RadioGroupView<T> {
             .map(|(value, label)| {
                 let option = value.clone();
                 let is = move || selected.with(|s| *s == option);
-                let dot = {
+                // How far the option is chosen (0–1): the accent fills it and the dot grows.
+                let level = {
                     let is = is.clone();
+                    crate::motion::motion_tween(
+                        || theme().motion.state,
+                        move || if is() { 1.0 } else { 0.0 },
+                    )
+                };
+                let dot = {
                     custom_leaf(fixed(BOX, BOX), true, move |p, size, state| {
                         let t = theme_peek(|t| t.clone());
                         let c = Point::new(size.width / 2.0, size.height / 2.0);
-                        let on = untrack(&is);
+                        let k = level.get_untracked();
                         let bg = if state.hovered {
                             t.control_hover
                         } else {
                             t.control
                         };
-                        if on {
-                            p.fill(Circle::new(c, 9.0), dim(t.accent, state.disabled))
-                                .draw();
-                            p.fill(Circle::new(c, 3.5), dim(t.on_accent, state.disabled))
-                                .draw();
-                        } else {
-                            p.fill(Circle::new(c, 9.0), dim(bg, state.disabled)).draw();
+                        if k > 0.0 {
+                            let a = dim(t.accent, state.disabled).multiply_alpha(k as f32);
+                            p.fill(Circle::new(c, 9.0), a).draw();
+                            let dot = dim(t.on_accent, state.disabled).multiply_alpha(k as f32);
+                            p.fill(Circle::new(c, 9.0 - 5.5 * k), dot).draw();
+                        }
+                        if k < 1.0 {
+                            let off = 1.0 - k as f32;
+                            p.fill(
+                                Circle::new(c, 9.0),
+                                dim(bg, state.disabled).multiply_alpha(off),
+                            )
+                            .draw();
                             p.stroke(
                                 Circle::new(c, 8.5),
                                 &Stroke::new(1.0),
@@ -596,7 +625,8 @@ impl<T: PartialEq + Clone + 'static> crate::view::Widget for RadioGroupView<T> {
                                     t.border_hover
                                 } else {
                                     t.border
-                                },
+                                }
+                                .multiply_alpha(off),
                             )
                             .draw();
                         }
@@ -607,11 +637,8 @@ impl<T: PartialEq + Clone + 'static> crate::view::Widget for RadioGroupView<T> {
                         );
                     })
                 };
-                redraw_on(dot, {
-                    let is = is.clone();
-                    move || {
-                        is();
-                    }
+                redraw_on(dot, move || {
+                    level.get();
                 });
                 let label = text(label).build();
                 let id = with_tree(|t| {

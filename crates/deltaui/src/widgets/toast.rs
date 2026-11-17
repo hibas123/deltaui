@@ -335,6 +335,9 @@ fn toast_view(host: Host, id: u64, entry: Rc<ToastEntry>) -> Element {
             .rounded_large()
             .shadow_of(crate::theme::shadow_medium())
             .color(t.text)
+            .enter(|s| s.opacity(0.0).translate(0.0, 12.0))
+            .exit(|s| s.opacity(0.0))
+            .transition(t.motion.presence)
         })
         .build()
 }

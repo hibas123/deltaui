@@ -49,6 +49,35 @@ let row = ui! {
 # }
 ```
 
+## Motion
+
+State changes move instead of snapping. Styles with hover, press or focus states fade between
+them over the theme's `motion.state` (120 ms). Other changes move when the style asks for a
+`transition`, and `enter` and `exit` give the looks a node comes in from and goes out to (a
+removed node stays painted where it was until it gets there). Colors, opacity, the transform,
+the corner radius and the shadow move; sizes snap, `motion_tween` animates them.
+
+```rust,no_run
+# use deltaui::prelude::*;
+# use deltaui::motion_tween;
+# fn main() {
+let selected = signal(false);
+let open = signal(false);
+let row = text("Inbox").style(move |s| {
+    s.background(if selected.get() { theme().accent } else { theme().surface })
+        .transition(theme().motion.state)
+});
+let saved = card(text("Saved")).style(|s| {
+    s.enter(|s| s.opacity(0.0).translate(0.0, 8.0)).exit(|s| s.opacity(0.0))
+});
+let width = motion_tween(|| theme().motion.movement, move || if open.get() { 240.0 } else { 0.0 });
+let panel = container(empty()).style(move |s| s.width(width.get()));
+# }
+```
+
+With `reduced_motion()` on (the browser's setting, `DELTAUI_REDUCED_MOTION=1` or
+`set_reduced_motion(true)`) everything snaps.
+
 ## Themes
 
 A `Theme` holds the design tokens: colors, the base radius, text size and spacing, shadows, the

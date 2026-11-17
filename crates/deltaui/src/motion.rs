@@ -413,6 +413,12 @@ impl Tree {
         }
     }
 
+    /// Whether something is moving: the next frame has to be drawn.
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+    pub(crate) fn in_motion(&self) -> bool {
+        !self.moving.nodes.is_empty() || self.wins.iter().flatten().any(|w| !w.ghosts.is_empty())
+    }
+
     /// After a frame was handed to the host: the windows with nodes in motion are drawn again.
     pub(crate) fn keep_moving(&mut self) {
         for i in 0..self.moving.nodes.len() {

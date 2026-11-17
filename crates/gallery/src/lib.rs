@@ -133,6 +133,7 @@ pub fn app() -> impl View {
         pages::charts().into_any(),
         pages::nodes().into_any(),
         pages::gestures().into_any(),
+        pages::motion().into_any(),
         pages::windows().into_any(),
         theme_editor::theme_editor().into_any(),
         languages::languages().into_any(),

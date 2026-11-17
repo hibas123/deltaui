@@ -1124,10 +1124,15 @@ impl Shell {
         let (w, h) = self.size;
         let scale = self.scale;
         let mut scene = std::mem::take(&mut self.scene);
-        with_tree(|t| {
+        let moving = with_tree(|t| {
             t.frame_into(self.win, scale, &mut scene);
             t.take_dirty();
+            t.in_motion()
         });
+        if moving {
+            // Transitions in progress: the next frame continues them.
+            request_frame();
+        }
         self.scene_ms = window_().performance().map_or(0.0, |p| p.now()) - frame_start;
         self.present(&mut scene, w, h);
         self.scene = scene;

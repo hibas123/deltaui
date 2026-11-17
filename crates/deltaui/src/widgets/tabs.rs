@@ -25,7 +25,8 @@ pub fn tab_style(s: crate::Style, selected: bool) -> crate::Style {
     let base = crate::Style::default()
         .rounded_small()
         .color(if selected { t.text } else { t.text_muted })
-        .when_hovered(|s| s.background(t.control_hover).color(t.text));
+        .when_hovered(|s| s.background(t.control_hover).color(t.text))
+        .transition(t.motion.state);
     let s = s.merged(&base).merged(&t.components.tab);
     if selected {
         s.merged(&t.components.tab_selected)

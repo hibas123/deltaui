@@ -43,6 +43,7 @@ mod layout;
 mod lists;
 mod menus;
 mod more;
+mod motion;
 #[cfg(feature = "node-editor")]
 mod nodes;
 mod overlays;
@@ -67,6 +68,7 @@ pub use layout::layout;
 pub use lists::lists;
 pub use menus::menus;
 pub use more::more_widgets;
+pub use motion::motion;
 #[cfg(feature = "node-editor")]
 pub use nodes::nodes;
 #[cfg(not(feature = "node-editor"))]

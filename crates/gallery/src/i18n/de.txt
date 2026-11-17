@@ -16,6 +16,7 @@ nav.canvas = Zeichenfläche
 nav.charts = Diagramme
 nav.nodes = Node-Editor
 nav.gestures = Gesten & Ablegen
+nav.motion = Bewegung
 nav.windows = Fenster
 nav.theme = Theme-Editor
 nav.languages = Sprachen

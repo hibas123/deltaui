@@ -6,6 +6,13 @@ changes.
 
 ## Unreleased
 
+### Added
+- Motion. `Style::transition(Transition)` moves colors, opacity, transform, corner radius and shadow from one look to the next: hover, press and focus states, and style closures that read signals. Styles with states and no transition of their own use the theme's new `motion` tokens (`Motion { state, movement, presence }`: 120, 200 and 160 ms, ease-out). `Style::enter(..)`, `exit(..)` and `fade()` give the look a node comes in from and goes out to; a removed node stays painted where it was until it gets there (`show`, `for_each`, layers). `motion_tween` animates values a style can't, over a theme token. The built-in widgets move: hover and press colors, the switch's knob, checkbox and radio marks, tabs, collapsible bodies, dialogs, menus, popovers and toasts. `reduced_motion()` (the browser's `prefers-reduced-motion`, `DELTAUI_REDUCED_MOTION`, `set_reduced_motion`) makes everything snap. The gallery has a Motion page (MIS-09, VIS-03, VIS-11).
+
+### Changed
+- The test harness starts with reduced motion on, so every frame shows where a change ends up; `Harness::set_motion(true)` turns motion on. `Harness::property` reads the look as it is drawn now, `Harness::opacity` the opacity.
+- `Theme` has a new field, `motion`: a theme written as a struct literal without `..Theme::dark()` needs it.
+
 ## 0.2.1 - 2026-11-17
 
 Phase 5 of the audit roadmap (complete for applications) has begun: window control. Also shared

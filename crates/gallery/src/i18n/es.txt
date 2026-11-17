@@ -16,6 +16,7 @@ nav.canvas = Lienzo
 nav.charts = Gráficos
 nav.nodes = Editor de nodos
 nav.gestures = Gestos y soltar
+nav.motion = Movimiento
 nav.windows = Ventanas
 nav.theme = Editor de temas
 nav.languages = Idiomas

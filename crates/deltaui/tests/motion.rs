@@ -4,7 +4,7 @@
 use deltaui::prelude::*;
 use deltaui::properties::Background;
 use deltaui::testing::Harness;
-use deltaui::{NodeId, kurbo};
+use deltaui::{AnyView, NodeId, kurbo};
 use deltaui::{Transition, set_reduced_motion};
 
 /// Long and linear, so the real time a test takes (the test clock runs with it) hardly counts.
@@ -239,4 +239,76 @@ fn removed_rows_fade_out_where_they_were() {
     h.render();
     let img = h.render();
     assert!(img.get_pixel(95, y + 2).0[0] < 50, "row 2 gone");
+}
+
+/// Runs `change` with motion on or off and tells whether the frame right after it differs from
+/// the frame once everything settled (it moved) .
+fn moves(
+    motion: bool,
+    build: impl FnOnce() -> AnyView + 'static,
+    change: impl Fn(&mut Harness),
+) -> bool {
+    let mut h = Harness::with_size(320, 240, build);
+    h.set_motion(motion);
+    h.animate(1000);
+    h.render();
+    change(&mut h);
+    let first = h.render();
+    h.animate(1000);
+    h.render();
+    let last = h.render();
+    first != last
+}
+
+/// The built-in widgets move by default and snap under reduced motion (the phase 5 exit
+/// criterion).
+#[test]
+fn built_in_widgets_move_unless_motion_is_reduced() {
+    type Case = (&'static str, fn() -> AnyView, fn(&mut Harness));
+    let cases: [Case; 6] = [
+        (
+            "switch",
+            || switch(signal(false)).into_any(),
+            |h| h.click(h.find_role(deltaui::accesskit::Role::Switch)[0]),
+        ),
+        (
+            "checkbox",
+            || checkbox(signal(false), "Check").into_any(),
+            |h| h.click(h.find_text("Check").unwrap()),
+        ),
+        (
+            "radio",
+            || radio_group(signal(0), [(0, "A"), (1, "B")]).into_any(),
+            |h| h.click(h.find_text("B").unwrap()),
+        ),
+        (
+            "button hover",
+            || button("Hover").into_any(),
+            |h| h.hover(h.find_text("Hover").unwrap()),
+        ),
+        (
+            "modal",
+            || {
+                let open = signal(false);
+                column((
+                    button("Open").on_click(move || open.set(true)),
+                    modal(open, || card(text("Dialog"))),
+                ))
+                .into_any()
+            },
+            |h| h.click(h.find_text("Open").unwrap()),
+        ),
+        (
+            "collapsible",
+            || collapsible("Section", text("Body")).into_any(),
+            |h| h.click(h.find_text("Section").unwrap()),
+        ),
+    ];
+    for (name, build, change) in cases {
+        assert!(moves(true, build, change), "{name} moves");
+        assert!(
+            !moves(false, build, change),
+            "{name} snaps under reduced motion"
+        );
+    }
 }
