@@ -62,6 +62,7 @@ pub mod properties;
 #[cfg(feature = "qr")]
 pub mod qr;
 mod refresh;
+mod render;
 pub mod router;
 mod scrollbar;
 mod shortcuts;

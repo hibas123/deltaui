@@ -6,10 +6,9 @@
 
 use std::cell::{Cell, RefCell};
 
+use crate::render::CpuRenderer;
 use deltaui_reactive::{Owner, run_tasks, set_wake_handler};
-use imaging::ImageRenderer as _;
 use imaging::record::Scene;
-use imaging_vello_cpu::VelloCpuRenderer;
 use ui_events::keyboard::{Key, NamedKey};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::{Clamped, JsCast};
@@ -48,7 +47,9 @@ struct Shell {
     autofill: Vec<(NodeId, HtmlInputElement, u64)>,
     autofill_generation: u64,
     active: Option<Active>,
-    renderer: Option<VelloCpuRenderer>,
+    renderer: Option<CpuRenderer>,
+    /// The pixels of the last CPU frame (kept for their room).
+    pixels: Vec<u8>,
     /// The last frame's scene: refilled every frame, so its buffers are reused.
     scene: Scene,
     scale: f64,
@@ -269,6 +270,7 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
             autofill_generation: u64::MAX,
             active: None,
             renderer: None,
+            pixels: Vec::new(),
             scene: Scene::new(),
             scale,
             size,
@@ -381,9 +383,6 @@ fn start_gpu() {
                     web_sys::console::log_1(
                         &format!("deltaui: GPU rendering on {}", gpu.backend).into(),
                     );
-                    // Vello Hybrid can't draw a blurred rounded rectangle (box shadows) and
-                    // rejects the whole frame: shadows draw an approximation while the GPU renders.
-                    crate::properties::set_blurred_shapes_supported(false);
                     GPU_SINCE.with(|s| s.set(window_().performance().map_or(0.0, |p| p.now())));
                     with_shell(|shell| {
                         // After a loss the 2D canvas holds the CPU's last frame, on top of the GPU's.
@@ -757,8 +756,6 @@ impl Shell {
         if let Some(canvas) = self.gpu_canvas.take() {
             canvas.remove();
         }
-        // The CPU rasterizer blurs for real.
-        crate::properties::set_blurred_shapes_supported(true);
         self.needs_paint = true;
     }
 
@@ -1149,14 +1146,13 @@ impl Shell {
                 }
             }
         }
-        let renderer = self
-            .renderer
-            .get_or_insert_with(|| VelloCpuRenderer::new(1, 1));
-        match renderer.render_source(scene, w, h) {
-            Ok(image) => match web_sys::ImageData::new_with_u8_clamped_array_and_sh(
-                Clamped(&image.data),
-                image.width,
-                image.height,
+        let renderer = self.renderer.get_or_insert_with(CpuRenderer::new);
+        let (w, h) = (w.max(1), h.max(1));
+        match renderer.render_into(scene, w, h, &mut self.pixels) {
+            Ok(()) => match web_sys::ImageData::new_with_u8_clamped_array_and_sh(
+                Clamped(&self.pixels),
+                w,
+                h,
             ) {
                 Ok(data) => {
                     let _ = self.context.put_image_data(&data, 0.0, 0.0);

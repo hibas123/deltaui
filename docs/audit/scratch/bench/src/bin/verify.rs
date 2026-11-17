@@ -103,7 +103,11 @@ fn duplicate_keys() {
     let mut h = Harness::with_size(400, 300, || {
         let items = signal(vec![1, 1, 2]);
         sig = Some(items);
-        column((for_each(move || items.get(), |i| *i, |i| text(format!("item {i}"))),))
+        column((for_each(
+            move || items.get(),
+            |i| *i,
+            |i| text(format!("item {i}")),
+        ),))
     });
     let items = sig.unwrap();
     println!("for_each [1,1,2] shows {:?}", h.all_texts());
@@ -139,7 +143,11 @@ fn deep(depth: usize) {
     let mut h = Harness::with_size(400, 300, move || nest(depth));
     h.mouse_move((10.0, 10.0));
     let img = h.render();
-    println!("nesting depth {depth}: ok ({}x{})", img.width(), img.height());
+    println!(
+        "nesting depth {depth}: ok ({}x{})",
+        img.width(),
+        img.height()
+    );
 }
 
 /// A `window()` view in the headless harness, as a baseline for what the hosts do.

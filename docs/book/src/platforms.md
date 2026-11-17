@@ -13,7 +13,7 @@ fn main() {
 }
 ```
 
-The desktop draws with Vello Hybrid on wgpu, or with a CPU rasterizer where no GPU is usable.
+The desktop draws with Vello's `vello_gpu` on wgpu, or with a CPU rasterizer where no GPU is usable.
 `App::renderer(Renderer::Cpu)` chooses the CPU (a "software rendering" setting), and
 `DELTAUI_RENDERER=cpu|gpu` overrides it.
 

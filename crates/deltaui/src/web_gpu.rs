@@ -1,7 +1,7 @@
 //! GPU rendering for the web backend (`web-gpu` feature, on by default).
 //!
-//! The scene is drawn by `vello_hybrid` (the CPU flattens and bins the paths, the GPU
-//! rasterizes) through `wgpu`, which runs on WebGPU or on WebGL2. `vello_hybrid` draws into an
+//! The scene is drawn by `vello_gpu` (the CPU flattens and bins the paths, the GPU
+//! rasterizes; see `render`) through `wgpu`, which runs on WebGPU or on WebGL2. It draws into an
 //! `Rgba8Unorm` texture; if the canvas prefers another format, a blit pass copies it over.
 //!
 //! A canvas has one kind of context for good, and the 2D canvas of the CPU rasterizer already
@@ -13,9 +13,9 @@
 //! canvas (see `web.rs`).
 
 use imaging::record::Scene;
-use imaging_vello_hybrid::VelloHybridRenderer;
-use imaging_wgpu::wgpu::{self, util::TextureBlitter};
-use imaging_wgpu::{TextureRenderer as _, TextureViewTarget};
+use wgpu::util::TextureBlitter;
+
+use crate::render::GpuRenderer;
 use web_sys::HtmlCanvasElement;
 
 /// Which browser API to use, from the `gpu` URL parameter.
@@ -59,7 +59,7 @@ pub(crate) struct Gpu {
     device: wgpu::Device,
     queue: wgpu::Queue,
     config: wgpu::SurfaceConfiguration,
-    renderer: VelloHybridRenderer,
+    renderer: GpuRenderer,
     /// Where the scene is drawn when the surface isn't `Rgba8Unorm`.
     offscreen: Option<(wgpu::Texture, wgpu::TextureView)>,
     blitter: Option<TextureBlitter>,
@@ -83,9 +83,9 @@ pub(crate) async fn init(
     height: u32,
     on_lost: impl Fn(String) + Send + 'static,
 ) -> Result<Gpu, String> {
-    let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
         backends: choice.backends(),
-        ..Default::default()
+        ..wgpu::InstanceDescriptor::new_without_display_handle()
     });
     let surface = instance
         .create_surface(wgpu::SurfaceTarget::Canvas(canvas))
@@ -135,12 +135,13 @@ pub(crate) async fn init(
         desired_maximum_frame_latency: 2,
         alpha_mode: wgpu::CompositeAlphaMode::Opaque,
         view_formats: Vec::new(),
+        color_space: wgpu::SurfaceColorSpace::Auto,
     };
     surface.configure(&device, &config);
 
     let blitter =
         (format != wgpu::TextureFormat::Rgba8Unorm).then(|| TextureBlitter::new(&device, format));
-    let renderer = VelloHybridRenderer::new(device.clone(), queue.clone());
+    let renderer = GpuRenderer::new(device.clone(), queue.clone(), None, None);
     Ok(Gpu {
         surface,
         device,
@@ -173,14 +174,17 @@ impl Gpu {
         let (width, height) = (self.config.width, self.config.height);
         let lost = |what: &str, e: &dyn std::fmt::Debug| Failure::Lost(format!("{what}: {e:?}"));
         let frame = match self.surface.get_current_texture() {
-            Ok(frame) => frame,
+            wgpu::CurrentSurfaceTexture::Success(frame)
+            | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => frame,
             // The canvas changed size or the swap chain went stale: configure it again.
-            Err(wgpu::SurfaceError::Outdated) => {
+            wgpu::CurrentSurfaceTexture::Outdated => {
                 self.surface.configure(&self.device, &self.config);
                 return Err(Failure::Skip);
             }
-            Err(wgpu::SurfaceError::Timeout) => return Err(Failure::Skip),
-            Err(e) => return Err(lost("no frame", &e)),
+            wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded => {
+                return Err(Failure::Skip);
+            }
+            other => return Err(lost("no frame", &other)),
         };
         let surface_view = frame
             .texture
@@ -188,10 +192,7 @@ impl Gpu {
         match &self.blitter {
             None => {
                 self.renderer
-                    .render_source_into_texture(
-                        scene,
-                        TextureViewTarget::new(&surface_view, width, height),
-                    )
+                    .render(scene, &surface_view, width, height)
                     .map_err(|e| lost("render failed", &e))?;
             }
             Some(blitter) => {
@@ -216,7 +217,7 @@ impl Gpu {
                     (texture, view)
                 });
                 self.renderer
-                    .render_source_into_texture(scene, TextureViewTarget::new(view, width, height))
+                    .render(scene, view, width, height)
                     .map_err(|e| lost("render failed", &e))?;
                 let mut encoder =
                     self.device
@@ -230,7 +231,7 @@ impl Gpu {
         if let Some(on_done) = on_done {
             self.queue.on_submitted_work_done(on_done);
         }
-        frame.present();
+        self.queue.present(frame);
         Ok(())
     }
 }

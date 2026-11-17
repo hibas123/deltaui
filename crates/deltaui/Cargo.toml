@@ -22,7 +22,10 @@ accesskit = "0.24.0"
 imaging = "0.0.1"
 ui-events = { version = "0.3.0", default-features = false, features = ["kurbo"] }
 smallvec = "1.15.1"
-imaging_vello_cpu = "0.0.1"
+# The renderer (`render`, FORK-03): deltaui's Vello fork on the CPU and, below, on the GPU.
+vello_common = { package = "deltaui_vello_common", version = "0.4.0", default-features = false, features = ["std"] }
+vello_cpu = { package = "deltaui_vello_cpu", version = "0.4.0", default-features = false, features = ["std", "text", "u8_pipeline"] }
+glifo = { package = "deltaui_glifo", version = "0.5.0", default-features = false }
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 # A registered font's scripts, from its character map (both are in the tree already: skrifa
 # through the renderer, unicode-script through resvg).
@@ -39,11 +42,10 @@ ehttp = { version = "0.7", default-features = false, features = ["streaming"], o
 rqrr = { version = "0.11", default-features = false, optional = true }
 arborium = { version = "2.18", default-features = false, optional = true, features = ["lang-rust", "lang-python", "lang-javascript", "lang-typescript", "lang-tsx", "lang-json", "lang-bash", "lang-html", "lang-css", "lang-yaml", "lang-toml", "lang-c", "lang-cpp", "lang-c-sharp", "lang-java", "lang-go", "lang-sql", "lang-dockerfile", "lang-powershell", "lang-diff"] }
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-wgpu = "28"
+wgpu = "30"
 pollster = "0.4"
 softbuffer = "0.4"
-imaging_wgpu = { version = "0.0.1", features = ["wgpu-28"] }
-imaging_vello_hybrid = { package = "deltaui_imaging_vello_hybrid", version = "0.0.5" }
+vello_gpu = { package = "deltaui_vello_gpu", version = "0.4.0", default-features = false, features = ["wgpu", "text", "std", "all_shader_features"] }
 open = "5"
 tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "time", "net"], optional = true }
 
@@ -81,9 +83,8 @@ wasm-bindgen = "0.2"
 js-sys = "0.3"
 console_error_panic_hook = "0.1"
 wasm-bindgen-futures = "0.4"
-imaging_vello_hybrid = { package = "deltaui_imaging_vello_hybrid", version = "0.0.5", optional = true }
-imaging_wgpu = { version = "0.0.1", features = ["wgpu-28"], optional = true }
-wgpu = { version = "28", default-features = false, features = ["std", "wgsl", "webgpu"], optional = true }
+vello_gpu = { package = "deltaui_vello_gpu", version = "0.4.0", default-features = false, features = ["wgpu", "text", "std", "all_shader_features"], optional = true }
+wgpu = { version = "30", default-features = false, features = ["std", "wgsl", "webgpu"], optional = true }
 web-sys = { version = "0.3", features = [
     "Document", "Window", "Element", "HtmlElement", "HtmlCanvasElement", "HtmlTextAreaElement",
     "CanvasRenderingContext2d", "ImageData", "CssStyleDeclaration", "DomRect", "Event",
@@ -122,10 +123,10 @@ schema-form = ["dep:serde_json"]
 ## Bundles Roboto Bold (160 KB) in the browser build, so `.bold()` has a bold face there; the
 ## browser has no system fonts to fall back on.
 web-bold-font = []
-## Draw on the GPU in the browser (WebGPU, or WebGL2 through `vello_hybrid`), with the CPU
+## Draw on the GPU in the browser (WebGPU, or WebGL2 through wgpu), with the CPU
 ## rasterizer as fallback. Choose with `?gpu=webgpu`, `?gpu=webgl` or `?gpu=off` in the URL. Only
 ## has an effect on wasm; `default-features = false` leaves it out (about 1 MB less to download).
-web-gpu = ["dep:imaging_vello_hybrid", "dep:imaging_wgpu", "dep:wgpu"]
+web-gpu = ["dep:vello_gpu", "dep:wgpu"]
 ## WebGL2 as the GPU backend where WebGPU is missing (needs `web-gpu`).
 web-webgl = ["web-gpu", "wgpu/webgl"]
 ## `ImageSource::decode` reads JPEG, WebP and GIF files, on top of PNG.

@@ -32,7 +32,7 @@ codegen-units = 1
 
 # The browser build (`trunk build --release --cargo-profile web`, see docs/ci.md): download size
 # matters more than the last bit of speed, so optimize for size, but keep the rasterizer crates,
-# which run every frame on the CPU fallback and for the hybrid renderer's path generation, fast.
+# which run every frame on the CPU fallback and for the GPU renderer's path generation, fast.
 [profile.web]
 inherits = "release"
 opt-level = "z"
@@ -40,9 +40,19 @@ opt-level = "z"
 opt-level = 3
 [profile.web.package.deltaui_vello_common]
 opt-level = 3
-[profile.web.package.deltaui_vello_hybrid]
+[profile.web.package.deltaui_vello_gpu]
+opt-level = 3
+[profile.web.package.deltaui_glifo]
 opt-level = 3
 [profile.web.package.fearless_simd]
 opt-level = 3
 [profile.web.package.tiny-skia]
 opt-level = 3
+
+# The Vello fork rebased onto sparse strips 0.4 (FORK-02), until it is published: a clone of
+# https://git.hibas.dev/DeltaUI/vello (branch `publish-0.4`) next to this repository.
+[patch.crates-io]
+deltaui_vello_common = { path = "../deltaui-forks/vello-0.4/vello_common" }
+deltaui_vello_cpu = { path = "../deltaui-forks/vello-0.4/vello_cpu" }
+deltaui_vello_gpu = { path = "../deltaui-forks/vello-0.4/vello_gpu" }
+deltaui_glifo = { path = "../deltaui-forks/vello-0.4/glifo" }

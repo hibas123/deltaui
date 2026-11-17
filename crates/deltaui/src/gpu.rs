@@ -2,9 +2,7 @@
 
 use std::sync::Arc;
 
-use imaging::ImageRenderer as _;
 use imaging::record::Scene;
-use imaging_wgpu::{TextureRenderer as _, TextureViewTarget};
 use winit::window::Window;
 
 pub(crate) struct Gpu {
@@ -17,7 +15,7 @@ pub(crate) struct Gpu {
     /// is drawn with alpha stacks on the previous frame.
     transparent: bool,
     blitter: wgpu::util::TextureBlitter,
-    renderer: imaging_vello_hybrid::VelloHybridRenderer,
+    renderer: crate::render::GpuRenderer,
     pub(crate) adapter_name: String,
     errors: DeviceErrors,
 }
@@ -76,7 +74,7 @@ pub(crate) struct Warm {
     adapter: wgpu::Adapter,
     device: wgpu::Device,
     queue: wgpu::Queue,
-    renderer: imaging_vello_hybrid::VelloHybridRenderer,
+    renderer: crate::render::GpuRenderer,
     errors: DeviceErrors,
 }
 
@@ -106,7 +104,7 @@ impl Warm {
         // The renderer compiles its pipelines here; a driver that can't (Wine's D3D compiler)
         // reports an error or panics. Either way there is no GPU renderer.
         let renderer = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            imaging_vello_hybrid::VelloHybridRenderer::new_with_options(
+            crate::render::GpuRenderer::new(
                 device.clone(),
                 queue.clone(),
                 cache.as_ref().map(|c| &c.cache),
@@ -197,10 +195,9 @@ fn all_backends() -> wgpu::Backends {
     wgpu::Backends::from_env().unwrap_or_default()
 }
 
-/// Side length of an image atlas layer. vello's default is 4096, a 64 MB texture that is created
-/// before the first frame. Android uses 2048 (16 MB, about 20 ms faster to the first frame; a larger image is
-/// shrunk to fit by the renderer). `DELTAUI_ATLAS_SIZE` overrides it.
-fn atlas_size() -> Option<u32> {
+/// Side length of a glyph atlas texture. Vello's default is 4096, a 64 MB texture. Android uses
+/// 2048 (16 MB). `DELTAUI_ATLAS_SIZE` overrides it.
+fn atlas_size() -> Option<u16> {
     match std::env::var("DELTAUI_ATLAS_SIZE") {
         Ok(v) => v.parse().ok(),
         Err(_) if cfg!(target_os = "android") => Some(2048),
@@ -232,10 +229,10 @@ fn memory_hints() -> wgpu::MemoryHints {
 fn new_instance(backends: wgpu::Backends) -> wgpu::Instance {
     let mut flags = wgpu::InstanceFlags::from_build_config();
     flags.remove(wgpu::InstanceFlags::DEBUG | wgpu::InstanceFlags::VALIDATION);
-    wgpu::Instance::new(&wgpu::InstanceDescriptor {
+    wgpu::Instance::new(wgpu::InstanceDescriptor {
         backends,
         flags: flags.with_env(),
-        ..Default::default()
+        ..wgpu::InstanceDescriptor::new_without_display_handle()
     })
 }
 
@@ -357,6 +354,7 @@ impl Gpu {
             desired_maximum_frame_latency: 2,
             alpha_mode,
             view_formats: vec![],
+            color_space: wgpu::SurfaceColorSpace::Auto,
         };
         surface.configure(&device, &config);
         let target_view = make_target(&device, config.width, config.height);
@@ -400,8 +398,9 @@ impl Gpu {
             crate::android::mark("render: begin");
         }
         let frame = match self.surface.get_current_texture() {
-            Ok(f) => f,
-            Err(_) => {
+            wgpu::CurrentSurfaceTexture::Success(f)
+            | wgpu::CurrentSurfaceTexture::Suboptimal(f) => f,
+            _ => {
                 // Outdated or lost (a resize storm): set it up again and draw the frame then,
                 // or the window shows the old one until the next event.
                 self.surface.configure(&self.device, &self.config);
@@ -438,8 +437,8 @@ impl Gpu {
             self.queue.submit([enc.finish()]);
         }
         self.renderer
-            .render_source_into_texture(scene, TextureViewTarget::new(&self.target_view, w, h))
-            .map_err(|e| format!("{e:?}"))?;
+            .render(scene, &self.target_view, w, h)
+            .map_err(|e| e.to_string())?;
         #[cfg(target_os = "android")]
         if crate::android::cover_pending() {
             crate::android::mark("render: vello done");
@@ -463,7 +462,7 @@ impl Gpu {
             crate::android::mark("render: blit done");
         }
         window.pre_present_notify();
-        frame.present();
+        self.queue.present(frame);
         let _ = self.device.poll(wgpu::PollType::Poll);
         match self.errors.take() {
             Some(e) => Err(e),
@@ -474,7 +473,9 @@ impl Gpu {
 
 pub(crate) struct Cpu {
     surface: softbuffer::Surface<Arc<Window>, Arc<Window>>,
-    renderer: Option<((u32, u32), imaging_vello_cpu::VelloCpuRenderer)>,
+    renderer: crate::render::CpuRenderer,
+    /// The pixels of the last frame (kept for their room).
+    pixels: Vec<u8>,
 }
 
 impl Cpu {
@@ -483,7 +484,8 @@ impl Cpu {
         let surface = softbuffer::Surface::new(&ctx, window).ok()?;
         Some(Self {
             surface,
-            renderer: None,
+            renderer: crate::render::CpuRenderer::new(),
+            pixels: Vec::new(),
         })
     }
 
@@ -499,21 +501,11 @@ impl Cpu {
             return Ok(());
         };
         self.surface.resize(nw, nh).map_err(|e| e.to_string())?;
-        if self.renderer.as_ref().map(|r| r.0) != Some((w, h)) {
-            self.renderer = Some((
-                (w, h),
-                imaging_vello_cpu::VelloCpuRenderer::new(w as u16, h as u16),
-            ));
-        }
-        let img = self
-            .renderer
-            .as_mut()
-            .unwrap()
-            .1
-            .render_source(scene, w, h)
-            .map_err(|e| format!("{e:?}"))?;
+        self.renderer
+            .render_into(scene, w, h, &mut self.pixels)
+            .map_err(|e| e.to_string())?;
         let mut buf = self.surface.buffer_mut().map_err(|e| e.to_string())?;
-        for (dst, px) in buf.iter_mut().zip(img.data.as_chunks::<4>().0.iter()) {
+        for (dst, px) in buf.iter_mut().zip(self.pixels.as_chunks::<4>().0.iter()) {
             *dst = u32::from_be_bytes([px[3], px[0], px[1], px[2]]);
         }
         window.pre_present_notify();
@@ -560,14 +552,8 @@ impl Backend {
             })
         };
         if !cpu && let Some(g) = gpu() {
-            // Vello Hybrid can't draw a blurred rounded rectangle (box shadows) and rejects
-            // the whole frame ("Unsupported(BlurredRoundedRect)"): shadows draw an
-            // approximation of stacked rounded rectangles while the GPU renders.
-            crate::properties::set_blurred_shapes_supported(false);
             return Some(Backend::Gpu(g));
         }
-        // The CPU rasterizer blurs for real.
-        crate::properties::set_blurred_shapes_supported(true);
         Cpu::new(window).map(Backend::Cpu)
     }
 

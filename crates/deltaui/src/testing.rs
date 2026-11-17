@@ -15,12 +15,11 @@
 //! # }; Ok(()) }
 //! ```
 
+use crate::render::CpuRenderer;
 use deltaui_reactive::{Owner, has_blocking_work, has_pending_work, run_tasks};
 use image::RgbaImage;
-use imaging::ImageRenderer as _;
 use imaging::Painter;
 use imaging::record::Scene;
-use imaging_vello_cpu::VelloCpuRenderer;
 use kurbo::{Point, Rect};
 use taffy::NodeId;
 use ui_events::keyboard::{Code, Key, KeyState, Location, NamedKey};
@@ -67,7 +66,7 @@ pub struct Harness {
     owner: Owner,
     mouse: Point,
     size: (u32, u32),
-    renderer: Option<VelloCpuRenderer>,
+    renderer: Option<CpuRenderer>,
     mods: Mods,
     last_click: Vec<(deltaui_reactive::Instant, Point)>,
     in_double: bool,
@@ -957,24 +956,43 @@ impl Harness {
         self.pump();
         let (w, h) = self.size;
         let scene = with_tree(|t| t.frame(self.win));
-        let mut scene: Scene = scene;
-        let renderer = self
-            .renderer
-            .get_or_insert_with(|| VelloCpuRenderer::new(1, 1));
-        let image = renderer
-            .render_source(&mut scene, w.max(1), h.max(1))
+        let renderer = self.renderer.get_or_insert_with(CpuRenderer::new);
+        let mut pixels = Vec::new();
+        renderer
+            .render_into(&scene, w.max(1), h.max(1), &mut pixels)
             .expect("rendering failed");
         let _ = (Painter::new(&mut Scene::new()), theme());
-        RgbaImage::from_vec(image.width, image.height, image.data).expect("invalid image")
+        RgbaImage::from_vec(w.max(1), h.max(1), pixels).expect("invalid image")
+    }
+}
+
+impl Harness {
+    /// Like [`render`](Self::render), with the GPU renderer offscreen; `None` where there is no
+    /// GPU adapter.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn render_gpu(&mut self) -> Option<RgbaImage> {
+        self.pump();
+        let (w, h) = self.size;
+        let scene = with_tree(|t| t.frame(self.win));
+        rasterize_gpu(&scene, w, h)
     }
 }
 
 /// Draws a scene into an image of `width` × `height` with the CPU rasterizer the harness uses.
 pub fn rasterize(scene: &mut Scene, width: u32, height: u32) -> RgbaImage {
-    let image = VelloCpuRenderer::new(1, 1)
-        .render_source(scene, width.max(1), height.max(1))
+    let mut pixels = Vec::new();
+    CpuRenderer::new()
+        .render_into(scene, width.max(1), height.max(1), &mut pixels)
         .expect("rendering failed");
-    RgbaImage::from_vec(image.width, image.height, image.data).expect("invalid image")
+    RgbaImage::from_vec(width.max(1), height.max(1), pixels).expect("invalid image")
+}
+
+/// Draws a scene into an image of `width` × `height` with the GPU renderer, offscreen (no
+/// window), or `None` where there is no GPU adapter. For comparing the two renderers.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn rasterize_gpu(scene: &Scene, width: u32, height: u32) -> Option<RgbaImage> {
+    let pixels = crate::render::offscreen(scene, width, height)?.expect("GPU rendering failed");
+    Some(RgbaImage::from_vec(width.max(1), height.max(1), pixels).expect("invalid image"))
 }
 
 impl Harness {
