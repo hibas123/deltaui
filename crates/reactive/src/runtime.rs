@@ -105,6 +105,9 @@ pub(crate) struct Runtime {
     /// Computations currently executing; writes made meanwhile are flushed after the last returns.
     running: Cell<u32>,
     pending_effects: RefCell<Vec<NodeId>>,
+    /// How often effects and memos ran, for [`stats`](crate::stats).
+    effect_runs: Cell<u64>,
+    memo_runs: Cell<u64>,
     /// The work list of `mark`, kept between writes so marking allocates nothing.
     mark_stack: RefCell<Vec<(NodeId, State)>>,
 }
@@ -118,6 +121,8 @@ thread_local! {
         flushing: Cell::new(false),
         running: Cell::new(0),
         pending_effects: RefCell::new(Vec::new()),
+        effect_runs: Cell::new(0),
+        memo_runs: Cell::new(0),
         mark_stack: RefCell::new(Vec::new()),
     };
 }
@@ -287,14 +292,20 @@ impl Runtime {
     }
 
     fn run(&self, id: NodeId) {
-        let Some(computation) = self
+        let Some((kind, computation)) = self
             .nodes
             .borrow()
             .get(id)
-            .and_then(|n| Some(n.computed.as_ref()?.computation.clone()))
+            .and_then(|n| Some((n.kind, n.computed.as_ref()?.computation.clone())))
         else {
             return;
         };
+        let runs = if kind == Kind::Effect {
+            &self.effect_runs
+        } else {
+            &self.memo_runs
+        };
+        runs.set(runs.get() + 1);
         // Everything owned by the previous run is dropped before re-running (Solid semantics).
         self.clean(id);
         // Marked clean *before* running, so writes during the run can mark it dirty again.
@@ -492,10 +503,33 @@ impl Runtime {
         None
     }
 
-    #[cfg(test)]
     pub(crate) fn node_count(&self) -> usize {
         self.nodes.borrow().len()
     }
+
+    pub(crate) fn stats(&self) -> Stats {
+        Stats {
+            effect_runs: self.effect_runs.get(),
+            memo_runs: self.memo_runs.get(),
+            nodes: self.node_count(),
+        }
+    }
+}
+
+/// Counters of the reactive graph on this thread, for debugging tools (deltaui's debug overlay).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Stats {
+    /// How often an effect ran since the thread started, the first runs included.
+    pub effect_runs: u64,
+    /// How often a memo computed its value.
+    pub memo_runs: u64,
+    /// Signals, memos, effects and owners alive now.
+    pub nodes: usize,
+}
+
+/// The counters of the reactive graph on this thread.
+pub fn stats() -> Stats {
+    with_runtime(|rt| rt.stats())
 }
 
 struct RunningGuard<'a>(&'a Cell<u32>);

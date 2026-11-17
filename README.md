@@ -932,6 +932,20 @@ DELTAUI_SCREENSHOT=out.png DELTAUI_SCRIPT="click:Inputs;input:0;type:Hi;enter" \
   cargo run -p gallery --features testing
 ```
 
+### Debug overlay
+
+With the `debug-overlay` feature, F12 lays an overlay over the app (Shift+F12 in the browser,
+`?debug-overlay` in the URL, `DELTAUI_DEBUG_OVERLAY=1` on the desktop, or
+`deltaui::debug::set_overlay(true)`): the box of every node, colored by depth; a magenta flash
+where a node's drawing was built anew (one that flashes on every frame redraws more than it
+changes); the node under the pointer with its content box, role, state, text, style layers and
+ancestors; and per-frame counters for layout passes, drawings built, effects and memos run, and
+the reactive nodes alive (`deltaui_reactive::stats()`).
+
+```sh
+cargo run -p gallery --features debug-overlay
+```
+
 ### Performance
 
 - **Where did the time go?** `DELTAUI_FRAME_STATS=1 cargo run -p gallery` prints once per second

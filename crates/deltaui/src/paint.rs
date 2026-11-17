@@ -110,6 +110,8 @@ impl Tree {
         self.step_motion();
         self.layout(win);
         out.clear();
+        #[cfg(feature = "debug-overlay")]
+        crate::debug::begin_frame();
         let (w, h) = self.win(win).size;
         let bg = self.win(win).background;
         let xf = Affine::scale(scale);
@@ -132,6 +134,10 @@ impl Tree {
             );
         }
         self.paint_ghosts(win, true, out);
+        #[cfg(feature = "debug-overlay")]
+        if crate::debug::on() {
+            self.paint_debug_overlay(win, scale, out);
+        }
     }
 
     /// Paints `id` and below. `xf` is the transform of the ancestors (identity for most trees);
@@ -265,6 +271,10 @@ impl Tree {
             let scene = &self.node(id).scene.as_ref().unwrap().0;
             out.append_transformed(scene, xf * Affine::translate((abs.x0, abs.y0)));
             self.stats.scene_appends += 1;
+            #[cfg(feature = "debug-overlay")]
+            if crate::debug::on() {
+                crate::debug::note_box(id, abs, xf);
+            }
         }
         self.after_paint_motion(id);
         let scroll = self.node(id).scroll;
@@ -318,6 +328,10 @@ impl Tree {
             .get(&id)
             .map(|t| crate::theme::PaintScope::enter(*t));
         self.stats.scene_builds += 1;
+        #[cfg(feature = "debug-overlay")]
+        if crate::debug::on() {
+            crate::debug::note_build(id);
+        }
         let style = self.displayed_style(id);
         let inherited = self.inherited_color(id);
         let inherits = matches!(self.taffy.get_node_context(id), Some(Ctx::Custom(c)) if c.inherit);

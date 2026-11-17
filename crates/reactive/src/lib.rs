@@ -34,6 +34,7 @@ pub use owner::{
 };
 pub use reactive_value::{IntoReactive, Reactive};
 pub use resource::{Action, Resource, SuspenseContext, action, resource};
+pub use runtime::{Stats, stats};
 pub use signal::{Signal, StoredValue, signal};
 pub use store::{Store, StoreVec, store};
 pub use time::{

@@ -165,6 +165,9 @@ qr = ["dep:rqrr"]
 ## `camera`: the camera and `camera::scan_code()`, a QR scanner in a modal (implies `qr` and
 ## `permission`). Android (NDK Camera2), the web (`getUserMedia`), Linux (video4linux2), Windows (Media Foundation) and macOS (AVFoundation).
 camera = ["qr", "permission", "dep:ndk-sys", "dep:v4l", "dep:zune-jpeg", "dep:windows", "dep:objc2", "dep:objc2-foundation", "dep:objc2-av-foundation", "dep:objc2-core-media", "dep:objc2-core-video", "dep:dispatch2"]
+## `debug`: a debug overlay (F12) with the box of every node, flashes where nodes are drawn
+## anew, the style layers of the node under the pointer and per-frame counters.
+debug-overlay = []
 default = ["web-gpu", "web-webgl", "web-bold-font", "image-jpeg", "image-webp", "image-gif"]
 
 [dev-dependencies]

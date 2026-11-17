@@ -24,6 +24,8 @@ web-sys = { version = "0.3", features = ["Window", "Location"] }
 [features]
 node-editor = ["deltaui/node-editor"]
 testing = ["deltaui/testing"]
+# The debug overlay (F12, or `DELTAUI_DEBUG_OVERLAY=1` at start).
+debug-overlay = ["deltaui/debug-overlay"]
 # The "Benchmark" page: a dense dashboard with a lot of live data, for finding performance
 # problems (`cargo run -p gallery --features bench`, or `DELTAUI_PAGE=bench` to start on it).
 bench = []

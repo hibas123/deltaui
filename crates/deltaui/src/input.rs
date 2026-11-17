@@ -1016,6 +1016,8 @@ fn event_secs(ev: &PointerEvent) -> f64 {
 pub fn pointer(win: WinId, ev: PointerEvent) {
     let calls = with_tree(|t| {
         if t.window_alive(win) {
+            #[cfg(feature = "debug-overlay")]
+            crate::debug::note_pointer(t, win, ev.x, ev.y);
             t.route_pointer(win, ev)
         } else {
             Vec::new()
@@ -1036,6 +1038,10 @@ pub fn wheel(win: WinId, x: f64, y: f64, dx: f64, dy: f64) -> bool {
 /// Routes a key event: focused node and its ancestors first, then Tab traversal and the
 /// Enter/Space activation of buttons. Returns whether it was used.
 pub fn key(win: WinId, ev: &KeyboardEvent) -> bool {
+    #[cfg(feature = "debug-overlay")]
+    if crate::debug::key(ev) {
+        return true;
+    }
     // The keyboard is in use: a focus a touch hid shows again.
     with_tree(|t| {
         if t.window_alive(win) {
