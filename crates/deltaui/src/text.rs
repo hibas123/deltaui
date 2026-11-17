@@ -1,6 +1,8 @@
 //! Text shaping: shared Parley contexts and the measured text leaf.
 
 use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
 use crate::paint_util::BrushIndex;
@@ -315,6 +317,7 @@ impl Fonts {
                 .collection
                 .set_generic_families(*generic, std::iter::once(id).chain(rest));
         }
+        forget_shared_layouts();
         // What was resolved before is stale now.
         self.fcx
             .collection
@@ -323,6 +326,7 @@ impl Fonts {
     }
 
     fn register(&mut self, data: FontData) {
+        forget_shared_layouts();
         let key = data.key();
         if !self.registered.iter().any(|d| d.key() == key) {
             self.registered.push(data.clone());
@@ -475,6 +479,70 @@ pub fn shape(text: &str, style: &TextStyle, scale: f32) -> Layout<BrushIndex> {
     })
 }
 
+/// What of a [`TextStyle`] shaping depends on, as a hashable key.
+type StyleKey = (
+    [u32; 3],
+    bool,
+    bool,
+    Option<&'static str>,
+    Option<u32>,
+    Option<&'static str>,
+);
+
+fn style_key(s: &TextStyle) -> StyleKey {
+    (
+        [
+            s.size.to_bits(),
+            s.weight.to_bits(),
+            s.letter_spacing.to_bits(),
+        ],
+        s.italic,
+        s.mono,
+        s.family,
+        s.line_height.map(f32::to_bits),
+        s.features,
+    )
+}
+
+/// Laid out text that is not wrapped, aligned or cut, shared by every leaf showing the same text
+/// in the same style (a page of "OK" buttons, a column of "Edit" links): shaped once and kept
+/// while a leaf holds it (PERF-10).
+#[derive(Default)]
+struct SharedLayouts {
+    map: HashMap<(Box<str>, StyleKey), Weak<Layout<BrushIndex>>>,
+    /// The size at which entries whose layout is gone are dropped.
+    prune_at: usize,
+}
+
+thread_local! {
+    static SHARED: RefCell<SharedLayouts> = RefCell::default();
+}
+
+/// The shared single-line layout of `text` in `style`, shaped and broken if no leaf has it yet.
+fn shared_layout(text: &str, style: &TextStyle) -> Rc<Layout<BrushIndex>> {
+    let key = (Box::<str>::from(text), style_key(style));
+    if let Some(layout) = SHARED.with(|s| s.borrow().map.get(&key).and_then(Weak::upgrade)) {
+        return layout;
+    }
+    let mut layout = shape(text, style, 1.0);
+    layout.break_all_lines(None);
+    let layout = Rc::new(layout);
+    SHARED.with(|s| {
+        let mut s = s.borrow_mut();
+        if s.map.len() >= s.prune_at {
+            s.map.retain(|_, l| l.strong_count() > 0);
+            s.prune_at = (s.map.len() * 2).max(256);
+        }
+        s.map.insert(key, Rc::downgrade(&layout));
+    });
+    layout
+}
+
+/// Fonts changed: layouts shaped before are stale.
+fn forget_shared_layouts() {
+    SHARED.with(|s| s.borrow_mut().map.clear());
+}
+
 /// How the lines of a text sit in its box.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Hash)]
 pub enum TextAlign {
@@ -528,11 +596,14 @@ pub struct TextLeaf {
     pub align: TextAlign,
     /// For wrapping text: at most this many lines, the last one ending in "…" if there is more.
     pub max_lines: Option<u32>,
-    layout: Option<Layout<BrushIndex>>,
+    // Boxed, like `cut`: most leaves have none of the two (280 bytes each).
+    layout: Option<Box<Layout<BrushIndex>>>,
+    /// The layout shared with other leaves, for text that is not wrapped and starts at the left.
+    shared: Option<Rc<Layout<BrushIndex>>>,
     broken_at: Option<Option<f32>>,
     last: Option<(Option<f32>, (f32, f32))>,
     /// The layout of the text cut for an ellipsis, with the width it was cut for.
-    cut: Option<(u32, Layout<BrushIndex>)>,
+    cut: Option<Box<(u32, Layout<BrushIndex>)>>,
 }
 
 impl TextLeaf {
@@ -546,6 +617,7 @@ impl TextLeaf {
             align: TextAlign::Start,
             max_lines: None,
             layout: None,
+            shared: None,
             broken_at: None,
             last: None,
             cut: None,
@@ -555,6 +627,7 @@ impl TextLeaf {
     /// Drops the shaped layout (text or style changed).
     pub fn invalidate(&mut self) {
         self.layout = None;
+        self.shared = None;
         self.broken_at = None;
         self.last = None;
         self.cut = None;
@@ -564,9 +637,22 @@ impl TextLeaf {
         self.overflow == Overflow::Wrap
     }
 
+    /// Whether the layout is the same for every width (not wrapped, not aligned), so leaves can
+    /// share it.
+    fn shareable(&self) -> bool {
+        !self.wraps() && self.align == TextAlign::Start
+    }
+
+    fn shared(&mut self) -> &Layout<BrushIndex> {
+        let (text, style) = (&self.text, &self.style);
+        self.shared
+            .get_or_insert_with(|| shared_layout(text, style))
+    }
+
     fn shaped(&mut self) -> &mut Layout<BrushIndex> {
         let (text, style) = (&self.text, self.style);
-        self.layout.get_or_insert_with(|| shape(text, &style, 1.0))
+        self.layout
+            .get_or_insert_with(|| Box::new(shape(text, &style, 1.0)))
     }
 
     /// Size for a maximum width. Shapes once; line breaking is redone only for a new width.
@@ -575,6 +661,12 @@ impl TextLeaf {
         if let Some((w, r)) = self.last
             && w == max_width
         {
+            return r;
+        }
+        if self.shareable() {
+            let layout = self.shared();
+            let r = (layout.full_width().ceil(), layout.height().ceil());
+            self.last = Some((max_width, r));
             return r;
         }
         let max_lines = self.max_lines.filter(|_| self.wraps());
@@ -605,16 +697,19 @@ impl TextLeaf {
             let natural = self.measure(None).0;
             if natural > width + 0.5 {
                 let key = width.round() as u32;
-                if !matches!(&self.cut, Some((w, _)) if *w == key) {
+                if !matches!(self.cut.as_deref(), Some((w, _)) if *w == key) {
                     let text = fit_ellipsis(&self.text, &self.style, width);
                     let mut layout = shape(&text, &self.style, 1.0);
                     layout.break_all_lines(None);
-                    self.cut = Some((key, layout));
+                    self.cut = Some(Box::new((key, layout)));
                 }
                 let layout = &mut self.cut.as_mut().unwrap().1;
                 aligned(layout);
                 return layout;
             }
+        }
+        if self.shareable() {
+            return self.shared();
         }
         let want = if self.wraps() { Some(width) } else { None };
         let _layout = self.shaped();
@@ -632,13 +727,13 @@ impl TextLeaf {
             if layout.len() > n {
                 // The lines before the last one as they are, the last one cut with "…".
                 let key = width.round() as u32;
-                if !matches!(&self.cut, Some((w, _)) if *w == key) {
+                if !matches!(self.cut.as_deref(), Some((w, _)) if *w == key) {
                     let start = layout.get(n - 1).map_or(0, |l| l.text_range().start);
                     let rest = fit_ellipsis(&self.text[start..], &self.style, width);
                     let text = format!("{}{rest}", &self.text[..start]);
                     let mut cut = shape(&text, &self.style, 1.0);
                     cut.break_all_lines(Some(width));
-                    self.cut = Some((key, cut));
+                    self.cut = Some(Box::new((key, cut)));
                 }
                 let layout = &mut self.cut.as_mut().unwrap().1;
                 aligned(layout);
@@ -816,5 +911,61 @@ mod fallback_tests {
             georgian_glyphs, 7,
             "the Georgian word is drawn with the Georgian font"
         );
+    }
+}
+
+#[cfg(test)]
+mod shared_layout_tests {
+    use super::*;
+
+    fn leaf(text: &str, overflow: Overflow) -> TextLeaf {
+        TextLeaf::new(text.into(), TextStyle::default(), None, overflow)
+    }
+
+    /// PERF-10: leaves with the same single-line text and style share one shaped layout.
+    #[test]
+    fn equal_labels_share_one_layout() {
+        let (mut a, mut b) = (leaf("OK", Overflow::Clip), leaf("OK", Overflow::Clip));
+        assert_eq!(a.measure(None), b.measure(None));
+        let (pa, pb) = (a.shared.clone().unwrap(), b.shared.clone().unwrap());
+        assert!(Rc::ptr_eq(&pa, &pb));
+        assert!(std::ptr::eq(a.layout_for(100.0), b.layout_for(80.0)));
+
+        let mut bold = leaf("OK", Overflow::Clip);
+        bold.style.weight = 700.0;
+        bold.measure(None);
+        assert!(
+            !Rc::ptr_eq(&pa, bold.shared.as_ref().unwrap()),
+            "another style"
+        );
+
+        // Wrapped or aligned text breaks its lines for its own width: not shared.
+        let mut wrapped = leaf("OK", Overflow::Wrap);
+        wrapped.measure(Some(50.0));
+        assert!(wrapped.shared.is_none() && wrapped.layout.is_some());
+        let mut centered = leaf("OK", Overflow::Clip);
+        centered.align = TextAlign::Center;
+        centered.layout_for(100.0);
+        assert!(centered.shared.is_none());
+
+        // A text change lets go of the shared layout.
+        a.text = "Cancel".into();
+        a.invalidate();
+        a.measure(None);
+        assert!(!Rc::ptr_eq(&pb, a.shared.as_ref().unwrap()));
+    }
+
+    /// New fonts make the shapes from before stale: a leaf made after gets a new layout.
+    #[test]
+    fn registering_a_font_forgets_shared_layouts() {
+        let mut a = leaf("shared?", Overflow::Clip);
+        a.measure(None);
+        forget_shared_layouts();
+        let mut b = leaf("shared?", Overflow::Clip);
+        b.measure(None);
+        assert!(!Rc::ptr_eq(
+            a.shared.as_ref().unwrap(),
+            b.shared.as_ref().unwrap()
+        ));
     }
 }

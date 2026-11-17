@@ -6,6 +6,9 @@ changes.
 
 ## Unreleased
 
+### Changed
+- Text that is not wrapped and starts at the left (button labels, column headers, list labels) shares its shaped layout with every other text that shows the same string in the same style: a page of "OK" buttons shapes "OK" once. A text node also no longer reserves room for two layouts it mostly doesn't have. A button takes 1.6 KB instead of 4 KB, 10,000 rows of a text and a button mount in 312 ms instead of 362 ms with 3.6 KB per node instead of 4.3 KB (PERF-10).
+
 ## 0.2.0 - 2026-11-17
 
 Phase 3 of the audit roadmap: text input that feels native, and most of phase 4 (scale and
