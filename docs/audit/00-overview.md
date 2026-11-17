@@ -77,6 +77,7 @@ relative to the bar you set (a public 0.x for early adopters).
 | `08-consumer-project-insights.md` | The five consumers; CON-01 to CON-05 and the mapping to other findings |
 | `09-forks.md` | Per fork: purpose, patches, recommendation; FORK-01 to FORK-08 |
 | `10-ROADMAP.md` | Phases, dependencies, breaking changes, quick wins, decisions |
+| `11-android-host.md` | What an own Android host (D-1 option b) would involve; deferred |
 | `scratch/` | The benchmark and verification programs, logs and screenshots behind the findings |
 
 ## Method and limits
