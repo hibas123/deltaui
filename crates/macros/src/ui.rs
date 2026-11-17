@@ -34,6 +34,7 @@ const LATE: &[&str] = &[
     "keep_focus",
     "clip",
     "node_ref",
+    "on_width",
     "accessible_name",
     "disabled",
     "align_self",
