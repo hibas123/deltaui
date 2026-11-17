@@ -13,7 +13,6 @@
 
 use std::any::{Any, TypeId};
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
 use std::rc::Rc;
 
 use indexmap::IndexSet;
@@ -53,14 +52,22 @@ pub(crate) struct Node {
     state: State,
     /// Typed value storage. Signals hold `RefCell<T>`, memos hold `RefCell<Option<T>>`.
     value: Option<Rc<dyn Any>>,
-    computation: Option<Rc<RefCell<dyn Computation>>>,
-    sources: NodeSet,
+    /// What only memos and effects have, boxed so a signal or owner stays small (PERF-09).
+    computed: Option<Box<Computed>>,
     subscribers: NodeSet,
     parent: Option<NodeId>,
-    children: NodeSet,
+    /// Created with the first child: most nodes (signals, leaf effects) never have one.
+    children: Option<Box<NodeSet>>,
     cleanups: Vec<Box<dyn FnOnce()>>,
-    contexts: HashMap<TypeId, Box<dyn Any>>,
+    /// A handful at most per owner: a list is smaller than a map and as fast.
+    contexts: Vec<(TypeId, Box<dyn Any>)>,
+}
+
+pub(crate) struct Computed {
+    computation: Rc<RefCell<dyn Computation>>,
+    sources: NodeSet,
     /// Where an effect was created (for the debug warning about effects that write what they read).
+    #[cfg_attr(not(debug_assertions), allow(dead_code))]
     origin: Option<&'static std::panic::Location<'static>>,
     /// The warning about `origin` was printed (debug builds only).
     #[cfg_attr(not(debug_assertions), allow(dead_code))]
@@ -73,16 +80,17 @@ impl Node {
             kind,
             state: State::Clean,
             value: None,
-            computation: None,
-            sources: NodeSet::default(),
+            computed: None,
             subscribers: NodeSet::default(),
-            origin: None,
-            warned: false,
             parent,
-            children: NodeSet::default(),
+            children: None,
             cleanups: Vec::new(),
-            contexts: HashMap::new(),
+            contexts: Vec::new(),
         }
+    }
+
+    fn sources(&self) -> Option<&NodeSet> {
+        self.computed.as_ref().map(|c| &c.sources)
     }
 }
 
@@ -97,6 +105,8 @@ pub(crate) struct Runtime {
     /// Computations currently executing; writes made meanwhile are flushed after the last returns.
     running: Cell<u32>,
     pending_effects: RefCell<Vec<NodeId>>,
+    /// The work list of `mark`, kept between writes so marking allocates nothing.
+    mark_stack: RefCell<Vec<(NodeId, State)>>,
 }
 
 thread_local! {
@@ -108,6 +118,7 @@ thread_local! {
         flushing: Cell::new(false),
         running: Cell::new(0),
         pending_effects: RefCell::new(Vec::new()),
+        mark_stack: RefCell::new(Vec::new()),
     };
 }
 
@@ -125,7 +136,7 @@ impl Runtime {
         node.value = value;
         let id = nodes.insert(node);
         if let Some(parent) = parent.and_then(|p| nodes.get_mut(p)) {
-            parent.children.insert(id);
+            parent.children.get_or_insert_default().insert(id);
         }
         id
     }
@@ -142,8 +153,12 @@ impl Runtime {
         {
             let mut nodes = self.nodes.borrow_mut();
             let node = &mut nodes[id];
-            node.origin = origin;
-            node.computation = Some(computation);
+            node.computed = Some(Box::new(Computed {
+                computation,
+                sources: NodeSet::default(),
+                origin,
+                warned: false,
+            }));
             node.state = State::Dirty;
         }
         self.update_if_necessary(id);
@@ -176,7 +191,7 @@ impl Runtime {
         if !nodes.contains_key(source) {
             return;
         }
-        let Some(obs) = nodes.get_mut(observer) else {
+        let Some(obs) = nodes.get_mut(observer).and_then(|o| o.computed.as_mut()) else {
             return;
         };
         if obs.sources.insert(source) {
@@ -200,19 +215,22 @@ impl Runtime {
 
     /// Called after a signal's value was written.
     pub(crate) fn mark_changed(&self, id: NodeId) {
-        let subscribers: Vec<NodeId> = match self.nodes.borrow().get(id) {
-            Some(node) => node.subscribers.iter().copied().collect(),
-            None => return,
-        };
-        for sub in subscribers {
-            self.mark(sub, State::Dirty);
+        {
+            let mut nodes = self.nodes.borrow_mut();
+            let Some(node) = nodes.get(id) else {
+                return;
+            };
+            let mut stack = self.mark_stack.take();
+            // Reversed: the first subscriber is marked (with what depends on it) first.
+            stack.extend(node.subscribers.iter().rev().map(|&s| (s, State::Dirty)));
+            self.mark(&mut nodes, &mut stack);
+            *self.mark_stack.borrow_mut() = stack;
         }
         self.flush_if_idle();
     }
 
-    fn mark(&self, id: NodeId, state: State) {
-        let mut stack = vec![(id, state)];
-        let mut nodes = self.nodes.borrow_mut();
+    /// Marks what is on `stack`, and `Check` what depends on it, until `stack` is empty.
+    fn mark(&self, nodes: &mut SlotMap<NodeId, Node>, stack: &mut Vec<(NodeId, State)>) {
         while let Some((id, state)) = stack.pop() {
             let Some(node) = nodes.get_mut(id) else {
                 continue;
@@ -233,18 +251,24 @@ impl Runtime {
 
     /// Brings a memo or effect up to date, re-running it only if a source changed.
     pub(crate) fn update_if_necessary(&self, id: NodeId) {
-        let (state, sources) = match self.nodes.borrow().get(id) {
-            Some(node) if node.state == State::Check => {
-                (State::Check, node.sources.iter().copied().collect())
-            }
-            Some(node) => (node.state, Vec::new()),
-            None => return,
+        let Some(state) = self.state(id) else {
+            return;
         };
         if state == State::Clean {
             return;
         }
         if state == State::Check {
-            for source in sources {
+            // By index: bringing a source up to date doesn't change this node's sources (only
+            // its own run does, and the loop ends before that).
+            for i in 0.. {
+                let Some(source) = self
+                    .nodes
+                    .borrow()
+                    .get(id)
+                    .and_then(|n| n.sources()?.get_index(i).copied())
+                else {
+                    break;
+                };
                 self.update_if_necessary(source);
                 if self.state(id) == Some(State::Dirty) {
                     break;
@@ -267,7 +291,7 @@ impl Runtime {
             .nodes
             .borrow()
             .get(id)
-            .and_then(|n| n.computation.clone())
+            .and_then(|n| Some(n.computed.as_ref()?.computation.clone()))
         else {
             return;
         };
@@ -288,34 +312,31 @@ impl Runtime {
         if let Some(node) = self.nodes.borrow_mut().get_mut(id)
             && node.kind == Kind::Effect
             && node.state != State::Clean
-            && !node.warned
+            && let Some(computed) = node.computed.as_mut()
+            && !computed.warned
         {
-            node.warned = true;
-            if let Some(at) = node.origin {
+            computed.warned = true;
+            if let Some(at) = computed.origin {
                 eprintln!(
                     "deltaui_reactive: the effect created at {at} wrote a signal it also reads, so it runs again. \
                      To mirror one signal into another, derive it with `memo(|| ..)` instead."
                 );
             }
         }
-        let subscribers = {
-            let nodes = self.nodes.borrow();
+        {
+            let mut nodes = self.nodes.borrow_mut();
             let Some(node) = nodes.get(id) else {
                 return;
             };
             if changed && node.kind == Kind::Memo {
-                node.subscribers.iter().copied().collect()
-            } else {
-                Vec::new()
-            }
-        };
-        let mut nodes = self.nodes.borrow_mut();
-        for sub in subscribers {
-            if let Some(sub) = nodes.get_mut(sub) {
-                sub.state = State::Dirty;
+                for i in 0..node.subscribers.len() {
+                    let sub = nodes[id].subscribers[i];
+                    if let Some(sub) = nodes.get_mut(sub) {
+                        sub.state = State::Dirty;
+                    }
+                }
             }
         }
-        drop(nodes);
         // An effect that wrote a signal it reads is queued again: run it now that it has returned.
         self.flush_if_idle();
     }
@@ -338,14 +359,20 @@ impl Runtime {
         }
         self.flushing.set(true);
         let _guard = RestoreOnDrop(&self.flushing, false);
+        let mut effects = Vec::new();
         loop {
-            let effects = std::mem::take(&mut *self.pending_effects.borrow_mut());
+            std::mem::swap(&mut effects, &mut *self.pending_effects.borrow_mut());
             if effects.is_empty() {
                 break;
             }
-            for effect in effects {
+            for effect in effects.drain(..) {
                 self.update_if_necessary(effect);
             }
+        }
+        // The emptied list goes back, with its room, for the next writes.
+        let mut pending = self.pending_effects.borrow_mut();
+        if pending.is_empty() && pending.capacity() < effects.capacity() {
+            *pending = effects;
         }
     }
 
@@ -363,8 +390,9 @@ impl Runtime {
     }
 
     /// Disposes children, runs cleanups and unsubscribes from sources, but keeps the node.
+    /// The source set is emptied in place, so the next run tracks into the room it has.
     fn clean(&self, id: NodeId) {
-        let (children, cleanups, sources) = {
+        let (children, cleanups) = {
             let mut nodes = self.nodes.borrow_mut();
             let Some(node) = nodes.get_mut(id) else {
                 return;
@@ -372,12 +400,20 @@ impl Runtime {
             (
                 std::mem::take(&mut node.children),
                 std::mem::take(&mut node.cleanups),
-                std::mem::take(&mut node.sources),
             )
         };
-        // Children are disposed in reverse creation order, then our own cleanups run.
-        for child in children.into_iter().rev() {
-            self.dispose(child);
+        // Children are disposed in reverse creation order, then our own cleanups run. The
+        // emptied set goes back for the children of the next run.
+        if let Some(mut children) = children {
+            for i in (0..children.len()).rev() {
+                self.dispose(children[i]);
+            }
+            children.clear();
+            if let Some(node) = self.nodes.borrow_mut().get_mut(id)
+                && node.children.is_none()
+            {
+                node.children = Some(children);
+            }
         }
         self.with_observer(None, || {
             for cleanup in cleanups.into_iter().rev() {
@@ -385,10 +421,20 @@ impl Runtime {
             }
         });
         let mut nodes = self.nodes.borrow_mut();
-        for source in sources {
+        let Some(node) = nodes.get_mut(id) else {
+            return;
+        };
+        let Some(computed) = node.computed.as_mut() else {
+            return;
+        };
+        let mut sources = std::mem::take(&mut computed.sources);
+        for source in sources.drain(..) {
             if let Some(source) = nodes.get_mut(source) {
                 source.subscribers.swap_remove(&id);
             }
+        }
+        if let Some(computed) = nodes[id].computed.as_mut() {
+            computed.sources = sources;
         }
     }
 
@@ -402,12 +448,14 @@ impl Runtime {
             let Some(node) = nodes.remove(id) else {
                 return;
             };
-            if let Some(parent) = node.parent.and_then(|p| nodes.get_mut(p)) {
-                parent.children.swap_remove(&id);
+            if let Some(parent) = node.parent.and_then(|p| nodes.get_mut(p))
+                && let Some(children) = parent.children.as_mut()
+            {
+                children.swap_remove(&id);
             }
             for &sub in &node.subscribers {
-                if let Some(sub) = nodes.get_mut(sub) {
-                    sub.sources.swap_remove(&id);
+                if let Some(computed) = nodes.get_mut(sub).and_then(|s| s.computed.as_mut()) {
+                    computed.sources.swap_remove(&id);
                 }
             }
             node
@@ -424,7 +472,10 @@ impl Runtime {
             .get()
             .expect("provide_context must be called inside an owner (component, root, effect)");
         if let Some(node) = self.nodes.borrow_mut().get_mut(owner) {
-            node.contexts.insert(type_id, value);
+            match node.contexts.iter_mut().find(|(t, _)| *t == type_id) {
+                Some((_, v)) => *v = value,
+                None => node.contexts.push((type_id, value)),
+            }
         }
     }
 
@@ -433,7 +484,7 @@ impl Runtime {
         let mut current = self.owner.get();
         while let Some(id) = current {
             let node = nodes.get(id)?;
-            if let Some(value) = node.contexts.get(&TypeId::of::<T>()) {
+            if let Some((_, value)) = node.contexts.iter().find(|(t, _)| *t == TypeId::of::<T>()) {
                 return value.downcast_ref::<T>().cloned();
             }
             current = node.parent;
