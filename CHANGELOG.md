@@ -4,6 +4,13 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## Unreleased
+
+Phase 3 of the audit roadmap: text input that feels native.
+
+### Changed
+- A text area's cost follows what is visible, not the length of the text: the text is kept as paragraphs, each laid out on its own, so a key re-shapes the paragraph it changed, and only the lines in view are drawn. With 5,000 lines a typed key took 664 ms and a caret blink 144 ms; now 0.3 ms and 0.08 ms, the same as with 200 lines (PERF-01).
+
 ## 0.1.0 - 2026-11-16
 
 Phases 1 and 2 of the audit roadmap: one breaking release that makes the API predictable. The

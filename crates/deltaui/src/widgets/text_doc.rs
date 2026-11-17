@@ -1,0 +1,1028 @@
+//! The text of an editor as paragraphs, each with its own Parley layout.
+//!
+//! An edit re-shapes the paragraphs it touched only; a new width breaks the lines again without
+//! shaping. Positions are byte offsets into the whole text (paragraphs joined with `\n`), so the
+//! editor sees one string. Within a paragraph, caret movement and hit testing are Parley's
+//! (`Cursor`, `Selection`); this module adds what crosses paragraph boundaries.
+
+use std::ops::Range;
+
+use parley::{
+    Affinity, Alignment, AlignmentOptions, BoundingBox, Cursor, FontContext, Layout, LayoutContext,
+    Selection, StyleProperty, StyleSet,
+};
+
+use crate::paint_util::BrushIndex;
+
+/// A place in the text: paragraph, byte offset in it, and which side of a line break it sticks to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Pos {
+    p: usize,
+    i: usize,
+    aff: Affinity,
+}
+
+impl Pos {
+    fn new(p: usize, i: usize) -> Self {
+        Self {
+            p,
+            i,
+            aff: Affinity::Downstream,
+        }
+    }
+
+    fn key(self) -> (usize, usize) {
+        (self.p, self.i)
+    }
+}
+
+struct Para {
+    text: String,
+    layout: Layout<BrushIndex>,
+    /// The text or the styles changed: shape it again.
+    shape: bool,
+    /// The width its lines were broken for.
+    broken: Option<Option<f32>>,
+}
+
+impl Para {
+    fn new(text: String) -> Self {
+        Self {
+            text,
+            layout: Layout::new(),
+            shape: true,
+            broken: None,
+        }
+    }
+}
+
+pub(crate) struct Doc {
+    paras: Vec<Para>,
+    styles: StyleSet<BrushIndex>,
+    width: Option<f32>,
+    anchor: Pos,
+    focus: Pos,
+    /// Where up and down keep the caret horizontally, while they repeat.
+    h_pos: Option<f32>,
+    /// The text the input method is composing: paragraph and byte range.
+    compose: Option<(usize, Range<usize>)>,
+    show_cursor: bool,
+    /// The top of each paragraph, and where each starts in the whole text.
+    tops: Vec<f32>,
+    starts: Vec<usize>,
+    height: f32,
+    full_width: f32,
+    /// Something was laid out since `tops` and `starts` were computed.
+    stale: bool,
+}
+
+impl Doc {
+    pub(crate) fn new(font_size: f32) -> Self {
+        Self {
+            paras: vec![Para::new(String::new())],
+            styles: StyleSet::new(font_size),
+            width: None,
+            anchor: Pos::new(0, 0),
+            focus: Pos::new(0, 0),
+            h_pos: None,
+            compose: None,
+            show_cursor: true,
+            tops: vec![0.0],
+            starts: vec![0],
+            height: 0.0,
+            full_width: 0.0,
+            stale: true,
+        }
+    }
+
+    // --- MARK: Setup
+
+    /// The default styles; changing them shapes every paragraph again.
+    pub(crate) fn edit_styles(&mut self) -> &mut StyleSet<BrushIndex> {
+        for p in &mut self.paras {
+            p.shape = true;
+        }
+        self.stale = true;
+        &mut self.styles
+    }
+
+    /// The width to break lines at (`None`: no wrapping). Only a change does anything.
+    pub(crate) fn set_width(&mut self, width: Option<f32>) {
+        if self.width != width {
+            self.width = width;
+            self.stale = true;
+        }
+    }
+
+    /// Replaces the whole text; the caret goes to the start.
+    pub(crate) fn set_text(&mut self, text: &str) {
+        self.paras = text.split('\n').map(|t| Para::new(t.to_owned())).collect();
+        self.anchor = Pos::new(0, 0);
+        self.focus = self.anchor;
+        self.compose = None;
+        self.show_cursor = true;
+        self.h_pos = None;
+        self.stale = true;
+    }
+
+    /// Shapes and breaks what changed, then updates the paragraph positions.
+    pub(crate) fn refresh(&mut self, fcx: &mut FontContext, lcx: &mut LayoutContext<BrushIndex>) {
+        if !self.stale {
+            return;
+        }
+        let width = self.width;
+        for (n, para) in self.paras.iter_mut().enumerate() {
+            if para.shape {
+                let mut b = lcx.ranged_builder(fcx, &para.text, 1.0, true);
+                for prop in self.styles.inner().values() {
+                    b.push_default(prop.to_owned());
+                }
+                if let Some((cp, range)) = &self.compose
+                    && *cp == n
+                {
+                    b.push(StyleProperty::Underline(true), range.clone());
+                }
+                para.layout = b.build(&para.text);
+                para.shape = false;
+                para.broken = None;
+            }
+            if para.broken != Some(width) {
+                para.layout.break_all_lines(width);
+                para.layout
+                    .align(width, Alignment::Start, AlignmentOptions::default());
+                para.broken = Some(width);
+            }
+        }
+        self.tops.clear();
+        self.starts.clear();
+        let (mut y, mut at, mut full) = (0.0_f32, 0, 0.0_f32);
+        for para in &self.paras {
+            self.tops.push(y);
+            self.starts.push(at);
+            y += para.layout.height();
+            at += para.text.len() + 1;
+            full = full.max(para.layout.full_width());
+        }
+        self.height = y;
+        self.full_width = full;
+        self.stale = false;
+        // Cursors carry affinity only; offsets may now be past a shortened paragraph.
+        for pos in [&mut self.anchor, &mut self.focus] {
+            pos.p = pos.p.min(self.paras.len() - 1);
+            pos.i = clamp_boundary(&self.paras[pos.p].text, pos.i);
+        }
+    }
+
+    pub(crate) fn driver<'a>(
+        &'a mut self,
+        fcx: &'a mut FontContext,
+        lcx: &'a mut LayoutContext<BrushIndex>,
+    ) -> DocDriver<'a> {
+        self.refresh(fcx, lcx);
+        DocDriver {
+            doc: self,
+            fcx,
+            lcx,
+        }
+    }
+
+    // --- MARK: Reading (after `refresh`)
+
+    /// The whole text.
+    pub(crate) fn raw_text(&self) -> String {
+        let len = self.paras.iter().map(|p| p.text.len() + 1).sum::<usize>();
+        let mut s = String::with_capacity(len);
+        for (n, p) in self.paras.iter().enumerate() {
+            if n > 0 {
+                s.push('\n');
+            }
+            s.push_str(&p.text);
+        }
+        s
+    }
+
+    /// Whether the text is empty (cheaper than `raw_text().is_empty()`).
+    pub(crate) fn is_empty(&self) -> bool {
+        self.paras.len() == 1 && self.paras[0].text.is_empty()
+    }
+
+    /// The text before `at` (a byte offset into the whole text), at most `max_chars` characters.
+    pub(crate) fn text_before(&self, at: usize, max_chars: usize) -> String {
+        let pos = self.pos_of(at);
+        let mut out: Vec<&str> = Vec::new();
+        let mut left = max_chars;
+        let mut p = pos.p;
+        let mut end = pos.i;
+        loop {
+            let t = &self.paras[p].text[..end];
+            let from = t
+                .char_indices()
+                .rev()
+                .nth(left.saturating_sub(1))
+                .map_or(0, |(i, _)| i);
+            let piece = &t[from..];
+            left = left.saturating_sub(piece.chars().count());
+            out.push(piece);
+            if left == 0 || p == 0 || from > 0 {
+                break;
+            }
+            out.push("\n");
+            left -= 1;
+            p -= 1;
+            end = self.paras[p].text.len();
+        }
+        out.reverse();
+        out.concat()
+    }
+
+    pub(crate) fn is_composing(&self) -> bool {
+        self.compose.is_some()
+    }
+
+    pub(crate) fn is_collapsed(&self) -> bool {
+        self.anchor.key() == self.focus.key()
+    }
+
+    pub(crate) fn anchor_index(&self) -> usize {
+        self.index_of(self.anchor)
+    }
+
+    pub(crate) fn focus_index(&self) -> usize {
+        self.index_of(self.focus)
+    }
+
+    /// The selection as a byte range of the whole text.
+    pub(crate) fn selection_range(&self) -> Range<usize> {
+        let (a, b) = (self.anchor_index(), self.focus_index());
+        a.min(b)..a.max(b)
+    }
+
+    pub(crate) fn selected_text(&self) -> Option<String> {
+        if self.is_collapsed() {
+            return None;
+        }
+        let (a, b) = self.ordered();
+        let mut s = String::new();
+        for p in a.p..=b.p {
+            let t = &self.paras[p].text;
+            let from = if p == a.p { a.i } else { 0 };
+            let to = if p == b.p { b.i } else { t.len() };
+            if p > a.p {
+                s.push('\n');
+            }
+            s.push_str(&t[from..to]);
+        }
+        Some(s)
+    }
+
+    pub(crate) fn height(&self) -> f32 {
+        self.height
+    }
+
+    pub(crate) fn full_width(&self) -> f32 {
+        self.full_width
+    }
+
+    /// The height of the first line (0 without a layout).
+    pub(crate) fn first_line_height(&self) -> f32 {
+        self.paras[0]
+            .layout
+            .lines()
+            .next()
+            .map_or(0.0, |l| l.metrics().line_height)
+    }
+
+    /// The paragraphs that reach into `top..bottom`, with their tops.
+    pub(crate) fn visible(
+        &self,
+        top: f32,
+        bottom: f32,
+    ) -> impl Iterator<Item = (f32, &Layout<BrushIndex>)> {
+        let first = self.para_at_y(top);
+        self.paras[first..]
+            .iter()
+            .zip(&self.tops[first..])
+            .take_while(move |(_, t)| **t <= bottom)
+            .map(|(p, t)| (*t, &p.layout))
+    }
+
+    /// The caret, `size` wide, unless the input method hides it.
+    pub(crate) fn cursor_geometry(&self, size: f32) -> Option<BoundingBox> {
+        self.show_cursor.then(|| {
+            let g = self
+                .cursor(self.focus)
+                .geometry(&self.paras[self.focus.p].layout, size);
+            offset(g, self.tops[self.focus.p])
+        })
+    }
+
+    /// The rectangles of the selection that reach into `top..bottom`.
+    pub(crate) fn selection_geometry(&self, top: f32, bottom: f32) -> Vec<BoundingBox> {
+        let mut out = Vec::new();
+        if self.is_collapsed() {
+            return out;
+        }
+        let (a, b) = self.ordered();
+        let first = a.p.max(self.para_at_y(top));
+        for p in first..=b.p {
+            let y = self.tops[p];
+            if y as f64 > bottom as f64 {
+                break;
+            }
+            let layout = &self.paras[p].layout;
+            let from = if p == a.p { a } else { Pos::new(p, 0) };
+            let to = if p == b.p {
+                b
+            } else {
+                Pos::new(p, self.paras[p].text.len())
+            };
+            let sel = Selection::new(self.cursor(from), self.cursor(to));
+            sel.geometry_with(layout, |r, _| out.push(offset(r, y)));
+            // The line break is selected too: a sliver at the end of the paragraph.
+            if p < b.p {
+                let c = self.cursor(to).geometry(layout, 1.0);
+                let w = (self.styles_font_size() * 0.3) as f64;
+                let c = offset(c, y);
+                out.push(BoundingBox::new(c.x0, c.y0, c.x0 + w, c.y1));
+            }
+        }
+        out
+    }
+
+    /// The area the input method should keep clear: the composed text, or the caret.
+    #[allow(dead_code, reason = "the IME caret rectangle (MIS-02) uses it next")]
+    pub(crate) fn ime_area(&self) -> Option<BoundingBox> {
+        let (p, range) = match &self.compose {
+            Some((p, r)) => (*p, r.clone()),
+            None => (self.focus.p, self.focus.i..self.focus.i),
+        };
+        let layout = &self.paras[p].layout;
+        let y = self.tops[p];
+        let mut area: Option<BoundingBox> = None;
+        if !range.is_empty() {
+            let sel = Selection::new(
+                Cursor::from_byte_index(layout, range.start, Affinity::Downstream),
+                Cursor::from_byte_index(layout, range.end, Affinity::Upstream),
+            );
+            sel.geometry_with(layout, |r, _| {
+                let r = offset(r, y);
+                area = Some(match area {
+                    Some(a) => a.union(r),
+                    None => r,
+                });
+            });
+        }
+        area.or_else(|| {
+            let c = Cursor::from_byte_index(layout, range.start, self.focus.aff);
+            Some(offset(c.geometry(layout, 1.0), y))
+        })
+    }
+
+    // --- MARK: Helpers
+
+    fn styles_font_size(&self) -> f32 {
+        self.styles
+            .inner()
+            .values()
+            .find_map(|s| match s {
+                StyleProperty::FontSize(s) => Some(*s),
+                _ => None,
+            })
+            .unwrap_or(14.0)
+    }
+
+    fn ordered(&self) -> (Pos, Pos) {
+        if self.anchor.key() <= self.focus.key() {
+            (self.anchor, self.focus)
+        } else {
+            (self.focus, self.anchor)
+        }
+    }
+
+    fn index_of(&self, pos: Pos) -> usize {
+        self.starts.get(pos.p).copied().unwrap_or(0) + pos.i
+    }
+
+    /// The position of a byte offset into the whole text (clamped to a character boundary).
+    fn pos_of(&self, at: usize) -> Pos {
+        let p = match self.starts.binary_search(&at) {
+            Ok(p) => p,
+            Err(p) => p.saturating_sub(1),
+        }
+        .min(self.paras.len() - 1);
+        let i = clamp_boundary(&self.paras[p].text, at.saturating_sub(self.starts[p]));
+        Pos::new(p, i)
+    }
+
+    fn cursor(&self, pos: Pos) -> Cursor {
+        Cursor::from_byte_index(&self.paras[pos.p].layout, pos.i, pos.aff)
+    }
+
+    fn pos_from(p: usize, c: Cursor) -> Pos {
+        Pos {
+            p,
+            i: c.index(),
+            aff: c.affinity(),
+        }
+    }
+
+    /// The paragraph at the height `y` (the first or the last outside the text).
+    fn para_at_y(&self, y: f32) -> usize {
+        match self
+            .tops
+            .binary_search_by(|t| t.partial_cmp(&y).unwrap_or(std::cmp::Ordering::Less))
+        {
+            Ok(p) => p,
+            Err(p) => p.saturating_sub(1),
+        }
+        .min(self.paras.len() - 1)
+    }
+
+    fn pos_at_point(&self, x: f32, y: f32) -> Pos {
+        let p = self.para_at_y(y);
+        let c = Cursor::from_point(&self.paras[p].layout, x, y - self.tops[p]);
+        Self::pos_from(p, c)
+    }
+
+    fn end_of(&self, p: usize) -> Pos {
+        Pos {
+            p,
+            i: self.paras[p].text.len(),
+            aff: Affinity::Upstream,
+        }
+    }
+
+    /// The line of `pos` in its paragraph, and how many lines it has.
+    fn line_of(&self, pos: Pos) -> (usize, usize) {
+        let layout = &self.paras[pos.p].layout;
+        let g = self.cursor(pos).geometry(layout, 1.0);
+        let mid = ((g.y0 + g.y1) / 2.0) as f32;
+        let n = layout.len();
+        let line = layout
+            .lines()
+            .position(|l| mid < l.metrics().max_coord)
+            .unwrap_or(n.saturating_sub(1));
+        (line, n)
+    }
+}
+
+/// `at`, moved back to the nearest character boundary of `s` (and to its end at most).
+fn clamp_boundary(s: &str, at: usize) -> usize {
+    let mut at = at.min(s.len());
+    while !s.is_char_boundary(at) {
+        at -= 1;
+    }
+    at
+}
+
+fn offset(b: BoundingBox, y: f32) -> BoundingBox {
+    let y = y as f64;
+    BoundingBox::new(b.x0, b.y0 + y, b.x1, b.y1 + y)
+}
+
+/// Edits and moves; the same operations as Parley's `PlainEditorDriver`.
+pub(crate) struct DocDriver<'a> {
+    doc: &'a mut Doc,
+    fcx: &'a mut FontContext,
+    lcx: &'a mut LayoutContext<BrushIndex>,
+}
+
+impl DocDriver<'_> {
+    fn refresh(&mut self) {
+        self.doc.refresh(self.fcx, self.lcx);
+    }
+
+    fn set(&mut self, anchor: Pos, focus: Pos) {
+        self.doc.anchor = anchor;
+        self.doc.focus = focus;
+        self.doc.h_pos = None;
+    }
+
+    fn caret(&mut self, pos: Pos) {
+        self.set(pos, pos);
+    }
+
+    /// Moves the focus; `extend` keeps the anchor.
+    fn go(&mut self, focus: Pos, extend: bool) {
+        let anchor = if extend { self.doc.anchor } else { focus };
+        self.set(anchor, focus);
+    }
+
+    // --- MARK: Editing
+
+    /// Replaces the text between `a` and `b` (ordered) with `s`; returns where the new text ends.
+    fn replace(&mut self, a: Pos, b: Pos, s: &str) -> Pos {
+        let doc = &mut *self.doc;
+        let suffix = doc.paras[b.p].text[b.i..].to_owned();
+        let mut lines = s.split('\n');
+        let first = lines.next().unwrap_or("");
+        let head = &mut doc.paras[a.p];
+        head.text.truncate(a.i);
+        head.text.push_str(first);
+        head.shape = true;
+        let mut new: Vec<Para> = lines.map(|l| Para::new(l.to_owned())).collect();
+        let end = match new.last_mut() {
+            Some(last) => {
+                let at = last.text.len();
+                last.text.push_str(&suffix);
+                Pos::new(a.p + new.len(), at)
+            }
+            None => {
+                let at = doc.paras[a.p].text.len();
+                doc.paras[a.p].text.push_str(&suffix);
+                Pos::new(a.p, at)
+            }
+        };
+        doc.paras.splice(a.p + 1..=b.p, new);
+        // The composition is over once text around it changes.
+        if let Some((cp, _)) = doc.compose.take() {
+            if let Some(p) = doc.paras.get_mut(cp) {
+                p.shape = true;
+            }
+            doc.show_cursor = true;
+        }
+        doc.stale = true;
+        self.refresh();
+        end
+    }
+
+    /// Inserts `s` at the caret or in place of the selection.
+    pub(crate) fn insert_or_replace_selection(&mut self, s: &str) {
+        let (a, b) = self.doc.ordered();
+        let mut end = self.replace(a, b, s);
+        end.aff = if s.ends_with('\n') {
+            Affinity::Downstream
+        } else {
+            Affinity::Upstream
+        };
+        self.caret(end);
+    }
+
+    pub(crate) fn delete_selection(&mut self) {
+        self.insert_or_replace_selection("");
+    }
+
+    fn delete_range(&mut self, a: Pos, b: Pos) {
+        if a.key() == b.key() {
+            return;
+        }
+        let end = self.replace(a, b, "");
+        self.caret(end);
+    }
+
+    /// Delete the selection or the next character (Delete).
+    pub(crate) fn delete(&mut self) {
+        if !self.doc.is_collapsed() {
+            return self.delete_selection();
+        }
+        let f = self.doc.focus;
+        let layout = &self.doc.paras[f.p].layout;
+        let next = self.doc.cursor(f).logical_clusters(layout)[1]
+            .as_ref()
+            .map(|c| c.text_range())
+            .filter(|r| !r.is_empty() && r.start >= f.i);
+        match next {
+            Some(r) => self.delete_range(f, Pos::new(f.p, r.end)),
+            None if f.p + 1 < self.doc.paras.len() => self.delete_range(f, Pos::new(f.p + 1, 0)),
+            None => {}
+        }
+    }
+
+    /// Delete the selection or up to the next word boundary (Ctrl+Delete).
+    pub(crate) fn delete_word(&mut self) {
+        if !self.doc.is_collapsed() {
+            return self.delete_selection();
+        }
+        let f = self.doc.focus;
+        if f.i == self.doc.paras[f.p].text.len() {
+            if f.p + 1 < self.doc.paras.len() {
+                self.delete_range(f, Pos::new(f.p + 1, 0));
+            }
+            return;
+        }
+        let layout = &self.doc.paras[f.p].layout;
+        let end = self
+            .doc
+            .cursor(f)
+            .next_logical_word(layout)
+            .index()
+            .max(f.i);
+        self.delete_range(f, Pos::new(f.p, end));
+    }
+
+    /// Delete the selection or the previous character (Backspace).
+    pub(crate) fn backdelete(&mut self) {
+        if !self.doc.is_collapsed() {
+            return self.delete_selection();
+        }
+        let f = self.doc.focus;
+        if f.i == 0 {
+            if f.p > 0 {
+                let prev = self.doc.end_of(f.p - 1);
+                self.delete_range(prev, f);
+            }
+            return;
+        }
+        let layout = &self.doc.paras[f.p].layout;
+        let text = &self.doc.paras[f.p].text;
+        let start = match self.doc.cursor(f).logical_clusters(layout)[0].clone() {
+            Some(c) if c.is_emoji() => c.text_range().start,
+            _ => text[..f.i].char_indices().next_back().map_or(0, |(i, _)| i),
+        };
+        self.delete_range(Pos::new(f.p, start), f);
+    }
+
+    /// Delete the selection or back to the previous word boundary (Ctrl+Backspace).
+    pub(crate) fn backdelete_word(&mut self) {
+        if !self.doc.is_collapsed() {
+            return self.delete_selection();
+        }
+        let f = self.doc.focus;
+        if f.i == 0 {
+            if f.p > 0 {
+                let prev = self.doc.end_of(f.p - 1);
+                self.delete_range(prev, f);
+            }
+            return;
+        }
+        let layout = &self.doc.paras[f.p].layout;
+        let start = self
+            .doc
+            .cursor(f)
+            .previous_logical_word(layout)
+            .index()
+            .min(f.i);
+        self.delete_range(Pos::new(f.p, start), f);
+    }
+
+    // --- MARK: Composition
+
+    /// Shows `text` as the word the input method composes, in place of the selection.
+    /// `cursor` is the selection inside it (bytes); `None` hides the caret.
+    pub(crate) fn set_compose(&mut self, text: &str, cursor: Option<(usize, usize)>) {
+        let text = text.replace('\n', " ");
+        let (p, start) = match self.doc.compose.take() {
+            Some((p, range)) => {
+                let para = &mut self.doc.paras[p];
+                para.text.replace_range(range.clone(), &text);
+                para.shape = true;
+                (p, range.start)
+            }
+            None => {
+                let (a, b) = self.doc.ordered();
+                self.replace(a, b, "");
+                let para = &mut self.doc.paras[a.p];
+                para.text.insert_str(a.i, &text);
+                para.shape = true;
+                (a.p, a.i)
+            }
+        };
+        self.doc.compose = Some((p, start..start + text.len()));
+        self.doc.show_cursor = cursor.is_some();
+        self.doc.stale = true;
+        self.refresh();
+        let (c0, c1) = cursor.unwrap_or((0, 0));
+        let len = text.len();
+        self.set(
+            Pos::new(p, start + c0.min(len)),
+            Pos::new(p, start + c1.min(len)),
+        );
+    }
+
+    /// Removes the composed word; the caret goes where it started.
+    pub(crate) fn clear_compose(&mut self) {
+        if let Some((p, range)) = self.doc.compose.take() {
+            let para = &mut self.doc.paras[p];
+            para.text.replace_range(range.clone(), "");
+            para.shape = true;
+            self.doc.show_cursor = true;
+            self.doc.stale = true;
+            self.refresh();
+            self.caret(Pos::new(p, range.start));
+        }
+    }
+
+    /// Keeps the composed word as text.
+    pub(crate) fn finish_compose(&mut self) {
+        if let Some((p, _)) = self.doc.compose.take() {
+            self.doc.paras[p].shape = true;
+            self.doc.show_cursor = true;
+            self.doc.stale = true;
+            self.refresh();
+        }
+    }
+
+    // --- MARK: Selection
+
+    pub(crate) fn select_all(&mut self) {
+        let end = self.doc.end_of(self.doc.paras.len() - 1);
+        self.set(Pos::new(0, 0), end);
+    }
+
+    pub(crate) fn collapse_selection(&mut self) {
+        let f = self.doc.focus;
+        self.caret(f);
+    }
+
+    /// Selects from `anchor` to `focus`, byte offsets into the whole text.
+    pub(crate) fn select_byte_range(&mut self, anchor: usize, focus: usize) {
+        let (a, f) = (self.doc.pos_of(anchor), self.doc.pos_of(focus));
+        self.set(a, f);
+    }
+
+    pub(crate) fn move_to_byte(&mut self, at: usize) {
+        let pos = self.doc.pos_of(at);
+        self.caret(pos);
+    }
+
+    pub(crate) fn move_to_text_start(&mut self) {
+        self.caret(Pos::new(0, 0));
+    }
+
+    pub(crate) fn move_to_text_end(&mut self) {
+        let end = self.doc.end_of(self.doc.paras.len() - 1);
+        self.caret(end);
+    }
+
+    pub(crate) fn select_to_text_start(&mut self) {
+        self.go(Pos::new(0, 0), true);
+    }
+
+    pub(crate) fn select_to_text_end(&mut self) {
+        let end = self.doc.end_of(self.doc.paras.len() - 1);
+        self.go(end, true);
+    }
+
+    // --- MARK: Moving
+
+    /// One character to the left: within the paragraph Parley's visual order, at its start the
+    /// end of the one before. Without `extend`, a selection collapses to its left end.
+    fn horizontal(&mut self, right: bool, word: bool, extend: bool) {
+        let doc = &*self.doc;
+        if !extend && !doc.is_collapsed() && !word {
+            let (a, b) = doc.ordered();
+            return self.caret(if right { b } else { a });
+        }
+        let f = doc.focus;
+        let len = doc.paras[f.p].text.len();
+        let next = if right && f.i >= len {
+            (f.p + 1 < doc.paras.len()).then(|| Pos::new(f.p + 1, 0))
+        } else if !right && f.i == 0 {
+            (f.p > 0).then(|| doc.end_of(f.p - 1))
+        } else {
+            let layout = &doc.paras[f.p].layout;
+            let c = doc.cursor(f);
+            let c = match (right, word) {
+                (true, false) => c.next_visual(layout),
+                (false, false) => c.previous_visual(layout),
+                (true, true) => c.next_visual_word(layout),
+                (false, true) => c.previous_visual_word(layout),
+            };
+            Some(Doc::pos_from(f.p, c))
+        };
+        if let Some(pos) = next {
+            self.go(pos, extend);
+        } else if !extend {
+            self.caret(f);
+        }
+    }
+
+    pub(crate) fn move_left(&mut self) {
+        self.horizontal(false, false, false);
+    }
+    pub(crate) fn move_right(&mut self) {
+        self.horizontal(true, false, false);
+    }
+    pub(crate) fn select_left(&mut self) {
+        self.horizontal(false, false, true);
+    }
+    pub(crate) fn select_right(&mut self) {
+        self.horizontal(true, false, true);
+    }
+    pub(crate) fn move_word_left(&mut self) {
+        self.horizontal(false, true, false);
+    }
+    pub(crate) fn move_word_right(&mut self) {
+        self.horizontal(true, true, false);
+    }
+    pub(crate) fn select_word_left(&mut self) {
+        self.horizontal(false, true, true);
+    }
+    pub(crate) fn select_word_right(&mut self) {
+        self.horizontal(true, true, true);
+    }
+
+    /// One line up or down, keeping the horizontal position while the keys repeat. Past the first
+    /// or last line the caret goes to the start or the end of the text.
+    fn vertical(&mut self, down: bool, extend: bool) {
+        let doc = &*self.doc;
+        let f = doc.focus;
+        let layout = &doc.paras[f.p].layout;
+        let x = doc
+            .h_pos
+            .unwrap_or_else(|| doc.cursor(f).geometry(layout, 1.0).x0 as f32);
+        let (line, lines) = doc.line_of(f);
+        let target = if down {
+            if line + 1 < lines {
+                Some((f.p, line + 1))
+            } else if f.p + 1 < doc.paras.len() {
+                Some((f.p + 1, 0))
+            } else {
+                None
+            }
+        } else if line > 0 {
+            Some((f.p, line - 1))
+        } else if f.p > 0 {
+            Some((f.p - 1, doc.paras[f.p - 1].layout.len().saturating_sub(1)))
+        } else {
+            None
+        };
+        let pos = match target {
+            Some((p, l)) => {
+                let layout = &doc.paras[p].layout;
+                let y = layout.get(l).map_or(0.0, |l| {
+                    let m = l.metrics();
+                    (m.min_coord + m.max_coord) / 2.0
+                });
+                Doc::pos_from(p, Cursor::from_point(layout, x, y))
+            }
+            None if down => doc.end_of(doc.paras.len() - 1),
+            None => Pos::new(0, 0),
+        };
+        self.go(pos, extend);
+        self.doc.h_pos = Some(x);
+    }
+
+    pub(crate) fn move_up(&mut self) {
+        self.vertical(false, false);
+    }
+    pub(crate) fn move_down(&mut self) {
+        self.vertical(true, false);
+    }
+    pub(crate) fn select_up(&mut self) {
+        self.vertical(false, true);
+    }
+    pub(crate) fn select_down(&mut self) {
+        self.vertical(true, true);
+    }
+
+    fn line_edge(&mut self, end: bool, extend: bool) {
+        let doc = &*self.doc;
+        let f = doc.focus;
+        let layout = &doc.paras[f.p].layout;
+        let sel = Selection::from(doc.cursor(f));
+        let sel = if end {
+            sel.line_end(layout, false)
+        } else {
+            sel.line_start(layout, false)
+        };
+        let pos = Doc::pos_from(f.p, sel.focus());
+        self.go(pos, extend);
+    }
+
+    pub(crate) fn move_to_line_start(&mut self) {
+        self.line_edge(false, false);
+    }
+    pub(crate) fn move_to_line_end(&mut self) {
+        self.line_edge(true, false);
+    }
+    pub(crate) fn select_to_line_start(&mut self) {
+        self.line_edge(false, true);
+    }
+    pub(crate) fn select_to_line_end(&mut self) {
+        self.line_edge(true, true);
+    }
+
+    // --- MARK: Pointer
+
+    pub(crate) fn move_to_point(&mut self, x: f32, y: f32) {
+        let pos = self.doc.pos_at_point(x, y);
+        self.caret(pos);
+    }
+
+    pub(crate) fn extend_selection_to_point(&mut self, x: f32, y: f32) {
+        let pos = self.doc.pos_at_point(x, y);
+        self.go(pos, true);
+    }
+
+    pub(crate) fn shift_click_extension(&mut self, x: f32, y: f32) {
+        self.extend_selection_to_point(x, y);
+    }
+
+    pub(crate) fn select_word_at_point(&mut self, x: f32, y: f32) {
+        let p = self.doc.para_at_y(y);
+        let layout = &self.doc.paras[p].layout;
+        let sel = Selection::word_from_point(layout, x, y - self.doc.tops[p]);
+        self.set(
+            Doc::pos_from(p, sel.anchor()),
+            Doc::pos_from(p, sel.focus()),
+        );
+    }
+
+    /// Selects the paragraph at the point, with its line break.
+    pub(crate) fn select_hard_line_at_point(&mut self, _x: f32, y: f32) {
+        let p = self.doc.para_at_y(y);
+        let end = if p + 1 < self.doc.paras.len() {
+            Pos::new(p + 1, 0)
+        } else {
+            self.doc.end_of(p)
+        };
+        self.set(Pos::new(p, 0), end);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn with_doc(text: &str, f: impl FnOnce(&mut DocDriver<'_>)) -> (String, Range<usize>) {
+        crate::text::with_fonts(|fo| {
+            let mut doc = Doc::new(14.0);
+            doc.set_text(text);
+            doc.set_width(Some(200.0));
+            let mut d = doc.driver(&mut fo.fcx, &mut fo.lcx);
+            f(&mut d);
+            (doc.raw_text(), doc.selection_range())
+        })
+    }
+
+    #[test]
+    fn typing_and_deleting_across_paragraphs() {
+        let (t, sel) = with_doc("ab\ncd", |d| {
+            d.move_to_byte(3); // start of "cd"
+            d.backdelete(); // joins the paragraphs
+        });
+        assert_eq!((t.as_str(), sel), ("abcd", 2..2));
+        let (t, sel) = with_doc("ab\ncd", |d| {
+            d.move_to_byte(2);
+            d.delete();
+        });
+        assert_eq!((t.as_str(), sel), ("abcd", 2..2));
+        let (t, sel) = with_doc("ab\ncd", |d| {
+            d.move_to_byte(1);
+            d.insert_or_replace_selection("X\nY");
+        });
+        assert_eq!((t.as_str(), sel), ("aX\nYb\ncd", 4..4));
+        let (t, sel) = with_doc("ab\ncd\nef", |d| {
+            d.select_byte_range(1, 7);
+            d.insert_or_replace_selection("-");
+        });
+        assert_eq!((t.as_str(), sel), ("a-f", 2..2));
+    }
+
+    #[test]
+    fn moving_crosses_paragraphs() {
+        let (_, sel) = with_doc("ab\ncd", |d| {
+            d.move_to_byte(3);
+            d.move_left();
+        });
+        assert_eq!(sel, 2..2);
+        let (_, sel) = with_doc("ab\ncd", |d| {
+            d.move_to_byte(2);
+            d.move_right();
+        });
+        assert_eq!(sel, 3..3);
+        let (_, sel) = with_doc("abc\ndef", |d| {
+            d.move_to_byte(1);
+            d.move_down();
+        });
+        assert_eq!(sel, 5..5);
+        let (_, sel) = with_doc("abc\ndef", |d| {
+            d.move_to_byte(5);
+            d.select_up();
+        });
+        assert_eq!(sel, 1..5);
+        let (_, sel) = with_doc("abc\ndef", |d| d.select_all());
+        assert_eq!(sel, 0..7);
+    }
+
+    #[test]
+    fn selected_text_and_text_before() {
+        crate::text::with_fonts(|fo| {
+            let mut doc = Doc::new(14.0);
+            doc.set_text("one\ntwo\nthree");
+            doc.set_width(Some(200.0));
+            doc.driver(&mut fo.fcx, &mut fo.lcx).select_byte_range(2, 9);
+            assert_eq!(doc.selected_text().as_deref(), Some("e\ntwo\nt"));
+            assert_eq!(doc.text_before(9, 5), "two\nt");
+            assert_eq!(doc.text_before(9, 100), "one\ntwo\nt");
+        });
+    }
+
+    #[test]
+    fn composing_underlines_and_commits() {
+        let (t, sel) = with_doc("ab", |d| {
+            d.move_to_byte(1);
+            d.set_compose("xyz", Some((3, 3)));
+            d.finish_compose();
+        });
+        assert_eq!((t.as_str(), sel), ("axyzb", 4..4));
+        let (t, sel) = with_doc("ab", |d| {
+            d.move_to_byte(1);
+            d.set_compose("xyz", Some((3, 3)));
+            d.set_compose("xy", Some((2, 2)));
+            d.clear_compose();
+        });
+        assert_eq!((t.as_str(), sel), ("ab", 1..1));
+    }
+}

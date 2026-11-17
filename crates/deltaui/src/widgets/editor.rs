@@ -1,4 +1,4 @@
-//! The text editor: a Parley `PlainEditor` inside a node. Text fields, text areas and password
+//! The text editor: a paragraph document (`text_doc`) inside a node. Text fields, text areas and password
 //! fields are built on it.
 
 use deltaui_reactive::Instant;
@@ -10,8 +10,6 @@ use crate::paint_util::{BrushIndex, render_text, render_text_lines};
 use accesskit::Role;
 use deltaui_reactive::{Effect, Signal};
 use kurbo::{Affine, Point, Rect};
-use parley::PlainEditor;
-use parley::editing::PlainEditorDriver;
 use parley::style::StyleProperty;
 use peniko::Brush;
 use taffy::Style as TStyle;
@@ -23,6 +21,7 @@ use crate::text::{TextStyle, shape, with_fonts};
 use crate::theme::theme_peek;
 use crate::tree::*;
 use crate::view::{Element, TextSource};
+use crate::widgets::text_doc::{Doc, DocDriver};
 use crate::widgets::touch_selection::{self, End, Geo, Ops};
 
 const BULLET: &str = "•";
@@ -85,7 +84,7 @@ impl EditorConfig {
 }
 
 struct Ed {
-    editor: PlainEditor<BrushIndex>,
+    editor: Doc,
     multiline: bool,
     password: bool,
     read_only: bool,
@@ -111,8 +110,8 @@ struct Ed {
     size: (f64, f64),
     explicit_size: Option<f32>,
     applied_size: f32,
-    /// The width the editor lays out for (`set_width` re-shapes the whole text, even unchanged).
-    applied_width: Option<Option<f32>>,
+    /// A text area was laid out at its real width (intrinsic sizing then reuses that layout).
+    has_width: bool,
     mono: bool,
     family: Option<&'static str>,
 }
@@ -122,9 +121,9 @@ impl Ed {
         let size = cfg
             .font_size
             .unwrap_or_else(|| theme_peek(|t| t.font_base()));
-        let mut editor = PlainEditor::new(size);
+        let mut editor = Doc::new(size);
         let mut ed = Self {
-            editor: PlainEditor::new(size),
+            editor: Doc::new(size),
             multiline: cfg.multiline,
             password: cfg.password,
             read_only: cfg.read_only,
@@ -150,7 +149,7 @@ impl Ed {
             size: (0.0, 0.0),
             explicit_size: cfg.font_size,
             applied_size: size,
-            applied_width: None,
+            has_width: false,
             mono: cfg.mono,
             family: cfg.family,
         };
@@ -185,7 +184,7 @@ impl Ed {
         }
     }
 
-    fn with_driver<R>(&mut self, f: impl FnOnce(&mut PlainEditorDriver<'_, BrushIndex>) -> R) -> R {
+    fn with_driver<R>(&mut self, f: impl FnOnce(&mut DocDriver<'_>) -> R) -> R {
         with_fonts(|fo| {
             let mut d = self.editor.driver(&mut fo.fcx, &mut fo.lcx);
             f(&mut d)
@@ -196,7 +195,7 @@ impl Ed {
         if self.password {
             self.real.clone()
         } else {
-            self.editor.raw_text().to_string()
+            self.editor.raw_text()
         }
     }
 
@@ -216,8 +215,10 @@ impl Ed {
                 old.get(..byte).map_or(0, |s| s.chars().count())
             }
         };
-        let sel = self.editor.raw_selection();
-        let (anchor, focus) = (to_char(sel.anchor().index()), to_char(sel.focus().index()));
+        let (anchor, focus) = (
+            to_char(self.editor.anchor_index()),
+            to_char(self.editor.focus_index()),
+        );
         let (anchor, focus) = (
             map_offset(&old, text, anchor),
             map_offset(&old, text, focus),
@@ -244,7 +245,7 @@ impl Ed {
     }
 
     fn selection_chars(&self) -> (usize, usize) {
-        let r = self.editor.raw_selection().text_range();
+        let r = self.editor.selection_range();
         (r.start / BULLET_LEN, r.end / BULLET_LEN)
     }
 
@@ -277,7 +278,7 @@ impl Ed {
     }
 
     /// Runs a deleting operation; for password fields the real text follows.
-    fn delete_with(&mut self, f: impl FnOnce(&mut PlainEditorDriver<'_, BrushIndex>)) {
+    fn delete_with(&mut self, f: impl FnOnce(&mut DocDriver<'_>)) {
         if self.read_only {
             return;
         }
@@ -296,22 +297,27 @@ impl Ed {
         if self.password {
             return None;
         }
-        self.editor
-            .selected_text()
-            .filter(|t| !t.is_empty())
-            .map(str::to_owned)
+        self.editor.selected_text().filter(|t| !t.is_empty())
     }
 
     fn prepare_layout(&mut self, width: Option<f32>) {
         self.sync_size();
-        let width = if self.multiline { width } else { None };
-        if self.applied_width != Some(width) {
-            self.applied_width = Some(width);
-            self.editor.set_width(width);
+        self.editor
+            .set_width(if self.multiline { width } else { None });
+        if self.multiline && width.is_some_and(|w| w > 0.0) {
+            self.has_width = true;
         }
-        with_fonts(|fo| {
-            self.editor.layout(&mut fo.fcx, &mut fo.lcx);
-        });
+        self.refresh();
+    }
+
+    /// The document, laid out.
+    fn doc(&mut self) -> &Doc {
+        self.refresh();
+        &self.editor
+    }
+
+    fn refresh(&mut self) {
+        with_fonts(|fo| self.editor.refresh(&mut fo.fcx, &mut fo.lcx));
     }
 
     /// Up to 256 characters before the caret: the context the on-screen keyboard gets for its
@@ -320,25 +326,14 @@ impl Ed {
         if self.password {
             return String::new();
         }
-        let r = self.editor.raw_selection().text_range();
-        let raw = self.editor.raw_text();
-        let at = r.start.min(raw.len());
-        let from = raw[..at]
-            .char_indices()
-            .rev()
-            .nth(255)
-            .map_or(0, |(i, _)| i);
-        raw[from..at].to_owned()
+        let at = self.editor.selection_range().start;
+        self.editor.text_before(at, 256)
     }
 
     /// The height of a line of text as the font has it (from the current layout; an estimate
     /// while there is none).
     fn line_height(&mut self) -> f32 {
-        let measured = with_fonts(|fo| {
-            let layout = self.editor.layout(&mut fo.fcx, &mut fo.lcx);
-            layout.lines().next().map(|l| l.metrics().line_height)
-        });
-        measured
+        Some(self.doc().first_line_height())
             .filter(|h| *h > 0.0)
             .unwrap_or(self.applied_size * 1.35)
     }
@@ -350,8 +345,13 @@ impl Ed {
         } else {
             width.map_or(NATURAL_WIDTH, |m| NATURAL_WIDTH.min(m))
         };
-        self.prepare_layout(Some(w));
-        let h = with_fonts(|fo| self.editor.layout(&mut fo.fcx, &mut fo.lcx).height());
+        // A text area's intrinsic size (no width, or none at all) is asked for with every layout:
+        // answered from the layout at the real width, as breaking all lines again for it costs.
+        let intrinsic = self.multiline && width.is_none_or(|w| w <= 0.0) && self.has_width;
+        if !intrinsic {
+            self.prepare_layout(Some(w));
+        }
+        let h = self.doc().height();
         let min = self.line_height()
             * if self.multiline && !self.read_only {
                 AREA_LINES
@@ -369,12 +369,12 @@ impl Ed {
         self.prepare_layout(Some(self.size.0 as f32));
         let (sx, sy) = self.scroll;
         let at = |x: f64, y: f64| Point::new(origin.0 + x - sx, origin.1 + y - sy);
-        let (start, end, collapsed) = if self.editor.raw_selection().is_collapsed() {
+        let (start, end, collapsed) = if self.editor.is_collapsed() {
             let c = self.editor.cursor_geometry(1.5)?;
             (at(c.x0, c.y1), at(c.x0, c.y1), true)
         } else {
-            let sel = self.editor.selection_geometry();
-            let (first, last) = (sel.first()?.0, sel.last()?.0);
+            let sel = self.editor.selection_geometry(f32::MIN, f32::MAX);
+            let (first, last) = (*sel.first()?, *sel.last()?);
             (at(first.x0, first.y1), at(last.x1, last.y1), false)
         };
         // A caret scrolled out of the field has no handle.
@@ -399,7 +399,7 @@ impl Ed {
         if !self.multiline || self.size.1 <= 0.0 {
             return None;
         }
-        let total = with_fonts(|fo| self.editor.layout(&mut fo.fcx, &mut fo.lcx).height()) as f64;
+        let total = self.doc().height() as f64;
         let max = total - self.size.1;
         let (start, len) =
             crate::scrollbar::Look::current().thumb_span(self.size.1, max, self.scroll.1)?;
@@ -416,8 +416,7 @@ impl Ed {
             return;
         }
         if !self.multiline {
-            let full =
-                with_fonts(|fo| self.editor.layout(&mut fo.fcx, &mut fo.lcx).full_width()) as f64;
+            let full = self.doc().full_width() as f64;
             if c.x1 - self.scroll.0 > w - 1.0 {
                 self.scroll.0 = c.x1 - w + 1.0;
             }
@@ -426,8 +425,7 @@ impl Ed {
             }
             self.scroll.0 = self.scroll.0.clamp(0.0, (full - w + 2.0).max(0.0));
         } else {
-            let total =
-                with_fonts(|fo| self.editor.layout(&mut fo.fcx, &mut fo.lcx).height()) as f64;
+            let total = self.doc().height() as f64;
             if c.y1 - self.scroll.1 > h {
                 self.scroll.1 = c.y1 - h;
             }
@@ -443,17 +441,17 @@ impl Ed {
         self.prepare_layout(Some(size.width as f32));
         let t = theme_peek(|t| t.clone());
         // Content that got smaller scrolls back.
-        let total = with_fonts(|fo| {
-            let l = self.editor.layout(&mut fo.fcx, &mut fo.lcx);
-            (l.full_width() as f64, l.height() as f64)
-        });
+        let total = {
+            let d = self.doc();
+            (d.full_width() as f64, d.height() as f64)
+        };
         self.scroll.0 = self
             .scroll
             .0
             .clamp(0.0, (total.0 - size.width + 2.0).max(0.0));
         self.scroll.1 = self.scroll.1.clamp(0.0, (total.1 - size.height).max(0.0));
         let origin = Affine::translate((-self.scroll.0, -self.scroll.1));
-        let empty = self.editor.raw_text().is_empty() && !self.editor.is_composing();
+        let empty = self.editor.is_empty() && !self.editor.is_composing();
         if empty && !self.placeholder.is_empty() {
             let style = TextStyle {
                 size: self.applied_size,
@@ -478,11 +476,8 @@ impl Ed {
         }
         if self.focused && !disabled {
             let sel = t.accent.with_alpha(0.35);
-            let (top, bottom) = (self.scroll.1, self.scroll.1 + size.height);
-            for (rect, _) in self.editor.selection_geometry().iter() {
-                if rect.y1 < top || rect.y0 > bottom {
-                    continue;
-                }
+            let (top, bottom) = (self.scroll.1 as f32, (self.scroll.1 + size.height) as f32);
+            for rect in self.editor.selection_geometry(top, bottom) {
                 p.fill(
                     Rect::new(rect.x0, rect.y0, rect.x1, rect.y1) + origin.translation(),
                     sel,
@@ -496,13 +491,13 @@ impl Ed {
             crate::scrollbar::Look::of(&t).paint(p, Affine::IDENTITY, area, true, (y, len), active);
         }
         let color = if disabled { t.text_disabled } else { t.text };
-        with_fonts(|fo| {
-            // The layout is borrowed from the editor, so it is drawn inside the closure.
-            let l = self.editor.layout(&mut fo.fcx, &mut fo.lcx);
-            let top = self.scroll.1 as f32;
-            let visible = Some((top, top + size.height as f32));
-            render_text_lines(p, origin, l, &[Brush::Solid(color)], false, visible);
-        });
+        // Only the paragraphs and lines in view are recorded.
+        let (top, bottom) = (self.scroll.1 as f32, (self.scroll.1 + size.height) as f32);
+        for (y, layout) in self.editor.visible(top, bottom) {
+            let at = origin * Affine::translate((0.0, y as f64));
+            let range = Some((top - y, bottom - y));
+            render_text_lines(p, at, layout, &[Brush::Solid(color)], false, range);
+        }
         if self.focused
             && self.caret_on
             && !disabled
@@ -731,7 +726,7 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
         let ui = touch_selection::attach(Ops {
             begin_drag: Rc::new(move |end| {
                 let mut e = begin_ed.borrow_mut();
-                let r = e.editor.raw_selection().text_range();
+                let r = e.editor.selection_range();
                 e.drag_fixed =
                     (!r.is_empty()).then(|| if end == End::Start { r.end } else { r.start });
             }),
@@ -1023,10 +1018,10 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
                                 let w = e.size.0 as f32;
                                 e.prepare_layout(Some(w));
                                 let password = e.password;
-                                let (full, height) = with_fonts(|fo| {
-                                    let l = e.editor.layout(&mut fo.fcx, &mut fo.lcx);
-                                    (l.full_width(), l.height())
-                                });
+                                let (full, height) = {
+                                    let d = e.doc();
+                                    (d.full_width(), d.height())
+                                };
                                 // Past the end of the text there is no word: only the caret.
                                 let beyond = (!e.multiline && px > full) || py > height;
                                 e.with_driver(|d| {
@@ -1105,12 +1100,10 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
             let mut e = ed.borrow_mut();
             let before = e.scroll;
             if e.multiline {
-                let total =
-                    with_fonts(|fo| e.editor.layout(&mut fo.fcx, &mut fo.lcx).height()) as f64;
+                let total = e.doc().height() as f64;
                 e.scroll.1 = (e.scroll.1 + dy).clamp(0.0, (total - e.size.1).max(0.0));
             } else {
-                let full =
-                    with_fonts(|fo| e.editor.layout(&mut fo.fcx, &mut fo.lcx).full_width()) as f64;
+                let full = e.doc().full_width() as f64;
                 e.scroll.0 = (e.scroll.0 + dx + if dx == 0.0 { dy } else { 0.0 })
                     .clamp(0.0, (full - e.size.0 + 2.0).max(0.0));
             }

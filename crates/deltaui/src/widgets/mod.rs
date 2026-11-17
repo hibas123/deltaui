@@ -36,6 +36,7 @@ pub(crate) mod svg;
 mod table;
 mod tabs;
 mod terminal;
+mod text_doc;
 mod toast;
 mod tooltip;
 pub(crate) mod touch;
