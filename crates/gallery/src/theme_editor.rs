@@ -276,6 +276,7 @@ pub fn theme_editor() -> impl View {
                                 button("Start from dark", on_click: || set_theme(Theme::dark())),
                                 button("Start from light", on_click: || set_theme(Theme::light())),
                                 button("Start from cybercore", on_click: || set_theme(Theme::cybercore())),
+                                button("High contrast", on_click: || set_theme(Theme::high_contrast_dark())),
                             },
                         }
                     },
@@ -301,6 +302,60 @@ pub fn theme_editor() -> impl View {
                     },
                 },
             },
+            scoped_previews(),
         }
     }
+}
+
+/// The same widgets in other themes, side by side with the app's: `themed` gives a part of the
+/// app a theme of its own.
+fn scoped_previews() -> impl View {
+    let sample = |name: &'static str| {
+        column((
+            text(name).bold(),
+            button("Button"),
+            row((switch(signal(true)), checkbox(signal(true), "Check"))).style(|s| s.gap(10.0)),
+            slider(signal(0.6), 0.0..=1.0).style(|s| s.width(cap(160.0))),
+            text("Muted text").style(|s| s.color(theme().text_muted)),
+        ))
+        .style(|s| {
+            // Inside the scope: its own background, rounded (the scope itself is transparent).
+            let t = theme();
+            s.gap(8.0)
+                .padding(12.0)
+                .background(t.background)
+                .border(t.border_width(), t.border)
+                .radius(8.0)
+        })
+    };
+    column((
+        text("Scoped themes").bold(),
+        text(
+            "themed(|t| …, view) gives a part of the app its own theme; menus and dialogs opened \
+             inside take it too.",
+        )
+        .wrap()
+        .style(|s| s.color(theme().text_muted)),
+        wrap((
+            themed(|_| Theme::light(), sample("Light")).transparent(),
+            themed(|_| Theme::dark(), sample("Dark")).transparent(),
+            themed(
+                |_| Theme::high_contrast_light(),
+                sample("High contrast light"),
+            )
+            .transparent(),
+            themed(
+                |_| Theme::high_contrast_dark(),
+                sample("High contrast dark"),
+            )
+            .transparent(),
+            themed(
+                |t| t.clone().with_accent(rgb(220, 38, 38)),
+                sample("Red accent"),
+            )
+            .transparent(),
+        ))
+        .gap(12.0),
+    ))
+    .style(|s| s.gap(8.0).fill_width())
 }

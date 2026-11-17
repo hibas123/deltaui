@@ -466,6 +466,81 @@ impl Theme {
         }
     }
 
+    /// High contrast on black: white text and borders, yellow accent, every pair of text and
+    /// background at least 7:1 (WCAG AAA), 2 px borders, a thick focus color. For people who
+    /// asked their system for more contrast; [`follow_system_theme`](crate::follow_system_theme)
+    /// picks it then.
+    pub fn high_contrast_dark() -> Self {
+        Self {
+            is_dark: true,
+            background: hex(0x000000),
+            surface: hex(0x000000),
+            control: hex(0x000000),
+            control_hover: hex(0x1a1a1a),
+            // Tracks and pressed controls: 3:1 against the background, 7:1 under white text.
+            control_active: hex(0x595959),
+            control_disabled: hex(0x000000),
+            border: hex(0xffffff),
+            border_hover: hex(0xffd400),
+            border_input: hex(0xffffff),
+            input_background: hex(0x000000),
+            text: hex(0xffffff),
+            text_muted: hex(0xe0e0e0),
+            text_disabled: hex(0xa6a6a6),
+            placeholder: hex(0xbdbdbd),
+            accent: hex(0xffd400),
+            accent_hover: hex(0xffe066),
+            accent_active: hex(0xe6bf00),
+            on_accent: hex(0x000000),
+            focus: hex(0x00e5ff),
+            danger: hex(0xff6b6b),
+            success: hex(0x5cff8a),
+            warning: hex(0xffb347),
+            shape: Shape {
+                border_width: Some(2.0),
+                ..Shape::default()
+            },
+            scrim: Some(Color::BLACK.with_alpha(0.8)),
+            ..Self::dark()
+        }
+    }
+
+    /// High contrast on white: black text and borders, a dark blue accent, every pair of text
+    /// and background at least 7:1, 2 px borders.
+    pub fn high_contrast_light() -> Self {
+        Self {
+            is_dark: false,
+            background: hex(0xffffff),
+            surface: hex(0xffffff),
+            control: hex(0xffffff),
+            control_hover: hex(0xebebeb),
+            control_active: hex(0x959595),
+            control_disabled: hex(0xffffff),
+            border: hex(0x000000),
+            border_hover: hex(0x0033a0),
+            border_input: hex(0x000000),
+            input_background: hex(0xffffff),
+            text: hex(0x000000),
+            text_muted: hex(0x262626),
+            text_disabled: hex(0x595959),
+            placeholder: hex(0x4d4d4d),
+            accent: hex(0x0033a0),
+            accent_hover: hex(0x00287d),
+            accent_active: hex(0x001f61),
+            on_accent: hex(0xffffff),
+            focus: hex(0xc2185b),
+            danger: hex(0xa50000),
+            success: hex(0x005c1f),
+            warning: hex(0x7a4100),
+            shape: Shape {
+                border_width: Some(2.0),
+                ..Shape::default()
+            },
+            scrim: Some(Color::BLACK.with_alpha(0.6)),
+            ..Self::light()
+        }
+    }
+
     /// Cyberpunk dark theme after [Cybercore CSS](https://sebyx07.github.io/cybercore-css):
     /// near-black "void" surfaces, neon cyan accent, magenta danger, tight corners, thick
     /// outlined buttons, and a cyan glow instead of drop shadows.
@@ -871,7 +946,65 @@ thread_local! {
     static THEME: RefCell<Option<Signal<Theme>>> = const { RefCell::new(None) };
 }
 
+thread_local! {
+    /// How many `themed` scopes exist: without any, nothing is looked up.
+    static SCOPES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// The theme of the node being painted, when it was built inside a scope.
+    static PAINTING: std::cell::Cell<Option<Signal<Theme>>> = const { std::cell::Cell::new(None) };
+}
+
+/// The theme of a `themed` scope, as a context value.
+#[derive(Clone, Copy)]
+struct ScopedTheme(Signal<Theme>);
+
+/// The theme of the innermost `themed` scope around the current code, if any.
+pub(crate) fn scoped_theme() -> Option<Signal<Theme>> {
+    if SCOPES.get() == 0 {
+        return None;
+    }
+    deltaui_reactive::use_context::<ScopedTheme>().map(|s| s.0)
+}
+
+/// Makes `theme` the theme of the current owner and everything built inside it, until the
+/// owner is disposed.
+pub(crate) fn provide_scope(theme: Signal<Theme>) {
+    SCOPES.set(SCOPES.get() + 1);
+    deltaui_reactive::provide_context(ScopedTheme(theme));
+    deltaui_reactive::on_cleanup(|| {
+        let _ = SCOPES.try_with(|s| s.set(s.get().saturating_sub(1)));
+    });
+}
+
+/// The theme that applies here (scoped or the app's) as a signal: what `themed` derives from.
+pub(crate) fn current_theme_signal() -> Signal<Theme> {
+    theme_signal()
+}
+
+/// While alive, `theme()` and friends read the theme of the node being painted.
+pub(crate) struct PaintScope(Option<Signal<Theme>>);
+
+impl PaintScope {
+    pub(crate) fn enter(theme: Signal<Theme>) -> Self {
+        Self(PAINTING.replace(Some(theme)))
+    }
+}
+
+impl Drop for PaintScope {
+    fn drop(&mut self) {
+        PAINTING.set(self.0);
+    }
+}
+
+/// The theme signal that applies here: the node being painted's, the innermost `themed`
+/// scope's, else the app's.
 fn theme_signal() -> Signal<Theme> {
+    if let Some(t) = PAINTING.get() {
+        return t;
+    }
+    scoped_theme().unwrap_or_else(global_theme)
+}
+
+fn global_theme() -> Signal<Theme> {
     THEME.with(|t| {
         *t.borrow_mut().get_or_insert_with(|| {
             // The theme outlives every component, so it gets its own root.
@@ -881,14 +1014,15 @@ fn theme_signal() -> Signal<Theme> {
     })
 }
 
-/// The current theme. Reading it inside a style or effect subscribes to theme changes.
+/// The current theme: the one of the innermost [`themed`](crate::themed) around the code, else
+/// the app's. Reading it inside a style or effect subscribes to theme changes.
 pub fn theme() -> Theme {
     theme_signal().get()
 }
 
-/// The current theme without subscribing to it.
+/// The app's theme (not a `themed` scope's) without subscribing to it.
 pub(crate) fn theme_untracked() -> Theme {
-    theme_signal().get_untracked()
+    global_theme().get_untracked()
 }
 
 /// Reads a single value from the current theme (avoids cloning the whole theme).
@@ -971,7 +1105,7 @@ pub(crate) fn popup_item_style(s: Style, active: bool) -> Style {
 
 /// Switches the theme of the whole app.
 pub fn set_theme(theme: Theme) {
-    let old = theme_signal().get_untracked();
+    let old = global_theme().get_untracked();
     if old.font_family != theme.font_family
         && let Some(name) = theme.font_family
     {
@@ -982,12 +1116,70 @@ pub fn set_theme(theme: Theme) {
     {
         crate::text::set_monospace_family(name);
     }
-    theme_signal().set_if_changed(theme);
+    global_theme().set_if_changed(theme);
 }
 
-/// Updates the current theme in place: `update_theme(|t| t.accent = rgb(…))`.
+/// Updates the app's theme in place: `update_theme(|t| t.accent = rgb(…))`.
 pub fn update_theme(f: impl FnOnce(&mut Theme)) {
-    let mut theme = theme_signal().get_untracked();
+    let mut theme = global_theme().get_untracked();
     f(&mut theme);
     set_theme(theme);
+}
+
+#[cfg(test)]
+mod contrast_tests {
+    use super::*;
+
+    /// The high-contrast themes keep their promise: text 7:1 on every surface it sits on,
+    /// placeholders 4.5:1, borders, tracks and focus 3:1 against the background (to the
+    /// rounding of 8-bit colors: one gray is exactly 3:1 to black and 7:1 to white).
+    #[test]
+    fn high_contrast_themes_have_high_contrast() {
+        for t in [Theme::high_contrast_dark(), Theme::high_contrast_light()] {
+            let surfaces = [
+                t.background,
+                t.surface,
+                t.control,
+                t.control_hover,
+                t.control_active,
+                t.input_background,
+            ];
+            for bg in surfaces {
+                for (name, fg, min) in [
+                    ("text", t.text, 7.0),
+                    ("muted", t.text_muted, 7.0),
+                    ("placeholder", t.placeholder, 4.5),
+                ] {
+                    // Only labels sit on a pressed control.
+                    if bg == t.control_active && name != "text" {
+                        continue;
+                    }
+                    let r = contrast_ratio(fg, bg);
+                    assert!(
+                        r >= min - 0.01,
+                        "{name} on {bg:?}: {r:.2} (dark: {})",
+                        t.is_dark
+                    );
+                }
+            }
+            assert!(contrast_ratio(t.on_accent, t.accent) >= 7.0);
+            for (name, c) in [
+                ("border", t.border),
+                ("track", t.control_active),
+                ("focus", t.focus),
+                ("accent", t.accent),
+            ] {
+                let r = contrast_ratio(c, t.background);
+                assert!(r >= 3.0 - 0.01, "{name}: {r:.2} (dark: {})", t.is_dark);
+            }
+            for (name, c) in [
+                ("danger", t.danger),
+                ("success", t.success),
+                ("warning", t.warning),
+            ] {
+                let r = contrast_ratio(c, t.background);
+                assert!(r >= 4.5 - 0.01, "{name}: {r:.2} (dark: {})", t.is_dark);
+            }
+        }
+    }
 }

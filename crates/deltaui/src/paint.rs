@@ -312,6 +312,11 @@ impl Tree {
         if matches!(&self.node(id).scene, Some(cached) if cached.1 == size) {
             return;
         }
+        // Painted with the theme of the `themed` scope it was built in.
+        let _scope = self
+            .theme_of
+            .get(&id)
+            .map(|t| crate::theme::PaintScope::enter(*t));
         self.stats.scene_builds += 1;
         let style = self.displayed_style(id);
         let inherited = self.inherited_color(id);

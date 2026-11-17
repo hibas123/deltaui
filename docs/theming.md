@@ -153,6 +153,32 @@ follow the platform's dark mode and text size: Android, Windows, the web
 (`prefers-color-scheme`) and desktops that report it. The gallery's dark switch and
 Cybercore switch show the combination: Cybercore wins over dark and light.
 
+When the person asked their system for more contrast (`prefers_high_contrast()`: the Linux
+settings portal, `prefers-contrast: more` on the web), `follow_system_theme()` picks
+`Theme::high_contrast_dark()` or `Theme::high_contrast_light()`: text at least 7:1 on every
+surface, borders, tracks and focus at least 3:1, 2 px borders. `follow_system_accent()` uses
+the desktop's accent color through `Theme::with_accent`, except in high contrast.
+
+## A theme for part of the app
+
+`themed(|outer| theme, view)` gives a subtree a theme of its own: a dark sidebar in a light
+app, a red accent around a danger zone, a preview of another theme. Inside, `theme()` is the
+scoped one: styles, widgets, custom drawing (`canvas`), and menus and dialogs opened from
+inside follow it. The closure gets the theme around it and runs again when that changes, so
+`themed(|t| t.clone().with_accent(red), ..)` keeps following the app's dark mode.
+
+```rust,ignore
+row((
+    themed(|_| Theme::dark(), sidebar_content()),
+    page(),
+))
+```
+
+The area gets the scoped background and text color; `.transparent()` leaves the background
+to the view inside (style it there to round it). `set_theme` and `update_theme` change the
+app's theme, not a scope's. The gallery's Theme page shows the built-in themes side by side
+this way.
+
 ## Making your own widgets themeable
 
 - Build the widget from existing widgets and let them carry the theme. Nothing else is

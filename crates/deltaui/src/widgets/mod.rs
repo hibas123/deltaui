@@ -37,6 +37,7 @@ mod table;
 mod tabs;
 mod terminal;
 mod text_doc;
+mod themed;
 mod toast;
 mod tooltip;
 pub(crate) mod touch;
@@ -135,3 +136,4 @@ pub use visuals::{
 
 pub use layout::*;
 pub use overlay::{DrawerView, Edge, drawer, modal, popover};
+pub use themed::{ThemedView, themed};

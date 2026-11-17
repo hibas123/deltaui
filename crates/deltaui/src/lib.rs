@@ -222,7 +222,7 @@ pub mod prelude {
     pub use crate::{
         App, Color, Inset, SizeClass, Style, Theme, Transition, UnitPoint, WindowHandle,
         WindowIcon, WindowLevel, WindowOptions, close_window, hex, rgb, rgba, set_theme, space,
-        theme, theme_with, update_theme, use_window, window, window_drag_area,
+        theme, theme_with, themed, update_theme, use_window, window, window_drag_area,
     };
     // Views and control flow
     pub use crate::{

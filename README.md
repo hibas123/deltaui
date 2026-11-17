@@ -238,7 +238,10 @@ button("Save").style(|s| {
   base radius, text size and spacing, plus the shape of corners and borders, shadows, the dialog
   scrim, terminal colors and a style per widget (`Components`). `set_theme(...)` restyles the
   whole app at runtime, and styles reading `theme()` follow automatically. A theme sets only what
-  should differ: `Theme { accent: …, ..Theme::dark() }`. The full model (what a theme can
+  should differ: `Theme { accent: …, ..Theme::dark() }`. `Theme::high_contrast_dark()` and
+  `high_contrast_light()` are the high-contrast pair, `with_accent(color)` re-tints any theme,
+  and `themed(|t| theme, view)` gives a part of the app (a sidebar, a preview) a theme of its
+  own. The full model (what a theme can
   change, how it stacks with `.style(..)`, writing your own) is in
   [`docs/theming.md`](docs/theming.md).
 - `font_size` is the base text size (15 px). `theme().font_small()`, `font_xsmall()` and
@@ -643,7 +646,8 @@ Lookups try the full locale (`de-AT`), the language (`de`), the fallback (Englis
 show the key. The library's own texts (tooltips, dialog buttons, month and weekday names, …)
 are built in for English, German, French and Spanish; override or extend them with
 `add_catalog`. Plural rules cover the common languages (CLDR), `i18n::is_rtl()` tells right-to-left
-languages (layouts aren't mirrored automatically).
+languages. Layouts aren't mirrored for them: right-to-left layout is out of scope for 0.x
+(roadmap decision D-6).
 
 ### Dropdowns with changing options
 

@@ -2,7 +2,7 @@
 //! focus in `input.rs`.
 
 use std::cell::RefCell;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use crate::layout::Dim;
@@ -426,6 +426,8 @@ pub struct Tree {
     styles: Vec<Rc<Style>>,
     /// Transitions in progress (see `motion.rs`).
     pub(crate) moving: crate::motion::Moving,
+    /// Nodes built inside [`themed`](crate::themed): the theme they are painted with.
+    pub(crate) theme_of: HashMap<NodeId, deltaui_reactive::Signal<crate::Theme>>,
 }
 
 /// How many structure styles `Tree::shared_base` remembers.
@@ -522,6 +524,7 @@ impl Tree {
             bases: Vec::new(),
             styles: Vec::new(),
             moving: Default::default(),
+            theme_of: HashMap::new(),
         }
     }
 
@@ -684,6 +687,9 @@ impl Tree {
 
     fn register(&mut self, id: NodeId, base: TStyle) -> NodeId {
         note_built(id);
+        if let Some(scoped) = crate::theme::scoped_theme() {
+            self.theme_of.insert(id, scoped);
+        }
         let base = self.shared_base(base);
         if self.nodes.len() <= ix(id) {
             self.nodes.resize_with(ix(id) + 1, || None);
@@ -929,11 +935,15 @@ impl Tree {
         self.detach(id);
         self.drop_interaction_state(&all);
         let places = !self.moving.places.is_empty();
+        let themed = !self.theme_of.is_empty();
         for n in all.iter().rev() {
             let _ = self.taffy.remove(*n);
             self.nodes[ix(*n)] = None;
             if places {
                 self.moving.places.remove(n);
+            }
+            if themed {
+                self.theme_of.remove(n);
             }
         }
     }

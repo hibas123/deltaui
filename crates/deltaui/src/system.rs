@@ -171,22 +171,30 @@ pub(crate) fn report_font_scale(scale: f64) {
 }
 
 /// Switches between [`Theme::dark`] and [`Theme::light`] with the system's setting, now and
-/// whenever it changes. Font size, corner radius and spacing of the current theme stay. Call it
+/// whenever it changes; when the person asked for more contrast ([`prefers_high_contrast`]),
+/// between [`Theme::high_contrast_dark`] and [`Theme::high_contrast_light`]. Font size, corner radius and spacing of the current theme stay. Call it
 /// while building the app (it lives as long as the component that calls it).
 ///
 /// Changing the theme yourself (a theme editor) is possible; the next change of the system
 /// setting switches back to the system's mode.
 pub fn follow_system_theme() {
     let dark = prefers_dark();
+    let contrast = prefers_high_contrast();
     let known = with_settings(|s| s.dark_known);
     Effect::new(move || {
         let dark = dark.get();
-        if !known.get() {
+        let contrast = contrast.get();
+        if !known.get() && !contrast {
             // The platform doesn't say: keep the app's own theme.
             return;
         }
         let current = crate::theme::theme_untracked();
-        let mut next = if dark { Theme::dark() } else { Theme::light() };
+        let mut next = match (dark, contrast) {
+            (true, false) => Theme::dark(),
+            (false, false) => Theme::light(),
+            (true, true) => Theme::high_contrast_dark(),
+            (false, true) => Theme::high_contrast_light(),
+        };
         next.font_size = current.font_size;
         next.radius = current.radius;
         next.spacing = current.spacing;
@@ -203,6 +211,10 @@ pub fn follow_system_accent() {
     Effect::new(move || {
         // Read with the mode: switching dark and light builds a new theme with its own accent.
         dark.get();
+        // A high-contrast theme keeps its own accent, chosen for contrast.
+        if prefers_high_contrast().get() {
+            return;
+        }
         if let Some(a) = accent.get() {
             let current = crate::theme::theme_untracked();
             if current.accent != a {
