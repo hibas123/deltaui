@@ -6,6 +6,15 @@ changes.
 
 ## Unreleased
 
+## 0.4.0 - 2026-11-18
+
+Android runs on deltaui's own host on `android-activity`, with its own `InputConnection` for the
+soft keyboard (suggestions in the middle of a word, select all, no flicker between fields, the
+keyboard stays up on rotation), and the desktop is back on crates.io's `winit` and
+`accesskit_winit`: no winit fork any more. `canvas` draws with deltaui's own painter
+(`deltaui::draw`). Breaking: the `canvas` closure takes `&mut deltaui::draw::Painter` (see
+Changed).
+
 ### Added
 - Selectable text (`selectable_text`, read-only fields) no longer brings up the soft keyboard or activates the input method when it takes the focus, and draws no caret (nor a caret handle on touch); selecting with the mouse, the keyboard or a long press works as before.
 - Android: the soft keyboard stays up for the field when the phone turns or the window goes floating or back to full screen (GameActivity gave its surface the focus each time, which ended the keyboard's session), and the touch selection handles move with the field when it moves (rotation, resize) (Android host, step 4).

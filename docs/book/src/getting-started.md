@@ -4,7 +4,7 @@ Add deltaui to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-deltaui = "0.3"
+deltaui = "0.4"
 ```
 
 Vello and Parley are far too slow without optimizations. Compile the dependencies optimized also
