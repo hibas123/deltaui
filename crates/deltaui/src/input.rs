@@ -904,8 +904,18 @@ impl Tree {
         }
         while let Some(id) = cur {
             if let Some(h) = self.node(id).h().wheel.clone() {
+                // The handler runs outside the tree; when it has nothing (more) to scroll (a
+                // short text field, one at its end), the wheel goes on to the areas around it.
+                let parent = self.node(id).parent;
                 calls.push(Box::new(move || {
-                    h(dx, dy);
+                    if !h(dx, dy) {
+                        let mut more = Vec::new();
+                        with_tree(|t| {
+                            let parent = parent.filter(|p| t.exists(*p));
+                            t.wheel_from(parent, x, y, dx, dy, &mut more)
+                        });
+                        run(more);
+                    }
                 }));
                 return true;
             }

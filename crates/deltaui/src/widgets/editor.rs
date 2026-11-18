@@ -1427,8 +1427,11 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
                 let total = e.doc().height() as f64;
                 e.scroll.1 = (e.scroll.1 + dy).clamp(0.0, (total - e.size.1).max(0.0));
             } else {
+                // A single line scrolls sideways: with a sideways wheel, or the wheel with Shift.
+                // Without Shift, the wheel passes on, so a page keeps scrolling over its fields.
+                let shift = with_tree(|t| t.mods.shift);
                 let full = e.doc().full_width() as f64;
-                e.scroll.0 = (e.scroll.0 + dx + if dx == 0.0 { dy } else { 0.0 })
+                e.scroll.0 = (e.scroll.0 + dx + if shift && dx == 0.0 { dy } else { 0.0 })
                     .clamp(0.0, (full - e.size.0 + 2.0).max(0.0));
             }
             let moved = e.scroll != before;
