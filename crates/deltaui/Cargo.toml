@@ -51,7 +51,7 @@ open = "5"
 tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "time", "net"], optional = true }
 
 [target.'cfg(not(any(target_arch = "wasm32", target_os = "android")))'.dependencies]
-winit = { package = "deltaui_winit", version = "0.30.16" }
+winit = "0.30.13"
 copypasta = "0.10.2"
 rfd = "0.17"
 # Images on the clipboard on X11, Windows and macOS (text stays with copypasta).
@@ -61,7 +61,7 @@ arboard = { version = "3.7", default-features = false, features = ["image-data"]
 # directly (the one inside accesskit_winit predates at-spi2-core 2.60, which dropped the
 # `ScreenReaderEnabled` property it waits for, so it never activates there).
 [target.'cfg(all(not(target_arch = "wasm32"), not(target_os = "android"), not(all(unix, not(target_os = "macos")))))'.dependencies]
-accesskit_winit = { package = "deltaui_accesskit_winit", version = "0.34.2", default-features = false, features = ["rwh_06"] }
+accesskit_winit = { version = "0.34.2", default-features = false, features = ["rwh_06"] }
 
 # Wayland file drops (winit doesn't support them): we attach to winit's own connection.
 [target.'cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android", target_arch = "wasm32"))))'.dependencies]

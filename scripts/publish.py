@@ -5,7 +5,7 @@
     scripts/publish.py            what would be published: each crate whose version isn't on
                                   crates.io yet, and what stands in the way
     scripts/publish.py --publish  publish those, in order (cargo verifies and builds each one)
-    scripts/publish.py --publish deltaui_winit   only the named crates (still in order)
+    scripts/publish.py --publish deltaui_vello_cpu   only the named crates (still in order)
 
 The forks are looked for next to this repository in `deltaui-forks/` (set `DELTAUI_FORKS` for
 another place). A crate is only published from its fork's publish branch with no uncommitted
@@ -31,8 +31,6 @@ CRATES = [
     ("deltaui_glifo", "vello-0.4", "glifo", "publish-0.4"),
     ("deltaui_vello_cpu", "vello-0.4", "vello_cpu", "publish-0.4"),
     ("deltaui_vello_gpu", "vello-0.4", "vello_gpu", "publish-0.4"),
-    ("deltaui_winit", "winit", ".", "publish"),
-    ("deltaui_accesskit_winit", "accesskit-0.25", "adapters/winit", "publish-0.25"),
     ("deltaui_reactive", None, "crates/reactive", None),
     ("deltaui_macros", None, "crates/macros", None),
     ("deltaui", None, "crates/deltaui", None),
