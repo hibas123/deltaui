@@ -70,3 +70,16 @@ fn a_portrait_image_in_a_card_stays_in_its_box() {
     let under = img.get_pixel((r.x0 + 40.0) as u32, (r.y1 + 30.0) as u32).0;
     assert!(under[0] < 100, "the picture runs out of its box: {under:?}");
 }
+
+#[test]
+fn the_image_viewer_shows_its_picture() {
+    let mut h = Harness::with_size(400, 300, || {
+        let red = ImageSource::from_rgba8(40, 30, [250, 20, 20, 255].repeat(40 * 30));
+        image_viewer(move || red.clone()).style(|s| s.size(300.0, 200.0))
+    });
+    h.animate(50);
+    let img = h.render();
+    // The middle of the viewer (above its toolbar) is the picture.
+    let p = img.get_pixel(150, 60).0;
+    assert!(p[0] > 200 && p[1] < 60, "the picture shows: {p:?}");
+}

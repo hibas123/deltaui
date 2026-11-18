@@ -442,7 +442,8 @@ pub fn image_viewer(source: impl Fn() -> ImageSource + 'static) -> ImageViewerVi
         ))
         .style(|s| s.gap(4.0));
         zstack((
-            gestures,
+            // The canvas has no size of its own: it is the whole viewer.
+            gestures.style(|s| s.fill_width().fill_height()),
             place(UnitPoint::BOTTOM, toolbar).style(|s| s.padding_each(0.0, 0.0, 10.0, 0.0)),
         ))
         .style(|s| s.fill_width().height(360.0).rounded_large())
