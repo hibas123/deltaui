@@ -421,8 +421,9 @@ pub(crate) fn close_overlay(o: &Overlay) {
     });
     if let Some(p) = restore {
         // Later: the overlay's owner may be in the middle of being disposed, and focus
-        // handlers of the node behind it read signals.
-        deltaui_reactive::spawn_local(async move {
+        // handlers of the node behind it read signals. Detached: it must not end with that
+        // owner (`focus` checks that the node is still there).
+        deltaui_reactive::spawn_detached(async move {
             crate::input::focus(p);
         });
     }

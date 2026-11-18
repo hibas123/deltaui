@@ -4,7 +4,7 @@
 //! woken (possibly from another thread) or a closure is sent via [`UiDispatcher`], the
 //! handler is called; the event loop should then call [`run_tasks`] on the UI thread.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::future::Future;
 use std::marker::PhantomData;
@@ -100,51 +100,27 @@ impl TaskHandle {
     }
 }
 
-/// Spawns a future on the UI thread.
+/// Spawns a future on the UI thread. It belongs to the current owner: it is aborted when that
+/// owner is disposed or re-runs. While polled, the task runs inside its owner (so
+/// [`use_context`] works) and signal writes are batched.
 ///
-/// Spawned while a component is built (in its body, an effect, a resource), the task belongs
-/// to the current owner: it is aborted when that owner is disposed or re-runs. While polled,
-/// the task runs inside its owner (so [`use_context`] works) and signal writes are batched.
-///
-/// Spawned by an event handler (a click, a key, a submit; see [`run_handler`]), the task runs
-/// to its end even when the handler's component goes away meanwhile, like the click that
-/// started it: a dialog's "Save" can save and close the dialog. It still sees the component's
-/// contexts while the component lives.
-///
-/// To tie work started by a handler to a component, call [`spawn_in`] with its owner, or keep
-/// the [`TaskHandle`] and abort it in an [`on_cleanup`](crate::on_cleanup).
+/// That holds for a task an event handler spawns too (a click, a key, a submit; see
+/// [`run_handler`]): it ends with the handler's component, so the code after an `.await` never
+/// meets that component's signals disposed. Work that must finish after the component is gone
+/// (a "Save" that also closes its dialog) goes to [`spawn_detached`], or to [`spawn_in`] with a
+/// longer-lived owner.
 ///
 /// [`use_context`]: crate::use_context
 pub fn spawn_local(future: impl Future<Output = ()> + 'static) -> TaskHandle {
-    let owner = Owner::current();
-    let from_handler = owner.is_some() && HANDLER_OWNER.with(Cell::get) == owner;
-    spawn_task(owner, !from_handler, future)
-}
-
-thread_local! {
-    /// The owner of the event handler that is running, see [`run_handler`].
-    static HANDLER_OWNER: Cell<Option<Owner>> = const { Cell::new(None) };
+    spawn_task(Owner::current(), true, future)
 }
 
 /// Runs the event handler `f` inside `owner` (the component it was attached in), so contexts,
-/// `on_cleanup` and the window of the component are available in it. Tasks that `f` spawns with
-/// [`spawn_local`] directly (not from a component it builds) keep running when `owner` is
-/// disposed. The UI calls this for every handler; custom widgets get it through the tree.
+/// `on_cleanup` and the window of the component are available in it, and the tasks it spawns
+/// with [`spawn_local`] belong to it. The UI calls this for every handler; custom widgets get it
+/// through the tree.
 pub fn run_handler<R>(owner: Owner, f: impl FnOnce() -> R) -> R {
-    struct Restore(Option<Owner>);
-    impl Drop for Restore {
-        fn drop(&mut self) {
-            HANDLER_OWNER.with(|h| h.set(self.0));
-        }
-    }
-    let _restore = Restore(HANDLER_OWNER.with(|h| h.replace(Some(owner))));
     owner.with(f)
-}
-
-/// Spawns a future that ends with the current owner, also when called from an event handler
-/// (unlike [`spawn_local`]): for timers, which call back into the component that set them.
-pub(crate) fn spawn_owned(future: impl Future<Output = ()> + 'static) -> TaskHandle {
-    spawn_task(Owner::current(), true, future)
 }
 
 /// Spawns a future that belongs to no owner: it runs until it finishes or is

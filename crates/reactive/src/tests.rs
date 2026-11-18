@@ -512,39 +512,34 @@ fn a_disposed_signal_names_where_it_was_created() {
 }
 
 #[test]
-fn tasks_spawned_by_a_handler_finish_after_its_component_is_gone() {
+fn tasks_spawned_by_a_handler_end_with_its_component() {
     let ((), root) = create_root(|| {});
     let dialog = root.with(Owner::new);
-    let (saved, built) = (Rc::new(Cell::new(false)), Rc::new(Cell::new(false)));
-    let (save, build) = (Oneshot::<()>::default(), Oneshot::<()>::default());
-    let (wait_save, wait_build) = (save.wait(), build.wait());
-    let (s, b) = (saved.clone(), built.clone());
-    // A "Save" click in a dialog: saves, and a view it builds starts work of its own.
+    let (resumed, saved) = (Rc::new(Cell::new(false)), Rc::new(Cell::new(false)));
+    let (answer, save) = (Oneshot::<()>::default(), Oneshot::<()>::default());
+    let (wait_answer, wait_save) = (answer.wait(), save.wait());
+    let (r, s) = (resumed.clone(), saved.clone());
+    // A click in a dialog: one task waits for an answer and then writes the dialog's state, one
+    // saves whatever happens to the dialog (detached).
     let (seen, _) = run_handler(dialog, || {
         spawn_local(async move {
+            wait_answer.await;
+            r.set(true);
+        });
+        spawn_detached(async move {
             wait_save.await;
             s.set(true);
         });
-        let child = Owner::new();
-        child.with(|| {
-            spawn_local(async move {
-                wait_build.await;
-                b.set(true);
-            })
-        });
-        (use_context::<u8>(), child)
+        (use_context::<u8>(), ())
     });
     assert_eq!(seen, None);
     run_tasks();
-    dialog.dispose(); // the click closed the dialog
+    dialog.dispose(); // the dialog closed meanwhile
+    answer.complete(());
     save.complete(());
-    build.complete(());
     run_tasks();
-    assert!(saved.get(), "the handler's own task ran to its end");
-    assert!(
-        !built.get(),
-        "the task of a component built in the handler went with it"
-    );
+    assert!(!resumed.get(), "the handler's task went with its component");
+    assert!(saved.get(), "the detached one ran to its end");
     // Outside a handler, a task belongs to its component as before.
     let comp = root.with(Owner::new);
     let shot = Oneshot::<()>::default();

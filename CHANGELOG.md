@@ -13,6 +13,9 @@ changes.
 - `calendar` and `date_picker`: the title switches to the months of the year and then to the years of a decade, so a far date is a few clicks away; choosing a year shows its months, a month its days. The arrows page by month, year or decade. `min` and `max` hold at every level: months, years and arrows that only reach dates outside the range are disabled, and days outside it are disabled for screen readers too.
 - A modal `window(..)` dims the window it belongs to while it is open (the theme's scrim, fading in and out), so it's clear why that window takes no input.
 
+### Changed
+- Breaking: a task an event handler starts with `spawn_local` belongs to the handler's component, like every other task, and ends with it. Before, it ran on after the component was gone, and the code after its `.await` panicked on the component's signals (a confirmation awaited from a page that was closed meanwhile). Work that must finish anyway goes to `spawn_detached`, or to `spawn_in` with a longer-lived owner; an `action` belongs to the component that created it. Entries of menus and the action buttons of toasts run in the component that opened the menu or showed the toast, so what they start (a paste, a confirmation, an undo) goes on after they closed.
+
 ### Fixed
 - `split`: the divider followed the mouse when it only passed over it; it moves only while dragged now.
 - Disabling a focused widget that has a tooltip (a button that disables itself when clicked) panicked: its focus handler ran while the tree was still borrowed. Such handlers now run once the tree is free.

@@ -128,6 +128,9 @@ struct ToastEntry {
     toast: RefCell<Toast>,
     /// The pointer is on it: don't close it now.
     hovered: Cell<bool>,
+    /// The component that showed it: its action runs there (or in the host while the window
+    /// lives), so work the action starts isn't ended by the toast closing.
+    opener: Option<Owner>,
 }
 
 type Entry = (u64, Rc<ToastEntry>);
@@ -192,6 +195,7 @@ pub fn show_toast(toast: impl Into<Toast>) -> ToastHandle {
     let entry = Rc::new(ToastEntry {
         toast: RefCell::new(toast),
         hovered: Cell::new(false),
+        opener: Owner::current(),
     });
     host.toasts.update(|list| {
         list.push((id, entry.clone()));
@@ -286,12 +290,14 @@ fn toast_view(host: Host, id: u64, entry: Rc<ToastEntry>) -> Element {
             ToastKind::Error => t.danger,
         }
     };
+    let opener = entry.opener;
     let action = action.map(|(label, f)| {
         let f = RefCell::new(f);
         button(label).on_click(move || {
             batch(|| {
                 close(toasts, id);
-                (f.borrow_mut())();
+                let target = opener.filter(|o| !o.is_disposed()).unwrap_or(host.owner);
+                deltaui_reactive::run_handler(target, || (f.borrow_mut())());
             })
         })
     });

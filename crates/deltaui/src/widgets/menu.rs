@@ -33,7 +33,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use accesskit::Role;
-use deltaui_reactive::{Signal, StoredValue, batch, timeout};
+use deltaui_reactive::{Owner, Signal, StoredValue, batch, timeout};
 use kurbo::Point;
 use taffy::NodeId;
 
@@ -196,6 +196,9 @@ struct MenuCtx {
     horizontal: Option<Rc<dyn Fn(i32)>>,
     /// Closes just this submenu (left arrow).
     close_self: Option<Rc<dyn Fn()>>,
+    /// The component that opened the menu: entries act in it, so what they start (a paste, a
+    /// confirmation) isn't ended by the menu closing.
+    opener: Option<Owner>,
 }
 
 struct BuiltMenu {
@@ -416,7 +419,7 @@ fn build_menu(menu: Menu, cx: MenuCtx) -> BuiltMenu {
                         Kind::Submenu(_) => open_submenu(true),
                         Kind::Action(f) => batch(|| {
                             (cx_item.close_all)();
-                            f();
+                            in_opener(cx_item.opener, f);
                         }),
                         Kind::Check(value) => batch(|| {
                             (cx_item.close_all)();
@@ -424,7 +427,7 @@ fn build_menu(menu: Menu, cx: MenuCtx) -> BuiltMenu {
                         }),
                         Kind::Radio(_, f) => batch(|| {
                             (cx_item.close_all)();
-                            f();
+                            in_opener(cx_item.opener, f);
                         }),
                     }
                 }
@@ -557,6 +560,14 @@ fn build_menu(menu: Menu, cx: MenuCtx) -> BuiltMenu {
     }
 }
 
+/// Runs an entry's action in the component that opened the menu (while it lives).
+fn in_opener(opener: Option<Owner>, f: &mut Box<dyn FnMut()>) {
+    match opener {
+        Some(o) if !o.is_disposed() => deltaui_reactive::run_handler(o, f),
+        _ => f(),
+    }
+}
+
 /// Where a menu opens.
 #[derive(Clone, Copy)]
 pub(crate) enum MenuAnchor {
@@ -574,6 +585,7 @@ pub(crate) fn menu_layer(
     horizontal: Option<Rc<dyn Fn(i32)>>,
     focus_first: Rc<Cell<bool>>,
 ) {
+    let opener = Owner::current();
     let group: LayerGroup = Rc::default();
     let first_item: Rc<Cell<Option<NodeId>>> = Rc::default();
     let container: Rc<Cell<Option<NodeId>>> = Rc::default();
@@ -613,6 +625,7 @@ pub(crate) fn menu_layer(
                 group: group.clone(),
                 horizontal: horizontal.clone(),
                 close_self: None,
+                opener,
             };
             let built = build_menu(menu(), cx);
             first_item.set(built.first_item);

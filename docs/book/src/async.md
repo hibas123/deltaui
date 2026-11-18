@@ -2,11 +2,18 @@
 
 Futures run on the UI thread with `spawn_local`. No runtime like tokio is needed.
 
-- Started while a component is built (its body, an effect), a task belongs to the component: it
-  is cancelled when the component is removed.
-- Started by an event handler (a click, a key, a submit), a task runs to its end even if the
-  handler's component goes away meanwhile: a dialog's "Save" button can save and close the
-  dialog. While the component lives, the task sees its contexts.
+A task belongs to the component it was started in, from its body, an effect or an event
+handler (a click, a key, a submit): it is cancelled when the component is removed. So the code
+after an `.await` never finds the component's signals gone. While it runs, the task sees the
+component's contexts.
+
+- Entries of a menu and the action button of a toast run in the component that opened the menu
+  or showed the toast, not in the menu or toast (which close on the click): what they start
+  goes on after they closed.
+- Work that must finish after its component is gone (a dialog's "Save" that also closes the
+  dialog) goes to `spawn_detached(future)`, which belongs to nobody, or to `spawn_in(owner,
+  future)` with a longer-lived owner. An [action](#actions) belongs to the component that
+  created it: create the "Save" action in the page, not in the dialog it opens.
 
 ## Resources
 

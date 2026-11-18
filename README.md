@@ -875,10 +875,10 @@ ArrangeDirection::TopToBottom))` lays out a tree without overlaps, with parents 
 children, using the measured node sizes. A connection's label sits in the gap next to its target
 and is cut with an ellipsis if the gap is too small.
 
-Work that a dialog starts from its body or an effect (not from a click) belongs to the dialog and
-is cancelled when it closes. For work that must outlive it there, use `spawn_detached(future)`,
-or `spawn_in(owner, future)` with an owner you captured earlier. Tasks started by event handlers
-run to their end anyway.
+Work that a dialog starts (from its body, an effect or a click) belongs to the dialog and is
+cancelled when it closes. For work that must outlive it, use `spawn_detached(future)`, or
+`spawn_in(owner, future)` with an owner you captured earlier. Entries of menus and the actions of
+toasts run in the component that opened them, so their work goes on after they closed.
 
 ### Trees, forms and scroll areas
 
