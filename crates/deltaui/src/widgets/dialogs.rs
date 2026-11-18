@@ -72,12 +72,14 @@ pub(crate) fn show<R: Clone + 'static>(
     let in_window = crate::window::capture_window_context();
     let owner = Owner::new_root();
     let done = Rc::new(Cell::new(false));
+    let hook = Rc::new(Cell::new(None));
     let finish: Rc<dyn Fn(R)> = {
-        let (pending, done) = (pending.clone(), done.clone());
+        let (pending, done, hook) = (pending.clone(), done.clone(), hook.clone());
         Rc::new(move |result: R| {
             if done.replace(true) {
                 return;
             }
+            crate::window::forget_window_closed(hook.take());
             let mut p = pending.borrow_mut();
             p.result = Some(result);
             if let Some(waker) = p.waker.take() {
@@ -90,6 +92,16 @@ pub(crate) fn show<R: Clone + 'static>(
     };
     owner.with(move || {
         in_window();
+        // The dialog goes with its window, without an answer: the code awaiting it was
+        // written for a component that is gone now (its signals with it), so it never resumes.
+        hook.set(crate::window::on_window_closed({
+            let done = done.clone();
+            move || {
+                if !done.replace(true) {
+                    owner.dispose();
+                }
+            }
+        }));
         let open = Signal::new(true);
         // Escape or a click outside closes the layer: that's a cancel.
         let on_dismiss = finish.clone();

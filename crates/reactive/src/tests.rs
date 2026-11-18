@@ -642,3 +642,29 @@ mod devtools {
         root.dispose();
     }
 }
+
+#[test]
+fn timers_started_by_a_handler_end_with_its_owner() {
+    use std::time::Duration;
+    create_root(|| {
+        let fired = std::rc::Rc::new(std::cell::Cell::new(0));
+        let component = Owner::new();
+        // A click handler of the component starts a timeout and an interval, then the component
+        // goes away (the page is left) before they are due.
+        let f = fired.clone();
+        run_handler(component, move || {
+            let (a, b) = (f.clone(), f.clone());
+            timeout(Duration::from_millis(5), move || a.set(a.get() + 1));
+            interval(Duration::from_millis(5), move || b.set(b.get() + 1));
+        });
+        run_tasks();
+        component.dispose();
+        std::thread::sleep(Duration::from_millis(20));
+        run_tasks();
+        assert_eq!(
+            fired.get(),
+            0,
+            "a timer outlived the component that started it"
+        );
+    });
+}

@@ -43,6 +43,13 @@ use taffy::NodeId;
 /// Opens `url` in the default browser (desktop), through an intent (Android) or in a new tab
 /// (web).
 pub fn open_url(url: &str) {
+    #[cfg(feature = "testing")]
+    if OPENED_URLS
+        .with_borrow_mut(|u| u.as_mut().map(|u| u.push(url.to_string())))
+        .is_some()
+    {
+        return;
+    }
     #[cfg(target_os = "android")]
     if !crate::android::open_url(url) {
         tracing::warn!("couldn't open {url}");
@@ -55,6 +62,27 @@ pub fn open_url(url: &str) {
     if let Some(window) = web_sys::window() {
         let _ = window.open_with_url_and_target(url, "_blank");
     }
+}
+
+#[cfg(feature = "testing")]
+thread_local! {
+    /// The URLs [`open_url`] was asked for, when the test harness keeps them in the app.
+    static OPENED_URLS: std::cell::RefCell<Option<Vec<String>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Keeps [`open_url`] from opening anything from now on; the URLs are recorded (the harness).
+#[cfg(feature = "testing")]
+pub(crate) fn capture_urls() {
+    OPENED_URLS.with_borrow_mut(|u| {
+        u.get_or_insert_with(Vec::new);
+    });
+}
+
+/// The URLs [`open_url`] was asked for since [`capture_urls`].
+#[cfg(feature = "testing")]
+pub(crate) fn opened_urls() -> Vec<String> {
+    OPENED_URLS.with_borrow(|u| u.clone().unwrap_or_default())
 }
 
 // --- MARK: Spans

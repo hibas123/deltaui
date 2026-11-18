@@ -141,6 +141,12 @@ pub fn run_handler<R>(owner: Owner, f: impl FnOnce() -> R) -> R {
     owner.with(f)
 }
 
+/// Spawns a future that ends with the current owner, also when called from an event handler
+/// (unlike [`spawn_local`]): for timers, which call back into the component that set them.
+pub(crate) fn spawn_owned(future: impl Future<Output = ()> + 'static) -> TaskHandle {
+    spawn_task(Owner::current(), true, future)
+}
+
 /// Spawns a future that belongs to no owner: it runs until it finishes or is
 /// [aborted](TaskHandle::abort), whatever view started it. It has no context
 /// ([`use_context`](crate::use_context) finds nothing) and its signals must outlive it.

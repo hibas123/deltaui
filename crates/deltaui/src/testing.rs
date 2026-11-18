@@ -93,6 +93,10 @@ impl Harness {
     pub fn with_size<V: View>(width: u32, height: u32, view: impl FnOnce() -> V) -> Self {
         crate::persist::use_memory_backend();
         crate::notifications::capture();
+        // Nothing a test clicks reaches the desktop: links are recorded, files are chosen in
+        // the built-in picker.
+        crate::widgets::rich_text::capture_urls();
+        crate::set_file_dialog_mode(crate::FileDialogMode::Builtin);
         crate::motion::set_reduced_motion(true);
         crate::app::init_headless();
         let owner = Owner::new_root();
@@ -339,6 +343,11 @@ impl Harness {
     pub fn set_system_dark(&mut self, dark: bool) {
         crate::system::report_dark(dark);
         self.pump();
+    }
+
+    /// The URLs [`open_url`](crate::open_url) was asked to open: in the harness nothing opens.
+    pub fn opened_urls(&self) -> Vec<String> {
+        crate::widgets::rich_text::opened_urls()
     }
 
     /// The notifications on screen, as (id, title, body): in the harness they never reach the
@@ -817,12 +826,33 @@ impl Harness {
         })
     }
 
-    /// Visible nodes made interactive by the toolkit (buttons, rows, tabs…), in tree order.
+    /// Visible nodes made interactive by the toolkit's `interact` (rows, tabs, chips…), in tree
+    /// order. Not every control is one (a plain [`button`](crate::button) isn't); see
+    /// [`controls`](Self::controls) for all.
     pub fn interactives(&self) -> Vec<NodeId> {
         with_tree(|t| {
             t.window_nodes(self.win)
                 .into_iter()
                 .filter(|n| t.visible(*n) && t.is_interactive(*n))
+                .collect()
+        })
+    }
+
+    /// Visible nodes a person can use, in tree order: everything that takes clicks, the pointer
+    /// or typed text, or can take focus (buttons, fields, sliders, rows, tabs…).
+    pub fn controls(&self) -> Vec<NodeId> {
+        with_tree(|t| {
+            t.window_nodes(self.win)
+                .into_iter()
+                .filter(|n| {
+                    let h = t.node(*n).h();
+                    t.visible(*n)
+                        && (t.is_interactive(*n)
+                            || t.node(*n).focusable
+                            || h.click.is_some()
+                            || h.pointer.is_some()
+                            || h.text.is_some())
+                })
                 .collect()
         })
     }

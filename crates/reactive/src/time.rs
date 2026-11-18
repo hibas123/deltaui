@@ -260,7 +260,9 @@ impl Future for Sleep {
 /// Calls `f` every `period` until the current owner is disposed. Ticks missed while the thread
 /// was busy are skipped, not caught up: the next one comes a full `period` after the late one.
 pub fn interval(period: Duration, mut f: impl FnMut() + 'static) {
-    spawn_local(async move {
+    // Also when an event handler starts it: a timer calls back into its component, which
+    // isn't there any more after the owner is gone.
+    crate::executor::spawn_owned(async move {
         let mut next = Instant::now() + period;
         loop {
             let now = Instant::now();
@@ -296,9 +298,10 @@ pub fn interval_while(
     });
 }
 
-/// Calls `f` once after `delay`, unless the current owner is disposed first.
+/// Calls `f` once after `delay`, unless the current owner is disposed first (also when an
+/// event handler sets it: the component it would call back into is gone then).
 pub fn timeout(delay: Duration, f: impl FnOnce() + 'static) {
-    spawn_local(async move {
+    crate::executor::spawn_owned(async move {
         sleep(delay).await;
         f();
     });

@@ -38,3 +38,21 @@ fn a_toast_in_a_wide_window_is_at_most_360_px() {
     assert!(x1 - x0 <= 360.0, "{}", x1 - x0);
     assert!(x1 - x0 > 200.0, "{}", x1 - x0);
 }
+
+/// The toasts of a window go with it: nothing of them runs on after it closed, when the next
+/// window's theme or size changes.
+#[test]
+fn a_closed_windows_toasts_go_with_it() {
+    {
+        let mut h = Harness::with_size(400, 300, || button("show").on_click(|| toast(MESSAGE)));
+        h.click_text("show");
+        h.pump();
+        assert!(h.find_text(MESSAGE).is_some());
+    }
+    let mut h = Harness::with_size(400, 300, || text("next"));
+    set_theme(Theme::dark());
+    h.resize(500, 300);
+    set_theme(Theme::light());
+    h.pump();
+    assert!(h.find_text(MESSAGE).is_none());
+}

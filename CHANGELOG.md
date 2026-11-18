@@ -19,6 +19,9 @@ changes.
 - `image_viewer` showed nothing: its canvas had no size. It fills the viewer now.
 - `pagination` spans its container: the arrows sit at its edges and the pages share the space between them, whichever pages show; they wrap onto a second line only when too narrow.
 - `image_async`: a picture taller than its box (a portrait photo in a landscape box) grew the box and ran out of it; it fits the box now, with the fit (`Cover`, `Contain`, ...) deciding what shows.
+- `timeout` and `interval` set by an event handler ran on after their component was gone and panicked on its signals (leave a page within two seconds of a reminder); they end with their owner now, as documented.
+- A window's toasts and an open dialog or file picker outlived the window: their effects ran on (and panicked) when the theme changed later. They go with the window now; the code awaiting such a dialog doesn't resume.
+- Testing: the harness never opens a URL (`Harness::opened_urls()` lists them) and always uses the built-in file picker; `Harness::controls()` lists every usable control (`interactives()` misses plain buttons).
 - A page stopped scrolling while the pointer was over a text field: a field that has nothing (more) to scroll passes the wheel on now, so a text area at its end hands over to the page. A single-line field scrolls along its line with a sideways wheel or Shift + wheel; the plain wheel is the page's.
 - A right or middle click set a slider or range slider to where it was clicked, and could grab a split's divider; only the primary button (or a finger) drags them now.
 - A slider changed its value when the mouse only passed over it; it follows the pointer only from the press to the release now.

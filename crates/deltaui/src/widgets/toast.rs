@@ -170,12 +170,15 @@ pub fn show_toast(toast: impl Into<Toast>) -> ToastHandle {
     let toast = toast.into();
     let key = crate::window::current_window_key().unwrap_or(crate::window::MAIN_WINDOW);
     let win = crate::window::current_win();
-    let existing = HOSTS.with(|h| {
-        let mut hosts = h.borrow_mut();
-        // A host from a window that no longer exists (e.g. a previous app in tests).
-        hosts.retain(|k, host| *k != key || host.win == win);
-        hosts.get(&key).copied()
+    // A host of an earlier window under this key (one that wasn't unregistered) goes.
+    let stale = HOSTS.with(|h| {
+        let hosts = h.borrow();
+        hosts.get(&key).is_some_and(|host| host.win != win)
     });
+    if stale {
+        window_closed(key);
+    }
+    let existing = HOSTS.with(|h| h.borrow().get(&key).copied());
     let host = existing.unwrap_or_else(|| {
         let host = create_host(win);
         HOSTS.with(|h| h.borrow_mut().insert(key, host));
@@ -207,6 +210,13 @@ pub fn show_toast(toast: impl Into<Toast>) -> ToastHandle {
 fn close(toasts: Signal<Vec<Entry>>, id: u64) {
     if toasts.with_untracked(|l| l.iter().any(|(i, _)| *i == id)) {
         toasts.update(|l| l.retain(|(i, _)| *i != id));
+    }
+}
+
+/// Drops the toasts of a window that closed, with everything that showed them.
+pub(crate) fn window_closed(key: crate::window::WindowKey) {
+    if let Some(host) = HOSTS.with(|h| h.borrow_mut().remove(&key)) {
+        host.owner.dispose();
     }
 }
 

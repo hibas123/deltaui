@@ -347,3 +347,23 @@ fn names_are_ordered_the_way_people_count() {
     backwards.reverse();
     assert_eq!(order(&h), backwards);
 }
+
+/// A picker whose window closes goes with it: nothing of it runs on in the windows after, and
+/// the code awaiting it (written for a component that is gone) doesn't resume.
+#[test]
+fn closing_the_window_cancels_the_picker() {
+    set_file_dialog_mode(FileDialogMode::Builtin);
+    let slot = {
+        let (mut h, slot) = harness(|| Box::pin(FileDialog::new().open_file()));
+        h.click_text("Ask");
+        h.pump();
+        assert!(slot.borrow().is_none(), "the picker is open");
+        slot
+    };
+    let mut h = Harness::with_size(400, 300, || text("next"));
+    set_theme(Theme::dark());
+    h.resize(500, 300);
+    set_theme(Theme::light());
+    h.pump();
+    assert!(slot.borrow().is_none(), "no answer");
+}

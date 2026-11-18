@@ -28,7 +28,7 @@ mod menu;
 pub mod node_editor;
 mod number;
 pub(crate) mod overlay;
-mod rich_text;
+pub(crate) mod rich_text;
 mod rows;
 #[cfg(feature = "schema-form")]
 mod schema_form;
@@ -39,7 +39,7 @@ mod tabs;
 mod terminal;
 mod text_doc;
 mod themed;
-mod toast;
+pub(crate) mod toast;
 mod tooltip;
 pub(crate) mod touch;
 mod touch_selection;

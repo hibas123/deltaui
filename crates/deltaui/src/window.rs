@@ -382,6 +382,50 @@ pub(crate) fn win_of_key(key: WindowKey) -> Option<WinId> {
 
 pub(crate) fn unregister(key: WindowKey) {
     WINS.with(|w| w.borrow_mut().remove(&key));
+    crate::widgets::toast::window_closed(key);
+    let hooks = ON_CLOSE
+        .with(|c| c.borrow_mut().remove(&key))
+        .unwrap_or_default();
+    for (_, f) in hooks {
+        f();
+    }
+}
+
+type CloseHook = (u64, Box<dyn FnOnce()>);
+
+thread_local! {
+    /// What runs when a window closes, by window: see [`on_window_closed`].
+    static ON_CLOSE: RefCell<HashMap<WindowKey, Vec<CloseHook>>> = RefCell::new(HashMap::new());
+    static NEXT_HOOK: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// Runs `f` when the window the current component lives in closes (for things that live in
+/// owners of their own, such as dialogs, which would outlive it). The returned id takes it
+/// back with [`forget_window_closed`].
+pub(crate) fn on_window_closed(f: impl FnOnce() + 'static) -> Option<(WindowKey, u64)> {
+    let key = current_window_key()?;
+    let id = NEXT_HOOK.with(|n| n.replace(n.get() + 1));
+    ON_CLOSE.with(|c| {
+        c.borrow_mut()
+            .entry(key)
+            .or_default()
+            .push((id, Box::new(f)))
+    });
+    Some((key, id))
+}
+
+/// Takes back a hook of [`on_window_closed`].
+pub(crate) fn forget_window_closed(hook: Option<(WindowKey, u64)>) {
+    if let Some((key, id)) = hook {
+        // (Dropping the closure outside the borrow: it may hold things that end hooks too.)
+        let gone = ON_CLOSE.with(|c| {
+            let mut c = c.borrow_mut();
+            let list = c.get_mut(&key)?;
+            let i = list.iter().position(|(i, _)| *i == id)?;
+            Some(list.remove(i))
+        });
+        drop(gone);
+    }
 }
 
 /// The tree window of the window the current component lives in (the first one that is open

@@ -33,8 +33,10 @@ fn set_warm(warm: bool) {
     if !warm {
         return;
     }
-    // Cool down once nothing was shown for a while.
-    timeout(WARM_FOR, move || {
+    // Cool down once nothing was shown for a while (also when the widget that warmed it up is
+    // gone by then: the state is the app's, not the widget's).
+    deltaui_reactive::spawn_detached(async move {
+        deltaui_reactive::sleep(WARM_FOR).await;
         WARM.with(|w| {
             if w.get().1 == generation {
                 w.set((false, generation));
