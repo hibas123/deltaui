@@ -8,6 +8,7 @@ changes.
 
 ### Added
 - Devtools, step 1a: `deltaui_reactive`'s feature `devtools` (deltaui's `devtools`) looks into the reactive graph: `reactive::inspect::snapshot()` lists every owner, signal, memo and effect with where it was created, its owner and children, what it reads and who reads it, how often it ran and whether it waits to run. `Signal::named("count")` and `Memo::named(..)` (for `Debug` values) give a node a name and make its value visible; `#[derive(Store)]` names its fields `Type.field`, with their values when the field's type is `Debug`. `inspect::hide(&owner)` leaves the devtools' own UI out. Without the feature, `named` costs nothing (MIS-18).
+- `calendar` and `date_picker`: the title switches to the months of the year and then to the years of a decade, so a far date is a few clicks away; choosing a year shows its months, a month its days. The arrows page by month, year or decade. `min` and `max` hold at every level: months, years and arrows that only reach dates outside the range are disabled, and days outside it are disabled for screen readers too.
 
 ### Fixed
 - `split`: the divider followed the mouse when it only passed over it; it moves only while dragged now.

@@ -241,93 +241,229 @@ impl crate::view::Widget for CalendarView {
         let on_pick = self.on_pick;
         let cells: Rc<RefCell<HashMap<Date, NodeId>>> = Rc::default();
         let grid_cells = cells;
+        // Days of a month, the months of a year, or the years of a decade: the title switches
+        // to the wider view, a choice there back to the narrower one.
+        let level = Signal::new(Level::Days);
+        let range = Range { min, max };
 
+        // The arrows page by the level's step; one that would only reach dates outside the
+        // range is disabled.
+        let step = move |back: bool| {
+            let (y, m) = shown.get_untracked();
+            let sign = if back { -1 } else { 1 };
+            let (y, m) = match level.get_untracked() {
+                Level::Days => {
+                    let d = Date {
+                        year: y,
+                        month: m,
+                        day: 1,
+                    }
+                    .add_months(sign);
+                    (d.year, d.month)
+                }
+                Level::Months => (y + sign, m),
+                Level::Years => (y + 10 * sign, m),
+            };
+            shown.set((y, m));
+        };
+        let can_step = move |back: bool| {
+            let (y, m) = shown.get();
+            match level.get() {
+                Level::Days => {
+                    let d = Date {
+                        year: y,
+                        month: m,
+                        day: 1,
+                    }
+                    .add_months(if back { -1 } else { 1 });
+                    range.month(d.year, d.month)
+                }
+                Level::Months => range.year(if back { y - 1 } else { y + 1 }),
+                Level::Years => {
+                    let decade = decade_of(y);
+                    if back {
+                        range.min.is_none_or(|m| m.year < decade)
+                    } else {
+                        range.max.is_none_or(|m| m.year >= decade + 10)
+                    }
+                }
+            }
+        };
+        let arrow = move |back: bool| {
+            let tip = move || match (level.get(), back) {
+                (Level::Days, true) => crate::i18n::ui("previous_month"),
+                (Level::Days, false) => crate::i18n::ui("next_month"),
+                (Level::Months, true) => crate::i18n::ui("previous_year"),
+                (Level::Months, false) => crate::i18n::ui("next_year"),
+                (Level::Years, true) => crate::i18n::ui("previous_years"),
+                (Level::Years, false) => crate::i18n::ui("next_years"),
+            };
+            button(icon(if back {
+                Icon::ChevronLeft
+            } else {
+                Icon::ChevronRight
+            }))
+            .on_click(move || step(back))
+            .disabled(move || !can_step(back))
+            .style(|s| s.padding(4.0))
+            .label(move || tip().get())
+            .tooltip(move || tip().get())
+        };
+        let title = button(
+            row((
+                text(move || {
+                    let (y, m) = shown.get();
+                    match level.get() {
+                        Level::Days => format!("{} {y}", crate::i18n::month_name(m)),
+                        Level::Months => y.to_string(),
+                        Level::Years => {
+                            let d = decade_of(y);
+                            format!("{d}–{}", d + 9)
+                        }
+                    }
+                })
+                .bold(),
+                // A hint that the title opens the wider view.
+                crate::control::show(
+                    move || level.get() != Level::Years,
+                    || icon(Icon::ChevronDown).style(|s| s.color(theme().text_muted)),
+                ),
+            ))
+            .style(|s| s.gap(4.0)),
+        )
+        .on_click(move || {
+            level.update(|l| {
+                *l = match l {
+                    Level::Days => Level::Months,
+                    Level::Months | Level::Years => Level::Years,
+                }
+            })
+        })
+        .label(move || match level.get() {
+            Level::Days => crate::i18n::ui("choose_month").get(),
+            _ => crate::i18n::ui("choose_year").get(),
+        })
+        .style(move |s| {
+            let s = s
+                .padding_xy(8.0, 4.0)
+                .background(peniko::Color::TRANSPARENT)
+                .border_color(peniko::Color::TRANSPARENT);
+            if level.get() == Level::Years {
+                // The widest view: nothing more to switch to.
+                s.when_hovered(|s| s.background(peniko::Color::TRANSPARENT))
+            } else {
+                s.when_hovered(|s| s.background(theme().control_hover))
+            }
+        });
         let header = row((
-            button(icon(Icon::ChevronLeft))
-                .on_click(move || {
-                    let (y, m) = shown.get_untracked();
-                    let previous = Date {
-                        year: y,
-                        month: m,
-                        day: 1,
-                    }
-                    .add_months(-1);
-                    shown.set((previous.year, previous.month));
-                })
-                .style(|s| s.padding(4.0))
-                .label(crate::i18n::ui("previous_month"))
-                .tooltip(crate::i18n::ui("previous_month")),
-            text(move || {
-                let (y, m) = shown.get();
-                format!("{} {y}", crate::i18n::month_name(m))
-            })
-            .bold()
-            .flex(1.0)
-            .style(|s| s.padding_xy(8.0, 0.0)),
-            button(icon(Icon::ChevronRight))
-                .on_click(move || {
-                    let (y, m) = shown.get_untracked();
-                    let next = Date {
-                        year: y,
-                        month: m,
-                        day: 1,
-                    }
-                    .add_months(1);
-                    shown.set((next.year, next.month));
-                })
-                .style(|s| s.padding(4.0))
-                .label(crate::i18n::ui("next_month"))
-                .tooltip(crate::i18n::ui("next_month")),
+            arrow(true),
+            crate::widgets::center(title).flex(1.0),
+            arrow(false),
         ));
-        let weekdays = row((1..=7u8)
-            .map(|d| {
-                text(move || crate::i18n::weekday_short(d))
-                    .font_xsmall()
-                    .style(|s| s.width(35.0).color(theme().text_muted))
-                    .into_any()
-            })
-            .collect::<Vec<_>>())
-        .style(|s| s.gap(2.0));
+        // The weekday names belong to the days only.
+        let weekdays = crate::control::show(
+            move || level.get() == Level::Days,
+            || {
+                row((1..=7u8)
+                    .map(|d| {
+                        text(move || crate::i18n::weekday_short(d))
+                            .font_xsmall()
+                            .style(|s| s.width(35.0).color(theme().text_muted))
+                            .into_any()
+                    })
+                    .collect::<Vec<_>>())
+                .style(|s| s.gap(2.0))
+            },
+        );
 
         let grid = crate::control::dynamic(
-            move || shown.get(),
-            move |(year, month)| {
-                grid_cells.borrow_mut().clear();
-                let first = Date {
-                    year,
-                    month,
-                    day: 1,
-                };
-                let start = first.add_days(-(first.weekday() as i64));
-                let mut weeks = Vec::new();
-                for week in 0..6 {
-                    let mut days = Vec::new();
-                    for weekday in 0..7 {
-                        let date = start.add_days(week * 7 + weekday);
-                        days.push(day_cell(
-                            date,
-                            month,
-                            today,
-                            value,
-                            allowed(date),
-                            cursor,
-                            refocus,
-                            shown,
-                            grid_cells.clone(),
-                            on_pick.clone(),
-                            allowed,
-                        ));
-                    }
-                    weeks.push(row(days).style(|s| s.gap(2.0)).into_any());
+            move || (level.get(), shown.get()),
+            move |(lvl, (year, month))| match lvl {
+                Level::Months => {
+                    let chosen = value.get_untracked();
+                    choice_grid(
+                        (1..=12u8)
+                            .map(|m| {
+                                (
+                                    crate::i18n::month_name(m),
+                                    range.month(year, m),
+                                    chosen.is_some_and(|d| (d.year, d.month) == (year, m)),
+                                    false,
+                                    Box::new(move || {
+                                        shown.set((year, m));
+                                        cursor.update_value(|c| {
+                                            *c = range.clamp(Date {
+                                                year,
+                                                month: m,
+                                                day: 1,
+                                            })
+                                        });
+                                        refocus.update_value(|r| *r = true);
+                                        level.set(Level::Days);
+                                    }) as Box<dyn Fn()>,
+                                )
+                            })
+                            .collect(),
+                    )
                 }
-                if refocus.get_value() {
-                    refocus.update_value(|r| *r = false);
-                    if let Some(id) = grid_cells.borrow().get(&cursor.get_value()).copied() {
-                        // The cells are in the tree once this build returned.
-                        crate::widgets::menu::focus_when_mounted(id, 8);
-                    }
+                Level::Years => {
+                    let chosen = value.get_untracked();
+                    let d = decade_of(year);
+                    choice_grid(
+                        (d - 1..=d + 10)
+                            .map(|y| {
+                                (
+                                    y.to_string(),
+                                    range.year(y),
+                                    chosen.is_some_and(|c| c.year == y),
+                                    y < d || y > d + 9,
+                                    Box::new(move || {
+                                        shown.update(|s| s.0 = y);
+                                        level.set(Level::Months);
+                                    }) as Box<dyn Fn()>,
+                                )
+                            })
+                            .collect(),
+                    )
                 }
-                column(weeks).style(|s| s.gap(2.0)).into_any()
+                Level::Days => {
+                    grid_cells.borrow_mut().clear();
+                    let first = Date {
+                        year,
+                        month,
+                        day: 1,
+                    };
+                    let start = first.add_days(-(first.weekday() as i64));
+                    let mut weeks = Vec::new();
+                    for week in 0..6 {
+                        let mut days = Vec::new();
+                        for weekday in 0..7 {
+                            let date = start.add_days(week * 7 + weekday);
+                            days.push(day_cell(
+                                date,
+                                month,
+                                today,
+                                value,
+                                allowed(date),
+                                cursor,
+                                refocus,
+                                shown,
+                                grid_cells.clone(),
+                                on_pick.clone(),
+                                allowed,
+                            ));
+                        }
+                        weeks.push(row(days).style(|s| s.gap(2.0)).into_any());
+                    }
+                    if refocus.get_value() {
+                        refocus.update_value(|r| *r = false);
+                        if let Some(id) = grid_cells.borrow().get(&cursor.get_value()).copied() {
+                            // The cells are in the tree once this build returned.
+                            crate::widgets::menu::focus_when_mounted(id, 8);
+                        }
+                    }
+                    column(weeks).style(|s| s.gap(2.0)).into_any()
+                }
             },
         );
         let content = column((header, weekdays, grid))
@@ -347,6 +483,104 @@ impl crate::view::Widget for CalendarView {
     }
 }
 crate::view::modifiers!(widget CalendarView);
+
+/// What the calendar shows.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Level {
+    Days,
+    Months,
+    Years,
+}
+
+/// The first year of the decade `year` is in.
+fn decade_of(year: i32) -> i32 {
+    year - year.rem_euclid(10)
+}
+
+/// The dates that can be chosen.
+#[derive(Clone, Copy)]
+struct Range {
+    min: Option<Date>,
+    max: Option<Date>,
+}
+
+impl Range {
+    /// Whether some day of the month can be chosen.
+    fn month(self, year: i32, month: u8) -> bool {
+        let first = Date {
+            year,
+            month,
+            day: 1,
+        };
+        let last = first.add_months(1).add_days(-1);
+        self.max.is_none_or(|m| first <= m) && self.min.is_none_or(|m| last >= m)
+    }
+
+    /// Whether some day of the year can be chosen.
+    fn year(self, year: i32) -> bool {
+        self.max.is_none_or(|m| m.year >= year) && self.min.is_none_or(|m| m.year <= year)
+    }
+
+    /// The closest date that can be chosen.
+    fn clamp(self, date: Date) -> Date {
+        match (self.min, self.max) {
+            (Some(min), _) if date < min => min,
+            (_, Some(max)) if date > max => max,
+            _ => date,
+        }
+    }
+}
+
+/// A month or year to choose: its label, whether it can be chosen, whether it holds the value,
+/// whether it is outside the page (the years around a decade), and what choosing it does.
+type Choice = (String, bool, bool, bool, Box<dyn Fn()>);
+
+/// Twelve months or years in three columns, as tall as a month of days.
+fn choice_grid(choices: Vec<Choice>) -> crate::view::AnyView {
+    let mut rows = Vec::new();
+    let mut choices = choices.into_iter();
+    for _ in 0..4 {
+        let cells: Vec<crate::view::AnyView> = choices
+            .by_ref()
+            .take(3)
+            .map(|(label, enabled, selected, outside, choose)| {
+                button(text(label))
+                    .on_click(choose)
+                    .disabled(move || !enabled)
+                    .flex(1.0)
+                    .style(move |s| {
+                        let t = theme();
+                        let s = s
+                            .height(44.0)
+                            .min_width(0.0)
+                            .padding_xy(4.0, 0.0)
+                            .background(peniko::Color::TRANSPARENT)
+                            .border_color(peniko::Color::TRANSPARENT);
+                        // Out of range: dimmed text, no box.
+                        let s = s.when_disabled(|s| {
+                            s.background(peniko::Color::TRANSPARENT)
+                                .border_color(peniko::Color::TRANSPARENT)
+                                .color(t.text_disabled)
+                        });
+                        if selected {
+                            s.background(t.accent).color(t.on_accent)
+                        } else if outside {
+                            s.color(t.text_muted)
+                                .when_hovered(|s| s.background(t.control_hover))
+                        } else {
+                            s.when_hovered(|s| s.background(t.control_hover))
+                        }
+                    })
+                    .into_any()
+            })
+            .collect();
+        rows.push(row(cells).style(|s| s.gap(4.0).fill_width()).into_any());
+    }
+    // As wide as the seven day columns, so the popup keeps its size.
+    column(rows)
+        .style(|s| s.gap(6.0).width(7.0 * 35.0 + 6.0 * 2.0))
+        .into_any()
+}
 
 #[allow(clippy::too_many_arguments)]
 fn day_cell(
@@ -414,6 +648,10 @@ fn day_cell(
         },
     );
     cells.borrow_mut().insert(date, element.id);
+    if !enabled {
+        // Outside min/max: shown, but not to be chosen (screen readers say so too).
+        crate::tree::with_tree(|t| t.set_disabled(element.id, true));
+    }
     let outside = date.month != month;
     element
         .style(move |s| {
