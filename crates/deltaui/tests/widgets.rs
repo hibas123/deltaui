@@ -292,3 +292,38 @@ fn badge_text_changes_more_than_once_between_frames() {
     h.pump();
     assert!(h.find_text("4").is_some());
 }
+
+#[test]
+fn pagination_spans_its_container_whichever_pages_show() {
+    let mut p = None;
+    let mut h = Harness::with_size(500, 200, || {
+        let page = signal(1usize);
+        p = Some(page);
+        column((pagination(page, || 12),)).style(|s| s.width(400.0))
+    });
+    let page = p.unwrap();
+    let buttons = |h: &Harness| {
+        let mut b: Vec<_> = h
+            .find_role(deltaui::accesskit::Role::Button)
+            .into_iter()
+            .map(|id| h.rect_of(id))
+            .collect();
+        b.sort_by(|a, b| a.x0.total_cmp(&b.x0));
+        b
+    };
+    for current in [1, 6, 12] {
+        page.set(current);
+        h.pump();
+        let b = buttons(&h);
+        assert_eq!(
+            b.first().unwrap().x0,
+            0.0,
+            "previous at the left edge (page {current})"
+        );
+        assert_eq!(
+            b.last().unwrap().x1,
+            400.0,
+            "next at the right edge (page {current})"
+        );
+    }
+}

@@ -881,11 +881,11 @@ pub fn pagination(
                         .tooltip(tip)
                         .into_any()
                 };
-                items.push(nav(
+                let previous = nav(
                     Icon::ChevronLeft,
                     (current > 1).then(|| current - 1),
                     crate::i18n::ui("previous_page"),
-                ));
+                );
                 let mut last = 0;
                 for p in shown {
                     if p > last + 1 {
@@ -913,12 +913,25 @@ pub fn pagination(
                             .into_any(),
                     );
                 }
-                items.push(nav(
+                let next = nav(
                     Icon::ChevronRight,
                     (current < count).then(|| current + 1),
                     crate::i18n::ui("next_page"),
-                ));
-                wrap(items).gap(4.0).into_any()
+                );
+                // As wide as the container: the arrows at its edges, the pages between them
+                // with the free space spread out, onto a second line only when too narrow.
+                let pages = wrap(items).gap(4.0).center_items().build();
+                with_tree(|t| {
+                    t.set_base(pages.id, |b| {
+                        b.justify_content = taffy::JustifyContent::SPACE_BETWEEN;
+                        b.flex_grow = 1.0;
+                        b.flex_basis = taffy::prelude::length(0.0);
+                    })
+                });
+                row((previous, pages, next))
+                    .align(crate::widgets::Align::Center)
+                    .style(|s| s.gap(4.0).fill_width())
+                    .into_any()
             },
         )
         .build()
