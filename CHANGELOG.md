@@ -6,6 +6,12 @@ changes.
 
 ## Unreleased
 
+## 0.5.2 - 2026-11-18
+
+A text area that sends with Enter (`submit_on_enter`, Shift+Enter for a new line), a layout fix
+for fixed-height fields in a row, and the Android keyboard forgets its word when the app clears a
+field.
+
 ### Added
 - `text_area(..).submit_on_enter()`: Enter calls `on_submit`, Shift+Enter starts a new line (Ctrl+Enter still submits). While the input method composes a word, Enter goes to it; Android's on-screen keyboard keeps its Enter for new lines (its key events are told apart from a hardware keyboard's).
 - Gallery: a message field on the Inputs page that sends with Enter.
