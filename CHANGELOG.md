@@ -20,6 +20,7 @@ changes.
 - `pagination` spans its container: the arrows sit at its edges and the pages share the space between them, whichever pages show; they wrap onto a second line only when too narrow.
 - `image_async`: a picture taller than its box (a portrait photo in a landscape box) grew the box and ran out of it; it fits the box now, with the fit (`Cover`, `Contain`, ...) deciding what shows.
 - Gallery: the Layout page's 16:9 box and the Motion page's growing bar stuck out of their cards on a phone; the sidebar's language menu and the theme editor's color list outgrew their room with a larger spacing.
+- Toasts and the devtools panel (docked at the bottom) ignored the window's insets: on Android the navigation bar and the soft keyboard covered them. They stay above both now.
 - The built-in file picker in a narrow window squeezed its row of places (Home, Documents…) to a few pixels when the folder had many files.
 - `timeout` and `interval` set by an event handler ran on after their component was gone and panicked on its signals (leave a page within two seconds of a reminder); they end with their owner now, as documented.
 - A window's toasts and an open dialog or file picker outlived the window: their effects ran on (and panicked) when the theme changed later. They go with the window now; the code awaiting such a dialog doesn't resume.

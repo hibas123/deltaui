@@ -56,3 +56,19 @@ fn a_closed_windows_toasts_go_with_it() {
     h.pump();
     assert!(h.find_text(MESSAGE).is_none());
 }
+
+/// What is docked at the bottom (toasts, the devtools panel on a phone) stays above the soft
+/// keyboard and the system's bars.
+#[test]
+fn a_toast_stays_above_the_keyboard() {
+    let mut h = Harness::with_size(400, 800, || button("show").on_click(|| toast("Saved")));
+    h.click_text("show");
+    h.pump();
+    let bottom = |h: &Harness| h.rect_of(h.find_text("Saved").unwrap()).y1;
+    assert!(bottom(&h) > 700.0, "at the bottom: {}", bottom(&h));
+    h.set_safe_area(deltaui::Insets {
+        bottom: 300.0,
+        ..Default::default()
+    });
+    assert!(bottom(&h) <= 500.0, "above the keyboard: {}", bottom(&h));
+}

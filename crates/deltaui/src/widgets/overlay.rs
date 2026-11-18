@@ -281,6 +281,24 @@ pub(crate) fn open_overlay(
         }
         (root, previous)
     });
+    // Docked at the bottom: above the system's bars and, on Android, the soft keyboard (both in
+    // the window's insets), so a toast or a panel with a text field stays in view.
+    if matches!(spec.placement, Some((Side::WindowBottom, ..)))
+        && let Some(window) = crate::window::current_window_handle()
+    {
+        Effect::new(move || {
+            let bars = window.safe_area();
+            with_tree(|t| {
+                if t.exists(root) {
+                    t.set_base(root, move |s| {
+                        s.padding.left = length((12.0 + bars.left) as f32);
+                        s.padding.right = length((12.0 + bars.right) as f32);
+                        s.padding.bottom = length((12.0 + bars.bottom) as f32);
+                    });
+                }
+            });
+        });
+    }
     if let Some(edge) = spec.edge {
         slide::attach(content, edge, dismiss.clone());
     }
