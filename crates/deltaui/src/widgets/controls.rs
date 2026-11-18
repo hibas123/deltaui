@@ -821,10 +821,15 @@ impl crate::view::Widget for SliderView {
             {
                 let set = set.clone();
                 let width = width.clone();
+                // Follows the pointer from the press to the release; hovering changes nothing.
+                let dragging = Cell::new(false);
                 h.pointer = Some(Rc::new(move |e: &Ptr| {
-                    if matches!(e.phase, Phase::Down | Phase::Move)
-                        && (e.phase == Phase::Down || e.button == 0)
-                    {
+                    match e.phase {
+                        Phase::Down => dragging.set(true),
+                        Phase::Up | Phase::Cancel => dragging.set(false),
+                        _ => {}
+                    }
+                    if dragging.get() && matches!(e.phase, Phase::Down | Phase::Move) {
                         let w = with_tree(|t| t.size_of(id).0 as f64);
                         width.set(w);
                         let frac = ((e.x - THUMB) / (w - 2.0 * THUMB).max(1.0)).clamp(0.0, 1.0);

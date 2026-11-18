@@ -11,6 +11,7 @@ changes.
 
 ### Fixed
 - `split`: the divider followed the mouse when it only passed over it; it moves only while dragged now.
+- A slider changed its value when the mouse only passed over it; it follows the pointer only from the press to the release now.
 - A scroll offset follows content that shrinks: switching a scrolled page to a shorter one no longer leaves it scrolled past the end, out of reach.
 - `split` no longer stops a pane that scrolls itself (a list, a tree, a table, `scroll(..)`) from scrolling: it clipped the pane by replacing its `overflow: scroll`.
 
