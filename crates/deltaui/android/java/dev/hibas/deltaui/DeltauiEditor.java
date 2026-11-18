@@ -28,6 +28,8 @@ import android.view.inputmethod.InputMethodManager;
 final class DeltauiEditor extends View {
     private final SpannableStringBuilder text = new SpannableStringBuilder();
     private final InputMethodManager imm;
+    /** GameActivity's surface: while a field is edited it can't take the focus (see start). */
+    private final View surface;
     private boolean active;
     private int inputType = InputType.TYPE_CLASS_TEXT;
     private int imeOptions = EditorInfo.IME_ACTION_DONE;
@@ -38,8 +40,9 @@ final class DeltauiEditor extends View {
     /** The caret in view pixels: x, top, bottom (NaN: unknown). */
     private float caretX = Float.NaN, caretTop, caretBottom;
 
-    DeltauiEditor(Context context) {
+    DeltauiEditor(Context context, View surface) {
         super(context);
+        this.surface = surface;
         imm = (InputMethodManager) context.getSystemService(Context.INPUT_METHOD_SERVICE);
         setFocusable(true);
         setFocusableInTouchMode(true);
@@ -55,9 +58,19 @@ final class DeltauiEditor extends View {
         imeOptions = options;
         batch = 0;
         replace(value, selStart, selEnd);
+        // Otherwise the surface takes the focus back on rotation or split screen, which ends the
+        // keyboard's session. Keys reach the native side through the activity either way.
+        setSurfaceFocusable(false);
         requestFocus();
         imm.restartInput(this);
         imm.showSoftInput(this, 0);
+    }
+
+    private void setSurfaceFocusable(boolean focusable) {
+        if (surface != null) {
+            surface.setFocusable(focusable);
+            surface.setFocusableInTouchMode(focusable);
+        }
     }
 
     /** The field was tapped: the keyboard comes back if Done or Back hid it. */
@@ -65,6 +78,14 @@ final class DeltauiEditor extends View {
         if (active) {
             requestFocus();
             imm.showSoftInput(this, 0);
+        }
+    }
+
+    /** GameActivity gave its surface the focus: while a field is edited the editor takes it back. */
+    void refocus() {
+        if (active) {
+            setSurfaceFocusable(false);
+            requestFocus();
         }
     }
 
@@ -77,6 +98,10 @@ final class DeltauiEditor extends View {
         imm.hideSoftInputFromWindow(getWindowToken(), 0);
         imm.restartInput(this);
         clearFocus();
+        setSurfaceFocusable(true);
+        if (surface != null) {
+            surface.requestFocus();
+        }
     }
 
     /**

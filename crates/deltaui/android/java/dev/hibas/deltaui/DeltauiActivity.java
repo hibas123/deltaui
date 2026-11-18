@@ -70,7 +70,7 @@ public class DeltauiActivity extends GameActivity {
             coverHandler.postDelayed(removeCover, 3000);
         }
         // The soft keyboard talks to this stand-in for the focused text field (see DeltauiEditor).
-        editor = new DeltauiEditor(this);
+        editor = new DeltauiEditor(this, mSurfaceView);
         addContentView(editor, new android.view.ViewGroup.LayoutParams(1, 1));
         // After a restart of the process the system hands us the original intent again.
         if (savedInstanceState == null) {
@@ -131,6 +131,18 @@ public class DeltauiActivity extends GameActivity {
 
     private DeltauiEditor editor;
 
+    // GameActivity gives its surface the focus whenever the window gets it (after rotation, split
+    // screen, the notification shade), which would end the keyboard's session with the field. The
+    // editor takes it back right away: the window's input starts after this returns, so the system
+    // sees the editor and keeps the keyboard.
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus && editor != null) {
+            editor.refocus();
+        }
+    }
+
     /** Implemented by the Rust side: the keyboard changed the text, selection or composing. */
     static native void deltauiImeChanged(String text, int selStart, int selEnd, int composeStart,
             int composeEnd);
@@ -148,9 +160,6 @@ public class DeltauiActivity extends GameActivity {
     public void deltauiEditorStop() {
         runOnUiThread(() -> {
             editor.stop();
-            if (mSurfaceView != null) {
-                mSurfaceView.requestFocus();
-            }
         });
     }
 

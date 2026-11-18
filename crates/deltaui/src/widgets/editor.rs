@@ -727,6 +727,38 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
 
     // Refreshes the touch selection handles (set once they exist; `after` needs it first).
     let refresh_cell: Rc<RefCell<Option<Rc<dyn Fn()>>>> = Rc::default();
+    // The handles sit at window positions: when the field moves (rotation, a resized window, a
+    // keyboard coming up), they move with it.
+    {
+        let refresh_cell = refresh_cell.clone();
+        let ed = ed.clone();
+        let last = std::cell::Cell::new((f64::NAN, f64::NAN));
+        let hook = crate::tree::add_layout_hook(Rc::new(move || {
+            let Some(refresh) = refresh_cell.borrow().clone() else {
+                return false;
+            };
+            {
+                let e = ed.borrow();
+                if !e.focused || !e.touch_mode {
+                    return false;
+                }
+            }
+            let Some(at) = with_tree(|t| {
+                (t.exists(leaf) && t.window_of(leaf).is_some()).then(|| {
+                    let r = t.rect_of(leaf);
+                    (r.x0, r.y0)
+                })
+            }) else {
+                return false;
+            };
+            if last.replace(at) == at {
+                return false;
+            }
+            refresh();
+            true
+        }));
+        deltaui_reactive::on_cleanup(move || crate::tree::remove_layout_hook(hook));
+    }
 
     // Tells the input method where the caret is, while the field has the focus.
     let report_ime: Rc<dyn Fn()> = {

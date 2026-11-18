@@ -212,7 +212,7 @@ an external keyboard work; the desktop builds on crates.io's `winit` and `access
 | 1 | Scroll the focused field above the keyboard (independent of the host). **Done.** | S | – |
 | 2 | Host skeleton on `android-activity`: lifecycle and surface, touch and keys, frame pacing from `Choreographer`, back gesture. **Done** (`android_host.rs`; TalkBack's AccessKit adapter came along, the soft keyboard still goes through GameActivity's text state). | L | – |
 | 3 | Own `InputConnection` in `DeltauiActivity`: text, selection and composing region both ways, `restartInput` per field, `CursorAnchorInfo`, context-menu actions. **Done** (`DeltauiEditor.java`; the composing word isn't underlined in the field yet). | L | #2 |
-| 4 | AccessKit wired directly on Android; desktop on upstream winit and `accesskit_winit`; both forks dropped; device pass (rotation, split screen, Gboard, SwiftKey, external keyboard) | M | #2, #3 |
+| 4 | AccessKit wired directly on Android; desktop on upstream winit and `accesskit_winit`; both forks dropped; device pass (rotation, split screen, Gboard, SwiftKey, external keyboard). **Done** (2026-11-18, OnePlus with Android 14 and Gboard: rotation both ways with the keyboard up, floating window resized and back to full screen, Back, multi-line Enter, hardware keys with arrows, Shift selection and Ctrl+A. Not covered: SwiftKey (not installed), split screen with a second app (ColorOS's picker doesn't take adb taps), the system's back gesture itself (adb injects the edge swipe as a touch), cut, copy and paste from the keyboard (would touch the real clipboard).) | M | #2, #3 |
 
 ### Devtools
 

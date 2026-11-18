@@ -338,3 +338,32 @@ fn a_tap_on_a_password_field_shows_the_caret_handle_for_pasting() {
     h.type_text("x");
     assert_eq!(handles(&h).len(), 0);
 }
+
+#[test]
+fn the_caret_handle_moves_with_the_field() {
+    let value = signal(String::from("hello brave world"));
+    let mut h = Harness::with_size(400, 200, move || {
+        center(column((text_input(value),)).style(|s| s.width(240.0)))
+    });
+    h.render();
+    let field_before = rect_of(&h, h.inputs()[0]);
+    let at = Point::new(field_before.x0 + 62.0, field_before.center().y);
+    h.touch_down(0, at);
+    h.animate(100);
+    h.touch_up(0, at);
+    h.animate(32);
+    let before = rect_of(&h, handles(&h)[0]);
+
+    // The window changes size (the phone turns): the field moves, and the handle goes along.
+    h.resize(600, 300);
+    h.animate(32);
+    let field = rect_of(&h, h.inputs()[0]);
+    let shift = field.origin() - field_before.origin();
+    assert!(shift.x > 1.0 && shift.y > 1.0, "the field moved: {shift:?}");
+    let after = rect_of(&h, handles(&h)[0]);
+    let moved = after.origin() - before.origin();
+    assert!(
+        (moved - shift).hypot() < 0.5,
+        "handle moved {moved:?}, field {shift:?}"
+    );
+}
