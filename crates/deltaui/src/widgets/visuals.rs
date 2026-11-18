@@ -4,11 +4,10 @@
 use std::f64::consts::{PI, TAU};
 use std::rc::Rc;
 
+use crate::draw::Painter;
 use crate::layout::UnitPoint;
 use deltaui_reactive::{Effect, Signal, untrack};
-use imaging::ClipRef;
-use imaging::Painter;
-use kurbo::{Arc, Cap, Circle, Point, Rect, RoundedRect, Shape, Size, Stroke, Vec2};
+use kurbo::{Arc, Cap, Circle, Point, Rect, RoundedRect, Size, Stroke, Vec2};
 use peniko::{Color, Gradient};
 
 use crate::theme::theme;
@@ -303,14 +302,14 @@ impl crate::view::Widget for ColorPickerView {
 
         if with_alpha {
             let bar = canvas(move |p, size| {
-                let clip = RoundedRect::new(0.0, 0.0, size.width, size.height, 7.0).to_path(0.1);
-                p.push_clip(ClipRef::fill(clip));
-                checkerboard(p, size);
-                let opaque = from_hsv(hsv.get(), 1.0);
-                let gradient = Gradient::new_linear((0.0, 0.0), (size.width, 0.0))
-                    .with_stops([(0.0f32, opaque.with_alpha(0.0)), (1.0, opaque)]);
-                p.fill_rect(Rect::from_origin_size(Point::ZERO, size), &gradient);
-                p.pop_clip();
+                let clip = RoundedRect::new(0.0, 0.0, size.width, size.height, 7.0);
+                p.with_clip(clip, |p| {
+                    checkerboard(p, size);
+                    let opaque = from_hsv(hsv.get(), 1.0);
+                    let gradient = Gradient::new_linear((0.0, 0.0), (size.width, 0.0))
+                        .with_stops([(0.0f32, opaque.with_alpha(0.0)), (1.0, opaque)]);
+                    p.fill_rect(Rect::from_origin_size(Point::ZERO, size), &gradient);
+                });
                 thumb(
                     p,
                     Point::new(
@@ -712,12 +711,12 @@ impl crate::view::Widget for AvatarView {
                         Point::new(area.width / 2.0, area.height / 2.0),
                         area.width.min(area.height) / 2.0,
                     );
-                    p.push_clip(ClipRef::fill(circle.to_path(0.1)));
-                    p.draw_image(
-                        image.brush(),
-                        kurbo::Affine::translate(offset) * kurbo::Affine::scale(scale),
-                    );
-                    p.pop_clip();
+                    p.with_clip(circle, |p| {
+                        p.image(
+                            image.brush(),
+                            kurbo::Affine::translate(offset) * kurbo::Affine::scale(scale),
+                        )
+                    });
                 })
                 .style(move |s| s.size(size, size))
                 .into_any(),

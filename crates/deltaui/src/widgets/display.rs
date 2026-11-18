@@ -5,7 +5,6 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use deltaui_reactive::{Effect, Signal};
-use imaging::Painter;
 use kurbo::{Rect, Size};
 use peniko::{Color, ImageAlphaType, ImageBrush, ImageData, ImageFormat};
 
@@ -526,20 +525,22 @@ crate::view::element_view!(
 /// }
 /// # }; }
 /// ```
-pub fn canvas(draw: impl Fn(&mut Painter<'_>, Size) + 'static) -> CanvasView {
+pub fn canvas(draw: impl Fn(&mut crate::draw::Painter<'_>, Size) + 'static) -> CanvasView {
     CanvasView::new(move || {
         let draw = Rc::new(draw);
         let last_size = Rc::new(Cell::new(Size::new(1.0, 1.0)));
         let (paint_draw, paint_size) = (draw.clone(), last_size.clone());
         let id = custom_leaf(None, false, move |p, size, _| {
             paint_size.set(size);
-            paint_draw(p, size);
+            paint_draw(&mut crate::draw::Painter::new(p.sink_mut()), size);
         });
         // Tracks the signals `draw` reads (with the last size) and repaints when they change.
         redraw_on(id, move || {
             let mut scratch = imaging::record::Scene::new();
-            let mut painter = Painter::new(&mut scratch);
-            draw(&mut painter.as_dyn(), last_size.get());
+            draw(
+                &mut crate::draw::Painter::new(&mut scratch),
+                last_size.get(),
+            );
         });
         // A canvas without a size of its own has none; give it the room it is offered.
         with_tree(|t| t.set_base(id, |b| b.flex_grow = 0.0));

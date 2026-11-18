@@ -192,7 +192,9 @@ field pass a per-widget accessibility test (role, name, value, actions); BuddyBo
 
 ## After the roadmap
 
-Added after the audit; comes after phase 5 and is not part of its exit criteria.
+Added after the audit; comes after phase 5 and is not part of its exit criteria. Deferred on
+purpose: the upstream PRs of FORK-01 (winit patches 2 to 4) and FORK-02 (Vello caches) wait until
+the patches have been reviewed by hand.
 
 | # | Finding | What | Effort | Depends on |
 |---|---|---|---|---|
@@ -214,7 +216,7 @@ VIS-08 and VIS-10 (after verifying), CON-05, PLAT-03, FORK-04, FORK-01 (the thre
 | ID | Decision | Options | Recommendation |
 |---|---|---|---|
 | D-1 | Android host | (a) stay on the winit fork and keep diffing keyboard text; (b) an own thin Android host on `android-activity` with a real `InputConnection` (selection, composing region, input types), winit only on the desktop | (a) through phase 3, with the three small patches upstreamed. Decide (b) when MIS-03 is implemented: if input types and selection cannot be done cleanly through winit 0.30/0.31, switch. The Android path already bypasses winit for insets, IME visibility, clipboard, intents and the refresh rate. **After phase 3: deferred, stay on (a); see `11-android-host.md`.** |
-| D-2 | Drawing API in public signatures | (a) keep `imaging::Painter` and `Scene` (0.0.1, forest-rs) public as today; (b) an own `deltaui::draw` facade over it; (c) own recording scene | (b) in phase 2: re-export under own names with a thin wrapper, so that FORK-03 and a later (c) are not breaking for `canvas` users. |
+| D-2 | Drawing API in public signatures | (a) keep `imaging::Painter` and `Scene` (0.0.1, forest-rs) public as today; (b) an own `deltaui::draw` facade over it; (c) own recording scene | (b) in phase 2: re-export under own names with a thin wrapper, so that FORK-03 and a later (c) are not breaking for `canvas` users. **Done after 0.3.0: (b), `deltaui::draw`; `Scene` stays in `low_level` and `testing`.** |
 | D-3 | Primary authoring style in the documentation | (a) builders first, `ui!` as sugar; (b) `ui!` first, builders as the reference | (b) for the guide, (a) for the API reference: the three form-heavy consumers chose `ui!` (268 uses), it hides ordering and erasure issues, and it is the shorter thing to teach. Keep both working. |
 | D-4 | Shape of the breaking release | (a) one 0.1.0 with a codemod and the five ports as acceptance; (b) several smaller breaking 0.0.x releases | (a). The consumers are all within one version today; five ports once is cheaper than five ports four times, and the book can describe one API. |
 | D-5 | How far to take PERF-02 | (a) only the cheap parts (no per-frame scans, skip culled subtrees) and steer large lists to virtualized widgets; (b) also layout boundaries and partial rounding in Taffy | (a) first and measure on the phone; (b) only if a consumer screen needs more than about 5,000 live nodes. |

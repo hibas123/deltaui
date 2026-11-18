@@ -6,6 +6,12 @@ changes.
 
 ## Unreleased
 
+### Added
+- `deltaui::draw`: deltaui's own painter for `canvas` (decision D-2, FORK-07). `fill` and `stroke` take kurbo shapes and peniko brushes as before and end in `.draw()` (with `transform`, `even_odd`, `brush_transform`); `fill_rect`; `image(image, transform)`; `shadow(rect, radius, blur, color)`; `text(str, at, size, color)` and `draw::text_size`; `with_clip`, `with_opacity` and `with_transform` nest. No `imaging` type appears in it, so the drawing crate can change below without breaking a canvas.
+
+### Changed
+- `canvas` hands its closure a `&mut deltaui::draw::Painter` instead of `imaging::Painter`. Closures that call `fill_rect`, `fill(..).draw()` and `stroke(..).draw()` compile unchanged; a closure that names the type uses `deltaui::draw::Painter`, `draw_image` is `image`, and `push_clip`/`pop_clip` become `with_clip`. The `imaging` crate is in `low_level` now (`low_level::imaging`, `low_level::paint_sink` for the sink under a painter); `deltaui::imaging` still works but is no longer documented.
+
 ## 0.3.0 - 2026-11-18
 
 Phase 5 of the audit roadmap (complete for applications) is done: motion, more styles, responsive

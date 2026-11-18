@@ -28,6 +28,7 @@ mod desktop;
 mod dialog;
 pub mod dirs;
 mod drag_out;
+pub mod draw;
 mod edge_swipe;
 mod error;
 #[cfg(not(target_arch = "wasm32"))]
@@ -141,6 +142,17 @@ mod book {
 /// rest of the API: it changes when the internals do.
 pub mod low_level {
     pub use crate::a11y::accessibility_node;
+    /// The drawing crate under [`draw`](crate::draw), the scenes of `Tree::frame` and the
+    /// custom drawing of `with_tree` widgets: it changes when deltaui's renderer does.
+    pub use imaging;
+    /// The paint sink under a [`draw::Painter`](crate::draw::Painter), for what the painter
+    /// doesn't offer (glyph runs, masks, blend modes). Draws there ignore the painter's
+    /// transform.
+    pub fn paint_sink<'p>(
+        painter: &'p mut crate::draw::Painter<'_>,
+    ) -> &'p mut dyn imaging::PaintSink {
+        painter.sink()
+    }
     pub use crate::input::*;
     pub use crate::text::*;
     pub use crate::tree::*;
@@ -162,6 +174,9 @@ pub use files::{DroppedFile, on_file_drop};
 pub use frames::{first_frame, frames_painted, idle, on_first_frame, request_frame, spawn_idle};
 pub use haptics::{Haptic, haptic};
 pub use i18n::{Plural, Tr, t};
+// Kept for code that names `deltaui::imaging::..`; the drawing API is `draw`, the crate itself
+// is in `low_level`.
+#[doc(hidden)]
 pub use imaging;
 pub use incoming::{Incoming, on_incoming};
 pub use input::{focus, focus_when_mounted};

@@ -12,7 +12,7 @@ pub fn canvas() -> impl View {
         Duration::from_millis(16),
         move || t.update(|t| *t += 0.016 * speed.get_untracked()),
     );
-    let drawing = move |p: &mut deltaui::imaging::Painter<'_>, size: deltaui::kurbo::Size| {
+    let drawing = move |p: &mut deltaui::draw::Painter<'_>, size: deltaui::kurbo::Size| {
         let theme = theme();
         p.fill_rect(Rect::from_origin_size(Point::ZERO, size), theme.control);
         let t = t.get();

@@ -6,8 +6,7 @@ use std::time::Duration;
 use crate::layout::UnitPoint;
 use accesskit::Role;
 use deltaui_reactive::{Signal, StoredValue, interval_while};
-use imaging::ClipRef;
-use kurbo::{Affine, Point, Rect, Shape, Size, Vec2};
+use kurbo::{Affine, Point, Rect, Size, Vec2};
 use peniko::Color;
 
 use crate::theme::theme;
@@ -377,12 +376,12 @@ pub fn image_viewer(source: impl Fn() -> ImageSource + 'static) -> ImageViewerVi
                 size.width / 2.0 - w as f64 * scale / 2.0,
                 size.height / 2.0 - h as f64 * scale / 2.0,
             ) + offset.get();
-            p.push_clip(ClipRef::fill(rect.to_path(0.1)));
-            p.draw_image(
-                image.brush(),
-                Affine::translate(origin) * Affine::scale(scale),
-            );
-            p.pop_clip();
+            p.with_clip(rect, |p| {
+                p.image(
+                    image.brush(),
+                    Affine::translate(origin) * Affine::scale(scale),
+                )
+            });
         });
         let drag_clamp = clamp.clone();
         let wheel_zoom = zoom_at.clone();
