@@ -218,7 +218,7 @@ an external keyboard work; the desktop builds on crates.io's `winit` and `access
 
 | # | Finding | What | Effort | Depends on |
 |---|---|---|---|---|
-| 1 | MIS-18 | Devtools, step 1: inspector window in the app (widget tree, properties, reactive graph, values of named signals and stores, selection highlighted by the overlay) | L | phase 5 #12 |
+| 1 | MIS-18 | Devtools, step 1: inspector window in the app (widget tree, properties, reactive graph, values of named signals and stores, selection highlighted by the overlay). **Done** (feature `devtools`, Ctrl+Shift+I: a window on the desktop, a docked panel on the web and Android; Elements and Reactive tabs, Pick, `.named`, store fields; see the book's Devtools page). | L | phase 5 #12 |
 | 2 | MIS-18 | Devtools, step 2: separate app over a WebSocket protocol, for the web and Android | L | #1 |
 
 ---

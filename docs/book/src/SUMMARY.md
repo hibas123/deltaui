@@ -14,5 +14,6 @@
 - [Windows, dialogs and overlays](windows.md)
 - [Platforms](platforms.md)
 - [Testing](testing.md)
+- [Devtools](devtools.md)
 - [Custom widgets](custom-widgets.md)
 - [Migrating to 0.1](migration.md)

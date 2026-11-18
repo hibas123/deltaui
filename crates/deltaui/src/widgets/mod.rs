@@ -27,7 +27,7 @@ mod menu;
 #[cfg(feature = "node-editor")]
 pub mod node_editor;
 mod number;
-mod overlay;
+pub(crate) mod overlay;
 mod rich_text;
 mod rows;
 #[cfg(feature = "schema-form")]

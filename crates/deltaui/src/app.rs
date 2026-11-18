@@ -236,6 +236,12 @@ impl App {
     /// On desktop this blocks until the window is closed. On the web it returns right away
     /// and the app keeps running in the browser's event loop.
     pub fn run<V: View>(self, root: impl FnOnce() -> V) -> Result<(), Error> {
+        // The inspector is put in while the main window's root is built (Ctrl+Shift+I opens it).
+        #[cfg(feature = "devtools")]
+        let root = move || {
+            crate::devtools::install();
+            root()
+        };
         RENDERER.store(self.renderer as u8, Ordering::Relaxed);
         crate::notifications::set_app_name(&self.title);
         VSYNC.store(self.vsync, Ordering::Relaxed);

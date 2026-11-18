@@ -138,6 +138,10 @@ impl Tree {
         if crate::debug::on() {
             self.paint_debug_overlay(win, scale, out);
         }
+        #[cfg(feature = "devtools")]
+        if crate::devtools::highlights() {
+            self.paint_devtools(win, scale, out);
+        }
     }
 
     /// Paints `id` and below. `xf` is the transform of the ancestors (identity for most trees);

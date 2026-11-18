@@ -55,7 +55,7 @@ pub enum NodeKind {
 }
 
 /// One node of the reactive graph, as [`snapshot`] saw it.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct GraphNode {
     /// Stable while the node lives; not reused for another node.
     pub id: u64,

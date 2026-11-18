@@ -27,6 +27,8 @@ pub mod date;
 pub mod debug;
 #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
 mod desktop;
+#[cfg(feature = "devtools")]
+pub mod devtools;
 mod dialog;
 pub mod dirs;
 mod drag_out;

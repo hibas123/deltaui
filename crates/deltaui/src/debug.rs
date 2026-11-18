@@ -422,7 +422,7 @@ fn short(s: &str, max: usize) -> String {
 }
 
 /// The properties a style sets, by name.
-fn style_summary(s: &Style) -> String {
+pub(crate) fn style_summary(s: &Style) -> String {
     let set = [
         (s.padding.is_some(), "padding"),
         (s.background.is_some(), "background"),

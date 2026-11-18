@@ -3,9 +3,11 @@
 use super::*;
 
 pub fn counter() -> impl View {
-    let count = persisted("counter", 0i32);
-    let doubled = memo(move || count.get() * 2);
-    let big = memo(move || count.get().abs() >= 10);
+    // Named signals and memos show their values in the devtools (Ctrl+Shift+I with the
+    // `devtools` feature); without it, naming costs nothing.
+    let count = persisted("counter", 0i32).named("count");
+    let doubled = memo(move || count.get() * 2).named("doubled");
+    let big = memo(move || count.get().abs() >= 10).named("big");
     ui! {
         page("Counter", "Components run once. Only the text that depends on `count` updates.") {
             card {

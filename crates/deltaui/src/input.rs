@@ -1015,6 +1015,10 @@ fn event_secs(ev: &PointerEvent) -> f64 {
 
 /// Routes a pointer event; returns whether anything may need a redraw.
 pub fn pointer(win: WinId, ev: PointerEvent) {
+    #[cfg(feature = "devtools")]
+    if crate::devtools::pick_pointer(win, &ev) {
+        return;
+    }
     let calls = with_tree(|t| {
         if t.window_alive(win) {
             #[cfg(feature = "debug-overlay")]
@@ -1041,6 +1045,10 @@ pub fn wheel(win: WinId, x: f64, y: f64, dx: f64, dy: f64) -> bool {
 pub fn key(win: WinId, ev: &KeyboardEvent) -> bool {
     #[cfg(feature = "debug-overlay")]
     if crate::debug::key(ev) {
+        return true;
+    }
+    #[cfg(feature = "devtools")]
+    if crate::devtools::key(ev) {
         return true;
     }
     // The keyboard is in use: a focus a touch hid shows again.

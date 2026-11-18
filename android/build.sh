@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Builds the gallery: the Rust library with cargo, then the Java side with Gradle.
-#   android/build.sh [--release|--profile] [--aab] [--abis arm64-v8a,x86_64] [--bench] [--install]
+#   android/build.sh [--release|--profile] [--aab] [--abis arm64-v8a,x86_64] [--bench] [--features a,b] [--install]
 #     --release   a release APK: optimized, shrunk (R8), signed (see below)
 #     --profile   a release build that simpleperf can sample (never publish it)
 #     --aab       a release app bundle for Google Play (implies --release)
 #     --abis      the CPU architectures to build (default arm64-v8a; add x86_64 for emulators)
 #     --bench     adds the gallery's "Benchmark" page (the `bench` feature)
+#     --features  more gallery features, e.g. `devtools` (Ctrl+Shift+I) or `debug-overlay`
 #     --install   installs the APK on the connected device and starts it
 # Signing (release): DELTAUI_KEYSTORE, DELTAUI_KEYSTORE_PASSWORD, DELTAUI_KEY_ALIAS (default
 # "deltaui"), DELTAUI_KEY_PASSWORD; see android/make-keystore.sh. Without a keystore the release
@@ -30,6 +31,7 @@ while [ $# -gt 0 ]; do
     --aab) PROFILE=release; FLAGS=(--release); TASK=bundleRelease; OUTPUT=bundle;;
     --abis) ABIS=$2; shift;;
     --bench) FEATURES=(--features bench);;
+    --features) FEATURES=(--features "$2"); shift;;
     --install) INSTALL=1;;
     *) echo "unknown option $1" >&2; exit 2;;
   esac
