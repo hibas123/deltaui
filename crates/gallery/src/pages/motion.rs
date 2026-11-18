@@ -49,7 +49,22 @@ fn states() -> impl View {
         "Hover and press the buttons; switch, check and choose.",
         column((
             wrap((
-                button("Hover me"),
+                // A hover you can see: the accent color, a little lift, faded in over 300 ms
+                // (the theme's own hover is deliberately quieter).
+                button("Hover me").style(|s| {
+                    let t = theme();
+                    s.transition(Transition::new(
+                        std::time::Duration::from_millis(300),
+                        deltaui::reactive::Easing::EaseInOut,
+                    ))
+                    .when_hovered(|s| {
+                        s.background(t.accent)
+                            .border_color(t.accent)
+                            .color(t.on_accent)
+                            .scale(1.06)
+                            .shadow(0.0, 6.0, 16.0, t.accent.with_alpha(0.4))
+                    })
+                }),
                 button("Primary").style(primary_style),
                 switch(on),
                 checkbox(checked, "Check"),
