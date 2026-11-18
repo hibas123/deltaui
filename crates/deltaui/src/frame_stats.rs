@@ -1,0 +1,73 @@
+//! The frame statistics `DELTAUI_FRAME_STATS` asks for, printed once a second by the native
+//! hosts (desktop and Android).
+
+use std::time::{Duration, Instant};
+
+pub(crate) struct Stats {
+    on: bool,
+    frames: u32,
+    scene: Duration,
+    render: Duration,
+    gap_max: Duration,
+    gap_sum: Duration,
+    since: Instant,
+}
+
+impl Stats {
+    /// Collecting only if `DELTAUI_FRAME_STATS` is set.
+    pub(crate) fn from_env() -> Self {
+        Self::new(std::env::var("DELTAUI_FRAME_STATS").is_ok())
+    }
+
+    fn new(on: bool) -> Self {
+        Self {
+            on,
+            frames: 0,
+            scene: Duration::ZERO,
+            render: Duration::ZERO,
+            gap_max: Duration::ZERO,
+            gap_sum: Duration::ZERO,
+            since: Instant::now(),
+        }
+    }
+
+    /// Counts a frame: building its scene took `scene`, drawing it `render`, and `gap` passed
+    /// since the frame before. `renderer` names the renderer for the printout.
+    pub(crate) fn record(
+        &mut self,
+        scene: Duration,
+        render: Duration,
+        gap: Duration,
+        renderer: impl FnOnce() -> String,
+    ) {
+        if !self.on {
+            return;
+        }
+        self.frames += 1;
+        self.scene += scene;
+        self.render += render;
+        self.gap_sum += gap;
+        self.gap_max = self.gap_max.max(gap);
+        if self.since.elapsed() < Duration::from_secs(1) {
+            return;
+        }
+        let n = self.frames.max(1) as f64;
+        let ms = |d: Duration| d.as_secs_f64() * 1000.0 / n;
+        // `render` is encoding, submitting and presenting together (with the wait for the
+        // surface); they aren't timed apart.
+        let line = format!(
+            "deltaui {}: {} frames/s | per frame: scene {:.2} ms, render {:.2} ms | frame gap avg {:.1} max {:.1} ms",
+            renderer(),
+            self.frames,
+            ms(self.scene),
+            ms(self.render),
+            ms(self.gap_sum),
+            self.gap_max.as_secs_f64() * 1000.0
+        );
+        #[cfg(target_os = "android")]
+        crate::android::log(&line);
+        #[cfg(not(target_os = "android"))]
+        eprintln!("{line}");
+        *self = Self::new(true);
+    }
+}

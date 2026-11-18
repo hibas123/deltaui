@@ -1225,7 +1225,9 @@ name = "deltaui"
 version = "0.3.0"
 dependencies = [
  "accesskit",
+ "accesskit_android",
  "accesskit_unix",
+ "android-activity",
  "arboard",
  "arborium",
  "chrono",
@@ -1294,7 +1296,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fc61a88cab6a6bec08b34a0b290ff64970584a169e5533bb556049267f79c352"
 dependencies = [
  "accesskit",
- "accesskit_android",
  "accesskit_ios",
  "accesskit_macos",
  "accesskit_windows",

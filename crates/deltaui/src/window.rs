@@ -374,6 +374,12 @@ pub(crate) fn register(key: WindowKey, win: WinId) {
     WINS.with(|w| w.borrow_mut().insert(key, win));
 }
 
+/// The tree window registered for `key`.
+#[cfg(target_os = "android")]
+pub(crate) fn win_of_key(key: WindowKey) -> Option<WinId> {
+    WINS.with(|w| w.borrow().get(&key).copied())
+}
+
 pub(crate) fn unregister(key: WindowKey) {
     WINS.with(|w| w.borrow_mut().remove(&key));
 }

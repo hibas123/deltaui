@@ -226,7 +226,9 @@ unsafe fn best_size(metadata: *const ACameraMetadata) -> (i32, i32) {
         // (format, width, height, is_input) per configuration.
         let values = std::slice::from_raw_parts(entry.data.i32_, entry.count as usize);
         values
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .filter(|c| c[0] == FORMAT_YUV_420_888 && c[3] == 0)
             .map(|c| (c[1], c[2]))
             .min_by_key(|&(w, h)| (i64::from(w) * i64::from(h) - WANTED_PIXELS).abs())

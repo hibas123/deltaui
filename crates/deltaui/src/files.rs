@@ -147,6 +147,8 @@ pub fn on_file_drop(f: impl FnMut(Vec<DroppedFile>) + 'static) {
 }
 
 /// Delivers dropped files to the handlers of window `key` (called by the backends).
+// Android has no file drops (only the tests use it there).
+#[cfg_attr(all(target_os = "android", not(feature = "testing")), allow(dead_code))]
 pub(crate) fn deliver(key: WindowKey, files: Vec<DroppedFile>) {
     if let Some(handle) = window::handle_of(key) {
         handle.report_file_hover(false);
@@ -169,6 +171,8 @@ pub(crate) fn deliver(key: WindowKey, files: Vec<DroppedFile>) {
 }
 
 /// Reports that files are being dragged over (or left) window `key`.
+// Android has no file drops (only the tests use it there).
+#[cfg_attr(all(target_os = "android", not(feature = "testing")), allow(dead_code))]
 pub(crate) fn hover(key: WindowKey, hovering: bool) {
     if let Some(handle) = window::handle_of(key) {
         handle.report_file_hover(hovering);

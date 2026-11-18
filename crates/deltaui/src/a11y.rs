@@ -1,6 +1,6 @@
 //! Screen reader support: the node tree as an AccessKit tree, and the actions a screen reader
-//! sends back. The hosts (winit's adapter on the desktop and Android, an ARIA mirror on the
-//! web) call [`tree_update`] when a screen reader is active and [`do_action`] for its requests.
+//! sends back. The hosts (AccessKit's adapters on the desktop and Android, an ARIA mirror on
+//! the web) call [`tree_update`] when a screen reader is active and [`do_action`] for its requests.
 
 use std::cell::RefCell;
 use std::collections::HashMap;

@@ -3,7 +3,18 @@
 use std::sync::Arc;
 
 use imaging::record::Scene;
-use winit::window::Window;
+use wgpu::rwh::{HasDisplayHandle, HasWindowHandle};
+
+/// What a renderer draws into: a winit window on the desktop, the activity's surface on Android.
+pub(crate) trait Target: HasWindowHandle + HasDisplayHandle + Send + Sync {
+    /// Asks for another frame (the surface had to be set up again).
+    fn request_redraw(&self);
+    /// Called right before a frame is presented (Wayland's frame pacing).
+    fn pre_present_notify(&self) {}
+}
+
+/// A renderer's target, shared with the surface built on it.
+pub(crate) type Window = dyn Target;
 
 pub(crate) struct Gpu {
     surface: wgpu::Surface<'static>,
@@ -67,7 +78,7 @@ fn make_target(device: &wgpu::Device, w: u32, h: u32) -> wgpu::TextureView {
 
 /// The part of the GPU setup that does not need the window: instance, adapter, device and the
 /// renderer with its pipelines. About 300 ms on a phone, so Android builds it on a thread from
-/// `android::init` on, while winit and the activity start up (see [`prewarm`]).
+/// `android::init` on, while the activity starts up (see [`prewarm`]).
 pub(crate) struct Warm {
     #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     instance: wgpu::Instance,

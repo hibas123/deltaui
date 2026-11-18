@@ -1,5 +1,6 @@
-//! The connection to the platform's screen reader API for a desktop or Android window:
-//! AccessKit's winit adapter (Windows, macOS, Android) or its AT-SPI adapter (Linux).
+//! The connection to the platform's screen reader API for a desktop window:
+//! AccessKit's winit adapter (Windows, macOS) or its AT-SPI adapter (Linux); Android has its own
+//! (`android_host.rs`).
 //! The platform asks for things from another thread; they arrive as [`Msg`] through the event
 //! loop, where `desktop.rs` answers them with a tree built by `a11y.rs`.
 
@@ -17,7 +18,7 @@ pub(crate) enum Msg {
     Deactivated,
 }
 
-#[cfg(not(all(unix, not(any(target_os = "macos", target_os = "android")))))]
+#[cfg(not(all(unix, not(target_os = "macos"))))]
 mod platform {
     use super::*;
 
@@ -53,7 +54,7 @@ mod platform {
     }
 }
 
-#[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
+#[cfg(all(unix, not(target_os = "macos")))]
 mod platform {
     use super::*;
     use accesskit::{ActionHandler, ActivationHandler, DeactivationHandler, Rect};
@@ -132,5 +133,5 @@ mod platform {
 }
 
 pub(crate) use platform::Access;
-#[cfg(not(all(unix, not(any(target_os = "macos", target_os = "android")))))]
+#[cfg(not(all(unix, not(target_os = "macos"))))]
 pub(crate) use platform::msg_of;

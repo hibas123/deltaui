@@ -140,8 +140,7 @@ pub(crate) async fn read_primary() -> Option<String> {
 /// The system's `ClipboardManager` over JNI.
 #[cfg(target_os = "android")]
 pub(crate) mod backend {
-    /// Nothing to connect: every call goes through JNI.
-    pub(crate) fn init(_: &winit::window::Window) {}
+    // Nothing to connect: every call goes through JNI.
     pub(crate) fn write(text: &str) -> bool {
         crate::android::app().is_some_and(|app| crate::android::clipboard_write(&app, text))
     }

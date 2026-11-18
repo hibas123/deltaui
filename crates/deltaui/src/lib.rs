@@ -7,10 +7,12 @@
 extern crate self as deltaui;
 
 mod a11y;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
 mod access;
 #[cfg(target_os = "android")]
 pub mod android;
+#[cfg(target_os = "android")]
+mod android_host;
 mod app;
 #[cfg(feature = "background")]
 pub mod background;
@@ -23,7 +25,7 @@ mod control;
 pub mod date;
 #[cfg(feature = "debug-overlay")]
 pub mod debug;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
 mod desktop;
 mod dialog;
 pub mod dirs;
@@ -34,6 +36,8 @@ mod error;
 #[cfg(not(target_arch = "wasm32"))]
 mod file_picker;
 mod files;
+#[cfg(not(target_arch = "wasm32"))]
+mod frame_stats;
 mod frames;
 pub mod fuzzy;
 #[cfg(feature = "screen-geometry")]
@@ -158,7 +162,7 @@ pub mod low_level {
     pub use crate::tree::*;
 }
 mod window;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
 mod winit_input;
 
 pub use crate::layout::UnitPoint;

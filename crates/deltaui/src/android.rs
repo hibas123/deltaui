@@ -20,8 +20,8 @@
 //!
 //! The Java side has to match the Rust side, and both fail only on a device:
 //!
-//! - **`androidx.games:games-activity:4.4.0`** (4.0.0 also works). `android-activity` 0.6 (which
-//!   winit uses) registers the native methods of that GameActivity generation; with `2.0.x` the
+//! - **`androidx.games:games-activity:4.4.0`** (4.0.0 also works). `android-activity` 0.6
+//!   registers the native methods of that GameActivity generation; with `2.0.x` the
 //!   app aborts at start with `RegisterNatives failed for GameActivity`.
 //! - **`androidx.appcompat:appcompat`** and an activity theme that descends from
 //!   `Theme.AppCompat` (`Theme.AppCompat.DayNight.NoActionBar`). A platform theme such as
@@ -53,9 +53,9 @@
 #[cfg(feature = "android-jni")]
 pub mod calls;
 
+pub use android_activity::AndroidApp;
 /// The `jni` crate deltaui is built with, so [`with_activity`] callbacks use the same version.
 pub use jni;
-pub use winit::platform::android::activity::AndroidApp;
 
 /// The activity. A static: file reads and clipboard access also run on other threads.
 static APP: std::sync::Mutex<Option<AndroidApp>> = std::sync::Mutex::new(None);
@@ -616,7 +616,7 @@ pub fn jni_async<T: Send + 'static>(
     deltaui_reactive::unblock(move || with_activity(f))
 }
 
-fn with_app_activity<T>(
+pub(crate) fn with_app_activity<T>(
     app: &AndroidApp,
     f: impl FnOnce(&mut jni::JNIEnv<'_>, &jni::objects::JObject<'_>) -> jni::errors::Result<T>,
 ) -> Option<T> {
@@ -756,7 +756,7 @@ pub(crate) fn set_ime_kind(keyboard: crate::ime::Keyboard) {
     use std::sync::Mutex;
 
     use crate::ime::{Capitalize, InputKind, Keyboard};
-    use winit::platform::android::activity::input::{ImeOptions, InputType, TextInputAction};
+    use android_activity::input::{ImeOptions, InputType, TextInputAction};
 
     static CURRENT: Mutex<Option<Keyboard>> = Mutex::new(None);
     {
@@ -1160,7 +1160,6 @@ pub(crate) fn uri_write(uri: &str, bytes: &[u8]) -> bool {
     .unwrap_or(false)
 }
 
-/// The text before the caret, for the keyboard (see `winit`'s `set_ime_context`).
 /// A keyboard restart the host carries out (it needs the window): see [`crate::ime::restart`].
 static IME_RESTART: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
@@ -1174,10 +1173,9 @@ pub(crate) fn take_ime_restart() -> Option<String> {
     IME_RESTART.lock().unwrap().take()
 }
 
+/// Gives the keyboard the text before the caret as context (for predictions and autocorrect).
 pub(crate) fn set_ime_context(before_caret: &str) {
-    if let Some(app) = app() {
-        winit::platform::android::set_ime_context(&app, before_caret);
-    }
+    crate::android_host::soft_keyboard::request_context(before_caret);
 }
 
 /// Writes a line to logcat (tag `deltaui`).

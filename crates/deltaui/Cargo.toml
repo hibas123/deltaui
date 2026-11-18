@@ -74,13 +74,13 @@ accesskit_unix = "0.24"
 # notifications; already in the tree through accesskit_unix.
 zbus = { version = "5.19", default-features = false, features = ["async-io", "blocking-api"] }
 
-# Android: winit needs an activity implementation; `game-activity` gives a real soft keyboard (IME).
+# Android: deltaui's own host on android-activity; `game-activity` gives a real soft keyboard (IME).
 [target.'cfg(target_os = "android")'.dependencies]
-winit = { package = "deltaui_winit", version = "0.30.16", features = ["android-game-activity"] }
+android-activity = { version = "0.6.1", features = ["game-activity"] }
 jni = "0.21"
 ndk-sys = { version = "0.6", optional = true }
-# Screen reader (TalkBack) support: the adapter is part of accesskit_winit, behind this feature.
-accesskit_winit = { package = "deltaui_accesskit_winit", version = "0.34.2", default-features = false, features = ["accesskit_android", "rwh_06"] }
+# Screen reader (TalkBack) support.
+accesskit_android = { version = "0.9.1", features = ["embedded-dex"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 rfd = { version = "0.17", features = ["file-handle-inner"] }

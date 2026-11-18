@@ -252,7 +252,9 @@ impl App {
             return Ok(());
         }
 
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(target_os = "android")]
+        return crate::android_host::run(self, root);
+        #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
         return crate::desktop::run(self, root);
         #[cfg(target_arch = "wasm32")]
         return crate::web::run(self, root);
