@@ -22,7 +22,10 @@ pub(crate) fn language_picker() -> impl View {
         .into_iter()
         .map(|l| (l.clone(), i18n::locale_name(&l)))
         .collect();
-    dropdown(language, options).style(|s| s.width(100.0))
+    // The room next to its label, up to 100 px (the label grows with the font).
+    dropdown(language, options)
+        .flex(1.0)
+        .style(|s| s.max_width(100.0).min_width(0.0))
 }
 
 /// The theme the gallery's two switches choose: Cybercore wins over dark/light.

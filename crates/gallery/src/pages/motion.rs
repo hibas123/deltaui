@@ -177,7 +177,8 @@ fn tween() -> impl View {
     section(
         "motion_tween",
         "A value that follows its target over a theme token (here the bar's width).",
-        row((
+        // The bar moves under the button when it grows past the room beside it.
+        wrap((
             button("Grow / shrink").on_click(move || wide.update(|w| *w = !*w)),
             container(empty()).style(move |s| {
                 s.size(width.get(), 16.0)

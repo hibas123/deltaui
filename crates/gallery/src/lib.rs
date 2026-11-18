@@ -48,9 +48,10 @@ pub(crate) fn refresh_tick() -> u32 {
 /// `px`, but never wider than the page's room: for content that has a comfortable width on a
 /// large window and shrinks on a small one. Read inside a style, it follows the window.
 pub(crate) fn cap(px: f64) -> f64 {
-    // The card around most content takes padding and border.
+    // The card around most content takes padding (which grows with the theme's spacing) and
+    // border.
     let room = ROOM.with(|r| r.borrow().map(|s| s.get())).unwrap_or(2000.0);
-    px.min(room - 36.0).max(120.0)
+    px.min(room - 2.0 * deltaui::space(16.0) - 4.0).max(120.0)
 }
 
 /// Whether the page has little room (a phone): layouts then stack instead of sitting side by

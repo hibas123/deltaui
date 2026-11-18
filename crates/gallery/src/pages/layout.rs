@@ -105,7 +105,8 @@ fn shape() -> impl View {
                 .style(move |s| s.padding(6.0).background(t.control).margin_xy(12.0, 0.0)),
         ))
         .style(|s| s.gap(0.0)),
-        row((
+        // Side by side where there is room, one under the other on a phone.
+        wrap((
             column((
                 container(empty()).style(move |s| {
                     s.size(cap(200.0), 112.0)

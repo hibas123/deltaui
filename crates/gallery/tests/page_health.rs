@@ -2,6 +2,8 @@
 //! - nothing shows outside the box of a parent it lies in (unless the parent cuts it off),
 //! - every picture and canvas has a size,
 //! - every scroll area with more content than room scrolls under the wheel,
+//! - clicking any control of a page (on a fresh page each) leaves all of that in shape, in
+//!   the menus, dialogs and popovers it opens too,
 //! - moving the mouse over the page (no button held) changes no value.
 
 use deltaui::kurbo::{Point, Rect};
@@ -51,7 +53,8 @@ fn rect(w: &WidgetInfo) -> Rect {
     w.window_transform().transform_rect_bbox(w.border_box())
 }
 
-/// The shown nodes with the parent each lies in.
+/// The shown nodes of the window and of its layers (menus, dialogs, popovers), each with the
+/// parent it lies in.
 fn shown(h: &Harness) -> Vec<(WidgetInfo, Option<WidgetInfo>)> {
     fn walk(
         w: &WidgetInfo,
@@ -67,7 +70,9 @@ fn shown(h: &Harness) -> Vec<(WidgetInfo, Option<WidgetInfo>)> {
         }
     }
     let mut out = Vec::new();
-    walk(&h.widget(h.layer_roots()[0]), None, &mut out);
+    for root in h.layer_roots() {
+        walk(&h.widget(root), None, &mut out);
+    }
     out
 }
 
@@ -75,31 +80,99 @@ fn label(h: &Harness, w: &WidgetInfo) -> String {
     h.texts(w.id()).join(" | ").chars().take(40).collect()
 }
 
+/// What is wrong with the layout as it is: nodes outside a parent that doesn't clip them, and
+/// pictures without a size.
+fn layout_problems(h: &Harness) -> Vec<String> {
+    let mut problems = Vec::new();
+    let shown = shown(h);
+    for (w, parent) in &shown {
+        let Some(p) = parent else { continue };
+        if p.clips() {
+            continue;
+        }
+        let (c, pr) = (rect(w), rect(p));
+        if c.width() < 1.0 || c.height() < 1.0 || pr.width() < 1.0 {
+            continue;
+        }
+        let out = (pr.x0 - c.x0)
+            .max(c.x1 - pr.x1)
+            .max(pr.y0 - c.y0)
+            .max(c.y1 - pr.y1);
+        if out > 2.0 {
+            problems.push(format!(
+                "{:?} {c:?} is {out:.0}px outside its parent {pr:?}",
+                label(h, w)
+            ));
+        }
+    }
+    let ids: Vec<_> = shown.iter().map(|(w, _)| w.id()).collect();
+    let pictures = h
+        .find_role(deltaui::accesskit::Role::Image)
+        .into_iter()
+        .chain(h.canvases());
+    for id in pictures.filter(|id| ids.contains(id)) {
+        let r = h.rect_of(id);
+        if r.width() < 1.0 || r.height() < 1.0 {
+            problems.push(format!("picture {id:?} has no size: {r:?}"));
+        }
+    }
+    problems
+}
+
 #[test]
-fn nothing_sticks_out_of_its_parent() {
+fn every_page_is_in_shape() {
     let mut problems = Vec::new();
     for width in WIDTHS {
         for page in PAGES {
             let h = open(page, width);
-            for (w, parent) in shown(&h) {
-                let Some(p) = parent else { continue };
-                if p.clips() {
+            for p in layout_problems(&h) {
+                problems.push(format!("{page} at {width}px: {p}"));
+            }
+        }
+    }
+    assert!(problems.is_empty(), "\n{}", problems.join("\n"));
+}
+
+/// The controls of the page itself (not the navigation around it), in tree order.
+fn page_controls(h: &Harness) -> Vec<deltaui::NodeId> {
+    fn ids(w: &WidgetInfo, out: &mut Vec<deltaui::NodeId>) {
+        out.push(w.id());
+        for c in w.children() {
+            ids(&c, out);
+        }
+    }
+    // The page is the largest scroll area.
+    let Some(page) = h.scrollers().into_iter().max_by(|a, b| {
+        let (a, b) = (h.rect_of(*a), h.rect_of(*b));
+        a.area().total_cmp(&b.area())
+    }) else {
+        return Vec::new();
+    };
+    let mut inside = Vec::new();
+    ids(&h.widget(page), &mut inside);
+    h.controls()
+        .into_iter()
+        .filter(|id| inside.contains(id))
+        .collect()
+}
+
+/// Every control of `pages`, clicked on a fresh page: what it opens or changes is in shape.
+fn click_through(pages: &[&str]) {
+    let mut problems = Vec::new();
+    for width in WIDTHS {
+        for page in pages {
+            let count = page_controls(&open(page, width)).len();
+            for i in 0..count {
+                let mut h = open(page, width);
+                let Some(&id) = page_controls(&h).get(i) else {
                     continue;
-                }
-                let (c, pr) = (rect(&w), rect(&p));
-                if c.width() < 1.0 || c.height() < 1.0 || pr.width() < 1.0 {
-                    continue;
-                }
-                let out = (pr.x0 - c.x0)
-                    .max(c.x1 - pr.x1)
-                    .max(pr.y0 - c.y0)
-                    .max(c.y1 - pr.y1);
-                if out > 2.0 {
-                    problems.push(format!(
-                        "{page} at {width}px: {:?} {:?} is {out:.0}px outside its parent {pr:?}",
-                        label(&h, &w),
-                        c
-                    ));
+                };
+                let what = format!("{:?} at {:?}", label(&h, &h.widget(id)), h.rect_of(id));
+                h.click(id);
+                h.animate(400);
+                h.render();
+                for p in layout_problems(&h) {
+                    problems.push(format!("{page} at {width}px, after {what}: {p}"));
                 }
             }
         }
@@ -107,26 +180,31 @@ fn nothing_sticks_out_of_its_parent() {
     assert!(problems.is_empty(), "\n{}", problems.join("\n"));
 }
 
+// In four parts, which run side by side.
+fn quarter(n: usize) -> &'static [&'static str] {
+    let size = PAGES.len().div_ceil(4);
+    let start = (n * size).min(PAGES.len());
+    &PAGES[start..((n + 1) * size).min(PAGES.len())]
+}
+
 #[test]
-fn every_picture_has_a_size() {
-    let mut problems = Vec::new();
-    for width in WIDTHS {
-        for page in PAGES {
-            let h = open(page, width);
-            let shown: Vec<_> = shown(&h).into_iter().map(|(w, _)| w.id()).collect();
-            let pictures = h
-                .find_role(deltaui::accesskit::Role::Image)
-                .into_iter()
-                .chain(h.canvases());
-            for id in pictures.filter(|id| shown.contains(id)) {
-                let r = h.rect_of(id);
-                if r.width() < 1.0 || r.height() < 1.0 {
-                    problems.push(format!("{page} at {width}px: {id:?} is {r:?}"));
-                }
-            }
-        }
-    }
-    assert!(problems.is_empty(), "\n{}", problems.join("\n"));
+fn every_control_leaves_the_page_in_shape_1() {
+    click_through(quarter(0));
+}
+
+#[test]
+fn every_control_leaves_the_page_in_shape_2() {
+    click_through(quarter(1));
+}
+
+#[test]
+fn every_control_leaves_the_page_in_shape_3() {
+    click_through(quarter(2));
+}
+
+#[test]
+fn every_control_leaves_the_page_in_shape_4() {
+    click_through(quarter(3));
 }
 
 #[test]
