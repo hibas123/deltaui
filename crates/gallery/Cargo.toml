@@ -13,10 +13,10 @@ publish = false
 crate-type = ["lib"]
 
 [dependencies]
-deltaui = { path = "../deltaui", features = ["chart", "node-editor", "icons"] }
+deltaui = { path = "../deltaui", features = ["chart", "node-editor", "icons", "permission"] }
 
 [dev-dependencies]
-deltaui = { path = "../deltaui", features = ["chart", "node-editor", "icons", "testing"] }
+deltaui = { path = "../deltaui", features = ["chart", "node-editor", "icons", "permission", "testing"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 web-sys = { version = "0.3", features = ["Window", "Location"] }

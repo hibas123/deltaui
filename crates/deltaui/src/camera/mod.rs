@@ -202,17 +202,26 @@ pub fn open(
 /// Asks for the camera permission (nothing to ask on the desktop and the web, where the
 /// browser asks when the camera starts). Resolves with whether the camera may be used.
 pub async fn request_permission() -> bool {
-    let (tx, mut rx) = ui_channel::<bool>();
-    permission::request(Permission::Camera, move |granted| {
-        let _ = tx.send(granted);
+    try_request_permission().await.unwrap_or(false)
+}
+
+/// Like [`request_permission`], but a failure to ask (on Android: deltaui's Java part can't be
+/// called, as when R8 removed it from a release build) is an error instead of a "no".
+pub async fn try_request_permission() -> Result<bool, CameraError> {
+    let (tx, mut rx) = ui_channel::<Result<bool, String>>();
+    permission::try_request(Permission::Camera, move |answer| {
+        let _ = tx.send(answer);
     });
-    rx.recv().await.unwrap_or(false)
+    match rx.recv().await {
+        Some(answer) => answer.map_err(CameraError::Failed),
+        None => Ok(false),
+    }
 }
 
 /// Shows the camera in a modal and resolves with the text of the first QR code it reads, or
 /// `None` when the user closes it.
 pub async fn scan_code() -> Result<Option<String>, CameraError> {
-    if !request_permission().await {
+    if !try_request_permission().await? {
         return Err(CameraError::PermissionDenied);
     }
     // What the camera thread tells the UI: a picture to show, or a code it read.

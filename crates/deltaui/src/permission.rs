@@ -78,19 +78,35 @@ thread_local! {
     static HOOKED: Cell<bool> = const { Cell::new(false) };
 }
 
-/// Whether `permission` is granted right now.
+/// What a failed call into deltaui's Java part says, and where to look.
+#[cfg(target_os = "android")]
+const JAVA_FAILED: &str = "couldn't call dev.hibas.deltaui.DeltauiPermissions: is deltaui's \
+    Java part in the app, and kept by R8 in release builds (crates/deltaui/android/\
+    proguard-rules.pro)? The log has the Java exception";
+
+/// Whether `permission` is granted right now. `false` too when it can't be told (see
+/// [`try_granted`]).
 pub fn granted(permission: Permission) -> bool {
+    try_granted(permission).unwrap_or_else(|e| {
+        tracing::warn!("{e}");
+        false
+    })
+}
+
+/// Whether `permission` is granted right now, or why that can't be told (on Android: the call
+/// into deltaui's Java part failed, as when R8 removed it from a release build).
+pub fn try_granted(permission: Permission) -> Result<bool, String> {
     #[cfg(target_os = "android")]
     {
         use crate::android::calls::class;
         class("dev.hibas.deltaui.DeltauiPermissions")
             .call_bool("has", (permission.android_name(),))
-            .unwrap_or(false)
+            .ok_or_else(|| JAVA_FAILED.to_string())
     }
     #[cfg(not(target_os = "android"))]
     {
         let _ = permission;
-        true
+        Ok(true)
     }
 }
 
@@ -104,22 +120,56 @@ pub fn granted_signal(permission: Permission) -> Signal<bool> {
 }
 
 /// Asks for `permission` and calls `answer(granted)` once the user decided (right away if it is
-/// granted already).
+/// granted already). When it can't be asked, `answer(false)` comes right away and the reason is
+/// logged; [`try_request`] hands the reason over instead.
 pub fn request(permission: Permission, answer: impl FnOnce(bool) + 'static) {
-    if granted(permission) {
-        answer(true);
-        return;
+    try_request(permission, move |result| {
+        answer(result.unwrap_or_else(|e| {
+            tracing::warn!("{e}");
+            false
+        }))
+    });
+}
+
+/// Like [`request`], but tells a failure apart from a "no": `answer(Err(reason))` (right away)
+/// when the system can't be asked (on Android: the call into deltaui's Java part failed, as when
+/// R8 removed it from a release build), so the app can show an error instead of waiting.
+pub fn try_request(permission: Permission, answer: impl FnOnce(Result<bool, String>) + 'static) {
+    match try_granted(permission) {
+        Ok(true) => return answer(Ok(true)),
+        Ok(false) => {}
+        Err(e) => return answer(Err(e)),
     }
     ensure_hook();
-    PENDING.with_borrow_mut(|p| p.push((permission, Box::new(answer))));
+    // Waiting before asking (the answer may come at any time after); taken back if asking fails.
+    let answer = std::rc::Rc::new(Cell::new(Some(answer)));
+    let waiting = answer.clone();
+    PENDING.with_borrow_mut(|p| {
+        p.push((
+            permission,
+            Box::new(move |ok| {
+                if let Some(answer) = waiting.take() {
+                    answer(Ok(ok));
+                }
+            }),
+        ))
+    });
     #[cfg(target_os = "android")]
     {
         use crate::android::calls::class;
-        class("dev.hibas.deltaui.DeltauiPermissions")
+        let asked = class("dev.hibas.deltaui.DeltauiPermissions")
             .call_void("request", (permission.android_name(),));
+        if asked.is_none()
+            && let Some(answer) = answer.take()
+        {
+            answer(Err(JAVA_FAILED.to_string()));
+        }
     }
     #[cfg(not(target_os = "android"))]
-    deliver_all();
+    {
+        let _ = answer;
+        deliver_all();
+    }
 }
 
 /// Opens the app's page in the system settings, where a permission that was denied for good can
@@ -244,6 +294,13 @@ mod tests {
             let g = got.clone();
             request(Permission::Camera, move |ok| g.set(Some(ok)));
             assert_eq!(got.get(), Some(true));
+            assert_eq!(try_granted(Permission::Camera), Ok(true));
+            let tried = std::rc::Rc::new(RefCell::new(None));
+            let t = tried.clone();
+            try_request(Permission::Contacts, move |answer| {
+                *t.borrow_mut() = Some(answer)
+            });
+            assert_eq!(*tried.borrow(), Some(Ok(true)));
         }
     }
 }

@@ -1,7 +1,2 @@
-# Release builds shrink the Java side with R8. Rust calls these by name through JNI.
--keep class dev.hibas.deltaui.** { *; }
--keepclasseswithmembernames class * {
-    native <methods>;
-}
-# The native glue (android-activity) looks up GameActivity's classes and methods by name.
--keep class com.google.androidgamesdk.** { *; }
+# The app's own R8 rules for release builds. deltaui's (what Rust calls by name through JNI) come
+# from the deltaui crate: android/proguard-rules.pro next to its Java part, see build.gradle.kts.

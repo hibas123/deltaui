@@ -38,11 +38,15 @@ android {
 
     buildTypes {
         release {
-            // R8 shrinks and obfuscates the Java side (see proguard-rules.pro); the Rust
-            // library is stripped by the Android plugin.
+            // R8 shrinks and obfuscates the Java side: deltaui's rules keep what Rust calls by
+            // name, the app's own add the rest. The Rust library is stripped by the plugin.
             isMinifyEnabled = true
             isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "../../crates/deltaui/android/proguard-rules.pro",
+                "proguard-rules.pro",
+            )
             signingConfig = signingConfigs.findByName("release") ?: run {
                 logger.warn("DELTAUI_KEYSTORE is not set: signing the release build with the debug key")
                 signingConfigs.getByName("debug")

@@ -94,7 +94,7 @@ ui! {
 | `camera` | no | `camera`: camera frames and `scan_code()`, a QR scanner modal (implies `qr`, `permission`). Android, web, Linux (v4l2), Windows (Media Foundation), macOS (AVFoundation). |
 | `screen-geometry` | no | `geometry`: camera cutouts, rounded corners and the layout helpers (implies `android-jni`). |
 
-Everything behind these features compiles to nothing on other platforms except `bridge`, `geometry` and `permission`, which keep working on the desktop (fake values, everything granted). Unused Java helper classes are removed by R8 in release builds.
+Everything behind these features compiles to nothing on other platforms except `bridge`, `geometry` and `permission`, which keep working on the desktop (fake values, everything granted). An app that shrinks its release build with R8 needs deltaui's rules, `android/proguard-rules.pro` in this crate (the app template adds them; see the book's Platforms chapter).
 | `chart` | no | Chart widgets. |
 | `node-editor` | no | Node editor widget. |
 | `schema-form` | no | Forms generated from a JSON schema. |

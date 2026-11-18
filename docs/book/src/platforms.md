@@ -59,6 +59,22 @@ its own. The app template (`templates/app`, see [Getting started](getting-starte
 Gradle project and an `android/build.sh [--release|--aab] [--install]` that finds the Java part in
 the deltaui crate; `android/build.sh` in the repository does the same for the gallery.
 
+Release builds shrink the Java side with R8 (`isMinifyEnabled = true`). Rust calls deltaui's Java
+classes by name through JNI, which R8 can't see, so the app's release build type needs deltaui's
+rules, `android/proguard-rules.pro` next to its Java part. The template adds them; a Gradle setup
+of your own adds them too:
+
+```kotlin
+proguardFiles(
+    getDefaultProguardFile("proguard-android-optimize.txt"),
+    "<the deltaui crate>/android/proguard-rules.pro",
+    "proguard-rules.pro",
+)
+```
+
+Without them the release build fails where Rust calls into Java. `permission::try_request` (and
+`camera::scan_code`, as `CameraError::Failed`) reports that as an error, with the reason.
+
 - Touch: dragging scrolls with a fling, `scroll(..).pull_to_refresh(..)`, swipe-to-open drawers,
   long press for context menus, text selection handles.
 - System: `follow_system_theme()`, `follow_system_font_scale()`, `haptic(..)`,

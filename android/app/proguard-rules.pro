@@ -1,16 +1,8 @@
-# Release builds shrink and obfuscate the Java side with R8. These are called by name.
+# The gallery's own R8 rules for release builds.
 
-# Rust calls the activity's deltaui* methods through JNI, and the activity calls its native
-# method back (registered at startup).
--keep class dev.hibas.deltaui.DeltauiActivity { *; }
+# deltaui's own rules come from crates/deltaui/android/proguard-rules.pro (see
+# build.gradle.kts). The gallery's activity is started by name from the manifest.
 -keep class dev.hibas.deltaui.gallery.MainActivity { *; }
--keepclasseswithmembernames class * {
-    native <methods>;
-}
-
-# GameActivity and GameTextInput: the native glue (android-activity) looks up their classes and
-# methods by name.
--keep class com.google.androidgamesdk.** { *; }
 
 # AccessKit's Android adapter loads its delegate (dev.accesskit.android.*) from a dex embedded in
 # the native library at run time; nothing of it is in the APK to shrink.

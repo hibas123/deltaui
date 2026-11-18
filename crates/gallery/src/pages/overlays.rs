@@ -32,6 +32,19 @@ pub fn overlays() -> impl View {
                             });
                         });
                     }),
+                    button("Ask for a permission", on_click: move || {
+                        // A runtime permission through deltaui's permission module (here the
+                        // one notifications need; on the desktop everything is granted). A
+                        // failure to ask is an error, not a "no".
+                        use deltaui::permission::{Permission, try_request};
+                        try_request(Permission::PostNotifications, move |answer| {
+                            last.set(match answer {
+                                Ok(true) => "permission granted".into(),
+                                Ok(false) => "permission denied".into(),
+                                Err(e) => format!("couldn't ask: {e}"),
+                            });
+                        });
+                    }),
                     button("Copy an image", on_click: move || {
                         // A small gradient, as other apps get it: a PNG.
                         let (w, h) = (64u32, 32u32);

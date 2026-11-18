@@ -41,9 +41,15 @@ android {
 
     buildTypes {
         release {
+            // R8 shrinks the Java side: deltaui's rules (next to its Java part) keep what Rust
+            // calls by name; proguard-rules.pro is for the app's own.
             isMinifyEnabled = true
             isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "$deltauiJava/../proguard-rules.pro",
+                "proguard-rules.pro",
+            )
             signingConfig = signingConfigs.findByName("release") ?: run {
                 logger.warn("APP_KEYSTORE is not set: signing the release build with the debug key")
                 signingConfigs.getByName("debug")
