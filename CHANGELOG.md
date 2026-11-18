@@ -11,6 +11,7 @@ changes.
 
 ### Fixed
 - `split`: the divider followed the mouse when it only passed over it; it moves only while dragged now.
+- Disabling a focused widget that has a tooltip (a button that disables itself when clicked) panicked: its focus handler ran while the tree was still borrowed. Such handlers now run once the tree is free.
 - `image_viewer` showed nothing: its canvas had no size. It fills the viewer now.
 - `pagination` spans its container: the arrows sit at its edges and the pages share the space between them, whichever pages show; they wrap onto a second line only when too narrow.
 - `image_async`: a picture taller than its box (a portrait photo in a landscape box) grew the box and ran out of it; it fits the box now, with the fit (`Cover`, `Contain`, ...) deciding what shows.

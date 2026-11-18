@@ -297,7 +297,8 @@ impl Tree {
                 self.set_focus_inner(win, None, &mut sink);
             }
         }
-        run(sink);
+        // Called with the tree borrowed (from `set_disabled`): the focus handlers run after.
+        crate::tree::after_tree(sink);
     }
 
     pub fn focused(&self, win: WinId) -> Option<NodeId> {

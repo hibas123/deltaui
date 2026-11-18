@@ -327,3 +327,23 @@ fn pagination_spans_its_container_whichever_pages_show() {
         );
     }
 }
+
+#[test]
+fn disabling_the_focused_button_with_a_tooltip_moves_the_focus_away() {
+    let mut s = None;
+    let mut h = Harness::with_size(300, 120, || {
+        let left = signal(1u32);
+        s = Some(left);
+        column((button("Use one")
+            .on_click(move || left.update(|l| *l -= 1))
+            .disabled(move || left.get() == 0)
+            .tooltip("Uses one up"),))
+    });
+    let left = s.unwrap();
+    // The click focuses the button and disables it: the focus leaves it (this panicked when
+    // the tooltip's focus handler ran while the tree was still borrowed).
+    h.click_text("Use one");
+    assert_eq!(left.get_untracked(), 0);
+    assert!(h.is_disabled(h.find_text("Use one").unwrap()));
+    assert_eq!(h.focused(), None);
+}

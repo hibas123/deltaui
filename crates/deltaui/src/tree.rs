@@ -447,13 +447,35 @@ thread_local! {
 
 /// Runs `f` on the tree of this thread (all windows live in it).
 pub fn with_tree<R>(f: impl FnOnce(&mut Tree) -> R) -> R {
-    TREE.with(|t| {
+    let r = TREE.with(|t| {
         let mut t = t.borrow_mut();
         if ORPHANS_PENDING.with(|p| p.get()) {
             t.free_orphans();
         }
         f(&mut t)
-    })
+    });
+    // Callbacks the tree had to hold back while it was borrowed run now.
+    loop {
+        let calls = AFTER_TREE.with(|a| std::mem::take(&mut *a.borrow_mut()));
+        if calls.is_empty() {
+            break;
+        }
+        for c in calls {
+            c();
+        }
+    }
+    r
+}
+
+thread_local! {
+    /// Callbacks to run once the tree is free again (see [`after_tree`]).
+    static AFTER_TREE: RefCell<Vec<Box<dyn FnOnce()>>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Runs `calls` once the current [`with_tree`] has let go of the tree: they are user code
+/// (focus handlers) that may use the tree themselves.
+pub(crate) fn after_tree(calls: Vec<Box<dyn FnOnce()>>) {
+    AFTER_TREE.with(|a| a.borrow_mut().extend(calls));
 }
 
 thread_local! {
