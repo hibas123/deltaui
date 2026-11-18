@@ -258,3 +258,37 @@ fn fullscreen_modal_and_icons() {
     );
     assert!(WindowIcon::from_png(b"not a png").is_err());
 }
+
+#[test]
+fn a_modal_window_dims_the_window_it_belongs_to() {
+    let mut s = None;
+    let mut h = Harness::with_size(300, 200, || {
+        let open = signal(false);
+        s = Some(open);
+        column((
+            text("main"),
+            window(open, WindowOptions::new("Confirm").modal(true), || {
+                text("Sure?")
+            }),
+        ))
+        .style(|s| s.fill_width().fill_height().background(Color::WHITE))
+    });
+    let open = s.unwrap();
+    let corner = |h: &mut Harness| h.render().get_pixel(250, 150).0[0];
+    assert_eq!(corner(&mut h), 255);
+
+    open.set(true);
+    h.animate(400);
+    assert_eq!(h.modal_parent("Confirm").as_deref(), Some("main"));
+    h.switch_to_window("main");
+    let dimmed = corner(&mut h);
+    assert!(dimmed < 200, "the main window is dimmed: {dimmed}");
+
+    open.set(false);
+    h.animate(400);
+    assert_eq!(
+        corner(&mut h),
+        255,
+        "and clear again once the modal window is closed"
+    );
+}

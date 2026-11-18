@@ -944,6 +944,27 @@ fn os_window<V: View>(
     };
     on_cleanup(close.clone());
 
+    // A modal window dims the window it belongs to, which takes no input meanwhile (see
+    // `modal_over` in the desktop host): a scrim over its content, fading in and out.
+    if options.attrs.modal {
+        let _ = crate::widgets::overlay::layer_view(
+            open,
+            || crate::widgets::overlay::OverlaySpec {
+                passive: true,
+                ..Default::default()
+            },
+            Rc::new(|| {
+                crate::view::View::build(crate::widgets::container(crate::widgets::empty()).style(
+                    |s| {
+                        s.fill_width()
+                            .fill_height()
+                            .background(crate::theme::theme().scrim_color())
+                    },
+                ))
+            }),
+        );
+    }
+
     Effect::new(move || {
         let is_open = open.get();
         untrack(|| {
