@@ -6,6 +6,10 @@ changes.
 
 ## Unreleased
 
+## 0.5.3 - 2026-11-18
+
+Android desktop mode: the scale follows the window to another display.
+
 - Android: the scale follows the window to another display. The density came from the native
   configuration, which keeps the value of the display the app started on; moved to an external
   display in desktop mode (or started on the phone and shown there), everything stayed too large.
