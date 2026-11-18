@@ -11,6 +11,7 @@ changes.
 
 ### Fixed
 - `split`: the divider followed the mouse when it only passed over it; it moves only while dragged now.
+- `split` no longer stops a pane that scrolls itself (a list, a tree, a table, `scroll(..)`) from scrolling: it clipped the pane by replacing its `overflow: scroll`.
 
 ## 0.4.0 - 2026-11-18
 

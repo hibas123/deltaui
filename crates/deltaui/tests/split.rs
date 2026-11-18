@@ -40,3 +40,25 @@ fn dragging_the_divider_moves_it_and_releasing_stops_it() {
     h.pump();
     assert_eq!(h.rect_of(left).width(), dragged);
 }
+
+#[test]
+fn a_pane_that_scrolls_keeps_scrolling() {
+    let mut h = Harness::with_size(400, 200, || {
+        let long = column(
+            (0..50)
+                .map(|i| text(format!("Row {i}")).into_any())
+                .collect::<Vec<_>>(),
+        );
+        split(scroll(long), container(text("right"))).style(|s| s.fill_width().fill_height())
+    });
+    let scroller = h
+        .scrollers()
+        .into_iter()
+        .next()
+        .expect("the left pane scrolls");
+    assert!(h.scroll_max(scroller).1 > 500.0);
+    h.mouse_move(Point::new(50.0, 100.0));
+    h.scroll_wheel(0.0, 300.0);
+    h.animate(100);
+    assert!(h.scroll_offset(scroller).1 > 0.0);
+}

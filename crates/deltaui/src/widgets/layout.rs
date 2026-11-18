@@ -716,9 +716,15 @@ impl crate::view::Widget for SplitView {
                         width: length(0.0),
                         height: length(0.0),
                     };
+                    // Clip what doesn't fit, but keep a pane that scrolls (a list, a tree, a
+                    // `scroll`) scrolling.
+                    let clip = |o: taffy::Overflow| match o {
+                        taffy::Overflow::Visible => taffy::Overflow::Hidden,
+                        o => o,
+                    };
                     b.overflow = taffy::Point {
-                        x: taffy::Overflow::Hidden,
-                        y: taffy::Overflow::Hidden,
+                        x: clip(b.overflow.x),
+                        y: clip(b.overflow.y),
                     };
                 });
                 t.set_spec(n, |s| s.flex = Some(f * 100.0));
