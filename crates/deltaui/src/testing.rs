@@ -1117,6 +1117,7 @@ fn widget_info(t: &Tree, id: NodeId) -> WidgetInfo {
         rect: t.rect_of(id),
         stashed: !t.visible(id),
         scroll: t.is_scroll_area(id),
+        clips: t.node(id).clip,
         children: t
             .children(id)
             .to_vec()
@@ -1138,6 +1139,7 @@ pub struct WidgetInfo {
     rect: Rect,
     stashed: bool,
     scroll: bool,
+    clips: bool,
     children: Vec<WidgetInfo>,
     text: String,
 }
@@ -1162,6 +1164,11 @@ impl WidgetInfo {
 
     pub fn short_type_name(&self) -> &str {
         if self.scroll { "Portal" } else { "node" }
+    }
+
+    /// Whether what lies outside the node's box is cut off (scroll areas and `clip()`).
+    pub fn clips(&self) -> bool {
+        self.clips
     }
 
     pub fn is_stashed(&self) -> bool {
