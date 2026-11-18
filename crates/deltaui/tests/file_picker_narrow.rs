@@ -232,3 +232,27 @@ fn a_short_window_gives_the_list_the_space() {
     assert!(shown(&h, "Home") && shown(&h, "Show hidden files"));
     assert_eq!(h.inputs(), field, "not rebuilt");
 }
+
+/// The row of places keeps the height of its chips above the list.
+#[test]
+fn the_places_keep_their_height() {
+    // A long list: it takes all the height it can get.
+    let dir = scratch_dir("places");
+    for i in 0..60 {
+        std::fs::write(dir.join(format!("zz-{i:02}.txt")), "x").unwrap();
+    }
+    let (mut h, _) = open_picker(360, 780, dir, Ask::OneFile);
+    h.render();
+    let home = rect_of(&h, h.find_text("Home").expect("Home is shown"));
+    let strip = h
+        .scrollers()
+        .into_iter()
+        .map(|s| h.rect_of(s))
+        .filter(|r| r.height() < 120.0 && r.x0 <= home.x0 && r.x1 >= home.x1)
+        .min_by(|a, b| a.area().total_cmp(&b.area()))
+        .expect("the strip of places");
+    assert!(
+        strip.y0 <= home.y0 && strip.y1 >= home.y1,
+        "the strip {strip:?} cuts \"Home\" {home:?}"
+    );
+}

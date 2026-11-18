@@ -587,8 +587,16 @@ fn picker(
                     show(move || !short.get(), {
                         let chips = places_list.clone();
                         move || {
-                            scroll(row(place_chips(chips.clone(), dir)).style(|s| s.gap(6.0)))
-                                .horizontal()
+                            let strip =
+                                scroll(row(place_chips(chips.clone(), dir)).style(|s| s.gap(6.0)))
+                                    .horizontal()
+                                    .build();
+                            // A scroll area may shrink to nothing, and the list below takes all
+                            // the height it can: the strip keeps the height of its chips.
+                            crate::tree::with_tree(|t| {
+                                t.set_base(strip.id, |b| b.flex_shrink = 0.0)
+                            });
+                            strip
                         }
                     }),
                     list_column,
