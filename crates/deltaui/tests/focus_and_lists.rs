@@ -101,3 +101,32 @@ fn grouped_list_groups_then_ranks_while_searching() {
     handle.jump('Q');
     h.pump();
 }
+
+#[test]
+fn selectable_text_takes_the_focus_without_the_keyboard() {
+    let value = signal(String::new());
+    let mut h = Harness::with_size(400, 200, move || {
+        column((
+            selectable_text("You can select and copy this text."),
+            text_input(value),
+        ))
+        .style(|s| s.padding(16.0).gap(8.0))
+    });
+    // A tap on the text (with a finger, as on a phone) focuses it for selecting.
+    let at = kurbo::Point::new(40.0, 24.0);
+    h.touch_down(0, at);
+    h.touch_up(0, at);
+    h.animate(400);
+    assert!(h.focused().is_some(), "the text takes the focus");
+    assert_ne!(
+        deltaui::ime::last_active(),
+        Some(true),
+        "no keyboard for read-only text"
+    );
+
+    // A real field still brings the keyboard.
+    let input = *h.inputs().last().unwrap();
+    h.focus(input);
+    h.pump();
+    assert_eq!(deltaui::ime::last_active(), Some(true));
+}

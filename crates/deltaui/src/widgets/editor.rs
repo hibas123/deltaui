@@ -1445,12 +1445,14 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
                 r();
             }
             let win = with_tree(|t| t.exists(leaf).then(|| t.window_of(leaf)).flatten());
-            if f {
+            // Read-only text (`selectable_text`) can be selected but takes no typing: no
+            // soft keyboard and no input method for it.
+            if f && !ed.borrow().read_only {
                 let before = ed.borrow().before_caret();
                 crate::ime::set_context(&before);
                 crate::ime::set_active(win, true, keyboard);
                 report_ime();
-            } else {
+            } else if !ed.borrow().read_only {
                 crate::ime::set_active(win, false, keyboard);
             }
             touch(leaf, false);
