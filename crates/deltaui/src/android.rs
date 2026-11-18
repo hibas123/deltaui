@@ -47,8 +47,9 @@
 //!
 //! The Java side is an activity that extends `dev.hibas.deltaui.DeltauiActivity` (in
 //! `crates/deltaui/android/java`; add that folder to the Gradle `sourceSets`): it is a
-//! `GameActivity` that can also show the system's document pickers. Without it everything but
-//! [`FileDialog`](crate::FileDialog) works, and file dialogs use the built-in picker.
+//! `GameActivity` that also holds the soft keyboard's editor (deltaui's own `InputConnection`,
+//! `DeltauiEditor`) and shows the system's document pickers. The app needs it: without it the
+//! soft keyboard doesn't type into deltaui's fields.
 
 #[cfg(feature = "android-jni")]
 pub mod calls;
@@ -745,35 +746,13 @@ pub(crate) fn clipboard_read(app: &AndroidApp) -> Option<String> {
     .flatten()
 }
 
-/// Tells the on-screen keyboard what kind of field is focused: digits for a number, `@` for an
-/// e-mail address, Enter as a newline in a multi-line field, no predictions for a password, and
-/// which letters to capitalize.
-///
-/// The keyboard reads this when it starts a new input session, which may have happened already
-/// (it is shown as the field gains focus), so a change of kind restarts it. That flickers once
-/// when the kind of field changes, and not at all between fields of the same kind.
-pub(crate) fn set_ime_kind(keyboard: crate::ime::Keyboard) {
-    use std::sync::Mutex;
+/// The soft keyboard's `EditorInfo.inputType` and `imeOptions` for a kind of field: digits for a
+/// number, `@` for an e-mail address, Enter as a newline in a multi-line field, no predictions
+/// for a password, and which letters to capitalize.
+pub(crate) fn editor_info(keyboard: crate::ime::Keyboard) -> (i32, i32) {
+    use crate::ime::{Capitalize, InputKind};
+    use android_activity::input::InputType;
 
-    use crate::ime::{Capitalize, InputKind, Keyboard};
-    use android_activity::input::{ImeOptions, InputType, TextInputAction};
-
-    static CURRENT: Mutex<Option<Keyboard>> = Mutex::new(None);
-    {
-        let mut current = CURRENT.lock().unwrap_or_else(|e| e.into_inner());
-        if *current == Some(keyboard) {
-            return;
-        }
-        let first = current.is_none();
-        *current = Some(keyboard);
-        // The keyboard starts with a plain text session: nothing to tell it yet.
-        if first && keyboard == Keyboard::default() {
-            return;
-        }
-    }
-    let Some(app) = app() else {
-        return;
-    };
     let mut input_type = match keyboard.kind {
         InputKind::Number => InputType::TYPE_CLASS_NUMBER | InputType::TYPE_NUMBER_FLAG_SIGNED,
         InputKind::Decimal => {
@@ -811,33 +790,169 @@ pub(crate) fn set_ime_kind(keyboard: crate::ime::Keyboard) {
             };
         }
     }
-    let (action, options) = if keyboard.multiline {
+    // `EditorInfo`'s action constants and flags.
+    const IME_ACTION_SEARCH: i32 = 3;
+    const IME_ACTION_DONE: i32 = 6;
+    const IME_FLAG_NO_ENTER_ACTION: i32 = 0x4000_0000;
+    let options = if keyboard.multiline {
         // What Android's own `EditText` sets for several lines: Enter is a newline.
-        (
-            TextInputAction::Unspecified,
-            ImeOptions::IME_FLAG_NO_ENTER_ACTION,
-        )
+        IME_FLAG_NO_ENTER_ACTION
     } else if keyboard.kind == InputKind::Search {
-        (TextInputAction::Search, ImeOptions::empty())
+        IME_ACTION_SEARCH
     } else {
-        (TextInputAction::Done, ImeOptions::empty())
+        IME_ACTION_DONE
     };
-    app.set_ime_editor_info(input_type, action, options);
-    // The keyboard is already up for the field: it reads the new kind when it starts again.
-    app.hide_soft_input(true);
-    app.show_soft_input(true);
+    (input_type.bits() as i32, options)
 }
 
-/// Shows or hides the on-screen keyboard (a text field gained or lost focus).
-pub(crate) fn set_ime_visible(visible: bool) {
-    let Some(app) = app() else {
-        return;
-    };
-    if visible {
-        app.show_soft_input(true);
-    } else {
-        app.hide_soft_input(true);
+/// A text field took (`Some`, with its kind) or lost the focus: the host starts or ends the
+/// keyboard's session on its next turn.
+pub(crate) fn set_ime_active(keyboard: Option<crate::ime::Keyboard>) {
+    *IME_WANTED.lock().unwrap_or_else(|e| e.into_inner()) = Some(keyboard);
+}
+
+static IME_WANTED: std::sync::Mutex<Option<Option<crate::ime::Keyboard>>> =
+    std::sync::Mutex::new(None);
+
+/// What [`set_ime_active`] asked for since the last call.
+pub(crate) fn take_ime_wanted() -> Option<Option<crate::ime::Keyboard>> {
+    IME_WANTED.lock().unwrap_or_else(|e| e.into_inner()).take()
+}
+
+/// What the keyboard did, from `DeltauiEditor` (on the UI thread).
+pub(crate) enum ImeEvent {
+    /// The keyboard's copy of the field is now `text`, with the selection and the composing
+    /// region (UTF-16 offsets; the region -1 when none).
+    Changed {
+        text: String,
+        selection: (i32, i32),
+        composing: (i32, i32),
+    },
+    /// An editor action (Done, Go, Search, ...): they all submit.
+    Action,
+    /// A context-menu action (`android.R.id.cut`, `copy`, `paste`).
+    Menu(i32),
+}
+
+static IME_EVENTS: std::sync::Mutex<Vec<ImeEvent>> = std::sync::Mutex::new(Vec::new());
+
+/// What the keyboard did since the last call.
+pub(crate) fn take_ime_events() -> Vec<ImeEvent> {
+    std::mem::take(&mut *IME_EVENTS.lock().unwrap_or_else(|e| e.into_inner()))
+}
+
+fn push_ime_event(event: ImeEvent) {
+    IME_EVENTS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .push(event);
+    // Wakes the loop: the host takes the events on its next turn.
+    if let Some(dispatcher) = DISPATCHER.lock().ok().and_then(|d| d.clone()) {
+        dispatcher.dispatch(|| {});
     }
+}
+
+extern "system" fn ime_changed(
+    mut env: jni::JNIEnv<'_>,
+    _class: jni::objects::JClass<'_>,
+    text: jni::objects::JString<'_>,
+    sel_start: jni::sys::jint,
+    sel_end: jni::sys::jint,
+    compose_start: jni::sys::jint,
+    compose_end: jni::sys::jint,
+) {
+    let text: String = env.get_string(&text).map(Into::into).unwrap_or_default();
+    push_ime_event(ImeEvent::Changed {
+        text,
+        selection: (sel_start, sel_end),
+        composing: (compose_start, compose_end),
+    });
+}
+
+extern "system" fn ime_action(
+    _env: jni::JNIEnv<'_>,
+    _class: jni::objects::JClass<'_>,
+    kind: jni::sys::jint,
+    id: jni::sys::jint,
+) {
+    push_ime_event(if kind == 0 {
+        ImeEvent::Action
+    } else {
+        ImeEvent::Menu(id)
+    });
+}
+
+/// Starts the keyboard's session for a text field with this text and selection (UTF-16
+/// offsets).
+pub(crate) fn editor_start(text: &str, selection: (i32, i32), keyboard: crate::ime::Keyboard) {
+    use jni::objects::JValue;
+    let (input_type, options) = editor_info(keyboard);
+    with_activity(|env, activity| {
+        let text = env.new_string(text)?;
+        env.call_method(
+            activity,
+            "deltauiEditorStart",
+            "(Ljava/lang/String;IIII)V",
+            &[
+                JValue::Object(&text),
+                JValue::Int(selection.0),
+                JValue::Int(selection.1),
+                JValue::Int(input_type),
+                JValue::Int(options),
+            ],
+        )?;
+        Ok(())
+    });
+}
+
+/// Ends the keyboard's session: it goes away.
+pub(crate) fn editor_stop() {
+    with_activity(|env, activity| {
+        env.call_method(activity, "deltauiEditorStop", "()V", &[])?;
+        Ok(())
+    });
+}
+
+/// The focused field changed on its own; `restart`: the keyboard starts over.
+pub(crate) fn editor_update(text: &str, selection: (i32, i32), restart: bool) {
+    use jni::objects::JValue;
+    with_activity(|env, activity| {
+        let text = env.new_string(text)?;
+        env.call_method(
+            activity,
+            "deltauiEditorUpdate",
+            "(Ljava/lang/String;IIZ)V",
+            &[
+                JValue::Object(&text),
+                JValue::Int(selection.0),
+                JValue::Int(selection.1),
+                JValue::Bool(restart.into()),
+            ],
+        )?;
+        Ok(())
+    });
+}
+
+/// Shows the keyboard again for the field it edits.
+pub(crate) fn editor_show() {
+    with_activity(|env, activity| {
+        env.call_method(activity, "deltauiEditorShow", "()V", &[])?;
+        Ok(())
+    });
+}
+
+/// Where the caret is, in window pixels.
+pub(crate) fn editor_caret(x: f32, top: f32, bottom: f32) {
+    use jni::objects::JValue;
+    with_activity(|env, activity| {
+        env.call_method(
+            activity,
+            "deltauiEditorCaret",
+            "(FFF)V",
+            &[JValue::Float(x), JValue::Float(top), JValue::Float(bottom)],
+        )?;
+        Ok(())
+    });
 }
 
 // --- MARK: System document pickers (Storage Access Framework)
@@ -1016,6 +1131,16 @@ pub(crate) fn register_incoming_callback() {
                         sig: "()V".into(),
                         fn_ptr: event_arrived as *mut std::ffi::c_void,
                     },
+                    NativeMethod {
+                        name: "deltauiImeChanged".into(),
+                        sig: "(Ljava/lang/String;IIII)V".into(),
+                        fn_ptr: ime_changed as *mut std::ffi::c_void,
+                    },
+                    NativeMethod {
+                        name: "deltauiImeAction".into(),
+                        sig: "(II)V".into(),
+                        fn_ptr: ime_action as *mut std::ffi::c_void,
+                    },
                 ],
             );
             if result.is_ok() {
@@ -1160,22 +1285,17 @@ pub(crate) fn uri_write(uri: &str, bytes: &[u8]) -> bool {
     .unwrap_or(false)
 }
 
-/// A keyboard restart the host carries out (it needs the window): see [`crate::ime::restart`].
-static IME_RESTART: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
-
-/// Asks the host to start the keyboard over with `before_caret` as its context.
-pub(crate) fn restart_ime(before_caret: &str) {
-    *IME_RESTART.lock().unwrap() = Some(before_caret.to_owned());
+/// The keyboard has to start over (the field committed the word it was composing): the host
+/// does it with its next update of the keyboard.
+pub(crate) fn restart_ime() {
+    IME_RESTART.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
-/// The pending keyboard restart, if any (its context).
-pub(crate) fn take_ime_restart() -> Option<String> {
-    IME_RESTART.lock().unwrap().take()
-}
+static IME_RESTART: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// Gives the keyboard the text before the caret as context (for predictions and autocorrect).
-pub(crate) fn set_ime_context(before_caret: &str) {
-    crate::android_host::soft_keyboard::request_context(before_caret);
+/// Whether [`restart_ime`] was asked for since the last call.
+pub(crate) fn take_ime_restart() -> bool {
+    IME_RESTART.swap(false, std::sync::atomic::Ordering::Relaxed)
 }
 
 /// Writes a line to logcat (tag `deltaui`).

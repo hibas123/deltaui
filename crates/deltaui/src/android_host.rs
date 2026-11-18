@@ -3,7 +3,8 @@
 //! One window: the activity's surface. The loop waits on the activity's looper; the system's
 //! `Choreographer` paces the frames (a frame is drawn right after the display's vsync, and only
 //! while something changed). Touches and keys come from GameActivity's input queue, text from
-//! the soft keyboard as GameActivity's text state (see [`soft_keyboard`]), and TalkBack talks to
+//! the soft keyboard through deltaui's own `InputConnection` (`DeltauiEditor` on the Java side,
+//! [`Editor`] here), and TalkBack talks to
 //! AccessKit's Android adapter directly.
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -209,7 +210,7 @@ struct Host {
     mods: Mods,
     /// A dead key (an accent) waiting for the letter it goes on.
     combining_accent: Option<char>,
-    keyboard: soft_keyboard::State,
+    editor: Editor,
     access: Option<accesskit_android::InjectingAdapter>,
     access_tx: mpsc::Sender<AccessMsg>,
     access_rx: mpsc::Receiver<AccessMsg>,
@@ -279,7 +280,7 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
         refresh: Default::default(),
         mods: Mods::default(),
         combining_accent: None,
-        keyboard: soft_keyboard::State::default(),
+        editor: Editor::default(),
         access: None,
         access_tx,
         access_rx,
@@ -420,7 +421,6 @@ impl Host {
         }
         self.surface = Some(surface);
         self.failed_frames = 0;
-        self.keyboard.reset(&self.app);
         crate::android::mark("window: backend ready");
         if self.access.is_none() {
             self.access = attach_access(&self.app, &self.access_tx);
@@ -467,18 +467,8 @@ impl Host {
             crate::drag_out::finished(false);
         }
         run_tasks();
-        // The soft keyboard is shown and hidden by the field (`ime.rs`); the requests for a
-        // desktop input method don't apply.
-        let _ = crate::ime::take_requests();
-        // A field committed the word the keyboard was composing: the keyboard starts over (an
-        // empty buffer, then the text before the caret), or its next key would compose that
-        // word again.
-        if let Some(before) = crate::android::take_ime_restart() {
-            self.keyboard.reset(&self.app);
-            self.app.show_soft_input(true);
-            self.keyboard.set_context(&self.app, &before);
-        } else if let Some(before) = soft_keyboard::take_context() {
-            self.keyboard.set_context(&self.app, &before);
+        if self.sync_editor() {
+            run_tasks();
         }
         let changed = with_tree(|t| t.take_dirty_windows());
         if changed.is_some_and(|c| c.contains(&self.win)) || crate::frames::take_requested() {
@@ -626,6 +616,159 @@ impl Host {
         }
     }
 
+    // --- MARK: Soft keyboard
+
+    /// Keeps the keyboard's session in step with the focused text field: what the keyboard did
+    /// goes into the field, what the field did on its own goes to the keyboard, a field taking
+    /// or losing the focus starts or ends the session. Whether the field changed.
+    fn sync_editor(&mut self) -> bool {
+        use crate::android::ImeEvent;
+        let mut changed = false;
+        for event in crate::android::take_ime_events() {
+            changed = true;
+            match event {
+                ImeEvent::Changed {
+                    text,
+                    selection,
+                    composing,
+                } => {
+                    self.editor.composing = composing.0 >= 0 && composing.1 > composing.0;
+                    let Some(node) = self.editor.node else {
+                        continue;
+                    };
+                    let selection = (selection.0.max(0) as u32, selection.1.max(0) as u32);
+                    input::mirror_input(node, &text, selection);
+                    // The field took the text as it is: nothing to send back (it would disturb
+                    // the keyboard's own state of the word).
+                    if let Some((_, bridge)) = input::text_bridge(node)
+                        && (bridge.text)() == text
+                    {
+                        self.editor.synced = bridge.revision.get();
+                    }
+                    self.editor.keyboard_text = text;
+                }
+                // Done, Go, Search: an Enter key press, so `on_submit` works.
+                ImeEvent::Action => {
+                    for state in [KeyState::Down, KeyState::Up] {
+                        input::key(self.win, &named(NamedKey::Enter, Code::Enter, state));
+                    }
+                }
+                ImeEvent::Menu(id) => {
+                    const CUT: i32 = 0x0102_0020;
+                    const COPY: i32 = 0x0102_0021;
+                    const PASTE: i32 = 0x0102_0022;
+                    let (letter, code) = match id {
+                        CUT => ("x", Code::KeyX),
+                        COPY => ("c", Code::KeyC),
+                        PASTE => ("v", Code::KeyV),
+                        _ => continue,
+                    };
+                    self.shortcut(letter, code);
+                }
+            }
+        }
+        if let Some(wanted) = crate::android::take_ime_wanted() {
+            self.editor.wanted = Some(wanted);
+        }
+        match self.editor.wanted {
+            Some(Some(keyboard)) => {
+                // The field that has the focus (it may register its bridge a moment later).
+                let win = self.win;
+                let focused = with_tree(|t| {
+                    if t.window_alive(win) {
+                        t.win(win).focused
+                    } else {
+                        None
+                    }
+                });
+                if let Some((node, bridge)) = focused.and_then(input::text_bridge) {
+                    self.editor.wanted = None;
+                    let text = (bridge.text)();
+                    let selection = utf16_selection(&text, (bridge.selection)());
+                    crate::android::editor_start(&text, selection, keyboard);
+                    crate::android::take_ime_restart();
+                    self.editor.node = Some(node);
+                    self.editor.synced = bridge.revision.get();
+                    self.editor.composing = false;
+                    self.editor.keyboard_text = text;
+                }
+            }
+            Some(None) => {
+                self.editor.wanted = None;
+                if self.editor.node.take().is_some() {
+                    crate::android::editor_stop();
+                }
+            }
+            None => {}
+        }
+        if let Some(node) = self.editor.node {
+            match input::text_bridge(node) {
+                // The field is gone.
+                None => {
+                    self.editor.node = None;
+                    crate::android::editor_stop();
+                }
+                Some((_, bridge)) => {
+                    let restart = crate::android::take_ime_restart();
+                    let revision = bridge.revision.get();
+                    if revision != self.editor.synced || restart {
+                        self.editor.synced = revision;
+                        let text = (bridge.text)();
+                        let selection = utf16_selection(&text, (bridge.selection)());
+                        // A new text under a word being composed: the keyboard has to forget
+                        // the word.
+                        let restart =
+                            restart || (self.editor.composing && text != self.editor.keyboard_text);
+                        if restart {
+                            self.editor.composing = false;
+                        }
+                        crate::android::editor_update(&text, selection, restart);
+                        self.editor.keyboard_text = text;
+                    }
+                }
+            }
+        }
+        // Where the caret is, for floating keyboards and handwriting.
+        for (win, request) in crate::ime::take_requests() {
+            if win == self.win
+                && let Some(area) = request.area
+                && self.editor.node.is_some()
+            {
+                let s = self.scale;
+                crate::android::editor_caret(
+                    (area.x0 * s) as f32,
+                    (area.y0 * s) as f32,
+                    (area.y1 * s) as f32,
+                );
+            }
+        }
+        changed
+    }
+
+    /// Ctrl and a letter (cut, copy, paste from the keyboard's menu).
+    fn shortcut(&mut self, letter: &str, code: Code) {
+        let held = self.mods;
+        input::set_mods(Mods {
+            ctrl: true,
+            ..Mods::default()
+        });
+        for state in [KeyState::Down, KeyState::Up] {
+            input::key(
+                self.win,
+                &KeyboardEvent {
+                    state,
+                    key: Key::Character(letter.into()),
+                    code,
+                    location: Location::Standard,
+                    modifiers: Modifiers::CONTROL,
+                    repeat: false,
+                    is_composing: false,
+                },
+            );
+        }
+        input::set_mods(held);
+    }
+
     // --- MARK: Input
 
     fn read_input(&mut self) {
@@ -643,37 +786,6 @@ impl Host {
                 InputStatus::Handled
             }
             InputEvent::KeyEvent(key) => self.key(key),
-            InputEvent::TextEvent(state) => {
-                for edit in self.keyboard.changed(state) {
-                    match edit {
-                        soft_keyboard::Edit::Backspace => {
-                            for state in [KeyState::Down, KeyState::Up] {
-                                input::key(
-                                    self.win,
-                                    &named(NamedKey::Backspace, Code::Backspace, state),
-                                );
-                            }
-                        }
-                        soft_keyboard::Edit::Commit(text) => {
-                            input::commit_text(self.win, &text);
-                        }
-                        soft_keyboard::Edit::Preedit(text, cursor) => {
-                            input::preedit(self.win, &text, cursor);
-                        }
-                    }
-                }
-                self.pump();
-                InputStatus::Handled
-            }
-            // The keyboard's Enter/Done/Go/Search: an Enter key press, so `on_submit` and
-            // newlines work.
-            InputEvent::TextAction(_) => {
-                for state in [KeyState::Down, KeyState::Up] {
-                    input::key(self.win, &named(NamedKey::Enter, Code::Enter, state));
-                }
-                self.pump();
-                InputStatus::Handled
-            }
             _ => InputStatus::Unhandled,
         }
     }
@@ -758,6 +870,14 @@ impl Host {
             self.pointer(phase, 0.0, 0.0, 0, true, id, 0);
         } else {
             self.pointer(phase, x, y, 0, true, id, time_ns);
+            // A tap on the field the keyboard edits brings the keyboard back (after Done or Back
+            // hid it), as in Android's own fields.
+            if phase == Phase::Up
+                && let Some(node) = self.editor.node
+                && with_tree(|t| t.exists(node) && t.rect_of(node).contains((x, y)))
+            {
+                crate::android::editor_show();
+            }
         }
     }
 
@@ -849,7 +969,11 @@ impl Host {
         use android_activity::input::KeyMapChar;
         let map = self.app.device_key_character_map(key.device_id()).ok()?;
         let down = key.action() == KeyAction::Down;
-        match map.get(key.key_code(), key.meta_state()).ok()? {
+        // The character without Ctrl and Meta: with them held the map has none (Ctrl+A is the
+        // key `a` with Ctrl, for the shortcuts).
+        const CTRL_AND_META: u32 = 0x7000 | 0x7_0000;
+        let meta = MetaState(key.meta_state().0 & !CTRL_AND_META);
+        match map.get(key.key_code(), meta).ok()? {
             KeyMapChar::Unicode(c) if down => match self.combining_accent.take() {
                 Some(accent) => map.get_dead_char(accent, c).ok().flatten(),
                 None => Some(c),
@@ -898,6 +1022,29 @@ fn named(key: NamedKey, code: Code, state: KeyState) -> KeyboardEvent {
         repeat: false,
         is_composing: false,
     }
+}
+
+/// A selection in byte offsets as UTF-16 offsets (Java's).
+fn utf16_selection(text: &str, (anchor, focus): (usize, usize)) -> (i32, i32) {
+    (
+        input::byte_to_utf16(text, anchor) as i32,
+        input::byte_to_utf16(text, focus) as i32,
+    )
+}
+
+/// The keyboard's session, as the host keeps it.
+#[derive(Default)]
+struct Editor {
+    /// The text field the keyboard edits.
+    node: Option<taffy::NodeId>,
+    /// The field's revision the keyboard has seen.
+    synced: u64,
+    /// The keyboard's text as it last said or was told.
+    keyboard_text: String,
+    /// The keyboard is composing a word.
+    composing: bool,
+    /// A field took the focus (with its kind) or lost it; waits for the field's bridge.
+    wanted: Option<Option<crate::ime::Keyboard>>,
 }
 
 // --- MARK: Keys
@@ -1006,131 +1153,5 @@ mod keys {
             N::F11,
             N::F12,
         ][(f as usize - 1).min(11)]
-    }
-}
-
-// --- MARK: Soft keyboard
-
-/// Text from the soft keyboard, which GameActivity hands over as the whole text it keeps (with
-/// a composing region). Step 3 of the Android host replaces this with an `InputConnection` of
-/// deltaui's own.
-pub(crate) mod soft_keyboard {
-    use android_activity::AndroidApp;
-    use android_activity::input::{TextInputState, TextSpan};
-
-    /// What a change of the keyboard's text means for the focused field.
-    pub(super) enum Edit {
-        Backspace,
-        Commit(String),
-        Preedit(String, Option<(usize, usize)>),
-    }
-
-    #[derive(Default)]
-    pub(crate) struct State {
-        /// The keyboard's text as last seen or set, and whether it was composing.
-        buffer: String,
-        composing: bool,
-        /// The committed text already handed to the field.
-        sent: String,
-    }
-
-    impl State {
-        /// A fresh input starts with an empty keyboard buffer.
-        pub(super) fn reset(&mut self, app: &AndroidApp) {
-            *self = Self::default();
-            app.set_text_input_state(TextInputState {
-                text: String::new(),
-                selection: TextSpan { start: 0, end: 0 },
-                compose_region: None,
-            });
-        }
-
-        /// Gives the keyboard the text before the caret as context (for predictions and
-        /// autocorrect). Does nothing while it composes a word.
-        ///
-        /// The keyboard's state is not read with `AndroidApp::text_input_state`: for an empty
-        /// buffer android-activity 0.6 builds a slice from a null pointer (an abort in debug
-        /// builds). What the keyboard last told us is used instead.
-        pub(super) fn set_context(&mut self, app: &AndroidApp, before_caret: &str) {
-            if self.composing {
-                return;
-            }
-            self.sent = before_caret.to_owned();
-            if self.buffer == before_caret {
-                return;
-            }
-            self.buffer = before_caret.to_owned();
-            app.set_text_input_state(TextInputState {
-                text: before_caret.to_owned(),
-                selection: TextSpan {
-                    start: before_caret.len(),
-                    end: before_caret.len(),
-                },
-                compose_region: None,
-            });
-        }
-
-        /// The keyboard's text changed to `state`. The composing region is the preedit; the
-        /// rest is committed text, of which what was sent already is remembered: growth is a
-        /// commit, shrinking is Backspace presses. Only what differs after the common start is
-        /// rewritten (an autocorrected last word costs a few Backspaces and the new word).
-        pub(super) fn changed(&mut self, state: &TextInputState) -> Vec<Edit> {
-            let (committed, preedit) = match state.compose_region {
-                Some(r) => {
-                    let before = state.text.get(..r.start).unwrap_or("");
-                    let after = state.text.get(r.end..).unwrap_or("");
-                    let preedit = state.text.get(r.start..r.end).unwrap_or("");
-                    (
-                        format!("{before}{after}"),
-                        Some((
-                            preedit.to_owned(),
-                            state.selection.end.saturating_sub(r.start),
-                        )),
-                    )
-                }
-                None => (state.text.clone(), None),
-            };
-            let was_composing = self.composing;
-            self.buffer = state.text.clone();
-            self.composing = state.compose_region.is_some();
-            let sent = std::mem::take(&mut self.sent);
-            let common: usize = sent
-                .chars()
-                .zip(committed.chars())
-                .take_while(|(a, b)| a == b)
-                .map(|(a, _)| a.len_utf8())
-                .sum();
-            let mut edits: Vec<Edit> = (0..sent[common..].chars().count())
-                .map(|_| Edit::Backspace)
-                .collect();
-            if committed.len() > common {
-                edits.push(Edit::Commit(committed[common..].to_owned()));
-            }
-            match preedit {
-                Some((text, cursor)) => {
-                    let cursor = cursor.min(text.len());
-                    edits.push(Edit::Preedit(text, Some((cursor, cursor))));
-                }
-                None if was_composing => edits.push(Edit::Preedit(String::new(), None)),
-                None => {}
-            }
-            self.sent = committed;
-            edits
-        }
-    }
-
-    thread_local! {
-        /// The host's keyboard state, for `android::set_ime_context` (called by the fields).
-        static CONTEXT: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
-    }
-
-    /// Asks the host to give the keyboard `before_caret` as context (see
-    /// [`State::set_context`]); the host does it on its next turn.
-    pub(crate) fn request_context(before_caret: &str) {
-        CONTEXT.with(|c| *c.borrow_mut() = Some(before_caret.to_owned()));
-    }
-
-    pub(super) fn take_context() -> Option<String> {
-        CONTEXT.with(|c| c.borrow_mut().take())
     }
 }

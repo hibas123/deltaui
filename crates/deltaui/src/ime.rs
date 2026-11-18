@@ -209,25 +209,17 @@ pub(crate) fn set_active(win: Option<WinId>, active: bool, keyboard: Keyboard) {
             r.keyboard = Some(keyboard);
         });
     }
-    // The kind matters when a field takes the focus (the keyboard is hidden after a blur).
+    // Android's host starts the keyboard's session for the focused field (or ends it).
     #[cfg(target_os = "android")]
-    {
-        if active {
-            crate::android::set_ime_kind(keyboard);
-        }
-        crate::android::set_ime_visible(active);
-    }
+    crate::android::set_ime_active(active.then_some(keyboard));
 }
 
 /// Gives the on-screen keyboard the text before the caret of the focused field, as context for
-/// predictions and autocorrect. Only Android's keyboard keeps such a buffer; elsewhere this
-/// does nothing.
+/// predictions and autocorrect. No host needs it any more (Android's keyboard sees the whole
+/// field); the tests look at it.
 pub(crate) fn set_context(before_caret: &str) {
     #[cfg(feature = "testing")]
     LAST_CONTEXT.with(|c| *c.borrow_mut() = Some(before_caret.to_owned()));
-    #[cfg(target_os = "android")]
-    crate::android::set_ime_context(before_caret);
-    #[cfg(not(target_os = "android"))]
     let _ = before_caret;
 }
 
@@ -238,8 +230,7 @@ pub(crate) fn restart(before_caret: &str) {
     #[cfg(feature = "testing")]
     RESTARTS.with(|r| r.set(r.get() + 1));
     #[cfg(target_os = "android")]
-    crate::android::restart_ime(before_caret);
-    #[cfg(not(target_os = "android"))]
+    crate::android::restart_ime();
     let _ = before_caret;
 }
 

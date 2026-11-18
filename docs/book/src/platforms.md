@@ -51,7 +51,9 @@ fn android_main(app: deltaui::android::AndroidApp) {
 ```
 
 The activity is `dev.hibas.deltaui.DeltauiActivity` (in `crates/deltaui/android/java`, shipped
-inside the crate), which adds the document pickers, notifications and incoming shares; the
+inside the crate), which adds the soft keyboard's connection to deltaui's text fields (the
+keyboard sees the field's text, selection and the word being composed, and gets the field's kind:
+digits, e-mail, password, multi-line), the document pickers, notifications and incoming shares; the
 manifest names it with the library to load (`android.app.lib_name`), so an app needs no Java of
 its own. The app template (`templates/app`, see [Getting started](getting-started.md)) has the
 Gradle project and an `android/build.sh [--release|--aab] [--install]` that finds the Java part in

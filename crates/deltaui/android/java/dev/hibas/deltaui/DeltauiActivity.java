@@ -69,6 +69,9 @@ public class DeltauiActivity extends GameActivity {
             // Fallback if the surface never gets a frame.
             coverHandler.postDelayed(removeCover, 3000);
         }
+        // The soft keyboard talks to this stand-in for the focused text field (see DeltauiEditor).
+        editor = new DeltauiEditor(this);
+        addContentView(editor, new android.view.ViewGroup.LayoutParams(1, 1));
         // After a restart of the process the system hands us the original intent again.
         if (savedInstanceState == null) {
             collectIncoming(getIntent());
@@ -122,6 +125,49 @@ public class DeltauiActivity extends GameActivity {
         }
         String action = intent.getAction();
         return new String[] {action == null ? "" : action, categories.toString(), extras.toString()};
+    }
+
+    // --- The soft keyboard (see DeltauiEditor) ---
+
+    private DeltauiEditor editor;
+
+    /** Implemented by the Rust side: the keyboard changed the text, selection or composing. */
+    static native void deltauiImeChanged(String text, int selStart, int selEnd, int composeStart,
+            int composeEnd);
+
+    /** Implemented by the Rust side: an editor action (kind 0) or a context-menu action (1). */
+    static native void deltauiImeAction(int kind, int id);
+
+    /** Called from the native side: a text field took the focus. */
+    public void deltauiEditorStart(final String text, final int selStart, final int selEnd,
+            final int inputType, final int imeOptions) {
+        runOnUiThread(() -> editor.start(text, selStart, selEnd, inputType, imeOptions));
+    }
+
+    /** Called from the native side: no text field has the focus. */
+    public void deltauiEditorStop() {
+        runOnUiThread(() -> {
+            editor.stop();
+            if (mSurfaceView != null) {
+                mSurfaceView.requestFocus();
+            }
+        });
+    }
+
+    /** Called from the native side: the focused field changed on its own. */
+    public void deltauiEditorUpdate(final String text, final int selStart, final int selEnd,
+            final boolean restart) {
+        runOnUiThread(() -> editor.update(text, selStart, selEnd, restart));
+    }
+
+    /** Called from the native side: the field the keyboard edits was tapped. */
+    public void deltauiEditorShow() {
+        runOnUiThread(() -> editor.show());
+    }
+
+    /** Called from the native side: where the caret is, in window pixels. */
+    public void deltauiEditorCaret(final float x, final float top, final float bottom) {
+        runOnUiThread(() -> editor.caret(x, top, bottom));
     }
 
     /** Lifecycle events for the native side: groups of four strings (kind, three details). */
