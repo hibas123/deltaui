@@ -7,7 +7,7 @@ changes.
 ## Unreleased
 
 ### Added
-- Selectable text (`selectable_text`, read-only fields) no longer brings up the soft keyboard or activates the input method when it takes the focus.
+- Selectable text (`selectable_text`, read-only fields) no longer brings up the soft keyboard or activates the input method when it takes the focus, and draws no caret (nor a caret handle on touch); selecting with the mouse, the keyboard or a long press works as before.
 - Android: the soft keyboard stays up for the field when the phone turns or the window goes floating or back to full screen (GameActivity gave its surface the focus each time, which ended the keyboard's session), and the touch selection handles move with the field when it moves (rotation, resize) (Android host, step 4).
 - The desktop builds on crates.io's `winit` 0.30 and `accesskit_winit` 0.34 again: the forks `deltaui_winit` and `deltaui_accesskit_winit` only carried Android patches, and Android no longer uses winit. The published fork versions stay for older deltaui versions (Android host, step 4).
 - Android's soft keyboard talks to deltaui's own `InputConnection` (`DeltauiEditor` in `DeltauiActivity`) instead of GameActivity's: the keyboard sees the whole field, its selection and the word being composed, so suggestions and corrections in the middle of a word, select all, cut, copy and paste from the keyboard work; each field starts a fresh session of the right kind without the keyboard closing and opening again; floating keyboards get the caret's position (`CursorAnchorInfo`). Done puts the keyboard away and a tap on the field brings it back, as in Android's own fields. Ctrl shortcuts from a hardware keyboard work (Android host, step 3).

@@ -367,3 +367,24 @@ fn the_caret_handle_moves_with_the_field() {
         "handle moved {moved:?}, field {shift:?}"
     );
 }
+
+#[test]
+fn selectable_text_has_no_caret_handle_but_selects() {
+    let mut h = Harness::with_size(400, 200, move || {
+        column((selectable_text("You can select and copy this text."),)).style(|s| s.padding(16.0))
+    });
+    h.render();
+    // Over "select".
+    let at = Point::new(16.0 + 70.0, 26.0);
+    h.touch_down(0, at);
+    h.animate(100);
+    h.touch_up(0, at);
+    h.animate(32);
+    assert!(h.focused().is_some(), "the tap focuses the text");
+    assert!(handles(&h).is_empty(), "no caret, so no caret handle");
+
+    long_press(&mut h, at, 700);
+    h.animate(32);
+    assert_eq!(handles(&h).len(), 2, "a long press still selects a word");
+    assert!(h.find_text("Copy").is_some());
+}

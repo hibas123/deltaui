@@ -443,6 +443,10 @@ impl Ed {
         self.prepare_layout(Some(self.size.0 as f32));
         let (sx, sy) = self.scroll;
         let at = |x: f64, y: f64| Point::new(origin.0 + x - sx, origin.1 + y - sy);
+        // Read-only text has no caret, so no caret handle either; only a selection has handles.
+        if self.read_only && self.editor.is_collapsed() {
+            return None;
+        }
         let (start, end, collapsed) = if self.editor.is_collapsed() {
             let c = self.editor.cursor_geometry(1.5)?;
             (at(c.x0, c.y1), at(c.x0, c.y1), true)
@@ -580,9 +584,11 @@ impl Ed {
             let range = Some((top - y, bottom - y));
             render_text_lines(p, at, layout, &[Brush::Solid(color)], true, range);
         }
+        // Read-only text (`selectable_text`) can be selected, but has no caret to type at.
         if self.focused
             && self.caret_on
             && !disabled
+            && !self.read_only
             && let Some(c) = self.editor.cursor_geometry(1.5)
         {
             p.fill(
@@ -708,18 +714,24 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
     }
 
     let focused = Signal::new(false);
-    deltaui_reactive::interval_while(move || focused.get(), Duration::from_millis(530), {
-        let ed = ed.clone();
-        move || {
-            let on = {
-                let mut e = ed.borrow_mut();
-                e.caret_on = !e.caret_on;
-                e.caret_on
-            };
-            let _ = on;
-            touch(leaf, false);
-        }
-    });
+    // The caret blinks while the field has the focus (read-only text has no caret).
+    let read_only_text = cfg.read_only;
+    deltaui_reactive::interval_while(
+        move || focused.get() && !read_only_text,
+        Duration::from_millis(530),
+        {
+            let ed = ed.clone();
+            move || {
+                let on = {
+                    let mut e = ed.borrow_mut();
+                    e.caret_on = !e.caret_on;
+                    e.caret_on
+                };
+                let _ = on;
+                touch(leaf, false);
+            }
+        },
+    );
 
     let on_submit = cfg.on_submit.clone();
     let on_cancel = cfg.on_cancel.clone();
