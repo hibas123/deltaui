@@ -420,6 +420,9 @@ pub struct Tree {
     dirty_all: bool,
     /// The scroll areas that keep their end in view (`follow_end`); may hold removed nodes.
     follow: Vec<NodeId>,
+    /// Scroll areas that were scrolled away from the start: a layout clamps them when their
+    /// content shrank (a page switched to a shorter one).
+    scrolled: Vec<NodeId>,
     /// Recently used structure styles, newest first (see `shared_base`).
     bases: Vec<Rc<TStyle>>,
     /// Recently set merged styles, newest first (see `shared_style`).
@@ -523,6 +526,7 @@ impl Tree {
             dirty_nodes: Vec::new(),
             dirty_all: true,
             follow: Vec::new(),
+            scrolled: Vec::new(),
             bases: Vec::new(),
             styles: Vec::new(),
             moving: Default::default(),
@@ -2029,6 +2033,9 @@ impl Tree {
                 self.node_mut(n).scroll.1 = my;
             }
         }
+        if did {
+            self.clamp_scrolled(win);
+        }
         if std::mem::take(&mut self.reveal_focus_after_layout)
             && let Some(focused) = self.win(win).focused
             && self.exists(focused)
@@ -2200,6 +2207,7 @@ impl Tree {
         let new = (x.clamp(0.0, mx.max(0.0)), y.clamp(0.0, my.max(0.0)));
         let moved = new != n.scroll;
         n.scroll = new;
+        self.note_scrolled(id, new);
         moved
     }
 
@@ -2207,6 +2215,36 @@ impl Tree {
     pub(crate) fn set_scroll_raw(&mut self, id: NodeId, scroll: (f64, f64)) {
         let n = self.node_mut(id);
         n.scroll = scroll;
+        self.note_scrolled(id, scroll);
+    }
+
+    fn note_scrolled(&mut self, id: NodeId, scroll: (f64, f64)) {
+        if (scroll.0 > 0.0 || scroll.1 > 0.0) && !self.scrolled.contains(&id) {
+            self.scrolled.push(id);
+        }
+    }
+
+    /// After a layout: an offset past the end of content that shrank moves back to the end,
+    /// so nothing stays out of reach. A pull past the start (negative) is left alone.
+    fn clamp_scrolled(&mut self, win: WinId) {
+        let mut scrolled = std::mem::take(&mut self.scrolled);
+        scrolled.retain(|&n| {
+            if !self.exists(n) {
+                return false;
+            }
+            if self.window_of(n) != Some(win) {
+                return true;
+            }
+            let (mx, my) = self.scroll_max(n);
+            let s = self.node(n).scroll;
+            let clamped = (s.0.min(mx.max(0.0)), s.1.min(my.max(0.0)));
+            if clamped != s {
+                // `node_mut` marks it to be drawn again.
+                self.node_mut(n).scroll = clamped;
+            }
+            clamped.0 > 0.0 || clamped.1 > 0.0
+        });
+        self.scrolled = scrolled;
     }
 
     pub fn scroll_by(&mut self, id: NodeId, dx: f64, dy: f64) -> bool {

@@ -11,6 +11,7 @@ changes.
 
 ### Fixed
 - `split`: the divider followed the mouse when it only passed over it; it moves only while dragged now.
+- A scroll offset follows content that shrinks: switching a scrolled page to a shorter one no longer leaves it scrolled past the end, out of reach.
 - `split` no longer stops a pane that scrolls itself (a list, a tree, a table, `scroll(..)`) from scrolling: it clipped the pane by replacing its `overflow: scroll`.
 
 ## 0.4.0 - 2026-11-18
