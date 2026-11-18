@@ -6,6 +6,16 @@ changes.
 
 ## Unreleased
 
+## 0.5.0 - 2026-11-18
+
+Devtools (feature `devtools`): an inspector for the widget tree and the reactive graph, opened
+with Ctrl+Shift+I, in a window of its own on the desktop and docked at the bottom on the web and
+Android. The calendar chooses months and years and keeps to a minimum and a maximum date, and a
+modal window dims the one it belongs to. A sweep through the gallery (and a check of every page
+that clicks each control) fixed about twenty bugs: pages scroll over text fields, sliders only
+move while pressed, nothing outlives its window. Breaking: a task a click starts with
+`spawn_local` now ends with the click's component (see Changed).
+
 ### Added
 - Testing: `WidgetInfo::clips()` tells whether a node cuts off what lies outside its box. The gallery checks every page at a phone's and a desktop's width: nothing sticks out of its parent, every picture has a size, every scroll area scrolls, moving the mouse changes no value, and clicking any control (each on a fresh page) leaves the page and what it opens in shape.
 - Devtools, step 1a: `deltaui_reactive`'s feature `devtools` (deltaui's `devtools`) looks into the reactive graph: `reactive::inspect::snapshot()` lists every owner, signal, memo and effect with where it was created, its owner and children, what it reads and who reads it, how often it ran and whether it waits to run. `Signal::named("count")` and `Memo::named(..)` (for `Debug` values) give a node a name and make its value visible; `#[derive(Store)]` names its fields `Type.field`, with their values when the field's type is `Debug`. `inspect::hide(&owner)` leaves the devtools' own UI out. Without the feature, `named` costs nothing (MIS-18).

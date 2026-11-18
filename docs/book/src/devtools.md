@@ -5,7 +5,7 @@ live, built with deltaui itself.
 
 ```toml
 [dependencies]
-deltaui = { version = "0.4", features = ["devtools"] }
+deltaui = { version = "0.5", features = ["devtools"] }
 ```
 
 Turn it on for development builds only, for example through a feature of your own app that

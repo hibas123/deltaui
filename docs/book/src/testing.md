@@ -5,7 +5,7 @@ clicks and types into it, and renders it to a picture.
 
 ```toml
 [dev-dependencies]
-deltaui = { version = "0.4", features = ["testing"] }
+deltaui = { version = "0.5", features = ["testing"] }
 ```
 
 ```rust,no_run
