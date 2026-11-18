@@ -23,7 +23,9 @@ pub fn layout() -> impl View {
     ui! {
         page("Layout", "Rows, columns, grids, overlays, tabs and split panes.") {
             column {
-                row {
+                // Wraps on a narrow phone, or with a wider font (DejaVu, a common default on
+                // Linux).
+                wrap(gap: 8.0) {
                     tab_button(0, "Grid"),
                     tab_button(1, "Overlay"),
                     tab_button(2, "Split"),

@@ -52,9 +52,9 @@ fn a_hover_fades_to_its_color() {
     assert!(mid > 0.3 && mid < 0.5, "on the way: {mid}");
     h.animate(600);
     assert!((red(&h, b) - 200.0 / 255.0).abs() < 1e-4, "arrived");
-    // The frame shows it too.
+    // The frame shows it too, at the bottom right where no glyph reaches whatever the font.
     let img = h.render();
-    let at = h.widget(b).window_transform() * kurbo::Point::new(2.0, 2.0);
+    let at = h.widget(b).window_transform() * kurbo::Point::new(116.0, 36.0);
     assert_eq!(img.get_pixel(at.x as u32, at.y as u32).0[0], 200);
 }
 
