@@ -196,6 +196,26 @@ Added after the audit; comes after phase 5 and is not part of its exit criteria.
 purpose: the upstream PRs of FORK-01 (winit patches 2 to 4) and FORK-02 (Vello caches) wait until
 the patches have been reviewed by hand.
 
+### Own Android host (decision D-1, option b; see `11-android-host.md`)
+
+Taken up after 0.3.0. **Goal:** Android runs on `android-activity` directly with an own
+`InputConnection`; winit is used on the desktop only, upstream and unpatched, so the forks
+`deltaui_winit` and `deltaui_accesskit_winit` and their Android patches (FORK-01, FORK-05) go
+away. **Exit criteria:** the gallery and the consumer apps run on the phone without winit; the
+keyboard sees the field's selection and composing region (select all, cursor keys and suggestions
+in the middle of a word work); switching between fields of different kinds doesn't flicker the
+keyboard; floating keyboards get the caret position; rotation, split screen, the back gesture and
+an external keyboard work; the desktop builds on crates.io's `winit` and `accesskit_winit`.
+
+| # | What | Effort | Depends on |
+|---|---|---|---|
+| 1 | Scroll the focused field above the keyboard (independent of the host) | S | – |
+| 2 | Host skeleton on `android-activity`: lifecycle and surface, touch and keys, frame pacing from `Choreographer`, back gesture | L | – |
+| 3 | Own `InputConnection` in `DeltauiActivity`: text, selection and composing region both ways, `restartInput` per field, `CursorAnchorInfo`, context-menu actions | L | #2 |
+| 4 | AccessKit wired directly on Android; desktop on upstream winit and `accesskit_winit`; both forks dropped; device pass (rotation, split screen, Gboard, SwiftKey, external keyboard) | M | #2, #3 |
+
+### Devtools
+
 | # | Finding | What | Effort | Depends on |
 |---|---|---|---|---|
 | 1 | MIS-18 | Devtools, step 1: inspector window in the app (widget tree, properties, reactive graph, values of named signals and stores, selection highlighted by the overlay) | L | phase 5 #12 |

@@ -1,6 +1,6 @@
 # 11 An own Android host (decision D-1, option b)
 
-Written after phase 3 (2026-11-17). Status: **deferred**. The native Android app stays on the
+Written after phase 3 (2026-11-17). Status: **taken up 2026-11-18** (roadmap, "Own Android host"), without the cheaper step below: the goal is to drop the winit fork. The native Android app stays on the
 winit fork for now; this note records what option (b) of D-1 would involve, so the decision can
 be taken later without redoing the research.
 
