@@ -6,6 +6,11 @@ changes.
 
 ## Unreleased
 
+## 0.5.1 - 2026-11-18
+
+Android release builds: deltaui ships its R8 rules, and a permission that can't be asked (as when
+R8 removed deltaui's Java part) is an error the app can show instead of a wait that never ends.
+
 ### Added
 - `permission::try_granted` and `permission::try_request` tell a failure to ask apart from a "no": on Android, when the call into deltaui's Java part fails (as when R8 removed it from a release build), they answer `Err(reason)`. `camera::try_request_permission` likewise; `camera::scan_code` fails with `CameraError::Failed(reason)` then instead of waiting forever.
 - deltaui ships its R8/ProGuard rules: `android/proguard-rules.pro` in the crate, next to its Java part. The app template and the gallery use them; a Gradle setup of its own adds them to the release build type (see the book's Platforms chapter).
