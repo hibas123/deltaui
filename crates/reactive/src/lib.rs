@@ -13,6 +13,8 @@
 mod binding;
 mod computed;
 mod executor;
+#[cfg(feature = "devtools")]
+pub mod inspect;
 mod owner;
 mod reactive_value;
 mod resource;
@@ -36,6 +38,20 @@ pub use reactive_value::{IntoReactive, Reactive};
 pub use resource::{Action, Resource, SuspenseContext, action, resource};
 pub use runtime::{Stats, stats};
 pub use signal::{Signal, StoredValue, signal};
+
+/// Names a store's field for the devtools (`#[derive(Store)]` calls it); `show` formats the
+/// value when the field's type is `Debug`.
+#[doc(hidden)]
+pub fn __store_field<T: 'static>(
+    signal: &Signal<T>,
+    name: &'static str,
+    show: Option<fn(&T) -> String>,
+) {
+    #[cfg(feature = "devtools")]
+    signal.name_with(name, show);
+    #[cfg(not(feature = "devtools"))]
+    let _ = (signal, name, show);
+}
 pub use store::{Store, StoreVec, store};
 pub use time::{
     Easing, Instant, Lerp, Sleep, advance_clock, animate, animate_with, debounced, interval,

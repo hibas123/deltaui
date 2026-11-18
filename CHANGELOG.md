@@ -6,6 +6,9 @@ changes.
 
 ## Unreleased
 
+### Added
+- Devtools, step 1a: `deltaui_reactive`'s feature `devtools` (deltaui's `devtools`) looks into the reactive graph: `reactive::inspect::snapshot()` lists every owner, signal, memo and effect with where it was created, its owner and children, what it reads and who reads it, how often it ran and whether it waits to run. `Signal::named("count")` and `Memo::named(..)` (for `Debug` values) give a node a name and make its value visible; `#[derive(Store)]` names its fields `Type.field`, with their values when the field's type is `Debug`. `inspect::hide(&owner)` leaves the devtools' own UI out. Without the feature, `named` costs nothing (MIS-18).
+
 ## 0.4.0 - 2026-11-18
 
 Android runs on deltaui's own host on `android-activity`, with its own `InputConnection` for the

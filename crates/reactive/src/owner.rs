@@ -13,15 +13,26 @@ pub struct Owner {
 
 impl Owner {
     /// Creates a new owner as a child of the current one.
+    #[track_caller]
     pub fn new() -> Self {
-        let id = with_runtime(|rt| rt.create_node(Kind::Owner, None));
+        let origin = std::panic::Location::caller();
+        let id = with_runtime(|rt| rt.create_node(Kind::Owner, None, Some(origin)));
         Self { id }
     }
 
     /// Creates a new owner without a parent. It lives until [`Owner::dispose`] is called.
+    #[track_caller]
     pub fn new_root() -> Self {
-        let id = with_runtime(|rt| rt.with_owner(None, || rt.create_node(Kind::Owner, None)));
+        let origin = std::panic::Location::caller();
+        let id = with_runtime(|rt| {
+            rt.with_owner(None, || rt.create_node(Kind::Owner, None, Some(origin)))
+        });
         Self { id }
+    }
+
+    #[cfg(feature = "devtools")]
+    pub(crate) fn id(&self) -> NodeId {
+        self.id
     }
 
     /// Returns the current owner, if any.

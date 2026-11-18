@@ -122,7 +122,34 @@ fn expand(input: DeriveInput) -> syn::Result<TokenStream2> {
             dispose.push(quote! { <#ty as #krate::Store>::dispose_fields(fields.#ident); });
         } else {
             field_defs.push(quote! { #(#docs)* #fvis #ident: #krate::Signal<#ty> });
-            into.push(quote! { #ident: #krate::Signal::new(self.#ident) });
+            // Named `Type.field` for the devtools, with the value shown when the field's type is
+            // `Debug` (picked by autoref: the `Debug` impl wins when it applies).
+            let label = format!("{name}.{ident}");
+            into.push(quote! { #ident: {
+                let signal = #krate::Signal::new(self.#ident);
+                {
+                    struct __Probe<T>(::core::marker::PhantomData<T>);
+                    trait __ShowDebug<T> {
+                        fn show(&self) -> ::core::option::Option<fn(&T) -> ::std::string::String>;
+                    }
+                    impl<T: ::core::fmt::Debug> __ShowDebug<T> for __Probe<T> {
+                        fn show(&self) -> ::core::option::Option<fn(&T) -> ::std::string::String> {
+                            ::core::option::Option::Some(|v: &T| ::std::format!("{v:?}"))
+                        }
+                    }
+                    trait __ShowNothing<T> {
+                        fn show(&self) -> ::core::option::Option<fn(&T) -> ::std::string::String>;
+                    }
+                    impl<T> __ShowNothing<T> for &__Probe<T> {
+                        fn show(&self) -> ::core::option::Option<fn(&T) -> ::std::string::String> {
+                            ::core::option::Option::None
+                        }
+                    }
+                    let show = (&__Probe::<#ty>(::core::marker::PhantomData)).show();
+                    #krate::__store_field(&signal, #label, show);
+                }
+                signal
+            } });
             from.push(quote! { #ident: fields.#ident.get() });
             from_untracked.push(quote! { #ident: fields.#ident.get_untracked() });
             set.push(quote! { fields.#ident.set(value.#ident); });

@@ -110,6 +110,9 @@ pub(crate) struct Runtime {
     memo_runs: Cell<u64>,
     /// The work list of `mark`, kept between writes so marking allocates nothing.
     mark_stack: RefCell<Vec<(NodeId, State)>>,
+    /// Names, origins and run counts for the devtools.
+    #[cfg(feature = "devtools")]
+    info: RefCell<slotmap::SecondaryMap<NodeId, crate::inspect::Info>>,
 }
 
 thread_local! {
@@ -124,6 +127,8 @@ thread_local! {
         effect_runs: Cell::new(0),
         memo_runs: Cell::new(0),
         mark_stack: RefCell::new(Vec::new()),
+        #[cfg(feature = "devtools")]
+        info: RefCell::new(slotmap::SecondaryMap::new()),
     };
 }
 
@@ -134,7 +139,13 @@ pub(crate) fn with_runtime<R>(f: impl FnOnce(&Runtime) -> R) -> R {
 impl Runtime {
     // --- MARK: Creation
 
-    pub(crate) fn create_node(&self, kind: Kind, value: Option<Rc<dyn Any>>) -> NodeId {
+    /// `origin`: where the user created it (for the devtools).
+    pub(crate) fn create_node(
+        &self,
+        kind: Kind,
+        value: Option<Rc<dyn Any>>,
+        origin: Option<&'static std::panic::Location<'static>>,
+    ) -> NodeId {
         let parent = self.owner.get();
         let mut nodes = self.nodes.borrow_mut();
         let mut node = Node::new(kind, parent);
@@ -143,6 +154,16 @@ impl Runtime {
         if let Some(parent) = parent.and_then(|p| nodes.get_mut(p)) {
             parent.children.get_or_insert_default().insert(id);
         }
+        #[cfg(feature = "devtools")]
+        self.info.borrow_mut().insert(
+            id,
+            crate::inspect::Info {
+                origin,
+                ..Default::default()
+            },
+        );
+        #[cfg(not(feature = "devtools"))]
+        let _ = origin;
         id
     }
 
@@ -154,7 +175,7 @@ impl Runtime {
         computation: Rc<RefCell<dyn Computation>>,
         origin: Option<&'static std::panic::Location<'static>>,
     ) -> NodeId {
-        let id = self.create_node(kind, value);
+        let id = self.create_node(kind, value, origin);
         {
             let mut nodes = self.nodes.borrow_mut();
             let node = &mut nodes[id];
@@ -306,6 +327,10 @@ impl Runtime {
             &self.memo_runs
         };
         runs.set(runs.get() + 1);
+        #[cfg(feature = "devtools")]
+        if let Some(info) = self.info.borrow_mut().get_mut(id) {
+            info.runs += 1;
+        }
         // Everything owned by the previous run is dropped before re-running (Solid semantics).
         self.clean(id);
         // Marked clean *before* running, so writes during the run can mark it dirty again.
@@ -471,6 +496,8 @@ impl Runtime {
             }
             node
         };
+        #[cfg(feature = "devtools")]
+        self.info.borrow_mut().remove(id);
         // User values are dropped without the arena borrowed.
         drop(removed);
     }
@@ -501,6 +528,114 @@ impl Runtime {
             current = node.parent;
         }
         None
+    }
+
+    // --- MARK: Devtools
+
+    /// Names a node and, with `show`, makes its value visible to the devtools.
+    #[cfg(feature = "devtools")]
+    pub(crate) fn devtools_name(&self, id: NodeId, name: &str, show: Option<crate::inspect::Show>) {
+        if let Some(info) = self.info.borrow_mut().get_mut(id) {
+            info.name = Some(name.into());
+            info.show = show;
+        }
+    }
+
+    #[cfg(feature = "devtools")]
+    pub(crate) fn devtools_hide(&self, id: NodeId) {
+        if let Some(info) = self.info.borrow_mut().get_mut(id) {
+            info.hidden = true;
+        }
+    }
+
+    #[cfg(feature = "devtools")]
+    pub(crate) fn devtools_is_hidden(&self, id: NodeId) -> bool {
+        let nodes = self.nodes.borrow();
+        let info = self.info.borrow();
+        let mut cur = Some(id);
+        while let Some(i) = cur {
+            if info.get(i).is_some_and(|n| n.hidden) {
+                return true;
+            }
+            cur = nodes.get(i).and_then(|n| n.parent);
+        }
+        false
+    }
+
+    /// The graph without values, and for each named node: its index, how to show it and the
+    /// stored value (shown by the caller with nothing borrowed).
+    #[cfg(feature = "devtools")]
+    #[allow(clippy::type_complexity)]
+    pub(crate) fn devtools_snapshot(
+        &self,
+    ) -> (
+        Vec<crate::inspect::GraphNode>,
+        Vec<(usize, crate::inspect::Show, Rc<dyn Any>)>,
+    ) {
+        use crate::inspect::{GraphNode, id_of, kind_of};
+        let nodes = self.nodes.borrow();
+        let info = self.info.borrow();
+        // Hidden: a node marked hidden or anything below one. Roots first, then down the tree,
+        // so parents come before their children.
+        let hidden = |id: NodeId| {
+            let mut cur = Some(id);
+            while let Some(i) = cur {
+                if info.get(i).is_some_and(|n| n.hidden) {
+                    return true;
+                }
+                cur = nodes.get(i).and_then(|n| n.parent);
+            }
+            false
+        };
+        let mut out = Vec::new();
+        let mut shows = Vec::new();
+        let mut stack: Vec<NodeId> = nodes
+            .iter()
+            .filter(|(_, n)| n.parent.is_none_or(|p| !nodes.contains_key(p)))
+            .map(|(id, _)| id)
+            .collect();
+        stack.reverse();
+        while let Some(id) = stack.pop() {
+            let Some(node) = nodes.get(id) else { continue };
+            if hidden(id) {
+                continue;
+            }
+            let children: Vec<NodeId> = node
+                .children
+                .as_deref()
+                .map(|c| c.iter().copied().filter(|&c| !hidden(c)).collect())
+                .unwrap_or_default();
+            let i = info.get(id);
+            if let Some(i) = i
+                && let (Some(show), Some(value)) = (&i.show, &node.value)
+            {
+                shows.push((out.len(), show.clone(), value.clone()));
+            }
+            out.push(GraphNode {
+                id: id_of(id),
+                kind: kind_of(node.kind),
+                name: i.and_then(|i| i.name.as_deref().map(str::to_owned)),
+                origin: i.and_then(|i| i.origin),
+                parent: node.parent.map(id_of),
+                children: children.iter().map(|&c| id_of(c)).collect(),
+                sources: node
+                    .sources()
+                    .map(|s| s.iter().map(|&s| id_of(s)).collect())
+                    .unwrap_or_default(),
+                subscribers: node
+                    .subscribers
+                    .iter()
+                    .copied()
+                    .filter(|&s| !hidden(s))
+                    .map(id_of)
+                    .collect(),
+                runs: i.map_or(0, |i| i.runs),
+                stale: node.state != State::Clean,
+                value: None,
+            });
+            stack.extend(children.into_iter().rev());
+        }
+        (out, shows)
     }
 
     pub(crate) fn node_count(&self) -> usize {

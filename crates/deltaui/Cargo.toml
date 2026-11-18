@@ -168,6 +168,11 @@ camera = ["qr", "permission", "dep:ndk-sys", "dep:v4l", "dep:zune-jpeg", "dep:wi
 ## `debug`: a debug overlay (F12) with the box of every node, flashes where nodes are drawn
 ## anew, the style layers of the node under the pointer and per-frame counters.
 debug-overlay = []
+## `devtools`: an inspector (Ctrl+Shift+I) in its own window (a floating panel on the web and on
+## Android): the widget tree with each node's box, role, text and style layers, the reactive graph
+## (owners, signals, memos and effects with what they read, how often they ran and where they were
+## made) and the values of named signals and stores. Implies `debug-overlay`.
+devtools = ["debug-overlay", "deltaui_reactive/devtools"]
 default = ["web-gpu", "web-webgl", "web-bold-font", "image-jpeg", "image-webp", "image-gif"]
 
 [dev-dependencies]

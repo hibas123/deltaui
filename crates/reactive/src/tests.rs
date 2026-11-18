@@ -563,3 +563,82 @@ fn tasks_spawned_by_a_handler_finish_after_its_component_is_gone() {
     run_tasks();
     assert!(!flag.get());
 }
+
+#[cfg(feature = "devtools")]
+mod devtools {
+    use crate::inspect::{GraphNode, NodeKind, snapshot};
+    use crate::*;
+
+    fn find<'a>(graph: &'a [GraphNode], name: &str) -> &'a GraphNode {
+        graph
+            .iter()
+            .find(|n| n.name.as_deref() == Some(name))
+            .unwrap_or_else(|| panic!("no node named {name}"))
+    }
+
+    #[test]
+    fn the_snapshot_shows_the_graph_with_origins_runs_and_values() {
+        let ((), owner) = create_root(|| {
+            let count = signal(2).named("count");
+            let line = line!() + 1;
+            let doubled = memo(move || count.get() * 2).named("doubled");
+            let log = signal(String::new());
+            effect(move || log.set(format!("{}", doubled.get())));
+            count.set(5);
+
+            let graph = snapshot();
+            let c = find(&graph, "count");
+            let d = find(&graph, "doubled");
+            assert_eq!((c.kind, d.kind), (NodeKind::Signal, NodeKind::Memo));
+            assert_eq!(c.value.as_deref(), Some("5"));
+            assert_eq!(d.value.as_deref(), Some("10"));
+            assert_eq!(d.sources, [c.id]);
+            assert_eq!(c.subscribers, [d.id]);
+            assert_eq!(d.runs, 2);
+            let at = d.origin.expect("memos know where they were made");
+            assert!(at.file().ends_with("tests.rs") && at.line() == line);
+
+            // The effect reads the memo and ran twice; the unnamed signal shows no value.
+            let e = graph
+                .iter()
+                .find(|n| n.kind == NodeKind::Effect && n.sources == [d.id])
+                .unwrap();
+            assert_eq!(e.runs, 2);
+            let unnamed = graph
+                .iter()
+                .find(|n| n.kind == NodeKind::Signal && n.name.is_none() && n.parent == c.parent)
+                .unwrap();
+            assert!(unnamed.value.is_none());
+            // Parents come before their children.
+            let parent = graph.iter().position(|n| Some(n.id) == c.parent).unwrap();
+            let child = graph.iter().position(|n| n.id == c.id).unwrap();
+            assert!(parent < child);
+        });
+        owner.dispose();
+        assert!(
+            snapshot()
+                .iter()
+                .all(|n| n.name.as_deref() != Some("count"))
+        );
+    }
+
+    #[test]
+    fn hidden_owners_are_left_out() {
+        let ((), root) = create_root(|| {
+            let shared = signal(1).named("shared");
+            let tools = Owner::new();
+            tools.with(|| {
+                let _own = signal(0).named("tools-own");
+                effect(move || {
+                    shared.get();
+                });
+            });
+            inspect::hide(&tools);
+            let graph = snapshot();
+            assert!(graph.iter().all(|n| n.name.as_deref() != Some("tools-own")));
+            let s = find(&graph, "shared");
+            assert!(s.subscribers.is_empty(), "the hidden effect isn't listed");
+        });
+        root.dispose();
+    }
+}

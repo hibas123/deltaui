@@ -31,6 +31,7 @@ pub struct Memo<T> {
 /// dialog.set(Dialog::Open);
 /// assert!(open.get());
 /// ```
+#[track_caller]
 pub fn memo<T: PartialEq + 'static>(f: impl FnMut() -> T + 'static) -> Memo<T> {
     Memo::new(f)
 }
@@ -55,6 +56,7 @@ impl<T: PartialEq, F: FnMut() -> T> Computation for MemoComputation<T, F> {
 
 impl<T: PartialEq + 'static> Memo<T> {
     /// Creates a memo; the computation runs immediately.
+    #[track_caller]
     pub fn new(f: impl FnMut() -> T + 'static) -> Self {
         let value = Rc::new(RefCell::new(None));
         let computation = Rc::new(RefCell::new(MemoComputation {
@@ -62,7 +64,10 @@ impl<T: PartialEq + 'static> Memo<T> {
             value: value.clone(),
         }));
         let erased: Rc<dyn Any> = value;
-        let id = with_runtime(|rt| rt.create_computed(Kind::Memo, Some(erased), computation, None));
+        let origin = std::panic::Location::caller();
+        let id = with_runtime(|rt| {
+            rt.create_computed(Kind::Memo, Some(erased), computation, Some(origin))
+        });
         Self {
             id,
             _marker: PhantomData,
@@ -97,6 +102,27 @@ impl<T: 'static> Memo<T> {
     #[track_caller]
     pub fn with_untracked<R>(&self, f: impl FnOnce(&T) -> R) -> R {
         crate::owner::untrack(|| self.with(f))
+    }
+
+    /// Gives the memo a name for the devtools, which then show its value. Costs nothing
+    /// without deltaui's `devtools` feature.
+    #[must_use]
+    pub fn named(self, name: &'static str) -> Self
+    where
+        T: fmt::Debug,
+    {
+        #[cfg(feature = "devtools")]
+        {
+            let show: crate::inspect::Show = Rc::new(|value: &dyn Any| {
+                let cell = value.downcast_ref::<RefCell<Option<T>>>()?;
+                let value = cell.try_borrow().ok()?;
+                value.as_ref().map(|v| format!("{v:?}"))
+            });
+            with_runtime(|rt| rt.devtools_name(self.id, name, Some(show)));
+        }
+        #[cfg(not(feature = "devtools"))]
+        let _ = name;
+        self
     }
 
     /// Disposes the memo; reading it afterwards panics.

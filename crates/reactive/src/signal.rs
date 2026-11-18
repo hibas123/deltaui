@@ -30,13 +30,46 @@ impl<T: 'static> Signal<T> {
     #[track_caller]
     pub fn new(value: T) -> Self {
         let value: Rc<dyn Any> = Rc::new(RefCell::new(value));
-        let id = with_runtime(|rt| rt.create_node(Kind::Signal, Some(value)));
+        let origin = std::panic::Location::caller();
+        let id = with_runtime(|rt| rt.create_node(Kind::Signal, Some(value), Some(origin)));
         Self {
             id,
             #[cfg(debug_assertions)]
             origin: Some(std::panic::Location::caller()),
             _marker: PhantomData,
         }
+    }
+
+    /// Gives the signal a name for the devtools, which then show its value. Costs nothing
+    /// without deltaui's `devtools` feature.
+    ///
+    /// ```
+    /// # use deltaui_reactive::*;
+    /// let count = signal(0).named("count");
+    /// # let _ = count;
+    /// ```
+    #[must_use]
+    pub fn named(self, name: &'static str) -> Self
+    where
+        T: fmt::Debug,
+    {
+        #[cfg(feature = "devtools")]
+        self.name_with(name, Some(|v: &T| format!("{v:?}")));
+        #[cfg(not(feature = "devtools"))]
+        let _ = name;
+        self
+    }
+
+    #[cfg(feature = "devtools")]
+    pub(crate) fn name_with(&self, name: &str, show: Option<fn(&T) -> String>) {
+        let show = show.map(|show| -> crate::inspect::Show {
+            Rc::new(move |value: &dyn Any| {
+                let cell = value.downcast_ref::<RefCell<T>>()?;
+                let value = cell.try_borrow().ok()?;
+                Some(show(&value))
+            })
+        });
+        with_runtime(|rt| rt.devtools_name(self.id, name, show));
     }
 
     pub(crate) fn from_id(id: NodeId) -> Self {

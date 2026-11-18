@@ -10,6 +10,11 @@ readme = "README.md"
 categories.workspace = true
 keywords = ["signals", "reactive", "solid", "async", "fine-grained"]
 
+[features]
+## `inspect`: a snapshot of the reactive graph for devtools (where each node was created, what it
+## reads, how often it ran, the values of named signals and memos). Without it, `named` is free.
+devtools = []
+
 [dependencies]
 slotmap.workspace = true
 indexmap = { version = "2", default-features = false, features = ["std"] }
