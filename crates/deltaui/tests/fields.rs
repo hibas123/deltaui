@@ -355,3 +355,70 @@ fn tapping_a_button_while_composing_commits_the_word() {
     h.type_text("s");
     assert_eq!(value.get(), "milks");
 }
+
+/// `submit_on_enter`: Enter submits, Shift+Enter and Enter while composing don't; Ctrl+Enter
+/// still does. Without it Enter starts a new line.
+#[test]
+fn text_area_submit_on_enter() {
+    use deltaui::{Modifiers, NamedKey};
+    let value = signal(String::new());
+    let sent = signal(Vec::<String>::new());
+    let mut h = Harness::with_size(300, 160, move || {
+        column((
+            text_area(value)
+                .submit_on_enter()
+                .on_submit(move |t| sent.update(|s| s.push(t))),
+            text_area(signal(String::new())).on_submit(move |t| sent.update(|s| s.push(t))),
+        ))
+        .style(|s| s.padding(16.0))
+    });
+    let (chat, plain) = (h.inputs()[0], h.inputs()[1]);
+    h.click(chat);
+    h.type_text("hi");
+    h.press_key_with(NamedKey::Enter, Modifiers::SHIFT);
+    h.type_text("there");
+    assert_eq!(value.get_untracked(), "hi\nthere");
+    assert!(sent.get_untracked().is_empty());
+    h.press_key(NamedKey::Enter);
+    assert_eq!(sent.get_untracked(), ["hi\nthere"]);
+    assert_eq!(value.get_untracked(), "hi\nthere", "no new line");
+    let action = if cfg!(target_os = "macos") {
+        Modifiers::META
+    } else {
+        Modifiers::CONTROL
+    };
+    h.press_key_with(NamedKey::Enter, action);
+    assert_eq!(sent.get_untracked().len(), 2);
+    // A word the input method composes takes the Enter.
+    deltaui::low_level::preedit(h.window(), "wor", Some((3, 3)));
+    h.press_key(NamedKey::Enter);
+    assert_eq!(sent.get_untracked().len(), 2);
+    deltaui::low_level::preedit(h.window(), "", None);
+    // Without the option Enter starts a new line, Ctrl+Enter submits.
+    h.click(plain);
+    h.type_text("a");
+    h.press_key(NamedKey::Enter);
+    assert_eq!(sent.get_untracked().len(), 2);
+    h.press_key_with(NamedKey::Enter, action);
+    assert_eq!(sent.get_untracked()[2], "a\n");
+}
+
+/// A fixed height doesn't stop a field from shrinking along a row: a text area beside a button
+/// in a narrow row leaves the button room.
+#[test]
+fn a_fixed_height_still_shrinks_along_a_row() {
+    let mut h = Harness::with_size(240, 120, || {
+        row((
+            text_area(signal(String::new()))
+                .style(|s| s.height(60.0))
+                .flex(1.0),
+            button("Send"),
+        ))
+        .style(|s| s.gap(8.0).padding(10.0))
+    });
+    h.render();
+    let area = h.rect_of(h.inputs()[0]);
+    let send = h.rect_of(h.find_text("Send").unwrap());
+    assert!(send.x1 <= 230.5, "the button is cut off: {send:?}");
+    assert!(area.x1 <= send.x0, "{area:?} overlaps {send:?}");
+}

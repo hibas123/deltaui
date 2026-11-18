@@ -220,6 +220,27 @@ pub fn text_area(value: impl Into<deltaui_reactive::Binding<String>>) -> TextAre
 text_field_options!(TextAreaView);
 field_view!(TextAreaView);
 
+impl TextAreaView {
+    /// Enter calls [`on_submit`](Self::on_submit) and Shift+Enter starts a new line, as in a
+    /// chat's message field (Ctrl+Enter, Cmd+Enter on macOS, submits as well). While the input
+    /// method composes a word, Enter goes to it. The Enter of an on-screen keyboard (Android's)
+    /// still starts a new line: there the app submits with a button of its own. (In a browser
+    /// an on-screen keyboard's Enter can't be told apart, and submits.)
+    ///
+    /// ```no_run
+    /// # use deltaui::prelude::*;
+    /// # fn main() {
+    /// let message = signal(String::new());
+    /// let send = move |text: String| message.set(String::new());
+    /// let field = ui! { text_area(message, placeholder: "Message", on_submit: send).submit_on_enter() };
+    /// # }
+    /// ```
+    pub fn submit_on_enter(mut self) -> Self {
+        self.cfg.submit_on_enter = true;
+        self
+    }
+}
+
 // --- MARK: Password
 
 /// A password field bound to `value`: shows dots, with a button to reveal the text.

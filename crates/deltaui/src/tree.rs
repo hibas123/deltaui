@@ -1220,7 +1220,9 @@ impl Tree {
             let Some(dim) = dim else { continue };
             let v = match dim {
                 Dim::Fixed(l) => {
-                    blocked = true;
+                    // A fixed size along the parent's main axis doesn't shrink; one across it
+                    // (the height of a field in a row) leaves the other free to.
+                    blocked |= is_x == main_is_x;
                     length(l.get() as f32)
                 }
                 Dim::Ratio(r) => percent(r as f32),

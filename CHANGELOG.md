@@ -6,6 +6,14 @@ changes.
 
 ## Unreleased
 
+### Added
+- `text_area(..).submit_on_enter()`: Enter calls `on_submit`, Shift+Enter starts a new line (Ctrl+Enter still submits). While the input method composes a word, Enter goes to it; Android's on-screen keyboard keeps its Enter for new lines (its key events are told apart from a hardware keyboard's).
+- Gallery: a message field on the Inputs page that sends with Enter.
+
+### Fixed
+- A fixed height kept a node from shrinking along a row (and a fixed width along a column): a text area with a height beside a button in a narrow row pushed the button out. Only a fixed size along the row's own direction keeps it from shrinking now.
+- Android: when the app put a new text into a field (cleared it after sending, say), the keyboard kept the word it knew and offered it again; it starts over now, as with `setText` in Android's own fields.
+
 ## 0.5.1 - 2026-11-18
 
 Android release builds: deltaui ships its R8 rules, and a permission that can't be asked (as when

@@ -11,6 +11,8 @@ pub fn inputs() -> impl View {
     let plan = signal("pro");
     let country = signal(0usize);
     let seats = signal(3i32);
+    let message = signal(String::new());
+    let sent = signal(String::from("nothing sent yet"));
     const COUNTRIES: [&str; 4] = ["Germany", "France", "Japan", "Brazil"];
 
     let summary = move || {
@@ -52,6 +54,19 @@ pub fn inputs() -> impl View {
                 checkbox_demo(),
                 progress(move || Some(volume.get()), style: { fill_width }),
                 text(summary, style: { color: theme().accent }).wrap(),
+                // As in a chat: Enter sends, Shift+Enter starts a new line (on a phone's
+                // on-screen keyboard Enter is a new line, the button sends).
+                row(style: { gap: 8.0 }) {
+                    text_area(message, placeholder: "Message (Enter sends)", on_submit: move |t: String| {
+                        sent.set(format!("sent: {}", t.replace('\n', " / ")));
+                        message.set(String::new());
+                    }, style: { height: 60.0, min_width: 0.0 }, flex: 1.0).submit_on_enter(),
+                    button("Send", on_click: move || {
+                        sent.set(format!("sent: {}", message.get_untracked().replace('\n', " / ")));
+                        message.set(String::new());
+                    }),
+                },
+                text(move || sent.get()).wrap(),
                 files_and_clipboard(),
             }
         }

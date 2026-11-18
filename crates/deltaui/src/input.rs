@@ -1050,6 +1050,26 @@ pub fn wheel(win: WinId, x: f64, y: f64, dx: f64, dy: f64) -> bool {
     handled
 }
 
+thread_local! {
+    /// The key being routed comes from an on-screen keyboard (see [`key_from_soft_keyboard`]).
+    static SOFT_KEY: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Like [`key`], for a key an on-screen keyboard sent (Android's soft keyboard): fields can tell
+/// it apart from a hardware keyboard's, as `text_area(..).submit_on_enter()` does for Enter.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub(crate) fn key_from_soft_keyboard(win: WinId, ev: &KeyboardEvent) -> bool {
+    let was = SOFT_KEY.with(|s| s.replace(true));
+    let handled = key(win, ev);
+    SOFT_KEY.with(|s| s.set(was));
+    handled
+}
+
+/// Whether the key being routed comes from an on-screen keyboard.
+pub(crate) fn is_soft_keyboard_key() -> bool {
+    SOFT_KEY.with(Cell::get)
+}
+
 /// Routes a key event: focused node and its ancestors first, then Tab traversal and the
 /// Enter/Space activation of buttons. Returns whether it was used.
 pub fn key(win: WinId, ev: &KeyboardEvent) -> bool {
@@ -1305,6 +1325,10 @@ pub(crate) struct TextBridge {
     /// Counts the changes of text and selection, so a host copies them only when they change.
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
     pub revision: Rc<Cell<u64>>,
+    /// Counts the texts the app put in (through the value), as opposed to edits by the user:
+    /// a keyboard has to start over with such a text, as Android's own fields do on `setText`.
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    pub replaced: Rc<Cell<u64>>,
     pub keyboard: crate::ime::Keyboard,
     pub autofill: Option<crate::ime::Autofill>,
 }

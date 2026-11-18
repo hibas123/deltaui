@@ -39,6 +39,8 @@ pub(crate) struct EditorConfig {
     pub password: bool,
     pub placeholder: Option<TextSource>,
     pub on_submit: Option<Rc<dyn Fn(String)>>,
+    /// In a text area: Enter submits, Shift+Enter starts a new line.
+    pub submit_on_enter: bool,
     pub on_cancel: Option<Rc<dyn Fn()>>,
     pub on_change: Option<Rc<dyn Fn(String)>>,
     pub font_size: Option<f32>,
@@ -63,6 +65,7 @@ impl EditorConfig {
             password: false,
             placeholder: None,
             on_submit: None,
+            submit_on_enter: false,
             on_cancel: None,
             on_change: None,
             font_size: None,
@@ -619,6 +622,7 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
     let keyboard = cfg.keyboard();
     // Counts changes of text and selection (for hosts that mirror the field).
     let revision = Rc::new(std::cell::Cell::new(0u64));
+    let replaced = Rc::new(std::cell::Cell::new(0u64));
     let ed = Rc::new(RefCell::new(Ed::new(&cfg)));
     {
         let mut e = ed.borrow_mut();
@@ -691,11 +695,13 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
     {
         let ed = ed.clone();
         let revision = revision.clone();
+        let replaced = replaced.clone();
         Effect::new(move || {
             let v = value.get();
             let differs = ed.borrow().text() != v;
             if differs {
                 revision.set(revision.get() + 1);
+                replaced.set(replaced.get() + 1);
                 ed.borrow_mut().set_text(&v);
                 crate::ime::set_context(&ed.borrow().text());
                 touch(leaf, true);
@@ -734,6 +740,7 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
     );
 
     let on_submit = cfg.on_submit.clone();
+    let submit_on_enter = cfg.submit_on_enter;
     let on_cancel = cfg.on_cancel.clone();
     let on_change = cfg.on_change.clone();
 
@@ -1207,8 +1214,15 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
                         edited = true;
                     }
                     Key::Named(NamedKey::Enter) => {
-                        // In a text area, Ctrl+Enter (Cmd+Enter) submits.
-                        if e.multiline && !e.read_only && !(action && on_submit.is_some()) {
+                        // In a text area, Ctrl+Enter (Cmd+Enter) submits, and with
+                        // `submit_on_enter` Enter too, but not Shift+Enter or an on-screen
+                        // keyboard's Enter (there it means a new line).
+                        let submits = on_submit.is_some()
+                            && (action
+                                || submit_on_enter
+                                    && !shift
+                                    && !crate::input::is_soft_keyboard_key());
+                        if e.multiline && !e.read_only && !submits {
                             e.insert("\n");
                             edited = true;
                         } else {
@@ -1559,6 +1573,7 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
                 )
             },
             revision: revision.clone(),
+            replaced,
             keyboard,
             autofill: cfg.autofill,
         },

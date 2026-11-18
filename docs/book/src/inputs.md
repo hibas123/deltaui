@@ -49,7 +49,11 @@ let v = slider(volume, 0.0..=1.0).on_change(move |v| {
 
 `text_input`, `text_area`, `password_input` and `search_field` share their options:
 `placeholder`, `on_submit`, `on_cancel`, `on_change`, `mono`, `family`, `font_size`, `read_only`
-and `autofocus`. In a text area, Ctrl+Enter (Cmd+Enter) submits.
+and `autofocus`. In a text area, Ctrl+Enter (Cmd+Enter) submits. With `.submit_on_enter()`
+Enter submits too and Shift+Enter starts a new line, as in a chat's message field; while the
+input method composes a word Enter goes to it, and Android's on-screen keyboard keeps its Enter
+for new lines (a send button submits there). In a browser an on-screen keyboard's Enter can't be
+told apart from a hardware one's, so it submits as well.
 
 ```rust,no_run
 # use deltaui::prelude::*;

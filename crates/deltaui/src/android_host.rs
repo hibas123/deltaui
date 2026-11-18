@@ -650,7 +650,10 @@ impl Host {
                 // Done, Go, Search: an Enter key press, so `on_submit` works.
                 ImeEvent::Action => {
                     for state in [KeyState::Down, KeyState::Up] {
-                        input::key(self.win, &named(NamedKey::Enter, Code::Enter, state));
+                        input::key_from_soft_keyboard(
+                            self.win,
+                            &named(NamedKey::Enter, Code::Enter, state),
+                        );
                     }
                 }
                 ImeEvent::Menu(id) => {
@@ -689,6 +692,7 @@ impl Host {
                     crate::android::take_ime_restart();
                     self.editor.node = Some(node);
                     self.editor.synced = bridge.revision.get();
+                    self.editor.replaced = bridge.replaced.get();
                     self.editor.composing = false;
                     self.editor.keyboard_text = text;
                 }
@@ -715,10 +719,15 @@ impl Host {
                         self.editor.synced = revision;
                         let text = (bridge.text)();
                         let selection = utf16_selection(&text, (bridge.selection)());
-                        // A new text under a word being composed: the keyboard has to forget
-                        // the word.
-                        let restart =
-                            restart || (self.editor.composing && text != self.editor.keyboard_text);
+                        // A new text under a word being composed, or one the app put in
+                        // (cleared after sending, say): the keyboard has to forget the word it
+                        // knows, as with `setText` in Android's own fields.
+                        let replaced = bridge.replaced.get();
+                        let restart = restart
+                            || replaced != self.editor.replaced
+                                && text != self.editor.keyboard_text
+                            || (self.editor.composing && text != self.editor.keyboard_text);
+                        self.editor.replaced = replaced;
                         if restart {
                             self.editor.composing = false;
                         }
@@ -951,7 +960,13 @@ impl Host {
             repeat: key.repeat_count() > 0,
             is_composing: false,
         };
-        input::key(self.win, &event);
+        // The soft keyboard's keys (its Enter, Backspace) come as key events too, flagged or
+        // from the virtual keyboard device.
+        if key.flags().soft_keyboard() || key.device_id() == VIRTUAL_KEYBOARD {
+            input::key_from_soft_keyboard(self.win, &event);
+        } else {
+            input::key(self.win, &event);
+        }
         self.pump();
         // Back acts as Escape (closes the drawer, dialog or popup on top); if the app doesn't
         // use it, the app goes to the background.
@@ -1011,6 +1026,9 @@ fn modifiers_of(meta: MetaState) -> Modifiers {
     m
 }
 
+/// The device id of key events the soft keyboard sends (`KeyCharacterMap.VIRTUAL_KEYBOARD`).
+const VIRTUAL_KEYBOARD: i32 = -1;
+
 /// A key press or release of a named key without modifiers (what the soft keyboard sends).
 fn named(key: NamedKey, code: Code, state: KeyState) -> KeyboardEvent {
     KeyboardEvent {
@@ -1043,6 +1061,8 @@ struct Editor {
     keyboard_text: String,
     /// The keyboard is composing a word.
     composing: bool,
+    /// The field's count of texts the app put in, as last seen (see `TextBridge::replaced`).
+    replaced: u64,
     /// A field took the focus (with its kind) or lost it; waits for the field's bridge.
     wanted: Option<Option<crate::ime::Keyboard>>,
 }
