@@ -739,9 +739,17 @@ impl crate::view::Widget for SplitView {
         let styled = crate::view::apply_style(Element::new(divider), Some(Rc::new(style)));
         let _ = styled;
         let frac2 = frac.clone();
+        // The divider follows the pointer only between press and release: hovering over it
+        // doesn't move it.
+        let dragging = Cell::new(false);
         with_tree(|t| {
             t.handlers_mut(divider).pointer = Some(Rc::new(move |p: &Ptr| {
-                if p.phase == Phase::Move || p.phase == Phase::Down {
+                match p.phase {
+                    Phase::Down => dragging.set(true),
+                    Phase::Up | Phase::Cancel => dragging.set(false),
+                    _ => {}
+                }
+                if dragging.get() && matches!(p.phase, Phase::Move | Phase::Down) {
                     with_tree(|t| {
                         let r = t.rect_of(root);
                         let f = if vertical {
