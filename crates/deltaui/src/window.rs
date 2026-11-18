@@ -24,6 +24,7 @@
     allow(unused_imports, dead_code)
 )]
 
+use crate::tree::with_tree;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -669,8 +670,16 @@ impl WindowHandle {
     /// Whether the insets differ from the ones before.
     #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     pub(crate) fn report_safe_area(&self, insets: Insets) -> bool {
-        let changed = self.safe_area.with_untracked(|old| *old != insets);
+        let (changed, grew) = self
+            .safe_area
+            .with_untracked(|old| (*old != insets, insets.bottom > old.bottom));
         self.safe_area.set_if_changed(insets);
+        // The keyboard came up (or got taller): the focused field goes above it once the
+        // window's content has been laid out in the room that is left (set after the insets,
+        // whose effects may lay out on the way).
+        if grew {
+            with_tree(|t| t.reveal_focus_after_layout = true);
+        }
         changed
     }
 

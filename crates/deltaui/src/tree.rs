@@ -428,6 +428,8 @@ pub struct Tree {
     pub(crate) moving: crate::motion::Moving,
     /// Nodes built inside [`themed`](crate::themed): the theme they are painted with.
     pub(crate) theme_of: HashMap<NodeId, deltaui_reactive::Signal<crate::Theme>>,
+    /// The soft keyboard came up: after the next layout, scroll the focused node into view.
+    pub(crate) reveal_focus_after_layout: bool,
 }
 
 /// How many structure styles `Tree::shared_base` remembers.
@@ -525,6 +527,7 @@ impl Tree {
             styles: Vec::new(),
             moving: Default::default(),
             theme_of: HashMap::new(),
+            reveal_focus_after_layout: false,
         }
     }
 
@@ -2025,6 +2028,12 @@ impl Tree {
                 let (_, my) = self.scroll_max(n);
                 self.node_mut(n).scroll.1 = my;
             }
+        }
+        if std::mem::take(&mut self.reveal_focus_after_layout)
+            && let Some(focused) = self.win(win).focused
+            && self.exists(focused)
+        {
+            self.reveal(focused);
         }
         #[cfg(feature = "testing")]
         crate::testing::flush_fill_width();

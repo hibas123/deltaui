@@ -999,6 +999,16 @@ impl Harness {
         })
     }
 
+    /// Reports the window's safe area (system bars, cutout and soft keyboard), as a phone does
+    /// when the keyboard comes up: `Insets { bottom: 300.0, ..Default::default() }`.
+    pub fn set_safe_area(&mut self, insets: crate::Insets) {
+        if let Some(h) = crate::window::handle_of(self.key) {
+            h.report_safe_area(insets);
+        }
+        with_tree(|t| t.mark_all_dirty());
+        self.pump();
+    }
+
     pub fn resize(&mut self, width: u32, height: u32) {
         self.size = (width, height);
         with_tree(|t| t.resize(self.win, (width as f32, height as f32), 1.0));

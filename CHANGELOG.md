@@ -7,6 +7,7 @@ changes.
 ## Unreleased
 
 ### Added
+- When the soft keyboard comes up (or gets taller), the focused field is scrolled above it, once the content has been laid out in the room that is left. `Harness::set_safe_area` reports a safe area in tests, as a phone does when its keyboard opens (Android host, step 1).
 - `deltaui::draw`: deltaui's own painter for `canvas` (decision D-2, FORK-07). `fill` and `stroke` take kurbo shapes and peniko brushes as before and end in `.draw()` (with `transform`, `even_odd`, `brush_transform`); `fill_rect`; `image(image, transform)`; `shadow(rect, radius, blur, color)`; `text(str, at, size, color)` and `draw::text_size`; `with_clip`, `with_opacity` and `with_transform` nest. No `imaging` type appears in it, so the drawing crate can change below without breaking a canvas.
 
 ### Changed
