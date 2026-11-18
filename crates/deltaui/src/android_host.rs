@@ -293,10 +293,38 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
     Ok(())
 }
 
-/// Physical pixels per logical pixel: the configuration's density over Android's 160 dpi.
+/// Physical pixels per logical pixel: the density of the window over Android's 160 dpi.
+///
+/// The activity's own configuration is asked first: it follows the display the window is on
+/// (an external one in desktop mode has another density than the phone), where the native
+/// configuration may still hold the one of the phone's display.
 fn scale_of(app: &AndroidApp) -> f64 {
-    app.config()
-        .density()
+    let native = app.config().density();
+    let java = crate::android::with_activity(|env, activity| {
+        let res = env
+            .call_method(
+                activity,
+                "getResources",
+                "()Landroid/content/res/Resources;",
+                &[],
+            )?
+            .l()?;
+        let config = env
+            .call_method(
+                &res,
+                "getConfiguration",
+                "()Landroid/content/res/Configuration;",
+                &[],
+            )?
+            .l()?;
+        env.get_field(&config, "densityDpi", "I")?.i()
+    })
+    .and_then(|d| u32::try_from(d).ok())
+    .filter(|d| *d > 0);
+    if java.is_some() && java != native {
+        eprintln!("deltaui: density {java:?} dpi (activity) vs {native:?} (native config)");
+    }
+    java.or(native)
         .map(|dpi| dpi as f64 / 160.0)
         .unwrap_or(1.0)
         .max(0.1)

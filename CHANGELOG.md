@@ -6,6 +6,11 @@ changes.
 
 ## Unreleased
 
+- Android: the scale follows the window to another display. The density came from the native
+  configuration, which keeps the value of the display the app started on; moved to an external
+  display in desktop mode (or started on the phone and shown there), everything stayed too large.
+  It now asks the activity's own configuration, which follows the display.
+
 ## 0.5.2 - 2026-11-18
 
 A text area that sends with Enter (`submit_on_enter`, Shift+Enter for a new line), a layout fix
