@@ -11,6 +11,7 @@ changes.
 
 ### Fixed
 - `split`: the divider followed the mouse when it only passed over it; it moves only while dragged now.
+- `image_async`: a picture taller than its box (a portrait photo in a landscape box) grew the box and ran out of it; it fits the box now, with the fit (`Cover`, `Contain`, ...) deciding what shows.
 - A slider changed its value when the mouse only passed over it; it follows the pointer only from the press to the release now.
 - A scroll offset follows content that shrinks: switching a scrolled page to a shorter one no longer leaves it scrolled past the end, out of reach.
 - `split` no longer stops a pane that scrolls itself (a list, a tree, a table, `scroll(..)`) from scrolling: it clipped the pane by replacing its `overflow: scroll`.

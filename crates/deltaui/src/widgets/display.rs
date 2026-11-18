@@ -467,7 +467,9 @@ impl crate::view::Widget for AsyncImageView {
         });
         let (placeholder, error, alt, fit, tint) =
             (self.placeholder, self.error, self.alt, self.fit, self.tint);
-        crate::control::dynamic(
+        // A box of its own for the caller's size; what is shown (spinner, image, error) lives
+        // inside it and can't grow it.
+        crate::widgets::container(crate::control::dynamic(
             move || state.get(),
             move |loading| match loading {
                 Loading::Pending => match &placeholder {
@@ -485,15 +487,24 @@ impl crate::view::Widget for AsyncImageView {
                     if let Some(tint) = tint.clone() {
                         view = view.tint_with(move || tint());
                     }
-                    // The box the caller sized is the image's box.
-                    crate::view::ViewExt::style(view, |s| s.fill_width().fill_height()).into_any()
+                    // The box the caller sized is the image's box: it fills it and may shrink
+                    // below the picture's natural size (a tall photo in a wide box), so the fit
+                    // decides what shows.
+                    let element = crate::view::ViewExt::style(view, |s| {
+                        s.fill_width().fill_height().min_width(0.0).min_height(0.0)
+                    })
+                    .build();
+                    // An image doesn't shrink on its own (its natural size is its minimum).
+                    with_tree(|t| t.set_base(element.id, |b| b.flex_shrink = 1.0));
+                    element.into_any()
                 }
                 Loading::Failed(e) => match &error {
                     Some(view) => view(e),
                     None => crate::widgets::empty().into_any(),
                 },
             },
-        )
+        ))
+        .clip()
         .build()
     }
 
