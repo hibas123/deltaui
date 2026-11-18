@@ -23,7 +23,8 @@ pub fn lists() -> impl View {
                                 text("Row number {i}"),
                             }
                         },
-                        style: { size: (cap(480.0), 360.0) },
+                        // As wide as the card, so the scroll bar sits at its edge.
+                        style: { fill_width, height: 360.0 },
                     )
                 },
             }
