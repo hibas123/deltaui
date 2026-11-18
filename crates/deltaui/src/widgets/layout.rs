@@ -751,7 +751,9 @@ impl crate::view::Widget for SplitView {
         with_tree(|t| {
             t.handlers_mut(divider).pointer = Some(Rc::new(move |p: &Ptr| {
                 match p.phase {
-                    Phase::Down => dragging.set(true),
+                    // The primary button (or a finger); the others have menus and pastes.
+                    Phase::Down if p.button == 0 => dragging.set(true),
+                    Phase::Down => return false,
                     Phase::Up | Phase::Cancel => dragging.set(false),
                     _ => {}
                 }

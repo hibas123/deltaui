@@ -18,6 +18,7 @@ changes.
 - `image_viewer` showed nothing: its canvas had no size. It fills the viewer now.
 - `pagination` spans its container: the arrows sit at its edges and the pages share the space between them, whichever pages show; they wrap onto a second line only when too narrow.
 - `image_async`: a picture taller than its box (a portrait photo in a landscape box) grew the box and ran out of it; it fits the box now, with the fit (`Cover`, `Contain`, ...) deciding what shows.
+- A right or middle click set a slider or range slider to where it was clicked, and could grab a split's divider; only the primary button (or a finger) drags them now.
 - A slider changed its value when the mouse only passed over it; it follows the pointer only from the press to the release now.
 - A scroll offset follows content that shrinks: switching a scrolled page to a shorter one no longer leaves it scrolled past the end, out of reach.
 - `split` no longer stops a pane that scrolls itself (a list, a tree, a table, `scroll(..)`) from scrolling: it clipped the pane by replacing its `overflow: scroll`.

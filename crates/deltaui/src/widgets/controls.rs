@@ -825,7 +825,9 @@ impl crate::view::Widget for SliderView {
                 let dragging = Cell::new(false);
                 h.pointer = Some(Rc::new(move |e: &Ptr| {
                     match e.phase {
-                        Phase::Down => dragging.set(true),
+                        // The primary button (or a finger); the others have menus and pastes.
+                        Phase::Down if e.button == 0 => dragging.set(true),
+                        Phase::Down => return false,
                         Phase::Up | Phase::Cancel => dragging.set(false),
                         _ => {}
                     }
