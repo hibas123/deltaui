@@ -75,6 +75,24 @@ proguardFiles(
 Without them the release build fails where Rust calls into Java. `permission::try_request` (and
 `camera::scan_code`, as `CameraError::Failed`) reports that as an error, with the reason.
 
+**Opening and sharing files.** `open_with_default(name, mime, bytes)` (and `open_path_with_default`,
+`share_file`) hands a file to another app through a content URI. deltaui ships the read-only
+provider, `dev.hibas.deltaui.DeltauiFiles` (no AndroidX needed, it serves only
+`<cache>/deltaui-open`), but only the app's manifest can declare it; the template and the gallery
+have it. Add it inside `<application>`; the authority comes from your `applicationId`, so apps
+don't collide:
+
+```xml
+<provider
+    android:name="dev.hibas.deltaui.DeltauiFiles"
+    android:authorities="${applicationId}.deltaui.fileprovider"
+    android:exported="false"
+    android:grantUriPermissions="true" />
+```
+
+Without it the call returns `OpenError::Io`. When opening, programs and scripts (`exe`, `sh`, `apk`, ...) are
+refused with `OpenError::Blocked` on every platform; see `deltaui::is_blocked_name`. `share_file` refuses no type.
+
 - Touch: dragging scrolls with a fling, `scroll(..).pull_to_refresh(..)`, swipe-to-open drawers,
   long press for context menus, text selection handles.
 - System: `follow_system_theme()`, `follow_system_font_scale()`, `haptic(..)`,

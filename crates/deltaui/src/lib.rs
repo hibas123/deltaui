@@ -54,6 +54,7 @@ pub mod i18n;
 pub mod icons;
 #[doc(hidden)]
 pub mod ime;
+mod open_file;
 pub use ime::{Autofill, Capitalize, InputKind};
 mod incoming;
 mod input;
@@ -180,6 +181,9 @@ pub use files::{DroppedFile, on_file_drop};
 pub use frames::{first_frame, frames_painted, idle, on_first_frame, request_frame, spawn_idle};
 pub use haptics::{Haptic, haptic};
 pub use i18n::{Plural, Tr, t};
+pub use open_file::{
+    OpenError, is_blocked_name, open_path_with_default, open_with_default, share_file,
+};
 // Kept for code that names `deltaui::imaging::..`; the drawing API is `draw`, the crate itself
 // is in `low_level`.
 #[doc(hidden)]

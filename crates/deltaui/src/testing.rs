@@ -96,6 +96,7 @@ impl Harness {
         // Nothing a test clicks reaches the desktop: links are recorded, files are chosen in
         // the built-in picker.
         crate::widgets::rich_text::capture_urls();
+        crate::open_file::capture::start();
         crate::set_file_dialog_mode(crate::FileDialogMode::Builtin);
         crate::motion::set_reduced_motion(true);
         crate::app::init_headless();
@@ -348,6 +349,13 @@ impl Harness {
     /// The URLs [`open_url`](crate::open_url) was asked to open: in the harness nothing opens.
     pub fn opened_urls(&self) -> Vec<String> {
         crate::widgets::rich_text::opened_urls()
+    }
+
+    /// The files [`open_with_default`](crate::open_with_default), [`open_path_with_default`](crate::open_path_with_default)
+    /// and [`share_file`](crate::share_file) were asked to open, as (name, mime, bytes; `None`
+    /// for a path): in the harness nothing opens.
+    pub fn opened_files(&self) -> Vec<(String, Option<String>, Option<Vec<u8>>)> {
+        crate::open_file::capture::opened()
     }
 
     /// The notifications on screen, as (id, title, body): in the harness they never reach the

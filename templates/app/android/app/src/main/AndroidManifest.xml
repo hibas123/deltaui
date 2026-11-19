@@ -25,5 +25,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- Files handed to other apps (open_with_default, share_file): read-only, cache only. -->
+        <provider
+            android:name="dev.hibas.deltaui.DeltauiFiles"
+            android:authorities="${applicationId}.deltaui.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 </manifest>

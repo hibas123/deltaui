@@ -101,7 +101,7 @@ web-sys = { version = "0.3", features = [
     "DragEvent", "History", "File", "FileList", "Blob", "HtmlCollection", "BlobPropertyBag", "Url",
     "MediaDevices", "MediaStream", "MediaStreamConstraints", "MediaStreamTrack", "HtmlVideoElement",
     "HtmlInputElement", "HtmlFormElement", "Notification", "NotificationOptions",
-    "NotificationPermission", "ClipboardItem",
+    "NotificationPermission", "ClipboardItem", "ShareData", "FilePropertyBag",
 ] }
 
 [target.'cfg(all(target_os = "linux", not(target_os = "android")))'.dependencies]

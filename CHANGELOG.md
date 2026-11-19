@@ -6,6 +6,15 @@ changes.
 
 ## Unreleased
 
+## 0.5.4 - 2026-11-19
+
+Open a file with the system's default program, or share it.
+
+### Added
+- `open_with_default(name, mime, bytes)`, `open_path_with_default(path, mime)` and `share_file(..)`: open a file in the system's default program, or share it. Desktop: a private per-call folder plus the OS opener, detached. Android: `ACTION_VIEW` / `ACTION_SEND` with a content URI and a read grant, through `dev.hibas.deltaui.DeltauiFiles`, a small read-only content provider in deltaui's Java part (no AndroidX); the app declares it in its manifest (the template and gallery do; snippet in the Platforms chapter). Web: a `Blob` URL in a new tab, or a download if the tab is blocked. `share_file` also works on the web where the browser can share files (`navigator.share`), and refuses no file type (it never starts the file); elsewhere it falls back to `FileDialog::save`.
+- `OpenError` (`NoProgram`, `Blocked`, `InvalidName`, `Unsupported`, `Io`) and `is_blocked_name`: when opening, programs and scripts (`exe`, `bat`, `sh`, `desktop`, `jar`, `AppImage`, `apk`, ...) are refused on every platform; only the last component of the name is used, and an empty name, `.` and `..` are rejected.
+- Testing: `opened_files()` on the harness records what would have been opened.
+
 ## 0.5.3 - 2026-11-18
 
 Android desktop mode: the scale follows the window to another display.

@@ -113,3 +113,24 @@ spawn_local(async {
 The dialogs are the system's (an XDG portal on Linux, native on Windows, the document picker on
 Android, the browser's picker on the web). Where there is none, or it doesn't open, deltaui shows
 a built-in picker in the window.
+
+To open a file in the program the user has set for its type (an attachment, an export), use
+`open_with_default(name, mime, bytes)` or, for a file on disk, `open_path_with_default(path, mime)`;
+`share_file(..)` shows the share sheet (Android, browsers that can share files) and otherwise lets the user save the file. The error tells "no program for this type"
+(`OpenError::NoProgram`) from a refused program or script (`Blocked`, see `is_blocked_name`):
+
+```rust,no_run
+# use deltaui::prelude::*;
+# fn main() {
+spawn_local(async {
+    match open_with_default("report.pdf", None, b"%PDF-1.4".to_vec()).await {
+        Ok(()) => {}
+        Err(OpenError::NoProgram) => println!("No app can open this file"),
+        Err(e) => println!("{e}"),
+    }
+});
+# }
+```
+
+On the web the file opens in a new tab (or downloads); on Android the app's manifest needs the
+provider shown in [Platforms](platforms.md).
