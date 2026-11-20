@@ -118,6 +118,15 @@ fn note_draw_failure(what: &str) {
     }
 }
 
+/// Glyphs (font bytes, collection index, glyph id) that a renderer could not draw.
+fn broken_glyphs()
+-> &'static std::sync::Mutex<std::collections::HashSet<((usize, usize, u32), u32)>> {
+    static BROKEN: OnceLock<
+        std::sync::Mutex<std::collections::HashSet<((usize, usize, u32), u32)>>,
+    > = OnceLock::new();
+    BROKEN.get_or_init(Default::default)
+}
+
 /// `DELTAUI_LAZY_CLIPS=off` pushes every clip right away (to compare).
 fn lazy_clips() -> bool {
     static LAZY: OnceLock<bool> = OnceLock::new();
@@ -565,10 +574,45 @@ impl<B: Backend> PaintSink for Sink<B> {
                 true
             }
         };
+        let font = (
+            run.font.data.data().as_ptr() as usize,
+            run.font.data.len(),
+            run.font.index,
+        );
+        // Glyphs that failed before are drawn as the font's `.notdef` (the empty box).
+        let known = broken_glyphs()
+            .lock()
+            .map(|set| !set.is_empty())
+            .unwrap_or(false);
+        if known && let Ok(set) = broken_glyphs().lock() {
+            for glyph in &mut self.glyphs {
+                if set.contains(&(font, glyph.id)) {
+                    glyph.id = 0;
+                }
+            }
+        }
         if !self.backend.glyphs(&run, &self.glyphs, stroke) {
-            // `glifo` still drew every glyph that worked: a glyph a font can't provide is
-            // missing, the rest of the run and of the frame is shown.
+            // `glifo` still drew every glyph that worked. Find the ones that did not (once),
+            // and draw the `.notdef` box for them, now and in later frames.
             note_draw_failure("a glyph could not be rendered");
+            let all = std::mem::take(&mut self.glyphs);
+            let mut notdef = Vec::new();
+            for glyph in &all {
+                if glyph.id != 0
+                    && !self
+                        .backend
+                        .glyphs(&run, std::slice::from_ref(glyph), stroke)
+                {
+                    if let Ok(mut set) = broken_glyphs().lock() {
+                        set.insert((font, glyph.id));
+                    }
+                    notdef.push(Glyph { id: 0, ..*glyph });
+                }
+            }
+            if !notdef.is_empty() {
+                self.backend.glyphs(&run, &notdef, stroke);
+            }
+            self.glyphs = all;
         }
         self.pop_pending(pushed);
     }

@@ -524,7 +524,29 @@ impl Backend for GpuBackend<'_> {
         Ok(self.images.get(self.device, self.queue, brush))
     }
     fn glyphs(&mut self, run: &GlyphRunRef<'_>, glyphs: &[Glyph], stroke: bool) -> bool {
-        let builder = self.scene.glyph_run(self.resources, run.font);
+        if !has_bitmap_glyph(run, glyphs) {
+            let builder = self.scene.glyph_run(self.resources, run.font);
+            return draw_run(builder, run, glyphs, stroke);
+        }
+        // Bitmap glyphs (color emoji) are pixmaps, which `vello_gpu` only draws from its glyph
+        // atlas (it panics on them otherwise), and only up to a size and for upright
+        // transforms: a bigger or a skewed or mirrored run is skipped.
+        let [a, _, _, d, ..] = run.transform.as_coeffs();
+        let upright = |t: &Affine| {
+            let [a, b, c, d, ..] = t.as_coeffs();
+            b == 0.0 && c == 0.0 && a > 0.0 && d > 0.0
+        };
+        if !upright(&run.transform)
+            || run.glyph_transform.is_some_and(|t| !upright(&t))
+            || f64::from(run.font_size) * a.max(d) > MAX_ATLAS_GLYPH_SIZE
+        {
+            super::note_draw_failure("a bitmap glyph the GPU can't draw (too big or turned)");
+            return true;
+        }
+        let builder = self
+            .scene
+            .glyph_run(self.resources, run.font)
+            .atlas_cache(true);
         draw_run(builder, run, glyphs, stroke)
     }
     fn mask(&mut self, _mask: &AppliedMaskRef<'_>, _tolerance: f64) -> Result<Mask, Error> {
@@ -628,4 +650,26 @@ impl GpuRenderer {
         vello_common::pixmap::unpremultiply_rgba8(&mut out);
         Ok(out)
     }
+}
+
+/// The largest size (px per em, after the transform) `glifo` keeps in the glyph atlas.
+const MAX_ATLAS_GLYPH_SIZE: f64 = 128.0;
+
+/// Whether a glyph of the run is a bitmap (a color emoji of a CBDT or sbix font, no outline):
+/// `glifo` hands those to the renderer as pixmaps.
+fn has_bitmap_glyph(run: &GlyphRunRef<'_>, glyphs: &[Glyph]) -> bool {
+    use skrifa::{FontRef, GlyphId, MetadataProvider, instance::Size};
+    let Ok(font) = FontRef::from_index(run.font.data.data(), run.font.index) else {
+        return false;
+    };
+    let strikes = font.bitmap_strikes();
+    if strikes.iter().next().is_none() {
+        return false;
+    }
+    let outlines = font.outline_glyphs();
+    let size = Size::new(run.font_size);
+    glyphs.iter().any(|glyph| {
+        let id = GlyphId::new(glyph.id);
+        strikes.glyph_for_size(size, id).is_some() && outlines.get(id).is_none()
+    })
 }

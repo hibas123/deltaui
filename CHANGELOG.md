@@ -6,6 +6,16 @@ changes.
 
 ## Unreleased
 
+## 0.5.9 - 2026-11-20
+
+Bitmap emoji on the GPU, and a box for a glyph that can't be drawn.
+
+### Fixed
+- 0.5.8 panicked on the GPU renderer when a bitmap color emoji was shown (`pixmap image sources are not supported by Vello GPU`). Runs with bitmap glyphs now go through `vello_gpu`'s glyph atlas, so the emoji are drawn on the GPU. A bitmap run above 128 px or turned or skewed is skipped (and reported once) instead of crashing.
+
+### Changed
+- A glyph that still can't be drawn shows the font's `.notdef` box instead of nothing; the glyph is found once and remembered.
+
 ## 0.5.8 - 2026-11-20
 
 Color bitmap emoji, and app fonts before system fonts.
