@@ -229,6 +229,10 @@ fn bytes_and_urls_play_too() {
 fn a_missing_file_is_an_error_that_says_so() {
     let (mut h, v) = open(VideoSource::file("/nonexistent/clip.webm"));
     h.pump_until(WAIT, |_| v.state().get() != VideoState::Opening);
+    if v.state().get() == VideoState::Error(VideoError::Unsupported) {
+        eprintln!("no GStreamer: skipped");
+        return;
+    }
     let VideoState::Error(VideoError::Failed(why)) = v.state().get() else {
         panic!("{:?}", v.state().get());
     };

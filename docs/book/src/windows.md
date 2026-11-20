@@ -121,6 +121,7 @@ To open a file in the program the user has set for its type (an attachment, an e
 
 ```rust,no_run
 # use deltaui::prelude::*;
+# use deltaui::{OpenError, open_with_default};
 # fn main() {
 spawn_local(async {
     match open_with_default("report.pdf", None, b"%PDF-1.4".to_vec()).await {

@@ -325,8 +325,8 @@ impl Doc {
     /// The text from `a` to `b` (ordered).
     fn text_between(&self, a: Pos, b: Pos) -> String {
         let mut s = String::new();
-        for p in a.p..=b.p {
-            let t = &self.paras[p].text;
+        for (p, para) in self.paras.iter().enumerate().take(b.p + 1).skip(a.p) {
+            let t = &para.text;
             let from = if p == a.p { a.i } else { 0 };
             let to = if p == b.p { b.i } else { t.len() };
             if p > a.p {

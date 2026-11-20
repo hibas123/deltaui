@@ -215,7 +215,7 @@ fn mime_for(name: &str) -> Option<&'static str> {
 /// Opens `bytes` with the system's default program for `name`'s type.
 ///
 /// `name` keeps its extension (the type comes from it, or from `mime` if given); only its last
-/// path component is used. See the [module docs](self) for what happens on each platform and for
+/// path component is used. See the docs of this file's module (the top of `open_file.rs`) for what happens on each platform and for
 /// the programs and scripts that are refused ([`OpenError::Blocked`]).
 pub async fn open_with_default(
     name: &str,
