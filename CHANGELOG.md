@@ -6,6 +6,13 @@ changes.
 
 ## Unreleased
 
+## 0.5.7 - 2026-11-20
+
+A glyph or image that can't be drawn no longer costs the frame.
+
+### Fixed
+- A glyph a font could not provide (or an image that could not be used) made the whole frame fail: nothing was drawn or presented and the window looked frozen for as long as that text was on screen. Now only that glyph or image is missing, the rest of the frame is shown, and the problem is reported once per process. Errors that invalidate the whole scene (unbalanced clip or group stacks) still fail the frame.
+
 ## 0.5.6 - 2026-11-20
 
 Crash reports from an in-memory log.

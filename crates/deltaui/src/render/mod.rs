@@ -107,6 +107,17 @@ fn draw_run<'a, G: glifo::GlyphRunBackend<'a>>(
     }
 }
 
+/// Reports a draw command that failed without invalidating the frame, once per process (the
+/// same text is drawn again every frame).
+fn note_draw_failure(what: &str) {
+    static REPORTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !REPORTED.swap(true, std::sync::atomic::Ordering::Relaxed) {
+        crate::crash::diag!(
+            "deltaui: skipped a draw command that failed ({what}); further ones are not reported"
+        );
+    }
+}
+
 /// `DELTAUI_LAZY_CLIPS=off` pushes every clip right away (to compare).
 fn lazy_clips() -> bool {
     static LAZY: OnceLock<bool> = OnceLock::new();
@@ -186,7 +197,8 @@ impl<B: Backend> Sink<B> {
                     Some(Brush::Image(image))
                 }
                 Err(error) => {
-                    self.set_error_once(error);
+                    // One image that can't be used costs that image, not the frame.
+                    note_draw_failure(&format!("image: {error}"));
                     None
                 }
             },
@@ -554,7 +566,9 @@ impl<B: Backend> PaintSink for Sink<B> {
             }
         };
         if !self.backend.glyphs(&run, &self.glyphs, stroke) {
-            self.set_error_once(Error::Internal("glyph rendering failed"));
+            // `glifo` still drew every glyph that worked: a glyph a font can't provide is
+            // missing, the rest of the run and of the frame is shown.
+            note_draw_failure("a glyph could not be rendered");
         }
         self.pop_pending(pushed);
     }
