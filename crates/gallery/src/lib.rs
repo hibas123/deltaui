@@ -200,5 +200,8 @@ fn android_main(app: deltaui::android::AndroidApp) {
     deltaui::android::init(app);
     init_i18n();
     deltaui::i18n::use_system_locale();
-    deltaui::App::new("deltaui gallery").run(self::app).unwrap();
+    deltaui::App::new("deltaui gallery")
+        .crash_reports(true)
+        .run(self::app)
+        .unwrap();
 }

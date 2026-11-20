@@ -6,6 +6,13 @@ changes.
 
 ## Unreleased
 
+## 0.5.6 - 2026-11-20
+
+Crash reports from an in-memory log.
+
+### Added
+- `crash`: crash reports without log files. The last ~256 KB of log lines (`tracing` events of INFO and above, deltaui's own diagnostics, `crash::note(..)`, on Android what goes to logcat) are kept in a ring buffer in memory and written to `<dir>/crash-<time>-<pid>.txt` only when the process dies: on a Rust panic (message, location, backtrace) and, on Linux, Android and macOS, on `SIGSEGV`, `SIGBUS`, `SIGILL`, `SIGFPE` and `SIGABRT` (fault address, then a best-effort backtrace; the previous handler runs afterwards, so Rust's stack overflow message and Android's tombstone stay). `crash::install(dir)` or `App::crash_reports(true)` (the app's data directory, `crashes`) turns it on; `crash::pending()` lists the reports of earlier runs (`text()`, `dismiss()`), `crash::set_info(k, v)` adds header lines (the GPU adapter is added by deltaui), `crash::record(..)` forwards events from an app's own `tracing` subscriber. Ten reports are kept. Not caught: being killed from outside (OOM killer, `SIGKILL`), hangs, native crashes on Windows (panics only), the web.
+
 ## 0.5.5 - 2026-11-20
 
 Video playback (feature `video`) and a video player widget.

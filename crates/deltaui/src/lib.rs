@@ -22,6 +22,7 @@ pub mod bridge;
 pub mod camera;
 pub mod clipboard;
 mod control;
+pub mod crash;
 pub mod date;
 #[cfg(feature = "debug-overlay")]
 pub mod debug;

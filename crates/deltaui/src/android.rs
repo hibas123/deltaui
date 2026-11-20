@@ -1300,6 +1300,7 @@ pub(crate) fn take_ime_restart() -> bool {
 
 /// Writes a line to logcat (tag `deltaui`).
 pub(crate) fn log(msg: &str) {
+    crate::crash::note(msg);
     unsafe extern "C" {
         fn __android_log_write(
             prio: i32,

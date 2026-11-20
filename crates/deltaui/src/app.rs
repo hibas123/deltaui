@@ -33,6 +33,7 @@ pub struct App {
     pub(crate) icon: Option<crate::WindowIcon>,
     #[cfg_attr(any(target_arch = "wasm32", target_os = "android"), allow(dead_code))]
     pub(crate) quit_on: QuitOn,
+    pub(crate) crash_reports: bool,
 }
 
 /// When a desktop app ends ([`App::quit_on`]).
@@ -103,6 +104,7 @@ impl App {
             blur: false,
             renderer: Renderer::Auto,
             vsync: true,
+            crash_reports: false,
             decorations: true,
             fullscreen: false,
             icon: None,
@@ -225,6 +227,15 @@ impl App {
         self
     }
 
+    /// Collects crash reports: the last log lines are kept in memory, and a panic or a native
+    /// crash writes them to a file in the app's data directory (`<data>/crashes`), where
+    /// [`crash::pending`](crate::crash::pending) finds it on the next start. Off by default;
+    /// see the [`crash`](crate::crash) module for what is caught.
+    pub fn crash_reports(mut self, on: bool) -> Self {
+        self.crash_reports = on;
+        self
+    }
+
     /// Web only: id of the DOM element to render into (default: the whole page).
     pub fn mount(mut self, element_id: impl Into<String>) -> Self {
         self.mount = Some(element_id.into());
@@ -242,6 +253,11 @@ impl App {
             crate::devtools::install();
             root()
         };
+        if self.crash_reports
+            && let Some(dir) = crate::dirs::data_dir(&self.title)
+        {
+            crate::crash::install(dir.join("crashes"));
+        }
         RENDERER.store(self.renderer as u8, Ordering::Relaxed);
         crate::notifications::set_app_name(&self.title);
         VSYNC.store(self.vsync, Ordering::Relaxed);

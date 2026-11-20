@@ -227,7 +227,7 @@ impl Host {
                         scene: Scene::new(),
                     };
                     if let Err(e) = hw.create(event_loop, &self.proxy, parent.as_deref()) {
-                        eprintln!("deltaui: {e}");
+                        crate::crash::diag!("deltaui: {e}");
                     }
                     self.windows.push(hw);
                     self.report_monitors();
@@ -508,10 +508,12 @@ impl Host {
             if let Err(e) = backend.render(&*window, &mut scene, phys.width, phys.height) {
                 hw.failed_frames += 1;
                 if hw.failed_frames == 1 {
-                    eprintln!("deltaui: render failed: {e}");
+                    crate::crash::diag!("deltaui: render failed: {e}");
                 }
                 if backend.is_gpu() && hw.failed_frames >= FAILED_FRAMES_FOR_CPU {
-                    eprintln!("deltaui: the GPU renderer keeps failing; drawing on the CPU");
+                    crate::crash::diag!(
+                        "deltaui: the GPU renderer keeps failing; drawing on the CPU"
+                    );
                     if let Some(cpu) = Backend::cpu(window.clone()) {
                         hw.backend = Some(cpu);
                         hw.failed_frames = 0;
@@ -552,7 +554,7 @@ impl ApplicationHandler<Wake> for Host {
                     event_loop.exit();
                     return;
                 }
-                eprintln!("deltaui: {e}");
+                crate::crash::diag!("deltaui: {e}");
             }
         }
         #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios"))))]
@@ -934,7 +936,7 @@ impl HostWindow {
             h.report_fullscreen(window.fullscreen().is_some());
         }
         if self.backend.is_none() {
-            eprintln!(
+            crate::crash::diag!(
                 "deltaui: no renderer can draw to the window \"{}\"",
                 self.title
             );

@@ -126,11 +126,13 @@ impl Warm {
         let renderer = match (renderer, errors.take()) {
             (Ok(r), None) => r,
             (Ok(_), Some(e)) => {
-                eprintln!("deltaui: the GPU renderer can't start ({e}); drawing on the CPU");
+                crate::crash::diag!(
+                    "deltaui: the GPU renderer can't start ({e}); drawing on the CPU"
+                );
                 return None;
             }
             (Err(_), _) => {
-                eprintln!("deltaui: the GPU renderer can't start; drawing on the CPU");
+                crate::crash::diag!("deltaui: the GPU renderer can't start; drawing on the CPU");
                 return None;
             }
         };
@@ -371,11 +373,21 @@ impl Gpu {
         let target_view = make_target(&device, config.width, config.height);
         let blitter = wgpu::util::TextureBlitter::new(&device, format);
         if let Some(e) = errors.take() {
-            eprintln!("deltaui: the GPU can't draw to this window ({e}); drawing on the CPU");
+            crate::crash::diag!(
+                "deltaui: the GPU can't draw to this window ({e}); drawing on the CPU"
+            );
             return None;
         }
         #[cfg(target_os = "android")]
         crate::android::mark("gpu: surface configured");
+        let info = adapter.get_info();
+        crate::crash::set_info(
+            "gpu",
+            &format!(
+                "{} ({:?}, driver {} {})",
+                info.name, info.backend, info.driver, info.driver_info
+            ),
+        );
         Some(Self {
             surface,
             config,
@@ -558,7 +570,7 @@ impl Backend {
                 Gpu::new(window.clone(), size, vsync, transparent)
             }))
             .unwrap_or_else(|_| {
-                eprintln!("deltaui: the GPU setup failed; drawing on the CPU");
+                crate::crash::diag!("deltaui: the GPU setup failed; drawing on the CPU");
                 None
             })
         };
