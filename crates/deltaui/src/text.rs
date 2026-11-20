@@ -379,10 +379,28 @@ impl Fonts {
             return;
         }
         let always = ALWAYS.iter().map(|s| Script::from_bytes(*s));
+        // A font the app adds comes before the system's fonts (the app chose it); the bundled
+        // symbol fonts are the last resort and stay behind them.
+        let bundled = [SYMBOLS, SYMBOLS2]
+            .iter()
+            .any(|b| (b.as_ptr() as usize, b.len()) == key);
         for script in always.chain(scripts) {
-            self.fcx
-                .collection
-                .append_fallbacks(FallbackKey::new(script, None), families.iter().copied());
+            let key = FallbackKey::new(script, None);
+            if bundled {
+                self.fcx
+                    .collection
+                    .append_fallbacks(key, families.iter().copied());
+            } else {
+                let rest: Vec<_> = self
+                    .fcx
+                    .collection
+                    .fallback_families(key)
+                    .filter(|f| !families.contains(f))
+                    .collect();
+                self.fcx
+                    .collection
+                    .set_fallbacks(key, families.iter().copied().chain(rest));
+            }
         }
         // Registering an empty blob makes the context forget what it resolved before the
         // fallbacks existed.

@@ -25,7 +25,7 @@ smallvec = "1.15.1"
 # The renderer (`render`, FORK-03): deltaui's Vello fork on the CPU and, below, on the GPU.
 vello_common = { package = "deltaui_vello_common", version = "0.4.0", default-features = false, features = ["std"] }
 vello_cpu = { package = "deltaui_vello_cpu", version = "0.4.0", default-features = false, features = ["std", "text", "u8_pipeline"] }
-glifo = { package = "deltaui_glifo", version = "0.5.0", default-features = false }
+glifo = { package = "deltaui_glifo", version = "0.5.0", default-features = false, features = ["png"] }
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 # A registered font's scripts, from its character map (both are in the tree already: skrifa
 # through the renderer, unicode-script through usvg).

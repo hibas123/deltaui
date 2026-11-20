@@ -6,6 +6,14 @@ changes.
 
 ## Unreleased
 
+## 0.5.8 - 2026-11-20
+
+Color bitmap emoji, and app fonts before system fonts.
+
+### Fixed
+- Emoji from bitmap color fonts (Noto Color Emoji's CBDT, which is PNG) were not drawn: `glifo` was built without its `png` feature, so those glyphs failed (a missing emoji, and before 0.5.7 a lost frame). The feature is on now.
+- Fonts added with `App::font`, `register_font` and friends come before the system's fonts in the glyph fallback (they were behind them, so a system font won for characters both had). The bundled symbol fonts stay last.
+
 ## 0.5.7 - 2026-11-20
 
 A glyph or image that can't be drawn no longer costs the frame.
