@@ -1236,7 +1236,7 @@ checksum = "be1e0bca6c3637f992fc1cc7cbc52a78c1ef6db076dbf1059c4323d6a2048376"
 
 [[package]]
 name = "deltaui"
-version = "0.5.4"
+version = "0.5.5"
 dependencies = [
  "accesskit",
  "accesskit_android",
@@ -1261,6 +1261,7 @@ dependencies = [
  "jni 0.21.1",
  "js-sys",
  "kurbo",
+ "libloading",
  "ndk-sys",
  "objc2 0.6.5",
  "objc2-av-foundation",
@@ -1297,6 +1298,7 @@ dependencies = [
  "web-sys",
  "wgpu",
  "windows",
+ "windows-core",
  "winit",
  "wl-clipboard-rs",
  "zbus",
@@ -1321,7 +1323,7 @@ dependencies = [
 
 [[package]]
 name = "deltaui_macros"
-version = "0.5.4"
+version = "0.5.5"
 dependencies = [
  "deltaui",
  "proc-macro2",
@@ -1331,7 +1333,7 @@ dependencies = [
 
 [[package]]
 name = "deltaui_reactive"
-version = "0.5.4"
+version = "0.5.5"
 dependencies = [
  "indexmap",
  "js-sys",
@@ -1915,7 +1917,7 @@ checksum = "312d2295c7302019c395cfb90dacd00a82a2eabd700429bba9c7a3f38dbbe11b"
 
 [[package]]
 name = "gallery"
-version = "0.5.4"
+version = "0.5.5"
 dependencies = [
  "deltaui",
  "web-sys",

@@ -83,6 +83,8 @@ pub struct TapEvent {
     pub position: Point,
     /// 1 for a single tap, 2 for a double tap, …
     pub count: u8,
+    /// Whether a finger made it (`false` for a mouse or pen).
+    pub touch: bool,
 }
 
 // --- MARK: Recognizer
@@ -92,6 +94,7 @@ pub(crate) struct GestureFlags {
     pub(crate) press: bool,
     pub(crate) tap: bool,
     pub(crate) long_press: bool,
+    pub(crate) long_press_end: bool,
     pub(crate) drag: bool,
     pub(crate) pinch: bool,
     /// Drags also start on children that took the pointer for clicks (draggable rows and
@@ -135,6 +138,7 @@ pub struct Gestures<V> {
     press: Handler<Point>,
     tap: Handler<TapEvent>,
     long_press: Handler<Point>,
+    long_press_end: Handler<Point>,
     drag: Handler<DragEvent>,
     pinch: Handler<PinchEvent>,
     mods: crate::view::Mods,
@@ -149,6 +153,7 @@ impl<V> Gestures<V> {
             press: None,
             tap: None,
             long_press: None,
+            long_press_end: None,
             drag: None,
             pinch: None,
         }
@@ -175,6 +180,14 @@ impl<V> Gestures<V> {
     /// Called when the view is pressed and held for half a second.
     pub fn on_long_press(mut self, f: impl FnMut(Point) + 'static) -> Self {
         self.long_press = Some(Box::new(f));
+        self
+    }
+
+    /// Called when a press that [`on_long_press`](Self::on_long_press) reported is released
+    /// (or cancelled): "hold to do something" ends here. A held press stays a long press when
+    /// the pointer moves, so this always follows a long press.
+    pub fn on_long_press_end(mut self, f: impl FnMut(Point) + 'static) -> Self {
+        self.long_press_end = Some(Box::new(f));
         self
     }
 
@@ -211,6 +224,7 @@ impl<V: View> crate::view::Widget for Gestures<V> {
             press: self.press.is_some(),
             tap: self.tap.is_some(),
             long_press: self.long_press.is_some(),
+            long_press_end: self.long_press_end.is_some(),
             drag: self.drag.is_some(),
             pinch: self.pinch.is_some(),
             drag_through: self.drag_through,
@@ -221,6 +235,7 @@ impl<V: View> crate::view::Widget for Gestures<V> {
             RefCell::new(self.long_press),
             RefCell::new(self.drag),
             RefCell::new(self.pinch),
+            RefCell::new(self.long_press_end),
         ));
         let state = Rc::new(RefCell::new(State::default()));
 
@@ -331,7 +346,10 @@ impl<V: View> crate::view::Widget for Gestures<V> {
                         let delta = pos - p.last;
                         p.last = pos;
                         let mut started = false;
-                        if !p.dragging && (pos - p.start).hypot() > DRAG_THRESHOLD {
+                        if !p.dragging
+                            && !p.long_pressed
+                            && (pos - p.start).hypot() > DRAG_THRESHOLD
+                        {
                             if !flags.drag {
                                 // Moved too far for a tap or long press.
                                 s.press = None;
@@ -394,6 +412,11 @@ impl<V: View> crate::view::Widget for Gestures<V> {
                                     total: pos - p.start,
                                 },
                             );
+                        } else if p.long_pressed {
+                            drop(s);
+                            if flags.long_press_end {
+                                call(&cells.5, p.start);
+                            }
                         } else if flags.tap
                             && e.phase == Phase::Up
                             && !p.long_pressed
@@ -416,6 +439,7 @@ impl<V: View> crate::view::Widget for Gestures<V> {
                                 TapEvent {
                                     position: pos,
                                     count,
+                                    touch: e.touch,
                                 },
                             );
                         }

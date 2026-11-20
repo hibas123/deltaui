@@ -51,6 +51,7 @@ mod overlays;
 mod reactivity;
 mod table_tree;
 mod todos;
+mod video;
 mod visuals;
 mod windows;
 
@@ -73,6 +74,7 @@ pub use more::more_widgets;
 pub use motion::motion;
 #[cfg(feature = "node-editor")]
 pub use nodes::nodes;
+pub use video::video_page;
 #[cfg(not(feature = "node-editor"))]
 pub fn nodes() -> impl deltaui::prelude::View {
     deltaui::prelude::text("Build the gallery with --features node-editor")

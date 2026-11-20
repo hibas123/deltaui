@@ -157,6 +157,13 @@ impl ImageSource {
         Self::decode(&bytes)
     }
 
+    /// An image over pixels that are already RGBA8 and not larger than [`MAX_IMAGE_SIDE`]
+    /// (nothing is copied or scaled).
+    #[cfg(feature = "video")]
+    pub(crate) fn from_image_data(data: ImageData) -> Self {
+        Self(ImageBrush::new(data))
+    }
+
     pub(crate) fn brush(&self) -> &ImageBrush {
         &self.0
     }

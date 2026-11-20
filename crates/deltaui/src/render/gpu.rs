@@ -30,11 +30,27 @@ struct Uploaded {
     last_used: u64,
 }
 
+/// The texture of a video surface: one for the life of the surface, written anew for each
+/// picture (the pictures are not cached as images: there is a new one every few milliseconds).
+#[cfg(feature = "video")]
+struct VideoTexture {
+    id: TextureId,
+    _texture: wgpu::Texture,
+    width: u32,
+    height: u32,
+    /// The picture (by the id of its data) that was written last.
+    written: u64,
+    last_used: u64,
+}
+
 /// The images drawn recently, as textures, by the identity of their data (clones share it).
 /// Least recently used ones go when they take more than [`Images::MAX_BYTES`], but never one
 /// drawn in the frame being recorded.
 struct Images {
     map: HashMap<(u64, u32, u32), Uploaded>,
+    /// The textures of video surfaces, by the surface's stream id.
+    #[cfg(feature = "video")]
+    videos: HashMap<u64, VideoTexture>,
     bindings: vello_gpu::TextureBindings,
     bytes: usize,
     frame: u64,
@@ -49,6 +65,8 @@ impl Images {
     fn new(max_dim: u32) -> Self {
         Self {
             map: HashMap::new(),
+            #[cfg(feature = "video")]
+            videos: HashMap::new(),
             bindings: vello_gpu::TextureBindings::new(),
             bytes: 0,
             frame: 0,
@@ -64,6 +82,13 @@ impl Images {
         brush: &ImageBrush,
     ) -> (Image, Affine) {
         let image = &brush.image;
+        #[cfg(feature = "video")]
+        if let Some(stream) = crate::video::stream_of(image.data.id())
+            && image.width.max(image.height) <= self.max_dim
+            && image.format == peniko::ImageFormat::Rgba8
+        {
+            return self.video_picture(device, queue, stream, brush);
+        }
         let key = (image.data.id(), image.width, image.height);
         let frame = self.frame;
         let entry = match self.map.entry(key) {
@@ -149,8 +174,110 @@ impl Images {
         )
     }
 
+    /// The picture of a video surface: written into the surface's texture (made again only when
+    /// the size changes), and only when it is a newer picture than the one in there.
+    #[cfg(feature = "video")]
+    fn video_picture(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        stream: u64,
+        brush: &ImageBrush,
+    ) -> (Image, Affine) {
+        let image = &brush.image;
+        let (w, h) = (image.width, image.height);
+        let blob = image.data.id();
+        let frame = self.frame;
+        if self
+            .videos
+            .get(&stream)
+            .is_some_and(|v| v.width != w || v.height != h)
+            && let Some(old) = self.videos.remove(&stream)
+        {
+            self.bindings.remove(old.id);
+        }
+        let video = self.videos.entry(stream).or_insert_with(|| {
+            let texture = device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("deltaui video"),
+                size: wgpu::Extent3d {
+                    width: w,
+                    height: h,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8Unorm,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+            });
+            let id = TextureId(self.next_id);
+            self.next_id += 1;
+            self.bindings.insert(
+                id,
+                texture.create_view(&wgpu::TextureViewDescriptor::default()),
+            );
+            VideoTexture {
+                id,
+                _texture: texture,
+                width: w,
+                height: h,
+                written: 0,
+                last_used: frame,
+            }
+        });
+        if video.written != blob {
+            queue.write_texture(
+                wgpu::TexelCopyTextureInfo {
+                    texture: &video._texture,
+                    mip_level: 0,
+                    origin: wgpu::Origin3d::ZERO,
+                    aspect: wgpu::TextureAspect::All,
+                },
+                image.data.data(),
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(4 * w),
+                    rows_per_image: Some(h),
+                },
+                wgpu::Extent3d {
+                    width: w,
+                    height: h,
+                    depth_or_array_layers: 1,
+                },
+            );
+            video.written = blob;
+        }
+        video.last_used = frame;
+        // Pictures of a video are opaque.
+        let source = ImageSource::external_texture(video.id, TextureRegion::Full, false);
+        (
+            Image {
+                image: source,
+                sampler: brush.sampler,
+            },
+            Affine::IDENTITY,
+        )
+    }
+
     /// After a frame: drops the least recently used images over the budget (none of this frame).
     fn evict(&mut self) {
+        // A video surface not drawn for a while (its view is gone or hidden) gives its texture back.
+        #[cfg(feature = "video")]
+        {
+            let frame = self.frame;
+            let gone: Vec<u64> = self
+                .videos
+                .iter()
+                .filter(|(_, v)| v.last_used + 120 < frame)
+                .map(|(stream, _)| *stream)
+                .collect();
+            for stream in gone {
+                if let Some(v) = self.videos.remove(&stream) {
+                    self.bindings.remove(v.id);
+                }
+            }
+        }
         if self.bytes > Self::MAX_BYTES {
             let mut old: Vec<_> = self
                 .map

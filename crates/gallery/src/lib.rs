@@ -135,6 +135,7 @@ pub fn app() -> impl View {
         pages::nodes().into_any(),
         pages::gestures().into_any(),
         pages::motion().into_any(),
+        pages::video_page().into_any(),
         pages::accessibility().into_any(),
         pages::windows().into_any(),
         theme_editor::theme_editor().into_any(),

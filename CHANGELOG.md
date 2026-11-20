@@ -6,6 +6,21 @@ changes.
 
 ## Unreleased
 
+## 0.5.5 - 2026-11-20
+
+Video playback (feature `video`) and a video player widget.
+
+### Added
+- Feature `video` (off by default; without it none of this is compiled): `video::Video`, a player handle with `play`, `pause`, `toggle`, `seek`, `seek_to_live`, `set_volume`, `set_rate`, `set_looping` and signals for `state` (`Opening`, `Buffering`, `Playing`, `Paused`, `Ended`, `Error`), `position`, `duration` (`None` for a live stream), `buffered`, `size`, `caps` (`seekable`, `has_audio`, `rate_control`) and `is_live`. `video(&video)` is the view (an `ImageView`: `fit`, `alt` and the style work as for `image`).
+- `video::VideoSurface`: the latest picture of a video, written with `push_frame` from any thread, so an app can play frames it decodes itself (`VideoSource::Frames`). The GPU renderer keeps one texture per surface and writes each new picture into it instead of making a texture per picture.
+- `VideoSource::{Url (with headers), File, Bytes, Frames, TestPattern}`. `TestPattern` is a generated video (seekable, or live) that runs on the UI clock on every platform and in tests. Players: **Linux** (GStreamer's `playbin3` through `dlopen`: nothing to link at build time, `Unsupported` where it is missing; files, bytes, URLs with request headers, live sources, audio) the **web** (a `<video>` element read back through a canvas; tried in headless Chromium) and **Android** (the framework's `MediaPlayer` into an `ImageReader` through `DeltauiVideo.java`, YUV converted in Rust; tried on a OnePlus 9 Pro: play, pause, seek, loop, end). **Windows** (Media Foundation's media engine in frame-server mode through Direct3D 11; tried under Wine 11 only, not on Windows itself). macOS and iOS have none yet: files, bytes and URLs end in `VideoState::Error(VideoError::Unsupported)` there.
+- `video::video_player(&video)`: a finished player widget. Play button, control bar (play/pause, skip, time, seek bar with buffered part, settings, full screen), live badge, auto-hiding controls, title. Gestures: double tap on the sides to skip (taps add up), press and hold for double speed, sideways drag to seek, keys. The app chooses what is offered with `Features` (`ALL`, `MINIMAL`, `NONE`, flags such as `DOUBLE_TAP_SKIP`, `HOLD_SPEED`, `SWIPE_SEEK`, `KEYBOARD`, `TITLE`, `FULLSCREEN`).
+- Quality chooser: `Video::open_qualities(vec![VideoQuality::new(label, source)])`, `qualities()`, `quality()`, `set_quality(i)`; a switch resumes position, play state, volume, speed and looping.
+- Pictures above 4K (3840 px on the long side, `MAX_VIDEO_SIDE`) are scaled down by the surface; invalid frames are dropped.
+- `Gestures`: `on_long_press_end`, and `TapEvent.touch`; a long press is not cancelled by the drag threshold.
+- Linux: the first picture of a paused video no longer goes missing sometimes.
+- Gallery: a Video page (sources, feature presets, a quality demo).
+
 ## 0.5.4 - 2026-11-19
 
 Open a file with the system's default program, or share it.

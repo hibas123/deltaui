@@ -95,6 +95,8 @@ mod text;
 mod theme;
 mod tree;
 mod util;
+#[cfg(feature = "video")]
+pub mod video;
 mod view;
 #[cfg(all(
     unix,
