@@ -622,7 +622,10 @@ impl Host {
             a.update_if_active(|| with_tree(|t| crate::a11y::tree_update(t, win, title, false)));
         }
         crate::frames::painted();
-        if crate::frames::take_requested() {
+        // Transitions in progress: the next frame continues them. (`clear_dirty_for` marked the
+        // moving nodes dirty, but the loop reads that after its next sleep, which only the next
+        // event ends: the animation would advance at whatever pace other events arrive.)
+        if crate::frames::take_requested() || with_tree(|t| t.in_motion()) {
             self.dirty = true;
         }
     }

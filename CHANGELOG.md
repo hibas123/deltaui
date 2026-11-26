@@ -6,6 +6,13 @@ changes.
 
 ## Unreleased
 
+## 0.5.10 - 2026-11-26
+
+Transitions run smoothly on Android.
+
+### Fixed
+- On Android, style transitions and enter and exit animations advanced in jumps (a 400 ms transition drew about 6 frames, 50-190 ms apart). The host didn't ask for the next frame while something was moving, so the animation only went on when another event woke the loop. It draws the next frame on the next vsync now (about 30 frames, 8-17 ms apart).
+
 ## 0.5.9 - 2026-11-20
 
 Bitmap emoji on the GPU, and a box for a glyph that can't be drawn.
