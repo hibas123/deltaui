@@ -11,7 +11,7 @@ use deltaui::prelude::*;
 use deltaui::testing::Harness;
 use peniko::Color;
 
-fn boxes() -> impl View {
+fn boxes(text_row: bool) -> impl View {
     let shadowed = |x: f64, y: f64, blur: f64, radius: f64| {
         container(empty()).style(move |s| {
             s.width(70.0)
@@ -28,19 +28,23 @@ fn boxes() -> impl View {
             .style(move |s| s.text_shadow(x, y, blur, color))
     };
     column((
-        row((
-            shadowed(0.0, 2.0, 4.0, 0.0),
-            shadowed(0.0, 6.0, 12.0, 8.0),
-            shadowed(4.0, 4.0, 24.0, 25.0),
-            shadowed(-6.0, 10.0, 40.0, 4.0),
-        ))
-        .style(|s| s.gap(48.0)),
-        row((
-            label(2.0, 2.0, 0.0, Color::from_rgba8(0, 0, 0, 200)),
-            label(3.0, 3.0, 4.0, Color::from_rgba8(0, 0, 0, 200)),
-            label(0.0, 0.0, 8.0, Color::from_rgb8(0, 200, 255)),
-        ))
-        .style(|s| s.gap(24.0)),
+        (!text_row).then(|| {
+            row((
+                shadowed(0.0, 2.0, 4.0, 0.0),
+                shadowed(0.0, 6.0, 12.0, 8.0),
+                shadowed(4.0, 4.0, 24.0, 25.0),
+                shadowed(-6.0, 10.0, 40.0, 4.0),
+            ))
+            .style(|s| s.gap(48.0))
+        }),
+        text_row.then(|| {
+            row((
+                label(2.0, 2.0, 0.0, Color::from_rgba8(0, 0, 0, 200)),
+                label(3.0, 3.0, 4.0, Color::from_rgba8(0, 0, 0, 200)),
+                label(0.0, 0.0, 8.0, Color::from_rgb8(0, 200, 255)),
+            ))
+            .style(|s| s.gap(24.0))
+        }),
     ))
     .style(|s| {
         s.padding(40.0)
@@ -52,15 +56,29 @@ fn boxes() -> impl View {
 
 #[test]
 fn shadows_look_the_same_on_the_gpu() {
-    let mut h = Harness::with_size(560, 300, boxes);
+    compare(false, 4, "shadows");
+}
+
+/// Text on the GPU comes from the glyph atlas (rasterized once at a whole pixel, then one quad
+/// per glyph), where the CPU draws the outlines: the edges of a glyph differ by a fraction of a
+/// pixel. A glow (a text shadow without an offset) is also drawn as rings of copies of the
+/// glyphs, each from the atlas. The halos have the same shape and softness, so the bound is
+/// looser than for boxes.
+#[test]
+fn text_shadows_and_glows_look_about_the_same_on_the_gpu() {
+    compare(true, 32, "text-shadows");
+}
+
+fn compare(text_row: bool, bound: u8, name: &str) {
+    let mut h = Harness::with_size(560, 300, move || boxes(text_row));
     let cpu = h.render();
     let Some(gpu) = h.render_gpu() else {
         eprintln!("no GPU adapter: skipped");
         return;
     };
     if let Ok(dir) = std::env::var("SHADOW_OUT") {
-        cpu.save(format!("{dir}/shadows-cpu.png")).unwrap();
-        gpu.save(format!("{dir}/shadows-gpu.png")).unwrap();
+        cpu.save(format!("{dir}/{name}-cpu.png")).unwrap();
+        gpu.save(format!("{dir}/{name}-gpu.png")).unwrap();
     }
     let mut hist = [0usize; 4];
     let mut max = 0u8;
@@ -83,7 +101,7 @@ fn shadows_look_the_same_on_the_gpu() {
         "largest difference {max}; pixels the same {}, 1 off {}, 2 to 4 off {}, more {}",
         hist[0], hist[1], hist[2], hist[3]
     );
-    assert!(max <= 4, "the largest difference is {max}");
+    assert!(max <= bound, "the largest difference is {max}");
     // Most of the picture is exactly the same; rounding differences sit in the soft parts.
     let total = hist.iter().sum::<usize>() as f64;
     assert!(hist[0] as f64 / total > 0.8, "{hist:?}");

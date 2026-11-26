@@ -405,12 +405,39 @@ impl GpuRenderer {
 
     /// Draws `scene` on `width` × `height` pixels into `view` (an `Rgba8Unorm` texture of that
     /// size), clearing it first.
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
     pub(crate) fn render(
         &mut self,
         scene: &Scene,
         view: &wgpu::TextureView,
         width: u32,
         height: u32,
+    ) -> Result<(), Error> {
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("deltaui render"),
+            });
+        let rendered = self.render_encode(scene, view, width, height, &mut encoder);
+        self.queue.submit([encoder.finish()]);
+        self.evict();
+        rendered
+    }
+
+    /// Frees the images the last frame no longer uses (after its commands were submitted).
+    pub(crate) fn evict(&mut self) {
+        self.images.evict();
+    }
+
+    /// Records the frame into `encoder`; the caller submits it (so it can add its own passes,
+    /// like the blit to the swap chain, to the same submission) and then calls `evict`.
+    pub(crate) fn render_encode(
+        &mut self,
+        scene: &Scene,
+        view: &wgpu::TextureView,
+        width: u32,
+        height: u32,
+        encoder: &mut wgpu::CommandEncoder,
     ) -> Result<(), Error> {
         scene.validate().map_err(Error::InvalidScene)?;
         let w = u16::try_from(width.max(1)).map_err(|_| Error::Internal("width too large"))?;
@@ -436,15 +463,10 @@ impl GpuRenderer {
             native.reset();
             return Err(error);
         }
-        let mut encoder = self
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some("deltaui render"),
-            });
         let rendered = self.renderer.render(
             native,
             &mut self.resources,
-            &mut encoder,
+            encoder,
             RenderTarget {
                 view,
                 depth_view: None,
@@ -452,8 +474,6 @@ impl GpuRenderer {
             &self.images.bindings,
             RenderOptions::default(),
         );
-        self.queue.submit([encoder.finish()]);
-        self.images.evict();
         rendered.map_err(|e| Error::Render(format!("{e:?}")))
     }
 }
@@ -525,8 +545,20 @@ impl Backend for GpuBackend<'_> {
     }
     fn glyphs(&mut self, run: &GlyphRunRef<'_>, glyphs: &[Glyph], stroke: bool) -> bool {
         if !has_bitmap_glyph(run, glyphs) {
+            // Upright, not too big, filled: the glyphs come from the atlas (rasterized once, then
+            // one textured quad each) instead of their outlines going through the strip
+            // generation again every frame, which is most of the CPU time of a text-heavy frame.
+            let upright = |t: &Affine| {
+                let [a, b, c, d, ..] = t.as_coeffs();
+                b == 0.0 && c == 0.0 && a > 0.0 && d > 0.0
+            };
+            let [a, _, _, d, ..] = run.transform.as_coeffs();
+            let cacheable = !stroke
+                && upright(&run.transform)
+                && run.glyph_transform.is_none_or(|t| upright(&t))
+                && f64::from(run.font_size) * a.max(d) <= MAX_ATLAS_GLYPH_SIZE;
             let builder = self.scene.glyph_run(self.resources, run.font);
-            return draw_run(builder, run, glyphs, stroke);
+            return draw_run(builder.atlas_cache(cacheable), run, glyphs, stroke);
         }
         // Bitmap glyphs (color emoji) are pixmaps, which `vello_gpu` only draws from its glyph
         // atlas (it panics on them otherwise), and only up to a size and for upright

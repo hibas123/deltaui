@@ -437,6 +437,38 @@ impl Tree {
                             );
                             render_text(&mut p, at, layout, &[Brush::Solid(color)], true);
                         }
+                        Some(shadow) if shadow.offset == (0.0, 0.0) && shadow.blur > 0.0 => {
+                            // A glow without a filter layer: a filter costs a dozen render passes
+                            // per frame on a phone GPU, whatever its size. Copies of the glyphs on
+                            // rings around the text, with Gaussian weights, add up to about the
+                            // same halo; each copy is one quad from the glyph atlas.
+                            let sigma = (shadow.blur as f64 / 2.0).max(0.5);
+                            let base = shadow.color.components[3] as f64;
+                            // (radius in sigmas, copies, share of the halo's total opacity)
+                            let rings = [(0.8, 8usize, 0.30), (1.6, 12, 0.25), (2.4, 16, 0.12)];
+                            for (k, (rr, count, w)) in rings.into_iter().enumerate() {
+                                let radius = rr * sigma;
+                                let alpha = (base * w / count as f64) as f32;
+                                let _ = k;
+                                for i in 0..count {
+                                    let a = std::f64::consts::TAU
+                                        * (i as f64 + 0.5 * (k % 2) as f64)
+                                        / count as f64;
+                                    let shift =
+                                        Affine::translate((radius * a.cos(), radius * a.sin()));
+                                    render_text(
+                                        &mut p,
+                                        shift * at,
+                                        layout,
+                                        &[Brush::Solid(shadow.color.multiply_alpha(
+                                            alpha / shadow.color.components[3].max(0.001),
+                                        ))],
+                                        false,
+                                    );
+                                }
+                            }
+                            render_text(&mut p, at, layout, &[Brush::Solid(color)], true);
+                        }
                         Some(shadow) => {
                             // The blur is the filter's standard deviation, which is half the radius.
                             let sigma = (shadow.blur / 2.0).max(0.0);

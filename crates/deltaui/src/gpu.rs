@@ -22,9 +22,6 @@ pub(crate) struct Gpu {
     device: wgpu::Device,
     queue: wgpu::Queue,
     target_view: wgpu::TextureView,
-    /// The window is transparent: the target has to be cleared before every frame, or whatever
-    /// is drawn with alpha stacks on the previous frame.
-    transparent: bool,
     blitter: wgpu::util::TextureBlitter,
     renderer: crate::render::GpuRenderer,
     pub(crate) adapter_name: String,
@@ -395,7 +392,6 @@ impl Gpu {
             device,
             queue,
             target_view,
-            transparent,
             blitter,
             renderer,
             errors,
@@ -420,6 +416,8 @@ impl Gpu {
         if crate::android::cover_pending() {
             crate::android::mark("render: begin");
         }
+        #[cfg(target_os = "android")]
+        let t_frame = std::time::Instant::now();
         let frame = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(f)
             | wgpu::CurrentSurfaceTexture::Suboptimal(f) => f,
@@ -435,42 +433,20 @@ impl Gpu {
         if crate::android::cover_pending() {
             crate::android::mark("render: frame acquired");
         }
-        if self.transparent {
-            let mut enc = self
-                .device
-                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                    label: Some("clear"),
-                });
-            drop(enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("clear"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &self.target_view,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            }));
-            self.queue.submit([enc.finish()]);
-        }
+        // One submission for the frame: the scene and the copy to the swap chain. (vello clears
+        // the target itself, to transparent, so a transparent window needs no pass of its own.)
+        let mut enc = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("frame"),
+            });
         self.renderer
-            .render(scene, &self.target_view, w, h)
+            .render_encode(scene, &self.target_view, w, h, &mut enc)
             .map_err(|e| e.to_string())?;
         #[cfg(target_os = "android")]
         if crate::android::cover_pending() {
             crate::android::mark("render: vello done");
         }
-        let mut enc = self
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some("blit"),
-            });
         self.blitter.copy(
             &self.device,
             &mut enc,
@@ -480,6 +456,7 @@ impl Gpu {
                 .create_view(&wgpu::TextureViewDescriptor::default()),
         );
         self.queue.submit([enc.finish()]);
+        self.renderer.evict();
         #[cfg(target_os = "android")]
         if crate::android::cover_pending() {
             crate::android::mark("render: blit done");
@@ -487,9 +464,89 @@ impl Gpu {
         window.pre_present_notify();
         self.queue.present(frame);
         let _ = self.device.poll(wgpu::PollType::Poll);
+        #[cfg(target_os = "android")]
+        {
+            thread_local! { static HINT: std::cell::RefCell<Option<Option<adpf::Session>>> = const { std::cell::RefCell::new(None) }; }
+            HINT.with(|h| {
+                let mut h = h.borrow_mut();
+                let s = h.get_or_insert_with(|| adpf::Session::new(8_333_333));
+                if let Some(s) = s {
+                    s.report(t_frame.elapsed().as_nanos() as i64);
+                }
+            });
+        }
         match self.errors.take() {
             Some(e) => Err(e),
             None => Ok(()),
+        }
+    }
+}
+
+/// Android's performance hint session (ADPF, API 33): tells the system the thread's per-frame
+/// deadline and how long it really took, so the CPU governor raises the clocks in time. Without
+/// it a thread that needs half of each frame is judged "50% busy" and kept at a low clock, which
+/// makes its frames slow enough to miss the deadline (a 120 Hz display then shows 60 fps).
+#[cfg(target_os = "android")]
+mod adpf {
+    use std::ffi::{c_char, c_int, c_void};
+    type GetManager = unsafe extern "C" fn() -> *mut c_void;
+    type CreateSession = unsafe extern "C" fn(*mut c_void, *const c_int, usize, i64) -> *mut c_void;
+    type Report = unsafe extern "C" fn(*mut c_void, i64) -> c_int;
+    type UpdateTarget = unsafe extern "C" fn(*mut c_void, i64) -> c_int;
+    pub(super) struct Session {
+        raw: *mut c_void,
+        report: Report,
+        update: UpdateTarget,
+        target: i64,
+    }
+    impl Session {
+        pub(super) fn new(target_ns: i64) -> Option<Self> {
+            unsafe {
+                let lib = libc::dlopen(c"libandroid.so".as_ptr() as *const c_char, libc::RTLD_NOW);
+                if lib.is_null() {
+                    return None;
+                }
+                let sym = |name: &std::ffi::CStr| {
+                    let p = libc::dlsym(lib, name.as_ptr());
+                    (!p.is_null()).then_some(p)
+                };
+                let get: GetManager = std::mem::transmute(sym(c"APerformanceHint_getManager")?);
+                let create: CreateSession =
+                    std::mem::transmute(sym(c"APerformanceHint_createSession")?);
+                let report: Report =
+                    std::mem::transmute(sym(c"APerformanceHint_reportActualWorkDuration")?);
+                let update: UpdateTarget =
+                    std::mem::transmute(sym(c"APerformanceHint_updateTargetWorkDuration")?);
+                let manager = get();
+                if manager.is_null() {
+                    return None;
+                }
+                let tid = libc::gettid() as c_int;
+                let raw = create(manager, &tid, 1, target_ns);
+                if raw.is_null() {
+                    return None;
+                }
+                Some(Self {
+                    raw,
+                    report,
+                    update,
+                    target: target_ns,
+                })
+            }
+        }
+        pub(super) fn report(&self, actual_ns: i64) {
+            unsafe {
+                (self.report)(self.raw, actual_ns.max(1));
+            }
+        }
+        #[allow(dead_code)]
+        pub(super) fn set_target(&mut self, target_ns: i64) {
+            if target_ns != self.target {
+                self.target = target_ns;
+                unsafe {
+                    (self.update)(self.raw, target_ns);
+                }
+            }
         }
     }
 }

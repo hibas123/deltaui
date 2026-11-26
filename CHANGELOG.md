@@ -6,6 +6,16 @@ changes.
 
 ## Unreleased
 
+## 0.6.2 - 2026-11-26
+
+Faster frames on phones.
+
+### Changed
+- The GPU renderer records the scene and the copy to the swap chain into one command submission per frame (a transparent window no longer needs a clear pass of its own; vello clears the target to transparent).
+- Text that is upright, filled and at most 128 px is drawn from vello's glyph atlas instead of through its outlines every frame, which was most of the CPU time of a text-heavy frame.
+- A glow (a text shadow with no offset) is drawn as rings of copies of the glyphs instead of a blur filter layer, which costs a dozen render passes per frame on a phone GPU.
+- Android: the render thread reports each frame's duration to the system through a performance hint session (ADPF, API 33), so the CPU clocks rise in time and a 120 Hz display no longer settles at 60 fps.
+
 ## 0.6.1 - 2026-11-26
 
 Table columns line up.
