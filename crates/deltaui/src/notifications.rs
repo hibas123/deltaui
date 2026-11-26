@@ -70,6 +70,14 @@ impl Notification {
 }
 
 /// Whether the app may show notifications right now (`false` where the platform has none).
+#[cfg_attr(
+    not(any(
+        target_os = "android",
+        target_arch = "wasm32",
+        all(unix, not(any(target_os = "macos", target_os = "ios")))
+    )),
+    allow(clippy::needless_bool)
+)]
 pub fn notifications_allowed() -> bool {
     if CAPTURED.with_borrow(Option::is_some) {
         return true;
