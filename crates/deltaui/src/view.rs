@@ -691,9 +691,9 @@ pub mod apply {
     pub fn clip(element: Element) -> Element {
         with_tree(|t| {
             t.set_clip(element.id, true);
-            // A label is cut at the width it gets instead of keeping its text's width (a
-            // wrapping one stays wrapping).
-            if t.text_overflow(element.id) == Some(crate::text::Overflow::Visible) {
+            // A label that keeps its text's width is cut at the width it gets instead (a
+            // wrapping or ellipsized one stays as it is).
+            if t.text_overflow(element.id) == Some(crate::text::Overflow::Grow) {
                 t.set_text_overflow(element.id, crate::text::Overflow::Clip);
             }
         });

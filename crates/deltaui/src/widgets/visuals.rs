@@ -1321,6 +1321,7 @@ pub fn timeline(items: impl IntoIterator<Item = TimelineItem> + 'static) -> Time
                 if let Some(detail) = item.detail {
                     body.push(
                         text(detail)
+                            .wrap()
                             .style(|s| s.color(theme().text_muted))
                             .into_any(),
                     );

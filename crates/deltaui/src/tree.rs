@@ -2051,6 +2051,12 @@ impl Tree {
                 )
                 .unwrap();
         }
+        #[cfg(debug_assertions)]
+        if did {
+            for r in std::iter::once(root).chain(self.layers(win)) {
+                self.warn_overflow(r);
+            }
+        }
         for (n, at_end) in follow {
             if at_end && self.exists(n) {
                 let (_, my) = self.scroll_max(n);
@@ -2069,6 +2075,77 @@ impl Tree {
         #[cfg(feature = "testing")]
         crate::testing::flush_fill_width();
         did
+    }
+
+    /// Debug builds: says (once per node and size) where a child sticks out of a parent that
+    /// neither clips nor scrolls, which is how long text runs over the layout around it. Turned
+    /// off with `DELTAUI_OVERFLOW_WARN=0`.
+    #[cfg(debug_assertions)]
+    fn warn_overflow(&self, root: NodeId) {
+        use std::cell::RefCell;
+        use std::collections::HashSet;
+        thread_local! {
+            static SEEN: RefCell<HashSet<(NodeId, i32, i32)>> = RefCell::new(HashSet::new());
+            static ON: bool = std::env::var("DELTAUI_OVERFLOW_WARN").map_or(true, |v| v != "0");
+        }
+        if !ON.with(|on| *on) || !self.exists(root) {
+            return;
+        }
+        let describe = |id: NodeId| -> String {
+            match self.taffy.get_node_context(id) {
+                Some(Ctx::Text(t)) => {
+                    format!("text {:?}", t.text.chars().take(40).collect::<String>())
+                }
+                _ => match self.label_of(id) {
+                    Some(l) => format!("node {:?}", &*l),
+                    None => format!("node {id:?}"),
+                },
+            }
+        };
+        let mut stack = vec![root];
+        while let Some(id) = stack.pop() {
+            let n = self.node(id);
+            stack.extend(n.children.iter().copied().filter(|c| self.exists(*c)));
+            if n.clip
+                || matches!(self.taffy.get_node_context(id), Some(Ctx::Text(_)))
+                || n.children.is_empty()
+            {
+                continue;
+            }
+            let mine = self.taffy.unrounded_layout(id);
+            let (cx, cy) = (
+                n.base.overflow.x == taffy::Overflow::Visible,
+                n.base.overflow.y == taffy::Overflow::Visible,
+            );
+            for &c in &n.children {
+                if !self.exists(c) || self.node(c).base.position == taffy::Position::Absolute {
+                    continue;
+                }
+                let l = self.taffy.unrounded_layout(c);
+                let (right, bottom) = (
+                    l.location.x + l.size.width - mine.size.width,
+                    l.location.y + l.size.height - mine.size.height,
+                );
+                let (wide, tall) = (cx && right > 1.0, cy && bottom > 1.0);
+                if (wide || tall)
+                    && SEEN.with_borrow_mut(|s| {
+                        s.insert((c, mine.size.width as i32, mine.size.height as i32))
+                    })
+                {
+                    eprintln!(
+                        "deltaui: {} sticks out of its parent ({}) by {:.0}x{:.0} px (parent {:.0}x{:.0}); \
+                         make text ellipsize or wrap, or let the parent grow or clip \
+                         (DELTAUI_OVERFLOW_WARN=0 hides this)",
+                        describe(c),
+                        describe(id),
+                        right.max(0.0),
+                        bottom.max(0.0),
+                        mine.size.width,
+                        mine.size.height,
+                    );
+                }
+            }
+        }
     }
 
     // ---- Geometry

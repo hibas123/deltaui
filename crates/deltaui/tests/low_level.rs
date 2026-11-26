@@ -42,7 +42,7 @@ fn clip_cuts_a_label_at_its_width() {
     assert_eq!(h.rect_of(label).width(), 60.0);
     assert_eq!(
         with_tree(|t| t.text_overflow(label)),
-        Some(deltaui::Overflow::Clip)
+        Some(deltaui::Overflow::Ellipsis)
     );
 }
 

@@ -74,7 +74,7 @@ pub fn overlays() -> impl View {
                         column {
                             style { gap: 12.0, width: cap(340.0) },
                             text("Delete everything?").font_size(18.0).bold().style(dialog_title_style),
-                            text("This dialog is a modal layer above the app.",
+                            paragraph("This dialog is a modal layer above the app.",
                                 style: { color: theme().text_muted },
                             ),
                             row {

@@ -63,7 +63,13 @@ pub(crate) fn tooltip<V>(inner: V, label: impl IntoText) -> Tooltip<V> {
                 let shown = s.clone();
                 let any = !s.is_empty();
                 (
-                    Rc::new(move || text(shown.to_string()).font_small().into_any()),
+                    Rc::new(move || {
+                        text(shown.to_string())
+                            .font_small()
+                            .wrap()
+                            .style(|s| s.max_width(320.0))
+                            .into_any()
+                    }),
                     Some(TextSource::Static(s)),
                     Rc::new(move || any),
                 )
@@ -74,7 +80,11 @@ pub(crate) fn tooltip<V>(inner: V, label: impl IntoText) -> Tooltip<V> {
                 (
                     Rc::new(move || {
                         let shown = shown.clone();
-                        text(move || shown()).font_small().into_any()
+                        text(move || shown())
+                            .font_small()
+                            .wrap()
+                            .style(|s| s.max_width(320.0))
+                            .into_any()
                     }),
                     Some(TextSource::Dynamic(Box::new(move || described()))),
                     Rc::new(move || !probe().is_empty()),

@@ -904,6 +904,7 @@ fn group(ctx: &Rc<Ctx>, schema: &Value, path: Vec<Seg>, title: String, required:
             })
         })
         .font_small()
+        .wrap()
         .style(|s| s.color(crate::theme::theme().danger))
         .into_any(),
     );

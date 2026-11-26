@@ -120,7 +120,7 @@ pub fn menus() -> impl View {
                             }
                         })
                         .tab(TabEntries::Appearance, "Appearance", || ui! {
-                            text("Panels are built when first shown and keep their state.",
+                            paragraph("Panels are built when first shown and keep their state.",
                                 style: { padding_xy: (0.0, 8.0) },
                             )
                         })

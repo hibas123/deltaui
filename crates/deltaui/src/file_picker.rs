@@ -556,6 +556,7 @@ fn picker(
                 empty().into_any()
             } else {
                 text(message)
+                    .wrap()
                     .style(|s| s.color(theme().text_muted))
                     .into_any()
             }

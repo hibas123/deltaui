@@ -69,7 +69,7 @@ pub fn layout() -> impl View {
                     card { shape() },
                 },
                 collapsible("Details (collapsible)", collapsed: true) {
-                    text("Collapsible sections keep their content alive."),
+                    paragraph("Collapsible sections keep their content alive."),
                 },
                 divider(),
                 row(align: Align::Center) {

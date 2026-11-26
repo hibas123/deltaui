@@ -264,7 +264,7 @@ pub mod prelude {
         Align, Autofill, Capitalize, Icon, ImageSource, InputKind, Justify, TextAlign, Track,
         auto_grid, badge, button, canvas, card, card_style, center, checkbox, checkbox_group,
         collapsible, column, container, cursor_area, divider, empty, grid, icon, image,
-        multi_select, number_input, place, progress, radio_group, row, scroll, select,
+        multi_select, number_input, paragraph, place, progress, radio_group, row, scroll, select,
         selectable_text, slider, spacer, spinner, split, switch, switcher, text, text_area,
         text_input, uniform_grid, vertical_divider, virtual_list, zstack,
     };

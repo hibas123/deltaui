@@ -6,6 +6,21 @@ changes.
 
 ## Unreleased
 
+## 0.6.0 - 2026-11-26
+
+Text no longer leaves its box.
+
+### Changed
+- **Breaking:** `text(..)` is a label now: one line that ends in "…" when it doesn't fit (`Overflow::Ellipsis`), where it used to keep the width of its text and run over its neighbours or the edge of the page. A label in a row shrinks to the room it gets. `Overflow::Visible` is renamed `Overflow::Grow` and has to be asked for with the new `TextView::overflow`.
+- Wrapped text (`.wrap()`, `.max_lines(n)`) breaks a word that is wider than the box instead of running over it; a wrapping label in a row no longer shrinks to a single letter.
+- `.clip()` on a label keeps the ellipsis; use `.overflow(Overflow::Clip)` for a hard cut.
+- Form and schema-form errors, tooltips, file picker messages and timeline details wrap.
+
+### Added
+- `paragraph(text)`: wrapping text, for sentences (`text(..).wrap()`).
+- `TextView::overflow(Overflow)`.
+- Debug builds print a line (once per node and size) when a child sticks out of a parent that neither clips nor scrolls. `DELTAUI_OVERFLOW_WARN=0` turns it off.
+
 ## 0.5.10 - 2026-11-26
 
 Transitions run smoothly on Android.

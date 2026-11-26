@@ -26,7 +26,7 @@ fn app() -> impl View {
             style { padding: 20.0, gap: 12.0 },
             text("count = {count} · saved {saved} times").font_size(20.0),
             if show_help.get() {
-                text("Press + / − to count, Ctrl+S to save, Escape to hide this help.",
+                paragraph("Press + / − to count, Ctrl+S to save, Escape to hide this help.",
                     style: { color: theme().text_muted },
                 )
             },

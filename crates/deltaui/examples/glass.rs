@@ -19,7 +19,7 @@ fn glass() -> impl View {
         column(align: Align::Start) {
             style { padding: 24.0, gap: 16.0 },
             text("Glass").font_size(28.0).bold(),
-            text("Move this window over something colorful.",
+            paragraph("Move this window over something colorful.",
                 style: { color: theme().text_muted },
             ),
             row {

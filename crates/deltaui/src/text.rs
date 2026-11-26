@@ -486,6 +486,12 @@ impl<'a, 'b> DefaultStyle<'b> for parley::RangedBuilder<'a, BrushIndex> {
 
 /// Shapes `text` in one style.
 pub fn shape(text: &str, style: &TextStyle, scale: f32) -> Layout<BrushIndex> {
+    shape_with(text, style, scale, false)
+}
+
+/// Shapes text that is broken into lines: with `anywhere`, a word wider than the line is
+/// broken inside (CSS `overflow-wrap: anywhere`) instead of running over the box.
+fn shape_with(text: &str, style: &TextStyle, scale: f32, anywhere: bool) -> Layout<BrushIndex> {
     if let Some(family) = style.family {
         ensure_family(family);
     }
@@ -493,6 +499,11 @@ pub fn shape(text: &str, style: &TextStyle, scale: f32) -> Layout<BrushIndex> {
         let Fonts { fcx, lcx, .. } = f;
         let mut b = lcx.ranged_builder(fcx, text, scale, true);
         style.apply(&mut b);
+        if anywhere {
+            b.push_default(StyleProperty::OverflowWrap(
+                parley::style::OverflowWrap::Anywhere,
+            ));
+        }
         b.build(text)
     })
 }
@@ -590,14 +601,17 @@ impl TextAlign {
 /// What a text leaf does with text wider than its box.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Overflow {
-    /// Runs over (and is cut by whoever clips).
-    #[default]
-    Visible,
+    /// One line that keeps the width of its text: in a row the label does not shrink below it
+    /// (the row is pushed wider), and in a box of fixed width the text runs over the box (and is
+    /// cut by whoever clips). The only mode where text can leave its box.
+    Grow,
     /// One line, cut at the box.
     Clip,
-    /// One line, with an ellipsis where it is cut.
+    /// One line, with an ellipsis where it is cut. The default of [`text`](crate::text()).
+    #[default]
     Ellipsis,
-    /// Wraps onto several lines.
+    /// Wraps onto several lines at the width of the box. A word wider than the box is broken
+    /// inside, so wrapped text always fits the width it gets.
     Wrap,
 }
 
@@ -619,6 +633,8 @@ pub struct TextLeaf {
     /// The layout shared with other leaves, for text that is not wrapped and starts at the left.
     shared: Option<Rc<Layout<BrushIndex>>>,
     broken_at: Option<Option<f32>>,
+    /// Width of the longest word of wrapping text (what it needs at least).
+    min_content: Option<f32>,
     last: Option<(Option<f32>, (f32, f32))>,
     /// The layout of the text cut for an ellipsis, with the width it was cut for.
     cut: Option<Box<(u32, Layout<BrushIndex>)>>,
@@ -637,6 +653,7 @@ impl TextLeaf {
             layout: None,
             shared: None,
             broken_at: None,
+            min_content: None,
             last: None,
             cut: None,
         }
@@ -647,6 +664,7 @@ impl TextLeaf {
         self.layout = None;
         self.shared = None;
         self.broken_at = None;
+        self.min_content = None;
         self.last = None;
         self.cut = None;
     }
@@ -668,14 +686,26 @@ impl TextLeaf {
     }
 
     fn shaped(&mut self) -> &mut Layout<BrushIndex> {
-        let (text, style) = (&self.text, self.style);
+        let (text, style, wraps) = (&self.text, self.style, self.overflow == Overflow::Wrap);
         self.layout
-            .get_or_insert_with(|| Box::new(shape(text, &style, 1.0)))
+            .get_or_insert_with(|| Box::new(shape_with(text, &style, 1.0, wraps)))
     }
 
     /// Size for a maximum width. Shapes once; line breaking is redone only for a new width.
     pub fn measure(&mut self, max_width: Option<f32>) -> (f32, f32) {
         let max_width = if self.wraps() { max_width } else { None };
+        if max_width == Some(0.0) {
+            // The probe for the least width the text needs: its longest word. (The layout
+            // below breaks inside words that are too long, which would say one letter.)
+            let (text, style) = (&self.text, &self.style);
+            let w = *self.min_content.get_or_insert_with(|| {
+                let mut l = shape(text, style, 1.0);
+                l.break_all_lines(Some(0.0));
+                l.full_width().ceil()
+            });
+            let (_, h) = self.measure(Some(w.max(1.0)));
+            return (w, h);
+        }
         if let Some((w, r)) = self.last
             && w == max_width
         {
@@ -749,7 +779,7 @@ impl TextLeaf {
                     let start = layout.get(n - 1).map_or(0, |l| l.text_range().start);
                     let rest = fit_ellipsis(&self.text[start..], &self.style, width);
                     let text = format!("{}{rest}", &self.text[..start]);
-                    let mut cut = shape(&text, &self.style, 1.0);
+                    let mut cut = shape_with(&text, &self.style, 1.0, true);
                     cut.break_all_lines(Some(width));
                     self.cut = Some(Box::new((key, cut)));
                 }

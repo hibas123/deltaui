@@ -60,6 +60,9 @@ pub struct TextView {
 /// text(move || format!("{} clicks", count.get())).bold()
 /// # }; }
 /// ```
+///
+/// A label is one line: text wider than its box ends in "…" instead of running over what is
+/// next to it. For text that should run onto more lines, use [`paragraph`].
 pub fn text(text: impl IntoText) -> TextView {
     TextView {
         mods: Default::default(),
@@ -67,7 +70,7 @@ pub fn text(text: impl IntoText) -> TextView {
         size: None,
         themed_size: Some(crate::Theme::font_base),
         weight: None,
-        overflow: Overflow::Visible,
+        overflow: Overflow::Ellipsis,
         align: crate::text::TextAlign::Start,
         max_lines: None,
         selectable: false,
@@ -82,9 +85,37 @@ pub fn text(text: impl IntoText) -> TextView {
     }
 }
 
+/// Running text: like [`text`], but wrapped onto as many lines as the width it gets needs
+/// (the width of its container; give it `fill_width()` inside a row). A word wider than the
+/// box is broken inside.
+///
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// paragraph("A longer note that wraps at the width of its container.")
+/// # }; }
+/// ```
+pub fn paragraph(content: impl IntoText) -> TextView {
+    text(content).wrap()
+}
+
 impl TextView {
+    /// What happens to text wider than the room it gets, as one of [`Overflow`]. A label is
+    /// one line that is cut with "…" ([`Overflow::Ellipsis`], the default), so it never leaves
+    /// its box or pushes the layout around it; use [`paragraph`] or [`wrap`](Self::wrap) for
+    /// text that should run onto more lines. [`Overflow::Grow`] keeps the width of the text (a row
+    /// grows with it, a fixed-width box is run over), the only mode where text can leave its
+    /// box.
+    pub fn overflow(mut self, overflow: Overflow) -> Self {
+        self.overflow = overflow;
+        self
+    }
+
     /// Wraps long text onto several lines at the width the label is given (e.g. with
-    /// `.style(|s| s.width(300.0))` or inside a fixed-width container).
+    /// `.style(|s| s.width(300.0))` or inside a fixed-width container). A word wider than the
+    /// width is broken inside.
     pub fn wrap(mut self) -> Self {
         self.overflow = Overflow::Wrap;
         self
@@ -105,8 +136,9 @@ impl TextView {
         self
     }
 
-    /// Like [`clip`](crate::ViewExt::clip), but shows an ellipsis (…) where long text is cut off, so
-    /// a narrow table column reads "Backe…" and not "Backenc". Ignored by [`wrap`](Self::wrap).
+    /// Shows an ellipsis (…) where long text is cut off, so a narrow table column reads
+    /// "Backe…" and not "Backenc". This is the default of a label; the call undoes
+    /// [`overflow`](Self::overflow) (`Clip` or `Grow`). Ignored by [`wrap`](Self::wrap).
     pub fn ellipsis(mut self) -> Self {
         if self.overflow != Overflow::Wrap {
             self.overflow = Overflow::Ellipsis;

@@ -77,7 +77,7 @@ pub use nodes::nodes;
 pub use video::video_page;
 #[cfg(not(feature = "node-editor"))]
 pub fn nodes() -> impl deltaui::prelude::View {
-    deltaui::prelude::text("Build the gallery with --features node-editor")
+    deltaui::prelude::paragraph("Build the gallery with --features node-editor")
 }
 pub use overlays::overlays;
 pub use reactivity::reactivity;
