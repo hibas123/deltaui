@@ -278,11 +278,29 @@ fn cell_width(widths: Signal<Vec<Width>>, column: usize) -> impl Fn(Style) -> St
     }
 }
 
-fn place_cell(content: AnyView, widths: Signal<Vec<Width>>, column: usize, pad_y: f64) -> AnyView {
+/// A flexible column takes its share from a zero basis, so its width depends only on the
+/// table's width and the factors, not on the content of one row (every row is a flex row of its
+/// own, and the cells of different rows must line up). A table that scrolls sideways is as wide
+/// as its content, so there the share is taken from the content.
+fn flexible(cell: impl View + 'static, factor: f64, scroll_x: bool) -> AnyView {
+    if scroll_x {
+        cell.flex(factor).into_any()
+    } else {
+        cell.flex_equal(factor).into_any()
+    }
+}
+
+fn place_cell(
+    content: AnyView,
+    widths: Signal<Vec<Width>>,
+    column: usize,
+    pad_y: f64,
+    scroll_x: bool,
+) -> AnyView {
     let width = cell_width(widths, column);
     let cell = container(content).style(move |s| width(s.padding_xy(8.0, pad_y)));
     match widths.with_untracked(|w| w[column]) {
-        Width::Flex(factor) => cell.flex(factor).into_any(),
+        Width::Flex(factor) => flexible(cell, factor, scroll_x),
         Width::Px(_) => cell.into_any(),
     }
 }
@@ -296,6 +314,7 @@ impl<T: Clone + PartialEq + 'static> crate::view::Widget for TableView<T> {
             .map(|c| std::mem::replace(&mut c.title, TextSource::Static("".into())))
             .collect();
         let columns = Rc::new(columns);
+        let scroll_x = self.scroll_x;
         let count = columns.len();
         let rows = self.rows;
         let selection = self.selection.unwrap_or_else(|| Signal::new(None));
@@ -379,7 +398,7 @@ impl<T: Clone + PartialEq + 'static> crate::view::Widget for TableView<T> {
                 })
             });
             header.push(match column.width {
-                Width::Flex(factor) => cell.flex(factor).into_any(),
+                Width::Flex(factor) => flexible(cell, factor, scroll_x),
                 Width::Px(_) => cell.into_any(),
             });
             if index + 1 < count {
@@ -436,6 +455,7 @@ impl<T: Clone + PartialEq + 'static> crate::view::Widget for TableView<T> {
                                     widths,
                                     c,
                                     row_padding,
+                                    scroll_x,
                                 ));
                                 if c + 1 < columns.len() {
                                     cells.push(empty().style(|s| s.width(HANDLE)).into_any());
@@ -579,7 +599,6 @@ impl<T: Clone + PartialEq + 'static> crate::view::Widget for TableView<T> {
         // by its rows is as tall as they are.
         let fits = fit.is_some();
         let list = if fits { list } else { list.flex(1.0).build() };
-        let scroll_x = self.scroll_x;
         let footer = page_size.map(|size| pager(ordered, page, size));
         let table = column((header, divider(), list, footer)).style(move |s| {
             // Inside the horizontal portal the width is the content's; the portal fills it up.

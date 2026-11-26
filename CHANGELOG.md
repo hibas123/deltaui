@@ -6,6 +6,13 @@ changes.
 
 ## Unreleased
 
+## 0.6.1 - 2026-11-26
+
+Table columns line up.
+
+### Fixed
+- Flexible table columns (the default) lined up neither between rows nor with the header: each row split the free space from its own content widths, so one long cell shifted every column after it in that row only. A flexible column takes its share from a zero basis now, so widths depend only on the table's width and the factors. A table with `scroll_x()` still sizes flexible columns by their content.
+
 ## 0.6.0 - 2026-11-26
 
 Text no longer leaves its box.

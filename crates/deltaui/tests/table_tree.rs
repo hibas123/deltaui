@@ -557,3 +557,73 @@ fn an_async_tree_loads_children_on_first_expansion_and_shows_a_loading_row() {
     assert!(h.find_text("a").is_some());
     assert_eq!(loads.get(), 1);
 }
+
+/// The cells of a flexible column line up in every row and in the header, whatever the rows
+/// hold: every row is a flex row of its own, so the shares must not come from the content.
+#[test]
+fn flexible_columns_line_up_across_rows() {
+    #[derive(Clone, PartialEq)]
+    struct Row {
+        name: &'static str,
+        code: &'static str,
+        kind: &'static str,
+        place: &'static str,
+    }
+    let rows = vec![
+        Row {
+            name: "Short",
+            code: "C-1",
+            kind: "A",
+            place: "Here",
+        },
+        Row {
+            name: "A very long name that is far wider than its share of the table, by a lot",
+            code: "C-2",
+            kind: "B",
+            place: "There",
+        },
+        Row {
+            name: "Mid",
+            code: "C-3",
+            kind: "A type with a long description that does not fit its column either",
+            place: "Elsewhere",
+        },
+    ];
+    for width in [1200, 900, 700] {
+        let rows = rows.clone();
+        let mut h = Harness::with_size(width, 800, move || {
+            table(move || rows.clone())
+                .column(
+                    table_column("Name", |r: &Row| {
+                        // An avatar that can't shrink, next to the text.
+                        row((
+                            container(empty()).style(|s| s.size(24.0, 24.0)),
+                            text(r.name),
+                        ))
+                    })
+                    .flex(2.0),
+                )
+                .column(table_column("Code", |r: &Row| text(r.code)).width(110.0))
+                .column(table_column("Type", |r: &Row| text(r.kind)).flex(1.0))
+                .column(table_column("Location", |r: &Row| text(r.place)).flex(1.0))
+                .style(|s| s.fill_width().fill_height())
+        });
+        h.pump_settled();
+        let x = |label: &str| h.rect_of(h.find_text(label).expect(label)).x0;
+        let codes = [x("C-1"), x("C-2"), x("C-3")];
+        assert!(
+            codes.iter().all(|c| (c - codes[0]).abs() < 0.5),
+            "Code column at {width}px: {codes:?}"
+        );
+        assert!((x("Code") - codes[0]).abs() < 0.5, "header at {width}px");
+        let places = [x("Here"), x("There"), x("Elsewhere")];
+        assert!(
+            places.iter().all(|c| (c - places[0]).abs() < 0.5),
+            "Location column at {width}px: {places:?}"
+        );
+        assert!(
+            (x("Location") - places[0]).abs() < 0.5,
+            "header at {width}px"
+        );
+    }
+}
