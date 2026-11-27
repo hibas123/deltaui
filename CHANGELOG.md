@@ -6,6 +6,9 @@ changes.
 
 ## Unreleased
 
+### Added
+- `DynamicTabsView::icon`: an icon before each tab's title, which follows the signals its function reads.
+
 ## 0.6.4 - 2026-11-27
 
 ### Added

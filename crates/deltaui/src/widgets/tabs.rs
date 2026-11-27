@@ -336,6 +336,7 @@ where
         title: Rc::new(title),
         content: Rc::new(move |item| content(item).into_any()),
         selected,
+        icon: None,
         on_close: None,
         on_add: None,
         on_reorder: None,
@@ -344,6 +345,7 @@ where
 
 type ItemsFn<T> = Rc<dyn Fn() -> Vec<T>>;
 type KeyFn<T, K> = Rc<dyn Fn(&T) -> K>;
+type TabIconFn<T> = Rc<dyn Fn(&T) -> crate::widgets::Icon>;
 
 /// Dynamic tabs; see [`dynamic_tabs`].
 pub struct DynamicTabsView<T, K> {
@@ -352,6 +354,7 @@ pub struct DynamicTabsView<T, K> {
     title: Rc<dyn Fn(&T) -> String>,
     content: Rc<dyn Fn(T) -> AnyView>,
     selected: Signal<Option<K>>,
+    icon: Option<TabIconFn<T>>,
     on_close: Option<Rc<dyn Fn(K)>>,
     on_add: Option<Rc<dyn Fn()>>,
     on_reorder: Option<Rc<dyn Fn(usize, usize)>>,
@@ -359,6 +362,13 @@ pub struct DynamicTabsView<T, K> {
 }
 
 impl<T, K: 'static> DynamicTabsView<T, K> {
+    /// Shows an icon before each tab's title. It follows the signals `f` reads.
+    /// [`Icon::None`](crate::Icon::None) keeps the space empty.
+    pub fn icon(mut self, f: impl Fn(&T) -> crate::widgets::Icon + 'static) -> Self {
+        self.icon = Some(Rc::new(f));
+        self
+    }
+
     /// Shows a close button on each tab; `f` should remove the item.
     pub fn on_close(mut self, f: impl FnMut(K) + 'static) -> Self {
         self.on_close = Some(crate::util::shared1(f));
@@ -413,7 +423,7 @@ impl<T: Clone + 'static, K: Clone + PartialEq + std::hash::Hash + Eq + 'static> 
 
         // --- The tab strip
         let (on_close, on_reorder) = (self.on_close, self.on_reorder);
-        let title = self.title;
+        let (title, tab_icon) = (self.title, self.icon);
         let strip_items = items.clone();
         let strip_key = key.clone();
         let tab_key = key.clone();
@@ -430,6 +440,10 @@ impl<T: Clone + 'static, K: Clone + PartialEq + std::hash::Hash + Eq + 'static> 
                     let (title, item) = (title.clone(), item.clone());
                     move || title(&item)
                 };
+                let leading = tab_icon.clone().map(|of| {
+                    let item = item.clone();
+                    crate::widgets::icon(move || of(&item)).size(14.0)
+                });
                 let close = on_close.clone().map(|close| {
                     let k = k.clone();
                     button(crate::widgets::icon(crate::widgets::Icon::Close).size(12.0))
@@ -446,14 +460,16 @@ impl<T: Clone + 'static, K: Clone + PartialEq + std::hash::Hash + Eq + 'static> 
                         .tooltip(crate::i18n::ui("close"))
                 });
                 let label = column((
-                    row((text(title_text), close)).style(|s| {
-                        s.gap(crate::space(6.0)).padding_each(
-                            crate::space(6.0),
-                            crate::space(8.0),
-                            crate::space(6.0),
-                            crate::space(12.0),
-                        )
-                    }),
+                    row((leading, text(title_text), close))
+                        .align(crate::widgets::Align::Center)
+                        .style(|s| {
+                            s.gap(crate::space(6.0)).padding_each(
+                                crate::space(6.0),
+                                crate::space(8.0),
+                                crate::space(6.0),
+                                crate::space(12.0),
+                            )
+                        }),
                     container(empty()).style({
                         let is_selected = is_selected.clone();
                         move |s| tab_indicator_style(s, is_selected())

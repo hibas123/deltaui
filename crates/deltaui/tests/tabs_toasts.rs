@@ -286,3 +286,39 @@ fn a_dynamic_tabs_title_follows_its_signals() {
     h.pump();
     assert!(h.find_text("editor").is_some());
 }
+
+#[test]
+fn a_dynamic_tabs_icon_stands_before_the_title_and_follows_its_signals() {
+    use deltaui::Icon;
+
+    let mut state = None;
+    let mut h = Harness::with_size(400, 200, || {
+        let found = signal(false);
+        state = Some(found);
+        deltaui::dynamic_tabs(
+            || vec![1u32],
+            |id: &u32| *id,
+            |_: &u32| "shell".to_string(),
+            |_: u32| text("content"),
+            signal(Some(1)),
+        )
+        .icon(move |_| if found.get() { Icon::Search } else { Icon::Eye })
+    });
+    let found = state.unwrap();
+    let icons = h.icons();
+    assert_eq!(icons.len(), 1);
+    let title = h.find_text("shell").unwrap();
+    let (icon, title) = (h.rect_of(icons[0]), h.rect_of(title));
+    assert!(icon.x1 <= title.x0, "{icon:?} {title:?}");
+    assert!(
+        (icon.center().y - title.center().y).abs() <= 1.0,
+        "{icon:?} {title:?}"
+    );
+    let before = h.render();
+    snapshot(&mut h, "dynamic_tabs_icon");
+
+    found.set(true);
+    h.pump();
+    assert_eq!(h.icons(), icons, "the same node is drawn anew");
+    assert_ne!(h.render(), before);
+}
