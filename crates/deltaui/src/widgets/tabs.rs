@@ -265,7 +265,8 @@ crate::view::modifiers!(widget impl[K: Clone + PartialEq + 'static] TabsView<K>)
 
 /// Tabs over a changing list of items, like editor or browser tabs: `items` are the open
 /// tabs, `key` identifies an item, `title` and `content` build its tab and panel, and
-/// `selected` holds the shown tab's key. Panels are built when first shown and kept until
+/// `selected` holds the shown tab's key. A tab's text follows the signals `title` reads.
+/// Panels are built when first shown and kept until
 /// their tab goes away. If the selected tab disappears, its neighbor is selected.
 ///
 /// ```no_run
@@ -425,7 +426,10 @@ impl<T: Clone + 'static, K: Clone + PartialEq + std::hash::Hash + Eq + 'static> 
                     let k = k.clone();
                     move || selected.with(|s| s.as_ref() == Some(&k))
                 };
-                let title_text = title(&item);
+                let title_text = {
+                    let (title, item) = (title.clone(), item.clone());
+                    move || title(&item)
+                };
                 let close = on_close.clone().map(|close| {
                     let k = k.clone();
                     button(crate::widgets::icon(crate::widgets::Icon::Close).size(12.0))

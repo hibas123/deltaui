@@ -193,6 +193,30 @@ pub(crate) fn set_area(win: WinId, area: Rect, font_size: f32) {
     });
 }
 
+/// For a custom view that takes typed text (a terminal, a code view): switches the input
+/// method on when it gains the focus and off when it loses it. Call it from the node's `focus`
+/// handler, and set its `text` and `preedit` handlers (see
+/// [`Tree::handlers_mut`](crate::low_level::Tree::handlers_mut)) to receive what is composed.
+///
+/// The on-screen keyboard it asks for neither capitalizes nor corrects, and Enter is a key
+/// like any other.
+pub fn set_custom_input(win: WinId, active: bool) {
+    set_active(
+        Some(win),
+        active,
+        Keyboard {
+            multiline: true,
+            ..Keyboard::default()
+        },
+    );
+}
+
+/// Where the caret of a custom view is, in logical window coordinates, so the input method's
+/// candidate window opens next to it. See [`set_custom_input`].
+pub fn set_custom_caret(win: WinId, area: Rect, font_size: f32) {
+    set_area(win, area, font_size);
+}
+
 /// A text field in `win` gained (`true`) or lost focus: the on-screen keyboard comes up (the
 /// kind `keyboard` describes) or goes away, and the input method is switched on or off.
 pub(crate) fn set_active(win: Option<WinId>, active: bool, keyboard: Keyboard) {

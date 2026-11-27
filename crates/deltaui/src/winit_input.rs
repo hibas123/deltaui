@@ -146,8 +146,17 @@ pub(crate) fn from_winit_keyboard_event(
     winit_event: winit::event::KeyEvent,
     mods: ModifiersState,
 ) -> KeyboardEvent {
+    let pressed = winit_event.state == winit::event::ElementState::Pressed;
+    // Ctrl, Alt and Meta combinations are shortcuts: they keep the key the layout names.
+    let typing = !(mods.control_key() || mods.alt_key() || mods.super_key());
+    let key = from_winit_key(winit_event.logical_key);
+    let key = if pressed && typing {
+        composed_key(key, winit_event.text.as_deref())
+    } else {
+        key
+    };
     KeyboardEvent {
-        key: from_winit_key(winit_event.logical_key),
+        key,
         code: from_winit_code(winit_event.physical_key),
         modifiers: from_winit_modifier_state(mods),
         location: from_winit_location(winit_event.location),
@@ -157,6 +166,23 @@ pub(crate) fn from_winit_keyboard_event(
             winit::event::ElementState::Pressed => KeyState::Down,
             winit::event::ElementState::Released => KeyState::Up,
         },
+    }
+}
+
+/// What a key press types. winit's logical key doesn't know about dead keys and Compose
+/// sequences, only the event's text does: after a dead `^`, the space bar's logical key is
+/// still Space, and its text is `^`.
+fn composed_key(key: Key, text: Option<&str>) -> Key {
+    match (&key, text) {
+        (Key::Character(_), Some(text))
+            if !text.is_empty() && !text.chars().any(char::is_control) =>
+        {
+            Key::Character(text.to_owned())
+        }
+        // In the middle of a Compose sequence a key types nothing yet. Only Linux reports
+        // that as a missing text.
+        (Key::Character(_), None) if cfg!(target_os = "linux") => Key::Named(NamedKey::Dead),
+        _ => key,
     }
 }
 
@@ -719,5 +745,37 @@ pub(crate) fn from_winit_code(physical_key: winit::keyboard::PhysicalKey) -> Cod
             KC::F35 => Code::F35,
             _ => Code::Unidentified,
         },
+    }
+}
+
+#[cfg(test)]
+mod composed_key_tests {
+    use super::*;
+
+    fn character(c: &str) -> Key {
+        Key::Character(c.into())
+    }
+
+    #[test]
+    fn the_composed_text_wins_over_the_logical_key() {
+        assert_eq!(composed_key(character(" "), Some("^")), character("^"));
+        assert_eq!(composed_key(character("e"), Some("é")), character("é"));
+        assert_eq!(composed_key(character("a"), Some("a")), character("a"));
+    }
+
+    #[test]
+    fn named_keys_and_control_text_stay() {
+        let enter = Key::Named(NamedKey::Enter);
+        assert_eq!(composed_key(enter.clone(), Some("\r")), enter);
+        assert_eq!(composed_key(character("a"), Some("\u{1}")), character("a"));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_key_inside_a_compose_sequence_types_nothing() {
+        assert_eq!(
+            composed_key(character("o"), None),
+            Key::Named(NamedKey::Dead)
+        );
     }
 }

@@ -6,6 +6,22 @@ changes.
 
 ## Unreleased
 
+## 0.6.3 - 2026-11-27
+
+What a terminal session manager needed: custom views that take text, menus from code, and more.
+
+### Added
+- `ime::set_custom_input` and `ime::set_custom_caret`: custom views that take text can use the input method.
+- `clipboard::write_primary` and `clipboard::read_primary` are public.
+- `virtual_list_following`: a virtual list that scrolls to the row its `target` gives.
+- `popup_menu`: a menu opened from code, for views that handle the pointer themselves.
+- `SplitView::on_resize`: called when the user moves the divider.
+- `idle_time`: how long the user has not used any window of the app, such as for locking it.
+
+### Fixed
+- Desktop: dead keys and Compose sequences typed the base key (a dead `^` followed by Space typed a space). Keys now carry the composed text.
+- `dynamic_tabs`: a tab's text follows the signals its `title` function reads; it was read once.
+
 ## 0.6.2 - 2026-11-26
 
 Faster frames on phones.

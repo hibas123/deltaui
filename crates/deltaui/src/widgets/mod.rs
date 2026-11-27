@@ -101,7 +101,10 @@ pub use key_value::{KeyValueEditor, key_value_editor};
 pub use kit::*;
 pub use media::{CarouselView, carousel, image_viewer, lightbox};
 pub(crate) use menu::context_menu;
-pub use menu::{ContextMenu, Menu, MenuBar, MenuItem, menu, menu_bar, menu_button, menu_item};
+pub use menu::{
+    ContextMenu, Menu, MenuBar, MenuItem, PopupMenu, menu, menu_bar, menu_button, menu_item,
+    popup_menu,
+};
 #[cfg(feature = "node-editor")]
 pub use node_editor::{
     Arrange, ArrangeDirection, BODY_BOTTOM, BODY_TOP, BorderStyle, ConnectError, Connection,
@@ -130,8 +133,8 @@ pub use toast::{ActionToast, Toast, ToastHandle, ToastKind, show_toast, toast};
 pub use tooltip::Tooltip;
 pub(crate) use tooltip::{tooltip, tooltip_view};
 pub use tree::{TreeView, tree, tree_async};
-pub use virtual_scroll::virtual_list;
 pub(crate) use virtual_scroll::{VirtualCtl, virtual_list_ctl};
+pub use virtual_scroll::{virtual_list, virtual_list_following};
 pub use visuals::{
     AvatarGroupView, AvatarView, BadgedView, CircularProgressView, ColorPickerView, SkeletonView,
     TimelineItem, avatar, avatar_group, badged, circular_progress, color_picker,

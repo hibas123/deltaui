@@ -192,7 +192,7 @@ pub use open_file::{
 #[doc(hidden)]
 pub use imaging;
 pub use incoming::{Incoming, on_incoming};
-pub use input::{focus, focus_when_mounted};
+pub use input::{focus, focus_when_mounted, idle_time};
 pub use intent::{IntentInfo, on_home_pressed, on_new_intent, on_user_leave_hint};
 pub use kurbo;
 pub use motion::{Motion, Transition, motion_tween, reduced_motion, set_reduced_motion};
@@ -266,7 +266,7 @@ pub mod prelude {
         collapsible, column, container, cursor_area, divider, empty, grid, icon, image,
         multi_select, number_input, paragraph, place, progress, radio_group, row, scroll, select,
         selectable_text, slider, spacer, spinner, split, switch, switcher, text, text_area,
-        text_input, uniform_grid, vertical_divider, virtual_list, zstack,
+        text_input, uniform_grid, vertical_divider, virtual_list, virtual_list_following, zstack,
     };
     // Building blocks
     pub use crate::{

@@ -1023,8 +1023,29 @@ fn event_secs(ev: &PointerEvent) -> f64 {
     }
 }
 
+thread_local! {
+    static LAST_INPUT: Cell<Option<deltaui_reactive::Instant>> = const { Cell::new(None) };
+}
+
+fn note_input() {
+    LAST_INPUT.with(|l| l.set(Some(deltaui_reactive::Instant::now())));
+}
+
+/// How long the user has not used the keyboard, pointer or input method in any window of the
+/// app, such as for locking it after a while. Counts from the first call if there was no input
+/// yet. Input to other apps is not seen.
+pub fn idle_time() -> std::time::Duration {
+    let last = LAST_INPUT.with(|l| {
+        let last = l.get().unwrap_or_else(deltaui_reactive::Instant::now);
+        l.set(Some(last));
+        last
+    });
+    deltaui_reactive::Instant::now().saturating_duration_since(last)
+}
+
 /// Routes a pointer event; returns whether anything may need a redraw.
 pub fn pointer(win: WinId, ev: PointerEvent) {
+    note_input();
     #[cfg(feature = "devtools")]
     if crate::devtools::pick_pointer(win, &ev) {
         return;
@@ -1043,6 +1064,7 @@ pub fn pointer(win: WinId, ev: PointerEvent) {
 
 /// Scrolls or calls a wheel handler; returns whether something handled it.
 pub fn wheel(win: WinId, x: f64, y: f64, dx: f64, dy: f64) -> bool {
+    note_input();
     let mut calls = Vec::new();
     let handled =
         with_tree(|t| t.window_alive(win) && t.route_wheel(win, x, y, dx, dy, &mut calls));
@@ -1073,6 +1095,7 @@ pub(crate) fn is_soft_keyboard_key() -> bool {
 /// Routes a key event: focused node and its ancestors first, then Tab traversal and the
 /// Enter/Space activation of buttons. Returns whether it was used.
 pub fn key(win: WinId, ev: &KeyboardEvent) -> bool {
+    note_input();
     #[cfg(feature = "debug-overlay")]
     if crate::debug::key(ev) {
         return true;
@@ -1256,6 +1279,7 @@ pub fn focused_node(win: WinId) -> Option<NodeId> {
 /// Text from the input method (a committed composition, a paste by the system) for the focused
 /// node. Returns whether a node took it.
 pub fn commit_text(win: WinId, s: &str) -> bool {
+    note_input();
     let handler = with_tree(|t| {
         if !t.window_alive(win) {
             return None;
@@ -1488,6 +1512,7 @@ pub(crate) fn replace_text(id: NodeId, s: &str) -> bool {
 
 /// A composition in progress (preedit text and the caret inside it) for the focused node.
 pub fn preedit(win: WinId, s: &str, cursor: Option<(usize, usize)>) -> bool {
+    note_input();
     let handler = with_tree(|t| {
         if !t.window_alive(win) {
             return None;
@@ -1524,6 +1549,7 @@ pub fn set_mods(mods: Mods) {
 
 /// A touchpad pinch at (x, y) of the window: `scale` is the factor since the last event.
 pub fn pinch(win: WinId, x: f64, y: f64, scale: f64) -> bool {
+    note_input();
     let handler = with_tree(|t| {
         if !t.window_alive(win) {
             return None;

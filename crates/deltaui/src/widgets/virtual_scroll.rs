@@ -161,6 +161,25 @@ pub fn virtual_list<V: View>(
     VirtualListView::new(move || virtual_list_ctl(len, item, None).0)
 }
 
+/// A [`virtual_list`] that can be told which row to show: whenever `target` gives a row, the
+/// list scrolls just enough to show it. `target` is read reactively.
+pub fn virtual_list_following<V: View>(
+    len: impl deltaui_reactive::IntoReactive<usize> + 'static,
+    item: impl Fn(usize) -> V + 'static,
+    target: impl Fn() -> Option<usize> + 'static,
+) -> VirtualListView {
+    let len = deltaui_reactive::IntoReactive::into_reactive(len).into_fn();
+    VirtualListView::new(move || {
+        let (element, ctl) = virtual_list_ctl(len, item, None);
+        Effect::new(move || {
+            if let Some(row) = target() {
+                ctl.scroll_into_view(row);
+            }
+        });
+        element
+    })
+}
+
 pub(crate) fn virtual_list_ctl<V: View>(
     len: impl Fn() -> usize + 'static,
     item: impl Fn(usize) -> V + 'static,

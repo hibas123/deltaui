@@ -688,6 +688,51 @@ impl<V: View> crate::view::Widget for ContextMenu<V> {
 }
 crate::view::modifiers!(widget impl[V: View] ContextMenu<V>);
 
+/// A menu that is opened from code; see [`popup_menu`].
+#[derive(Clone)]
+pub struct PopupMenu {
+    open: Signal<bool>,
+    anchor: Rc<Cell<MenuAnchor>>,
+}
+
+impl PopupMenu {
+    /// Opens the menu with its corner at `at`, in window coordinates (a pointer event's
+    /// `wx` and `wy`). An open one moves there.
+    pub fn open_at(&self, at: Point) {
+        self.anchor.set(MenuAnchor::Point(at));
+        self.open.set(false);
+        self.open.set(true);
+    }
+}
+
+/// A context menu for a view that handles the pointer itself, where
+/// [`ViewExt::context_menu`](crate::ViewExt::context_menu) would take the secondary button
+/// away from it. Call it inside the component that owns the view; the menu goes with it.
+/// `menu` runs each time the menu opens.
+///
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// let popup = popup_menu(|| menu().item("Paste", || {}));
+/// // In the view's own pointer handler:
+/// popup.open_at(kurbo::Point::new(120.0, 80.0));
+/// # }; }
+/// ```
+pub fn popup_menu(menu: impl Fn() -> Menu + 'static) -> PopupMenu {
+    let open = Signal::new(false);
+    let anchor = Rc::new(Cell::new(MenuAnchor::Point(Point::ZERO)));
+    menu_layer(
+        open,
+        anchor.clone(),
+        Rc::new(menu),
+        None,
+        Rc::new(Cell::new(false)),
+    );
+    PopupMenu { open, anchor }
+}
+
 // --- MARK: Menu button
 
 crate::view::element_view!(

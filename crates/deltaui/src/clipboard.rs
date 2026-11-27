@@ -110,7 +110,7 @@ pub async fn read_text() -> Option<String> {
 
 /// Puts `text` on the primary selection: on Linux, selected text is pasted with the middle
 /// button. Elsewhere this does nothing.
-pub(crate) fn write_primary(text: &str) {
+pub fn write_primary(text: &str) {
     #[cfg(all(
         unix,
         not(any(target_os = "macos", target_os = "ios", target_os = "android"))
@@ -124,7 +124,7 @@ pub(crate) fn write_primary(text: &str) {
 }
 
 /// The text of the primary selection (Linux; `None` elsewhere).
-pub(crate) async fn read_primary() -> Option<String> {
+pub async fn read_primary() -> Option<String> {
     #[cfg(all(
         unix,
         not(any(target_os = "macos", target_os = "ios", target_os = "android"))

@@ -62,3 +62,25 @@ fn a_pane_that_scrolls_keeps_scrolling() {
     h.animate(100);
     assert!(h.scroll_offset(scroller).1 > 0.0);
 }
+
+#[test]
+fn a_moved_divider_is_reported() {
+    let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let reports = seen.clone();
+    let mut left = None;
+    let mut h = Harness::with_size(400, 200, || {
+        let l = container(text("left")).build();
+        left = Some(l.id());
+        split(l, container(text("right")))
+            .on_resize(move |f| reports.borrow_mut().push(f))
+            .style(|s| s.fill_width().fill_height())
+    });
+    let x = h.rect_of(left.unwrap()).x1 + 3.0;
+    h.mouse_move(Point::new(x, 100.0));
+    h.pump();
+    assert!(seen.borrow().is_empty(), "nothing moved yet");
+    h.drag(Point::new(x, 100.0), Point::new(100.0, 100.0), 4);
+    h.pump();
+    let last = *seen.borrow().last().expect("reported");
+    assert!((last - 0.25).abs() < 0.03, "{last}");
+}

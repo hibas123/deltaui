@@ -265,3 +265,24 @@ fn an_action_toasts_its_result() {
     h.pump();
     assert!(h.find_text("Disk full").is_some());
 }
+
+#[test]
+fn a_dynamic_tabs_title_follows_its_signals() {
+    let title = std::rc::Rc::new(std::cell::Cell::new(None));
+    let out = title.clone();
+    let mut h = deltaui::testing::Harness::with_size(400, 300, move || {
+        let name = deltaui::prelude::signal(String::from("shell"));
+        out.set(Some(name));
+        deltaui::dynamic_tabs(
+            || vec![1u32],
+            |id: &u32| *id,
+            move |_: &u32| name.get(),
+            |_: u32| deltaui::prelude::text("content"),
+            deltaui::prelude::signal(Some(1)),
+        )
+    });
+    assert!(h.find_text("shell").is_some());
+    title.get().unwrap().set("editor".to_owned());
+    h.pump();
+    assert!(h.find_text("editor").is_some());
+}

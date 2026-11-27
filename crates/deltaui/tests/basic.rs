@@ -181,6 +181,31 @@ fn virtual_list_scrolls() {
 }
 
 #[test]
+fn a_virtual_list_follows_its_target() {
+    use reactive::Signal;
+    let slot = std::rc::Rc::new(std::cell::Cell::new(None));
+    let made = slot.clone();
+    let mut h = Harness::new(move || {
+        let target = Signal::new(None);
+        made.set(Some(target));
+        deltaui::virtual_list_following(
+            || 10_000,
+            |i| text(format!("Row {i}")),
+            move || target.get(),
+        )
+    });
+    let target = slot.get().unwrap();
+    for row in [5_000, 3, 9_999] {
+        target.set(Some(row));
+        h.pump();
+        h.render();
+        let shown = h.all_texts();
+        assert!(shown.contains(&format!("Row {row}")), "{row}: {shown:?}");
+        assert!(shown.len() < 60, "{}", shown.len());
+    }
+}
+
+#[test]
 fn tabs_dialogs_toast() {
     use reactive::Signal;
     let tab = Signal::new(0usize);

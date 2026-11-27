@@ -1,6 +1,6 @@
 //! Layout containers beyond rows and columns.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use crate::layout::UnitPoint;
@@ -650,6 +650,7 @@ pub fn split(first: impl View, second: impl View) -> SplitView {
         second: second.build(),
         vertical: false,
         fraction: 0.5,
+        on_resize: None,
     }
 }
 
@@ -659,6 +660,7 @@ pub struct SplitView {
     second: Element,
     vertical: bool,
     fraction: f64,
+    on_resize: Option<Rc<RefCell<dyn FnMut(f64)>>>,
     mods: crate::view::Mods,
 }
 
@@ -672,6 +674,13 @@ impl SplitView {
     /// Initial position of the divider as a fraction (0.0–1.0).
     pub fn fraction(mut self, fraction: f64) -> Self {
         self.fraction = fraction;
+        self
+    }
+
+    /// Calls `f` with the new fraction whenever the user moves the divider, e.g. to
+    /// remember it.
+    pub fn on_resize(mut self, f: impl FnMut(f64) + 'static) -> Self {
+        self.on_resize = Some(Rc::new(RefCell::new(f)));
         self
     }
 }
@@ -745,6 +754,7 @@ impl crate::view::Widget for SplitView {
         let styled = crate::view::apply_style(Element::new(divider), Some(Rc::new(style)));
         let _ = styled;
         let frac2 = frac.clone();
+        let on_resize = self.on_resize;
         // The divider follows the pointer only between press and release: hovering over it
         // doesn't move it.
         let dragging = Cell::new(false);
@@ -758,6 +768,7 @@ impl crate::view::Widget for SplitView {
                     _ => {}
                 }
                 if dragging.get() && matches!(p.phase, Phase::Move | Phase::Down) {
+                    let before = frac2.get();
                     with_tree(|t| {
                         let r = t.rect_of(root);
                         let f = if vertical {
@@ -770,6 +781,14 @@ impl crate::view::Widget for SplitView {
                         t.set_spec(a, |s| s.flex = Some(f * 100.0));
                         t.set_spec(b, |s| s.flex = Some((1.0 - f) * 100.0));
                     });
+                    // Outside the tree borrow: the callback may touch views.
+                    // A callback that moves the divider itself isn't called inside itself.
+                    if let Some(f) = &on_resize
+                        && frac2.get() != before
+                        && let Ok(mut f) = f.try_borrow_mut()
+                    {
+                        f(frac2.get());
+                    }
                 }
                 true
             }));
