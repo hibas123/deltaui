@@ -6,6 +6,10 @@ changes.
 
 ## Unreleased
 
+## 0.6.7 - 2026-11-27
+
+Tabs can be dragged out of their strip.
+
 ### Added
 - `DraggedTab`: what is dragged when a tab of `dynamic_tabs` is, with the tab's key. A `drop_target` of this type takes tabs dragged out of the strip.
 - `dragged::<T>()`: what is being dragged inside the app, for drop zones that show only for what they can take.
