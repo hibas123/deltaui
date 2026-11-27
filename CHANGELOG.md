@@ -6,8 +6,13 @@ changes.
 
 ## Unreleased
 
+## 0.6.5 - 2026-11-27
+
+Icons in tabs, and text as heavy as kitty draws it.
+
 ### Added
 - `DynamicTabsView::icon`: an icon before each tab's title, which follows the signals its function reads.
+- `low_level::linear_text_over`: a glyph run with a solid brush on a known background can be blended as in linear light, as kitty draws text. Light text on dark looks fuller, dark text on light thinner. Pass the result as the run's `brush_transform`. Exact for grays, close for colors; other drawing, transparency included, is unchanged. Needs the forks `deltaui_vello_common`, `deltaui_vello_cpu` and `deltaui_vello_gpu` 0.4.1 and `deltaui_glifo` 0.5.1.
 
 ## 0.6.4 - 2026-11-27
 

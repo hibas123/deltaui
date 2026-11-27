@@ -11,6 +11,7 @@ use vello_common::filter_effects::Filter as VelloFilter;
 use vello_common::mask::Mask;
 use vello_common::paint::{Image, ImageSource, PaintType};
 use vello_common::pixmap::{Pixmap, PixmapMut, unpremultiply_rgba8};
+use vello_common::strip_generator::CoverageTable;
 use vello_cpu::{Glyph, RasterizerSettings, RenderContext, RenderSettings, Resources};
 
 use super::{Backend, Error, Sink, draw_run};
@@ -177,9 +178,15 @@ impl Backend for CpuBackend<'_> {
         };
         Ok((image, Affine::IDENTITY))
     }
-    fn glyphs(&mut self, run: &GlyphRunRef<'_>, glyphs: &[Glyph], stroke: bool) -> bool {
+    fn glyphs(
+        &mut self,
+        run: &GlyphRunRef<'_>,
+        glyphs: &[Glyph],
+        stroke: bool,
+        coverage: Option<&'static CoverageTable>,
+    ) -> bool {
         let builder = self.ctx.glyph_run(self.resources, run.font);
-        draw_run(builder, run, glyphs, stroke)
+        draw_run(builder, run, glyphs, stroke, coverage)
     }
     fn mask(&mut self, mask: &AppliedMaskRef<'_>, tolerance: f64) -> Result<Mask, Error> {
         let (w, h) = (self.ctx.width(), self.ctx.height());

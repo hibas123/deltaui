@@ -285,6 +285,14 @@ let width = motion_tween(|| theme().motion.movement, move || if open.get() { 240
   The test harness starts with it on, so frames show where a change ends up;
   `h.set_motion(true)` and `h.animate(ms)` test the motion itself.
 
+### Text blended as in linear light
+
+Colors are blended as they are stored (sRGB), which makes light text on a dark background look
+thin. Custom views that draw glyphs on a background they know, such as a terminal, can have
+them blended as in linear light, like kitty does:
+`painter.glyphs(font, brush).brush_transform(Some(low_level::linear_text_over(background)))`.
+Dark text on a light background then looks thinner. Widgets' text is drawn as before.
+
 ### App ID (Linux)
 
 `App::new("Editor").app_id("org.example.Editor")` sets the Wayland app ID and X11 window class

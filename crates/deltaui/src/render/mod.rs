@@ -24,6 +24,7 @@ use std::sync::{Arc, OnceLock};
 use vello_common::filter_effects::{EdgeMode, Filter as VelloFilter, FilterGraph, FilterPrimitive};
 use vello_common::mask::Mask;
 use vello_common::paint::{Image, PaintType};
+use vello_common::strip_generator::CoverageTable;
 use vello_cpu::Glyph;
 
 /// Why a scene could not be drawn.
@@ -79,7 +80,14 @@ pub(crate) trait Backend {
     /// shrunk to fit is drawn scaled up).
     fn image(&mut self, brush: &ImageBrush) -> Result<(Image, Affine), Error>;
     /// Draws a run of glyphs with the current transform and paint; `false` if it failed.
-    fn glyphs(&mut self, run: &GlyphRunRef<'_>, glyphs: &[Glyph], stroke: bool) -> bool;
+    /// Their coverage is reshaped by `coverage`, if given.
+    fn glyphs(
+        &mut self,
+        run: &GlyphRunRef<'_>,
+        glyphs: &[Glyph],
+        stroke: bool,
+        coverage: Option<&'static CoverageTable>,
+    ) -> bool;
     /// The mask of a group, drawn from its scene.
     fn mask(&mut self, mask: &AppliedMaskRef<'_>, tolerance: f64) -> Result<Mask, Error>;
 }
@@ -90,9 +98,11 @@ fn draw_run<'a, G: glifo::GlyphRunBackend<'a>>(
     run: &GlyphRunRef<'a>,
     glyphs: &[Glyph],
     stroke: bool,
+    coverage: Option<&'static CoverageTable>,
 ) -> bool {
     let builder = builder
         .font_size(run.font_size)
+        .coverage_table(coverage)
         .hint(run.hint)
         .normalized_coords(run.normalized_coords);
     let builder = match run.glyph_transform {
@@ -550,6 +560,11 @@ impl<B: Backend> PaintSink for Sink<B> {
         let Some(paint) = self.brush_to_paint(run.brush, run.composite) else {
             return;
         };
+        // Text to be blended as in linear light carries its background in the brush
+        // transform, which a solid brush doesn't use.
+        let behind = crate::text_blend::background_of(run.brush_transform);
+        let coverage = behind.and_then(|b| crate::text_blend::table(run.brush, b));
+        let brush_transform = run.brush_transform.filter(|_| behind.is_none());
         self.glyphs.clear();
         self.glyphs.extend(glyphs.map(|glyph| Glyph {
             id: glyph.id,
@@ -559,9 +574,8 @@ impl<B: Backend> PaintSink for Sink<B> {
         // The bounds of a run are not known here: the clips that are still lazy are pushed.
         let pushed = self.push_pending(None).unwrap_or(0);
         self.backend.set_transform(run.transform);
-        self.backend.set_paint_transform(
-            run.brush_transform.unwrap_or(Affine::IDENTITY) * self.image_scale,
-        );
+        self.backend
+            .set_paint_transform(brush_transform.unwrap_or(Affine::IDENTITY) * self.image_scale);
         self.backend.set_blend_mode(run.composite.blend);
         self.backend.set_paint(paint);
         let stroke = match run.style {
@@ -591,7 +605,7 @@ impl<B: Backend> PaintSink for Sink<B> {
                 }
             }
         }
-        if !self.backend.glyphs(&run, &self.glyphs, stroke) {
+        if !self.backend.glyphs(&run, &self.glyphs, stroke, coverage) {
             // `glifo` still drew every glyph that worked. Find the ones that did not (once),
             // and draw the `.notdef` box for them, now and in later frames.
             note_draw_failure("a glyph could not be rendered");
@@ -601,7 +615,7 @@ impl<B: Backend> PaintSink for Sink<B> {
                 if glyph.id != 0
                     && !self
                         .backend
-                        .glyphs(&run, std::slice::from_ref(glyph), stroke)
+                        .glyphs(&run, std::slice::from_ref(glyph), stroke, coverage)
                 {
                     if let Ok(mut set) = broken_glyphs().lock() {
                         set.insert((font, glyph.id));
@@ -610,7 +624,7 @@ impl<B: Backend> PaintSink for Sink<B> {
                 }
             }
             if !notdef.is_empty() {
-                self.backend.glyphs(&run, &notdef, stroke);
+                self.backend.glyphs(&run, &notdef, stroke, coverage);
             }
             self.glyphs = all;
         }

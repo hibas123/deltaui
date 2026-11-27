@@ -93,6 +93,7 @@ pub mod system;
 #[cfg(feature = "testing")]
 pub mod testing;
 mod text;
+mod text_blend;
 mod theme;
 mod tree;
 mod util;
@@ -165,6 +166,7 @@ pub mod low_level {
     }
     pub use crate::input::*;
     pub use crate::text::*;
+    pub use crate::text_blend::linear_text_over;
     pub use crate::tree::*;
 }
 mod window;
