@@ -91,6 +91,8 @@ struct Host {
     /// Files dropped by the system (not Wayland), delivered once the event is over.
     dropped: Vec<(WindowKey, std::path::PathBuf)>,
     quit_on: QuitOn,
+    /// [`App::app_id`], for every window.
+    app_id: Option<String>,
 }
 
 pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Error> {
@@ -165,6 +167,7 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
         wayland: None,
         dropped: Vec::new(),
         quit_on: app.quit_on,
+        app_id: app.app_id.clone(),
     };
     event_loop.set_control_flow(ControlFlow::Wait);
     event_loop.run_app(&mut host).map_err(Error::new)?;
@@ -226,7 +229,12 @@ impl Host {
                         failed_frames: 0,
                         scene: Scene::new(),
                     };
-                    if let Err(e) = hw.create(event_loop, &self.proxy, parent.as_deref()) {
+                    if let Err(e) = hw.create(
+                        event_loop,
+                        &self.proxy,
+                        parent.as_deref(),
+                        self.app_id.as_deref(),
+                    ) {
                         crate::crash::diag!("deltaui: {e}");
                     }
                     self.windows.push(hw);
@@ -547,7 +555,7 @@ impl Host {
 impl ApplicationHandler<Wake> for Host {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         for (i, w) in self.windows.iter_mut().enumerate() {
-            if let Err(e) = w.create(event_loop, &self.proxy, None) {
+            if let Err(e) = w.create(event_loop, &self.proxy, None, self.app_id.as_deref()) {
                 if i == 0 {
                     // Without its main window the app can't run: `App::run` returns the error.
                     self.failed = Some(e);
@@ -877,6 +885,7 @@ impl HostWindow {
         event_loop: &ActiveEventLoop,
         proxy: &EventLoopProxy<Wake>,
         parent: Option<&Window>,
+        app_id: Option<&str>,
     ) -> Result<(), Error> {
         if self.window.is_some() {
             return Ok(());
@@ -905,6 +914,7 @@ impl HostWindow {
             attrs = attrs.with_position(winit::dpi::LogicalPosition::new(x, y));
         }
         attrs = with_parent(attrs, parent);
+        attrs = with_app_id(attrs, app_id);
         let window =
             Arc::new(event_loop.create_window(attrs).map_err(|e| {
                 Error::new(format!("can't open the window \"{}\": {e}", self.title))
@@ -945,6 +955,21 @@ impl HostWindow {
         self.window = Some(window);
         Ok(())
     }
+}
+
+/// Names a window for the desktop ([`App::app_id`]).
+#[allow(unused_variables, unused_mut)]
+fn with_app_id(
+    mut attrs: winit::window::WindowAttributes,
+    app_id: Option<&str>,
+) -> winit::window::WindowAttributes {
+    #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios"))))]
+    if let Some(id) = app_id {
+        // winit keeps one name for both: this is the X11 window class too.
+        use winit::platform::wayland::WindowAttributesExtWayland;
+        attrs = attrs.with_name(id, id);
+    }
+    attrs
 }
 
 fn winit_level(level: window::WindowLevel) -> winit::window::WindowLevel {

@@ -17,6 +17,8 @@ use crate::view::View;
 /// ```
 pub struct App {
     pub(crate) title: String,
+    #[cfg_attr(any(target_arch = "wasm32", target_os = "android"), allow(dead_code))]
+    pub(crate) app_id: Option<String>,
     pub(crate) size: (f64, f64),
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
     pub(crate) mount: Option<String>,
@@ -97,6 +99,7 @@ impl App {
     pub fn new(title: impl Into<String>) -> Self {
         Self {
             title: title.into(),
+            app_id: None,
             size: (800.0, 600.0),
             mount: None,
             fonts: Vec::new(),
@@ -110,6 +113,28 @@ impl App {
             icon: None,
             quit_on: QuitOn::MainWindowClosed,
         }
+    }
+
+    /// What the desktop knows the app as, on Linux and the BSDs: the Wayland app ID and the
+    /// X11 window class of all its windows. Give it the name of the app's `.desktop` file
+    /// without the ending (such as `org.example.Editor` for `org.example.Editor.desktop`),
+    /// so that task bars and docks show the file's icon and name for the windows, and window
+    /// rules can tell the app apart. Without it Wayland windows have no app ID.
+    ///
+    /// It does not change where the app's files are kept: that goes by the title. Ignored on
+    /// other platforms.
+    ///
+    /// ```no_run
+    /// # #![allow(unused, unused_imports)]
+    /// # use deltaui::prelude::*;
+    /// # use deltaui::*;
+    /// # fn main() { let _ = {
+    /// App::new("Editor").app_id("org.example.Editor")
+    /// # }; }
+    /// ```
+    pub fn app_id(mut self, id: impl Into<String>) -> Self {
+        self.app_id = Some(id.into());
+        self
     }
 
     /// Whether the system draws the main window's title bar and borders (default: yes); see

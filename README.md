@@ -285,6 +285,12 @@ let width = motion_tween(|| theme().motion.movement, move || if open.get() { 240
   The test harness starts with it on, so frames show where a change ends up;
   `h.set_motion(true)` and `h.animate(ms)` test the motion itself.
 
+### App ID (Linux)
+
+`App::new("Editor").app_id("org.example.Editor")` sets the Wayland app ID and X11 window class
+of all windows. Use the file name of the app's `.desktop` file without `.desktop`, so that the
+desktop shows its icon and name for the windows.
+
 ### Transparent windows and blur
 
 ```rust

@@ -6,6 +6,11 @@ changes.
 
 ## Unreleased
 
+## 0.6.4 - 2026-11-27
+
+### Added
+- `App::app_id`: the Wayland app ID and X11 window class of the app's windows, so that the desktop can match them to the app's `.desktop` file. Wayland windows had no app ID.
+
 ## 0.6.3 - 2026-11-27
 
 What a terminal session manager needed: custom views that take text, menus from code, and more.
