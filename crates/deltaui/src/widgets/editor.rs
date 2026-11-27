@@ -39,6 +39,8 @@ pub(crate) struct EditorConfig {
     pub password: bool,
     pub placeholder: Option<TextSource>,
     pub on_submit: Option<Rc<dyn Fn(String)>>,
+    /// Shift+Enter in a single-line field, where it differs from Enter.
+    pub on_shift_enter: Option<Rc<dyn Fn()>>,
     /// In a text area: Enter submits, Shift+Enter starts a new line.
     pub submit_on_enter: bool,
     pub on_cancel: Option<Rc<dyn Fn()>>,
@@ -65,6 +67,7 @@ impl EditorConfig {
             password: false,
             placeholder: None,
             on_submit: None,
+            on_shift_enter: None,
             submit_on_enter: false,
             on_cancel: None,
             on_change: None,
@@ -740,6 +743,7 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
     );
 
     let on_submit = cfg.on_submit.clone();
+    let on_shift_enter = cfg.on_shift_enter.clone();
     let submit_on_enter = cfg.submit_on_enter;
     let on_cancel = cfg.on_cancel.clone();
     let on_change = cfg.on_change.clone();
@@ -1212,6 +1216,15 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
                             }
                         });
                         edited = true;
+                    }
+                    Key::Named(NamedKey::Enter)
+                        if shift && !e.multiline && on_shift_enter.is_some() =>
+                    {
+                        drop(e);
+                        if let Some(f) = &on_shift_enter {
+                            f();
+                        }
+                        return true;
                     }
                     Key::Named(NamedKey::Enter) => {
                         // In a text area, Ctrl+Enter (Cmd+Enter) submits, and with

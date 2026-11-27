@@ -337,6 +337,7 @@ where
         content: Rc::new(move |item| content(item).into_any()),
         selected,
         icon: None,
+        compact: false,
         on_close: None,
         on_add: None,
         on_reorder: None,
@@ -355,6 +356,7 @@ pub struct DynamicTabsView<T, K> {
     content: Rc<dyn Fn(T) -> AnyView>,
     selected: Signal<Option<K>>,
     icon: Option<TabIconFn<T>>,
+    compact: bool,
     on_close: Option<Rc<dyn Fn(K)>>,
     on_add: Option<Rc<dyn Fn()>>,
     on_reorder: Option<Rc<dyn Fn(usize, usize)>>,
@@ -366,6 +368,13 @@ impl<T, K: 'static> DynamicTabsView<T, K> {
     /// [`Icon::None`](crate::Icon::None) keeps the space empty.
     pub fn icon(mut self, f: impl Fn(&T) -> crate::widgets::Icon + 'static) -> Self {
         self.icon = Some(Rc::new(f));
+        self
+    }
+
+    /// A lower strip, for tools where every row of the content counts, such as a terminal
+    /// or an editor.
+    pub fn compact(mut self) -> Self {
+        self.compact = true;
         self
     }
 
@@ -423,7 +432,7 @@ impl<T: Clone + 'static, K: Clone + PartialEq + std::hash::Hash + Eq + 'static> 
 
         // --- The tab strip
         let (on_close, on_reorder) = (self.on_close, self.on_reorder);
-        let (title, tab_icon) = (self.title, self.icon);
+        let (title, tab_icon, compact) = (self.title, self.icon, self.compact);
         let strip_items = items.clone();
         let strip_key = key.clone();
         let tab_key = key.clone();
@@ -462,11 +471,12 @@ impl<T: Clone + 'static, K: Clone + PartialEq + std::hash::Hash + Eq + 'static> 
                 let label = column((
                     row((leading, text(title_text), close))
                         .align(crate::widgets::Align::Center)
-                        .style(|s| {
+                        .style(move |s| {
+                            let around = crate::space(if compact { 4.0 } else { 6.0 });
                             s.gap(crate::space(6.0)).padding_each(
-                                crate::space(6.0),
+                                around,
                                 crate::space(8.0),
-                                crate::space(6.0),
+                                around,
                                 crate::space(12.0),
                             )
                         }),
@@ -475,6 +485,7 @@ impl<T: Clone + 'static, K: Clone + PartialEq + std::hash::Hash + Eq + 'static> 
                         move |s| tab_indicator_style(s, is_selected())
                     }),
                 ))
+                .style(move |s| if compact { s.gap(0.0) } else { s })
                 .build();
                 let select_key = k.clone();
                 let element = interact(
@@ -508,6 +519,16 @@ impl<T: Clone + 'static, K: Clone + PartialEq + std::hash::Hash + Eq + 'static> 
                         selected.set(Some(keys[target].clone()));
                     },
                 );
+                // A tab that gets selected, new ones included, is scrolled to.
+                let node = element.id;
+                {
+                    let is_selected = is_selected.clone();
+                    Effect::new(move || {
+                        if is_selected() {
+                            with_tree(|t| t.reveal_nearest_after_layout.push(node));
+                        }
+                    });
+                }
                 let tab = element.style({
                     let is_selected = is_selected.clone();
                     move |s| tab_style(s, is_selected())
@@ -601,7 +622,8 @@ impl<T: Clone + 'static, K: Clone + PartialEq + std::hash::Hash + Eq + 'static> 
             column((
                 crate::widgets::scroll(tab_list).horizontal(),
                 crate::widgets::divider(),
-            )),
+            ))
+            .style(move |s| if compact { s.gap(0.0) } else { s }),
             panel.flex(1.0),
         ))
         .style(|s| s.gap(crate::space(8.0)))

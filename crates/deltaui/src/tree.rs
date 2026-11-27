@@ -433,6 +433,9 @@ pub struct Tree {
     pub(crate) theme_of: HashMap<NodeId, deltaui_reactive::Signal<crate::Theme>>,
     /// The soft keyboard came up: after the next layout, scroll the focused node into view.
     pub(crate) reveal_focus_after_layout: bool,
+    /// Nodes to scroll into view within the nearest scroll area around them, once they are
+    /// laid out.
+    pub(crate) reveal_nearest_after_layout: Vec<NodeId>,
 }
 
 /// How many structure styles `Tree::shared_base` remembers.
@@ -554,6 +557,7 @@ impl Tree {
             moving: Default::default(),
             theme_of: HashMap::new(),
             reveal_focus_after_layout: false,
+            reveal_nearest_after_layout: Vec::new(),
         }
     }
 
@@ -2072,6 +2076,18 @@ impl Tree {
         {
             self.reveal(focused);
         }
+        if !self.reveal_nearest_after_layout.is_empty() {
+            for id in std::mem::take(&mut self.reveal_nearest_after_layout) {
+                if !self.exists(id) {
+                    continue;
+                }
+                if self.window_of(id) == Some(win) {
+                    self.reveal_in_nearest(id);
+                } else {
+                    self.reveal_nearest_after_layout.push(id);
+                }
+            }
+        }
         #[cfg(feature = "testing")]
         crate::testing::flush_fill_width();
         did
@@ -2208,26 +2224,43 @@ impl Tree {
         let mut cur = self.node(id).parent;
         while let Some(area) = cur {
             if self.is_scroll_area(area) {
-                let (a, r) = (self.rect_of(area), self.rect_of(id));
-                let dy = if r.y1 > a.y1 {
-                    (r.y1 - a.y1).min(r.y0 - a.y0).max(0.0)
-                } else if r.y0 < a.y0 {
-                    r.y0 - a.y0
-                } else {
-                    0.0
-                };
-                let dx = if r.x1 > a.x1 {
-                    (r.x1 - a.x1).min(r.x0 - a.x0).max(0.0)
-                } else if r.x0 < a.x0 {
-                    r.x0 - a.x0
-                } else {
-                    0.0
-                };
-                if dx != 0.0 || dy != 0.0 {
-                    self.scroll_by(area, dx, dy);
-                }
+                self.scroll_to_show(area, id);
             }
             cur = self.node(area).parent;
+        }
+    }
+
+    /// Like [`reveal`](Self::reveal), but only the nearest scroll area around `id` moves:
+    /// for what should not drag the page along, like the tab that was selected.
+    fn reveal_in_nearest(&mut self, id: NodeId) {
+        let mut cur = self.node(id).parent;
+        while let Some(area) = cur {
+            if self.is_scroll_area(area) {
+                self.scroll_to_show(area, id);
+                return;
+            }
+            cur = self.node(area).parent;
+        }
+    }
+
+    fn scroll_to_show(&mut self, area: NodeId, id: NodeId) {
+        let (a, r) = (self.rect_of(area), self.rect_of(id));
+        let dy = if r.y1 > a.y1 {
+            (r.y1 - a.y1).min(r.y0 - a.y0).max(0.0)
+        } else if r.y0 < a.y0 {
+            r.y0 - a.y0
+        } else {
+            0.0
+        };
+        let dx = if r.x1 > a.x1 {
+            (r.x1 - a.x1).min(r.x0 - a.x0).max(0.0)
+        } else if r.x0 < a.x0 {
+            r.x0 - a.x0
+        } else {
+            0.0
+        };
+        if dx != 0.0 || dy != 0.0 {
+            self.scroll_by(area, dx, dy);
         }
     }
 

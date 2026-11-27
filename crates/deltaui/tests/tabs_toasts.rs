@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use deltaui::prelude::*;
 use deltaui::testing::Harness;
+use deltaui::ui_events::keyboard::{Modifiers, NamedKey};
 
 fn snapshot(h: &mut Harness, name: &str) {
     let dir = std::env::var("SNAPSHOT_DIR")
@@ -321,4 +322,81 @@ fn a_dynamic_tabs_icon_stands_before_the_title_and_follows_its_signals() {
     h.pump();
     assert_eq!(h.icons(), icons, "the same node is drawn anew");
     assert_ne!(h.render(), before);
+}
+
+#[test]
+fn the_selected_tab_is_scrolled_to() {
+    let mut s = None;
+    let mut h = Harness::with_size(300, 200, || {
+        let items = signal((0..3).collect::<Vec<u32>>());
+        let selected = signal(Some(0));
+        s = Some((items, selected));
+        dynamic_tabs(
+            move || items.get(),
+            |i: &u32| *i,
+            |i: &u32| format!("Document {i}"),
+            |i: u32| text(format!("content {i}")),
+            selected,
+        )
+    });
+    let (items, selected) = s.unwrap();
+    let inside = |h: &mut Harness, title: &str| {
+        h.render();
+        let tab = h.find_text(title).unwrap();
+        let rect = h.rect_of(tab);
+        rect.x0 >= 0.0 && rect.x1 <= 300.0
+    };
+    // New tabs beyond the end, each shown as it is added.
+    for i in 3..12 {
+        items.update(|all| all.push(i));
+        selected.set(Some(i));
+        h.pump();
+        assert!(inside(&mut h, &format!("Document {i}")), "tab {i}");
+    }
+    assert!(!inside(&mut h, "Document 0"));
+    // And back to one at the start, selected by the app.
+    selected.set(Some(1));
+    h.pump();
+    assert!(inside(&mut h, "Document 1"));
+    snapshot(&mut h, "tabs_scrolled");
+}
+
+#[test]
+fn compact_tabs_are_lower() {
+    let content_top = |compact: bool| {
+        let mut h = Harness::with_size(400, 200, move || {
+            let tabs = dynamic_tabs(
+                || vec![1u32],
+                |i: &u32| *i,
+                |i: &u32| format!("Document {i}"),
+                |_| text("content"),
+                signal(Some(1)),
+            )
+            .on_close(|_| {});
+            if compact { tabs.compact() } else { tabs }.style(|s| s.gap(0.0))
+        });
+        h.render();
+        let content = h.find_text("content").unwrap();
+        snapshot(&mut h, &format!("tabs_compact_{compact}"));
+        h.rect_of(content).y0
+    };
+    let (usual, compact) = (content_top(false), content_top(true));
+    eprintln!("content starts at {usual} and {compact}");
+    assert!(compact <= usual - 14.0, "{usual} {compact}");
+}
+
+#[test]
+fn shift_enter_can_differ_from_enter_in_a_single_line_field() {
+    let said = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let (a, b) = (said.clone(), said.clone());
+    let mut h = Harness::new(move || {
+        text_input(signal(String::new()))
+            .autofocus()
+            .on_submit(move |_| a.borrow_mut().push("enter"))
+            .on_shift_enter(move || b.borrow_mut().push("shift"))
+    });
+    h.pump();
+    h.press_key(NamedKey::Enter);
+    h.press_key_with(NamedKey::Enter, Modifiers::SHIFT);
+    assert_eq!(*said.borrow(), ["enter", "shift"]);
 }

@@ -7,7 +7,12 @@ changes.
 ## Unreleased
 
 ### Added
+- `DynamicTabsView::compact`: a lower tab strip, for tools where every row of the content counts.
+- `on_shift_enter` for text fields: Shift+Enter in a single-line field can do something else than Enter, like going backwards in a search.
 - `WindowHandle::on_close_request`: asked before a window closes; while it answers `false` the window stays open, so an app can first ask the user.
+
+### Fixed
+- `dynamic_tabs` scrolls its strip to the tab that gets selected. A tab added past the end of a full strip, or one chosen by the app or from the keyboard, stayed out of sight.
 
 ## 0.6.5 - 2026-11-27
 

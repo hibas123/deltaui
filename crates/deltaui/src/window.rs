@@ -346,7 +346,7 @@ impl WindowOp {
 }
 
 type CloseHandler = Rc<dyn Fn()>;
-type CloseGuard = Rc<dyn Fn() -> bool>;
+type CloseGuard = Rc<RefCell<dyn FnMut() -> bool>>;
 
 thread_local! {
     /// The tree window of each window key.
@@ -491,7 +491,10 @@ pub(crate) fn has_pending_ops() -> bool {
 pub(crate) fn request_close(key: WindowKey) -> bool {
     let guard = CLOSE_GUARDS.with(|g| g.borrow().get(&key).map(|(_, guard)| guard.clone()));
     if let Some(guard) = guard
-        && !deltaui_reactive::batch(|| deltaui_reactive::untrack(|| guard()))
+        // Asked again from inside itself: not before it has answered.
+        && !guard.try_borrow_mut().is_ok_and(|mut may_close| {
+            deltaui_reactive::batch(|| deltaui_reactive::untrack(&mut *may_close))
+        })
     {
         // Kept open: as far as the host goes, that is handled.
         return true;
@@ -736,10 +739,13 @@ impl WindowHandle {
     /// });
     /// # }; }
     /// ```
-    pub fn on_close_request(&self, may_close: impl Fn() -> bool + 'static) {
+    pub fn on_close_request(&self, may_close: impl FnMut() -> bool + 'static) {
         let key = self.key;
         let number = NEXT_CLOSE_GUARD.with(|n| n.replace(n.get() + 1));
-        CLOSE_GUARDS.with(|g| g.borrow_mut().insert(key, (number, Rc::new(may_close))));
+        CLOSE_GUARDS.with(|g| {
+            g.borrow_mut()
+                .insert(key, (number, Rc::new(RefCell::new(may_close))))
+        });
         deltaui_reactive::on_cleanup(move || {
             CLOSE_GUARDS.with(|g| {
                 let mut guards = g.borrow_mut();

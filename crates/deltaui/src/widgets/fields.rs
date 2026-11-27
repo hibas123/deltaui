@@ -49,6 +49,14 @@ macro_rules! text_field_options {
                 self
             }
 
+            /// Called when the user presses Shift+Enter in a single-line field, instead of
+            /// [`on_submit`](Self::on_submit): for going backwards, as in a search field.
+            /// Text areas start a new line with it.
+            pub fn on_shift_enter(mut self, f: impl FnMut() + 'static) -> Self {
+                self.cfg.on_shift_enter = Some(crate::util::shared0(f));
+                self
+            }
+
             /// Called when the user presses Escape.
             pub fn on_cancel(mut self, f: impl FnMut() + 'static) -> Self {
                 self.cfg.on_cancel = Some(crate::util::shared0(f));
@@ -309,6 +317,7 @@ impl crate::view::Widget for PasswordInputView {
                             .clone()
                             .map(|p| TextSource::Dynamic(Box::new(move || p()))),
                         on_submit: cfg.on_submit.clone(),
+                        on_shift_enter: cfg.on_shift_enter.clone(),
                         on_cancel: cfg.on_cancel.clone(),
                         on_change: cfg.on_change.clone(),
                         autofocus: autofocus.replace(false),
