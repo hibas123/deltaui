@@ -6,6 +6,17 @@ changes.
 
 ## Unreleased
 
+## 0.6.9 - 2026-11-27
+
+A fix for Android.
+
+- Android: a panic no longer makes the app crash again and again. The panic used to abort the
+  process with its activity open, which Android starts again with the same saved state (until
+  the app was killed in the system settings). Now the crash report is written, the task is
+  closed (`finishAndRemoveTask`) and the process ends, so nothing restarts it.
+- Android: when the last two starts died within a minute, the next start ignores the saved state
+  (`persisted` values), in case that state is what the app panics on.
+
 ## 0.6.8 - 2026-11-27
 
 A fix for Android.

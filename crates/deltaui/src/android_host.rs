@@ -217,8 +217,32 @@ struct Host {
     quit: bool,
 }
 
+/// Runs the app until its activity ends. A panic does not abort the process: Android would
+/// restart the activity of a process that died with it, with the same saved state, and the app
+/// would crash again and again (until it is killed in the system settings). The crash report is
+/// written by the panic hook; here the task is closed, so nothing starts the app again.
 pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Error> {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_inner(app, root))) {
+        Ok(Err(error)) => {
+            // The caller most likely unwraps this: close the task before that aborts.
+            crate::crash::diag!("deltaui: the app failed to start: {error}");
+            crate::android::abandon_task();
+            Err(error)
+        }
+        Ok(ok) => ok,
+        Err(_) => {
+            crate::crash::diag!("deltaui: the app panicked; closing it");
+            crate::android::abandon_task();
+            // The activity waits for this thread, and the state of the app is not to be trusted.
+            // SAFETY: ends the process without running anything.
+            unsafe { libc::_exit(1) }
+        }
+    }
+}
+
+fn run_inner<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Error> {
     crate::persist::set_app_id(&app.title);
+    crate::persist::begin_run();
     let activity = crate::android::app().ok_or_else(|| {
         Error::new("call deltaui::android::init(app) in android_main before App::run")
     })?;

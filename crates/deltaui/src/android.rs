@@ -566,6 +566,16 @@ pub fn with_activity<T>(
     with_app_activity(&app()?, f)
 }
 
+/// Closes the app's task, the activity and its entry in the recent apps, so that the system
+/// does not start it again when the process dies right after (it would, for a process that
+/// ends with its activity open). For an app that cannot go on, after a panic.
+pub(crate) fn abandon_task() {
+    with_activity(|env, activity| {
+        env.call_method(activity, "finishAndRemoveTask", "()V", &[])?;
+        Ok(())
+    });
+}
+
 /// Runs `f` like [`with_activity`], but on a thread of its own, and delivers the result as a
 /// signal: `None` until it is done (and when it fails, see [`with_activity`]). For Android calls
 /// that take long enough to delay the first frame or a scroll, like asking the

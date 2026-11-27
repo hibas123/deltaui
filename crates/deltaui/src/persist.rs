@@ -199,6 +199,93 @@ fn set(key: &str, value: String) {
     }
 }
 
+// --- MARK: Crash loops
+
+/// The key under which the start times of runs that haven't proven healthy yet are kept.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+const STARTS_KEY: &str = "\u{1}starts";
+/// A run that lives this long is healthy, and its start is forgotten.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+const HEALTHY_AFTER: Duration = Duration::from_secs(10);
+/// Starts older than this don't count towards a loop.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+const LOOP_WINDOW: u64 = 60;
+/// This many unhealthy starts in the window make the next start a "clean" one.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+const LOOP_STARTS: usize = 2;
+
+/// Whether `starts` (unix seconds of earlier runs that died young) look like a crash loop at `now`.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+fn is_crash_loop(starts: &[u64], now: u64) -> bool {
+    starts
+        .iter()
+        .filter(|&&t| now.saturating_sub(t) <= LOOP_WINDOW)
+        .count()
+        >= LOOP_STARTS
+}
+
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+/// Called when a run starts, before anything reads a saved value. If the last runs died within
+/// seconds of starting, the saved values are dropped: an app that panics on its own saved state
+/// (and that Android restarts again and again) starts from scratch instead. Returns `true` then.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub(crate) fn begin_run() -> bool {
+    let now = unix_now();
+    let looping = STORE.with(|s| {
+        let mut s = s.borrow_mut();
+        s.load();
+        let mut starts: Vec<u64> = s
+            .values
+            .get(STARTS_KEY)
+            .map(|v| v.split(',').filter_map(|t| t.parse().ok()).collect())
+            .unwrap_or_default();
+        let looping = is_crash_loop(&starts, now);
+        if looping {
+            s.values.clear();
+            starts.clear();
+        }
+        starts.retain(|&t| now.saturating_sub(t) <= LOOP_WINDOW);
+        starts.push(now);
+        let text = starts
+            .iter()
+            .map(u64::to_string)
+            .collect::<Vec<_>>()
+            .join(",");
+        s.values.insert(STARTS_KEY.to_owned(), text);
+        // Now, not shortly: the point is to survive a crash in the next moments.
+        let text = serialize(&s.values);
+        s.backend().save(&text);
+        s.dirty = false;
+        looping
+    });
+    if looping {
+        crate::crash::diag_line(format_args!(
+            "deltaui: the last runs crashed right after starting; starting without the saved state"
+        ));
+    }
+    SAVE_OWNER.with(|owner| {
+        owner.with(|| {
+            spawn_local(async {
+                sleep(HEALTHY_AFTER).await;
+                STORE.with(|s| {
+                    let mut s = s.borrow_mut();
+                    if s.values.remove(STARTS_KEY).is_some() {
+                        s.dirty = true;
+                    }
+                });
+                flush();
+            });
+        });
+    });
+    looping
+}
+
 // --- MARK: Text format
 
 fn escape(text: &str) -> String {
@@ -402,6 +489,15 @@ mod tests {
         values.insert("a\tb".to_owned(), "line1\nline2\\end".to_owned());
         values.insert("plain".to_owned(), String::new());
         assert_eq!(parse(&serialize(&values)), values);
+    }
+
+    #[test]
+    fn quick_deaths_in_a_row_are_a_crash_loop() {
+        assert!(!is_crash_loop(&[], 1000));
+        assert!(!is_crash_loop(&[990], 1000));
+        assert!(is_crash_loop(&[990, 995], 1000));
+        // Old starts don't count.
+        assert!(!is_crash_loop(&[100, 995], 1000));
     }
 
     #[test]
