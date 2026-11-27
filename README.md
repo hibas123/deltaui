@@ -613,7 +613,8 @@ tag_input(tags);                                  // Enter or comma adds, Backsp
 wrap((chip("Open").on_click(..), chip("Closed")));
 reorderable_list(tasks, |t| t.id, |t| text(t.title));   // drag or Alt+Up/Down
 dynamic_tabs(move || docs.get(), |d| d.id, |d| d.title.clone(), editor, current)
-    .on_close(close_doc).on_add(new_doc).on_reorder(move_doc);
+    .on_close(close_doc).on_add(new_doc).on_reorder(move_doc);   // .compact(): a lower strip
+text_input(query).on_submit(find_next).on_shift_enter(find_previous);
 table(rows).multi_selection(selected);            // Ctrl/Shift+click, Shift+arrows, Ctrl+A
 
 banner(BannerKind::Warning, "You're offline.").action("Retry", retry).on_dismiss(hide);
@@ -760,6 +761,8 @@ column((
 
 ```rust
 let win = use_window();
+// Asked before the window closes (desktop). `false` keeps it open, such as to ask first.
+win.on_close_request(move || !unsaved.get() || { ask_to_discard(); false });
 text(move || format!("{:.0} × {:.0}", win.width(), win.height()))   // reactive
 button("Compact").on_click(move || win.set_size(420.0, 300.0))
 ```

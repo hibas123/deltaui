@@ -6,6 +6,10 @@ changes.
 
 ## Unreleased
 
+## 0.6.6 - 2026-11-27
+
+A question before a window closes, lower tabs, and Shift+Enter in fields.
+
 ### Added
 - `DynamicTabsView::compact`: a lower tab strip, for tools where every row of the content counts.
 - `on_shift_enter` for text fields: Shift+Enter in a single-line field can do something else than Enter, like going backwards in a search.
