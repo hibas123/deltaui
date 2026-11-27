@@ -6,6 +6,9 @@ changes.
 
 ## Unreleased
 
+### Fixed
+- Android: closing a dialog whose text field had the focus (a model picker with a search field, picked with a tap) closed the app with "signal was used after it was disposed". The focus goes back to what had it before the dialog, and the field's focus handler then ran on the signals of the disposed field, the touch selection handles' among them. A field whose component is gone now only tells the keyboard to hide.
+
 ## 0.6.7 - 2026-11-27
 
 Tabs can be dragged out of their strip.

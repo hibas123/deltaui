@@ -1482,8 +1482,13 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
                     e.touch_mode = false;
                 }
             }
-            focused.set(f);
-            if let Some(r) = refresh_cell.borrow().clone() {
+            // The field can be disposed while it still has the focus (its dialog closes, then the
+            // focus goes back to what it was on). The focus leaves it after that, when its
+            // signals (the touch handles' too) are gone: only the keyboard still has to hear
+            // of it.
+            if focused.try_update(|v| *v = f).is_some()
+                && let Some(r) = refresh_cell.borrow().clone()
+            {
                 r();
             }
             let win = with_tree(|t| t.exists(leaf).then(|| t.window_of(leaf)).flatten());
