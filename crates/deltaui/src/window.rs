@@ -25,7 +25,7 @@
 )]
 
 use crate::tree::with_tree;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -346,12 +346,18 @@ impl WindowOp {
 }
 
 type CloseHandler = Rc<dyn Fn()>;
+type CloseGuard = Rc<dyn Fn() -> bool>;
 
 thread_local! {
     /// The tree window of each window key.
     static WINS: RefCell<HashMap<WindowKey, WinId>> = RefCell::new(HashMap::new());
     static OPS: RefCell<Vec<WindowOp>> = const { RefCell::new(Vec::new()) };
     static CLOSE_HANDLERS: RefCell<HashMap<WindowKey, CloseHandler>> = RefCell::new(HashMap::new());
+    /// What may keep a window open ([`WindowHandle::on_close_request`]), each with a number
+    /// of its own.
+    static CLOSE_GUARDS: RefCell<HashMap<WindowKey, (u64, CloseGuard)>> =
+        RefCell::new(HashMap::new());
+    static NEXT_CLOSE_GUARD: Cell<u64> = const { Cell::new(0) };
     /// Handles of open windows, so hosts can report state they poll (position, …).
     static HANDLES: RefCell<HashMap<WindowKey, WindowHandle>> = RefCell::new(HashMap::new());
     static NEXT_KEY: std::cell::Cell<usize> = const { std::cell::Cell::new(1 << 20) };
@@ -483,6 +489,13 @@ pub(crate) fn has_pending_ops() -> bool {
 /// handles it, in which case the host should just close the window.
 #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub(crate) fn request_close(key: WindowKey) -> bool {
+    let guard = CLOSE_GUARDS.with(|g| g.borrow().get(&key).map(|(_, guard)| guard.clone()));
+    if let Some(guard) = guard
+        && !deltaui_reactive::batch(|| deltaui_reactive::untrack(|| guard()))
+    {
+        // Kept open: as far as the host goes, that is handled.
+        return true;
+    }
     let handler = CLOSE_HANDLERS.with(|h| h.borrow().get(&key).cloned());
     match handler {
         Some(handler) => {
@@ -701,6 +714,41 @@ impl WindowHandle {
     /// Changes the window title.
     pub fn set_title(&self, title: impl Into<String>) {
         queue(WindowOp::SetTitle(self.key, title.into()));
+    }
+
+    /// Asks `may_close` whenever the window is about to close, through its close button, the
+    /// system or [`close`](Self::close). The window stays open while it answers `false`, so an
+    /// app can first ask the user, and then call `close` again with `may_close` answering
+    /// `true`. The last call counts, and it ends with the component that made it. Only the
+    /// desktop asks: phones and the web close windows without asking.
+    ///
+    /// ```no_run
+    /// # use deltaui::prelude::*;
+    /// # use deltaui::*;
+    /// # fn main() { let _ = {
+    /// let window = use_window();
+    /// let saved = signal(false);
+    /// window.on_close_request(move || {
+    ///     if !saved.get() {
+    ///         toast("Save first");
+    ///     }
+    ///     saved.get()
+    /// });
+    /// # }; }
+    /// ```
+    pub fn on_close_request(&self, may_close: impl Fn() -> bool + 'static) {
+        let key = self.key;
+        let number = NEXT_CLOSE_GUARD.with(|n| n.replace(n.get() + 1));
+        CLOSE_GUARDS.with(|g| g.borrow_mut().insert(key, (number, Rc::new(may_close))));
+        deltaui_reactive::on_cleanup(move || {
+            CLOSE_GUARDS.with(|g| {
+                let mut guards = g.borrow_mut();
+                // Not one that took its place.
+                if guards.get(&key).is_some_and(|(n, _)| *n == number) {
+                    guards.remove(&key);
+                }
+            });
+        });
     }
 
     /// Closes the window, like its close button. For the main window this quits the app.

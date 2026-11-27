@@ -6,6 +6,9 @@ changes.
 
 ## Unreleased
 
+### Added
+- `WindowHandle::on_close_request`: asked before a window closes; while it answers `false` the window stays open, so an app can first ask the user.
+
 ## 0.6.5 - 2026-11-27
 
 Icons in tabs, and text as heavy as kitty draws it.

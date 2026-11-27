@@ -292,3 +292,54 @@ fn a_modal_window_dims_the_window_it_belongs_to() {
         "and clear again once the modal window is closed"
     );
 }
+
+#[test]
+fn a_window_can_be_kept_open() {
+    let mut s = None;
+    let mut h = Harness::new(|| {
+        let window = use_window();
+        let allow = signal(false);
+        let asked = signal(0);
+        window.on_close_request(move || {
+            asked.update(|a| *a += 1);
+            allow.get()
+        });
+        s = Some((allow, asked));
+        button("Quit").on_click(move || window.close())
+    });
+    let (allow, asked) = s.unwrap();
+
+    // Neither the close button of the system nor the app's own gets past a no.
+    h.close_active_window();
+    h.click_text("Quit");
+    assert!(!h.has_exited());
+    assert_eq!(asked.get_untracked(), 2);
+
+    allow.set(true);
+    h.click_text("Quit");
+    assert!(h.has_exited());
+    assert_eq!(asked.get_untracked(), 3);
+}
+
+#[test]
+fn a_close_check_ends_with_its_component() {
+    let mut s = None;
+    let mut h = Harness::new(|| {
+        let guarded = signal(true);
+        s = Some(guarded);
+        column(show(
+            move || guarded.get(),
+            || {
+                use_window().on_close_request(|| false);
+                text("guarded")
+            },
+        ))
+    });
+    let guarded = s.unwrap();
+    h.close_active_window();
+    assert!(!h.has_exited());
+    guarded.set(false);
+    h.pump();
+    h.close_active_window();
+    assert!(h.has_exited());
+}
