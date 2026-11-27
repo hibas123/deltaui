@@ -615,6 +615,9 @@ reorderable_list(tasks, |t| t.id, |t| text(t.title));   // drag or Alt+Up/Down
 dynamic_tabs(move || docs.get(), |d| d.id, |d| d.title.clone(), editor, current)
     .on_close(close_doc).on_add(new_doc).on_reorder(move_doc);   // .compact(): a lower strip
 text_input(query).on_submit(find_next).on_shift_enter(find_previous);
+// With `on_reorder`, a dragged tab can also be dropped elsewhere:
+canvas_area.drop_target(move |tab: DraggedTab<DocId>| open_beside(tab.key));
+show(move || dragged::<DraggedTab<DocId>>().is_some(), drop_zones);   // only while one is
 table(rows).multi_selection(selected);            // Ctrl/Shift+click, Shift+arrows, Ctrl+A
 
 banner(BannerKind::Warning, "You're offline.").action("Retry", retry).on_dismiss(hide);

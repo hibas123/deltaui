@@ -6,6 +6,14 @@ changes.
 
 ## Unreleased
 
+### Added
+- `DraggedTab`: what is dragged when a tab of `dynamic_tabs` is, with the tab's key. A `drop_target` of this type takes tabs dragged out of the strip.
+- `dragged::<T>()`: what is being dragged inside the app, for drop zones that show only for what they can take.
+- A dragged tab's icon and title follow the pointer, and the tab it is held over is highlighted.
+
+### Fixed
+- A drop target that exists only during a drag could disappear before it got the drop.
+
 ## 0.6.6 - 2026-11-27
 
 A question before a window closes, lower tabs, and Shift+Enter in fields.

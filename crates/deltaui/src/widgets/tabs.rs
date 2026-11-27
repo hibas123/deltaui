@@ -390,16 +390,51 @@ impl<T, K: 'static> DynamicTabsView<T, K> {
         self
     }
 
-    /// Lets the user drag tabs to reorder them; `f(from, to)` should move the item.
+    /// Lets the user drag tabs to reorder them; `f(from, to)` should move the item. While
+    /// dragged, a tab's icon and title follow the pointer, and the tab it would go to is
+    /// highlighted. Other places can take a dragged tab too: see [`DraggedTab`].
     pub fn on_reorder(mut self, f: impl FnMut(usize, usize) + 'static) -> Self {
         self.on_reorder = Some(crate::util::shared2(f));
         self
     }
 }
 
-/// The drag payload when reordering tabs: the dragged tab's position.
-#[derive(Clone, Copy, Debug)]
-struct DraggedTab(usize);
+/// What is dragged when a tab of [`dynamic_tabs`] with
+/// [`on_reorder`](DynamicTabsView::on_reorder) is: the tab's key. A
+/// [`drop_target`](crate::ViewExt::drop_target) of this type can take it, such as to put one
+/// tab's content beside another's, and [`dragged`](crate::dragged) tells which tab is on
+/// its way.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DraggedTab<K> {
+    pub key: K,
+}
+
+/// What follows the pointer while a tab is dragged.
+fn drag_card<T: Clone + 'static>(
+    title: Rc<dyn Fn(&T) -> String>,
+    icon_of: Option<TabIconFn<T>>,
+    item: T,
+) -> AnyView {
+    let leading = icon_of.map(|of| {
+        let item = item.clone();
+        crate::widgets::icon(move || of(&item)).size(14.0)
+    });
+    row((leading, text(move || title(&item))))
+        .align(crate::widgets::Align::Center)
+        .style(|s| {
+            let t = theme();
+            let s = s
+                .gap(crate::space(6.0))
+                .padding_xy(crate::space(12.0), crate::space(6.0))
+                .background(t.surface)
+                .border(crate::theme::border_width(), t.border)
+                .rounded_large()
+                .shadow_of(crate::theme::shadow_medium())
+                .color(t.text);
+            crate::theme::popup_style(s)
+        })
+        .into_any()
+}
 
 impl<T: Clone + 'static, K: Clone + PartialEq + std::hash::Hash + Eq + 'static> crate::view::Widget
     for DynamicTabsView<T, K>
@@ -448,6 +483,10 @@ impl<T: Clone + 'static, K: Clone + PartialEq + std::hash::Hash + Eq + 'static> 
                 let title_text = {
                     let (title, item) = (title.clone(), item.clone());
                     move || title(&item)
+                };
+                let preview = {
+                    let (title, icon_of, item) = (title.clone(), tab_icon.clone(), item.clone());
+                    move || drag_card(title.clone(), icon_of.clone(), item.clone())
                 };
                 let leading = tab_icon.clone().map(|of| {
                     let item = item.clone();
@@ -529,24 +568,42 @@ impl<T: Clone + 'static, K: Clone + PartialEq + std::hash::Hash + Eq + 'static> 
                         }
                     });
                 }
+                // Whether another tab is held over this one.
+                let over = Signal::new(false);
                 let tab = element.style({
-                    let is_selected = is_selected.clone();
-                    move |s| tab_style(s, is_selected())
+                    let (is_selected, own) = (is_selected.clone(), k.clone());
+                    move |s| {
+                        let s = tab_style(s, is_selected());
+                        let another = over.get()
+                            && crate::widgets::dragged::<DraggedTab<K>>()
+                                .is_some_and(|d| d.key != own);
+                        if another {
+                            let t = theme();
+                            s.background(t.control_hover).color(t.text)
+                        } else {
+                            s
+                        }
+                    }
                 });
                 match &on_reorder {
                     Some(reorder) => {
                         let (reorder, drag_key, drop_key) = (reorder.clone(), k.clone(), k);
                         let position =
                             move |k: &K| keys.with_untracked(|v| v.iter().position(|x| x == k));
-                        tab.draggable(move || DraggedTab(position(&drag_key).unwrap_or(0)))
-                            .drop_target(move |dragged: DraggedTab| {
-                                if let Some(to) = position(&drop_key)
-                                    && dragged.0 != to
-                                {
-                                    reorder(dragged.0, to);
-                                }
-                            })
-                            .into_any()
+                        tab.draggable(move || DraggedTab {
+                            key: drag_key.clone(),
+                        })
+                        .drag_preview(preview)
+                        .drop_target(move |dragged: DraggedTab<K>| {
+                            if let Some(from) = position(&dragged.key)
+                                && let Some(to) = position(&drop_key)
+                                && from != to
+                            {
+                                reorder(from, to);
+                            }
+                        })
+                        .drag_over(over)
+                        .into_any()
                     }
                     None => tab.into_any(),
                 }

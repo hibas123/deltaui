@@ -333,8 +333,8 @@ pub mod prelude {
     };
     // Input, gestures, drag & drop, files
     pub use crate::{
-        DragData, DragPhase, DroppedFile, Modifiers, NamedKey, Shortcut, is_dragging, on_file_drop,
-        on_key, on_shortcut,
+        DragData, DragPhase, DraggedTab, DroppedFile, Modifiers, NamedKey, Shortcut, dragged,
+        is_dragging, on_file_drop, on_key, on_shortcut,
     };
     // Translations
     pub use crate::{i18n, t};

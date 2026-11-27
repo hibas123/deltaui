@@ -400,3 +400,53 @@ fn shift_enter_can_differ_from_enter_in_a_single_line_field() {
     h.press_key_with(NamedKey::Enter, Modifiers::SHIFT);
     assert_eq!(*said.borrow(), ["enter", "shift"]);
 }
+
+#[test]
+fn a_dragged_tab_can_be_dropped_elsewhere_also_on_zones_shown_only_then() {
+    let dropped = signal(None::<u32>);
+    let moved = std::rc::Rc::new(std::cell::Cell::new(0));
+    let moves = moved.clone();
+    let mut h = Harness::with_size(520, 300, move || {
+        let docs = signal(vec![(1u32, "one.txt"), (2, "two.txt")]);
+        column((
+            dynamic_tabs(
+                move || docs.get(),
+                |d: &(u32, &'static str)| d.0,
+                |d: &(u32, &'static str)| d.1.to_string(),
+                |d: (u32, &'static str)| text(format!("Editing {}", d.1)),
+                signal(Some(1u32)),
+            )
+            .on_reorder(move |_, _| moves.set(moves.get() + 1)),
+            // Only there while a tab is on its way.
+            show(
+                move || dragged::<DraggedTab<u32>>().is_some(),
+                move || {
+                    text("drop here")
+                        .style(|s| s.height(80.0).width(300.0))
+                        .drop_target(move |tab: DraggedTab<u32>| dropped.set(Some(tab.key)))
+                },
+            ),
+        ))
+    });
+    h.render();
+    assert!(h.find_text("drop here").is_none());
+    let two = h.find_text("two.txt").unwrap();
+    let from = h.rect_of(two).center();
+    h.mouse_move(from);
+    h.mouse_down();
+    h.mouse_move((from.x, from.y + 40.0));
+    h.mouse_move((from.x, from.y + 60.0));
+    h.render();
+    // Its title follows the pointer, so it is there twice.
+    let titles = h.all_texts().iter().filter(|t| *t == "two.txt").count();
+    assert_eq!(titles, 2);
+    let zone = h.find_text("drop here").unwrap();
+    let to = h.rect_of(zone).center();
+    h.mouse_move(to);
+    h.mouse_up();
+    h.pump();
+    h.render();
+    assert_eq!(untrack(|| dropped.get()), Some(2));
+    assert_eq!(moved.get(), 0);
+    assert!(h.find_text("drop here").is_none());
+}

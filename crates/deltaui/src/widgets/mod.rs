@@ -75,7 +75,7 @@ pub use display::{
     AsyncImageView, Fit, ImageError, ImageSource, ImageView, MAX_IMAGE_SIDE, canvas, image,
     image_async, selectable_text,
 };
-pub use dnd::{Draggable, DropTarget, is_dragging};
+pub use dnd::{Draggable, DropTarget, dragged, is_dragging};
 pub(crate) use dnd::{draggable, drop_target};
 #[allow(deprecated)]
 pub use dropdown::{
@@ -127,7 +127,9 @@ pub use schema_form::{
 #[allow(deprecated)]
 pub use svg::{SvgError, SvgSource, SvgView, svg, svg_dynamic};
 pub use table::{TableColumn, TableView, table, table_column};
-pub use tabs::{DynamicTabsView, TabsView, dynamic_tabs, tab_indicator_style, tab_style, tabs};
+pub use tabs::{
+    DraggedTab, DynamicTabsView, TabsView, dynamic_tabs, tab_indicator_style, tab_style, tabs,
+};
 pub use terminal::{LineKind, TerminalLine, TerminalView, terminal};
 pub use toast::{ActionToast, Toast, ToastHandle, ToastKind, show_toast, toast};
 pub use tooltip::Tooltip;

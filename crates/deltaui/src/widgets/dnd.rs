@@ -76,6 +76,15 @@ pub fn is_dragging() -> bool {
     dragging_signal().get()
 }
 
+/// What is being dragged inside the app, if it is a `T`. Reactive. With it, drop zones can
+/// show only for drags they can take, and know what is coming.
+pub fn dragged<T: Clone + 'static>() -> Option<T> {
+    if !is_dragging() {
+        return None;
+    }
+    DRAG.with(|d| d.borrow().as_ref()?.payload.downcast_ref::<T>().cloned())
+}
+
 /// The drop target under `pos` that accepts `type_id` (the innermost, if they nest).
 fn target_at(pos: Point, type_id: TypeId) -> Option<Rc<Target>> {
     let targets: Vec<Rc<Target>> = TARGETS.with(|t| t.borrow().clone());
@@ -157,7 +166,6 @@ fn finish(at: Option<Point>) {
     let Some(drag) = DRAG.with(|d| d.borrow_mut().take()) else {
         return;
     };
-    dragging_signal().set(false);
     if let Some((owner, node)) = &drag.preview {
         with_tree(|t| {
             if t.exists(*node) {
@@ -167,11 +175,16 @@ fn finish(at: Option<Point>) {
         owner.dispose();
     }
     let _ = drag.win;
+    // The target is found while everything still stands, and effects of the drag's end wait
+    // for the drop: a drop zone that is only there during a drag gets it.
     let target = at.and_then(|at| target_at(at, drag.type_id));
     set_hovered(None);
-    if let Some(target) = target {
-        batch(|| (target.on_drop)(&*drag.payload));
-    }
+    batch(|| {
+        dragging_signal().set(false);
+        if let Some(target) = target {
+            (target.on_drop)(&*drag.payload);
+        }
+    });
 }
 
 // --- MARK: Views
