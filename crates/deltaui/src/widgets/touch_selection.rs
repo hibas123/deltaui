@@ -64,14 +64,23 @@ pub(crate) struct TouchUi {
 impl TouchUi {
     /// Shows the handles at `geo`, or hides everything.
     pub(crate) fn set(&self, geo: Option<Geo>) {
-        self.geo.set_if_changed(geo);
+        // These are the last signals a field makes, so the first to go when it is disposed.
+        // It can still be told things then, while its older signals are alive.
+        let Some(changed) = self.geo.try_with_untracked(|old| *old != geo) else {
+            return;
+        };
+        if changed {
+            self.geo.set(geo);
+        }
         if geo.is_none() {
-            self.menu.set_if_changed(false);
+            self.show_menu(false);
         }
     }
 
     pub(crate) fn show_menu(&self, on: bool) {
-        self.menu.set_if_changed(on);
+        if self.menu.try_with_untracked(|old| *old != on) == Some(true) {
+            self.menu.set(on);
+        }
     }
 }
 
@@ -293,4 +302,31 @@ fn toolbar(ops: &Ops, range: bool) -> Element {
     let bar = crate::view::View::build(bar);
     with_tree(|tree| tree.set_style(bar.id(), style));
     bar
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use deltaui_reactive::Owner;
+
+    /// A field that is being disposed can still be told something, such as that it lost the
+    /// focus: the signals here are the last ones it made, so they go first.
+    #[test]
+    fn a_field_that_is_gone_can_still_report_its_selection() {
+        let owner = Owner::new_root();
+        let ui = owner.with(|| TouchUi {
+            geo: Signal::new(None),
+            menu: Signal::new(false),
+        });
+        owner.dispose();
+        let somewhere = Geo {
+            start: Point::ZERO,
+            end: Point::ZERO,
+            line_height: 1.0,
+            collapsed: true,
+        };
+        ui.set(Some(somewhere));
+        ui.set(None);
+        ui.show_menu(true);
+    }
 }

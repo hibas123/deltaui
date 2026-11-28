@@ -552,8 +552,29 @@ impl Host {
     }
 }
 
-impl ApplicationHandler<Wake> for Host {
-    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+impl Host {
+    /// Runs a callback of the event loop. A panic in it ends the loop without
+    /// [`exiting`](ApplicationHandler::exiting), and winit then closes its connection while it
+    /// unwinds. What else is on that connection has to leave before: otherwise the process
+    /// ends in a segmentation fault that hides the panic. The panic goes on unchanged.
+    fn guarded(&mut self, callback: impl FnOnce(&mut Self)) {
+        let run = std::panic::AssertUnwindSafe(|| callback(self));
+        if let Err(panic) = std::panic::catch_unwind(run) {
+            self.leave_connection();
+            std::panic::resume_unwind(panic);
+        }
+    }
+
+    /// Takes the Wayland helper and the clipboard off winit's connection, while it is open.
+    fn leave_connection(&mut self) {
+        #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios"))))]
+        {
+            self.wayland = None;
+        }
+        crate::clipboard::backend::shutdown();
+    }
+
+    fn on_resumed(&mut self, event_loop: &ActiveEventLoop) {
         for (i, w) in self.windows.iter_mut().enumerate() {
             if let Err(e) = w.create(event_loop, &self.proxy, None, self.app_id.as_deref()) {
                 if i == 0 {
@@ -572,22 +593,7 @@ impl ApplicationHandler<Wake> for Host {
         }
     }
 
-    fn suspended(&mut self, _: &ActiveEventLoop) {
-        // Android may kill the process from here on, and takes the surface away.
-        crate::persist::flush();
-    }
-
-    fn exiting(&mut self, _: &ActiveEventLoop) {
-        crate::persist::flush();
-        // The Wayland helper has proxies on winit's connection: they must go while it is alive.
-        #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios"))))]
-        {
-            self.wayland = None;
-        }
-        crate::clipboard::backend::shutdown();
-    }
-
-    fn user_event(&mut self, event_loop: &ActiveEventLoop, event: Wake) {
+    fn on_user_event(&mut self, event_loop: &ActiveEventLoop, event: Wake) {
         if let Wake::Access(window_id, msg) = event
             && let Some(i) = self.index_of(window_id)
         {
@@ -615,7 +621,7 @@ impl ApplicationHandler<Wake> for Host {
         self.pump(event_loop);
     }
 
-    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+    fn on_about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         if let Some(until) = self.bench_until {
             if Instant::now() >= until {
                 event_loop.exit();
@@ -657,7 +663,7 @@ impl ApplicationHandler<Wake> for Host {
         let _ = &self.owner;
     }
 
-    fn window_event(
+    fn on_window_event(
         &mut self,
         event_loop: &ActiveEventLoop,
         id: WinitId,
@@ -874,6 +880,40 @@ impl ApplicationHandler<Wake> for Host {
             None => {}
         }
         self.pump(event_loop);
+    }
+}
+
+impl ApplicationHandler<Wake> for Host {
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        self.guarded(|host| host.on_resumed(event_loop));
+    }
+
+    fn suspended(&mut self, _: &ActiveEventLoop) {
+        // Android may kill the process from here on, and takes the surface away.
+        crate::persist::flush();
+    }
+
+    fn exiting(&mut self, _: &ActiveEventLoop) {
+        crate::persist::flush();
+        // The Wayland helper has proxies on winit's connection: they must go while it is alive.
+        self.leave_connection();
+    }
+
+    fn user_event(&mut self, event_loop: &ActiveEventLoop, event: Wake) {
+        self.guarded(|host| host.on_user_event(event_loop, event));
+    }
+
+    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        self.guarded(|host| host.on_about_to_wait(event_loop));
+    }
+
+    fn window_event(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        id: WinitId,
+        #[allow(unused_mut)] mut event: WindowEvent,
+    ) {
+        self.guarded(|host| host.on_window_event(event_loop, id, event));
     }
 }
 

@@ -6,6 +6,14 @@ changes.
 
 ## Unreleased
 
+## 0.6.12 - 2026-11-28
+
+Two crashes: one when a dialog was confirmed, and the segmentation fault that followed any panic on Wayland.
+
+### Fixed
+- A text field that was being closed could still crash the app with "a signal was used after it was disposed" (`touch_selection.rs`), seen when confirming a dialog. The fix of 0.6.8 covered only part of it.
+- Wayland: a panic of the app's code on the UI thread ended in a segmentation fault, which came on top of the panic and hid it, also from the exit code and from core dumps. The app now ends like any program that panics.
+
 ## 0.6.11 - 2026-11-28
 
 Tabs of one width.
