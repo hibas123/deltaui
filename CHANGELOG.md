@@ -6,6 +6,9 @@ changes.
 
 ## Unreleased
 
+### Added
+- `DynamicTabsView::tab_width`: all tabs get the same width, with titles that don't fit cut off with "…".
+
 ## 0.6.10 - 2026-11-28
 
 The tab strip takes other drags.

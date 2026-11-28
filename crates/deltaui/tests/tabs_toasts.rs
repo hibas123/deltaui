@@ -452,6 +452,63 @@ fn a_dragged_tab_can_be_dropped_elsewhere_also_on_zones_shown_only_then() {
 }
 
 #[test]
+fn tabs_of_a_fixed_width_are_all_that_wide() {
+    let mut names = None;
+    let mut h = Harness::with_size(520, 200, || {
+        let docs = signal(vec![
+            (1u32, "a".to_string()),
+            (
+                2,
+                "a name far too long for the room there is in a tab".to_string(),
+            ),
+            (3, "three.txt".to_string()),
+            (4, "four.txt".to_string()),
+        ]);
+        names = Some(docs);
+        dynamic_tabs(
+            move || docs.get(),
+            |d: &(u32, String)| d.0,
+            |d: &(u32, String)| d.1.clone(),
+            |_| text("content"),
+            signal(Some(1u32)),
+        )
+        .tab_width(160.0)
+        .on_close(|_| {})
+    });
+    h.render();
+    let tabs = |h: &mut Harness| -> Vec<deltaui::kurbo::Rect> {
+        h.render();
+        let all = h.find_role(accesskit::Role::Tab);
+        all.into_iter().map(|id| h.rect_of(id)).collect()
+    };
+    let check = |h: &mut Harness| {
+        let rects = tabs(h);
+        assert_eq!(rects.len(), 4);
+        for (at, rect) in rects.iter().enumerate() {
+            assert!((rect.width() - 160.0).abs() < 0.5, "{at}: {rect:?}");
+        }
+        // Each close button is inside its tab, at its end.
+        let closes = h.find_role(accesskit::Role::Button);
+        assert_eq!(closes.len(), 4);
+        for (tab, close) in rects.iter().zip(closes) {
+            let close = h.rect_of(close);
+            assert!(
+                close.x1 <= tab.x1 && close.x1 > tab.x1 - 16.0,
+                "{close:?} in {tab:?}"
+            );
+        }
+    };
+    check(&mut h);
+    snapshot(&mut h, "tabs-fixed-width");
+    // A title that changes changes no width.
+    names
+        .unwrap()
+        .update(|d| d[0].1 = "now this one is long as well".into());
+    h.pump();
+    check(&mut h);
+}
+
+#[test]
 fn the_tab_strip_takes_other_drags_and_shows_the_tab_they_are_held_over() {
     #[derive(Clone)]
     struct Part;

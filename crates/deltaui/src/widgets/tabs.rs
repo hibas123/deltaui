@@ -339,6 +339,7 @@ where
         selected,
         icon: None,
         compact: false,
+        tab_width: None,
         on_close: None,
         on_add: None,
         on_reorder: None,
@@ -366,6 +367,7 @@ pub struct DynamicTabsView<T, K> {
     selected: Signal<Option<K>>,
     icon: Option<TabIconFn<T>>,
     compact: bool,
+    tab_width: Option<f64>,
     on_close: Option<Rc<dyn Fn(K)>>,
     on_add: Option<Rc<dyn Fn()>>,
     on_reorder: Option<Rc<dyn Fn(usize, usize)>>,
@@ -385,6 +387,15 @@ impl<T, K: 'static> DynamicTabsView<T, K> {
     /// or an editor.
     pub fn compact(mut self) -> Self {
         self.compact = true;
+        self
+    }
+
+    /// Makes every tab this wide, in logical pixels, however long its title is: a title
+    /// without the room is cut off with "…", and the close button stays at the tab's end.
+    /// Without it each tab is as wide as what it shows. Either way, a strip that doesn't
+    /// fit scrolls.
+    pub fn tab_width(mut self, px: f64) -> Self {
+        self.tab_width = Some(px);
         self
     }
 
@@ -497,6 +508,7 @@ impl<T: Clone + 'static, K: Clone + PartialEq + std::hash::Hash + Eq + 'static> 
         // --- The tab strip
         let (on_close, on_reorder) = (self.on_close, self.on_reorder);
         let (title, tab_icon, compact) = (self.title, self.icon, self.compact);
+        let tab_width = self.tab_width;
         let strip_items = items.clone();
         let strip_key = key.clone();
         let tab_key = key.clone();
@@ -539,17 +551,25 @@ impl<T: Clone + 'static, K: Clone + PartialEq + std::hash::Hash + Eq + 'static> 
                         .tooltip(crate::i18n::ui("close"))
                 });
                 let label = column((
-                    row((leading, text(title_text), close))
-                        .align(crate::widgets::Align::Center)
-                        .style(move |s| {
-                            let around = crate::space(if compact { 4.0 } else { 6.0 });
-                            s.gap(crate::space(6.0)).padding_each(
-                                around,
-                                crate::space(8.0),
-                                around,
-                                crate::space(12.0),
-                            )
-                        }),
+                    row((
+                        leading,
+                        // In a tab of a fixed width it takes what the others leave.
+                        match tab_width {
+                            Some(_) => text(title_text).flex(1.0).into_any(),
+                            None => text(title_text).into_any(),
+                        },
+                        close,
+                    ))
+                    .align(crate::widgets::Align::Center)
+                    .style(move |s| {
+                        let around = crate::space(if compact { 4.0 } else { 6.0 });
+                        s.gap(crate::space(6.0)).padding_each(
+                            around,
+                            crate::space(8.0),
+                            around,
+                            crate::space(12.0),
+                        )
+                    }),
                     container(empty()).style({
                         let is_selected = is_selected.clone();
                         move |s| tab_indicator_style(s, is_selected())
@@ -610,6 +630,10 @@ impl<T: Clone + 'static, K: Clone + PartialEq + std::hash::Hash + Eq + 'static> 
                     let held = held.clone();
                     move |s| {
                         let s = tab_style(s, is_selected());
+                        let s = match tab_width {
+                            Some(px) => s.width(px).min_width(px),
+                            None => s,
+                        };
                         let another = over.get()
                             && crate::widgets::dragged::<DraggedTab<K>>()
                                 .is_some_and(|d| d.key != own);
