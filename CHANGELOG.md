@@ -6,6 +6,10 @@ changes.
 
 ## Unreleased
 
+## 0.6.10 - 2026-11-28
+
+The tab strip takes other drags.
+
 ### Added
 - `DynamicTabsView::on_drop_into_strip`: the tab strip takes drags from elsewhere too, such as a part of a tab's content that is to get a tab of its own, with the position it was dropped at. Held over a tab for a moment, such a drag shows that tab, so that it can go on into its content.
 
