@@ -2,6 +2,7 @@
 
 use std::cell::Cell;
 use std::rc::Rc;
+use std::time::Duration;
 
 use accesskit::Role;
 use deltaui_reactive::{Effect, Memo, Signal, StoredValue};
@@ -341,8 +342,16 @@ where
         on_close: None,
         on_add: None,
         on_reorder: None,
+        accepts: Vec::new(),
     }
 }
+
+/// How long another kind of drag is held over a tab until that tab shows.
+const SPRING: Duration = Duration::from_millis(600);
+
+/// Makes a view take one more kind of drag: what is dropped goes to the app with the
+/// position asked for then. The signal tells whether such a drag is held over the view.
+type AcceptFn = Rc<dyn Fn(AnyView, Rc<dyn Fn() -> usize>, Signal<bool>) -> AnyView>;
 
 type ItemsFn<T> = Rc<dyn Fn() -> Vec<T>>;
 type KeyFn<T, K> = Rc<dyn Fn(&T) -> K>;
@@ -360,6 +369,7 @@ pub struct DynamicTabsView<T, K> {
     on_close: Option<Rc<dyn Fn(K)>>,
     on_add: Option<Rc<dyn Fn()>>,
     on_reorder: Option<Rc<dyn Fn(usize, usize)>>,
+    accepts: Vec<AcceptFn>,
     mods: crate::view::Mods,
 }
 
@@ -395,6 +405,25 @@ impl<T, K: 'static> DynamicTabsView<T, K> {
     /// highlighted. Other places can take a dragged tab too: see [`DraggedTab`].
     pub fn on_reorder(mut self, f: impl FnMut(usize, usize) + 'static) -> Self {
         self.on_reorder = Some(crate::util::shared2(f));
+        self
+    }
+
+    /// Lets drags of `P` from elsewhere be dropped onto the tab strip, such as a part of a
+    /// tab's content that is to get a tab of its own. `f(payload, index)` gets the position
+    /// of the tab it was dropped on, or the number of tabs if it was dropped beside them.
+    /// Held over a tab for a moment, such a drag shows that tab, so that it can go on into
+    /// its content. Can be called for several types.
+    pub fn on_drop_into_strip<P: Clone + 'static>(
+        mut self,
+        f: impl FnMut(P, usize) + 'static,
+    ) -> Self {
+        let f = crate::util::shared2(f);
+        self.accepts.push(Rc::new(move |view: AnyView, at, over| {
+            let f = f.clone();
+            view.drop_target(move |payload: P| f(payload, at()))
+                .drag_over(over)
+                .into_any()
+        }));
         self
     }
 }
@@ -471,6 +500,8 @@ impl<T: Clone + 'static, K: Clone + PartialEq + std::hash::Hash + Eq + 'static> 
         let strip_items = items.clone();
         let strip_key = key.clone();
         let tab_key = key.clone();
+        let accepts = self.accepts;
+        let tab_accepts = accepts.clone();
         let strip = crate::control::for_each(
             move || strip_items(),
             move |item: &T| strip_key(item),
@@ -570,14 +601,21 @@ impl<T: Clone + 'static, K: Clone + PartialEq + std::hash::Hash + Eq + 'static> 
                 }
                 // Whether another tab is held over this one.
                 let over = Signal::new(false);
+                // And whether something else the strip takes is.
+                let held: Vec<Signal<bool>> =
+                    tab_accepts.iter().map(|_| Signal::new(false)).collect();
+                let own_key = k.clone();
                 let tab = element.style({
                     let (is_selected, own) = (is_selected.clone(), k.clone());
+                    let held = held.clone();
                     move |s| {
                         let s = tab_style(s, is_selected());
                         let another = over.get()
                             && crate::widgets::dragged::<DraggedTab<K>>()
                                 .is_some_and(|d| d.key != own);
-                        if another {
+                        // All are read, so that the style follows each.
+                        let foreign = held.iter().fold(false, |any, h| h.get() | any);
+                        if another || foreign {
                             let t = theme();
                             s.background(t.control_hover).color(t.text)
                         } else {
@@ -585,7 +623,7 @@ impl<T: Clone + 'static, K: Clone + PartialEq + std::hash::Hash + Eq + 'static> 
                         }
                     }
                 });
-                match &on_reorder {
+                let tab = match &on_reorder {
                     Some(reorder) => {
                         let (reorder, drag_key, drop_key) = (reorder.clone(), k.clone(), k);
                         let position =
@@ -606,7 +644,27 @@ impl<T: Clone + 'static, K: Clone + PartialEq + std::hash::Hash + Eq + 'static> 
                         .into_any()
                     }
                     None => tab.into_any(),
-                }
+                };
+                tab_accepts
+                    .iter()
+                    .zip(held)
+                    .fold(tab, |tab, (accept, held)| {
+                        // The timer goes with the effect, so leaving the tab stops it.
+                        let own = own_key.clone();
+                        Effect::new(move || {
+                            if held.get() {
+                                let own = own.clone();
+                                crate::reactive::timeout(SPRING, move || selected.set(Some(own)));
+                            }
+                        });
+                        let own = own_key.clone();
+                        let at = move || {
+                            keys.with_untracked(|v| {
+                                v.iter().position(|x| *x == own).unwrap_or(v.len())
+                            })
+                        };
+                        accept(tab, Rc::new(at), held)
+                    })
             },
         )
         .horizontal();
@@ -674,17 +732,28 @@ impl<T: Clone + 'static, K: Clone + PartialEq + std::hash::Hash + Eq + 'static> 
             InteractState::default(),
             |_| {},
         );
-        column((
-            // A strip that doesn't fit scrolls sideways instead of widening its container.
-            column((
-                crate::widgets::scroll(tab_list).horizontal(),
-                crate::widgets::divider(),
-            ))
-            .style(move |s| if compact { s.gap(0.0) } else { s }),
-            panel.flex(1.0),
+        // A strip that doesn't fit scrolls sideways instead of widening its container.
+        let top = column((
+            crate::widgets::scroll(tab_list).horizontal(),
+            crate::widgets::divider(),
         ))
-        .style(|s| s.gap(crate::space(8.0)))
-        .build()
+        .style(move |s| if compact { s.gap(0.0) } else { s });
+        // The room beside the tabs: what is dropped there goes after them.
+        let top = accepts.iter().fold(top.into_any(), |top, accept| {
+            let held = Signal::new(false);
+            let end = move || keys.with_untracked(Vec::len);
+            let top = top.style(move |s| {
+                if held.get() {
+                    s.background(theme().control_hover)
+                } else {
+                    s
+                }
+            });
+            accept(top.into_any(), Rc::new(end), held)
+        });
+        column((top, panel.flex(1.0)))
+            .style(|s| s.gap(crate::space(8.0)))
+            .build()
     }
 
     fn mods(&mut self) -> &mut crate::view::Mods {

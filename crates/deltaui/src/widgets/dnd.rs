@@ -27,10 +27,10 @@
 //! ```
 
 use std::any::{Any, TypeId};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use deltaui_reactive::{Owner, Signal, batch, on_cleanup};
+use deltaui_reactive::{Owner, Signal, batch, on_cleanup, spawn_detached};
 use kurbo::{Point, Vec2};
 use taffy::NodeId;
 
@@ -45,6 +45,10 @@ type Payload = Rc<dyn Any>;
 type DropHandler = Rc<dyn Fn(&dyn Any)>;
 
 struct ActiveDrag {
+    /// Tells one drag from the next.
+    id: u64,
+    /// The view it started on.
+    source: NodeId,
     payload: Payload,
     type_id: TypeId,
     win: Option<WinId>,
@@ -62,6 +66,7 @@ thread_local! {
     static DRAG: RefCell<Option<ActiveDrag>> = const { RefCell::new(None) };
     static TARGETS: RefCell<Vec<Rc<Target>>> = const { RefCell::new(Vec::new()) };
     static DRAGGING: RefCell<Option<Signal<bool>>> = const { RefCell::new(None) };
+    static NEXT_DRAG: Cell<u64> = const { Cell::new(0) };
 }
 
 fn dragging_signal() -> Signal<bool> {
@@ -83,6 +88,20 @@ pub fn dragged<T: Clone + 'static>() -> Option<T> {
         return None;
     }
     DRAG.with(|d| d.borrow().as_ref()?.payload.downcast_ref::<T>().cloned())
+}
+
+/// The view the active drag started on. It keeps the pointer while it is hidden, as when
+/// the drag makes another tab show.
+pub(crate) fn source() -> Option<NodeId> {
+    DRAG.with(|d| d.borrow().as_ref().map(|d| d.source))
+}
+
+/// The id of the active drag, if it started on `node`.
+fn started_on(node: NodeId) -> Option<u64> {
+    DRAG.with(|d| {
+        let d = d.borrow();
+        d.as_ref().filter(|d| d.source == node).map(|d| d.id)
+    })
 }
 
 /// The drop target under `pos` that accepts `type_id` (the innermost, if they nest).
@@ -117,6 +136,7 @@ fn set_hovered(hovered: Option<&Rc<Target>>) {
 }
 
 fn start(
+    source: NodeId,
     win: Option<WinId>,
     payload: Payload,
     type_id: TypeId,
@@ -131,8 +151,11 @@ fn start(
         with_tree(|t| t.add_layer(win, element.id, (p.x as f32, p.y as f32)));
         Some((owner, element.id))
     });
+    let id = NEXT_DRAG.with(|n| n.replace(n.get() + 1));
     DRAG.with(|d| {
         *d.borrow_mut() = Some(ActiveDrag {
+            id,
+            source,
             payload,
             type_id,
             win,
@@ -209,21 +232,43 @@ impl<V: View, T: 'static> crate::view::Widget for Draggable<V, T> {
     fn build_node(self) -> Element {
         let (payload, preview) = (self.payload, self.preview);
         let win = crate::window::current_win_lazy();
-        crate::widgets::Gestures::new(self.inner)
+        let node = Rc::new(Cell::new(None));
+        let own = node.clone();
+        let element = crate::widgets::Gestures::new(self.inner)
             .drag_through()
             .on_drag(move |d: DragEvent| match d.phase {
-                DragPhase::Start => start(
-                    win(),
-                    Rc::new(payload()),
-                    TypeId::of::<T>(),
-                    preview.clone(),
-                    d.window_position,
-                ),
+                DragPhase::Start => {
+                    if let Some(source) = own.get() {
+                        start(
+                            source,
+                            win(),
+                            Rc::new(payload()),
+                            TypeId::of::<T>(),
+                            preview.clone(),
+                            d.window_position,
+                        );
+                    }
+                }
                 DragPhase::Move => moved(d.window_position),
                 DragPhase::End => finish(Some(d.window_position)),
                 DragPhase::Cancel => finish(None),
             })
-            .build()
+            .build();
+        let source = element.id;
+        node.set(Some(source));
+        // A source that goes away in the middle of its drag gets no release: the drag ends
+        // with it.
+        on_cleanup(move || {
+            if let Some(id) = started_on(source) {
+                // Afterwards, as views may be in the middle of changing.
+                spawn_detached(async move {
+                    if started_on(source) == Some(id) {
+                        finish(None);
+                    }
+                });
+            }
+        });
+        element
     }
 
     fn mods(&mut self) -> &mut crate::view::Mods {

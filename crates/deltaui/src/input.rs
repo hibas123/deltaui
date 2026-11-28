@@ -267,9 +267,12 @@ impl Tree {
                 self.set_active(win, None);
             }
             if c.iter().any(|(x, _)| gone.contains(x)) {
+                // The source of a drag keeps the pointer while it is only hidden: the
+                // drag goes on elsewhere.
+                let dragging = crate::widgets::dnd_source();
                 self.win_mut(win)
                     .captured
-                    .retain(|(x, _)| !gone.contains(x));
+                    .retain(|(x, _)| !gone.contains(x) || Some(*x) == dragging);
             }
             if let Some(x) = f.filter(|x| gone.contains(x)) {
                 let was_text_input = self.node(x).h().text.is_some();

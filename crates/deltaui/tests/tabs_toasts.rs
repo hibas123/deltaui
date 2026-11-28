@@ -450,3 +450,122 @@ fn a_dragged_tab_can_be_dropped_elsewhere_also_on_zones_shown_only_then() {
     assert_eq!(moved.get(), 0);
     assert!(h.find_text("drop here").is_none());
 }
+
+#[test]
+fn the_tab_strip_takes_other_drags_and_shows_the_tab_they_are_held_over() {
+    #[derive(Clone)]
+    struct Part;
+    let got = signal(Vec::<usize>::new());
+    let mut state = None;
+    let mut h = Harness::with_size(520, 300, || {
+        let docs = signal(vec![(1u32, "one.txt"), (2, "two.txt")]);
+        let shown = signal(Some(1u32));
+        let drops = signal(0);
+        state = Some((shown, drops));
+        dynamic_tabs(
+            move || docs.get(),
+            |d: &(u32, &'static str)| d.0,
+            |d: &(u32, &'static str)| d.1.to_string(),
+            // What is dragged is part of the first tab's content.
+            move |d: (u32, &'static str)| {
+                if d.0 == 1 {
+                    column((text("a part").draggable(|| Part),)).into_any()
+                } else {
+                    column((text("take it here")
+                        .style(|s| s.height(60.0).width(300.0))
+                        .drop_target(move |_: Part| drops.update(|n| *n += 1)),))
+                    .into_any()
+                }
+            },
+            shown,
+        )
+        .on_drop_into_strip(move |_: Part, at| got.update(|g| g.push(at)))
+    });
+    let (shown, drops) = state.unwrap();
+    h.render();
+    let pick_up = |h: &mut Harness| {
+        let part = h.find_text("a part").unwrap();
+        let from = h.rect_of(part).center();
+        h.mouse_move(from);
+        h.mouse_down();
+        h.mouse_move((from.x, from.y + 30.0));
+    };
+    let middle = |h: &mut Harness, title: &str| {
+        let node = h.find_text(title).unwrap();
+        h.rect_of(node).center()
+    };
+
+    // Onto a tab: before it. Beside the tabs: after them.
+    pick_up(&mut h);
+    let two = middle(&mut h, "two.txt");
+    h.mouse_move(two);
+    h.mouse_up();
+    h.pump();
+    h.render();
+    pick_up(&mut h);
+    h.mouse_move((500.0, two.y));
+    h.mouse_up();
+    h.pump();
+    h.render();
+    assert_eq!(untrack(|| got.get()), [1, 2]);
+    assert_eq!(untrack(|| shown.get()), Some(1), "let go at once");
+
+    // Passing over a tab does nothing, holding it there shows it.
+    pick_up(&mut h);
+    h.mouse_move(two);
+    h.pump();
+    deltaui::reactive::advance_clock(Duration::from_millis(300));
+    h.pump();
+    h.mouse_move((500.0, 200.0));
+    deltaui::reactive::advance_clock(Duration::from_millis(900));
+    h.pump();
+    assert_eq!(untrack(|| shown.get()), Some(1));
+    h.mouse_move(two);
+    h.pump();
+    deltaui::reactive::advance_clock(Duration::from_millis(900));
+    h.pump();
+    h.render();
+    assert_eq!(untrack(|| shown.get()), Some(2));
+    // The drag goes on, though where it started is hidden now.
+    let there = middle(&mut h, "take it here");
+    h.mouse_move(there);
+    h.mouse_up();
+    h.pump();
+    h.render();
+    assert_eq!(untrack(|| drops.get()), 1);
+    assert!(!untrack(is_dragging));
+    assert_eq!(untrack(|| got.get()), [1, 2]);
+}
+
+#[test]
+fn a_drag_ends_when_its_source_goes_away() {
+    let mut state = None;
+    let mut h = Harness::with_size(300, 200, || {
+        let there = signal(true);
+        state = Some(there);
+        column((show(
+            move || there.get(),
+            || {
+                text("going")
+                    .draggable(|| 7u32)
+                    .drag_preview(|| text("on its way"))
+            },
+        ),))
+    });
+    let there = state.unwrap();
+    h.render();
+    let node = h.find_text("going").unwrap();
+    let from = h.rect_of(node).center();
+    h.mouse_move(from);
+    h.mouse_down();
+    h.mouse_move((from.x + 40.0, from.y + 40.0));
+    h.render();
+    assert!(h.find_text("on its way").is_some());
+    there.set(false);
+    h.pump();
+    h.render();
+    assert!(!untrack(is_dragging));
+    assert!(h.find_text("on its way").is_none());
+    h.mouse_up();
+    h.pump();
+}

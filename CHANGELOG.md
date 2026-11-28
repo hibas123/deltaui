@@ -6,6 +6,12 @@ changes.
 
 ## Unreleased
 
+### Added
+- `DynamicTabsView::on_drop_into_strip`: the tab strip takes drags from elsewhere too, such as a part of a tab's content that is to get a tab of its own, with the position it was dropped at. Held over a tab for a moment, such a drag shows that tab, so that it can go on into its content.
+
+### Fixed
+- A drag went on forever, with its preview left on screen, when the view it started on was hidden or removed before the release, as when the app switched tabs. A hidden source now keeps the pointer; with a removed one the drag is cancelled.
+
 ## 0.6.9 - 2026-11-27
 
 A fix for Android.

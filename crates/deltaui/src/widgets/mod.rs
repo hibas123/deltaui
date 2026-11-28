@@ -76,7 +76,7 @@ pub use display::{
     image_async, selectable_text,
 };
 pub use dnd::{Draggable, DropTarget, dragged, is_dragging};
-pub(crate) use dnd::{draggable, drop_target};
+pub(crate) use dnd::{draggable, drop_target, source as dnd_source};
 #[allow(deprecated)]
 pub use dropdown::{
     ComboboxView, DropdownOption, DropdownView, combobox, dropdown, dropdown_dynamic,
