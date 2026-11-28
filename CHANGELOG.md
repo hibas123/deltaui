@@ -6,6 +6,10 @@ changes.
 
 ## Unreleased
 
+## 0.6.11 - 2026-11-28
+
+Tabs of one width.
+
 ### Added
 - `DynamicTabsView::tab_width`: all tabs get the same width, with titles that don't fit cut off with "…".
 
