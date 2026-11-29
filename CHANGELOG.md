@@ -6,6 +6,12 @@ changes.
 
 ## Unreleased
 
+### Added
+- Android: `ime::set_custom_input` now works there. A custom view that takes typed text (a terminal) gets the on-screen keyboard: typed text arrives at its `text` handler, a word being composed at `preedit`, and Enter, Backspace and Delete as keys, however the keyboard does them. The keyboard is asked not to suggest words and not to learn from what is typed. Before, no keyboard came up for such a view.
+
+### Fixed
+- Android: lifting a finger after swiping over the text field being edited no longer brings back a keyboard that was hidden; only a tap does.
+
 ## 0.6.12 - 2026-11-28
 
 Two crashes: one when a dialog was confirmed, and the segmentation fault that followed any panic on Wayland.

@@ -98,6 +98,7 @@ impl EditorConfig {
                 Capitalize::None
             }),
             autocorrect: !self.password && self.autocorrect.unwrap_or(plain),
+            custom: false,
         }
     }
 

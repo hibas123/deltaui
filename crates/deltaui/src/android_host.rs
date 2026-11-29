@@ -211,6 +211,8 @@ struct Host {
     /// A dead key (an accent) waiting for the letter it goes on.
     combining_accent: Option<char>,
     editor: Editor,
+    /// The fingers that are down and have not moved far: id and where they came down.
+    taps: Vec<(u64, f64, f64)>,
     access: Option<accesskit_android::InjectingAdapter>,
     access_tx: mpsc::Sender<AccessMsg>,
     access_rx: mpsc::Receiver<AccessMsg>,
@@ -305,6 +307,7 @@ fn run_inner<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Error> {
         mods: Mods::default(),
         combining_accent: None,
         editor: Editor::default(),
+        taps: Vec::new(),
         access: None,
         access_tx,
         access_rx,
@@ -687,6 +690,10 @@ impl Host {
                     selection,
                     composing,
                 } => {
+                    // Left over from the field edited before a custom view took the focus.
+                    if self.editor.raw {
+                        continue;
+                    }
                     self.editor.composing = composing.0 >= 0 && composing.1 > composing.0;
                     let Some(node) = self.editor.node else {
                         continue;
@@ -703,12 +710,34 @@ impl Host {
                     self.editor.keyboard_text = text;
                 }
                 // Done, Go, Search: an Enter key press, so `on_submit` works.
-                ImeEvent::Action => {
-                    for state in [KeyState::Down, KeyState::Up] {
-                        input::key_from_soft_keyboard(
-                            self.win,
-                            &named(NamedKey::Enter, Code::Enter, state),
-                        );
+                ImeEvent::Action => self.soft_key(NamedKey::Enter, Code::Enter),
+                ImeEvent::Commit(text) => {
+                    if !self.editor.raw || self.editor.node.is_none() {
+                        continue;
+                    }
+                    input::preedit(self.win, "", None);
+                    // Enter, as many keyboards type it.
+                    if text == "\n" {
+                        self.soft_key(NamedKey::Enter, Code::Enter);
+                    } else if !text.is_empty() {
+                        input::commit_text(self.win, &text);
+                    }
+                }
+                ImeEvent::Compose(text) => {
+                    if self.editor.raw && self.editor.node.is_some() {
+                        input::preedit(self.win, &text, None);
+                    }
+                }
+                ImeEvent::Delete { before, after } => {
+                    if !self.editor.raw || self.editor.node.is_none() {
+                        continue;
+                    }
+                    // Bounded: a keyboard asking to delete "everything" asks for a huge count.
+                    for _ in 0..before.clamp(0, 256) {
+                        self.soft_key(NamedKey::Backspace, Code::Backspace);
+                    }
+                    for _ in 0..after.clamp(0, 256) {
+                        self.soft_key(NamedKey::Delete, Code::Delete);
                     }
                 }
                 ImeEvent::Menu(id) => {
@@ -729,6 +758,24 @@ impl Host {
             self.editor.wanted = Some(wanted);
         }
         match self.editor.wanted {
+            // A custom view has no field to wait for: it is the node with the focus.
+            Some(Some(keyboard)) if keyboard.custom => {
+                let win = self.win;
+                let focused = with_tree(|t| {
+                    t.window_alive(win)
+                        .then(|| t.win(win).focused)
+                        .flatten()
+                        .filter(|f| t.node(*f).h().text.is_some())
+                });
+                if let Some(node) = focused {
+                    self.editor.wanted = None;
+                    crate::android::editor_start_raw(keyboard);
+                    crate::android::take_ime_restart();
+                    self.editor.node = Some(node);
+                    self.editor.raw = true;
+                    self.editor.composing = false;
+                }
+            }
             Some(Some(keyboard)) => {
                 // The field that has the focus (it may register its bridge a moment later).
                 let win = self.win;
@@ -746,6 +793,7 @@ impl Host {
                     crate::android::editor_start(&text, selection, keyboard);
                     crate::android::take_ime_restart();
                     self.editor.node = Some(node);
+                    self.editor.raw = false;
                     self.editor.synced = bridge.revision.get();
                     self.editor.replaced = bridge.replaced.get();
                     self.editor.composing = false;
@@ -760,7 +808,15 @@ impl Host {
             }
             None => {}
         }
-        if let Some(node) = self.editor.node {
+        if let Some(node) = self.editor.node
+            && self.editor.raw
+        {
+            // The view is gone.
+            if !with_tree(|t| t.exists(node)) {
+                self.editor.node = None;
+                crate::android::editor_stop();
+            }
+        } else if let Some(node) = self.editor.node {
             match input::text_bridge(node) {
                 // The field is gone.
                 None => {
@@ -807,6 +863,13 @@ impl Host {
             }
         }
         changed
+    }
+
+    /// A key the on-screen keyboard pressed and let go.
+    fn soft_key(&mut self, key: NamedKey, code: Code) {
+        for state in [KeyState::Down, KeyState::Up] {
+            input::key_from_soft_keyboard(self.win, &named(key, code, state));
+        }
     }
 
     /// Ctrl and a letter (cut, copy, paste from the keyboard's menu).
@@ -930,13 +993,31 @@ impl Host {
             // The widgets under the finger see the touch end.
             Verdict::Fired => Phase::Cancel,
         };
+        // How far a finger may wander and still have tapped (logical pixels).
+        const TAP_SLOP: f64 = 12.0;
+        let tapped = match phase {
+            Phase::Down => {
+                self.taps.retain(|(i, ..)| *i != id);
+                self.taps.push((id, x, y));
+                false
+            }
+            Phase::Move => {
+                self.taps
+                    .retain(|(i, sx, sy)| *i != id || (x - sx).hypot(y - sy) <= TAP_SLOP);
+                false
+            }
+            Phase::Up | Phase::Cancel => {
+                let at = self.taps.iter().position(|(i, ..)| *i == id);
+                at.map(|at| self.taps.swap_remove(at)).is_some() && phase == Phase::Up
+            }
+        };
         if phase == Phase::Cancel {
             self.pointer(phase, 0.0, 0.0, 0, true, id, 0);
         } else {
             self.pointer(phase, x, y, 0, true, id, time_ns);
             // A tap on the field the keyboard edits brings the keyboard back (after Done or Back
-            // hid it), as in Android's own fields.
-            if phase == Phase::Up
+            // hid it), as in Android's own fields. A swipe over it (scrolling) doesn't.
+            if tapped
                 && let Some(node) = self.editor.node
                 && with_tree(|t| t.exists(node) && t.rect_of(node).contains((x, y)))
             {
@@ -1108,8 +1189,10 @@ fn utf16_selection(text: &str, (anchor, focus): (usize, usize)) -> (i32, i32) {
 /// The keyboard's session, as the host keeps it.
 #[derive(Default)]
 struct Editor {
-    /// The text field the keyboard edits.
+    /// The text field the keyboard edits, or the custom view it types into.
     node: Option<taffy::NodeId>,
+    /// `node` is a custom view: there is no text to keep in step.
+    raw: bool,
     /// The field's revision the keyboard has seen.
     synced: u64,
     /// The keyboard's text as it last said or was told.

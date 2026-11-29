@@ -1,5 +1,7 @@
 package dev.hibas.deltaui;
 
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.graphics.Matrix;
 import android.os.Build;
@@ -22,6 +24,10 @@ import android.view.inputmethod.InputMethodManager;
  * back through {@link #update}. Keys go on to the activity (GameActivity's input queue), the
  * hardware keyboard's as well as those the soft keyboard sends (Backspace in an empty field).
  *
+ * <p>For a custom view that takes typed text (a terminal) there is no text to edit: the editor is
+ * <em>raw</em>. What the keyboard types, composes and deletes is reported as that, and nothing
+ * is kept but the word being composed.
+ *
  * <p>Everything here runs on the UI thread; the native side calls in through
  * {@link DeltauiActivity}, which posts to it.
  */
@@ -31,6 +37,7 @@ final class DeltauiEditor extends View {
     /** GameActivity's surface: while a field is edited it can't take the focus (see start). */
     private final View surface;
     private boolean active;
+    private boolean raw;
     private int inputType = InputType.TYPE_CLASS_TEXT;
     private int imeOptions = EditorInfo.IME_ACTION_DONE;
     /** Nesting of the keyboard's batch edits: the state is reported when the outermost ends. */
@@ -53,6 +60,17 @@ final class DeltauiEditor extends View {
 
     /** A text field took the focus: the keyboard starts a new session for it and comes up. */
     void start(String value, int selStart, int selEnd, int type, int options) {
+        raw = false;
+        begin(value, selStart, selEnd, type, options);
+    }
+
+    /** A custom view took the focus: a raw session, for typed text without a field. */
+    void startRaw(int type, int options) {
+        raw = true;
+        begin("", 0, 0, type, options);
+    }
+
+    private void begin(String value, int selStart, int selEnd, int type, int options) {
         active = true;
         inputType = type;
         imeOptions = options;
@@ -109,7 +127,7 @@ final class DeltauiEditor extends View {
      * the keyboard starts over (it must forget the word it composed).
      */
     void update(String value, int selStart, int selEnd, boolean restart) {
-        if (!active) {
+        if (!active || raw) {
             return;
         }
         boolean same = text.toString().equals(value);
@@ -201,7 +219,97 @@ final class DeltauiEditor extends View {
         if (Build.VERSION.SDK_INT >= 30) {
             out.setInitialSurroundingText(text);
         }
-        return new Connection();
+        return raw ? new RawConnection() : new Connection();
+    }
+
+    /** What a raw connection reports: the kinds of {@code deltauiImeRaw}. */
+    private static final int RAW_COMMIT = 0, RAW_COMPOSE = 1, RAW_DELETE = 2;
+
+    /**
+     * The keyboard's connection for a custom view. The view has no text the keyboard could read
+     * or change, so the copy only ever holds the word being composed.
+     */
+    private final class RawConnection extends BaseInputConnection {
+        RawConnection() {
+            super(DeltauiEditor.this, true);
+        }
+
+        @Override
+        public Editable getEditable() {
+            return text;
+        }
+
+        private void send(int kind, String value, int before, int after) {
+            DeltauiActivity.deltauiImeRaw(kind, value, before, after);
+        }
+
+        private void commit(String value) {
+            BaseInputConnection.removeComposingSpans(text);
+            text.clear();
+            send(RAW_COMMIT, value, 0, 0);
+        }
+
+        @Override
+        public boolean commitText(CharSequence t, int newCursorPosition) {
+            commit(t.toString());
+            return true;
+        }
+
+        @Override
+        public boolean setComposingText(CharSequence t, int newCursorPosition) {
+            super.setComposingText(t, newCursorPosition);
+            send(RAW_COMPOSE, t.toString(), 0, 0);
+            return true;
+        }
+
+        @Override
+        public boolean setComposingRegion(int start, int end) {
+            // Text the view already has can't be composed again.
+            return true;
+        }
+
+        @Override
+        public boolean finishComposingText() {
+            if (text.length() > 0) {
+                commit(text.toString());
+            }
+            return true;
+        }
+
+        @Override
+        public boolean deleteSurroundingText(int before, int after) {
+            send(RAW_DELETE, "", before, after);
+            return true;
+        }
+
+        @Override
+        public boolean deleteSurroundingTextInCodePoints(int before, int after) {
+            return deleteSurroundingText(before, after);
+        }
+
+        @Override
+        public boolean performEditorAction(int action) {
+            DeltauiActivity.deltauiImeAction(0, action);
+            return true;
+        }
+
+        @Override
+        public boolean performContextMenuAction(int id) {
+            // The keyboard's own paste button: the clipboard's text, typed.
+            if (id == android.R.id.paste || id == android.R.id.pasteAsPlainText) {
+                ClipboardManager clipboard =
+                        (ClipboardManager) getContext().getSystemService(Context.CLIPBOARD_SERVICE);
+                ClipData clip = clipboard.getPrimaryClip();
+                if (clip != null && clip.getItemCount() > 0) {
+                    CharSequence pasted = clip.getItemAt(0).coerceToText(getContext());
+                    if (pasted != null && pasted.length() > 0) {
+                        commit(pasted.toString());
+                    }
+                }
+                return true;
+            }
+            return false;
+        }
     }
 
     /** The keyboard's connection: edits {@link #text} and reports each finished change. */

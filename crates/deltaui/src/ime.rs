@@ -111,6 +111,9 @@ pub(crate) struct Keyboard {
     pub capitalize: Capitalize,
     /// Whether the keyboard may correct and suggest words.
     pub autocorrect: bool,
+    /// A custom view's, which has no text field the keyboard could edit (see
+    /// [`set_custom_input`]).
+    pub custom: bool,
 }
 
 /// What a window's input method should be told; the host applies it after each event.
@@ -199,13 +202,17 @@ pub(crate) fn set_area(win: WinId, area: Rect, font_size: f32) {
 /// [`Tree::handlers_mut`](crate::low_level::Tree::handlers_mut)) to receive what is composed.
 ///
 /// The on-screen keyboard it asks for neither capitalizes nor corrects, and Enter is a key
-/// like any other.
+/// like any other. On Android the view has no text the keyboard could edit: what is typed
+/// arrives at the `text` handler (a word being composed at `preedit`), and Enter, Backspace and
+/// Delete as keys, however the keyboard does them. The keyboard is asked not to learn from what
+/// is typed.
 pub fn set_custom_input(win: WinId, active: bool) {
     set_active(
         Some(win),
         active,
         Keyboard {
             multiline: true,
+            custom: true,
             ..Keyboard::default()
         },
     );

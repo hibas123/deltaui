@@ -763,6 +763,25 @@ pub(crate) fn editor_info(keyboard: crate::ime::Keyboard) -> (i32, i32) {
     use crate::ime::{Capitalize, InputKind};
     use android_activity::input::InputType;
 
+    // `EditorInfo`'s action constants and flags.
+    const IME_ACTION_SEARCH: i32 = 3;
+    const IME_ACTION_DONE: i32 = 6;
+    const IME_FLAG_NO_PERSONALIZED_LEARNING: i32 = 0x0100_0000;
+    const IME_FLAG_NO_ENTER_ACTION: i32 = 0x4000_0000;
+
+    if keyboard.custom {
+        // What terminals ask for: keyboards then send characters as they are typed, without
+        // composing, correcting or suggesting words. What is typed may be a password (a
+        // terminal doesn't say), so the keyboard is also asked to learn nothing from it.
+        let input_type = InputType::TYPE_CLASS_TEXT
+            | InputType::TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            | InputType::TYPE_TEXT_FLAG_NO_SUGGESTIONS;
+        return (
+            input_type.bits() as i32,
+            IME_FLAG_NO_ENTER_ACTION | IME_FLAG_NO_PERSONALIZED_LEARNING,
+        );
+    }
+
     let mut input_type = match keyboard.kind {
         InputKind::Number => InputType::TYPE_CLASS_NUMBER | InputType::TYPE_NUMBER_FLAG_SIGNED,
         InputKind::Decimal => {
@@ -800,10 +819,6 @@ pub(crate) fn editor_info(keyboard: crate::ime::Keyboard) -> (i32, i32) {
             };
         }
     }
-    // `EditorInfo`'s action constants and flags.
-    const IME_ACTION_SEARCH: i32 = 3;
-    const IME_ACTION_DONE: i32 = 6;
-    const IME_FLAG_NO_ENTER_ACTION: i32 = 0x4000_0000;
     let options = if keyboard.multiline {
         // What Android's own `EditText` sets for several lines: Enter is a newline.
         IME_FLAG_NO_ENTER_ACTION
@@ -842,6 +857,12 @@ pub(crate) enum ImeEvent {
     Action,
     /// A context-menu action (`android.R.id.cut`, `copy`, `paste`).
     Menu(i32),
+    /// For a custom view: text was typed.
+    Commit(String),
+    /// For a custom view: the word being composed (empty: none).
+    Compose(String),
+    /// For a custom view: delete this many characters before and after the caret.
+    Delete { before: i32, after: i32 },
 }
 
 static IME_EVENTS: std::sync::Mutex<Vec<ImeEvent>> = std::sync::Mutex::new(Vec::new());
@@ -879,6 +900,22 @@ extern "system" fn ime_changed(
     });
 }
 
+extern "system" fn ime_raw(
+    mut env: jni::JNIEnv<'_>,
+    _class: jni::objects::JClass<'_>,
+    kind: jni::sys::jint,
+    text: jni::objects::JString<'_>,
+    before: jni::sys::jint,
+    after: jni::sys::jint,
+) {
+    let text: String = env.get_string(&text).map(Into::into).unwrap_or_default();
+    push_ime_event(match kind {
+        0 => ImeEvent::Commit(text),
+        1 => ImeEvent::Compose(text),
+        _ => ImeEvent::Delete { before, after },
+    });
+}
+
 extern "system" fn ime_action(
     _env: jni::JNIEnv<'_>,
     _class: jni::objects::JClass<'_>,
@@ -910,6 +947,21 @@ pub(crate) fn editor_start(text: &str, selection: (i32, i32), keyboard: crate::i
                 JValue::Int(input_type),
                 JValue::Int(options),
             ],
+        )?;
+        Ok(())
+    });
+}
+
+/// Starts a keyboard session for a custom view that takes typed text.
+pub(crate) fn editor_start_raw(keyboard: crate::ime::Keyboard) {
+    use jni::objects::JValue;
+    let (input_type, options) = editor_info(keyboard);
+    with_activity(|env, activity| {
+        env.call_method(
+            activity,
+            "deltauiEditorStartRaw",
+            "(II)V",
+            &[JValue::Int(input_type), JValue::Int(options)],
         )?;
         Ok(())
     });
@@ -1145,6 +1197,11 @@ pub(crate) fn register_incoming_callback() {
                         name: "deltauiImeChanged".into(),
                         sig: "(Ljava/lang/String;IIII)V".into(),
                         fn_ptr: ime_changed as *mut std::ffi::c_void,
+                    },
+                    NativeMethod {
+                        name: "deltauiImeRaw".into(),
+                        sig: "(ILjava/lang/String;II)V".into(),
+                        fn_ptr: ime_raw as *mut std::ffi::c_void,
                     },
                     NativeMethod {
                         name: "deltauiImeAction".into(),

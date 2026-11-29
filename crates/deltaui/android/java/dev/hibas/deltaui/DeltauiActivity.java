@@ -150,10 +150,18 @@ public class DeltauiActivity extends GameActivity {
     /** Implemented by the Rust side: an editor action (kind 0) or a context-menu action (1). */
     static native void deltauiImeAction(int kind, int id);
 
+    /** What the keyboard of a custom view did (see {@code DeltauiEditor.RawConnection}). */
+    static native void deltauiImeRaw(int kind, String text, int before, int after);
+
     /** Called from the native side: a text field took the focus. */
     public void deltauiEditorStart(final String text, final int selStart, final int selEnd,
             final int inputType, final int imeOptions) {
         runOnUiThread(() -> editor.start(text, selStart, selEnd, inputType, imeOptions));
+    }
+
+    /** Called from the native side: a custom view that takes typed text took the focus. */
+    public void deltauiEditorStartRaw(final int inputType, final int imeOptions) {
+        runOnUiThread(() -> editor.startRaw(inputType, imeOptions));
     }
 
     /** Called from the native side: no text field has the focus. */
