@@ -283,11 +283,11 @@ fn moving_the_mouse_changes_no_value() {
                 .filter(|r| r.width() >= 1.0 && r.height() >= 1.0)
                 .flat_map(|r| [r.center(), Point::new(r.x0 + r.width() * 0.2, r.center().y)])
                 .collect();
-            // What changes by itself (a timer, an animation) in as many frames doesn't count.
+            // What changes by itself (a timer, an animation) doesn't count. Seen by letting time
+            // pass on the app's clock, longer than the slowest of them (a carousel's 5 s):
+            // how long the moves below take in real time varies.
             let start = values(&h);
-            for _ in &points {
-                h.pump();
-            }
+            h.animate(6000);
             let still = values(&h);
             let live: Vec<_> = start
                 .iter()
