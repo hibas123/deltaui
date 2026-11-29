@@ -759,46 +759,95 @@ pub fn menu_button(
     menu: impl Fn() -> Menu + 'static,
 ) -> MenuButtonView {
     MenuButtonView::new(move || {
-        let open = Signal::new(false);
         let content = row((text(label), icon(Icon::ChevronDown)))
             .style(|s| s.gap(crate::space(6.0)))
             .build();
-        let focus_first = Rc::new(Cell::new(false));
-        let focus_action = focus_first.clone();
-        let button = interact(
-            content,
-            Role::Button,
-            InteractFlags {
-                focusable: true,
-                activate: true,
-                nav_keys: true,
-                ..Default::default()
-            },
-            InteractState {
-                expanded: Some(false),
-                has_popup: true,
-                ..Default::default()
-            },
-            move |action| match action {
-                InteractAction::Activate(_) => open.update(|o| *o = !*o),
-                InteractAction::Nav(NavKey::Down) => {
-                    focus_action.set(true);
-                    open.set(true);
-                }
-                _ => {}
-            },
-        );
-        let button_id = button.id;
-        with_tree(|t| t.set_cursor(button_id, crate::tree::Cursor::Pointer));
-        menu_layer(
-            open,
-            Rc::new(Cell::new(MenuAnchor::Below(button_id))),
-            Rc::new(menu),
-            None,
-            focus_first,
-        );
-        button.style(button_style).build()
+        opens_menu(content, menu).style(button_style).build()
     })
+}
+
+/// A [`menu_button`] that shows only an icon, such as the three dots after a list's row.
+/// Like an [`icon_button`](crate::icon_button) it has no frame until hovered. `label` is the
+/// name screen readers announce.
+///
+/// ```no_run
+/// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+/// # use deltaui::prelude::*;
+/// # use deltaui::*;
+/// # fn main() { let _ = {
+/// # let (rename, delete) = (|| {}, || {});
+/// ui! {
+///     icon_menu_button(Icon::svg(icons::ELLIPSIS_VERTICAL), "More", move || {
+///         menu().item("Rename", rename).item("Delete", delete)
+///     })
+/// }
+/// # }; }
+/// ```
+pub fn icon_menu_button(
+    image: Icon,
+    label: impl IntoText + 'static,
+    menu: impl Fn() -> Menu + 'static,
+) -> MenuButtonView {
+    MenuButtonView::new(move || {
+        let content = row((icon(image).size(18.0),))
+            .justify(crate::widgets::Justify::Center)
+            .align(crate::widgets::Align::Center)
+            .build();
+        opens_menu(content, menu)
+            .accessible_name(label)
+            .style(|s| {
+                let t = theme();
+                s.padding(crate::space(6.0))
+                    .min_height(crate::control_height())
+                    .min_width(crate::control_height())
+                    .rounded()
+                    .color(t.text_muted)
+                    .when_hovered(|s| s.background(t.control_hover))
+                    .when_pressed(|s| s.background(t.control_active))
+                    .when_focused(|s| s.background(t.control_hover))
+            })
+            .build()
+    })
+}
+
+/// Makes `content` a button that opens a menu below itself.
+fn opens_menu(content: Element, menu: impl Fn() -> Menu + 'static) -> Element {
+    let open = Signal::new(false);
+    let focus_first = Rc::new(Cell::new(false));
+    let focus_action = focus_first.clone();
+    let button = interact(
+        content,
+        Role::Button,
+        InteractFlags {
+            focusable: true,
+            activate: true,
+            nav_keys: true,
+            ..Default::default()
+        },
+        InteractState {
+            expanded: Some(false),
+            has_popup: true,
+            ..Default::default()
+        },
+        move |action| match action {
+            InteractAction::Activate(_) => open.update(|o| *o = !*o),
+            InteractAction::Nav(NavKey::Down) => {
+                focus_action.set(true);
+                open.set(true);
+            }
+            _ => {}
+        },
+    );
+    let button_id = button.id;
+    with_tree(|t| t.set_cursor(button_id, crate::tree::Cursor::Pointer));
+    menu_layer(
+        open,
+        Rc::new(Cell::new(MenuAnchor::Below(button_id))),
+        Rc::new(menu),
+        None,
+        focus_first,
+    );
+    button
 }
 
 pub(crate) fn button_style(s: crate::Style) -> crate::Style {

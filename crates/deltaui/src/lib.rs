@@ -282,7 +282,9 @@ pub mod prelude {
     #[allow(deprecated)]
     pub use crate::{icon_dynamic, icon_sized};
     // Overlays and menus
-    pub use crate::{Menu, menu, menu_bar, menu_button, menu_item, modal, popover};
+    pub use crate::{
+        Menu, icon_menu_button, menu, menu_bar, menu_button, menu_item, modal, popover,
+    };
     // Where a view is
     pub use crate::NodeRef;
     // Fields, dropdowns, dialogs, clipboard

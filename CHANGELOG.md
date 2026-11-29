@@ -7,6 +7,7 @@ changes.
 ## Unreleased
 
 ### Added
+- `icon_menu_button`: a `menu_button` that shows only an icon, such as the three dots after a list's row.
 - `DynamicTabsView::leading`: a view before the tabs, such as a button that opens a drawer. It stays in place while the strip scrolls.
 - Android: `ime::set_custom_input` now works there. A custom view that takes typed text (a terminal) gets the on-screen keyboard: typed text arrives at its `text` handler, a word being composed at `preedit`, and Enter, Backspace and Delete as keys, however the keyboard does them. The keyboard is asked not to suggest words and not to learn from what is typed. Before, no keyboard came up for such a view.
 

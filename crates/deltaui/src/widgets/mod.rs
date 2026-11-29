@@ -102,8 +102,8 @@ pub use kit::*;
 pub use media::{CarouselView, carousel, image_viewer, lightbox};
 pub(crate) use menu::context_menu;
 pub use menu::{
-    ContextMenu, Menu, MenuBar, MenuItem, PopupMenu, menu, menu_bar, menu_button, menu_item,
-    popup_menu,
+    ContextMenu, Menu, MenuBar, MenuItem, PopupMenu, icon_menu_button, menu, menu_bar, menu_button,
+    menu_item, popup_menu,
 };
 #[cfg(feature = "node-editor")]
 pub use node_editor::{
