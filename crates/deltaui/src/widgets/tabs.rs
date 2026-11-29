@@ -340,6 +340,7 @@ where
         icon: None,
         compact: false,
         tab_width: None,
+        leading: None,
         on_close: None,
         on_add: None,
         on_reorder: None,
@@ -368,6 +369,7 @@ pub struct DynamicTabsView<T, K> {
     icon: Option<TabIconFn<T>>,
     compact: bool,
     tab_width: Option<f64>,
+    leading: Option<AnyView>,
     on_close: Option<Rc<dyn Fn(K)>>,
     on_add: Option<Rc<dyn Fn()>>,
     on_reorder: Option<Rc<dyn Fn(usize, usize)>>,
@@ -396,6 +398,13 @@ impl<T, K: 'static> DynamicTabsView<T, K> {
     /// fit scrolls.
     pub fn tab_width(mut self, px: f64) -> Self {
         self.tab_width = Some(px);
+        self
+    }
+
+    /// Puts a view before the tabs, such as a button that opens a drawer. It stays where it
+    /// is while the strip scrolls.
+    pub fn leading(mut self, view: impl View + 'static) -> Self {
+        self.leading = Some(view.into_any());
         self
     }
 
@@ -757,11 +766,16 @@ impl<T: Clone + 'static, K: Clone + PartialEq + std::hash::Hash + Eq + 'static> 
             |_| {},
         );
         // A strip that doesn't fit scrolls sideways instead of widening its container.
-        let top = column((
-            crate::widgets::scroll(tab_list).horizontal(),
-            crate::widgets::divider(),
-        ))
-        .style(move |s| if compact { s.gap(0.0) } else { s });
+        let strip = crate::widgets::scroll(tab_list).horizontal();
+        let strip = match self.leading {
+            Some(leading) => row((leading, strip.flex(1.0)))
+                .align(crate::widgets::Align::Center)
+                .style(|s| s.gap(0.0).fill_width())
+                .into_any(),
+            None => strip.into_any(),
+        };
+        let top = column((strip, crate::widgets::divider()))
+            .style(move |s| if compact { s.gap(0.0) } else { s });
         // The room beside the tabs: what is dropped there goes after them.
         let top = accepts.iter().fold(top.into_any(), |top, accept| {
             let held = Signal::new(false);
