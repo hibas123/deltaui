@@ -31,6 +31,10 @@ use crate::view::{Element, View};
 
 /// Movement (logical px) before a press becomes a drag.
 const DRAG_THRESHOLD: f64 = 4.0;
+/// The same for a finger, which never holds as still as a mouse (Android's own is 8 dp).
+const TOUCH_DRAG_THRESHOLD: f64 = 8.0;
+/// How far a finger may roll and still tap, on a view that has nothing to drag.
+const TOUCH_TAP_SLOP: f64 = 16.0;
 /// How long a press must be held for a long press.
 const LONG_PRESS: Duration = Duration::from_millis(500);
 /// Taps this close in time count as a double tap.
@@ -346,10 +350,12 @@ impl<V: View> crate::view::Widget for Gestures<V> {
                         let delta = pos - p.last;
                         p.last = pos;
                         let mut started = false;
-                        if !p.dragging
-                            && !p.long_pressed
-                            && (pos - p.start).hypot() > DRAG_THRESHOLD
-                        {
+                        let threshold = match (e.touch, flags.drag) {
+                            (false, _) => DRAG_THRESHOLD,
+                            (true, true) => TOUCH_DRAG_THRESHOLD,
+                            (true, false) => TOUCH_TAP_SLOP,
+                        };
+                        if !p.dragging && !p.long_pressed && (pos - p.start).hypot() > threshold {
                             if !flags.drag {
                                 // Moved too far for a tap or long press.
                                 s.press = None;

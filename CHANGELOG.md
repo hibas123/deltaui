@@ -12,6 +12,7 @@ changes.
 - Android: `ime::set_custom_input` now works there. A custom view that takes typed text (a terminal) gets the on-screen keyboard: typed text arrives at its `text` handler, a word being composed at `preedit`, and Enter, Backspace and Delete as keys, however the keyboard does them. The keyboard is asked not to suggest words and not to learn from what is typed. Before, no keyboard came up for such a view.
 
 ### Fixed
+- `on_tap` and `on_long_press` lost most taps of a real finger: moving more than 4 px counted as no tap. A finger may now move 16 px (8 px before a drag starts, where the view has `on_drag`). A mouse is as before.
 - Android: arrows, check marks and other symbols the default font lacks are shown (from the bundled symbol fonts and the system's), instead of empty boxes.
 - Android: monospaced text (`.mono()`, code blocks, custom views using the generic `monospace`) is shown in a monospaced font. It came out in the proportional default font.
 - Android: lifting a finger after swiping over the text field being edited no longer brings back a keyboard that was hidden; only a tap does.

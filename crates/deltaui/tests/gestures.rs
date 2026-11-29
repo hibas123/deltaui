@@ -175,3 +175,36 @@ fn pinch_with_two_fingers_touchpad_and_ctrl_wheel() {
     h.scroll_wheel(0.0, 100.0);
     assert_eq!(zoom.get_untracked(), before);
 }
+
+#[test]
+fn a_finger_may_roll_while_it_taps_and_a_mouse_may_not() {
+    let log: Rc<RefCell<Vec<String>>> = Rc::default();
+    let (l1, l2) = (log.clone(), log.clone());
+    let mut h = Harness::new(move || {
+        container(text("pad"))
+            .style(|s| s.size(200.0, 120.0))
+            .on_tap(move |_| l1.borrow_mut().push("tap".into()))
+            .on_long_press(move |_| l2.borrow_mut().push("long".into()))
+    });
+    let (center, _, _) = area(&h, "pad");
+    let tap = |h: &mut Harness, moved: Vec2| {
+        h.touch_down(1, center);
+        h.touch_move(1, center + moved);
+        h.touch_up(1, center + moved);
+    };
+    tap(&mut h, Vec2::new(9.0, 8.0));
+    assert_eq!(*log.borrow(), ["tap"]);
+    // Further than that it is a swipe.
+    tap(&mut h, Vec2::new(30.0, 0.0));
+    assert_eq!(*log.borrow(), ["tap"]);
+    // Held, it is a long press all the same.
+    h.touch_down(1, center);
+    h.touch_move(1, center + Vec2::new(10.0, 4.0));
+    h.animate(300);
+    h.animate(300);
+    h.touch_up(1, center + Vec2::new(10.0, 4.0));
+    assert_eq!(*log.borrow(), ["tap", "long"]);
+    // A mouse holds still.
+    h.drag(center, center + Vec2::new(9.0, 8.0), 3);
+    assert_eq!(*log.borrow(), ["tap", "long"]);
+}
