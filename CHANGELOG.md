@@ -4,6 +4,13 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## 0.6.14 - 2026-11-30
+
+No changes to the crates apart from the version number.
+
+### Fixed
+- The gallery's page tests no longer fail now and then because a value that changes by itself was blamed on the mouse.
+
 ## 0.6.13 - 2026-11-29
 
 ### Added
