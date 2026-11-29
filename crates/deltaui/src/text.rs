@@ -275,6 +275,11 @@ impl Fonts {
             families_of: Default::default(),
             lazy: Vec::new(),
         };
+        // The font library takes "monospace" from Android's font list, where it is a name with
+        // no files it reads: without this, monospaced text comes out in the proportional font.
+        // This is the file that list means.
+        #[cfg(target_os = "android")]
+        fonts.set_generic(&[GenericFamily::Monospace], "Droid Sans Mono");
         // The last fallback for symbols (CON-05): the system's fonts come first. (The web host
         // registers them itself, after its bundled text font.)
         #[cfg(not(target_arch = "wasm32"))]
