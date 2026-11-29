@@ -287,7 +287,45 @@ impl Fonts {
             fonts.register(SYMBOLS.into());
             fonts.register(SYMBOLS2.into());
         }
+        #[cfg(target_os = "android")]
+        fonts.symbols_for_latin();
         fonts
+    }
+
+    /// A symbol on its own (an arrow, a check mark) is looked up as Latin text. On Android
+    /// the only fallback of Latin text is the default font, which lacks most of them, and
+    /// nothing else is asked: so the fonts with symbols go behind it.
+    #[cfg(target_os = "android")]
+    fn symbols_for_latin(&mut self) {
+        let bundled: Vec<_> = [SYMBOLS, SYMBOLS2]
+            .iter()
+            .filter_map(|b| self.families_of.get(&(b.as_ptr() as usize, b.len())))
+            .flatten()
+            .copied()
+            .collect();
+        let collection = &mut self.fcx.collection;
+        // The phone's own symbols come as two files of one family, of which only one would be
+        // looked at: the larger one gets a name of its own.
+        let system = std::fs::read("/system/fonts/NotoSansSymbols-Regular-Subsetted.ttf")
+            .map(|data| {
+                collection.register_fonts(
+                    Blob::new(Arc::new(data)),
+                    Some(fontique::FontInfoOverride {
+                        family_name: Some("deltaui system symbols"),
+                        ..Default::default()
+                    }),
+                )
+            })
+            .unwrap_or_default();
+        let mut families: Vec<_> = collection
+            .generic_families(GenericFamily::SansSerif)
+            .collect();
+        families.extend(bundled);
+        families.extend(system.into_iter().map(|(family, _)| family));
+        collection.set_fallbacks(
+            FallbackKey::new(Script::from_bytes(*b"Latn"), None),
+            families.into_iter(),
+        );
     }
 
     /// Registers the lazy font that brings the family `name`, if there is one and it wasn't
