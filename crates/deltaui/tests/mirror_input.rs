@@ -148,3 +148,34 @@ fn keyboard_kinds() {
         Some((InputKind::Text, Capitalize::Words, false))
     );
 }
+
+#[test]
+fn secrets_are_not_for_the_keyboard_to_learn() {
+    use deltaui::ime::last_learning;
+    let (name, code, secret) = (
+        signal(String::new()),
+        signal(String::new()),
+        signal(String::new()),
+    );
+    let mut h = Harness::with_size(400, 300, move || {
+        column((
+            text_input(name),
+            text_area(code).learning(false),
+            password_input(secret),
+        ))
+    });
+    let learns = |h: &mut Harness, field: usize| {
+        let input = h.inputs()[field];
+        h.focus(input);
+        h.pump();
+        last_learning()
+    };
+    assert_eq!(learns(&mut h, 0), Some(true));
+    assert_eq!(learns(&mut h, 1), Some(false));
+    assert_eq!(learns(&mut h, 2), Some(false));
+    // Shown, a password is as secret as before.
+    let eye = h.find_role(deltaui::accesskit::Role::Button)[0];
+    h.click(eye);
+    h.pump();
+    assert_eq!(learns(&mut h, 2), Some(false));
+}

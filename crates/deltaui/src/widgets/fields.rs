@@ -116,6 +116,16 @@ macro_rules! text_field_options {
                 self
             }
 
+            /// Whether the on-screen keyboard may learn from what is typed, to suggest it later.
+            /// On by default. Turn it off for secrets that stay in sight, such as recovery
+            /// codes: [`autocorrect(false)`](Self::autocorrect) alone doesn't ask for that.
+            /// [`password_input`](crate::password_input) never lets the keyboard learn, shown
+            /// or hidden. Only Android's keyboards take this wish, and they may ignore it.
+            pub fn learning(mut self, on: bool) -> Self {
+                self.cfg.learning = Some(on);
+                self
+            }
+
             /// What the field holds, for password managers and the browser's autofill (the web):
             /// `text_input(name).autofill(Autofill::Username)` next to a `password_input` makes a
             /// login form the browser can fill.
@@ -323,6 +333,8 @@ impl crate::view::Widget for PasswordInputView {
                         autofocus: autofocus.replace(false),
                         capitalize: cfg.capitalize,
                         autocorrect: cfg.autocorrect,
+                        // Also while it is shown, when it is no password field to the keyboard.
+                        learning: Some(false),
                         autofill: Some(cfg.autofill.unwrap_or(crate::Autofill::CurrentPassword)),
                         ..EditorConfig::new(cfg.value)
                     }

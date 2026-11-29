@@ -819,7 +819,7 @@ pub(crate) fn editor_info(keyboard: crate::ime::Keyboard) -> (i32, i32) {
             };
         }
     }
-    let options = if keyboard.multiline {
+    let mut options = if keyboard.multiline {
         // What Android's own `EditText` sets for several lines: Enter is a newline.
         IME_FLAG_NO_ENTER_ACTION
     } else if keyboard.kind == InputKind::Search {
@@ -827,6 +827,9 @@ pub(crate) fn editor_info(keyboard: crate::ime::Keyboard) -> (i32, i32) {
     } else {
         IME_ACTION_DONE
     };
+    if !keyboard.learning {
+        options |= IME_FLAG_NO_PERSONALIZED_LEARNING;
+    }
     (input_type.bits() as i32, options)
 }
 

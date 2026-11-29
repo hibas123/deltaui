@@ -111,6 +111,8 @@ pub(crate) struct Keyboard {
     pub capitalize: Capitalize,
     /// Whether the keyboard may correct and suggest words.
     pub autocorrect: bool,
+    /// Whether the keyboard may learn from what is typed.
+    pub learning: bool,
     /// A custom view's, which has no text field the keyboard could edit (see
     /// [`set_custom_input`]).
     pub custom: bool,
@@ -299,6 +301,13 @@ pub fn last_keyboard() -> Option<(InputKind, Capitalize, bool)> {
             .keyboard
             .map(|k| (k.kind, k.capitalize, k.autocorrect))
     })
+}
+
+/// Whether the keyboard the last focused field asked for may learn from what is typed (tests).
+#[cfg(feature = "testing")]
+#[doc(hidden)]
+pub fn last_learning() -> Option<bool> {
+    LAST_REQUEST.with(|l| l.borrow().keyboard.map(|k| k.learning))
 }
 
 /// The last text-before-the-caret handed to the keyboard (tests).

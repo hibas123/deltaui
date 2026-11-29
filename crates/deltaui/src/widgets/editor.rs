@@ -56,6 +56,7 @@ pub(crate) struct EditorConfig {
     pub kind: crate::ime::InputKind,
     pub capitalize: Option<crate::ime::Capitalize>,
     pub autocorrect: Option<bool>,
+    pub learning: Option<bool>,
     pub autofill: Option<crate::ime::Autofill>,
 }
 
@@ -79,6 +80,7 @@ impl EditorConfig {
             kind: crate::ime::InputKind::Text,
             capitalize: None,
             autocorrect: None,
+            learning: None,
             autofill: None,
         }
     }
@@ -98,6 +100,7 @@ impl EditorConfig {
                 Capitalize::None
             }),
             autocorrect: !self.password && self.autocorrect.unwrap_or(plain),
+            learning: !self.password && self.learning.unwrap_or(true),
             custom: false,
         }
     }
