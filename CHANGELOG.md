@@ -4,7 +4,7 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
-## Unreleased
+## 0.6.13 - 2026-11-29
 
 ### Added
 - `learning(false)` on text fields asks the on-screen keyboard to learn nothing from what is typed, for secrets that stay in sight (Android). `password_input` asks for it by itself, also while the password is shown.
