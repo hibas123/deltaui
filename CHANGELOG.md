@@ -4,6 +4,12 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## 0.6.15 - 2026-12-06
+
+### Fixed
+- Custom drawings (`Custom` nodes, such as a terminal's view) start on a whole device pixel. Layout puts them on whole logical pixels, which at a scale of 1.25 or 1.5 can be a fraction of a device pixel off, so the edges a drawing puts on device pixels with `PaintState::scale` blurred across two of them: rows of one background color, each a rectangle of its own, had a darker line between them. A drawing moves by less than half a device pixel for this; rotated or skewed ones stay where they are.
+- A window that only changes its scale (moved to another display, same logical size) draws its custom drawings again, with the new `PaintState::scale`. They kept the old one until something else made them draw.
+
 ## 0.6.14 - 2026-11-30
 
 No changes to the crates apart from the version number.

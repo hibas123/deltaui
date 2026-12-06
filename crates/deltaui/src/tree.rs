@@ -1881,6 +1881,7 @@ impl Tree {
     pub fn resize(&mut self, win: WinId, size: (f32, f32), scale: f64) {
         let w = self.win_mut(win);
         let changed = w.size != size;
+        let rescaled = w.scale != scale;
         w.size = size;
         w.scale = scale;
         if changed {
@@ -1894,6 +1895,15 @@ impl Tree {
             });
             for l in layers {
                 let _ = self.taffy.mark_dirty(l);
+            }
+        }
+        if rescaled {
+            // Custom drawings are told the scale (`PaintState::scale`) and may put their edges
+            // on device pixels with it; at the same size their scenes would be kept otherwise.
+            for id in self.window_nodes(win) {
+                if matches!(self.taffy.get_node_context(id), Some(Ctx::Custom(_))) {
+                    self.node_mut(id).scene = None;
+                }
             }
         }
     }

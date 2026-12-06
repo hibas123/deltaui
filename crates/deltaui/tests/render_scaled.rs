@@ -50,3 +50,57 @@ fn painting_at_the_scale_is_scaling_the_picture() {
         assert!(draw(&mut after) == draw(&mut direct), "at scale {scale}");
     }
 }
+
+/// A custom drawing that puts its edges on device pixels (`PaintState::scale`) finds them there,
+/// also where layout puts it on an odd logical pixel, half a device pixel off at a scale of 1.5.
+/// Rows of one color that meet there are one color: no darker line between them (a terminal's
+/// lines of background).
+#[test]
+fn custom_drawings_start_on_a_device_pixel() {
+    use deltaui::Element;
+    use deltaui::kurbo::Rect;
+    use deltaui::low_level::{Custom, with_tree};
+    use std::rc::Rc;
+
+    let blue = Color::from_rgb8(40, 80, 200);
+    let rows = move || {
+        let node = with_tree(|t| {
+            t.new_custom(Custom {
+                measure: None,
+                draw: Some(Rc::new(move |painter, size, paint| {
+                    // Rows of 7 device pixels, each a rectangle of its own.
+                    let height = 7.0 / paint.scale;
+                    let mut y = 0.0;
+                    while y + height <= size.height {
+                        painter.fill_rect(Rect::new(0.0, y, size.width, y + height), blue);
+                        y += height;
+                    }
+                })),
+                inherit: false,
+            })
+        });
+        Element::new(node)
+            .style(|s| s.width(40.0).height(60.0))
+            .build()
+    };
+    let mut h = Harness::with_size(60, 100, move || {
+        column((empty().style(|s| s.height(21.0)), rows()))
+            .style(|s| s.gap(0.0).background(Color::from_rgb8(0, 0, 0)))
+    });
+    for scale in [1.0, 1.25, 1.5, 1.75] {
+        // As a host does when the window moves to such a display. Only the scale changes, and
+        // the drawing is made again for it.
+        let window = h.window();
+        with_tree(|t| t.resize(window, (60.0, 100.0), scale));
+        let image = h.render_scaled(scale);
+        let x = (20.0 * scale) as u32;
+        let (top, bottom) = ((22.0 * scale) as u32, (70.0 * scale) as u32);
+        for y in top..bottom {
+            assert_eq!(
+                image.get_pixel(x, y).0,
+                [40, 80, 200, 255],
+                "{scale}: {x},{y}"
+            );
+        }
+    }
+}

@@ -21,6 +21,19 @@ const VARIANT_ORDER: [Variant; 4] = [
     Variant::Disabled,
 ];
 
+/// Moves a custom drawing's origin to the nearest whole device pixel, so that the edges it puts
+/// on device pixels with [`PaintState::scale`] land there. Layout rounds to whole logical pixels,
+/// which are half a device pixel off at a scale of 1.5: two backgrounds that meet there each
+/// cover half of the pixel row between them, and the window shows through as a dark line.
+/// Rotated or skewed drawings stay where they are.
+fn on_device_pixel(at: Affine) -> Affine {
+    let [a, b, c, d, x, y] = at.as_coeffs();
+    if b != 0.0 || c != 0.0 {
+        return at;
+    }
+    Affine::new([a, b, c, d, x.round(), y.round()])
+}
+
 impl Tree {
     /// The style of a node with the variants of its current state laid over it.
     pub(crate) fn resolved_style(&self, id: NodeId) -> Style {
@@ -273,7 +286,11 @@ impl Tree {
         if visible {
             self.ensure_scene(id, &l);
             let scene = &self.node(id).scene.as_ref().unwrap().0;
-            out.append_transformed(scene, xf * Affine::translate((abs.x0, abs.y0)));
+            let mut at = xf * Affine::translate((abs.x0, abs.y0));
+            if matches!(self.taffy.get_node_context(id), Some(Ctx::Custom(_))) {
+                at = on_device_pixel(at);
+            }
+            out.append_transformed(scene, at);
             self.stats.scene_appends += 1;
             #[cfg(feature = "debug-overlay")]
             if crate::debug::on() {
