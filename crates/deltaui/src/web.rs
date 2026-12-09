@@ -779,6 +779,19 @@ impl Shell {
 
     /// Runs async tasks and window ops, then schedules a frame if the tree changed.
     fn pump(&mut self) {
+        self.update();
+        self.schedule_paint();
+    }
+
+    fn schedule_paint(&self) {
+        if self.needs_paint {
+            request_frame();
+        } else {
+            crate::frames::wake_idle();
+        }
+    }
+
+    fn update(&mut self) {
         run_tasks();
         for op in window::take_ops() {
             match op {
@@ -791,12 +804,8 @@ impl Shell {
             }
         }
         run_tasks();
-        if with_tree(|t| t.take_dirty()) || crate::frames::take_requested() {
-            with_tree(|t| t.take_dirty());
-            request_frame();
-        } else {
-            crate::frames::wake_idle();
-        }
+        self.needs_paint |= with_tree(|t| t.take_dirty());
+        self.needs_paint |= crate::frames::take_requested();
         let cursor = with_tree(|t| t.cursor(self.win));
         if cursor != self.cursor {
             self.cursor = cursor;
@@ -1106,7 +1115,11 @@ impl Shell {
     fn frame_inner(&mut self) {
         let frame_start = window_().performance().map_or(0.0, |p| p.now());
         self.resize_if_needed();
-        self.pump();
+        self.update();
+        if !std::mem::take(&mut self.needs_paint) && !BENCH.with(|b| *b) {
+            self.schedule_paint();
+            return;
+        }
         let gliding = crate::tree::prepare_frame(self.win);
         if self.a11y_enabled
             && let Some(a11y) = self.a11y.as_mut()
@@ -1138,13 +1151,12 @@ impl Shell {
             t.take_dirty();
             t.in_motion()
         });
-        if moving || gliding {
-            // Transitions in progress: the next frame continues them.
-            request_frame();
-        }
         self.scene_ms = window_().performance().map_or(0.0, |p| p.now()) - frame_start;
         self.present(&mut scene, w, h);
         self.scene = scene;
+        self.needs_paint |= moving || gliding;
+        self.needs_paint |= crate::frames::take_requested();
+        self.schedule_paint();
     }
 
     /// Draws the frame's scene on the GPU, or on the CPU into the canvas.
@@ -1159,7 +1171,7 @@ impl Shell {
                 }
                 // Nothing wrong with the GPU: the next frame draws.
                 Err(crate::web_gpu::Failure::Skip) => {
-                    request_frame();
+                    self.needs_paint = true;
                     return;
                 }
                 // The CPU draws this frame; the GPU is started again in a moment.
@@ -1185,9 +1197,6 @@ impl Shell {
             Err(_) => web_sys::console::error_1(&"deltaui: rendering failed".into()),
         }
         crate::frames::painted();
-        if crate::frames::take_requested() {
-            request_frame();
-        }
     }
 }
 
@@ -1249,8 +1258,8 @@ fn install_a11y_listener() {
                     data: None,
                 },
             );
+            shell.needs_paint = true;
             shell.pump();
-            request_frame();
         });
     });
 }

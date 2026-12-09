@@ -102,7 +102,7 @@ impl CpuRenderer {
         sink.finish().1?;
         let ctx = self.ctx.as_mut().expect("set above");
         ctx.flush();
-        out.clear();
+        // The rasterizer clears the whole destination, including untouched tiles.
         out.resize(usize::from(w) * usize::from(h) * 4, 0);
         let target = PixmapMut::new(w, h, out).ok_or(Error::Internal("target buffer"))?;
         ctx.render_with(target, &mut self.resources, RasterizerSettings::default());
@@ -206,5 +206,20 @@ impl Backend for CpuBackend<'_> {
             MaskMode::Alpha => Mask::new_alpha(&pixmap),
             MaskMode::Luminance => Mask::new_luminance(&pixmap),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_reused_pixel_buffer_clears_untouched_tiles() {
+        let (width, height) = (35, 19);
+        let mut pixels = vec![255; (width * height * 4) as usize];
+        CpuRenderer::new()
+            .render_into(&Scene::new(), width, height, &mut pixels)
+            .unwrap();
+        assert!(pixels.iter().all(|&pixel| pixel == 0));
     }
 }
