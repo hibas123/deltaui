@@ -157,3 +157,26 @@ fn the_drawer_keeps_its_settings_in_view_on_a_short_screen() {
         "the dark mode row ends at {bottom}, below the 640px window"
     );
 }
+
+#[test]
+fn closing_the_drawer_after_switching_to_cybercore_keeps_painting() {
+    let mut h = open("inventory", 360);
+    h.set_motion(true);
+    let menu = h.find_label("Menu").expect("menu button");
+    h.click(menu);
+    h.animate(400);
+    h.render();
+
+    let cybercore = h.find_label("Cybercore").expect("Cybercore switch");
+    let at = center_of(&h, cybercore);
+    h.touch_down(0, at);
+    h.touch_up(0, at);
+    assert_eq!(deltaui::theme().accent, deltaui::Theme::cybercore().accent);
+
+    h.touch_down(0, (345.0, 300.0));
+    h.touch_up(0, (345.0, 300.0));
+    h.render();
+    h.animate(400);
+    h.render();
+    assert_eq!(h.layer_roots().len(), 1);
+}

@@ -467,9 +467,15 @@ impl crate::view::Widget for SwitchView {
             || theme().motion.movement,
             move || if on.get() { 1.0 } else { 0.0 },
         );
+        // A closing overlay can still paint this switch after its reactive owner is disposed.
+        // Keep the knob at its last painted position for the exit animation.
+        let painted_level = Cell::new(level.get_untracked());
         let id = custom_leaf(fixed(38.0, 22.0), false, move |p, size, state| {
             let t = theme_peek(|t| t.clone());
-            let k = level.get_untracked();
+            let k = level
+                .try_with_untracked(|k| *k)
+                .unwrap_or(painted_level.get());
+            painted_level.set(k);
             let kf = k as f32;
             let track = RoundedRect::from_origin_size(Point::ZERO, size, size.height / 2.0);
             let (off, on_color) = if state.hovered {

@@ -387,10 +387,22 @@ impl Host {
             if choreographer::take_due() {
                 self.frame_posted = false;
                 if self.dirty {
+                    // Register before drawing so a busy frame cannot make a drag miss the next
+                    // callback. The callback still draws only if there is work by then.
+                    if self.backend.is_some()
+                        && with_tree(|t| t.touch_scroll.as_ref().is_some_and(|scroll| scroll.moved))
+                    {
+                        self.frame_posted = choreographer::post();
+                    }
                     self.redraw();
                 }
             }
-            if self.dirty && self.backend.is_some() && !self.frame_posted {
+            // Redraw clears dirty. A benchmark still needs a callback for the next frame,
+            // even with a static scene and no other work to wake the loop.
+            if (self.dirty || self.bench_until.is_some())
+                && self.backend.is_some()
+                && !self.frame_posted
+            {
                 if choreographer::post() {
                     self.frame_posted = true;
                 } else {
