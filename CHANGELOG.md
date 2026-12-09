@@ -4,6 +4,18 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## 0.6.16 - 2026-12-09
+
+### Fixed
+- Touch scroll momentum advances on host frames, keeping motion smooth on high-refresh displays. On Android, active drags request the next display callback before drawing.
+- Virtual lists reuse their measured row offsets and keep mounted rows in reading order when scrolling back.
+- Switches in closing overlays keep their last painted knob position after their reactive owner is disposed.
+- Web autofill only collects and sorts fields when their registration changes.
+- The Android benchmark keeps requesting frames while running with a static scene.
+
+### Added
+- The gallery has a virtualized inventory benchmark with 250 cards and a larger data set option.
+
 ## 0.6.15 - 2026-12-06
 
 ### Fixed
