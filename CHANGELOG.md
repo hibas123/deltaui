@@ -4,6 +4,11 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## 0.6.17 - 2026-12-10
+
+### Changed
+- Android requests direct delivery of finger motion so the render loop can use newer touch positions during a drag. Apps can override `DeltauiActivity.deltauiDirectTouchEnabled()` to select batched Android delivery at the start of a gesture.
+
 ## 0.6.16 - 2026-12-09
 
 ### Fixed

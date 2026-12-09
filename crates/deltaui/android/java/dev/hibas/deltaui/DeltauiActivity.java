@@ -16,6 +16,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Parcelable;
 import android.view.Display;
+import android.view.MotionEvent;
 import android.view.Surface;
 import android.view.SurfaceHolder;
 import android.view.View;
@@ -76,6 +77,25 @@ public class DeltauiActivity extends GameActivity {
         if (savedInstanceState == null) {
             collectIncoming(getIntent());
         }
+    }
+
+    /**
+     * Whether to request immediate delivery for finger gestures. Called when a finger goes down.
+     * Apps that need Android's batched delivery can override this.
+     */
+    protected boolean deltauiDirectTouchEnabled() {
+        return true;
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN
+                && event.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER
+                && deltauiDirectTouchEnabled()) {
+            // Let the render loop use recent motion even when Android would batch it.
+            getWindow().getDecorView().requestUnbufferedDispatch(event);
+        }
+        return super.dispatchTouchEvent(event);
     }
 
     @Override
