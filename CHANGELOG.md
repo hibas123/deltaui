@@ -4,6 +4,12 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## 0.6.18 - 2026-12-10
+
+### Changed
+- The web host skips redraws when a resize notification leaves the canvas size and scene unchanged. It also avoids scheduling a redundant redraw when the current frame can handle the update.
+- The CPU renderer reuses the destination buffer without zeroing it first. Vello clears the full destination, including untouched transparent pixels.
+
 ## 0.6.17 - 2026-12-10
 
 ### Changed
