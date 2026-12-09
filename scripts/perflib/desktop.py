@@ -1,5 +1,5 @@
 """Desktop target: the real gallery window with the GPU renderer, via `DELTAUI_BENCH` (forced
-redraws plus synthetic scrolling, no real input) and `DELTAUI_FRAME_STATS`.
+redraws, no real input) and `DELTAUI_FRAME_STATS`.
 
 The frame rate is capped by the display's vsync, so the time per phase ("work") and the CPU time
 per frame are the numbers to compare; fps only shows whether a page keeps up. On Hyprland the

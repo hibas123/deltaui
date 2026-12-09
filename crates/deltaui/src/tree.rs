@@ -373,6 +373,7 @@ pub(crate) struct Layer {
 }
 
 pub(crate) struct Win {
+    pub(crate) fling: Option<crate::widgets::touch::Fling>,
     pub(crate) root: NodeId,
     pub(crate) layers: Vec<Layer>,
     /// Removed nodes still painted while they move to their exit look.
@@ -1801,6 +1802,7 @@ impl Tree {
         background: Color,
     ) -> WinId {
         let win = Win {
+            fling: None,
             root,
             layers: Vec::new(),
             ghosts: Vec::new(),
@@ -2513,6 +2515,13 @@ pub fn add_layout_hook(f: Rc<dyn Fn() -> bool>) -> u64 {
 
 pub fn remove_layout_hook(id: u64) {
     HOOKS.with(|h| h.borrow_mut().retain(|(i, _)| *i != id));
+}
+
+/// Advances kinetic scrolling once before laying out a frame. A moving list needs another frame.
+pub(crate) fn prepare_frame(win: WinId) -> bool {
+    let gliding = with_tree(|t| crate::widgets::touch::advance_fling(t, win));
+    settle(win);
+    gliding
 }
 
 /// Lays `win` out and runs the layout hooks until they have nothing to change.

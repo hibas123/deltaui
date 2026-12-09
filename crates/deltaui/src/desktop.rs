@@ -495,7 +495,7 @@ impl Host {
                 scale,
             )
         });
-        crate::tree::settle(win);
+        let gliding = crate::tree::prepare_frame(win);
         let mut scene = std::mem::take(&mut self.windows[index].scene);
         with_tree(|t| {
             t.resize(
@@ -546,7 +546,7 @@ impl Host {
         if let Some(a) = &mut self.windows[index].access {
             a.update_if_active(|| with_tree(|t| crate::a11y::tree_update(t, win, &title, false)));
         }
-        if crate::frames::take_requested() {
+        if crate::frames::take_requested() || gliding {
             window.request_redraw();
         }
     }

@@ -475,6 +475,9 @@ impl Tree {
         self.mods = ev.mods;
         let (x, y) = (ev.x, ev.y);
         let hit = self.hit(win, x, y);
+        if ev.phase == Phase::Down {
+            self.win_mut(win).fling = None;
+        }
         // Scroll bar thumbs: pressing the bar of a scroll area grabs it.
         match ev.phase {
             Phase::Down if ev.button == 0 => {
@@ -1393,10 +1396,14 @@ pub(crate) fn text_bridge(id: NodeId) -> Option<(NodeId, TextBridge)> {
     })
 }
 
-/// All text fields with an autofill hint or a password, and a number that changes when they do.
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn text_bridge_generation() -> u64 {
+    BRIDGE_GENERATION.with(Cell::get)
+}
+
+/// All text fields with an autofill hint or a password.
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-pub(crate) fn autofill_fields() -> (u64, Vec<(NodeId, TextBridge)>) {
-    let generation = BRIDGE_GENERATION.with(Cell::get);
+pub(crate) fn autofill_fields() -> Vec<(NodeId, TextBridge)> {
     let mut fields: Vec<_> = BRIDGES.with(|m| {
         m.borrow()
             .iter()
@@ -1405,7 +1412,7 @@ pub(crate) fn autofill_fields() -> (u64, Vec<(NodeId, TextBridge)>) {
             .collect()
     });
     fields.sort_by_key(|(id, _)| u64::from(*id));
-    (generation, fields)
+    fields
 }
 
 /// The text field `id` is mirrored in a platform field whose value is now `value`, with the

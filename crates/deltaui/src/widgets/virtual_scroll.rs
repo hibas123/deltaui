@@ -5,7 +5,7 @@
 //! absolute positions. A layout hook builds and drops items as the scroll offset moves.
 
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use deltaui_reactive::{Effect, Memo, Owner};
@@ -42,7 +42,7 @@ struct State {
     /// including it), so that a row's top is a binary search; rebuilt when the measurements or
     /// the average change.
     prefix: RefCell<Option<(f64, Vec<(usize, f64)>)>>,
-    built: RefCell<HashMap<usize, (Owner, NodeId)>>,
+    built: RefCell<BTreeMap<usize, (Owner, NodeId)>>,
     pending: Cell<Option<Scroll>>,
     /// Called when a row has been built.
     on_built: RefCell<Option<Rc<dyn Fn(usize, NodeId)>>>,
@@ -139,7 +139,9 @@ crate::view::element_view!(
 );
 
 /// A list of `len()` items where only visible items are built. Items are identified by
-/// index; read your data reactively inside `item` (e.g. `move || rows.get(i)`).
+/// index; read your data reactively inside `item` (e.g. `move || rows.get(i)` on a store).
+/// With a `Memo<Vec<T>>`, use `rows.with(Vec::len)` and `rows.with(|v| v.get(i).cloned())`
+/// so mounting a row only copies that item.
 ///
 /// ```no_run
 /// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
@@ -233,7 +235,7 @@ pub(crate) fn virtual_list_ctl<V: View>(
     let cleanup_state = state.clone();
     deltaui_reactive::on_cleanup(move || {
         remove_layout_hook(hook_id);
-        for (_, (owner, _)) in cleanup_state.built.borrow_mut().drain() {
+        for (_, (owner, _)) in cleanup_state.built.take() {
             owner.dispose();
         }
     });
@@ -277,29 +279,31 @@ fn sync<V: View>(state: &Rc<State>, parent: Option<Owner>, item: &dyn Fn(usize) 
     // Measure.
     {
         let mut m = state.measured.borrow_mut();
-        state.prefix.take();
         let mut any = false;
         for (i, h) in &built {
             let h = *h as f64;
-            if h > 0.0 && m.get(i).is_none_or(|old| (old - h).abs() > 0.4) {
+            let different = m
+                .get(i)
+                .map_or(h != state.avg.get(), |old| (old - h).abs() > 0.4);
+            if *i < len && h > 0.0 && (!state.calibrated.get() || different) {
                 m.insert(*i, h);
                 any = true;
             }
         }
-        if any && !state.calibrated.get() && state.fit.is_none() {
-            let mean = m.values().sum::<f64>() / m.len() as f64;
-            state.avg.set(mean.max(1.0));
-            state.calibrated.set(true);
-            m.retain(|_, h| (*h - mean).abs() > 0.4);
-        } else if any && state.fit.is_some() && !state.calibrated.get() {
-            let mean = m.values().sum::<f64>() / m.len() as f64;
-            state.avg.set(mean.max(1.0));
-            state.calibrated.set(true);
+        if any && !state.calibrated.replace(true) {
+            let mean = (m.values().sum::<f64>() / m.len() as f64).max(1.0);
+            state.avg.set(mean);
             m.retain(|_, h| (*h - mean).abs() > 0.4);
         }
-        changed |= any;
+        if m.last_key_value().is_some_and(|(i, _)| *i >= len) {
+            m.split_off(&len);
+            any = true;
+        }
+        if any {
+            state.prefix.take();
+            changed = true;
+        }
     }
-    m_drop_beyond(state, len);
 
     // Sizes of the content and (in fit mode) the viewport.
     let total = state.top(len);
@@ -380,7 +384,10 @@ fn sync<V: View>(state: &Rc<State>, parent: Option<Owner>, item: &dyn Fn(usize) 
         };
         let element = owner.with(|| item(i).build());
         let node = element.id;
-        with_tree(|t| t.add_child(content, node));
+        // Rows entering from above must also precede the existing rows for keyboard
+        // navigation and accessibility, since those follow tree order.
+        let position = state.built.borrow().range(..i).count();
+        with_tree(|t| t.insert_child(content, position, node));
         state.built.borrow_mut().insert(i, (owner, node));
         if let Some(f) = state.on_built.borrow().clone() {
             f(i, node);
@@ -415,13 +422,4 @@ fn sync<V: View>(state: &Rc<State>, parent: Option<Owner>, item: &dyn Fn(usize) 
         }
     });
     changed
-}
-
-fn m_drop_beyond(state: &State, len: usize) {
-    let mut m = state.measured.borrow_mut();
-    let before = m.len();
-    m.retain(|i, _| *i < len);
-    if m.len() != before {
-        state.prefix.take();
-    }
 }

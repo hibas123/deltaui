@@ -156,9 +156,9 @@ impl Harness {
                 break;
             }
         }
-        crate::tree::settle(self.win);
+        crate::tree::prepare_frame(self.win);
         for (_, _, win, _) in &self.others {
-            crate::tree::settle(*win);
+            crate::tree::prepare_frame(*win);
         }
     }
 

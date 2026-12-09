@@ -9,7 +9,7 @@ caches its scene, and a signal writes straight into the node that reads it.
   widgets that read it are updated.
 - **Async built in.** Resources, actions, suspense and timers are cancelled automatically when the
   component that started them goes away.
-- **Typed styles, no CSS.** `.style(|s| s.padding(8.0).hovered(|s| …))`, plus themes with dark and light
+- **Typed styles, no CSS.** `.style(|s| s.padding(8.0).when_hovered(|s| …))`, plus themes with dark and light
   mode that restyle every widget and can be switched at runtime.
 - **One codebase for Linux (Wayland), Windows, the web and Android.** The desktop and Android hosts
   draw on the GPU (Vello's `vello_gpu` on wgpu) with a CPU rasterizer as fallback. The web host draws into a
@@ -21,7 +21,7 @@ caches its scene, and a signal writes straight into the node that reads it.
 
 ```toml
 [dependencies]
-deltaui = "0.0"
+deltaui = "0.6"
 ```
 
 ```rust

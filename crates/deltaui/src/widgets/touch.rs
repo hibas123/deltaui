@@ -178,7 +178,7 @@ fn set_offset_later(area: NodeId, pull: f64) {
 
 /// Lets a flicked scroll area glide on: `velocity` in px/s (finger direction, as dragged).
 pub(crate) fn fling(area: NodeId, velocity: (f64, f64)) {
-    if with_tree(|t| t.exists(area) && t.node(area).scroll.1 < 0.0)
+    if with_tree(|t| !t.exists(area) || t.node(area).scroll.1 < 0.0)
         || PULLS.with(|p| p.borrow().get(&area).is_some_and(|x| x.pull > 0.0))
     {
         return;
@@ -187,30 +187,48 @@ pub(crate) fn fling(area: NodeId, velocity: (f64, f64)) {
     if speed < 120.0 {
         return;
     }
-    let state = Rc::new(RefCell::new((velocity, Instant::now())));
-    let running = Signal::new(true);
-    deltaui_reactive::interval_while(
-        move || running.get(),
-        Duration::from_millis(16),
-        move || {
-            let (v, last) = *state.borrow();
-            let now = Instant::now();
-            let dt = now.duration_since(last).as_secs_f64().min(0.05);
-            let alive = with_tree(|t| {
-                // (A pulled refresh area has a negative offset; the pull owns it.)
-                if !t.exists(area) || t.bar_drag.is_some() || t.node(area).scroll.1 < 0.0 {
-                    return false;
-                }
-                // The finger drags content: the content moves with the velocity.
-                t.scroll_by(area, -v.0 * dt, -v.1 * dt);
-                true
+    with_tree(|t| {
+        if let Some(win) = t.window_of(area) {
+            t.win_mut(win).fling = Some(Fling {
+                area,
+                velocity,
+                last: Instant::now(),
             });
-            let decay = 0.92f64.powf(dt * 60.0);
-            let v = (v.0 * decay, v.1 * decay);
-            *state.borrow_mut() = (v, now);
-            if !alive || v.0.hypot(v.1) < 30.0 {
-                running.set(false);
-            }
-        },
-    );
+            t.mark_window_dirty(win);
+        }
+    });
+}
+
+pub(crate) struct Fling {
+    area: NodeId,
+    velocity: (f64, f64),
+    last: Instant,
+}
+
+pub(crate) fn advance_fling(t: &mut crate::tree::Tree, win: crate::tree::WinId) -> bool {
+    let Some(mut fling) = t.win_mut(win).fling.take() else {
+        return false;
+    };
+    let area = fling.area;
+    if !t.exists(area)
+        || t.window_of(area) != Some(win)
+        || t.bar_drag.is_some()
+        || t.node(area).scroll.1 < 0.0
+    {
+        return false;
+    }
+    let now = Instant::now();
+    let dt = now.duration_since(fling.last).as_secs_f64().min(0.05);
+    let (vx, vy) = fling.velocity;
+    if dt > 0.0 && !t.scroll_by(area, -vx * dt, -vy * dt) {
+        return false;
+    }
+    let decay = 0.92f64.powf(dt * 60.0);
+    fling.velocity = (vx * decay, vy * decay);
+    if fling.velocity.0.hypot(fling.velocity.1) < 30.0 {
+        return false;
+    }
+    fling.last = now;
+    t.win_mut(win).fling = Some(fling);
+    true
 }

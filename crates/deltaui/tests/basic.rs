@@ -541,3 +541,15 @@ fn a_toolbar_separator_is_a_thin_line() {
         .count();
     assert!((1..=2).contains(&marked), "{marked} px wide");
 }
+
+#[test]
+fn virtual_list_preserves_row_order_when_scrolling_backwards() {
+    let mut h = Harness::new(|| virtual_list(1000, |i| text(i.to_string())));
+    h.mouse_move((100.0, 100.0));
+    for _ in 0..6 {
+        h.scroll_wheel(0.0, 120.0);
+    }
+    h.scroll_wheel(0.0, -120.0);
+    let shown: Vec<usize> = h.all_texts().iter().map(|s| s.parse().unwrap()).collect();
+    assert!(shown.windows(2).all(|rows| rows[0] < rows[1]), "{shown:?}");
+}

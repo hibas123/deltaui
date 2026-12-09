@@ -161,3 +161,31 @@ fn pulling_down_at_the_top_refreshes() {
     assert!(center(&h, h.find_text("First").unwrap()).y < rest - 20.0);
     assert_eq!(calls.get_untracked(), 1);
 }
+
+#[test]
+fn kinetic_scroll_moves_every_eight_ms_and_stops_on_touch() {
+    let mut h = Harness::with_size(300, 300, || {
+        scroll(container(text("filler")).style(|s| s.height(3000.0)))
+    });
+    let filler = h.find_text("filler").unwrap();
+    h.touch_down(0, (150.0, 250.0));
+    for y in [230.0, 210.0, 190.0, 170.0] {
+        h.animate(8);
+        h.touch_move(0, (150.0, y));
+    }
+    h.touch_up(0, (150.0, 170.0));
+    let mut previous = center(&h, filler).y;
+    for _ in 0..4 {
+        h.animate(8);
+        let y = center(&h, filler).y;
+        assert!(
+            y < previous - 1.0,
+            "fling missed a frame: {previous} -> {y}"
+        );
+        previous = y;
+    }
+    h.touch_down(1, (150.0, 120.0));
+    let stopped = center(&h, filler).y;
+    h.animate(40);
+    assert_eq!(center(&h, filler).y, stopped);
+}

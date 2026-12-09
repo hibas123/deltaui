@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Benchmarks the gallery on this machine: every page, forced redraws plus synthetic scrolling.
+"""Benchmarks the gallery on this machine: every page, forced redraws.
 
     cargo build --release -p gallery
     scripts/bench-desktop.py [--size 980x680] [--seconds 5] [page ...]

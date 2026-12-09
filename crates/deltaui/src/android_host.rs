@@ -603,7 +603,7 @@ impl Host {
         let logical = ((w as f64 / scale) as f32, (h as f64 / scale) as f32);
         let t0 = Instant::now();
         with_tree(|t| t.resize(win, logical, scale));
-        crate::tree::settle(win);
+        let gliding = crate::tree::prepare_frame(win);
         let mut scene = std::mem::take(&mut self.scene);
         with_tree(|t| {
             t.resize(win, logical, scale);
@@ -652,7 +652,7 @@ impl Host {
         // Transitions in progress: the next frame continues them. (`clear_dirty_for` marked the
         // moving nodes dirty, but the loop reads that after its next sleep, which only the next
         // event ends: the animation would advance at whatever pace other events arrive.)
-        if crate::frames::take_requested() || with_tree(|t| t.in_motion()) {
+        if crate::frames::take_requested() || gliding || with_tree(|t| t.in_motion()) {
             self.dirty = true;
         }
     }

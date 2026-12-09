@@ -983,10 +983,10 @@ impl Shell {
     /// a form, over the field it mirrors, with its text: a password manager sees a login form,
     /// fills it and offers to save what was typed.
     fn sync_autofill(&mut self) {
-        let generation = input::autofill_fields().0;
+        let generation = input::text_bridge_generation();
         if generation != self.autofill_generation {
             self.autofill_generation = generation;
-            let fields = input::autofill_fields().1;
+            let fields = input::autofill_fields();
             // Fields that are gone.
             self.autofill.retain(|(node, el, _)| {
                 let keep = fields.iter().any(|(n, _)| n == node);
@@ -1107,7 +1107,7 @@ impl Shell {
         let frame_start = window_().performance().map_or(0.0, |p| p.now());
         self.resize_if_needed();
         self.pump();
-        crate::tree::settle(self.win);
+        let gliding = crate::tree::prepare_frame(self.win);
         if self.a11y_enabled
             && let Some(a11y) = self.a11y.as_mut()
         {
@@ -1138,7 +1138,7 @@ impl Shell {
             t.take_dirty();
             t.in_motion()
         });
-        if moving {
+        if moving || gliding {
             // Transitions in progress: the next frame continues them.
             request_frame();
         }

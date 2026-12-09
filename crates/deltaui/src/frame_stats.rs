@@ -48,7 +48,8 @@ impl Stats {
         self.render += render;
         self.gap_sum += gap;
         self.gap_max = self.gap_max.max(gap);
-        if self.since.elapsed() < Duration::from_secs(1) {
+        let elapsed = self.since.elapsed();
+        if elapsed < Duration::from_secs(1) {
             return;
         }
         let n = self.frames.max(1) as f64;
@@ -58,7 +59,7 @@ impl Stats {
         let line = format!(
             "deltaui {}: {} frames/s | per frame: scene {:.2} ms, render {:.2} ms | frame gap avg {:.1} max {:.1} ms",
             renderer(),
-            self.frames,
+            (n / elapsed.as_secs_f64()).round() as u32,
             ms(self.scene),
             ms(self.render),
             ms(self.gap_sum),
