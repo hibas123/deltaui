@@ -17,7 +17,7 @@ import os, re, statistics, subprocess, threading, time
 
 from .result import Metrics, ROOT
 
-PAGES = ["lists", "table", "visuals", "canvas", "bench"]
+PAGES = ["lists", "inventory", "table", "visuals", "canvas", "bench"]
 LINE = re.compile(r"deltaui (?:gpu|cpu|no renderer).*?: (\d+) frames/s \| per frame: scene ([\d.]+) ms, "
                   r"render ([\d.]+) ms \| frame gap avg ([\d.]+) max ([\d.]+)")
 PAUSE_MS = 150
@@ -140,7 +140,7 @@ def synthetic_page(dev, package, page, seconds, metrics):
     startup = start(dev, package, page, {"DELTAUI_BENCH": seconds, "DELTAUI_FRAME_STATS": 1})
     prefix = f"android/synthetic/{page}"
     time.sleep(seconds + 6)
-    log = dev.adb("logcat", "-d", "-s", "RustStdoutStderr:I")
+    log = dev.adb("logcat", "-d", "-s", "deltaui:I", "RustStdoutStderr:I")
     rows = [tuple(map(float, m.groups())) for m in LINE.finditer(log)][2:]
     if not rows:
         print(f"{page}: no frame statistics in logcat (a release build without the extras?)")

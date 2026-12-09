@@ -10,6 +10,7 @@ const PAGES: &[&str] = &[
     "layout",
     "todos",
     "lists",
+    "inventory",
     "async",
     "reactivity",
     "overlays",

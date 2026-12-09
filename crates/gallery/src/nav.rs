@@ -11,6 +11,7 @@ pub(crate) enum Page {
     Layout,
     Todos,
     Lists,
+    Inventory,
     Async,
     Reactivity,
     Overlays,
@@ -41,6 +42,7 @@ pub(crate) const PAGES: &[(Page, &str)] = &[
     (Page::Layout, "layout"),
     (Page::Todos, "todos"),
     (Page::Lists, "lists"),
+    (Page::Inventory, "inventory"),
     (Page::TableTree, "table"),
     (Page::Async, "async"),
     (Page::Reactivity, "reactivity"),
@@ -123,6 +125,7 @@ fn page_icon(page: Page) -> &'static str {
         Page::Lists => nav_svg!(
             r#"<rect x="3" y="4" width="18" height="4" rx="1"/><rect x="3" y="10" width="18" height="4" rx="1"/><rect x="3" y="16" width="18" height="4" rx="1"/>"#
         ),
+        Page::Inventory => nav_svg!(r#"<path d="M3 9h18v12H3zM2 3h20v6H2zM9 13h6"/>"#),
         Page::TableTree => nav_svg!(
             r#"<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/>"#
         ),
@@ -177,7 +180,12 @@ fn page_icon(page: Page) -> &'static str {
 fn section_of(page: Page) -> &'static str {
     match page {
         Page::Counter | Page::Inputs | Page::Forms | Page::Layout => "basics",
-        Page::Todos | Page::Lists | Page::TableTree | Page::Async | Page::Reactivity => "data",
+        Page::Todos
+        | Page::Lists
+        | Page::Inventory
+        | Page::TableTree
+        | Page::Async
+        | Page::Reactivity => "data",
         Page::Overlays
         | Page::Menus
         | Page::More

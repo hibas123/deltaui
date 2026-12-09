@@ -6,7 +6,7 @@ runs can be compared over time and between changes.
 | Target     | What it measures                                                                 | Needs |
 |------------|-----------------------------------------------------------------------------------|-------|
 | `headless` | interaction timings of the real gallery without window or GPU (CPU renderer): scrolling, drags, theme changes, page build, live data | cargo |
-| `desktop`  | per page, real window with the GPU renderer: work per phase, CPU time per frame, memory (forced redraws, synthetic scrolling) | a display, `cargo build --release -p gallery` |
+| `desktop`  | per page, real window with the GPU renderer: work per phase, CPU time per frame, memory (forced redraws) | a display, `cargo build --release -p gallery` |
 | `web`      | per page in headless Chromium: frame rate and intervals, main-thread time, scene/render split, bundle size | `chromium`, `trunk`, `pip install websockets` |
 | `android`  | per page on a connected phone: start-up, frame intervals, jank, CPU load, memory | `adb`, a debug or profile build |
 
@@ -22,6 +22,22 @@ scripts/perf.py compare desktop               # latest against the baseline
 scripts/perf.py run desktop --repeat 3 --compare --fail   # median of 3 runs, exit 1 on a regression
 scripts/perf.py list
 ```
+
+## Inventory scroll benchmark
+
+Open **Inventory** in the gallery or use the page key `inventory` (`#inventory` on the web).
+It starts with 250 virtualized cards with SVG icons, variable-height text, status badges and
+prices. Select **2 500** to exercise a longer list manually. Both sizes use fixed local data so
+fresh starts and repeated visits to a card produce the same content.
+
+```sh
+scripts/perf.py run android --install --pages inventory --repeat 3
+scripts/perf.py run web --build --gpu webgpu --pages inventory
+scripts/perf.py run desktop --pages inventory
+```
+
+The default Android run includes this page and sends real swipes. The web runner sends wheel
+events. The desktop runner measures forced redraws of the visible inventory cards.
 
 ## Results
 

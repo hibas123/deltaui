@@ -90,3 +90,28 @@ fn dragging_the_list_scrollbar_lands_where_the_pointer_was_released() {
     h.animate(16);
     assert_eq!(first_row(&h), released);
 }
+
+#[test]
+fn inventory_scrolls_and_keeps_offscreen_cards_unmounted() {
+    let mut h = Harness::with_size(980, 680, gallery::app);
+    h.click_text("Inventory");
+    let list = h
+        .scrollers()
+        .into_iter()
+        .max_by(|a, b| h.scroll_max(*a).1.total_cmp(&h.scroll_max(*b).1))
+        .expect("inventory viewport");
+    let bounds = h.rect_of(list);
+    assert!(h.find_text("Cordless drill #1").is_some());
+    assert!(h.find_text("Folding ladder #248").is_none());
+    let short_extent = h.scroll_max(list).1;
+
+    h.mouse_move(bounds.center());
+    h.scroll_wheel(0.0, 1600.0);
+    assert!(h.scroll_offset(list).1 > 0.0);
+    assert!(h.find_text("Cordless drill #1").is_none());
+
+    h.click_text("2 500");
+    assert!(h.scroll_max(list).1 > short_extent * 5.0);
+    h.click_text("250");
+    assert!(h.scroll_max(list).1 < short_extent * 2.0);
+}

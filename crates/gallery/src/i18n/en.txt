@@ -5,6 +5,7 @@ nav.forms = Forms
 nav.layout = Layout
 nav.todos = To-dos
 nav.lists = Big lists
+nav.inventory = Inventory
 nav.async = Async
 nav.overlays = Overlays
 nav.menus = Menus & tabs

@@ -122,6 +122,7 @@ pub fn app() -> impl View {
         pages::layout().into_any(),
         pages::todos().into_any(),
         pages::lists().into_any(),
+        pages::inventory().into_any(),
         pages::table_tree().into_any(),
         pages::async_page().into_any(),
         pages::reactivity().into_any(),
