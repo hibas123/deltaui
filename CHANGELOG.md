@@ -4,6 +4,14 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## 0.6.19 - 2026-12-10
+
+### Added
+- Version tags publish a signed arm64 Gallery APK and its SHA-256 checksum on Forgejo.
+
+### Fixed
+- The scaled rendering test passes across system font configurations and tests device-pixel alignment separately.
+
 ## 0.6.18 - 2026-12-10
 
 ### Changed

@@ -19,15 +19,17 @@ fn a_scaled_render_has_the_device_size_and_the_same_picture() {
     assert!(lit(&scaled) > lit(&one), "more device pixels show the text");
 }
 
-/// The host paints a window straight at its scale (`frame_into`): the same pixels as scaling the
-/// window's scene afterwards, with clips, opacity, transforms, scroll areas and shadows in it.
+/// For standard widgets in this scene, painting at the device scale matches scaling the recorded
+/// scene afterwards, including clips, opacity, transforms, scroll areas and shadows.
+/// Custom drawings can snap to device pixels and are checked separately below.
 #[test]
 fn painting_at_the_scale_is_scaling_the_picture() {
     use deltaui::imaging::record::Scene;
     let mut h = Harness::with_size(240, 200, || {
         column((
-            card(text("A card with a shadow")),
-            row((button("ok"), checkbox(signal(true), "on"))).style(|s| s.opacity(0.6)),
+            card(text("A card with a shadow"))
+                .style(|s| s.shadow(0.0, 3.0, 6.0, Color::from_rgba8(0, 0, 0, 96))),
+            row((button("ok"), button("cancel"))).style(|s| s.opacity(0.6)),
             container(text("moved")).style(|s| s.translate(10.0, 4.0).rotate(0.1)),
             scroll(column(
                 (0..30)

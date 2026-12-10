@@ -7,6 +7,7 @@ webhook, as for any repository); `ci.yaml` then runs on every push and pull requ
 |---|---|---|
 | `ci.yaml` | push, pull request, manual | `cargo fmt --check`; `clippy -D warnings` on our crates, with the test features and with default features; the headless tests (Vello CPU, no GPU or display); the API docs with warnings denied and every doc example compiled; `clippy -D warnings` for the web (wasm32) and Windows (MinGW) |
 | `android.yaml` | manual, cron | `clippy -D warnings` for Android arm64 with the NDK (r27c, about 600 MB, downloaded each time) |
+| `gallery-release.yaml` | version tag, manual | Builds the arm64 Gallery APK. A tag such as `v0.6.19` publishes the signed APK and its SHA-256 checksum on the tag's Forgejo release. |
 | `web.yaml` | push, pull request, manual | `scripts/web-smoke.sh`: the gallery built with Trunk and opened in headless Chromium, three pages with WebGPU and with the CPU renderer; fails on console errors, exceptions, and pages that draw nothing |
 | `windows.yaml` | push, pull request, manual | `scripts/wine-smoke.sh`: the gallery built for Windows (MinGW) and run under Wine in Xvfb with the default renderer (which has to fall back to the CPU there) and the CPU renderer; fails on an error exit or no frames |
 | `device.yaml` | cron, manual | `scripts/device-check.sh` on a runner with the phone attached: start time, idle CPU and the swipe frame rate per page against `perf/baselines/android.json` |
@@ -36,6 +37,27 @@ scripts/web-smoke.sh            # needs trunk, chromium, python3-websockets
 scripts/wine-smoke.sh           # needs the MinGW target, wine, xvfb-run
 scripts/device-check.sh         # needs the phone (adb) and the Android SDK/NDK
 ```
+
+### Gallery APK releases
+
+The Gallery uses the same Android builder image as BuddyBox. In the DeltaUI repository's
+Woodpecker settings, configure these secrets for tag events:
+
+| Secret | Value |
+|---|---|
+| `android_keystore_base64` | Base64-encoded Gallery release keystore from `android/make-keystore.sh` |
+| `android_keystore_password` | Keystore password |
+| `android_key_alias` | Optional. Defaults to `deltaui`. |
+| `android_key_password` | Optional. Defaults to the keystore password. |
+| `forgejo_token` | Forgejo token with repository write access to DeltaUI releases |
+
+Keep the Gallery release key for future updates. Pushing a `vMAJOR.MINOR.PATCH` tag
+sets the APK's version name from the tag and its version code from the full commit count.
+The workflow adds `deltaui-gallery-<tag>.apk` and `deltaui-gallery-<tag>.apk.sha256` to the
+Forgejo release. If a release already exists for the tag, it keeps its description and other
+assets. Obtainium can use the DeltaUI repository as a Forgejo source.
+A manual Woodpecker run builds and verifies the APK without publishing it, using a debug
+key if no signing secrets are available for that event.
 
 ### The phone runner
 

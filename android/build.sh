@@ -11,6 +11,7 @@
 # Signing (release): DELTAUI_KEYSTORE, DELTAUI_KEYSTORE_PASSWORD, DELTAUI_KEY_ALIAS (default
 # "deltaui"), DELTAUI_KEY_PASSWORD; see android/make-keystore.sh. Without a keystore the release
 # is signed with the debug key.
+# DELTAUI_VERSION_NAME and DELTAUI_VERSION_CODE override the version for CI builds.
 # Needs the Android SDK + NDK (ANDROID_HOME, default ~/Android/Sdk), JDK 21 (JAVA_HOME,
 # default ~/Android/jdk), Gradle (default ~/Android/gradle-*) and the rust targets of the ABIs
 # (`rustup target add aarch64-linux-android x86_64-linux-android`).
@@ -53,15 +54,15 @@ for ABI in ${ABIS//,/ }; do
   export "CARGO_TARGET_${UPPER}_LINKER=$BIN/${CLANG}${API}-clang"
   # The gallery crate is a plain library; the activity loads it as a cdylib.
   # 16 KB pages (Pixel 8+ can run with them, Google Play requires it): NDK 27 still links 4 KB.
-  cargo rustc -p gallery --lib --crate-type cdylib --target "$TARGET" "${FLAGS[@]}" "${FEATURES[@]}" \
+  cargo rustc --locked -p gallery --lib --crate-type cdylib --target "$TARGET" "${FLAGS[@]}" "${FEATURES[@]}" \
     -- -C link-arg=-Wl,-z,max-page-size=16384
   mkdir -p "android/app/src/main/jniLibs/$ABI"
   cp "target/$TARGET/$PROFILE/libgallery.so" "android/app/src/main/jniLibs/$ABI/"
 done
 
-VERSION_NAME=$(cargo metadata --no-deps --format-version 1 | python3 -c \
-  'import json,sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"]=="gallery"))')
-VERSION_CODE=$(git rev-list --count HEAD 2>/dev/null || echo 1)
+VERSION_NAME=${DELTAUI_VERSION_NAME:-$(cargo metadata --locked --no-deps --format-version 1 | python3 -c \
+  'import json,sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"]=="gallery"))')}
+VERSION_CODE=${DELTAUI_VERSION_CODE:-$(git rev-list --count HEAD 2>/dev/null || echo 1)}
 (cd android && "$GRADLE" --console=plain -q "$TASK" \
   -PversionName="$VERSION_NAME" -PversionCode="$VERSION_CODE")
 

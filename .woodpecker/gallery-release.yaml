@@ -1,0 +1,71 @@
+when:
+  - event: tag
+    ref: refs/tags/v*
+  - event: manual
+
+variables:
+  - &builder 'git.hibas.dev/hibas123/cyberlauncher-builder:ndk27-gradle8.14'
+
+steps:
+  build:
+    image: *builder
+    environment:
+      CARGO_TERM_COLOR: always
+      KEYSTORE_B64:
+        from_secret: android_keystore_base64
+      DELTAUI_KEYSTORE_PASSWORD:
+        from_secret: android_keystore_password
+      DELTAUI_KEY_ALIAS:
+        from_secret: android_key_alias
+      DELTAUI_KEY_PASSWORD:
+        from_secret: android_key_password
+    commands:
+      - |
+        export JAVA_HOME_ANDROID="$JAVA_HOME"
+        [ -n "$DELTAUI_KEY_ALIAS" ] || unset DELTAUI_KEY_ALIAS
+        [ -n "$DELTAUI_KEY_PASSWORD" ] || unset DELTAUI_KEY_PASSWORD
+        if [ "$CI_PIPELINE_EVENT" = tag ]; then
+          if ! printf '%s\n' "$CI_COMMIT_TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "Expected a version tag such as v0.6.19" >&2
+            exit 1
+          fi
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$DELTAUI_KEYSTORE_PASSWORD" ]; then
+            echo "Both android_keystore_base64 and android_keystore_password are required for a tag build" >&2
+            exit 1
+          fi
+          export DELTAUI_VERSION_NAME="$(printf '%s' "$CI_COMMIT_TAG" | cut -c2-)"
+        fi
+        if [ -n "$KEYSTORE_B64" ]; then
+          DELTAUI_KEYSTORE="$(mktemp)"
+          export DELTAUI_KEYSTORE
+          trap 'rm -f "$DELTAUI_KEYSTORE"' 0
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$DELTAUI_KEYSTORE"
+        fi
+        unset KEYSTORE_B64
+
+        # A shallow checkout would give every release the same versionCode.
+        if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
+          git fetch --unshallow --tags
+        fi
+        DELTAUI_VERSION_CODE="$(git rev-list --count HEAD)"
+        export DELTAUI_VERSION_CODE
+        android/build.sh --release
+        mkdir -p dist
+        name="deltaui-gallery-$CI_COMMIT_SHA.apk"
+        if [ "$CI_PIPELINE_EVENT" = tag ]; then
+          name="deltaui-gallery-$CI_COMMIT_TAG.apk"
+        fi
+        cp android/app/build/outputs/apk/release/app-release.apk "dist/$name"
+        "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "dist/$name"
+        (cd dist && sha256sum "$name" > "$name.sha256")
+
+  release:
+    image: *builder
+    depends_on: [build]
+    when:
+      event: tag
+    environment:
+      FORGEJO_TOKEN:
+        from_secret: forgejo_token
+    commands:
+      - python3 scripts/forgejo-gallery-release.py

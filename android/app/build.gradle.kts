@@ -18,7 +18,7 @@ android {
         applicationId = "dev.hibas.deltaui.gallery"
         minSdk = 26
         targetSdk = 35
-        // `android/build.sh` passes the commit count and the crate's version.
+        // `android/build.sh` passes the version code and name.
         versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 1
         versionName = (project.findProperty("versionName") as String?) ?: "0.0.1"
         // `android/build.sh --abis ...` copies the libraries it built into src/main/jniLibs/<abi>.
