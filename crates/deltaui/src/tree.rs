@@ -253,6 +253,8 @@ pub(crate) struct Node {
     /// A finger that drags over this node scrolls the area around it, although the node has a
     /// pointer handler (text that can be selected: a press-and-hold selects, a drag scrolls).
     pub(crate) touch_scroll_through: bool,
+    /// A drag gesture is attached. The value says whether it also accepts presses owned by a child.
+    pub(crate) drag_gesture: Option<bool>,
     pub(crate) disabled: bool,
     // interaction state (hover/press/focus "within")
     pub(crate) hot: bool,
@@ -750,6 +752,7 @@ impl Tree {
             block: false,
             keep_focus: false,
             touch_scroll_through: false,
+            drag_gesture: None,
             disabled: false,
             hot: false,
             active: false,

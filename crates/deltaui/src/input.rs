@@ -408,16 +408,31 @@ impl Tree {
     /// The scroll area a finger pressing `hit` would scroll: the closest one with something to
     /// scroll (or that refreshes), unless a control that handles drags itself is in between.
     fn touch_scroll_area(&self, hit: Option<NodeId>) -> Option<NodeId> {
+        let mut child_owns_press = false;
+        let mut drag_blocked = false;
         for id in self.chain(hit) {
-            if self.is_scroll_area(id) {
+            let is_scroll_area = self.is_scroll_area(id);
+            if is_scroll_area {
                 let (mx, my) = self.scroll_max(id);
                 if mx > 0.5 || my > 0.5 || crate::widgets::touch::can_pull(id) {
                     return Some(id);
                 }
             }
-            if self.node(id).h().pointer.is_some() && !self.node(id).touch_scroll_through {
+            let node = self.node(id);
+            if !drag_blocked
+                && node
+                    .drag_gesture
+                    .is_some_and(|through| through || !child_owns_press)
+            {
                 return None;
             }
+            let handlers = node.h();
+            if handlers.pointer.is_some() && !node.touch_scroll_through {
+                return None;
+            }
+            // Match the observer's press ownership and stop considering gestures beyond a block.
+            child_owns_press |= handlers.click.is_some() || handlers.pointer.is_some();
+            drag_blocked |= node.block && !is_scroll_area;
         }
         None
     }

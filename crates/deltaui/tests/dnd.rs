@@ -90,6 +90,37 @@ fn sortable_list() {
 }
 
 #[test]
+fn touch_drag_and_drop_wins_over_pull_to_refresh() {
+    let (dropped, refreshed) = (signal(None::<u32>), signal(0));
+    let mut h = Harness::with_size(300, 400, move || {
+        scroll(column((
+            container(button("Source").on_click(|| {})).draggable(|| 42u32),
+            empty().style(|s| s.height(170.0)),
+            text("Target").drop_target(move |value| dropped.set(Some(value))),
+            empty().style(|s| s.height(800.0)),
+        )))
+        .pull_to_refresh(move || refreshed.update(|n| *n += 1), || false)
+    });
+
+    let from = center(&h, "Source");
+    let to = center(&h, "Target");
+    assert!(to.y - from.y > 140.0, "enough travel to trigger a refresh");
+    h.touch_down(0, from);
+    for step in 1..=12 {
+        h.touch_move(0, from.lerp(to, f64::from(step) / 12.0));
+    }
+    h.touch_up(0, to);
+    assert_eq!(dropped.get_untracked(), Some(42));
+    assert_eq!(refreshed.get_untracked(), 0);
+
+    // A downward drag beginning in the gap still goes to pull-to-refresh.
+    h.touch_down(0, (150.0, 100.0));
+    h.touch_move(0, (150.0, 280.0));
+    h.touch_up(0, (150.0, 280.0));
+    assert_eq!(refreshed.get_untracked(), 1);
+}
+
+#[test]
 fn move_item_moves_to_the_index_in_both_directions() {
     let mut v = vec![1, 2, 3, 4];
     move_item(&mut v, 0, 3);

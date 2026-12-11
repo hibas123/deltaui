@@ -4,6 +4,11 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## 0.6.20 - 2026-12-11
+
+### Fixed
+- Touch drags handled by an element inside a scroll area take precedence over scrolling and pull-to-refresh.
+
 ## 0.6.19 - 2026-12-10
 
 ### Added

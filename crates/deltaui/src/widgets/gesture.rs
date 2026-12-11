@@ -468,6 +468,10 @@ impl<V: View> crate::view::Widget for Gestures<V> {
             }) as Rc<dyn Fn(f64, f64, f64) -> bool>
         });
         with_tree(|t| {
+            if flags.drag {
+                let drag = &mut t.node_mut(node).drag_gesture;
+                *drag = Some(drag.unwrap_or(false) || flags.drag_through);
+            }
             let mut h = t.handlers_mut(node);
             h.observe = match h.observe.take() {
                 None => Some(observe),
