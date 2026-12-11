@@ -14,6 +14,9 @@ use crate::tree::*;
 
 type Call = Box<dyn FnOnce()>;
 
+/// Maximum initial touch-fling speed per axis in logical pixels per second.
+const MAX_FLING_SPEED: f64 = 6500.0;
+
 /// Modifier keys held during an event.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Mods {
@@ -601,14 +604,20 @@ impl Tree {
                     calls.push(Box::new(move || crate::widgets::touch::pull_end(area)));
                     if moved {
                         if ev.phase == Phase::Up && recent.len() >= 2 {
-                            // Without the platform's times a burst looks instant: count at least 50 ms.
-                            let span = (recent.last().unwrap().0 - recent[0].0).max(0.05);
+                            let span = recent.last().unwrap().0 - recent[0].0;
+                            // Hardware timestamps measure the gesture even when moves arrive in
+                            // bursts. For untimed events keep a conservative minimum instead.
+                            let span = if ev.time_ns != 0 && span > 0.0 {
+                                span.max(0.008)
+                            } else {
+                                span.max(0.05)
+                            };
                             let (sx, sy) = recent[1..]
                                 .iter()
                                 .fold((0.0, 0.0), |a, (_, dx, dy)| (a.0 + dx, a.1 + dy));
                             let v = (
-                                (sx / span).clamp(-4000.0, 4000.0),
-                                (sy / span).clamp(-4000.0, 4000.0),
+                                (sx / span).clamp(-MAX_FLING_SPEED, MAX_FLING_SPEED),
+                                (sy / span).clamp(-MAX_FLING_SPEED, MAX_FLING_SPEED),
                             );
                             calls.push(Box::new(move || crate::widgets::touch::fling(area, v)));
                         }

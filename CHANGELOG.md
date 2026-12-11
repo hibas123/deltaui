@@ -4,6 +4,11 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## 0.6.22 - 2026-12-11
+
+### Changed
+- Touch flings retain more of the finger's speed, allow a higher initial speed, and glide longer.
+
 ## 0.6.21 - 2026-12-11
 
 ### Fixed

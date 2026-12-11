@@ -21,6 +21,8 @@ const THRESHOLD: f64 = 70.0;
 const REST: f64 = 56.0;
 /// How much of the finger's movement a pull follows.
 const RESISTANCE: f64 = 0.5;
+/// Exponential decay rate per second for touch momentum.
+const FLING_DAMPING: f64 = 3.0;
 
 struct Pull {
     on_refresh: Rc<dyn Fn()>,
@@ -220,10 +222,13 @@ pub(crate) fn advance_fling(t: &mut crate::tree::Tree, win: crate::tree::WinId) 
     let now = Instant::now();
     let dt = now.duration_since(fling.last).as_secs_f64().min(0.05);
     let (vx, vy) = fling.velocity;
-    if dt > 0.0 && !t.scroll_by(area, -vx * dt, -vy * dt) {
+    let change = (-FLING_DAMPING * dt).exp_m1();
+    // Integrate the decaying velocity so the distance doesn't depend on the refresh rate.
+    let travel = -change / FLING_DAMPING;
+    if dt > 0.0 && !t.scroll_by(area, -vx * travel, -vy * travel) {
         return false;
     }
-    let decay = 0.92f64.powf(dt * 60.0);
+    let decay = 1.0 + change;
     fling.velocity = (vx * decay, vy * decay);
     if fling.velocity.0.hypot(fling.velocity.1) < 30.0 {
         return false;

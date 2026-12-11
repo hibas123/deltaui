@@ -163,6 +163,56 @@ fn pulling_down_at_the_top_refreshes() {
 }
 
 #[test]
+fn a_fast_timestamped_flick_keeps_its_speed_and_glides() {
+    use deltaui::low_level::{Phase, PointerEvent, pointer};
+
+    let mut h = Harness::with_size(300, 300, || {
+        scroll(container(text("filler")).style(|s| s.height(3000.0)))
+    });
+    let win = h.window();
+    let send = |phase, y, ms| {
+        pointer(
+            win,
+            PointerEvent {
+                phase,
+                x: 150.0,
+                y,
+                button: 0,
+                touch: true,
+                id: 0,
+                mods: Default::default(),
+                time_ns: 1_000_000_000 + ms * 1_000_000,
+            },
+        );
+    };
+    // Four 20 px moves 8 ms apart, delivered together like a burst of Android events.
+    send(Phase::Down, 250.0, 0);
+    for (i, y) in [230.0, 210.0, 190.0, 170.0].into_iter().enumerate() {
+        send(Phase::Move, y, (i as u64 + 1) * 8);
+    }
+    send(Phase::Up, 170.0, 36);
+    let area = h.scrollers()[0];
+    let released = h.scroll_offset(area).1;
+    h.animate(16);
+    let first_frame = h.scroll_offset(area).1 - released;
+    assert!((35.0..41.0).contains(&first_frame), "{first_frame}");
+    h.animate(384);
+    let distance = h.scroll_offset(area).1 - released;
+    assert!(distance > 550.0, "fling slowed too quickly: {distance}");
+
+    // A faster flick starts at the 6500 px/s limit instead of the sampled 7500 px/s.
+    send(Phase::Down, 250.0, 500);
+    for (i, y) in [190.0, 130.0, 70.0, 10.0].into_iter().enumerate() {
+        send(Phase::Move, y, 500 + (i as u64 + 1) * 8);
+    }
+    send(Phase::Up, 10.0, 536);
+    let released = h.scroll_offset(area).1;
+    h.animate(16);
+    let first_frame = h.scroll_offset(area).1 - released;
+    assert!((100.0..103.0).contains(&first_frame), "{first_frame}");
+}
+
+#[test]
 fn kinetic_scroll_moves_every_eight_ms_and_stops_on_touch() {
     let mut h = Harness::with_size(300, 300, || {
         scroll(container(text("filler")).style(|s| s.height(3000.0)))
