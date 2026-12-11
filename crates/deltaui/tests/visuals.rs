@@ -100,6 +100,32 @@ fn badges_count_and_dot() {
 }
 
 #[test]
+fn overlapping_avatars_have_centered_rings() {
+    let panel = rgb(240, 120, 0);
+    let mut h = Harness::with_size(100, 64, move || {
+        container(avatar_group(["Ada L", "Grace H"], 2))
+            .style(move |s| s.padding(12.0).background(panel))
+    });
+    let image = h.render();
+    let x = 50; // Padding (12), rounded overlap step (22), and radius (16).
+    let panel = panel.to_rgba8().to_u8_array();
+    let column: Vec<_> = (0..image.height())
+        .map(|y| image.get_pixel(x, y).0)
+        .collect();
+    let top = column.iter().position(|&pixel| pixel != panel).unwrap();
+    let bottom = column.iter().rposition(|&pixel| pixel != panel).unwrap();
+    assert_eq!(bottom - top + 1, 32, "the ring contains the avatar");
+    assert_eq!(column[top], column[bottom], "the ring surrounds the face");
+    assert_eq!(column[top + 1], column[bottom - 1], "the ring is even");
+    assert_ne!(
+        column[top],
+        column[top + 2],
+        "the face starts inside the ring"
+    );
+    assert_eq!(column[top + 2], column[bottom - 2], "the face is centered");
+}
+
+#[test]
 fn progress_skeleton_avatar_timeline() {
     let mut h = Harness::with_size(520, 620, || {
         let steps = signal(2usize);

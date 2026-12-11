@@ -690,10 +690,16 @@ impl crate::view::Widget for AvatarView {
         let mut layers: Vec<AnyView> = vec![
             center(text(label).font_size((size * 0.38) as f32).bold())
                 .style(move |s| {
-                    s.size(size, size)
+                    let face = s
+                        .size(size, size)
                         .radius(size / 2.0)
                         .background(avatar_color(&name()))
-                        .color(Color::WHITE)
+                        .color(Color::WHITE);
+                    // The ring and face share a box so the border cannot shift the face.
+                    match ring {
+                        Some(c) => face.border(2.0, c),
+                        None => face,
+                    }
                 })
                 .into_any(),
         ];
@@ -723,13 +729,7 @@ impl crate::view::Widget for AvatarView {
             );
         }
         zstack(layers)
-            .style(move |s| {
-                let s = s.size(size, size).radius(size / 2.0);
-                match ring {
-                    Some(c) => s.border(2.0, c),
-                    None => s,
-                }
-            })
+            .style(move |s| s.size(size, size).radius(size / 2.0))
             .build()
     }
 

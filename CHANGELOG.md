@@ -4,6 +4,12 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## 0.6.21 - 2026-12-11
+
+### Fixed
+- Overlapping avatars draw centered rings within their original bounds.
+- The Gallery clips the pan-and-zoom demo to the rounded edges of the gesture board.
+
 ## 0.6.20 - 2026-12-11
 
 ### Fixed

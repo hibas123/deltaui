@@ -31,6 +31,42 @@ fn open_page() -> Harness {
 }
 
 #[test]
+fn panning_clips_the_dot_at_the_board_edge() {
+    let mut h = open_page();
+    let board = h
+        .canvases()
+        .into_iter()
+        .map(|id| {
+            let widget = h.widget(id);
+            let ctx = widget.ctx();
+            ctx.window_transform().transform_rect_bbox(ctx.border_box())
+        })
+        .find(|rect| rect.height() == 220.0)
+        .expect("gesture board");
+    let center = board.center();
+    let x_inside = (board.x1 - 4.0) as u32;
+    let x_outside = (board.x1 + 4.0) as u32;
+    let y = center.y as u32;
+    let before = h.render();
+    let accent = before.get_pixel(center.x as u32, y);
+
+    h.touch_down(0, center);
+    for step in 1..=12 {
+        h.touch_move(
+            0,
+            center.lerp(Point::new(board.x1, center.y), f64::from(step) / 12.0),
+        );
+    }
+    h.touch_up(0, (board.x1, center.y));
+    let after = h.render();
+    assert_eq!(after.get_pixel(x_inside, y), accent, "the dot moved");
+    assert_eq!(
+        after.get_pixel(x_outside, y),
+        before.get_pixel(x_outside, y)
+    );
+}
+
+#[test]
 fn dropping_on_the_last_item_moves_behind_it() {
     let mut h = open_page();
     // Down onto the last item: the dragged one takes its place, so it ends up last.

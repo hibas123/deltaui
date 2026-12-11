@@ -4,6 +4,7 @@ use super::*;
 
 pub fn gestures() -> impl View {
     use deltaui::kurbo::{Circle, Line, Point, Rect, Stroke, Vec2};
+    use deltaui::layout::Length;
 
     // Pan & zoom canvas.
     let offset = signal(Vec2::ZERO);
@@ -12,22 +13,25 @@ pub fn gestures() -> impl View {
         deltaui::canvas(
             move |p, size| {
                 let t = theme();
-                p.fill_rect(Rect::from_origin_size(Point::ZERO, size), t.input_background);
+                let bounds = Rect::from_origin_size(Point::ZERO, size);
+                let radii = t.corner_radius(t.radius_large()).radii_inset(Length::ZERO);
                 let (o, z) = (offset.get(), zoom.get());
                 let grid = 40.0 * z;
                 let stroke = Stroke::new(1.0);
-                let mut x = o.x.rem_euclid(grid);
-                while x < size.width {
-                    p.stroke(Line::new((x, 0.0), (x, size.height)), &stroke, t.border).draw();
-                    x += grid;
-                }
-                let mut y = o.y.rem_euclid(grid);
-                while y < size.height {
-                    p.stroke(Line::new((0.0, y), (size.width, y)), &stroke, t.border).draw();
-                    y += grid;
-                }
-                let center = Point::new(size.width / 2.0, size.height / 2.0) + o;
-                p.fill(Circle::new(center, 30.0 * z), t.accent).draw();
+                p.with_clip(bounds.to_rounded_rect(radii), |p| {
+                    p.fill_rect(bounds, t.input_background);
+                    let mut x = o.x.rem_euclid(grid);
+                    while x < size.width {
+                        p.stroke(Line::new((x, 0.0), (x, size.height)), &stroke, t.border).draw();
+                        x += grid;
+                    }
+                    let mut y = o.y.rem_euclid(grid);
+                    while y < size.height {
+                        p.stroke(Line::new((0.0, y), (size.width, y)), &stroke, t.border).draw();
+                        y += grid;
+                    }
+                    p.fill(Circle::new(bounds.center() + o, 30.0 * z), t.accent).draw();
+                });
             },
             style: { size: (cap(460.0), 220.0), rounded_large },
             on_drag: move |d| offset.update(|o| *o += d.delta),
