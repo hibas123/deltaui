@@ -11,6 +11,8 @@ steps:
     image: *builder
     environment:
       CARGO_TERM_COLOR: always
+      SCCACHE_MEMCACHED_ENDPOINT:
+        from_secret: sccache_memcached_endpoint
       KEYSTORE_B64:
         from_secret: android_keystore_base64
       DELTAUI_KEYSTORE_PASSWORD:
@@ -22,6 +24,14 @@ steps:
     commands:
       - |
         export JAVA_HOME_ANDROID="$JAVA_HOME"
+        . scripts/ci-sccache.sh
+        gallery_keystore=
+        CI_SCCACHE_ENABLED=0
+        cleanup() {
+          if [ -n "$gallery_keystore" ]; then rm -f "$gallery_keystore"; fi
+          if [ "$CI_SCCACHE_ENABLED" = 1 ]; then sccache --show-stats || true; fi
+        }
+        trap cleanup 0
         [ -n "$DELTAUI_KEY_ALIAS" ] || unset DELTAUI_KEY_ALIAS
         [ -n "$DELTAUI_KEY_PASSWORD" ] || unset DELTAUI_KEY_PASSWORD
         if [ "$CI_PIPELINE_EVENT" = tag ]; then
@@ -36,9 +46,8 @@ steps:
           export DELTAUI_VERSION_NAME="$(printf '%s' "$CI_COMMIT_TAG" | cut -c2-)"
         fi
         if [ -n "$KEYSTORE_B64" ]; then
-          DELTAUI_KEYSTORE="$(mktemp)"
-          export DELTAUI_KEYSTORE
-          trap 'rm -f "$DELTAUI_KEYSTORE"' 0
+          gallery_keystore="$(mktemp)"
+          export DELTAUI_KEYSTORE="$gallery_keystore"
           printf '%s' "$KEYSTORE_B64" | base64 -d > "$DELTAUI_KEYSTORE"
         fi
         unset KEYSTORE_B64
@@ -49,6 +58,7 @@ steps:
         fi
         DELTAUI_VERSION_CODE="$(git rev-list --count HEAD)"
         export DELTAUI_VERSION_CODE
+        ci_sccache_start
         android/build.sh --release
         mkdir -p dist
         name="deltaui-gallery-$CI_COMMIT_SHA.apk"

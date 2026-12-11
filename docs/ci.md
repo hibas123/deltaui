@@ -47,8 +47,9 @@ Woodpecker settings, configure these secrets for tag events:
 |---|---|
 | `android_keystore_base64` | Base64-encoded Gallery release keystore from `android/make-keystore.sh` |
 | `android_keystore_password` | Keystore password |
-| `android_key_alias` | Optional. Defaults to `deltaui`. |
-| `android_key_password` | Optional. Defaults to the keystore password. |
+| `android_key_alias` | Signing key alias. Use `deltaui` for the default key. |
+| `android_key_password` | Signing key password. Use the keystore password for the default key. |
+| `sccache_memcached_endpoint` | Same Memcached URL as BuddyBox, in the form `tcp://host:11211` |
 | `forgejo_token` | Forgejo token with repository write access to DeltaUI releases |
 
 Keep the Gallery release key for future updates. Pushing a `vMAJOR.MINOR.PATCH` tag
@@ -56,8 +57,9 @@ sets the APK's version name from the tag and its version code from the full comm
 The workflow adds `deltaui-gallery-<tag>.apk` and `deltaui-gallery-<tag>.apk.sha256` to the
 Forgejo release. If a release already exists for the tag, it keeps its description and other
 assets. Obtainium can use the DeltaUI repository as a Forgejo source.
-A manual Woodpecker run builds and verifies the APK without publishing it, using a debug
-key if no signing secrets are available for that event.
+A manual Woodpecker run builds and verifies the APK without publishing it. Make the
+build step's secrets available for manual events as well if you use these runs.
+The build logs sccache statistics. When sccache setup fails, Cargo builds directly.
 
 ### The phone runner
 
