@@ -133,6 +133,8 @@ objc2-core-video = { version = "0.3", optional = true }
 
 [features]
 testing = []
+# CPU rasterization entry point for the standalone scroll-tile experiment.
+bench-raster = []
 chart = []
 node-editor = []
 schema-form = ["dep:serde_json"]

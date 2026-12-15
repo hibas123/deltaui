@@ -4,6 +4,15 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## 0.6.23 - 2026-12-15
+
+### Added
+- `cached_scroll_section` reuses rendered pixels of eligible scroll sections while preserving input and accessibility.
+- The Gallery includes rendering comparisons against HTML and frame profiling for WebGPU touch scrolling. The experimental `quad=single` mode draws cached sections and live content in one Vello render.
+
+### Changed
+- CPU and GPU renderers use a rectangular clip directly when its edges align with device pixels.
+
 ## 0.6.22 - 2026-12-11
 
 ### Changed

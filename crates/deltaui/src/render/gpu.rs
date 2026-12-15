@@ -19,8 +19,21 @@ use vello_gpu::{MemorySettings, RenderOptions, RenderSettings, RenderTarget, Ren
 
 use super::{Backend, Error, Sink, draw_run};
 
+#[cfg(all(
+    feature = "bench-raster",
+    any(target_arch = "wasm32", all(test, feature = "testing"))
+))]
+mod quads;
+#[cfg(all(target_arch = "wasm32", feature = "bench-raster"))]
+pub(crate) use quads::{QuadFallback, QuadLayers};
+
 /// An image uploaded as a texture.
 struct Uploaded {
+    #[cfg(all(
+        feature = "bench-raster",
+        any(target_arch = "wasm32", all(test, feature = "testing"))
+    ))]
+    quad_binding: Option<wgpu::BindGroup>,
     id: TextureId,
     /// Kept so the texture lives as long as the entry.
     _texture: wgpu::Texture,
@@ -151,6 +164,11 @@ impl Images {
                 let bytes = (w * h * 4) as usize;
                 self.bytes += bytes;
                 slot.insert(Uploaded {
+                    #[cfg(all(
+                        feature = "bench-raster",
+                        any(target_arch = "wasm32", all(test, feature = "testing"))
+                    ))]
+                    quad_binding: None,
                     id,
                     _texture: texture,
                     bytes,
@@ -349,6 +367,11 @@ fn shrink_to_fit(image: &ImageData, max_dim: u32) -> Option<ImageData> {
 
 /// Draws recorded scenes on the GPU into a texture view.
 pub(crate) struct GpuRenderer {
+    #[cfg(all(
+        feature = "bench-raster",
+        any(target_arch = "wasm32", all(test, feature = "testing"))
+    ))]
+    quads: Option<quads::Quads>,
     device: wgpu::Device,
     queue: wgpu::Queue,
     renderer: vello_gpu::Renderer,
@@ -361,6 +384,10 @@ pub(crate) struct GpuRenderer {
 }
 
 impl GpuRenderer {
+    pub(crate) fn preload_image(&mut self, image: &ImageBrush) {
+        self.images.get(&self.device, &self.queue, image);
+    }
+
     /// A renderer on `device`. `pipeline_cache` (filled by an earlier run) spares compiling the
     /// shaders again; `atlas_size` is the side of a glyph atlas texture (4096 by default, a
     /// 64 MB texture; a phone wants less).
@@ -394,6 +421,11 @@ impl GpuRenderer {
         );
         let max_dim = device.limits().max_texture_dimension_2d;
         Self {
+            #[cfg(all(
+                feature = "bench-raster",
+                any(target_arch = "wasm32", all(test, feature = "testing"))
+            ))]
+            quads: None,
             device,
             queue,
             renderer,
@@ -420,9 +452,16 @@ impl GpuRenderer {
                 label: Some("deltaui render"),
             });
         let rendered = self.render_encode(scene, view, width, height, &mut encoder);
-        self.queue.submit([encoder.finish()]);
+        self.submit(encoder);
         self.evict();
         rendered
+    }
+
+    fn submit(&self, encoder: wgpu::CommandEncoder) {
+        #[cfg(all(target_arch = "wasm32", feature = "bench-raster"))]
+        let _submit_profile =
+            crate::web_frame_profile::Span::start(crate::web_frame_profile::Phase::Submit);
+        self.queue.submit([encoder.finish()]);
     }
 
     /// Frees the images the last frame no longer uses (after its commands were submitted).
@@ -440,6 +479,31 @@ impl GpuRenderer {
         height: u32,
         encoder: &mut wgpu::CommandEncoder,
     ) -> Result<(), Error> {
+        self.render_encode_with_options(
+            scene,
+            view,
+            width,
+            height,
+            encoder,
+            RenderOptions::default(),
+        )
+    }
+
+    fn render_encode_with_options(
+        &mut self,
+        scene: &Scene,
+        view: &wgpu::TextureView,
+        width: u32,
+        height: u32,
+        encoder: &mut wgpu::CommandEncoder,
+        options: RenderOptions<'_>,
+    ) -> Result<(), Error> {
+        #[cfg(all(target_arch = "wasm32", feature = "bench-raster"))]
+        use crate::web_frame_profile::{self, Phase, Span};
+        #[cfg(all(target_arch = "wasm32", feature = "bench-raster"))]
+        web_frame_profile::vello_pass();
+        #[cfg(all(target_arch = "wasm32", feature = "bench-raster"))]
+        let replay_profile = Span::start(Phase::VelloReplay);
         scene.validate().map_err(Error::InvalidScene)?;
         let w = u16::try_from(width.max(1)).map_err(|_| Error::Internal("width too large"))?;
         let h = u16::try_from(height.max(1)).map_err(|_| Error::Internal("height too large"))?;
@@ -460,10 +524,14 @@ impl GpuRenderer {
         let mut sink = Sink::new(backend, self.tolerance);
         replay(scene, &mut sink);
         let result = sink.finish().1;
+        #[cfg(all(target_arch = "wasm32", feature = "bench-raster"))]
+        drop(replay_profile);
         if let Err(error) = result {
             native.reset();
             return Err(error);
         }
+        #[cfg(all(target_arch = "wasm32", feature = "bench-raster"))]
+        let _encode_profile = Span::start(Phase::VelloEncode);
         let rendered = self.renderer.render(
             native,
             &mut self.resources,
@@ -473,7 +541,7 @@ impl GpuRenderer {
                 depth_view: None,
             },
             &self.images.bindings,
-            RenderOptions::default(),
+            options,
         );
         rendered.map_err(|e| Error::Render(format!("{e:?}")))
     }
@@ -517,6 +585,9 @@ impl Backend for GpuBackend<'_> {
     }
     fn stroke_path(&mut self, path: &BezPath) {
         self.scene.stroke_path(path);
+    }
+    fn push_clip_rect(&mut self, rect: &Rect) {
+        self.scene.push_clip_rect(rect);
     }
     fn push_clip_path(&mut self, path: &BezPath) {
         self.scene.push_clip_path(path);
@@ -604,6 +675,15 @@ impl Backend for GpuBackend<'_> {
 /// compare the GPU with the CPU renderer.
 #[cfg(all(feature = "testing", not(target_arch = "wasm32")))]
 pub(crate) fn offscreen(scene: &Scene, width: u32, height: u32) -> Option<Result<Vec<u8>, Error>> {
+    with_offscreen_gpu(|gpu| {
+        gpu.render_and_read(width.max(1), height.max(1), |gpu, view, w, h| {
+            gpu.render(scene, view, w, h)
+        })
+    })
+}
+
+#[cfg(all(feature = "testing", not(target_arch = "wasm32")))]
+fn with_offscreen_gpu<T>(draw: impl FnOnce(&mut GpuRenderer) -> T) -> Option<T> {
     use std::cell::RefCell;
     thread_local! {
         // Leaked: wgpu objects dropped in a thread-local destructor use thread locals of wgpu's
@@ -629,13 +709,18 @@ pub(crate) fn offscreen(scene: &Scene, width: u32, height: u32) -> Option<Result
                 Some(GpuRenderer::new(device, queue, None, None))
             })
             .as_mut()?;
-        Some(gpu.render_and_read(scene, width.max(1), height.max(1)))
+        Some(draw(gpu))
     })
 }
 
 #[cfg(all(feature = "testing", not(target_arch = "wasm32")))]
 impl GpuRenderer {
-    fn render_and_read(&mut self, scene: &Scene, w: u32, h: u32) -> Result<Vec<u8>, Error> {
+    fn render_and_read(
+        &mut self,
+        w: u32,
+        h: u32,
+        render: impl FnOnce(&mut Self, &wgpu::TextureView, u32, u32) -> Result<(), Error>,
+    ) -> Result<Vec<u8>, Error> {
         let size = wgpu::Extent3d {
             width: w,
             height: h,
@@ -654,7 +739,7 @@ impl GpuRenderer {
             view_formats: &[],
         });
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-        self.render(scene, &view, w, h)?;
+        render(self, &view, w, h)?;
         let row = (w * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
         let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("deltaui readback"),

@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HTML benchmark</title>
+<style>
+  * { box-sizing: border-box }
+  html, body { height: 100%; margin: 0 }
+  body { display: flex; flex-direction: column; background: #f1f5f9; color: #152034;
+         font: 15px/1.2 system-ui, sans-serif }
+  header { flex: 0 0 48px; display: flex; align-items: center; padding: 0 12px;
+           background: white; font-size: 18px; font-weight: bold }
+  main { flex: 1; min-height: 0; overflow: hidden auto; scrollbar-width: none }
+  .inventory { height: 80px; padding: 4px 12px; content-visibility: auto; contain-intrinsic-size: auto 72px }
+  .card, .message { display: flex; align-items: center; gap: 10px; height: 72px; background: white;
+                    padding: 0 10px; border: 1px solid #e2e8f0; border-radius: 10px }
+  .icon { width: 38px; height: 38px; flex: none; display: grid; place-items: center; border-radius: 9px;
+          background: #dbeafe; color: #1d4ed8; font-size: 13px; font-weight: bold }
+  .stack { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px }
+  small, .pill { font-size: 12px }
+  .pill { padding: 3px 7px; border-radius: 10px; white-space: nowrap; background: #dcfce7 }
+  .low { background: #fef3c7 }
+  .bar, .bar i { height: 4px; display: block; border-radius: 2px }
+  .bar { width: 100px; background: #e2e8f0 }
+  .bar i { background: #2563eb }
+  .message { height: 56px; padding: 0 12px; border-width: 0 0 1px; border-radius: 0;
+             content-visibility: auto; contain-intrinsic-size: auto 55px }
+  .message .icon { width: 32px; height: 32px; border-radius: 50%; color: inherit }
+  .message strong { font-size: 14px }
+  .form-section { height: 200px; padding: 4px 12px; content-visibility: auto; contain-intrinsic-size: auto 192px }
+  .form-card { height: 192px; display: flex; flex-direction: column; gap: 8px; padding: 10px;
+                background: white; border: 1px solid #e2e8f0; border-radius: 10px }
+  .form-grid { display: grid; grid-template: repeat(2, 52px) / repeat(2, minmax(0, 1fr)); gap: 8px }
+  .form-grid label { display: flex; flex-direction: column; gap: 4px; min-width: 0 }
+  .form-grid input, .form-grid select { min-width: 0; height: 32px; width: 100%; margin: 0; font: inherit }
+  .form-grid input:not([type=range]), .form-grid select {
+    padding: 0 8px; background: #f8fafc; color: inherit; border: 1px solid #e2e8f0; border-radius: 6px
+  }
+  .form-card input { accent-color: #2563eb }
+  .form-check { display: flex; align-items: center; gap: 6px; min-height: 24px }
+  .tiles { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); padding: 8px; gap: 4px }
+  .tile { display: flex; flex-direction: column; height: 44px; padding: 4px 3px; gap: 1px;
+          border-radius: 6px; background: white; font-size: 10px; white-space: nowrap }
+  .tile strong { font-size: 15px }
+  .hot { background: #dbeafe }
+</style>
+<body>
+<header></header>
+<main></main>
+<script>
+  const scenario = new URLSearchParams(location.search).get("compare");
+  const main = document.querySelector("main");
+  const title = document.querySelector("header");
+  const contents = (name, count, row) => {
+    title.textContent = name;
+    main.innerHTML = Array.from({length: count}, (_, i) => row(i)).join("");
+  };
+  if (scenario === "live-tiles") {
+    title.textContent = "Live metrics";
+    main.innerHTML = '<div class="tiles">' + Array.from({length: 96}, (_, i) =>
+      `<div class="tile">Metric ${i + 1}<strong></strong></div>`).join("") + "</div>";
+    const tiles = [...main.querySelectorAll(".tile")];
+    const numbers = tiles.map(tile => tile.querySelector("strong"));
+    function update(i, tick) {
+      const value = (i * 13 + tick * 3) % 100;
+      numbers[i].textContent = String(value).padStart(2, "0");
+      tiles[i].classList.toggle("hot", value >= 50);
+    }
+    tiles.forEach((_, i) => update(i, 0));
+    let last = 0;
+    window.__comparisonStep = (_, tick) => {
+      while (last < tick) {
+        last++;
+        for (let j = 0; j < 24; j++) update((last * 7 + j) % tiles.length, last);
+      }
+      return last;
+    };
+  } else {
+    if (scenario === "messages") {
+      contents("Messages", 1000, i => {
+        const name = ["Ada", "Grace", "Linus", "Alan"][i % 4];
+        const time = [i % 24, (i * 7) % 60].map(n => String(n).padStart(2, "0")).join(":");
+        return `<article class="message"><span class="icon">${name[0]}</span><div class="stack">
+          <strong>${name} · Conversation ${i + 1}</strong><small>The latest update is ready to review.</small>
+          </div><small>${time}</small></article>`;
+      });
+    } else if (["forms", "forms-virtual", "forms-tiles", "forms-retained-live", "forms-retained"].includes(scenario)) {
+      contents("Account settings", 40, i => {
+        const account = String(i + 1).padStart(2, "0");
+        const roles = ["Viewer", "Editor", "Admin"].map((role, n) =>
+          `<option ${i % 3 === n ? "selected" : ""}>${role}</option>`).join("");
+        return `<section class="form-section"><div class="form-card">
+          <strong>Account ${account}</strong><div class="form-grid">
+          <label>Name <input type="text" value="User ${account}"></label>
+          <label>Email <input type="email" value="u${account}@example.com"></label>
+          <label>Role <select>${roles}</select></label>
+          <label>Volume <input type="range" min="0" max="100" step="1" value="${(i * 17) % 101}"></label>
+          </div><label class="form-check">
+          <input type="checkbox" ${i % 2 === 0 ? "checked" : ""}> Email notifications
+          </label></div></section>`;
+      });
+    } else {
+      contents("Inventory", scenario === "inventory-large" ? 2500 : 250, i => {
+        const stock = (i * 17) % 100;
+        const category = ["Accessories", "Office", "Hardware", "Supplies"][i % 4];
+        return `<article class="inventory"><div class="card">
+          <span class="icon">${String(i % 100).padStart(2, "0")}</span><div class="stack">
+          <strong>Item ${String(i + 1).padStart(4, "0")}</strong><small>${category} · SKU-${10000 + i}</small>
+          <span class="bar"><i style="width:${stock}%"></i></span></div>
+          <span class="pill ${stock < 25 ? "low" : ""}">${stock < 25 ? "Low stock" : "In stock"}</span>
+          </div></article>`;
+      });
+    }
+    window.__comparisonStep = offset => {
+      main.scrollTop = offset;
+      return main.scrollTop;
+    };
+  }
+</script>

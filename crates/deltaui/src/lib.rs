@@ -83,6 +83,7 @@ mod portal;
 pub mod properties;
 #[cfg(feature = "qr")]
 pub mod qr;
+mod raster_cache;
 mod refresh;
 mod render;
 pub mod router;
@@ -114,6 +115,8 @@ mod wayland_dnd;
 mod web;
 #[cfg(target_arch = "wasm32")]
 mod web_a11y;
+#[cfg(all(target_arch = "wasm32", feature = "web-gpu", feature = "bench-raster"))]
+mod web_frame_profile;
 #[cfg(all(target_arch = "wasm32", feature = "web-gpu"))]
 mod web_gpu;
 mod widgets;
@@ -156,6 +159,32 @@ pub mod low_level {
     /// The drawing crate under [`draw`](crate::draw), the scenes of `Tree::frame` and the
     /// custom drawing of `with_tree` widgets: it changes when deltaui's renderer does.
     pub use imaging;
+    /// Rasterizes a scene to straight RGBA8 for the scroll-tile benchmark.
+    #[cfg(feature = "bench-raster")]
+    #[doc(hidden)]
+    pub fn bench_raster(scene: &imaging::record::Scene, width: u32, height: u32) -> Vec<u8> {
+        let mut pixels = Vec::new();
+        crate::render::CpuRenderer::new()
+            .render_into(scene, width, height, &mut pixels)
+            .expect("benchmark scene failed to rasterize");
+        pixels
+    }
+    #[cfg(feature = "bench-raster")]
+    #[doc(hidden)]
+    pub fn bench_raster_cache_stats() -> (u64, u64, usize) {
+        crate::tree::with_tree(|tree| tree.raster_cache.stats())
+    }
+    #[cfg(all(target_arch = "wasm32", feature = "bench-raster", feature = "web-gpu"))]
+    #[doc(hidden)]
+    pub fn bench_quad_stats() -> (u64, u64, f64) {
+        crate::web::quad_stats()
+    }
+    #[cfg(all(target_arch = "wasm32", feature = "bench-raster", feature = "web-gpu"))]
+    #[doc(hidden)]
+    pub fn bench_quad_fallbacks() -> Vec<(&'static str, u64)> {
+        crate::web::quad_fallbacks()
+    }
+
     /// The paint sink under a [`draw::Painter`](crate::draw::Painter), for what the painter
     /// doesn't offer (glyph runs, masks, blend modes). Draws there ignore the painter's
     /// transform.
@@ -264,11 +293,12 @@ pub mod prelude {
     #[allow(deprecated)]
     pub use crate::{
         Align, Autofill, Capitalize, Icon, ImageSource, InputKind, Justify, TextAlign, Track,
-        auto_grid, badge, button, canvas, card, card_style, center, checkbox, checkbox_group,
-        collapsible, column, container, cursor_area, divider, empty, grid, icon, image,
-        multi_select, number_input, paragraph, place, progress, radio_group, row, scroll, select,
-        selectable_text, slider, spacer, spinner, split, switch, switcher, text, text_area,
-        text_input, uniform_grid, vertical_divider, virtual_list, virtual_list_following, zstack,
+        auto_grid, badge, button, cached_scroll_section, canvas, card, card_style, center,
+        checkbox, checkbox_group, collapsible, column, container, cursor_area, divider, empty,
+        grid, icon, image, multi_select, number_input, paragraph, place, progress, radio_group,
+        row, scroll, select, selectable_text, slider, spacer, spinner, split, switch, switcher,
+        text, text_area, text_input, uniform_grid, vertical_divider, virtual_list,
+        virtual_list_following, zstack,
     };
     // Building blocks
     pub use crate::{

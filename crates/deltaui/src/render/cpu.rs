@@ -148,6 +148,9 @@ impl Backend for CpuBackend<'_> {
     fn stroke_path(&mut self, path: &BezPath) {
         self.ctx.stroke_path(path);
     }
+    fn push_clip_rect(&mut self, rect: &Rect) {
+        self.ctx.push_clip_rect(rect);
+    }
     fn push_clip_path(&mut self, path: &BezPath) {
         self.ctx.push_clip_path(path);
     }

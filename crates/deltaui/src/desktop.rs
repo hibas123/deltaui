@@ -497,7 +497,7 @@ impl Host {
         });
         let gliding = crate::tree::prepare_frame(win);
         let mut scene = std::mem::take(&mut self.windows[index].scene);
-        with_tree(|t| {
+        let preload = with_tree(|t| {
             t.resize(
                 win,
                 (
@@ -508,11 +508,15 @@ impl Host {
             );
             t.frame_into(win, scale, &mut scene);
             t.clear_dirty_for(win);
+            t.raster_cache.take_upload(win)
         });
         let scene_time = t0.elapsed();
         let t1 = Instant::now();
         let hw = &mut self.windows[index];
         if let Some(backend) = hw.backend.as_mut() {
+            if let Some(image) = preload {
+                backend.preload_image(&image);
+            }
             if let Err(e) = backend.render(&*window, &mut scene, phys.width, phys.height) {
                 hw.failed_frames += 1;
                 if hw.failed_frames == 1 {

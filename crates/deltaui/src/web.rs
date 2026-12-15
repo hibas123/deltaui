@@ -89,6 +89,26 @@ thread_local! {
     static GPU_SINCE: Cell<f64> = const { Cell::new(0.0) };
 }
 
+#[cfg(all(feature = "bench-raster", feature = "web-gpu"))]
+pub(crate) fn quad_stats() -> (u64, u64, f64) {
+    with_shell(|shell| shell.gpu.as_ref().map_or((0, 0, 0.0), |gpu| gpu.quad_stats))
+        .unwrap_or_default()
+}
+
+#[cfg(all(feature = "bench-raster", feature = "web-gpu"))]
+pub(crate) fn quad_fallbacks() -> Vec<(&'static str, u64)> {
+    with_shell(|shell| {
+        shell.gpu.as_ref().map(|gpu| {
+            crate::render::QuadFallback::ALL
+                .into_iter()
+                .map(|reason| (reason.label(), gpu.quad_fallbacks[reason as usize]))
+                .collect()
+        })
+    })
+    .flatten()
+    .unwrap_or_default()
+}
+
 fn with_shell<R>(f: impl FnOnce(&mut Shell) -> R) -> Option<R> {
     SHELL.with(|s| s.try_borrow_mut().ok().and_then(|mut s| s.as_mut().map(f)))
 }
@@ -304,6 +324,8 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
             _owner: owner,
         });
     });
+    #[cfg(all(feature = "web-gpu", feature = "bench-raster"))]
+    crate::web_frame_profile::install();
     #[cfg(feature = "web-gpu")]
     start_gpu();
     install_listeners(&canvas, &input);
@@ -1113,6 +1135,8 @@ impl Shell {
     }
 
     fn frame_inner(&mut self) {
+        #[cfg(all(feature = "web-gpu", feature = "bench-raster"))]
+        let _frame_profile = crate::web_frame_profile::Span::frame();
         let frame_start = window_().performance().map_or(0.0, |p| p.now());
         self.resize_if_needed();
         self.update();
@@ -1146,12 +1170,30 @@ impl Shell {
         let (w, h) = self.size;
         let scale = self.scale;
         let mut scene = std::mem::take(&mut self.scene);
-        let moving = with_tree(|t| {
-            t.frame_into(self.win, scale, &mut scene);
+        let (moving, preload) = with_tree(|t| {
+            #[cfg(all(feature = "bench-raster", feature = "web-gpu"))]
+            {
+                t.raster_cache.collect_fractional =
+                    self.gpu.as_ref().is_some_and(|gpu| gpu.fractional);
+                t.raster_cache.paint_fractional_images =
+                    self.gpu.as_ref().is_some_and(|gpu| gpu.single_pass);
+            }
+            {
+                #[cfg(all(feature = "web-gpu", feature = "bench-raster"))]
+                let _scene_profile =
+                    crate::web_frame_profile::Span::start(crate::web_frame_profile::Phase::Scene);
+                t.frame_into(self.win, scale, &mut scene);
+            }
             t.take_dirty();
-            t.in_motion()
+            (t.in_motion(), t.raster_cache.take_upload(self.win))
         });
         self.scene_ms = window_().performance().map_or(0.0, |p| p.now()) - frame_start;
+        #[cfg(feature = "web-gpu")]
+        if let (Some(gpu), Some(image)) = (self.gpu.as_mut(), preload) {
+            gpu.preload_image(&image);
+        }
+        #[cfg(not(feature = "web-gpu"))]
+        let _ = preload;
         self.present(&mut scene, w, h);
         self.scene = scene;
         self.needs_paint |= moving || gliding;
@@ -1161,11 +1203,16 @@ impl Shell {
 
     /// Draws the frame's scene on the GPU, or on the CPU into the canvas.
     fn present(&mut self, scene: &mut Scene, w: u32, h: u32) {
+        #[cfg(all(feature = "web-gpu", feature = "bench-raster"))]
+        let _present_profile =
+            crate::web_frame_profile::Span::start(crate::web_frame_profile::Phase::Present);
         #[cfg(feature = "web-gpu")]
         if let Some(gpu) = self.gpu.as_mut() {
             gpu.resize(w, h);
             match gpu.render(scene, None) {
                 Ok(()) => {
+                    #[cfg(feature = "bench-raster")]
+                    crate::web_frame_profile::presented();
                     crate::frames::painted();
                     return;
                 }

@@ -66,6 +66,37 @@ pub fn container(child: impl IntoChild + 'static) -> ContainerView {
     })
 }
 
+/// A clipped container that can reuse the pixels of a mostly static section while it scrolls.
+/// Give the container a solid, opaque background and put rounded cards, borders and other
+/// decoration inside it. Use one container per section, with the size of a few rows or a card.
+/// Its children remain available for pointer input, keyboard navigation and accessibility.
+///
+/// Eligible sections are warmed when the UI is idle. Scroll areas warm visible sections first,
+/// then nearby mounted sections in the direction of travel. Focused sections, sections whose edges
+/// fall between device pixels, and content with no current cached image are painted normally.
+/// A UI tree retains up to 48 MiB of snapshot pixels. Entries go away when their sections are
+/// removed. A virtual list can reuse an entry while that row is mounted.
+///
+/// ```no_run
+/// use deltaui::prelude::*;
+/// # fn example() -> impl View {
+/// cached_scroll_section(card(text("Account details")))
+///     .style(|s| s.fill_width().background(theme().background))
+/// # }
+/// ```
+pub fn cached_scroll_section(child: impl IntoChild + 'static) -> ContainerView {
+    ContainerView::new(move || {
+        let element = container(child).build();
+        with_tree(|t| {
+            let node = t.node_mut(element.id());
+            node.clip = true;
+            node.cache_raster = true;
+            t.raster_cache.sections += 1;
+        });
+        element
+    })
+}
+
 /// A raised surface around one view: padding, the theme's surface color, border and corner
 /// radius. Cybercore also puts bracket marks on its corners; a theme sets such things in
 /// [`Components::card`](crate::Components::card). Adjust one card with `.style(..)`.

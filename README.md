@@ -165,6 +165,12 @@ for_each(move || state.todos.items(), |t| *t, |todo: TodoStore| {
 | `suspense(fallback, content)` | Fallback until the resources inside have loaded |
 | `virtual_list(len, item)` | Only builds visible rows (100 000+ items) |
 
+Wrap a mostly static card or a small group of rows in `cached_scroll_section(child)` to
+reuse its rendered pixels while scrolling. Give the wrapper a solid, opaque background and
+put rounded corners and borders on the child. The wrapper clips to its bounds and keeps the
+children interactive. It paints them live while the cache warms, when the drawing changes,
+and while a child has focus.
+
 In a `row` or `column`, `show`, `dynamic` and `for_each` don't add a widget of their own: what
 they render becomes children of the row or column, so its `gap` applies between list items and
 a hidden `show` takes no space. A list that is styled, or has `.horizontal()` / `.align(…)`, is

@@ -239,6 +239,7 @@ pub(crate) struct Node {
     /// The node's own drawing in its local coordinates; rebuilt when it, or its size, changes.
     pub(crate) scene: Option<Box<(Scene, (f32, f32))>>,
     pub(crate) clip: bool,
+    pub(crate) cache_raster: bool,
     pub(crate) scroll: (f64, f64),
     /// Created with the first handler: most nodes have none (see [`Node::h`]).
     pub(crate) handlers: Option<Box<Handlers>>,
@@ -405,6 +406,7 @@ pub struct Tree {
     /// The gap of rows and columns without a gap of their own.
     pub stack_gap: f32,
     pub stats: Stats,
+    pub(crate) raster_cache: crate::raster_cache::Cache,
     /// What each pointer that is down would click on release: the pointer and the node.
     pub(crate) press_target: Vec<(u64, NodeId)>,
     /// A scroll bar thumb being dragged: area, vertical, grab offset along the bar.
@@ -545,6 +547,7 @@ impl Tree {
             disabled_text_color: Color::from_rgb8(120, 124, 135),
             stack_gap: 8.0,
             stats: Stats::default(),
+            raster_cache: Default::default(),
             press_target: Vec::new(),
             bar_drag: None,
             bar_pointer: 0,
@@ -744,6 +747,7 @@ impl Tree {
             shown: true,
             scene: None,
             clip: false,
+            cache_raster: false,
             scroll: (0.0, 0.0),
             handlers: None,
             focusable: false,
@@ -974,6 +978,9 @@ impl Tree {
         let places = !self.moving.places.is_empty();
         let themed = !self.theme_of.is_empty();
         for n in all.iter().rev() {
+            if self.node(*n).cache_raster {
+                self.raster_cache.remove(*n);
+            }
             let _ = self.taffy.remove(*n);
             self.nodes[ix(*n)] = None;
             if places {
@@ -1838,6 +1845,7 @@ impl Tree {
     /// Closes a window and destroys its nodes.
     pub fn close_window(&mut self, win: WinId) {
         if let Some(w) = self.wins.get_mut(win).and_then(|w| w.take()) {
+            self.raster_cache.close_window(win);
             for l in w.layers {
                 self.remove_subtree(l.root);
             }

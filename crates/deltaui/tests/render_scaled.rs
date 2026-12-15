@@ -5,6 +5,44 @@ use deltaui::prelude::*;
 use deltaui::testing::Harness;
 
 #[test]
+fn pixel_aligned_rect_clips_match_paths() {
+    use deltaui::imaging::{Painter, record::Scene};
+    use deltaui::kurbo::{Affine, Rect, Shape};
+    use deltaui::testing::rasterize;
+
+    let outer = Rect::new(1.0, 2.0, 12.0, 24.0);
+    let inner = Rect::new(3.0, 1.0, 21.0, 16.0);
+    let transform = Affine::translate((6.0, 4.0)) * Affine::scale(2.0);
+    let draw = |mut painter: Painter<'_, Scene>| {
+        painter.fill_rect(Rect::new(0.0, 0.0, 40.0, 40.0), Color::WHITE);
+        painter.pop_clip();
+        painter.pop_clip();
+        // A draw after both pops must no longer be clipped.
+        painter.fill_rect(Rect::new(0.0, 0.0, 2.0, 2.0), Color::WHITE);
+    };
+    let mut rects = Scene::new();
+    let mut painter = Painter::new(&mut rects);
+    painter.push_fill_clip_transformed(outer, transform);
+    painter.push_fill_clip(inner);
+    draw(painter);
+    let mut paths = Scene::new();
+    let mut painter = Painter::new(&mut paths);
+    let outer_path = outer.to_path(0.1);
+    let inner_path = inner.to_path(0.1);
+    painter.push_fill_clip_transformed(&outer_path, transform);
+    painter.push_fill_clip(&inner_path);
+    draw(painter);
+    assert_eq!(rasterize(&mut rects, 40, 40), rasterize(&mut paths, 40, 40));
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(actual) = deltaui::testing::rasterize_gpu(&rects, 40, 40) {
+        assert_eq!(
+            actual,
+            deltaui::testing::rasterize_gpu(&paths, 40, 40).unwrap()
+        );
+    }
+}
+
+#[test]
 fn a_scaled_render_has_the_device_size_and_the_same_picture() {
     let mut h = Harness::with_size(200, 60, || text("Scaled").style(|s| s.padding(8.0)));
     let one = h.render();

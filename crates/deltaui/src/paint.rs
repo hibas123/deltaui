@@ -11,6 +11,7 @@ use kurbo::{Affine, Rect, Size as KSize, Vec2};
 use peniko::{Brush, Color};
 use taffy::prelude::*;
 
+use crate::raster_cache::{Capture, TilePass};
 use crate::style::{Style, Variant};
 use crate::tree::*;
 
@@ -32,6 +33,16 @@ fn on_device_pixel(at: Affine) -> Affine {
         return at;
     }
     Affine::new([a, b, c, d, x.round(), y.round()])
+}
+
+fn layout_rect(origin: Vec2, l: &taffy::Layout) -> Rect {
+    Rect::from_origin_size(
+        (
+            origin.x + l.location.x as f64,
+            origin.y + l.location.y as f64,
+        ),
+        (l.size.width as f64, l.size.height as f64),
+    )
 }
 
 impl Tree {
@@ -122,6 +133,7 @@ impl Tree {
     pub fn frame_into(&mut self, win: WinId, scale: f64, out: &mut Scene) {
         self.step_motion();
         self.layout(win);
+        self.raster_cache.begin_frame(win);
         out.clear();
         #[cfg(feature = "debug-overlay")]
         crate::debug::begin_frame();
@@ -147,6 +159,7 @@ impl Tree {
             );
         }
         self.paint_ghosts(win, true, out);
+        self.raster_cache.finish_frame(win);
         #[cfg(feature = "debug-overlay")]
         if crate::debug::on() {
             self.paint_debug_overlay(win, scale, out);
@@ -169,8 +182,22 @@ impl Tree {
         xf: Affine,
         out: &mut Scene,
     ) {
+        self.paint_node(id, origin, at, clip, xf, out, None);
+    }
+
+    #[allow(clippy::too_many_arguments)] // A tile shares the normal painting path and geometry.
+    pub(crate) fn paint_node(
+        &mut self,
+        id: NodeId,
+        origin: Vec2,
+        at: (f32, f32),
+        clip: Rect,
+        xf: Affine,
+        out: &mut Scene,
+        tile: Option<TilePass<'_>>,
+    ) {
         let n = self.node(id);
-        if !n.shown {
+        if !n.shown || tile.is_some_and(|tile| tile.rejected.get()) {
             return;
         }
         // Off screen with everything below: decided on the unrounded box (a pixel to spare),
@@ -196,28 +223,111 @@ impl Tree {
                 && reach.y1 > clip.y0
                 && reach.y0 < clip.y1)
             {
+                if tile.is_none()
+                    && n.cache_raster
+                    && self
+                        .raster_cache
+                        .band
+                        .is_some_and(|band| reach.overlaps(band))
+                {
+                    let l = self.rounded_at(id, at);
+                    let bounds = layout_rect(origin, &l);
+                    self.prepare_offscreen_section(id, origin, at, bounds, clip, xf);
+                }
                 self.stats.culled += 1;
                 return;
             }
         }
-        if self.node(id).style.exit.is_some() {
-            let place = crate::motion::Place {
-                origin,
-                at,
-                clip,
-                xf,
-            };
-            self.note_place(id, place);
+        if let Some(tile) = tile {
+            // A snapshot must not start or progress the subtree's motion.
+            if n.motion.is_some() || n.style.exit.is_some() {
+                tile.rejected.set(true);
+                return;
+            }
+        } else if n.style.exit.is_some() {
+            self.note_place(
+                id,
+                crate::motion::Place {
+                    origin,
+                    at,
+                    clip,
+                    xf,
+                },
+            );
         }
         let l = self.rounded_at(id, at);
+        let abs = layout_rect(origin, &l);
+        if let Some(tile) = tile
+            && let Some(live_clip) = tile.live_clip
+            && !self.node(id).painted
+            && (!abs.intersect(live_clip).is_zero_area()
+                || self.node(id).ink_below
+                || self.node(id).style.draws_outside()
+                || xf != Affine::scale(tile.scale))
+        {
+            // Nodes coming into view still get their first live paint. Unpainted siblings
+            // beyond the viewport can be part of the snapshot without delaying its use.
+            tile.rejected.set(true);
+            return;
+        }
+        #[cfg(all(target_arch = "wasm32", feature = "web-gpu", feature = "bench-raster"))]
+        let mut fractional_quad = None;
+        #[cfg(all(target_arch = "wasm32", feature = "web-gpu", feature = "bench-raster"))]
+        let mut quad_source =
+            (tile.is_none() && self.node(id).cache_raster && self.raster_cache.collect_fractional)
+                .then(|| {
+                    (
+                        out.commands().len(),
+                        crate::render::QuadFallback::LiveSection,
+                    )
+                });
+
+        if tile.is_none() && self.node(id).cache_raster {
+            if abs.intersect(clip).is_zero_area() {
+                self.prepare_offscreen_section(id, origin, at, abs, clip, xf);
+            } else if let Some(capture) = Capture::new(self, id, origin, at, abs, clip, xf) {
+                #[cfg(all(target_arch = "wasm32", feature = "web-gpu", feature = "bench-raster"))]
+                if let Some((_, kind)) = &mut quad_source
+                    && !self.raster_cache.has_snapshot(capture)
+                {
+                    *kind = crate::render::QuadFallback::MissingSnapshot;
+                }
+                if capture.pixel_aligned() {
+                    if self.paint_cached_section(capture, out) {
+                        #[cfg(all(
+                            target_arch = "wasm32",
+                            feature = "web-gpu",
+                            feature = "bench-raster"
+                        ))]
+                        if let Some((start, kind)) = quad_source {
+                            self.raster_cache.source(start..out.commands().len(), kind);
+                        }
+                        return;
+                    }
+                } else {
+                    #[cfg(all(
+                        target_arch = "wasm32",
+                        feature = "web-gpu",
+                        feature = "bench-raster"
+                    ))]
+                    if self.raster_cache.paint_fractional_images
+                        && self.paint_fractional_section(capture, out)
+                    {
+                        return;
+                    }
+                    #[cfg(all(
+                        target_arch = "wasm32",
+                        feature = "web-gpu",
+                        feature = "bench-raster"
+                    ))]
+                    if self.raster_cache.collect_fractional {
+                        fractional_quad = self.fractional_quad(capture, out.commands().len());
+                    }
+                    self.raster_cache.prepare(capture, None);
+                }
+            }
+        }
         let at = self.unrounded_below(at, id);
-        let abs = Rect::from_origin_size(
-            (
-                origin.x + l.location.x as f64,
-                origin.y + l.location.y as f64,
-            ),
-            (l.size.width as f64, l.size.height as f64),
-        );
         let (opacity, own) = self.layer_of(id, abs);
         // A transformed subtree moves away from the layout positions: no culling in it.
         let (xf, clip) = match own {
@@ -297,30 +407,79 @@ impl Tree {
                 crate::debug::note_box(id, abs, xf);
             }
         }
-        self.after_paint_motion(id);
+        if tile.is_none() {
+            self.after_paint_motion(id);
+        }
         let scroll = self.node(id).scroll;
         let child_origin = Vec2::new(abs.x0 - scroll.0, abs.y0 - scroll.1);
+        let scroll_area = clips && visible && self.is_scroll_area(id);
+        let outer_band = self.raster_cache.band;
+        if tile.is_none() && clips && self.raster_cache.sections != 0 {
+            self.raster_cache.band = if scroll_area && let Some(win) = self.window_of(id) {
+                let viewport = child_clip;
+                let extent = Vec2::new(l.scroll_width() as f64, l.scroll_height() as f64);
+                Some(
+                    self.raster_cache
+                        .scroll_band(win, id, viewport, scroll.into(), extent),
+                )
+            } else {
+                None
+            };
+        }
         for i in 0..self.node(id).children.len() {
             let c = self.node(id).children[i];
-            self.paint(c, child_origin, at, child_clip, xf, out);
+            self.paint_node(c, child_origin, at, child_clip, xf, out, tile);
         }
+        self.raster_cache.band = outer_band;
         if clips {
-            if visible
-                && self
-                    .taffy
-                    .style(id)
-                    .map(|s| {
-                        s.overflow.y == taffy::Overflow::Scroll
-                            || s.overflow.x == taffy::Overflow::Scroll
-                    })
-                    .unwrap_or(false)
-            {
+            if scroll_area {
+                #[cfg(all(target_arch = "wasm32", feature = "web-gpu", feature = "bench-raster"))]
+                let start = out.commands().len();
                 self.paint_scrollbars(id, abs, xf, out);
+                #[cfg(all(target_arch = "wasm32", feature = "web-gpu", feature = "bench-raster"))]
+                if tile.is_none() {
+                    self.raster_cache.source(
+                        start..out.commands().len(),
+                        crate::render::QuadFallback::Scrollbar,
+                    );
+                }
             }
             Painter::new(&mut *out).pop_clip();
         }
         if layered {
             Painter::new(&mut *out).pop_group();
+        }
+        #[cfg(all(target_arch = "wasm32", feature = "web-gpu", feature = "bench-raster"))]
+        if let Some((start, kind)) = quad_source {
+            self.raster_cache.source(start..out.commands().len(), kind);
+        }
+        #[cfg(all(target_arch = "wasm32", feature = "web-gpu", feature = "bench-raster"))]
+        if let Some(mut quad) = fractional_quad {
+            quad.commands.end = out.commands().len();
+            if !quad.commands.is_empty() {
+                self.raster_cache.fractional_quads.push(quad);
+            }
+        }
+    }
+
+    fn prepare_offscreen_section(
+        &mut self,
+        id: NodeId,
+        origin: Vec2,
+        at: (f32, f32),
+        abs: Rect,
+        clip: Rect,
+        xf: Affine,
+    ) {
+        if self
+            .raster_cache
+            .band
+            .is_some_and(|band| !abs.intersect(band).is_zero_area())
+            && let Some(capture) = Capture::new(self, id, origin, at, abs, clip, xf)
+        {
+            let dx = (abs.x0 - clip.x1).max(clip.x0 - abs.x1).max(0.0);
+            let dy = (abs.y0 - clip.y1).max(clip.y0 - abs.y1).max(0.0);
+            self.raster_cache.prepare(capture, Some(dx + dy));
         }
     }
 

@@ -55,6 +55,20 @@ impl Choice {
 }
 
 pub(crate) struct Gpu {
+    #[cfg(feature = "bench-raster")]
+    quad_bench: Option<bool>,
+    #[cfg(feature = "bench-raster")]
+    pub(crate) fractional: bool,
+    #[cfg(feature = "bench-raster")]
+    pub(crate) single_pass: bool,
+    #[cfg(feature = "bench-raster")]
+    layers: bool,
+    #[cfg(feature = "bench-raster")]
+    mixed: bool,
+    #[cfg(feature = "bench-raster")]
+    pub(crate) quad_stats: (u64, u64, f64),
+    #[cfg(feature = "bench-raster")]
+    pub(crate) quad_fallbacks: [u64; crate::render::QuadFallback::ALL.len()],
     surface: wgpu::Surface<'static>,
     device: wgpu::Device,
     queue: wgpu::Queue,
@@ -142,7 +156,48 @@ pub(crate) async fn init(
     let blitter =
         (format != wgpu::TextureFormat::Rgba8Unorm).then(|| TextureBlitter::new(&device, format));
     let renderer = GpuRenderer::new(device.clone(), queue.clone(), None, None);
+    #[cfg(feature = "bench-raster")]
+    let quad_mode = web_sys::window()
+        .and_then(|window| window.location().search().ok())
+        .and_then(|search| {
+            search
+                .trim_start_matches('?')
+                .split('&')
+                .find_map(|pair| match pair {
+                    "quad=off" => Some(0),
+                    "quad=on" | "quad=subpixel" | "quad=layers" | "quad=mixed" | "quad=single"
+                        if info.backend == wgpu::Backend::BrowserWebGpu
+                            && matches!(
+                                format,
+                                wgpu::TextureFormat::Rgba8Unorm | wgpu::TextureFormat::Bgra8Unorm
+                            ) =>
+                    {
+                        Some(match pair {
+                            "quad=single" => 5,
+                            "quad=mixed" => 4,
+                            "quad=layers" => 3,
+                            "quad=subpixel" => 2,
+                            _ => 1,
+                        })
+                    }
+                    _ => None,
+                })
+        });
     Ok(Gpu {
+        #[cfg(feature = "bench-raster")]
+        quad_bench: quad_mode.map(|mode| matches!(mode, 1..=4)),
+        #[cfg(feature = "bench-raster")]
+        fractional: matches!(quad_mode, Some(2..=4)),
+        #[cfg(feature = "bench-raster")]
+        single_pass: quad_mode == Some(5),
+        #[cfg(feature = "bench-raster")]
+        layers: matches!(quad_mode, Some(3 | 4)),
+        #[cfg(feature = "bench-raster")]
+        mixed: quad_mode == Some(4),
+        #[cfg(feature = "bench-raster")]
+        quad_stats: (0, 0, 0.0),
+        #[cfg(feature = "bench-raster")]
+        quad_fallbacks: [0; crate::render::QuadFallback::ALL.len()],
         surface,
         device,
         queue,
@@ -165,6 +220,10 @@ impl Gpu {
         }
     }
 
+    pub(crate) fn preload_image(&mut self, image: &crate::ImageSource) {
+        self.renderer.preload_image(image.brush());
+    }
+
     /// Draws `scene` and presents it. `on_done` runs when the GPU has finished the frame.
     pub(crate) fn render(
         &mut self,
@@ -172,6 +231,12 @@ impl Gpu {
         on_done: Option<Box<dyn FnOnce() + Send + 'static>>,
     ) -> Result<(), Failure> {
         let (width, height) = (self.config.width, self.config.height);
+        #[cfg(feature = "bench-raster")]
+        let clock = self
+            .quad_bench
+            .and_then(|_| web_sys::window()?.performance());
+        #[cfg(feature = "bench-raster")]
+        let start = clock.as_ref().map(|p| p.now());
         let lost = |what: &str, e: &dyn std::fmt::Debug| Failure::Lost(format!("{what}: {e:?}"));
         let frame = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(frame)
@@ -189,49 +254,174 @@ impl Gpu {
         let surface_view = frame
             .texture
             .create_view(&wgpu::TextureViewDescriptor::default());
-        match &self.blitter {
-            None => {
-                self.renderer
-                    .render(scene, &surface_view, width, height)
-                    .map_err(|e| lost("render failed", &e))?;
+        #[cfg(feature = "bench-raster")]
+        let attempt = (self.quad_bench == Some(true)).then(|| {
+            let (mut quads, sources) = if self.fractional {
+                crate::tree::with_tree(|tree| {
+                    (
+                        std::mem::take(&mut tree.raster_cache.fractional_quads),
+                        std::mem::take(&mut tree.raster_cache.quad_sources),
+                    )
+                })
+            } else {
+                (Vec::new(), Vec::new())
+            };
+            quads.sort_unstable_by_key(|quad| quad.commands.start);
+            let overlay = if self.layers {
+                sources
+                    .iter()
+                    .filter(|(_, kind)| *kind == crate::render::QuadFallback::Scrollbar)
+                    .map(|(range, _)| range.clone())
+                    .collect::<Vec<_>>()
+            } else {
+                Vec::new()
+            };
+            let mut live_sections = if self.mixed {
+                sources
+                    .iter()
+                    .filter(|(_, kind)| {
+                        matches!(
+                            kind,
+                            crate::render::QuadFallback::LiveSection
+                                | crate::render::QuadFallback::MissingSnapshot
+                        )
+                    })
+                    .map(|(range, _)| range.clone())
+                    .collect::<Vec<_>>()
+            } else {
+                Vec::new()
+            };
+            live_sections.sort_unstable_by_key(|range| (range.start, std::cmp::Reverse(range.end)));
+            // Vello can composite over the quad output on the same RGBA target.
+            let offscreen = ((!overlay.is_empty() || !live_sections.is_empty())
+                && self.blitter.is_some())
+            .then(|| self.scene_target(width, height));
+            let view = offscreen.as_ref().unwrap_or(&surface_view);
+            let format = if offscreen.is_some() {
+                wgpu::TextureFormat::Rgba8Unorm
+            } else {
+                self.config.format
+            };
+            let result = self.renderer.render_quads(
+                scene,
+                view,
+                format,
+                width,
+                height,
+                crate::render::QuadLayers {
+                    fractional: &quads,
+                    overlay: &overlay,
+                    live_sections: &live_sections,
+                },
+            );
+            if result.is_ok()
+                && let Some(view) = offscreen
+            {
+                self.blit(&view, &surface_view);
             }
-            Some(blitter) => {
-                let device = &self.device;
-                let (_, view) = self.offscreen.get_or_insert_with(|| {
-                    let texture = device.create_texture(&wgpu::TextureDescriptor {
-                        label: Some("deltaui scene"),
-                        size: wgpu::Extent3d {
-                            width,
-                            height,
-                            depth_or_array_layers: 1,
-                        },
-                        mip_level_count: 1,
-                        sample_count: 1,
-                        dimension: wgpu::TextureDimension::D2,
-                        format: wgpu::TextureFormat::Rgba8Unorm,
-                        usage: wgpu::TextureUsages::RENDER_ATTACHMENT
-                            | wgpu::TextureUsages::TEXTURE_BINDING,
-                        view_formats: &[],
-                    });
-                    let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-                    (texture, view)
-                });
-                self.renderer
-                    .render(scene, view, width, height)
-                    .map_err(|e| lost("render failed", &e))?;
-                let mut encoder =
-                    self.device
-                        .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                            label: Some("deltaui blit"),
-                        });
-                blitter.copy(&self.device, &mut encoder, view, &surface_view);
-                self.queue.submit([encoder.finish()]);
-            }
+            result.map_err(|error| {
+                use crate::render::QuadFallback::*;
+                match error.reason {
+                    // A specific failure from the renderer is more useful than its drawing scope.
+                    ImageNotResident | Limits | Background | NoImages | ClipStack => error.reason,
+                    _ => sources
+                        .iter()
+                        .find(|(range, _)| range.contains(&error.command))
+                        .map_or(error.reason, |(_, kind)| *kind),
+                }
+            })
+        });
+        #[cfg(feature = "bench-raster")]
+        let direct = matches!(attempt, Some(Ok(())));
+        #[cfg(not(feature = "bench-raster"))]
+        let direct = false;
+        if !direct {
+            self.render_scene(scene, &surface_view, width, height)?;
         }
         if let Some(on_done) = on_done {
             self.queue.on_submitted_work_done(on_done);
         }
         self.queue.present(frame);
+        #[cfg(feature = "bench-raster")]
+        if let (Some(clock), Some(start)) = (clock, start) {
+            self.quad_stats.0 += 1;
+            let reused_snapshot = self.single_pass
+                && crate::tree::with_tree(|tree| tree.raster_cache.used_fractional_image);
+            self.quad_stats.1 += u64::from(direct || reused_snapshot);
+            self.quad_stats.2 += clock.now() - start;
+            if let Some(Err(reason)) = attempt {
+                self.quad_fallbacks[reason as usize] += 1;
+            }
+            if self.single_pass && !reused_snapshot {
+                self.quad_fallbacks[crate::render::QuadFallback::NoImages as usize] += 1;
+            }
+        }
         Ok(())
+    }
+
+    fn render_scene(
+        &mut self,
+        scene: &Scene,
+        surface_view: &wgpu::TextureView,
+        width: u32,
+        height: u32,
+    ) -> Result<(), Failure> {
+        let target = self
+            .blitter
+            .is_some()
+            .then(|| self.scene_target(width, height));
+        self.renderer
+            .render(
+                scene,
+                target.as_ref().unwrap_or(surface_view),
+                width,
+                height,
+            )
+            .map_err(|e| Failure::Lost(format!("render failed: {e:?}")))?;
+        if let Some(view) = target {
+            self.blit(&view, surface_view);
+        }
+        Ok(())
+    }
+
+    fn scene_target(&mut self, width: u32, height: u32) -> wgpu::TextureView {
+        self.offscreen
+            .get_or_insert_with(|| {
+                let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+                    label: Some("deltaui scene"),
+                    size: wgpu::Extent3d {
+                        width,
+                        height,
+                        depth_or_array_layers: 1,
+                    },
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format: wgpu::TextureFormat::Rgba8Unorm,
+                    usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                        | wgpu::TextureUsages::TEXTURE_BINDING,
+                    view_formats: &[],
+                });
+                let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+                (texture, view)
+            })
+            .1
+            .clone()
+    }
+
+    fn blit(&self, source: &wgpu::TextureView, surface: &wgpu::TextureView) {
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("deltaui blit"),
+            });
+        self.blitter
+            .as_ref()
+            .unwrap()
+            .copy(&self.device, &mut encoder, source, surface);
+        #[cfg(feature = "bench-raster")]
+        let _submit_profile =
+            crate::web_frame_profile::Span::start(crate::web_frame_profile::Phase::Submit);
+        self.queue.submit([encoder.finish()]);
     }
 }

@@ -10,6 +10,9 @@ mod gpu;
 pub(crate) use cpu::CpuRenderer;
 #[cfg(any(not(target_arch = "wasm32"), feature = "web-gpu"))]
 pub(crate) use gpu::GpuRenderer;
+#[cfg(all(target_arch = "wasm32", feature = "web-gpu", feature = "bench-raster"))]
+pub(crate) use gpu::{QuadFallback, QuadLayers};
+
 #[cfg(all(feature = "testing", not(target_arch = "wasm32")))]
 pub(crate) use gpu::offscreen;
 
@@ -64,6 +67,7 @@ pub(crate) trait Backend {
     fn fill_path(&mut self, path: &BezPath);
     fn stroke_rect(&mut self, rect: &Rect);
     fn stroke_path(&mut self, path: &BezPath);
+    fn push_clip_rect(&mut self, rect: &Rect);
     fn push_clip_path(&mut self, path: &BezPath);
     fn pop_clip(&mut self);
     fn push_layer(
@@ -149,7 +153,7 @@ fn lazy_clips() -> bool {
 /// contains almost everything drawn under it.
 struct LazyClip {
     transform: Affine,
-    path: BezPath,
+    shape: ClipShape,
     fill_rule: Fill,
     /// A rectangle in device space that lies entirely inside the clip (`None`: no cheap test).
     inner: Option<Rect>,
@@ -158,6 +162,34 @@ struct LazyClip {
     outer: Rect,
     /// Pushed: it clips everything drawn from now on until it is popped.
     pushed: bool,
+}
+
+enum ClipShape {
+    PixelRect(Rect),
+    Path(BezPath),
+}
+
+impl LazyClip {
+    fn push(&self, backend: &mut impl Backend) {
+        backend.set_transform(self.transform);
+        backend.set_fill_rule(self.fill_rule);
+        match &self.shape {
+            ClipShape::PixelRect(rect) => backend.push_clip_rect(rect),
+            ClipShape::Path(path) => backend.push_clip_path(path),
+        }
+    }
+}
+
+fn pixel_aligned_rect(transform: Affine, rect: Rect) -> Option<Rect> {
+    let [a, b, c, d, _, _] = transform.as_coeffs();
+    if b != 0.0 || c != 0.0 || a == 0.0 || d == 0.0 || rect.is_zero_area() {
+        return None;
+    }
+    let rect = transform.transform_rect_bbox(rect);
+    [rect.x0, rect.y0, rect.x1, rect.y1]
+        .into_iter()
+        .all(|edge| edge.fract() == 0.0)
+        .then_some(rect)
 }
 
 /// Streams recorded `imaging` commands into a [`Backend`].
@@ -300,9 +332,7 @@ impl<B: Backend> Sink<B> {
     /// Pushes every clip that is still lazy for good (before a group opens above them).
     fn flush_clips(&mut self) {
         for clip in self.clips.iter_mut().filter(|clip| !clip.pushed) {
-            self.backend.set_transform(clip.transform);
-            self.backend.set_fill_rule(clip.fill_rule);
-            self.backend.push_clip_path(&clip.path);
+            clip.push(&mut self.backend);
             clip.pushed = true;
         }
     }
@@ -330,9 +360,7 @@ impl<B: Backend> Sink<B> {
                 .zip(clip.inner)
                 .is_some_and(|(bounds, inner)| inner.contains_rect(bounds));
             if !clip.pushed && !inside {
-                self.backend.set_transform(clip.transform);
-                self.backend.set_fill_rule(clip.fill_rule);
-                self.backend.push_clip_path(&clip.path);
+                clip.push(&mut self.backend);
                 pushed += 1;
             }
         }
@@ -401,23 +429,45 @@ impl<B: Backend> PaintSink for Sink<B> {
             }
             ClipRef::Stroke { .. } => None,
         };
-        let (transform, path, fill_rule) = self.clip_to_path(clip);
-        let outer = if lazy {
-            transform.transform_rect_bbox(path.bounding_box())
+        // A rectangle with hard device-pixel edges can use Vello's viewport clip.
+        // Other transforms and fractional edges keep the original coverage path.
+        let pixel_rect = match &clip {
+            ClipRef::Fill {
+                transform,
+                shape: GeometryRef::Rect(rect),
+                ..
+            } => pixel_aligned_rect(*transform, *rect),
+            _ => None,
+        };
+        let (transform, shape, fill_rule, bounds) = if let Some(rect) = pixel_rect {
+            (
+                Affine::IDENTITY,
+                ClipShape::PixelRect(rect),
+                Fill::NonZero,
+                rect,
+            )
         } else {
-            self.backend.set_transform(transform);
-            self.backend.set_fill_rule(fill_rule);
-            self.backend.push_clip_path(&path);
+            let (transform, path, fill_rule) = self.clip_to_path(clip);
+            let bounds = transform.transform_rect_bbox(path.bounding_box());
+            (transform, ClipShape::Path(path), fill_rule, bounds)
+        };
+        let outer = if lazy {
+            bounds
+        } else {
             Rect::new(f64::MIN, f64::MIN, f64::MAX, f64::MAX)
         };
-        self.clips.push(LazyClip {
+        let clip = LazyClip {
             transform,
-            path,
+            shape,
             fill_rule,
             inner,
             outer,
             pushed: !lazy,
-        });
+        };
+        if !lazy {
+            clip.push(&mut self.backend);
+        }
+        self.clips.push(clip);
     }
 
     fn pop_clip(&mut self) {

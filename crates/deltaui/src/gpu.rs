@@ -600,6 +600,12 @@ pub(crate) enum Backend {
 }
 
 impl Backend {
+    pub(crate) fn preload_image(&mut self, image: &crate::ImageSource) {
+        if let Backend::Gpu(gpu) = self {
+            gpu.renderer.preload_image(image.brush());
+        }
+    }
+
     /// The renderer and the adapter it draws with, for the frame statistics.
     pub(crate) fn describe(&self) -> String {
         match self {

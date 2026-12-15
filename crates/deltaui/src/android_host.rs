@@ -617,10 +617,11 @@ impl Host {
         with_tree(|t| t.resize(win, logical, scale));
         let gliding = crate::tree::prepare_frame(win);
         let mut scene = std::mem::take(&mut self.scene);
-        with_tree(|t| {
+        let preload = with_tree(|t| {
             t.resize(win, logical, scale);
             t.frame_into(win, scale, &mut scene);
             t.clear_dirty_for(win);
+            t.raster_cache.take_upload(win)
         });
         let scene_time = t0.elapsed();
         if crate::android::cover_pending() {
@@ -628,6 +629,9 @@ impl Host {
         }
         let t1 = Instant::now();
         if let Some(backend) = self.backend.as_mut() {
+            if let Some(image) = preload {
+                backend.preload_image(&image);
+            }
             if let Err(e) = backend.render(&*surface, &mut scene, w, h) {
                 self.failed_frames += 1;
                 if self.failed_frames == 1 {
