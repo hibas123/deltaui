@@ -159,31 +159,35 @@ its extra time on the renderer's main thread (`cpu-by-thread/…`). `.cached()` 
 pages worse (+24 to +33 % native CPU on inventory and messages: every frame still records the
 section and compares it) and helped only the form page in Wasm (−22 % CPU).
 
-### Spike: a scroll area as a retained texture
+### Scroll tiles
 
-`DELTAUI_SCROLL_LAYER=1` (`scripts/perf.py run parity --layer`, native only, `scroll_layer.rs`)
-renders the content of the first scroll area once, as a band of three viewport heights around the
-current offset, into a GPU texture. While nothing below the area changes, every frame draws that
-texture as one image at the scroll offset instead of walking the content; the band is rendered
-again when the viewport leaves it. A virtual list holds a viewport of rows on each side for it
-(otherwise 240 px), and building or dropping its rows counts as no change. Any other write below
-the area drops the layer. Native, 4K at DPR 2, per second of scrolling:
+`DELTAUI_SCROLL_LAYER=1` (`scripts/perf.py run parity --layer`; `layers=on` in the address of the
+Wasm page; design in `scroll_layer.rs`) cuts the content of a big scroll area into tiles of half a
+viewport, renders each once into a GPU texture and draws the tiles that cover the viewport as
+images at the scroll offset, without walking or replaying the content. One tile is rendered per
+frame (the viewport's first, then those the scroll heads to), so a scroll never stalls on a
+rebuild. Any write below the area drops its tiles, and an area that keeps changing waits longer
+before it is tiled again (2 frames, doubling up to 240). A virtual list keeps a viewport of rows
+on each side for it, and what it builds or drops is no change. Tests compare tiles with the live
+content pixel by pixel (`scroll_layer::tests`, needs a GPU adapter and skips without one).
 
-| Page | CPU ms/s | GPU ms/s | HTML CPU / GPU |
-| --- | ---: | ---: | ---: |
-| inventory | 69.5 → 27.0 | 21.7 → 15.8 | 61.3 / 14.5 |
-| messages | 80.3 → 27.7 | 23.2 → 17.8 | 99.3 / 14.4 |
-| forms | 75.5 → 25.2 | 24.1 → 17.2 | 67.3 / 14.3 |
-| live tiles | 55.1 → 66.2 | 16.9 → 14.2 | 68.0 / 6.1 |
+Native, 4K at DPR 2, per second of scrolling, all in one session (the HTML side drifted by up to
+40 % between sessions, so only numbers of one run are compared):
 
-The CPU time of a scrolling page falls to 0.3–0.4 of what it was (0.4–0.45× the HTML page, which
-the old path matched at best). The GPU time is bounded by two full-screen passes that remain:
-the layer drawn as a Vello image fill and the blit from the intermediate target to the swap chain.
-With the layer, an empty scene (clear and blit only) costs 5.1 ms/s, the frame without the blit
-12.8 and the whole frame 21.1 (inventory). Live tiles get worse (+20 % CPU): the content changes
-30 times a second, and the frames in between still build a layer that the next change drops. So
-a layer needs a stability delay, damage regions instead of one flag, and a way for a virtual list
-to say which rows its band may rely on.
+| Page | HTML CPU / GPU | native CPU / GPU | with tiles CPU / GPU | tiles memory |
+| --- | ---: | ---: | ---: | ---: |
+| inventory | 83.6 / 8.5 | 78.0 / 17.1 | 28.9 / 17.6 | 26 MB |
+| messages | 141.7 / 8.8 | 89.6 / 20.3 | 30.7 / 17.4 | 26 MB |
+| forms | 97.5 / 9.5 | 87.7 / 19.8 | 24.9 / 17.9 | 33 MB |
+| live tiles (no scroll area) | 94.3 / 2.9 | 67.1 / 15.6 | 69.0 / 14.8 | 25 MB |
+
+The CPU time of a scrolling page falls to a third of the old one and to 0.2–0.35 of the DOM's. The
+GPU time did not move: the swap chain frame still costs a clear, the Vello fills of the window
+background and the tiles, and the copy from the intermediate target. Drawing into the swap chain
+directly (`Rgba8Unorm`, no intermediate target and no copy; `DELTAUI_NO_DIRECT=1` turns it off)
+takes 17.5 to 14.1 ms/s on inventory and 33 MB of memory. An empty scene costs 5 ms/s of that,
+so the rest is Vello filling the viewport with images; skipping the clear, or telling Vello that
+a tile is opaque, changed nothing. What is left on the GPU is a dedicated pass for the tiles.
 
 Needs `chromium`, `trunk` (for `--build`), Hyprland and `python3-websockets`. Unit tests of the
 parts that need no display: `cd scripts && python3 -m unittest discover -s . -p test_parity.py -t .`.

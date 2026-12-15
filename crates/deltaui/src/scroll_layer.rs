@@ -1,108 +1,160 @@
-//! SPIKE: a scroll area's content as one retained GPU texture.
+//! Retained tiles for scroll areas.
 //!
-//! While nothing below a scroll area changes, its content is rendered once, whole, into a
-//! texture, and every following frame draws that texture as a single image at the scroll offset
-//! instead of walking and replaying the content. Off by default (`DELTAUI_SCROLL_LAYER=1`); it
-//! exists to measure what such a layer saves before the design is settled. What it leaves out
-//! on purpose: tiles (the content has to fit one texture), band rendering for content that comes
-//! into view, damage regions (any change below the area drops the whole layer), other scroll
-//! areas than the first, Android and the web.
+//! The content of a big scroll area is cut into tiles, full width and about half a viewport
+//! high. Each is rendered once into a texture of its own; while nothing below the area changes,
+//! a frame draws the tiles that cover the viewport as images at the scroll offset and leaves the
+//! area's children alone: no walk over the content, no replay of its paths. The GPU renderer
+//! (`render::gpu`) owns the textures; this side decides which tiles exist, when they are out of
+//! date and which one to render next (one per frame, so a scroll never stalls on a rebuild).
+//!
+//! A tile is out of date when anything below its scroll area is written (`Tree::note_dirty`
+//! reports every node write). That drops all the tiles of the area, so an area that keeps
+//! changing (an animation, a ticking value) waits longer and longer before it is tiled again:
+//! it costs what it did without tiles. Rows a virtual list builds or drops are no change, only
+//! its [`realized`](Tree::scroll_layer_realized) range matters (a tile is rendered only where
+//! the rows exist), and rows that come back into that range [`damage`](Tree::scroll_layer_damage)
+//! the tiles they overlap, since their data may have changed while they did not exist.
+//!
+//! Off by default (`DELTAUI_SCROLL_LAYER=1`); only the GPU renderer has tiles.
+#![cfg_attr(
+    all(target_arch = "wasm32", not(feature = "web-gpu")),
+    allow(dead_code)
+)]
 
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, OnceLock};
 
 use imaging::record::Scene;
+use kurbo::{Affine, Rect, Vec2};
 use peniko::{Blob, ImageAlphaType, ImageBrush, ImageData, ImageFormat};
 use taffy::NodeId;
 
-use crate::tree::Tree;
+use crate::tree::{Tree, WinId};
 
-/// Content taller or wider than this is not layered (a texture has a size limit; tiles would
-/// lift it).
+/// Wider tiles are not made (a texture has a size limit).
 const MAX_SIDE: u32 = 8192;
-/// Frames the content has to stay unchanged before it is worth a layer.
+/// Areas smaller than this (logical pixels, either side) are drawn as they are.
+const MIN_AREA: f64 = 200.0;
+/// Frames the content has to stay unchanged before tiles are rendered.
 const STABLE_FRAMES: u32 = 2;
+/// The most frames an area that keeps changing waits.
+const MAX_WAIT: u32 = 240;
+/// Tiles that were dropped within this many frames of rendering them count as wasted.
+const CHURN_FRAMES: u64 = 120;
+/// An area that was not painted for this many frames gives its tiles back.
+const IDLE_FRAMES: u64 = 120;
 
-fn trace(msg: impl std::fmt::Display) {
-    use std::io::Write;
-    if let Ok(path) = std::env::var("DELTAUI_SCROLL_LAYER_LOG")
-        && let Ok(mut f) = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(path)
-    {
-        let _ = writeln!(f, "{msg}");
-    }
+#[cfg(test)]
+thread_local! {
+    static FORCED: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
+/// Asked for by the host (the web build reads it from the address, which has no environment).
+static REQUESTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn enable() {
+    REQUESTED.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
 pub(crate) fn enabled() -> bool {
+    #[cfg(test)]
+    if let Some(on) = FORCED.get() {
+        return on;
+    }
+    if REQUESTED.load(std::sync::atomic::Ordering::Relaxed) {
+        return true;
+    }
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| std::env::var("DELTAUI_SCROLL_LAYER").is_ok_and(|v| v == "1"))
 }
 
-#[derive(Clone, Copy, PartialEq)]
-struct Key {
-    area: NodeId,
-    viewport: (u32, u32),
-    scale_bits: u64,
-}
-
-/// What the host renders into a texture before the frame.
+/// A tile for the host to render into a texture before the frame.
 pub(crate) struct Build {
     pub(crate) scene: Scene,
     pub(crate) width: u32,
     pub(crate) height: u32,
     /// The identity of the image the frame draws for it.
     pub(crate) data_id: u64,
-    built: Built,
+    win: WinId,
+    area: NodeId,
+    index: u32,
 }
 
-struct Built {
-    key: Key,
-    generation: u64,
+struct Tile {
     brush: ImageBrush,
-    /// The rows of the content (device pixels) the texture holds.
-    top: u32,
-    height: u32,
+    data_id: u64,
+    /// The host has rendered it.
+    ready: bool,
+    frame: u64,
+}
+
+struct Area {
+    win: WinId,
+    generation: u64,
+    seen: u64,
+    stable: u32,
+    /// The frames the content has to be unchanged before tiles are rendered.
+    wait: u32,
+    last_used: u64,
+    last_shown: u32,
+    /// Which way the offset moved last.
+    heading: std::cmp::Ordering,
+    /// Viewport size (device pixels) and scale the tiles were made for.
+    shape: (u32, u32, u64),
+    tile_height: u32,
+    tiles: BTreeMap<u32, Tile>,
+    /// The content (logical pixels, from the area's origin) that exists, for a virtual list.
+    realized: Option<(f64, f64)>,
+    /// The renderer can't make tiles.
+    disabled: bool,
+}
+
+impl Area {
+    fn new(win: WinId, frame: u64) -> Self {
+        Self {
+            win,
+            generation: 0,
+            seen: 0,
+            stable: 0,
+            wait: STABLE_FRAMES,
+            last_used: frame,
+            last_shown: 0,
+            heading: std::cmp::Ordering::Equal,
+            shape: (0, 0, 0),
+            tile_height: 0,
+            tiles: BTreeMap::new(),
+            realized: None,
+            disabled: false,
+        }
+    }
+}
+
+/// What the tiles did since the statistics were last taken.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Counts {
+    /// Frames that drew their scroll area from tiles.
+    pub(crate) from_tiles: u32,
+    /// Frames whose scroll area was drawn from its children.
+    pub(crate) live: u32,
+    /// Tiles rendered.
+    pub(crate) rendered: u32,
+    /// Times the content below a tiled area changed.
+    pub(crate) changes: u32,
 }
 
 #[derive(Default)]
-pub(crate) struct ScrollLayer {
-    /// The one scroll area that gets a layer.
-    area: Option<NodeId>,
-    /// Bumped by every change below the area.
-    pub(crate) generation: u64,
-    seen: u64,
-    stable: u32,
-    built: Option<Built>,
-    pending: Option<Build>,
-    /// The tree is being painted for the layer: its own writes are no change.
+pub(crate) struct ScrollLayers {
+    pub(crate) counts: Counts,
+    areas: HashMap<NodeId, Area>,
+    builds: Vec<Build>,
+    /// Textures to give back, by the identity of their image.
+    retired: Vec<(WinId, u64)>,
+    frame: u64,
+    /// The tree is being painted for a tile: its own writes are no change.
     painting: bool,
-    /// A virtual list is building and dropping rows.
+    /// A virtual list is building or dropping rows.
     pub(crate) virtualizing: bool,
-    pub(crate) layer_frames: u64,
-}
-
-impl ScrollLayer {
-    pub(crate) fn changed(&mut self) {
-        self.generation += 1;
-    }
-
-    pub(crate) fn watching(&self) -> Option<NodeId> {
-        if self.painting || self.virtualizing {
-            None
-        } else {
-            self.area
-        }
-    }
-
-    pub(crate) fn take_build(&mut self) -> Option<Build> {
-        self.pending.take()
-    }
-
-    /// The host rendered the layer: later frames can draw it.
-    pub(crate) fn built(&mut self, build: Build) {
-        self.built = Some(build.built);
-    }
 }
 
 fn placeholder(width: u32, height: u32) -> ImageBrush {
@@ -115,141 +167,588 @@ fn placeholder(width: u32, height: u32) -> ImageBrush {
     })
 }
 
-impl Tree {
-    /// A change was written to `id`: a layer under one of its ancestors is out of date.
-    pub(crate) fn scroll_layer_note(&mut self, id: NodeId) {
-        let Some(area) = self.scroll_layer.watching() else {
+impl ScrollLayers {
+    fn retire_all(&mut self, id: NodeId) {
+        if let Some(area) = self.areas.get_mut(&id) {
+            for tile in std::mem::take(&mut area.tiles).into_values() {
+                self.retired.push((area.win, tile.data_id));
+            }
+        }
+    }
+
+    /// Something below `id` changed: its tiles are out of date.
+    fn changed(&mut self, id: NodeId) {
+        let frame = self.frame;
+        let Some(area) = self.areas.get_mut(&id) else {
             return;
         };
+        self.counts.changes += 1;
+        area.generation += 1;
+        let young = area
+            .tiles
+            .values()
+            .any(|tile| frame.saturating_sub(tile.frame) < CHURN_FRAMES);
+        if young {
+            area.wait = (area.wait * 2).min(MAX_WAIT);
+        } else if !area.tiles.is_empty() {
+            area.wait = STABLE_FRAMES;
+        }
+        self.retire_all(id);
+    }
+
+    /// Every area is out of date (a theme, a font, the whole window).
+    pub(crate) fn changed_all(&mut self) {
+        let ids: Vec<NodeId> = self.areas.keys().copied().collect();
+        for id in ids {
+            self.changed(id);
+        }
+    }
+
+    pub(crate) fn begin_frame(&mut self, win: WinId) {
+        self.frame += 1;
+        let frame = self.frame;
+        let idle: Vec<NodeId> = self
+            .areas
+            .iter()
+            .filter(|(_, a)| a.win == win && frame.saturating_sub(a.last_used) > IDLE_FRAMES)
+            .map(|(id, _)| *id)
+            .collect();
+        for id in idle {
+            self.retire_all(id);
+            self.areas.remove(&id);
+        }
+    }
+
+    /// The tiles to render and the textures to free for `win`.
+    pub(crate) fn take_work(&mut self, win: WinId) -> (Vec<Build>, Vec<u64>) {
+        let (mine, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.builds)
+            .into_iter()
+            .partition(|b| b.win == win);
+        self.builds = rest;
+        let (gone, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.retired)
+            .into_iter()
+            .partition(|(w, _)| *w == win);
+        self.retired = rest;
+        (mine, gone.into_iter().map(|(_, id)| id).collect())
+    }
+
+    /// The renderer of `win` can't make tiles: none will be asked for again.
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn give_up(&mut self, win: WinId) {
+        let ids: Vec<NodeId> = self
+            .areas
+            .iter()
+            .filter(|(_, a)| a.win == win && !a.disabled)
+            .map(|(id, _)| *id)
+            .collect();
+        self.builds.retain(|b| b.win != win);
+        for id in ids {
+            self.retire_all(id);
+            if let Some(area) = self.areas.get_mut(&id) {
+                area.disabled = true;
+            }
+        }
+        self.retired.retain(|(w, _)| *w != win);
+    }
+
+    /// The host rendered (or failed to render) a tile.
+    pub(crate) fn finished(&mut self, build: &Build, ok: bool) {
+        let Some(area) = self.areas.get_mut(&build.area) else {
+            self.retired.push((build.win, build.data_id));
+            return;
+        };
+        if !ok {
+            area.disabled = true;
+            self.retired.push((build.win, build.data_id));
+            self.retire_all(build.area);
+            return;
+        }
+        match area.tiles.get_mut(&build.index) {
+            Some(tile) if tile.data_id == build.data_id => tile.ready = true,
+            // Dropped while it was being rendered.
+            _ => self.retired.push((build.win, build.data_id)),
+        }
+    }
+}
+
+/// What is painted of a scroll area: its box and offset, in logical pixels.
+pub(crate) struct LayerPaint {
+    pub(crate) abs: Rect,
+    pub(crate) content_height: f64,
+    pub(crate) drawn: (f64, f64),
+    pub(crate) at: (f32, f32),
+    pub(crate) scale: f64,
+}
+
+impl Tree {
+    /// A change was written to `id`: the tiles of the scroll areas around it are out of date.
+    pub(crate) fn scroll_layer_note(&mut self, id: NodeId) {
+        let layers = &mut self.scroll_layers;
+        if layers.areas.is_empty() || layers.painting || layers.virtualizing {
+            return;
+        }
+        let mut hit = Vec::new();
         let mut at = self.nodes.get(crate::tree::ix(id)).and_then(|n| n.as_ref());
         while let Some(node) = at {
-            if node.id == area {
-                if id != area {
-                    self.scroll_layer.changed();
-                }
-                return;
+            if node.id != id && layers.areas.contains_key(&node.id) {
+                hit.push(node.id);
             }
             at = node
                 .parent
                 .and_then(|p| self.nodes.get(crate::tree::ix(p)))
                 .and_then(|n| n.as_ref());
         }
+        for area in hit {
+            self.scroll_layers.changed(area);
+        }
     }
 
-    /// Draws the layer of scroll area `id` instead of its children, if there is a current one.
-    /// `abs` is the area's box, `drawn` the scroll offset as drawn, `scroll_height` the height of
-    /// the content, all logical. Returns true when the children are drawn.
-    #[allow(clippy::too_many_arguments)] // A spike: the paint state it needs, as it is.
+    /// The content of virtual list `area` exists between `top` and `bottom` (logical pixels
+    /// from the area's origin): a tile is rendered only within.
+    pub(crate) fn scroll_layer_realized(&mut self, area: NodeId, top: f64, bottom: f64) {
+        if let Some(a) = self.scroll_layers.areas.get_mut(&area) {
+            a.realized = Some((top, bottom));
+        }
+    }
+
+    /// The content between `top` and `bottom` (as above) may differ from what the tiles hold.
+    pub(crate) fn scroll_layer_damage(&mut self, area: NodeId, top: f64, bottom: f64) {
+        let layers = &mut self.scroll_layers;
+        let Some(a) = layers.areas.get_mut(&area) else {
+            return;
+        };
+        let scale = f64::from_bits(a.shape.2);
+        let height = f64::from(a.tile_height);
+        if scale <= 0.0 || height <= 0.0 {
+            return;
+        }
+        let hit: Vec<u32> = a
+            .tiles
+            .keys()
+            .copied()
+            .filter(|i| {
+                let (t0, t1) = (
+                    f64::from(*i) * height / scale,
+                    (f64::from(*i) + 1.0) * height / scale,
+                );
+                t0 < bottom && top < t1
+            })
+            .collect();
+        let win = a.win;
+        for i in hit {
+            if let Some(tile) = a.tiles.remove(&i) {
+                layers.retired.push((win, tile.data_id));
+            }
+        }
+    }
+
+    /// Draws the tiles of scroll area `id` instead of its children, when all that cover the
+    /// viewport are there, and keeps the tiles around the viewport coming. Returns true if the
+    /// children are drawn.
     pub(crate) fn paint_scroll_layer(
         &mut self,
         id: NodeId,
-        abs: kurbo::Rect,
-        scroll_height: f64,
-        drawn: (f64, f64),
-        at: (f32, f32),
-        scale: f64,
+        p: &LayerPaint,
         out: &mut Scene,
     ) -> bool {
         use crate::pixel_grid::whole;
-        let layer = &mut self.scroll_layer;
-        if layer.area.is_some_and(|area| area != id) {
+        #[cfg(feature = "debug-overlay")]
+        if crate::debug::on() {
             return false;
         }
-        let dims = (|| {
-            Some((
-                whole(abs.x0 * scale)?,
-                whole(abs.y0 * scale)?,
-                whole(abs.width() * scale)? as u32,
-                whole(abs.height() * scale)? as u32,
-                whole(scroll_height.max(abs.height()) * scale)? as u32,
-            ))
-        })();
-        let Some((_, _, vw, vh, ch)) = dims else {
-            trace(format!(
-                "off-grid abs={abs:?} scale={scale} h={scroll_height}"
-            ));
+        let Some(win) = self.window_of(id) else {
             return false;
         };
-        let shown = drawn.1 * scale;
-        if vw > MAX_SIDE || drawn.0 != 0.0 || shown < 0.0 || whole(shown).is_none() {
+        let scale = p.scale;
+        let (Some(_), Some(_), Some(vw), Some(vh), Some(shown)) = (
+            whole(p.abs.x0 * scale),
+            whole(p.abs.y0 * scale),
+            whole(p.abs.width() * scale),
+            whole(p.abs.height() * scale),
+            whole(p.drawn.1 * scale),
+        ) else {
             return false;
-        }
-        let shown = shown as u32;
-        layer.area = Some(id);
-        let key = Key {
-            area: id,
-            viewport: (vw, vh),
-            scale_bits: scale.to_bits(),
         };
-        if layer.seen == layer.generation {
-            layer.stable += 1;
-        } else {
-            layer.seen = layer.generation;
-            layer.stable = 0;
-        }
-        if let Some(built) = &layer.built
-            && built.key == key
-            && built.generation == layer.generation
-            && shown >= built.top
-            && shown + vh <= built.top + built.height
+        if p.abs.width() < MIN_AREA
+            || p.abs.height() < MIN_AREA
+            || vw > f64::from(MAX_SIDE)
+            || p.drawn.0 != 0.0
+            || shown < 0.0
         {
-            layer.layer_frames += 1;
-            imaging::Painter::new(out).draw_image(
-                &built.brush,
-                kurbo::Affine::translate((
-                    abs.x0 * scale,
-                    abs.y0 * scale + f64::from(built.top) - shown_f(drawn.1, scale),
-                )),
-            );
-            return true;
+            return false;
         }
-        layer.built = None;
-        if layer.stable >= STABLE_FRAMES && layer.pending.is_none() {
-            // The band: a viewport of margin on both sides of what is shown.
-            let height = (3 * vh).min(ch);
-            let top = shown.saturating_sub(vh).min(ch.saturating_sub(height));
-            layer.painting = true;
-            let brush = placeholder(vw, height);
-            let (origin, band) = (
-                kurbo::Vec2::new(abs.x0, abs.y0),
-                kurbo::Rect::new(
-                    abs.x0,
-                    abs.y0 + f64::from(top) / scale,
-                    abs.x1,
-                    abs.y0 + f64::from(top + height) / scale,
-                ),
-            );
-            let mut scene = Scene::new();
-            let xf = kurbo::Affine::translate((
-                -abs.x0 * scale,
-                -(abs.y0 + f64::from(top) / scale) * scale,
-            )) * kurbo::Affine::scale(scale);
-            self.paint_children_for_layer(id, origin, at, band, xf, &mut scene);
-            let layer = &mut self.scroll_layer;
-            layer.painting = false;
-            trace(format!(
-                "build {vw}x{height} top={top} gen={}",
-                layer.generation
-            ));
-            layer.pending = Some(Build {
-                scene,
-                width: vw,
-                height,
-                data_id: brush.image.data.id(),
-                built: Built {
-                    key,
-                    generation: layer.generation,
-                    brush,
-                    top,
-                    height,
-                },
+        let (vw, vh, shown) = (vw as u32, vh as u32, shown as u32);
+        let content = (p.content_height.max(p.abs.height()) * scale).ceil() as u32;
+        let frame = self.scroll_layers.frame;
+        let layers = &mut self.scroll_layers;
+        let area = layers
+            .areas
+            .entry(id)
+            .or_insert_with(|| Area::new(win, frame));
+        if area.disabled {
+            return false;
+        }
+        area.last_used = frame;
+        let shape = (vw, vh, scale.to_bits());
+        if area.shape != shape {
+            area.shape = shape;
+            area.tile_height = (vh / 2).clamp(256.min(vh), MAX_SIDE);
+            layers.retire_all(id);
+        }
+        let area = layers.areas.get_mut(&id).unwrap();
+        if area.seen == area.generation {
+            area.stable += 1;
+        } else {
+            area.seen = area.generation;
+            area.stable = 0;
+        }
+        let height = area.tile_height;
+        let moved = shown.cmp(&area.last_shown);
+        if moved != std::cmp::Ordering::Equal {
+            area.heading = moved;
+        }
+        let direction = area.heading;
+        area.last_shown = shown;
+
+        let first = shown / height;
+        let last = (shown + vh - 1) / height;
+        let all_ready = (first..=last).all(|i| area.tiles.get(&i).is_some_and(|t| t.ready));
+        let drawn = all_ready && content > 0;
+        if !drawn {
+            layers.counts.live += 1;
+        }
+        if drawn {
+            layers.counts.from_tiles += 1;
+            for i in first..=last {
+                let tile = &area.tiles[&i];
+                imaging::Painter::new(&mut *out).draw_image(
+                    &tile.brush,
+                    Affine::translate((
+                        p.abs.x0 * scale,
+                        p.abs.y0 * scale + f64::from(i * height) - f64::from(shown),
+                    )),
+                );
+            }
+        }
+
+        // Tiles to keep: the viewport and a viewport of margin on each side.
+        let margin = vh.div_ceil(height);
+        let keep = (first.saturating_sub(margin), last + margin);
+        let drop: Vec<u32> = area
+            .tiles
+            .keys()
+            .copied()
+            .filter(|i| *i < keep.0 || *i > keep.1)
+            .collect();
+        for i in drop {
+            if let Some(tile) = area.tiles.remove(&i) {
+                layers.retired.push((win, tile.data_id));
+            }
+        }
+        let area = layers.areas.get_mut(&id).unwrap();
+
+        // The next tile to render: what the viewport shows first, then what the scroll is
+        // heading to.
+        if area.stable >= area.wait && !layers.builds.iter().any(|b| b.area == id) {
+            let realized = area.realized;
+            let tiles = &area.tiles;
+            let centre = f64::from(shown + vh / 2) / f64::from(height);
+            let mut want: Vec<u32> = (keep.0..=keep.1)
+                .filter(|i| !tiles.contains_key(i) && f64::from(*i * height) < f64::from(content))
+                .filter(|i| {
+                    realized.is_none_or(|(top, bottom)| {
+                        let t0 = f64::from(*i * height) / scale;
+                        let t1 = (f64::from((*i + 1) * height).min(f64::from(content))) / scale;
+                        t0 >= top - 0.5 && t1 <= bottom + 0.5
+                    })
+                })
+                .collect();
+            want.sort_by(|a, b| {
+                let key = |i: &u32| {
+                    let visible = *i >= first && *i <= last;
+                    let ahead = match direction {
+                        std::cmp::Ordering::Greater => f64::from(*i) + 0.5 >= centre,
+                        std::cmp::Ordering::Less => f64::from(*i) + 0.5 <= centre,
+                        std::cmp::Ordering::Equal => true,
+                    };
+                    let distance = (f64::from(*i) + 0.5 - centre).abs();
+                    (!visible, !ahead, distance)
+                };
+                let (ka, kb) = (key(a), key(b));
+                ka.partial_cmp(&kb).unwrap_or(std::cmp::Ordering::Equal)
             });
+            if let Some(index) = want.first().copied() {
+                self.render_tile(id, win, p, index, (vw, content));
+            }
         }
-        false
+        drawn
+    }
+
+    fn render_tile(
+        &mut self,
+        id: NodeId,
+        win: WinId,
+        p: &LayerPaint,
+        index: u32,
+        size: (u32, u32),
+    ) {
+        let scale = p.scale;
+        let layers = &mut self.scroll_layers;
+        let Some(area) = layers.areas.get_mut(&id) else {
+            return;
+        };
+        let top = index * area.tile_height;
+        let height = area.tile_height.min(size.1 - top);
+        layers.counts.rendered += 1;
+        layers.painting = true;
+        let brush = placeholder(size.0, height);
+        let data_id = brush.image.data.id();
+        area.tiles.insert(
+            index,
+            Tile {
+                brush,
+                data_id,
+                ready: false,
+                frame: layers.frame,
+            },
+        );
+        let top_logical = f64::from(top) / scale;
+        let band = Rect::new(
+            p.abs.x0,
+            p.abs.y0 + top_logical,
+            p.abs.x1,
+            p.abs.y0 + top_logical + f64::from(height) / scale,
+        );
+        let xf = Affine::translate((-p.abs.x0 * scale, -(p.abs.y0 + top_logical) * scale))
+            * Affine::scale(scale);
+        let mut scene = Scene::new();
+        self.paint_children_for_layer(
+            id,
+            Vec2::new(p.abs.x0, p.abs.y0),
+            p.at,
+            band,
+            xf,
+            &mut scene,
+        );
+        let layers = &mut self.scroll_layers;
+        layers.painting = false;
+        layers.builds.push(Build {
+            scene,
+            width: size.0,
+            height,
+            data_id,
+            win,
+            area: id,
+            index,
+        });
     }
 }
 
-/// The scroll offset in device pixels, as drawn.
-fn shown_f(logical: f64, scale: f64) -> f64 {
-    logical * scale
+#[cfg(all(test, feature = "testing", not(target_arch = "wasm32")))]
+mod tests {
+    use super::*;
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    use crate::prelude::*;
+    use crate::testing::Harness;
+    use crate::tree::with_tree;
+
+    const SIZE: (u32, u32) = (400, 600);
+
+    /// One frame as a host draws it: the tree, the tiles the frame asked for, the GPU.
+    /// `None` without a GPU adapter.
+    fn frame(harness: &mut Harness, scale: f64) -> Option<Vec<u8>> {
+        harness.pump();
+        let win = harness.window();
+        let mut scene = Scene::new();
+        let (builds, retired) = with_tree(|t| {
+            t.frame_into(win, scale, &mut scene);
+            t.scroll_layers.take_work(win)
+        });
+        let (w, h) = (
+            (f64::from(SIZE.0) * scale).round() as u32,
+            (f64::from(SIZE.1) * scale).round() as u32,
+        );
+        let (pixels, built) = crate::render::offscreen_with_tiles(&scene, &builds, &retired, w, h)?;
+        with_tree(|t| {
+            for (build, ok) in builds.iter().zip(built) {
+                t.scroll_layers.finished(build, ok);
+            }
+        });
+        Some(pixels.expect("GPU rendering failed"))
+    }
+
+    fn page(id: Rc<Cell<Option<taffy::NodeId>>>) -> impl View {
+        let rows = (0..80).map(|i| {
+            row((
+                text(format!("Row {i}")).bold(),
+                text("a line that is some text").style(|s| s.fill_width()),
+            ))
+            .style(move |s| {
+                s.height(37.0)
+                    .padding(6.0)
+                    .gap(8.0)
+                    .background(if i % 2 == 0 {
+                        Color::from_rgba8(30, 120, 220, 60)
+                    } else {
+                        Color::WHITE
+                    })
+            })
+        });
+        let element = scroll(column(rows.collect::<Vec<_>>()).style(|s| s.gap(0.0))).build();
+        id.set(Some(element.id));
+        element
+    }
+
+    fn differs(a: &[u8], b: &[u8]) -> usize {
+        a.iter().zip(b).filter(|(x, y)| x.abs_diff(**y) > 1).count()
+    }
+
+    /// Tiles are the same pixels as the live content, at every offset, on and off the grid of
+    /// whole logical pixels, and the area really is drawn from them.
+    fn same_as_live(scale: f64) {
+        FORCED.set(Some(true));
+        let id = Rc::new(Cell::new(None));
+        let mut harness = Harness::with_size(SIZE.0, SIZE.1, {
+            let id = id.clone();
+            move || page(id)
+        });
+        let area = id.get().expect("the page was built");
+        for offset in [0.0, 1.0, 140.5, 333.0, 700.25, 1500.0] {
+            with_tree(|t| t.scroll_to(area, 0.0, offset));
+            // The tiles are rendered one a frame, and used once they all cover the viewport.
+            for _ in 0..12 {
+                if frame(&mut harness, scale).is_none() {
+                    FORCED.set(None);
+                    return;
+                }
+            }
+            with_tree(|t| t.scroll_layers.counts = Default::default());
+            let tiled = frame(&mut harness, scale).unwrap();
+            let used = with_tree(|t| t.scroll_layers.counts.from_tiles);
+            assert_eq!(used, 1, "offset {offset}: drawn from tiles");
+            FORCED.set(Some(false));
+            let live = frame(&mut harness, scale).unwrap();
+            FORCED.set(Some(true));
+            assert_eq!(
+                differs(&tiled, &live),
+                0,
+                "offset {offset} at scale {scale}: tiles and live content differ"
+            );
+        }
+        FORCED.set(None);
+    }
+
+    #[test]
+    fn tiles_match_the_live_content() {
+        same_as_live(1.0);
+    }
+
+    #[test]
+    fn tiles_match_the_live_content_at_scale_two() {
+        same_as_live(2.0);
+    }
+
+    #[test]
+    fn a_change_below_the_area_shows() {
+        FORCED.set(Some(true));
+        let label = signal("before".to_owned());
+        let mut harness = Harness::with_size(SIZE.0, SIZE.1, move || {
+            scroll(
+                column(
+                    (0..60)
+                        .map(|i| {
+                            if i == 10 {
+                                text(move || label.get()).style(|s| s.height(40.0)).build()
+                            } else {
+                                text(format!("Row {i}")).style(|s| s.height(40.0)).build()
+                            }
+                        })
+                        .collect::<Vec<_>>(),
+                )
+                .style(|s| s.gap(0.0)),
+            )
+        });
+        let mut before = None;
+        for _ in 0..12 {
+            before = frame(&mut harness, 1.0);
+            if before.is_none() {
+                FORCED.set(None);
+                return;
+            }
+        }
+        label.set("after the change".to_owned());
+        for _ in 0..12 {
+            frame(&mut harness, 1.0);
+        }
+        let after = frame(&mut harness, 1.0).unwrap();
+        FORCED.set(Some(false));
+        let live = frame(&mut harness, 1.0).unwrap();
+        FORCED.set(None);
+        assert_ne!(differs(&before.unwrap(), &after), 0, "the change shows");
+        assert_eq!(differs(&after, &live), 0, "and matches the live content");
+    }
+
+    /// A virtual list builds and drops rows as it scrolls, up and down, and what its tiles show
+    /// is what the rows show, with data that changed while a row did not exist.
+    #[test]
+    fn a_virtual_list_matches_the_live_content_while_it_scrolls() {
+        FORCED.set(Some(true));
+        let label = signal("old".to_owned());
+        let id = Rc::new(Cell::new(None));
+        let mut harness = Harness::with_size(SIZE.0, SIZE.1, {
+            let id = id.clone();
+            move || {
+                let list = virtual_list(
+                    || 200,
+                    move |i| {
+                        let shown = if i % 17 == 0 {
+                            label.get()
+                        } else {
+                            String::new()
+                        };
+                        text(format!("Row {i} {shown}")).style(move |s| {
+                            s.height(37.0).fill_width().background(if i % 2 == 0 {
+                                Color::from_rgb8(235, 240, 250)
+                            } else {
+                                Color::WHITE
+                            })
+                        })
+                    },
+                )
+                .build();
+                id.set(Some(list.id));
+                list
+            }
+        });
+        let area = id.get().expect("the list was built");
+        let mut offsets: Vec<f64> = (0..40).map(|i| f64::from(i) * 130.0).collect();
+        offsets.extend((0..40).rev().map(|i| f64::from(i) * 111.0));
+        let mut from_tiles = 0;
+        for (step, offset) in offsets.into_iter().enumerate() {
+            if step == 12 {
+                label.set("changed".to_owned());
+            }
+            with_tree(|t| t.scroll_to(area, 0.0, offset));
+            for _ in 0..10 {
+                if frame(&mut harness, 1.0).is_none() {
+                    FORCED.set(None);
+                    return;
+                }
+            }
+            with_tree(|t| t.scroll_layers.counts = Default::default());
+            let tiled = frame(&mut harness, 1.0).unwrap();
+            from_tiles += with_tree(|t| t.scroll_layers.counts.from_tiles);
+            FORCED.set(Some(false));
+            let live = frame(&mut harness, 1.0).unwrap();
+            FORCED.set(Some(true));
+            assert_eq!(differs(&tiled, &live), 0, "step {step} at offset {offset}");
+        }
+        FORCED.set(None);
+        assert!(
+            from_tiles >= 60,
+            "drawn from tiles in {from_tiles} of 80 steps"
+        );
+    }
 }

@@ -253,14 +253,6 @@ pub(crate) fn virtual_list_ctl<V: View>(
 }
 
 fn sync<V: View>(state: &Rc<State>, parent: Option<Owner>, item: &dyn Fn(usize) -> V) -> bool {
-    // Building and dropping rows as the list moves changes no pixel a scroll layer holds.
-    with_tree(|t| t.scroll_layer.virtualizing = true);
-    let changed = sync_rows(state, parent, item);
-    with_tree(|t| t.scroll_layer.virtualizing = false);
-    changed
-}
-
-fn sync_rows<V: View>(state: &Rc<State>, parent: Option<Owner>, item: &dyn Fn(usize) -> V) -> bool {
     let (viewport, content) = (state.viewport, state.content);
     // Where are we? A list that isn't in a window yet (or any more) has nothing to do.
     let info = with_tree(|t| {
@@ -381,16 +373,21 @@ fn sync_rows<V: View>(state: &Rc<State>, parent: Option<Owner>, item: &dyn Fn(us
             owner.dispose();
             with_tree(|t| {
                 if t.exists(node) {
+                    // A row that is dropped leaves its pixels in the scroll tiles.
+                    t.scroll_layers.virtualizing = true;
                     t.remove_subtree(node);
+                    t.scroll_layers.virtualizing = false;
                 }
             });
             changed = true;
         }
     }
+    let mut fresh = Vec::new();
     for i in lo..hi {
         if state.built.borrow().contains_key(&i) {
             continue;
         }
+        fresh.push(i);
         let owner = match parent {
             Some(p) if !p.is_disposed() => p.with(Owner::new),
             _ => Owner::new_root(),
@@ -400,7 +397,11 @@ fn sync_rows<V: View>(state: &Rc<State>, parent: Option<Owner>, item: &dyn Fn(us
         // Rows entering from above must also precede the existing rows for keyboard
         // navigation and accessibility, since those follow tree order.
         let position = state.built.borrow().range(..i).count();
-        with_tree(|t| t.insert_child(content, position, node));
+        with_tree(|t| {
+            t.scroll_layers.virtualizing = true;
+            t.insert_child(content, position, node);
+            t.scroll_layers.virtualizing = false;
+        });
         state.built.borrow_mut().insert(i, (owner, node));
         if let Some(f) = state.on_built.borrow().clone() {
             f(i, node);
@@ -421,6 +422,9 @@ fn sync_rows<V: View>(state: &Rc<State>, parent: Option<Owner>, item: &dyn Fn(us
                 && !(t.base_of(node).position == Position::Absolute
                     && t.base_of(node).inset.top == length(y))
             {
+                // A new row is no change to the scroll tiles (the rows around it stay where
+                // they are); one that moves is.
+                t.scroll_layers.virtualizing = fresh.contains(&i);
                 t.set_base(node, move |s| {
                     s.position = Position::Absolute;
                     s.inset = taffy::Rect {
@@ -430,8 +434,24 @@ fn sync_rows<V: View>(state: &Rc<State>, parent: Option<Owner>, item: &dyn Fn(us
                         bottom: auto(),
                     };
                 });
+                t.scroll_layers.virtualizing = false;
                 changed = true;
             }
+        }
+        // Tiles are rendered where rows exist, and rows that come back may have other data.
+        let offset = if t.exists(content) {
+            f64::from(t.layout_of(content).location.y)
+        } else {
+            0.0
+        };
+        t.scroll_layer_realized(viewport, offset + state.top(lo), offset + state.top(hi));
+        for i in &fresh {
+            let top = offset + state.top(*i);
+            t.scroll_layer_damage(
+                viewport,
+                top,
+                top + state.height_of(*i).max(state.avg.get()),
+            );
         }
     });
     changed

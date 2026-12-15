@@ -46,7 +46,6 @@ struct Uploaded {
 
 struct Layer {
     id: TextureId,
-    data_id: u64,
     _texture: wgpu::Texture,
 }
 
@@ -72,8 +71,8 @@ struct Images {
     #[cfg(feature = "video")]
     videos: HashMap<u64, VideoTexture>,
     bindings: vello_gpu::TextureBindings,
-    /// A scroll area's content, rendered once (`scroll_layer`): drawn as an image of this identity.
-    layer: Option<Layer>,
+    /// The tiles of scroll areas (`scroll_layer`), by the identity of the image they are drawn as.
+    layers: HashMap<u64, Layer>,
     bytes: usize,
     frame: u64,
     next_id: u64,
@@ -92,7 +91,7 @@ impl Images {
             #[cfg(feature = "video")]
             videos: HashMap::new(),
             bindings: vello_gpu::TextureBindings::new(),
-            layer: None,
+            layers: HashMap::new(),
             bytes: 0,
             frame: 0,
             next_id: 1,
@@ -107,9 +106,7 @@ impl Images {
         brush: &ImageBrush,
     ) -> (Image, Affine) {
         let image = &brush.image;
-        if let Some(layer) = &self.layer
-            && layer.data_id == image.data.id()
-        {
+        if let Some(layer) = self.layers.get(&image.data.id()) {
             let source = ImageSource::external_texture(layer.id, TextureRegion::Full, true);
             return (
                 Image {
@@ -516,14 +513,23 @@ impl GpuRenderer {
         let id = TextureId(self.images.next_id);
         self.images.next_id += 1;
         self.images.bindings.insert(id, view);
-        if let Some(old) = self.images.layer.replace(Layer {
-            id,
+        if let Some(old) = self.images.layers.insert(
             data_id,
-            _texture: texture,
-        }) {
+            Layer {
+                id,
+                _texture: texture,
+            },
+        ) {
             self.images.bindings.remove(old.id);
         }
         Ok(())
+    }
+
+    /// Gives back the texture drawn as the image `data_id`.
+    pub(crate) fn retire_layer(&mut self, data_id: u64) {
+        if let Some(old) = self.images.layers.remove(&data_id) {
+            self.images.bindings.remove(old.id);
+        }
     }
 
     fn submit(&self, encoder: wgpu::CommandEncoder) {
@@ -748,6 +754,34 @@ pub(crate) fn offscreen(scene: &Scene, width: u32, height: u32) -> Option<Result
         gpu.render_and_read(width.max(1), height.max(1), |gpu, view, w, h| {
             gpu.render(scene, view, w, h)
         })
+    })
+}
+
+/// Like [`offscreen`], after rendering the scroll tiles in `builds` into textures (the `bool`s
+/// say which succeeded) and freeing the ones in `retired`; the frame can draw them.
+#[cfg(all(test, feature = "testing", not(target_arch = "wasm32")))]
+pub(crate) fn offscreen_with_tiles(
+    scene: &Scene,
+    builds: &[crate::scroll_layer::Build],
+    retired: &[u64],
+    width: u32,
+    height: u32,
+) -> Option<(Result<Vec<u8>, Error>, Vec<bool>)> {
+    with_offscreen_gpu(|gpu| {
+        for id in retired {
+            gpu.retire_layer(*id);
+        }
+        let built: Vec<bool> = builds
+            .iter()
+            .map(|b| {
+                gpu.build_layer(&b.scene, b.width, b.height, b.data_id)
+                    .is_ok()
+            })
+            .collect();
+        let pixels = gpu.render_and_read(width.max(1), height.max(1), |gpu, view, w, h| {
+            gpu.render(scene, view, w, h)
+        });
+        (pixels, built)
     })
 }
 

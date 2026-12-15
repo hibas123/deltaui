@@ -70,8 +70,17 @@ impl Stats {
                 bytes as f64 / (1024.0 * 1024.0)
             )
         };
+        let tiles = crate::tree::with_tree(|tree| std::mem::take(&mut tree.scroll_layers.counts));
+        let tiles = if tiles.from_tiles + tiles.live == 0 {
+            String::new()
+        } else {
+            format!(
+                " | scroll tiles/s: drawn {} live {} rendered {} changes {}",
+                tiles.from_tiles, tiles.live, tiles.rendered, tiles.changes
+            )
+        };
         let line = format!(
-            "deltaui {}: {} frames/s | per frame: scene {:.2} ms, render {:.2} ms | frame gap avg {:.1} max {:.1} ms{cache}",
+            "deltaui {}: {} frames/s | per frame: scene {:.2} ms, render {:.2} ms | frame gap avg {:.1} max {:.1} ms{cache}{tiles}",
             renderer(),
             (n / elapsed.as_secs_f64()).round() as u32,
             ms(self.scene),

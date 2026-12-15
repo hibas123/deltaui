@@ -115,7 +115,7 @@ def main():
     run.add_argument("--cache", action="store_true",
                      help="parity: DeltaUI's rows are .cached() sections (the HTML side is unchanged)")
     run.add_argument("--layer", action="store_true",
-                     help="parity: the native gallery draws its scroll area from a retained texture (DELTAUI_SCROLL_LAYER=1)")
+                     help="parity: DeltaUI draws its scroll areas from retained tiles (DELTAUI_SCROLL_LAYER=1 native, layers=on in the Wasm page)")
     run.add_argument("--width", type=int, default=3840, help="parity: virtual output width in device pixels")
     run.add_argument("--height", type=int, default=2160)
     run.add_argument("--hz", type=int, default=120, help="parity: refresh rate of the virtual output")

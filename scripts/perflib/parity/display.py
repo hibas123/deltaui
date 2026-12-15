@@ -98,12 +98,13 @@ class VirtualDisplay:
 
     # -- processes --------------------------------------------------------------------------
 
-    def launch(self, argv, unit, env=None):
+    def launch(self, argv, unit, env=None, stderr=None):
         """Starts `argv` in the systemd scope `unit` on the virtual workspace; returns the cgroup path."""
         assert re.fullmatch(r"[A-Za-z0-9_.-]+", unit), unit
         exports = "".join(f"{k}={shlex.quote(str(v))} " for k, v in (env or {}).items())
         cmd = (f"systemd-run --user --scope --quiet --unit={unit} --collect "
-               f"env {exports}{' '.join(shlex.quote(str(a)) for a in argv)}")
+               f"env {exports}{' '.join(shlex.quote(str(a)) for a in argv)}"
+               + (f" 2>>{shlex.quote(str(stderr))}" if stderr else ""))
         lua(f'hl.exec_cmd([==[sh -c {shlex.quote(cmd)}]==], {{workspace="{self.workspace} silent", '
             f'fullscreen=true}}) return "ok"')
         self.units.append(f"{unit}.scope")

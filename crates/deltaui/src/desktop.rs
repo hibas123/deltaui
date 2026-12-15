@@ -508,9 +508,8 @@ impl Host {
             );
             t.frame_into(win, scale, &mut scene);
             t.clear_dirty_for(win);
-            (t.raster_cache.take_upload(win), t.scroll_layer.take_build())
+            t.raster_cache.take_upload(win)
         });
-        let (preload, layer) = preload;
         let scene_time = t0.elapsed();
         let t1 = Instant::now();
         let hw = &mut self.windows[index];
@@ -518,11 +517,7 @@ impl Host {
             if let Some(image) = preload {
                 backend.preload_image(&image);
             }
-            if let Some(build) = layer
-                && backend.build_layer(&build)
-            {
-                with_tree(|t| t.scroll_layer.built(build));
-            }
+            backend.sync_layers(win);
             if let Err(e) = backend.render(&*window, &mut scene, phys.width, phys.height) {
                 hw.failed_frames += 1;
                 if hw.failed_frames == 1 {

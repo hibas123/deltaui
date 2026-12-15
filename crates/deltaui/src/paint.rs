@@ -134,6 +134,7 @@ impl Tree {
         self.step_motion();
         self.layout(win);
         self.raster_cache.begin_frame(win);
+        self.scroll_layers.begin_frame(win);
         out.clear();
         #[cfg(feature = "debug-overlay")]
         crate::debug::begin_frame();
@@ -443,11 +444,13 @@ impl Tree {
                 xf == Affine::scale(scale)
                     && self.paint_scroll_layer(
                         id,
-                        abs,
-                        l.scroll_height() as f64,
-                        (drawn_x, drawn_y),
-                        at,
-                        scale,
+                        &crate::scroll_layer::LayerPaint {
+                            abs,
+                            content_height: l.scroll_height() as f64,
+                            drawn: (drawn_x, drawn_y),
+                            at,
+                            scale,
+                        },
                         out,
                     )
             });

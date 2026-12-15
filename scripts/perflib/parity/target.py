@@ -113,7 +113,7 @@ def _measure(args, hc, dist, scenarios, profile, unit, port, state):
             scenario=scenarios, seconds=args.seconds or 6, warmup=args.warmup, repeat=1, order_offset=_runs, gpu=args.gpu,
             refresh=min(args.hz, PRESENT_HZ), prime_sections=False, android=False, real_window=True, launcher=launcher,
             idle_seconds=args.idle_seconds, width=args.width, height=args.height, dpr=args.dpr,
-            url_extra="&cache=on" if args.cache else "")
+            url_extra=("&cache=on" if args.cache else "") + ("&layers=on" if getattr(args, "layer", False) else ""))
         try:
             with hc.browser(opts, page_port) as (ws, version):
                 state["browser"] = version
@@ -162,8 +162,10 @@ def _measure_native(args, scenarios, state):
                 VirtualDisplay(args.width, args.height, args.hz, scale=args.dpr) as display:
             log = Path(tmp) / "log"
             unit = f"perf-parity-native-{os.getpid()}"
-            cgroup = display.launch([binary], unit, env={
-                "DELTAUI_COMPARE": scenario, "DELTAUI_COMPARE_CACHE": int(args.cache), "DELTAUI_SCROLL_LAYER": int(getattr(args, "layer", False)), "DELTAUI_SCROLL_LAYER_LOG": os.environ.get("DELTAUI_SCROLL_LAYER_LOG", ""), "DELTAUI_COMPARE_LOG": log, "DELTAUI_APP_ID": CLASS + "-native",
+            stats = os.environ.get("DELTAUI_PARITY_STATS")  # the gallery's frame statistics go here
+            cgroup = display.launch([binary], unit, stderr=stats, env={**({"DELTAUI_FRAME_STATS": 1} if stats else {}),
+                **dict(kv.split("=", 1) for kv in os.environ.get("DELTAUI_PARITY_ENV", "").split(",") if "=" in kv),
+                "DELTAUI_COMPARE": scenario, "DELTAUI_COMPARE_CACHE": int(args.cache), "DELTAUI_SCROLL_LAYER": int(getattr(args, "layer", False)), "DELTAUI_COMPARE_LOG": log, "DELTAUI_APP_ID": CLASS + "-native",
                 "DELTAUI_COMPARE_WARMUP": args.warmup, "DELTAUI_COMPARE_SECONDS": seconds,
                 "DELTAUI_COMPARE_IDLE": args.idle_seconds})
             meter = Meter(cgroup)

@@ -224,6 +224,21 @@ impl Gpu {
         self.renderer.preload_image(image.brush());
     }
 
+    /// Renders the scroll tiles `win` asked for into textures and frees the ones it gave up.
+    pub(crate) fn sync_layers(&mut self, win: crate::tree::WinId) {
+        let (builds, retired) = crate::tree::with_tree(|t| t.scroll_layers.take_work(win));
+        for id in retired {
+            self.renderer.retire_layer(id);
+        }
+        for build in builds {
+            let ok = self
+                .renderer
+                .build_layer(&build.scene, build.width, build.height, build.data_id)
+                .is_ok();
+            crate::tree::with_tree(|t| t.scroll_layers.finished(&build, ok));
+        }
+    }
+
     /// Draws `scene` and presents it. `on_done` runs when the GPU has finished the frame.
     pub(crate) fn render(
         &mut self,

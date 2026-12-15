@@ -632,6 +632,7 @@ impl Host {
             if let Some(image) = preload {
                 backend.preload_image(&image);
             }
+            backend.sync_layers(win);
             if let Err(e) = backend.render(&*surface, &mut scene, w, h) {
                 self.failed_frames += 1;
                 if self.failed_frames == 1 {

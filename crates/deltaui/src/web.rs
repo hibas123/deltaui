@@ -385,7 +385,11 @@ fn request_frame() {
 #[cfg(feature = "web-gpu")]
 fn start_gpu() {
     use crate::web_gpu::{self, Choice};
-    let mut choice = Choice::from_url(&window_().location().search().unwrap_or_default());
+    let search = window_().location().search().unwrap_or_default();
+    if search.contains("layers=on") {
+        crate::scroll_layer::enable();
+    }
+    let mut choice = Choice::from_url(&search);
     // Without a choice in the URL, the app's (`App::renderer`).
     if choice == Choice::Auto && crate::app::renderer() == crate::Renderer::Cpu {
         choice = Choice::Off;
@@ -1192,6 +1196,13 @@ impl Shell {
         if let (Some(gpu), Some(image)) = (self.gpu.as_mut(), preload) {
             gpu.preload_image(&image);
         }
+        #[cfg(feature = "web-gpu")]
+        match self.gpu.as_mut() {
+            Some(gpu) => gpu.sync_layers(self.win),
+            None => with_tree(|t| t.scroll_layers.give_up(self.win)),
+        }
+        #[cfg(not(feature = "web-gpu"))]
+        with_tree(|t| t.scroll_layers.give_up(self.win));
         #[cfg(not(feature = "web-gpu"))]
         let _ = preload;
         self.present(&mut scene, w, h);

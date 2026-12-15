@@ -21,7 +21,9 @@ pub(crate) struct Gpu {
     config: wgpu::SurfaceConfiguration,
     device: wgpu::Device,
     queue: wgpu::Queue,
-    target_view: wgpu::TextureView,
+    /// What the renderer draws into before it is copied to the swap chain; none when it draws
+    /// into the swap chain directly (`Rgba8Unorm`, the format the renderer is built for).
+    target_view: Option<wgpu::TextureView>,
     blitter: wgpu::util::TextureBlitter,
     renderer: crate::render::GpuRenderer,
     pub(crate) adapter_name: String,
@@ -330,12 +332,19 @@ impl Gpu {
             None => Warm::create(instance, Some(&surface))?,
         };
         let caps = surface.get_capabilities(&adapter);
-        let format = caps.formats.iter().copied().find(|f| {
-            matches!(
-                f,
-                wgpu::TextureFormat::Rgba8Unorm | wgpu::TextureFormat::Bgra8Unorm
-            )
-        })?;
+        let format = caps
+            .formats
+            .iter()
+            .copied()
+            .find(|f| *f == wgpu::TextureFormat::Rgba8Unorm)
+            .or_else(|| {
+                caps.formats
+                    .iter()
+                    .copied()
+                    .find(|f| *f == wgpu::TextureFormat::Bgra8Unorm)
+            })?;
+        let direct = format == wgpu::TextureFormat::Rgba8Unorm
+            && std::env::var_os("DELTAUI_NO_DIRECT").is_none();
         let alpha_mode = if transparent {
             caps.alpha_modes
                 .iter()
@@ -367,7 +376,7 @@ impl Gpu {
             color_space: wgpu::SurfaceColorSpace::Auto,
         };
         surface.configure(&device, &config);
-        let target_view = make_target(&device, config.width, config.height);
+        let target_view = (!direct).then(|| make_target(&device, config.width, config.height));
         let blitter = wgpu::util::TextureBlitter::new(&device, format);
         if let Some(e) = errors.take() {
             crate::crash::diag!(
@@ -402,7 +411,13 @@ impl Gpu {
         self.config.width = size.0.max(1);
         self.config.height = size.1.max(1);
         self.surface.configure(&self.device, &self.config);
-        self.target_view = make_target(&self.device, self.config.width, self.config.height);
+        if self.target_view.is_some() {
+            self.target_view = Some(make_target(
+                &self.device,
+                self.config.width,
+                self.config.height,
+            ));
+        }
     }
 
     pub(crate) fn render(
@@ -440,21 +455,26 @@ impl Gpu {
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("frame"),
             });
+        let frame_view = frame
+            .texture
+            .create_view(&wgpu::TextureViewDescriptor::default());
         self.renderer
-            .render_encode(scene, &self.target_view, w, h, &mut enc)
+            .render_encode(
+                scene,
+                self.target_view.as_ref().unwrap_or(&frame_view),
+                w,
+                h,
+                &mut enc,
+            )
             .map_err(|e| e.to_string())?;
         #[cfg(target_os = "android")]
         if crate::android::cover_pending() {
             crate::android::mark("render: vello done");
         }
-        self.blitter.copy(
-            &self.device,
-            &mut enc,
-            &self.target_view,
-            &frame
-                .texture
-                .create_view(&wgpu::TextureViewDescriptor::default()),
-        );
+        if let Some(target) = &self.target_view {
+            self.blitter
+                .copy(&self.device, &mut enc, target, &frame_view);
+        }
         self.queue.submit([enc.finish()]);
         self.renderer.evict();
         #[cfg(target_os = "android")]
@@ -606,21 +626,41 @@ impl Backend {
         }
     }
 
-    /// Renders a scroll layer into a texture; false if this renderer can't.
-    pub(crate) fn build_layer(&mut self, build: &crate::scroll_layer::Build) -> bool {
-        match self {
-            Backend::Gpu(gpu) => gpu
-                .renderer
-                .build_layer(&build.scene, build.width, build.height, build.data_id)
-                .is_ok(),
-            Backend::Cpu(_) => false,
+    /// Renders the scroll tiles `win` asked for into textures and frees the ones it gave up.
+    pub(crate) fn sync_layers(&mut self, win: crate::tree::WinId) {
+        let (builds, retired) = crate::tree::with_tree(|t| t.scroll_layers.take_work(win));
+        if builds.is_empty() && retired.is_empty() {
+            return;
+        }
+        if let Backend::Gpu(gpu) = self {
+            for id in retired {
+                gpu.renderer.retire_layer(id);
+            }
+        }
+        for build in builds {
+            let ok = match self {
+                Backend::Gpu(gpu) => gpu
+                    .renderer
+                    .build_layer(&build.scene, build.width, build.height, build.data_id)
+                    .is_ok(),
+                Backend::Cpu(_) => false,
+            };
+            crate::tree::with_tree(|t| t.scroll_layers.finished(&build, ok));
         }
     }
 
     /// The renderer and the adapter it draws with, for the frame statistics.
     pub(crate) fn describe(&self) -> String {
         match self {
-            Backend::Gpu(g) => format!("gpu ({})", g.adapter_name),
+            Backend::Gpu(g) => format!(
+                "gpu ({}{})",
+                g.adapter_name,
+                if g.target_view.is_none() {
+                    ", direct"
+                } else {
+                    ""
+                }
+            ),
             Backend::Cpu(_) => "cpu".to_owned(),
         }
     }
