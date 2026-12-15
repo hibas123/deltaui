@@ -193,12 +193,28 @@ takes 17.5 to 14.1 ms/s on inventory and 33 MB of memory. An empty scene costs 5
 so the rest is Vello filling the viewport with images; skipping the clear, or telling Vello that
 a tile is opaque, changed nothing. What is left on the GPU is a dedicated pass for the tiles.
 
-On the Pixel-class device (Adreno 660, `scripts/perf.py run android`, inventory page, same
-session): CPU load 75.4 → 70.4 %, janky frames 1.6 → 0.8 %, render 3.6 → 3.1 ms. Only 29–65 % of
-the frames are drawn from tiles there (touch hover/press changes and the outer scroll area drop
-them); the 70–90 ms frame gaps seen with tiles are present without them as well.
-`DELTAUI_SCROLL_LAYER_TRACE=1` adds a per-area line to the frame statistics and traces what
-invalidates tiles.
+A write that changes paint only (hover, press, a colour in motion) drops just the tiles it overlaps
+(`scroll_layer_region`: the node's box, grown by 60 px for a shadow); anything that touches layout
+(structure, text, a changed taffy style) still drops all tiles of the areas around it, as does a
+node that is transformed or draws outside its box. A frame that lacks some tiles is drawn from the
+others, and the children are painted only inside the bands of the missing ones (`Layered::Partial`).
+An area that contains another tiled area (an app page around a list) is drawn live: the list inside
+scrolls on its own and would invalidate it every frame.
+
+On the phone (Adreno 660, `scripts/perf.py run android`, inventory page, swipes, one session, 2 runs):
+CPU load 78.2 → 67.8 %, render 3.80 → 2.39 ms per frame, janky frames 0 % in both; the share of
+frames drawn from tiles went from 41 % (whole-area invalidation, nested outer area) to 85 %.
+(Single runs show 70–90 ms frame gaps and 1–3 % janky frames with tiles on *and* off; they are the
+device, not the tiles.) `DELTAUI_SCROLL_LAYER_TRACE=<n>` adds a per-area line to the frame
+statistics and prints what invalidates all tiles of an area.
+
+A dedicated pass for the tiles was tried and dropped: Vello renders what is painted before the tiles,
+one render pass draws the tile textures as rectangles (blended over), and a second Vello run
+(`TargetInit::SrcOver`) draws what comes after. It was pixel-identical to the single scene, but the
+GPU time on the desktop did not change (19.4 against 18.5 ms/s, one RX 7900 XTX at 4K) and on the
+phone the extra passes and submissions cost CPU (render 2.5 → 3.7 ms, CPU load 67.8 → 75.8 %). The
+image fill is not what the GPU spends its time on; the full-frame clear and write are, and one
+submission per frame is cheaper than three.
 
 Wasm in Chromium (WebGPU), inventory, one session: HTML 76.6 ms/s CPU and 9.3 GPU, DeltaUI 279.5 / 28.7
 without tiles and 158.0 / 24.9 with `layers=on` (3.65× → 2.06× of the DOM's CPU). The idle cost of
