@@ -760,6 +760,16 @@ impl Style {
             || self.variants.iter().any(|(_, s)| s.draws_outside())
     }
 
+    /// Whether a node with this style may be drawn moved, scaled or rotated, in any state.
+    pub(crate) fn transforms(&self) -> bool {
+        self.translate.is_some()
+            || self.scale.is_some()
+            || self.rotate.is_some()
+            || self.enter.as_ref().is_some_and(|s| s.transforms())
+            || self.exit.as_ref().is_some_and(|s| s.transforms())
+            || self.variants.iter().any(|(_, s)| s.transforms())
+    }
+
     /// Whether this style sets opacity or a transform.
     pub(crate) fn has_layer(&self) -> bool {
         self.opacity.is_some()

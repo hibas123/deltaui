@@ -852,6 +852,7 @@ impl Tree {
         self.taffy
             .insert_child_at_index(parent, index, child)
             .unwrap();
+        self.scroll_layer_layout(parent);
         self.node_mut(parent).children.insert(index, child);
         self.node_mut(child).parent = Some(parent);
         self.node_mut(parent).scene = None;
@@ -920,6 +921,7 @@ impl Tree {
         let mut children = std::mem::take(&mut self.node_mut(parent).children);
         children.splice(start..start + len, kids.iter().copied());
         self.taffy.set_children(parent, &children).unwrap();
+        self.scroll_layer_layout(parent);
         self.node_mut(parent).children = children;
         for k in kids {
             if self.node(*k).parent.is_none() {
@@ -938,6 +940,7 @@ impl Tree {
             let all = self.descendants(id);
             self.drop_interaction_state(&all);
             let _ = self.taffy.remove_child(p, id);
+            self.scroll_layer_layout(p);
             self.node_mut(p).children.retain(|c| *c != id);
             self.node_mut(p).scene = None;
             self.node_mut(id).parent = None;
@@ -950,6 +953,7 @@ impl Tree {
             return;
         };
         let _ = self.taffy.remove_child(p, id);
+        self.scroll_layer_layout(p);
         self.node_mut(p).children.retain(|c| *c != id);
         let to = to.min(self.node(p).children.len());
         self.taffy.insert_child_at_index(p, to, id).unwrap();
@@ -1400,6 +1404,7 @@ impl Tree {
         }
         if self.taffy.style(id).map(|old| *old != s).unwrap_or(true) {
             self.taffy.set_style(id, s).unwrap();
+            self.scroll_layer_layout(id);
             self.note_dirty(id);
         }
     }
@@ -1651,6 +1656,7 @@ impl Tree {
     /// The node's measured size changed (custom leaf): lay out again.
     pub fn invalidate_layout(&mut self, id: NodeId) {
         if self.exists(id) {
+            self.scroll_layer_layout(id);
             self.node_mut(id).scene = None;
             let _ = self.taffy.mark_dirty(id);
         }
@@ -1658,6 +1664,7 @@ impl Tree {
 
     /// Shapes all text again (fonts were registered: glyphs that were missing may exist now).
     pub(crate) fn reshape_all(&mut self) {
+        self.scroll_layers.changed_all();
         let wins = self.wins.len();
         for w in 0..wins {
             if !self.window_alive(w) {
@@ -1687,6 +1694,7 @@ impl Tree {
             return;
         }
         self.taffy.mark_dirty(id).unwrap();
+        self.scroll_layer_layout(id);
         self.node_mut(id).scene = None;
     }
 
@@ -1703,6 +1711,7 @@ impl Tree {
             return;
         }
         self.taffy.mark_dirty(id).unwrap();
+        self.scroll_layer_layout(id);
         self.node_mut(id).scene = None;
     }
 
@@ -1728,6 +1737,7 @@ impl Tree {
             return;
         }
         self.taffy.mark_dirty(id).unwrap();
+        self.scroll_layer_layout(id);
         self.node_mut(id).scene = None;
     }
 
@@ -1762,6 +1772,7 @@ impl Tree {
             b.overflow.x = ox;
         });
         self.taffy.mark_dirty(id).unwrap();
+        self.scroll_layer_layout(id);
         self.node_mut(id).scene = None;
     }
 

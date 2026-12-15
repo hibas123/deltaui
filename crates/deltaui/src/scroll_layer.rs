@@ -112,6 +112,8 @@ struct Area {
     realized: Option<(f64, f64)>,
     /// The renderer can't make tiles.
     disabled: bool,
+    /// Another tiled area is inside it: that one scrolls on its own, and this one is drawn live.
+    nested: bool,
     /// What happened to it since the statistics were last taken.
     counts: Counts,
 }
@@ -133,6 +135,7 @@ impl Area {
             tiles: BTreeMap::new(),
             realized: None,
             disabled: false,
+            nested: false,
             counts: Counts::default(),
         }
     }
@@ -145,6 +148,8 @@ pub(crate) struct Counts {
     pub(crate) from_tiles: u32,
     /// Frames whose scroll area was drawn from its children.
     pub(crate) live: u32,
+    /// Frames drawn from tiles, with the children painted where a tile was missing.
+    pub(crate) mixed: u32,
     /// Tiles rendered.
     pub(crate) rendered: u32,
     /// Times the content below a tiled area changed.
@@ -211,6 +216,47 @@ impl ScrollLayers {
         self.retire_all(id);
     }
 
+    /// What is between `top` and `bottom` (logical pixels from the area's top) changed: the tiles
+    /// that show it are out of date, the others are not.
+    fn changed_region(&mut self, id: NodeId, top: f64, bottom: f64) {
+        let frame = self.frame;
+        let Some(area) = self.areas.get_mut(&id) else {
+            return;
+        };
+        let scale = f64::from_bits(area.shape.2);
+        let height = f64::from(area.tile_height);
+        if scale <= 0.0 || height <= 0.0 {
+            return self.changed(id);
+        }
+        let hit: Vec<u32> = area
+            .tiles
+            .keys()
+            .copied()
+            .filter(|i| {
+                let t0 = f64::from(*i) * height / scale;
+                let t1 = (f64::from(*i) + 1.0) * height / scale;
+                t0 < bottom && top < t1
+            })
+            .collect();
+        if hit.is_empty() {
+            return;
+        }
+        self.counts.changes += 1;
+        area.counts.changes += 1;
+        area.generation += 1;
+        let win = area.win;
+        let mut young = false;
+        for i in hit {
+            if let Some(tile) = area.tiles.remove(&i) {
+                young |= frame.saturating_sub(tile.frame) < CHURN_FRAMES;
+                self.retired.push((win, tile.data_id));
+            }
+        }
+        if young {
+            area.wait = (area.wait * 2).min(MAX_WAIT);
+        }
+    }
+
     /// Every area is out of date (a theme, a font, the whole window).
     pub(crate) fn changed_all(&mut self) {
         if self.trace > 0 {
@@ -236,12 +282,13 @@ impl ScrollLayers {
         let mut out = String::new();
         for (id, area) in &mut self.areas {
             let c = std::mem::take(&mut area.counts);
-            if c.from_tiles + c.live > 0 {
+            if c.from_tiles + c.mixed + c.live > 0 {
                 out += &format!(
-                    "\n  area {id:?} {}x{}: drawn {} live {} rendered {} changes {} wait {}",
+                    "\n  area {id:?} {}x{}: drawn {} mixed {} live {} rendered {} changes {} wait {}",
                     area.shape.0,
                     area.shape.1,
                     c.from_tiles,
+                    c.mixed,
                     c.live,
                     c.rendered,
                     c.changes,
@@ -335,6 +382,21 @@ impl ScrollLayers {
     }
 }
 
+/// How a scroll area is drawn this frame.
+pub(crate) enum Layered {
+    /// From its children.
+    No,
+    /// From tiles alone: the children are skipped.
+    All,
+    /// From tiles, except the bands (logical `y0..y1` in the window) whose tiles are missing:
+    /// the children are painted there, clipped.
+    Partial(Vec<(f64, f64)>),
+}
+
+fn layers_nested(layers: &ScrollLayers, area: NodeId) -> bool {
+    layers.areas.get(&area).is_some_and(|a| a.nested)
+}
+
 /// What is painted of a scroll area: its box and offset, in logical pixels.
 pub(crate) struct LayerPaint {
     pub(crate) abs: Rect,
@@ -345,8 +407,72 @@ pub(crate) struct LayerPaint {
 }
 
 impl Tree {
-    /// A change was written to `id`: the tiles of the scroll areas around it are out of date.
+    /// A paint change was written to `id`: the tiles it is in are out of date.
     pub(crate) fn scroll_layer_note(&mut self, id: NodeId) {
+        self.scroll_layer_write(id, false);
+    }
+
+    /// The layout around `id` changed (size, structure, text): the content of the scroll areas
+    /// around it may have moved, and all their tiles are out of date.
+    pub(crate) fn scroll_layer_layout(&mut self, id: NodeId) {
+        self.scroll_layer_write(id, true);
+    }
+
+    /// Where the paint of `id` can change within scroll area `area`, as logical pixels from the
+    /// area's top, or `None` if that is not known (it moves, or draws outside its box).
+    fn scroll_layer_region(&self, id: NodeId, area: NodeId) -> Option<(f64, f64)> {
+        let get = |n: NodeId| {
+            self.nodes
+                .get(crate::tree::ix(n))?
+                .as_ref()
+                .filter(|x| x.id == n)
+        };
+        let mut region = id;
+        let mut at = Some(id);
+        while let Some(n) = at {
+            if n == area {
+                break;
+            }
+            let node = get(n)?;
+            if node.style.transforms() {
+                return None;
+            }
+            // What is below a clip stays in its box.
+            if n == id && (!node.painted || (node.ink_below && !node.clip)) {
+                return None;
+            }
+            // Something that scrolls inside is clipped to its own box.
+            if n != id && self.is_scroll_area(n) {
+                region = n;
+            }
+            at = node.parent;
+        }
+        get(region)?;
+        let (a, r) = (self.layout_of(area), self.layout_of(region));
+        let node = self.node(region);
+        let glow = if node.style.shadow.is_some() || node.style.text_shadow.is_some() {
+            60.0
+        } else {
+            2.0
+        };
+        let top = f64::from(r.location.y - a.location.y);
+        Some((top - glow, top + f64::from(r.size.height) + glow))
+    }
+
+    /// Whether `id` is below `ancestor`.
+    fn is_inside(&self, id: NodeId, ancestor: NodeId) -> bool {
+        let mut at = self.nodes.get(crate::tree::ix(id)).and_then(|n| n.as_ref());
+        while let Some(node) = at {
+            match node.parent {
+                Some(p) if p == ancestor => return true,
+                Some(p) => at = self.nodes.get(crate::tree::ix(p)).and_then(|n| n.as_ref()),
+                None => return false,
+            }
+        }
+        false
+    }
+
+    fn scroll_layer_write(&mut self, id: NodeId, layout: bool) {
         let layers = &mut self.scroll_layers;
         if layers.areas.is_empty() || layers.painting || layers.virtualizing {
             return;
@@ -375,33 +501,49 @@ impl Tree {
             }
         }
         for area in hit {
-            self.scroll_layers.trace_seen += 1;
-            if self.scroll_layers.trace > 0
-                && self.scroll_layers.trace_seen.is_multiple_of(25)
-                && self
-                    .scroll_layers
-                    .areas
-                    .get(&area)
-                    .is_some_and(|a| !a.tiles.is_empty())
-            {
-                self.scroll_layers.trace -= 1;
-                self.scroll_layers.trace_left -= 1;
-                let what = self.nodes.get(crate::tree::ix(id)).and_then(|n| n.as_ref()).map(|n| {
-                    format!(
-                        "role {:?} tag {:?} label {:?} hot {} active {} scroll {:?} children {}",
-                        n.role, n.tag, n.label, n.hot, n.active, n.scroll, n.children.len()
-                    )
-                });
-                let line = format!(
-                    "scroll tiles: write to {id:?} ({what:?}) drops the tiles of {area:?}\n{}",
-                    std::backtrace::Backtrace::force_capture()
-                );
-                #[cfg(target_os = "android")]
-                crate::android::log(&line);
-                #[cfg(not(target_os = "android"))]
-                eprintln!("{line}");
+            if layers_nested(&self.scroll_layers, area) {
+                continue;
             }
-            self.scroll_layers.changed(area);
+            let region = if layout {
+                None
+            } else {
+                self.scroll_layer_region(id, area)
+            };
+            if region.is_none() {
+                self.scroll_layers.trace_seen += 1;
+                if self.scroll_layers.trace > 0 && self.scroll_layers.trace_seen.is_multiple_of(25)
+                {
+                    self.scroll_layers.trace -= 1;
+                    self.scroll_layers.trace_left -= 1;
+                    let what = self
+                        .nodes
+                        .get(crate::tree::ix(id))
+                        .and_then(|n| n.as_ref())
+                        .map(|n| {
+                            format!(
+                                "role {:?} label {:?} hot {} active {} children {}",
+                                n.role,
+                                n.label,
+                                n.hot,
+                                n.active,
+                                n.children.len()
+                            )
+                        });
+                    let line = format!(
+                        "scroll tiles: {} write to {id:?} ({what:?}) drops all tiles of {area:?}\n{}",
+                        if layout { "layout" } else { "paint" },
+                        std::backtrace::Backtrace::force_capture()
+                    );
+                    #[cfg(target_os = "android")]
+                    crate::android::log(&line);
+                    #[cfg(not(target_os = "android"))]
+                    eprintln!("{line}");
+                }
+            }
+            match region {
+                Some((top, bottom)) => self.scroll_layers.changed_region(area, top, bottom),
+                None => self.scroll_layers.changed(area),
+            }
         }
     }
 
@@ -452,14 +594,14 @@ impl Tree {
         id: NodeId,
         p: &LayerPaint,
         out: &mut Scene,
-    ) -> bool {
+    ) -> Layered {
         use crate::pixel_grid::whole;
         #[cfg(feature = "debug-overlay")]
         if crate::debug::on() {
-            return false;
+            return Layered::No;
         }
         let Some(win) = self.window_of(id) else {
-            return false;
+            return Layered::No;
         };
         let scale = p.scale;
         let (Some(_), Some(_), Some(vw), Some(vh), Some(shown)) = (
@@ -469,7 +611,7 @@ impl Tree {
             whole(p.abs.height() * scale),
             whole(p.drawn.1 * scale),
         ) else {
-            return false;
+            return Layered::No;
         };
         if p.abs.width() < MIN_AREA
             || p.abs.height() < MIN_AREA
@@ -477,7 +619,7 @@ impl Tree {
             || p.drawn.0 != 0.0
             || shown < 0.0
         {
-            return false;
+            return Layered::No;
         }
         let (vw, vh, shown) = (vw as u32, vh as u32, shown as u32);
         let content = (p.content_height.max(p.abs.height()) * scale).ceil() as u32;
@@ -488,9 +630,23 @@ impl Tree {
             .entry(id)
             .or_insert_with(|| Area::new(win, frame));
         if area.disabled {
-            return false;
+            return Layered::No;
         }
         area.last_used = frame;
+        let inner: Vec<NodeId> = layers.areas.keys().copied().filter(|a| *a != id).collect();
+        let nested = inner.into_iter().any(|a| self.is_inside(a, id));
+        let layers = &mut self.scroll_layers;
+        let area = layers.areas.get_mut(&id).unwrap();
+        if nested != area.nested {
+            area.nested = nested;
+            if nested {
+                layers.retire_all(id);
+            }
+        }
+        if nested {
+            return Layered::No;
+        }
+        let area = layers.areas.get_mut(&id).unwrap();
         let shape = (vw, vh, scale.to_bits());
         if area.shape != shape {
             area.shape = shape;
@@ -514,25 +670,44 @@ impl Tree {
 
         let first = shown / height;
         let last = (shown + vh - 1) / height;
-        let all_ready = (first..=last).all(|i| area.tiles.get(&i).is_some_and(|t| t.ready));
-        let drawn = all_ready && content > 0;
-        if !drawn {
-            layers.counts.live += 1;
-            area.counts.live += 1;
+        let ready = |area: &Area, i: u32| area.tiles.get(&i).is_some_and(|t| t.ready);
+        let n_ready = (first..=last).filter(|i| ready(area, *i)).count();
+        let total = (last - first + 1) as usize;
+        let drawn = content > 0 && n_ready == total;
+        let mixed = content > 0 && n_ready > 0 && n_ready < total;
+        let mut bands: Vec<(f64, f64)> = Vec::new();
+        if drawn || mixed {
+            for i in first..=last {
+                if let Some(tile) = area.tiles.get(&i).filter(|t| t.ready) {
+                    imaging::Painter::new(&mut *out).draw_image(
+                        &tile.brush,
+                        Affine::translate((
+                            p.abs.x0 * scale,
+                            p.abs.y0 * scale + f64::from(i * height) - f64::from(shown),
+                        )),
+                    );
+                } else {
+                    // The viewport's part of the tile, in logical pixels of the window.
+                    let y0 = (f64::from(i * height) - f64::from(shown)).max(0.0);
+                    let y1 = (f64::from((i + 1) * height) - f64::from(shown)).min(f64::from(vh));
+                    match bands.last_mut() {
+                        Some(last) if last.1 == p.abs.y0 + y0 / scale => {
+                            last.1 = p.abs.y0 + y1 / scale
+                        }
+                        _ => bands.push((p.abs.y0 + y0 / scale, p.abs.y0 + y1 / scale)),
+                    }
+                }
+            }
         }
         if drawn {
             layers.counts.from_tiles += 1;
             area.counts.from_tiles += 1;
-            for i in first..=last {
-                let tile = &area.tiles[&i];
-                imaging::Painter::new(&mut *out).draw_image(
-                    &tile.brush,
-                    Affine::translate((
-                        p.abs.x0 * scale,
-                        p.abs.y0 * scale + f64::from(i * height) - f64::from(shown),
-                    )),
-                );
-            }
+        } else if mixed {
+            layers.counts.mixed += 1;
+            area.counts.mixed += 1;
+        } else {
+            layers.counts.live += 1;
+            area.counts.live += 1;
         }
 
         // Tiles to keep: the viewport and a viewport of margin on each side.
@@ -554,7 +729,13 @@ impl Tree {
         // The next tile to render: what the viewport shows first, then what the scroll is
         // heading to.
         // A frame that is drawn live is the expensive one: leave it some room between the tiles.
-        let gap = if drawn { 1 } else { 3 };
+        let gap = if drawn {
+            1
+        } else if mixed {
+            2
+        } else {
+            3
+        };
         if area.stable >= area.wait
             && frame.saturating_sub(area.last_build) >= gap
             && !layers.builds.iter().any(|b| b.area == id)
@@ -595,7 +776,13 @@ impl Tree {
                 self.render_tile(id, win, p, index, (vw, content));
             }
         }
-        drawn
+        if drawn {
+            Layered::All
+        } else if mixed {
+            Layered::Partial(bands)
+        } else {
+            Layered::No
+        }
     }
 
     fn render_tile(
@@ -801,6 +988,70 @@ mod tests {
         FORCED.set(Some(false));
         let live = frame(&mut harness, 1.0).unwrap();
         FORCED.set(None);
+        assert_ne!(differs(&before.unwrap(), &after), 0, "the change shows");
+        assert_eq!(differs(&after, &live), 0, "and matches the live content");
+    }
+
+    /// A paint change in one row drops the tiles that show it and no others: the frame after it
+    /// is drawn from the other tiles and the live row, and looks like the live content.
+    #[test]
+    fn a_paint_change_drops_only_its_tiles() {
+        FORCED.set(Some(true));
+        let tint = signal(false);
+        let mut harness = Harness::with_size(SIZE.0, SIZE.1, move || {
+            scroll(
+                column(
+                    (0..60)
+                        .map(|i| {
+                            text(format!("Row {i}"))
+                                .style(move |s| {
+                                    s.height(40.0).background(if i == 10 && tint.get() {
+                                        Color::from_rgb8(220, 40, 40)
+                                    } else {
+                                        Color::WHITE
+                                    })
+                                })
+                                .build()
+                        })
+                        .collect::<Vec<_>>(),
+                )
+                .style(|s| s.gap(0.0)),
+            )
+        });
+        let mut before = None;
+        for _ in 0..16 {
+            before = frame(&mut harness, 1.0);
+            if before.is_none() {
+                FORCED.set(None);
+                return;
+            }
+        }
+        let kept = with_tree(|t| {
+            t.scroll_layers
+                .areas
+                .values()
+                .map(|a| a.tiles.len())
+                .sum::<usize>()
+        });
+        tint.set(true);
+        with_tree(|t| t.scroll_layers.counts = Default::default());
+        let after = frame(&mut harness, 1.0).unwrap();
+        let counts = with_tree(|t| t.scroll_layers.counts);
+        let left = with_tree(|t| {
+            t.scroll_layers
+                .areas
+                .values()
+                .map(|a| a.tiles.len())
+                .sum::<usize>()
+        });
+        FORCED.set(Some(false));
+        let live = frame(&mut harness, 1.0).unwrap();
+        FORCED.set(None);
+        assert!(
+            left > 0 && left < kept,
+            "some tiles stay ({left} of {kept})"
+        );
+        assert_eq!(counts.mixed, 1, "drawn from tiles and the live row");
         assert_ne!(differs(&before.unwrap(), &after), 0, "the change shows");
         assert_eq!(differs(&after, &live), 0, "and matches the live content");
     }

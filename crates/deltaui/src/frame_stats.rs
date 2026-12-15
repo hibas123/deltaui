@@ -79,12 +79,12 @@ impl Stats {
             };
             (std::mem::take(&mut layers.counts), areas)
         });
-        let tiles = if tiles.from_tiles + tiles.live == 0 {
+        let tiles = if tiles.from_tiles + tiles.mixed + tiles.live == 0 {
             String::new()
         } else {
             format!(
-                " | scroll tiles/s: drawn {} live {} rendered {} changes {}",
-                tiles.from_tiles, tiles.live, tiles.rendered, tiles.changes
+                " | scroll tiles/s: drawn {} mixed {} live {} rendered {} changes {}",
+                tiles.from_tiles, tiles.mixed, tiles.live, tiles.rendered, tiles.changes
             )
         };
         let line = format!(

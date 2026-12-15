@@ -22,7 +22,7 @@ LINE = re.compile(r"deltaui (?:gpu|cpu|no renderer).*?: (\d+) frames/s \| per fr
                   r"render ([\d.]+) ms \| frame gap avg ([\d.]+) max ([\d.]+)")
 CACHE = re.compile(r"cached sections/frame: hit ([\d.]+) live ([\d.]+) unaligned ([\d.]+) "
                    r"rejected ([\d.]+), ([\d.]+) MiB")
-TILES = re.compile(r"scroll tiles/s: drawn (\d+) live (\d+) rendered (\d+) changes (\d+)")
+TILES = re.compile(r"scroll tiles/s: drawn (\d+) mixed (\d+) live (\d+) rendered (\d+) changes (\d+)")
 PAUSE_MS = 150
 IDLE_SECONDS = 4
 
@@ -150,7 +150,7 @@ def frame_stats(dev, prefix, metrics):
     frames = scene = render = 0.0
     cache = [0.0] * 5
     cache_frames = 0.0
-    tiles = [0, 0, 0, 0]
+    tiles = [0, 0, 0, 0, 0]
     tile_lines = 0
     for line in log.splitlines():
         m = LINE.search(line)
@@ -171,8 +171,9 @@ def frame_stats(dev, prefix, metrics):
     metrics.add(f"{prefix}/scene", scene / frames, "ms", gate=False)
     metrics.add(f"{prefix}/render", render / frames, "ms", gate=False)
     if tile_lines:
-        drawn, live, rendered, changes = tiles
-        metrics.add(f"{prefix}/tiles-drawn", 100 * drawn / ((drawn + live) or 1), "%", better="higher", gate=False)
+        drawn, mixed, live, rendered, changes = tiles
+        metrics.add(f"{prefix}/tiles-drawn", 100 * drawn / ((drawn + mixed + live) or 1), "%", better="higher", gate=False)
+        metrics.add(f"{prefix}/tiles-mixed", 100 * mixed / ((drawn + mixed + live) or 1), "%", gate=False)
         metrics.add(f"{prefix}/tiles-rendered", rendered / tile_lines, "/s", gate=False)
         metrics.add(f"{prefix}/tiles-changes", changes / tile_lines, "/s", gate=False)
     if cache_frames:

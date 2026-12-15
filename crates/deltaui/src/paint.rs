@@ -437,27 +437,51 @@ impl Tree {
                 outer_band
             };
         }
-        let layered_children = scroll_area
+        let tiles = if scroll_area
             && tile.is_none()
             && crate::scroll_layer::enabled()
-            && crate::pixel_grid::uniform_scale(xf).is_some_and(|scale| {
-                xf == Affine::scale(scale)
-                    && self.paint_scroll_layer(
-                        id,
-                        &crate::scroll_layer::LayerPaint {
-                            abs,
-                            content_height: l.scroll_height() as f64,
-                            drawn: (drawn_x, drawn_y),
-                            at,
-                            scale,
-                        },
-                        out,
-                    )
-            });
-        if !layered_children {
-            for i in 0..self.node(id).children.len() {
-                let c = self.node(id).children[i];
-                self.paint_node(c, child_origin, at, child_clip, xf, out, tile);
+            && let Some(scale) = crate::pixel_grid::uniform_scale(xf)
+            && xf == Affine::scale(scale)
+        {
+            self.paint_scroll_layer(
+                id,
+                &crate::scroll_layer::LayerPaint {
+                    abs,
+                    content_height: l.scroll_height() as f64,
+                    drawn: (drawn_x, drawn_y),
+                    at,
+                    scale,
+                },
+                out,
+            )
+        } else {
+            crate::scroll_layer::Layered::No
+        };
+        match tiles {
+            crate::scroll_layer::Layered::All => {}
+            crate::scroll_layer::Layered::No => {
+                for i in 0..self.node(id).children.len() {
+                    let c = self.node(id).children[i];
+                    self.paint_node(c, child_origin, at, child_clip, xf, out, tile);
+                }
+            }
+            // Tiles are drawn: what they lack is painted from the children, within its bands.
+            crate::scroll_layer::Layered::Partial(bands) => {
+                for (y0, y1) in bands {
+                    let band = Rect::new(abs.x0, y0, abs.x1, y1);
+                    Painter::new(&mut *out).push_fill_clip_transformed(band, xf);
+                    let clip = Rect::new(
+                        band.x0.max(child_clip.x0),
+                        band.y0.max(child_clip.y0),
+                        band.x1.min(child_clip.x1),
+                        band.y1.min(child_clip.y1),
+                    );
+                    for i in 0..self.node(id).children.len() {
+                        let c = self.node(id).children[i];
+                        self.paint_node(c, child_origin, at, clip, xf, out, tile);
+                    }
+                    Painter::new(&mut *out).pop_clip();
+                }
             }
         }
         self.raster_cache.band = outer_band;
