@@ -200,6 +200,10 @@ them); the 70–90 ms frame gaps seen with tiles are present without them as wel
 `DELTAUI_SCROLL_LAYER_TRACE=1` adds a per-area line to the frame statistics and traces what
 invalidates tiles.
 
+Wasm in Chromium (WebGPU), inventory, one session: HTML 76.6 ms/s CPU and 9.3 GPU, DeltaUI 279.5 / 28.7
+without tiles and 158.0 / 24.9 with `layers=on` (3.65× → 2.06× of the DOM's CPU). The idle cost of
+both is the same (about 20 ms/s).
+
 Needs `chromium`, `trunk` (for `--build`), Hyprland and `python3-websockets`. Unit tests of the
 parts that need no display: `cd scripts && python3 -m unittest discover -s . -p test_parity.py -t .`.
 
