@@ -15,7 +15,9 @@ android {
     ndkVersion = "27.2.12479018"
 
     defaultConfig {
-        applicationId = "dev.hibas.deltaui.gallery"
+        // A suffix installs a second copy beside the published one (benchmarks of a build that
+        // is signed with another key): `DELTAUI_APP_ID_SUFFIX=.perf android/build.sh ...`.
+        applicationId = "dev.hibas.deltaui.gallery" + (System.getenv("DELTAUI_APP_ID_SUFFIX") ?: "")
         minSdk = 26
         targetSdk = 35
         // `android/build.sh` passes the version code and name.

@@ -74,7 +74,9 @@ struct Images {
 }
 
 impl Images {
-    const MAX_BYTES: usize = 64 * 1024 * 1024;
+    /// 64 MiB for the images apps draw, plus the snapshots of the scroll cache, which are
+    /// uploaded ahead of time and would otherwise be the first to be evicted unseen.
+    const MAX_BYTES: usize = 64 * 1024 * 1024 + crate::raster_cache::PIXEL_BUDGET;
 
     fn new(max_dim: u32) -> Self {
         Self {

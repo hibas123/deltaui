@@ -258,6 +258,12 @@ macro_rules! modifiers {
                 $crate::view::Modify::modify(self, |m| m.wrap($crate::view::apply::clip))
             }
 
+            /// Lets the view reuse its rendered pixels while it scrolls. See
+            /// [`ViewExt::cached`](crate::ViewExt::cached).
+            pub fn cached(self) -> Self {
+                $crate::view::Modify::modify(self, |m| m.wrap($crate::view::apply::cached))
+            }
+
             /// Records the view's node in `r`, to ask for its rectangle. See
             /// [`ViewExt::node_ref`](crate::ViewExt::node_ref).
             pub fn node_ref(self, r: &$crate::NodeRef) -> Self {
@@ -521,6 +527,30 @@ pub trait ViewExt: View + Sized {
         Modified::new(self).clip()
     }
 
+    /// Lets the view reuse its rendered pixels while it scrolls: a snapshot, made when the UI is
+    /// idle, replaces drawing the view and everything in it again. Worth it for a card or a few
+    /// rows that are expensive to draw and rarely change. The view clips (like [`clip`](Self::clip)),
+    /// needs a solid, opaque background and no rounded corners or border of its own (put rounded
+    /// cards and other decoration inside it), and is painted normally while it holds the focus, is
+    /// animating, changes or has no snapshot yet. Input and accessibility use the live widgets.
+    ///
+    /// Sizes in multiples of 8 logical pixels are whole device pixels at every common display
+    /// scale. See [`cached_scroll_section`](crate::cached_scroll_section) for the budget and
+    /// the details of when a snapshot is used.
+    ///
+    /// ```no_run
+    /// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
+    /// # use deltaui::prelude::*;
+    /// # fn main() { let _ = {
+    /// container(card(text("Account details")))
+    ///     .style(|s| s.fill_width().background(theme().background))
+    ///     .cached()
+    /// # }; }
+    /// ```
+    fn cached(self) -> Modified<Self> {
+        Modified::new(self).cached()
+    }
+
     /// Records the view's node in `r`; [`NodeRef::rect`] then says where the view is.
     ///
     /// ```no_run
@@ -697,6 +727,11 @@ pub mod apply {
                 t.set_text_overflow(element.id, crate::text::Overflow::Clip);
             }
         });
+        element
+    }
+
+    pub fn cached(element: Element) -> Element {
+        with_tree(|t| t.set_cached(element.id));
         element
     }
 

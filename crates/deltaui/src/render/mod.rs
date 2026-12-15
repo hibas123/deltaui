@@ -186,10 +186,13 @@ fn pixel_aligned_rect(transform: Affine, rect: Rect) -> Option<Rect> {
         return None;
     }
     let rect = transform.transform_rect_bbox(rect);
-    [rect.x0, rect.y0, rect.x1, rect.y1]
-        .into_iter()
-        .all(|edge| edge.fract() == 0.0)
-        .then_some(rect)
+    // Edges that only differ by rounding error from whole pixels are on the pixel grid.
+    Some(Rect::new(
+        crate::pixel_grid::whole(rect.x0)?,
+        crate::pixel_grid::whole(rect.y0)?,
+        crate::pixel_grid::whole(rect.x1)?,
+        crate::pixel_grid::whole(rect.y1)?,
+    ))
 }
 
 /// Streams recorded `imaging` commands into a [`Backend`].

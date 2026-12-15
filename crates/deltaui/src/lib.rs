@@ -70,6 +70,7 @@ mod paint_util;
 #[cfg(feature = "permission")]
 pub mod permission;
 pub mod persist;
+mod pixel_grid;
 #[cfg(all(
     unix,
     not(any(

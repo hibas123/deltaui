@@ -85,10 +85,32 @@ samples, the comparison uses the median.
   page (`DeltauiActivity.applyEnvExtras`); a release build ignores them. Keep the phone awake,
   unlocked and cool: thermal throttling moves results more than most code changes.
 
+## Scroll cache (`.cached()`)
+
+`DELTAUI_CACHE=1` makes the rows of the inventory page `.cached()` sections; with
+`DELTAUI_FRAME_STATS` (the android swipe runs set it) the `cache-*` metrics say how the sections
+were drawn: from a snapshot (`hit`), live, off the device-pixel grid (`unaligned`) or not eligible
+(`rejected`: rows that just came into view are drawn live once, so a scrolling virtual list always
+has some). A phone's own copy of the gallery with another signature is installed beside it with
+`DELTAUI_APP_ID_SUFFIX=.perf scripts/perf.py run android --install --package dev.hibas.deltaui.gallery.perf`.
+
+OnePlus 9 Pro (120 Hz, scale 4), inventory page, real swipes, median of 3 runs of 12 s:
+
+| | scene ms | render ms | CPU load | hit / unaligned / rejected / live | cache MiB | PSS MB |
+|---|---:|---:|---:|---|---:|---:|
+| no cache | 0.32 | 4.38 | 84 % | | | 187 |
+| `.cached()` rows | 0.43 | 3.44 | 74 % | 82 / 0 / 14 / 5 % | 17.7 | 204 |
+| `.cached()` rows, scroll offsets not snapped to device pixels | 0.30 | 5.90 | 94 % | 0.5 / 86 / 13 / 0 % | 17.7 | 208 |
+
+Both run at 120 fps without jank: the page is not frame-time bound on this phone, so the gain is
+CPU and battery headroom (about 18 % of the frame's CPU time), not frames. Without snapping the
+cache hardly ever applies and costs more than it saves.
+
 ## A/B runs of an experiment
 
-Settings that only exist for experiments go along to the app: `DELTAUI_LIVE=0|1` and
-`VELLO_NO_OP_CACHE=1` (the desktop and android targets forward them; Hyprland and the intent
+Settings that only exist for experiments go along to the app: `DELTAUI_LIVE=0|1`,
+`DELTAUI_CACHE=1` (the inventory page's rows become `.cached()` sections; the frame statistics
+then count them by outcome) and `VELLO_NO_OP_CACHE=1` (the desktop and android targets forward them; Hyprland and the intent
 extras start the app with their own environment, so a variable set in your shell is otherwise lost).
 For example the cache of path operations in the Vello fork, off versus on, on the same build:
 `VELLO_NO_OP_CACHE=1 scripts/perf.py run desktop --pages bench --repeat 3`. The web has no

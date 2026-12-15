@@ -14,9 +14,24 @@ pub fn inventory() -> impl View {
             style { fill_width, gap: 8.0 },
             text(t("nav.inventory")).font_size(26.0).bold(),
             segmented(count, [(ITEM_COUNT, "250"), (10 * ITEM_COUNT, "2 500")]),
-            virtual_list(count, move |index| inventory_card(index, selected))
+            virtual_list(count, move |index| inventory_row(index, selected))
                 .style(move |s| s.fill_width().height((window.size().height - 180.0).max(200.0))),
         }
+    }
+}
+
+/// The card, in a section that keeps its pixels while the list scrolls with `DELTAUI_CACHE=1`
+/// (experiments: the same build with and without, see docs/performance.md).
+fn inventory_row(index: usize, selected: Signal<Option<usize>>) -> deltaui::AnyView {
+    static CACHED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let card = inventory_card(index, selected);
+    if *CACHED.get_or_init(|| std::env::var("DELTAUI_CACHE").is_ok_and(|v| v == "1")) {
+        container(card)
+            .style(|s| s.fill_width().background(theme().background))
+            .cached()
+            .into_any()
+    } else {
+        card.into_any()
     }
 }
 

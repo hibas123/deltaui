@@ -33,6 +33,7 @@ const LATE: &[&str] = &[
     "flex_equal",
     "keep_focus",
     "clip",
+    "cached",
     "node_ref",
     "on_width",
     "accessible_name",

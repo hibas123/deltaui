@@ -4,6 +4,20 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## 0.6.24 - 2026-12-15
+
+### Added
+- `.cached()` marks any container as a section that reuses its rendered pixels while it scrolls (`cached_scroll_section` is a container with it). The frame statistics (`DELTAUI_FRAME_STATS`) count cached sections per frame by outcome: drawn from a snapshot, drawn live, off the pixel grid, not eligible.
+
+### Changed
+- Scrolled content is drawn on whole device pixels. The stored scroll offset stays exact, so flings and input are unchanged. Text no longer shimmers at fractional offsets, and `cached_scroll_section` keeps using its snapshot while a list flings, not only at rest.
+- Cached sections and rectangular clips accept edges that differ from a device pixel by rounding error only.
+- Sections inside a clipping container (a card with `.clip()`) in a scroll area are warmed ahead of the scroll like others.
+- Snapshot textures are uploaded one per frame instead of dropping all but the last, and the GPU image cache makes room for the scroll cache's pixels so they are not evicted before they are drawn.
+
+### Fixed
+- A snapshot that fails to rasterize (or whose thread panics) is remembered without an image and no longer queued again every frame.
+
 ## 0.6.23 - 2026-12-15
 
 ### Added

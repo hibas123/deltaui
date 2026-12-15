@@ -20,6 +20,8 @@ from .result import Metrics, ROOT
 PAGES = ["lists", "inventory", "table", "visuals", "canvas", "bench"]
 LINE = re.compile(r"deltaui (?:gpu|cpu|no renderer).*?: (\d+) frames/s \| per frame: scene ([\d.]+) ms, "
                   r"render ([\d.]+) ms \| frame gap avg ([\d.]+) max ([\d.]+)")
+CACHE = re.compile(r"cached sections/frame: hit ([\d.]+) live ([\d.]+) unaligned ([\d.]+) "
+                   r"rejected ([\d.]+), ([\d.]+) MiB")
 PAUSE_MS = 150
 IDLE_SECONDS = 4
 
@@ -55,7 +57,7 @@ def start(dev, package, page, extras):
     cmd = ["am", "start", "-W", "-n", f"{package}/dev.hibas.deltaui.gallery.MainActivity",
            "--es", "env_DELTAUI_PAGE", page]
     # Settings for an experiment (`VELLO_NO_OP_CACHE=1`) go along to the app.
-    extras = {**extras, **{k: os.environ[k] for k in ("VELLO_NO_OP_CACHE",) if k in os.environ}}
+    extras = {**extras, **{k: os.environ[k] for k in ("VELLO_NO_OP_CACHE", "DELTAUI_CACHE") if k in os.environ}}
     for k, v in extras.items():
         cmd += ["--es", f"env_{k}", str(v)]
     out = dev.sh(*cmd)
@@ -76,7 +78,10 @@ def pss_mb(dev, package):
 def swipe_page(dev, package, page, seconds, metrics, screen):
     w, h = (int(v) for v in screen.split("x"))
     # The bench page is a dashboard fed by live data: it only is the page it is with the data on.
-    startup = start(dev, package, page, {"DELTAUI_LIVE": os.environ.get("DELTAUI_LIVE", "1")} if page == "bench" else {})
+    extras = {"DELTAUI_FRAME_STATS": 1}
+    if page == "bench":
+        extras["DELTAUI_LIVE"] = os.environ.get("DELTAUI_LIVE", "1")
+    startup = start(dev, package, page, extras)
     prefix = f"android/swipe/{page}"
     if startup:
         metrics.add(f"{prefix}/start", startup, "ms")
@@ -104,6 +109,7 @@ def swipe_page(dev, package, page, seconds, metrics, screen):
             dev.sh("input", "swipe", str(w // 2), str(a), str(w // 2), str(b), "600")
             a, b = b, a
 
+    dev.adb("logcat", "-c")
     thread = threading.Thread(target=scroll)
     thread.start()
     time.sleep(1.5)
@@ -116,6 +122,7 @@ def swipe_page(dev, package, page, seconds, metrics, screen):
     pss = pss_mb(dev, package)
     stop.set()
     thread.join()
+    frame_stats(dev, prefix, metrics)
     present = sorted(int(r.split()[1]) for r in rows[1:] if len(r.split()) == 3 and 0 < int(r.split()[1]) < 10**18)
     gaps = sorted((b - a) / 1e6 for a, b in zip(present, present[1:]))
     d = [g for g in gaps if g < PAUSE_MS]
@@ -133,6 +140,37 @@ def swipe_page(dev, package, page, seconds, metrics, screen):
     metrics.add(f"{prefix}/cpu-load", 100 * cpu_ms / (wall * 1000), "%")
     if pss:
         metrics.add(f"{prefix}/pss", pss, "MB")
+
+
+def frame_stats(dev, prefix, metrics):
+    """The app's own per-second statistics of the swiping: what a frame costs on this side of
+    the present, and (with `DELTAUI_CACHE=1`) how the scroll cache's sections were drawn."""
+    log = dev.adb("logcat", "-d")
+    frames = scene = render = 0.0
+    cache = [0.0] * 5
+    cache_frames = 0.0
+    for line in log.splitlines():
+        m = LINE.search(line)
+        if not m:
+            continue
+        n, sc, rd = float(m.group(1)), float(m.group(2)), float(m.group(3))
+        frames, scene, render = frames + n, scene + sc * n, render + rd * n
+        c = CACHE.search(line)
+        if c:
+            cache_frames += n
+            cache = [a + float(v) * n for a, v in zip(cache, c.groups())]
+    if frames < 10:
+        return
+    metrics.add(f"{prefix}/scene", scene / frames, "ms", gate=False)
+    metrics.add(f"{prefix}/render", render / frames, "ms", gate=False)
+    if cache_frames:
+        hit, live, unaligned, rejected, mib = (v / cache_frames for v in cache)
+        total = (hit + live + unaligned + rejected) or 1
+        metrics.add(f"{prefix}/cache-hit", 100 * hit / total, "%", better="higher", gate=False)
+        metrics.add(f"{prefix}/cache-unaligned", 100 * unaligned / total, "%", gate=False)
+        metrics.add(f"{prefix}/cache-rejected", 100 * rejected / total, "%", gate=False)
+        metrics.add(f"{prefix}/cache-live", 100 * live / total, "%", gate=False)
+        metrics.add(f"{prefix}/cache-mib", mib, "MiB", gate=False)
 
 
 def synthetic_page(dev, package, page, seconds, metrics):

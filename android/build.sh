@@ -75,5 +75,5 @@ echo "built $APK"
 if [ $INSTALL = 1 ]; then
   ADB=$ANDROID_HOME/platform-tools/adb
   $ADB install -r "$APK"
-  $ADB shell am start -n dev.hibas.deltaui.gallery/.MainActivity
+  $ADB shell am start -n dev.hibas.deltaui.gallery${DELTAUI_APP_ID_SUFFIX:-}/dev.hibas.deltaui.gallery.MainActivity
 fi

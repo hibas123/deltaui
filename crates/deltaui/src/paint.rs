@@ -305,6 +305,7 @@ impl Tree {
                         return;
                     }
                 } else {
+                    self.raster_cache.counts.unaligned += 1;
                     #[cfg(all(
                         target_arch = "wasm32",
                         feature = "web-gpu",
@@ -325,6 +326,8 @@ impl Tree {
                     }
                     self.raster_cache.prepare(capture, None);
                 }
+            } else {
+                self.raster_cache.counts.rejected += 1;
             }
         }
         let at = self.unrounded_below(at, id);
@@ -411,10 +414,12 @@ impl Tree {
             self.after_paint_motion(id);
         }
         let scroll = self.node(id).scroll;
-        let child_origin = Vec2::new(abs.x0 - scroll.0, abs.y0 - scroll.1);
+        // Scrolled content moves in whole device pixels, whatever the fling's sub-pixel progress.
+        let (drawn_x, drawn_y) = crate::pixel_grid::scroll_offset(scroll, xf);
+        let child_origin = Vec2::new(abs.x0 - drawn_x, abs.y0 - drawn_y);
         let scroll_area = clips && visible && self.is_scroll_area(id);
         let outer_band = self.raster_cache.band;
-        if tile.is_none() && clips && self.raster_cache.sections != 0 {
+        if tile.is_none() && self.raster_cache.sections != 0 {
             self.raster_cache.band = if scroll_area && let Some(win) = self.window_of(id) {
                 let viewport = child_clip;
                 let extent = Vec2::new(l.scroll_width() as f64, l.scroll_height() as f64);
@@ -422,8 +427,13 @@ impl Tree {
                     self.raster_cache
                         .scroll_band(win, id, viewport, scroll.into(), extent),
                 )
-            } else {
+            } else if own.is_some() || self.node(id).cache_raster {
+                // The band is in layout coordinates: a transformed subtree has left them, and
+                // a section is drawn whole or not at all, so nothing in it is scrolling in.
                 None
+            } else {
+                // Plain containers, clipping or not, keep the space of the scroll area around them.
+                outer_band
             };
         }
         for i in 0..self.node(id).children.len() {

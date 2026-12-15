@@ -15,7 +15,8 @@ use crate::properties::Background;
 use crate::tree::{Tree, WinId, after_tree, with_tree};
 use crate::widgets::{ImageSource, MAX_IMAGE_SIDE};
 
-const PIXEL_BUDGET: usize = 48 * 1024 * 1024;
+/// The pixels the cache keeps. The GPU's image cache makes room for them on top of its own.
+pub(crate) const PIXEL_BUDGET: usize = 48 * 1024 * 1024;
 const MAX_TILE_BYTES: usize = 6 * 1024 * 1024;
 const MAX_ENTRIES: usize = 64;
 const MAX_PENDING: usize = 16;
@@ -94,20 +95,18 @@ impl Capture {
         {
             return None;
         }
-        let scale = xf.as_coeffs()[0];
-        if !scale.is_finite() || scale <= 0.0 || xf != Affine::scale(scale) {
+        let scale = crate::pixel_grid::uniform_scale(xf)?;
+        if xf != Affine::scale(scale) {
             return None;
         }
         let offset = bounds.origin().to_vec2() * scale;
         // A snapshot is local to the section. Its current screen position only matters when
         // displaying it, so even a fractional resting offset can be used to prepare a tile.
         let (width, height) = (
-            bounds.width().round() * scale,
-            bounds.height().round() * scale,
+            crate::pixel_grid::whole(bounds.width().round() * scale)?,
+            crate::pixel_grid::whole(bounds.height().round() * scale)?,
         );
-        if width.fract() != 0.0
-            || height.fract() != 0.0
-            || !(1.0..=f64::from(MAX_IMAGE_SIDE)).contains(&width)
+        if !(1.0..=f64::from(MAX_IMAGE_SIDE)).contains(&width)
             || !(1.0..=f64::from(MAX_IMAGE_SIDE)).contains(&height)
         {
             return None;
@@ -142,7 +141,13 @@ impl Capture {
             self.bounds.y1 * self.size.scale,
         ]
         .into_iter()
-        .all(|v| v.fract() == 0.0)
+        .all(|v| crate::pixel_grid::whole(v).is_some())
+    }
+
+    /// Where the snapshot is drawn: the section's origin, on the device pixel it is within
+    /// rounding error of when [`pixel_aligned`](Self::pixel_aligned).
+    fn drawn_at(self) -> Affine {
+        Affine::translate(self.offset.round())
     }
 
     fn record(self, tree: &mut Tree, out: &mut Scene, warming: bool) -> bool {
@@ -205,8 +210,22 @@ pub(crate) struct FractionalQuad {
     pub(crate) image: (u64, u32, u32),
 }
 
+/// What happened to the cached sections drawn since the last [`Cache::take_counts`], by outcome.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Counts {
+    /// Drawn from a snapshot.
+    pub(crate) hit: u32,
+    /// On a device pixel, but drawn live: no snapshot yet, or its content changed.
+    pub(crate) live: u32,
+    /// Not on a device pixel.
+    pub(crate) unaligned: u32,
+    /// Not eligible (focus, motion, rounded, translucent, too large, fractional size).
+    pub(crate) rejected: u32,
+}
+
 #[derive(Default)]
 pub(crate) struct Cache {
+    pub(crate) counts: Counts,
     #[cfg(all(target_arch = "wasm32", feature = "web-gpu", feature = "bench-raster"))]
     pub(crate) collect_fractional: bool,
     #[cfg(all(target_arch = "wasm32", feature = "web-gpu", feature = "bench-raster"))]
@@ -224,7 +243,8 @@ pub(crate) struct Cache {
     scrolling: HashMap<NodeId, ScrollHistory>,
     pub(crate) band: Option<Rect>,
     pub(crate) sections: usize,
-    uploads: HashMap<WinId, NodeId>,
+    /// Snapshots whose texture the host should create before they are drawn, oldest first.
+    uploads: VecDeque<(WinId, NodeId)>,
     scratch: Scene,
     bytes: usize,
     frame: u64,
@@ -254,6 +274,12 @@ impl Cache {
             .is_some_and(|entry| entry.size == capture.size && entry.image.is_some())
     }
 
+    /// The outcomes since the last call, and the bytes of snapshots held, for the statistics.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn take_counts(&mut self) -> (Counts, usize) {
+        (std::mem::take(&mut self.counts), self.bytes)
+    }
+
     pub(crate) fn begin_frame(&mut self, win: WinId) {
         #[cfg(all(target_arch = "wasm32", feature = "web-gpu", feature = "bench-raster"))]
         {
@@ -279,7 +305,7 @@ impl Cache {
         self.pending.retain(|c| c.win != win);
         self.ahead.retain(|(_, c)| c.win != win);
         self.scrolling.retain(|_, s| s.win != win);
-        self.uploads.remove(&win);
+        self.uploads.retain(|(w, _)| *w != win);
     }
 
     pub(crate) fn scroll_band(
@@ -325,7 +351,7 @@ impl Cache {
         self.evict(node);
         self.pending.retain(|capture| capture.node != node);
         self.ahead.retain(|(_, capture)| capture.node != node);
-        self.uploads.retain(|_, id| *id != node);
+        self.uploads.retain(|(_, id)| *id != node);
     }
 
     fn evict(&mut self, node: NodeId) {
@@ -366,9 +392,20 @@ impl Cache {
         }
     }
 
+    /// The next snapshot of `win` whose texture should exist before it scrolls into view. One per
+    /// call: uploads are spread over frames, and another frame follows while any are left.
     pub(crate) fn take_upload(&mut self, win: WinId) -> Option<ImageSource> {
-        let node = self.uploads.remove(&win)?;
-        self.entries.get(&node)?.image.clone()
+        loop {
+            let at = self.uploads.iter().position(|(w, _)| *w == win)?;
+            let (_, node) = self.uploads.remove(at)?;
+            let Some(image) = self.entries.get(&node).and_then(|e| e.image.clone()) else {
+                continue;
+            };
+            if self.uploads.iter().any(|(w, _)| *w == win) {
+                crate::frames::request_frame();
+            }
+            return Some(image);
+        }
     }
 
     fn can_evict(capture: Capture, entry: &Entry) -> bool {
@@ -429,6 +466,16 @@ impl Cache {
 }
 
 impl Tree {
+    /// Marks `id` as a section whose pixels may be reused while it scrolls. A section clips, so
+    /// that what it draws is what its snapshot holds.
+    pub(crate) fn set_cached(&mut self, id: NodeId) {
+        let node = self.node_mut(id);
+        node.clip = true;
+        if !std::mem::replace(&mut node.cache_raster, true) {
+            self.raster_cache.sections += 1;
+        }
+    }
+
     #[cfg(all(target_arch = "wasm32", feature = "web-gpu", feature = "bench-raster"))]
     pub(crate) fn fractional_quad(
         &mut self,
@@ -491,6 +538,7 @@ impl Tree {
             .get(&capture.node)
             .is_some_and(|e| e.size == capture.size)
         {
+            self.raster_cache.counts.live += 1;
             self.raster_cache.queue(capture, true);
             return false;
         }
@@ -500,22 +548,25 @@ impl Tree {
         let mut current = std::mem::take(&mut self.raster_cache.scratch);
         let eligible = capture.record(self, &mut current, false);
         if !eligible {
+            self.raster_cache.counts.rejected += 1;
             current.clear();
             self.raster_cache.scratch = current;
             return false;
         }
         let entry = self.raster_cache.entries.get_mut(&capture.node).unwrap();
         let unchanged = entry.source == current;
-        let transform = Affine::translate(capture.offset);
+        let transform = capture.drawn_at();
         if unchanged && let Some(image) = &entry.image {
             entry.used = capture.frame;
             Painter::new(out).draw_image(image.brush(), transform);
+            self.raster_cache.counts.hit += 1;
             #[cfg(feature = "bench-raster")]
             {
                 self.raster_cache.hits += 1;
             }
         } else {
             out.append_transformed(&current, transform);
+            self.raster_cache.counts.live += 1;
             if !unchanged {
                 self.raster_cache.queue(capture, true);
             }
@@ -618,8 +669,15 @@ async fn warm() {
                 );
                 tree.raster_cache.bytes += bytes;
                 if bytes != 0 {
-                    if capture.kind != CaptureKind::Visible {
-                        tree.raster_cache.uploads.insert(capture.win, capture.node);
+                    if capture.kind != CaptureKind::Visible
+                        && !tree
+                            .raster_cache
+                            .uploads
+                            .contains(&(capture.win, capture.node))
+                    {
+                        tree.raster_cache
+                            .uploads
+                            .push_back((capture.win, capture.node));
                     }
                     tree.mark_window_dirty(capture.win);
                 }
@@ -708,6 +766,168 @@ mod tests {
         });
     }
 
+    fn scaled_frame(win: WinId, scale: f64) -> Scene {
+        let mut scene = Scene::new();
+        with_tree(|tree| {
+            tree.resize(win, (120.0, 80.0), scale);
+            tree.frame_into(win, scale, &mut scene);
+        });
+        scene
+    }
+
+    fn warm(harness: &mut Harness, section: taffy::NodeId) {
+        harness.pump_until(Duration::from_secs(2), |_| {
+            with_tree(|tree| {
+                tree.raster_cache
+                    .entries
+                    .get(&section)
+                    .is_some_and(|e| e.image.is_some())
+            })
+        });
+    }
+
+    #[test]
+    fn scrolling_on_a_fractional_scale_stays_on_the_pixel_grid() {
+        let (mut section, mut list) = (None, None);
+        let mut harness = Harness::with_size(120, 80, || {
+            let tile = cached_scroll_section(text("Section"))
+                .style(|s| s.height(60.0).fill_width().background(Color::WHITE))
+                .build();
+            section = Some(tile.id());
+            let element = scroll(column((tile, empty().style(|s| s.height(180.0))))).build();
+            list = Some(element.id());
+            element
+        });
+        let (section, list, win) = (section.unwrap(), list.unwrap(), harness.window());
+        let _ = scaled_frame(win, 1.5);
+        warm(&mut harness, section);
+        assert!(has_tile(&scaled_frame(win, 1.5)));
+        // 13 logical pixels are 19.5 device pixels: the content is drawn at 20, and the
+        // sub-pixel progress of a fling in between does not reach the renderer.
+        for y in [13.0, 13.1, 13.3, 40.7] {
+            with_tree(|tree| tree.scroll_to(list, 0.0, y));
+            assert!(has_tile(&scaled_frame(win, 1.5)), "scrolled to {y}");
+        }
+        assert_eq!(
+            with_tree(|tree| tree.node(list).scroll.1),
+            40.7,
+            "the stored offset is exact"
+        );
+    }
+
+    #[test]
+    fn a_section_between_device_pixels_is_drawn_live() {
+        let (mut section, mut list) = (None, None);
+        let mut harness = Harness::with_size(120, 80, || {
+            let tile = cached_scroll_section(text("Section"))
+                .style(|s| s.height(60.0).fill_width().background(Color::WHITE))
+                .build();
+            section = Some(tile.id());
+            // Three logical pixels are 4.5 device pixels at 1.5.
+            let element = scroll(column((
+                empty().style(|s| s.height(3.0)),
+                tile,
+                empty().style(|s| s.height(180.0)),
+            )))
+            .style(|s| s.gap(0.0))
+            .build();
+            list = Some(element.id());
+            element
+        });
+        let (section, win) = (section.unwrap(), harness.window());
+        let _ = scaled_frame(win, 1.5);
+        warm(&mut harness, section);
+        assert!(!has_tile(&scaled_frame(win, 1.5)));
+    }
+
+    #[test]
+    fn finished_snapshots_are_uploaded_one_frame_at_a_time() {
+        let (mut sections, mut list) = (Vec::new(), None);
+        let mut harness = Harness::with_size(100, 100, || {
+            let rows = (0..12)
+                .map(|i| {
+                    let section = cached_scroll_section(text(format!("Section {i}")))
+                        .style(|s| s.height(40.0).fill_width().background(Color::WHITE))
+                        .build();
+                    sections.push(section.id());
+                    section
+                })
+                .collect::<Vec<_>>();
+            let element = scroll(column(rows).style(|s| s.gap(0.0))).build();
+            list = Some(element.id());
+            element
+        });
+        let (list, win) = (list.unwrap(), harness.window());
+        let _ = with_tree(|tree| tree.frame(win));
+        warm(&mut harness, sections[3]);
+        with_tree(|tree| tree.scroll_to(list, 0.0, 170.0));
+        let _ = with_tree(|tree| tree.frame(win));
+        warm(&mut harness, sections[7]);
+        with_tree(|tree| {
+            assert!(tree.raster_cache.take_upload(win).is_some());
+        });
+        assert!(
+            crate::frames::take_requested(),
+            "a frame follows while uploads are left"
+        );
+        with_tree(|tree| {
+            assert!(tree.raster_cache.take_upload(win).is_some());
+            assert!(tree.raster_cache.take_upload(win).is_none());
+        });
+        assert!(!crate::frames::take_requested());
+    }
+
+    #[test]
+    fn a_clipping_container_keeps_the_prefetch_band_of_its_scroll_area() {
+        let mut sections = Vec::new();
+        let harness = Harness::with_size(100, 100, || {
+            let rows = (0..12)
+                .map(|i| {
+                    let section = cached_scroll_section(text(format!("Section {i}")))
+                        .style(|s| s.height(40.0).fill_width().background(Color::WHITE))
+                        .build();
+                    sections.push(section.id());
+                    section
+                })
+                .collect::<Vec<_>>();
+            // A card that clips around the sections, as an app's grouped list does.
+            scroll(container(column(rows).style(|s| s.gap(0.0))).clip()).build()
+        });
+        let win = harness.window();
+        with_tree(|tree| {
+            let _ = tree.frame(win);
+            assert_eq!(tree.raster_cache.ahead.front().unwrap().1.node, sections[3]);
+        });
+    }
+
+    #[test]
+    fn the_cached_modifier_marks_any_container_once() {
+        let (mut section, mut list) = (None, None);
+        let mut harness = Harness::with_size(120, 80, || {
+            let tile = container(card(text("Section")))
+                .style(|s| s.height(60.0).fill_width().background(Color::WHITE))
+                .cached()
+                .cached()
+                .build();
+            section = Some(tile.id());
+            let element = scroll(column((tile, empty().style(|s| s.height(180.0))))).build();
+            list = Some(element.id());
+            element
+        });
+        let (section, win) = (section.unwrap(), harness.window());
+        with_tree(|tree| {
+            assert!(tree.node(section).clip && tree.node(section).cache_raster);
+            assert_eq!(tree.raster_cache.sections, 1);
+        });
+        let _ = with_tree(|tree| tree.frame(win));
+        warm(&mut harness, section);
+        assert!(has_tile(&with_tree(|tree| tree.frame(win))));
+        with_tree(|tree| {
+            tree.remove_subtree(list.unwrap());
+            assert_eq!(tree.raster_cache.sections, 0);
+        });
+    }
+
     #[test]
     fn raster_sections_keep_rendering_and_interaction_current() {
         let mut nodes = None;
@@ -760,8 +980,8 @@ mod tests {
         );
         with_tree(|tree| tree.scroll_to(list, 0.0, 13.5));
         assert!(
-            !has_tile(&frame()),
-            "fractional device position uses the live draw"
+            has_tile(&frame()),
+            "a fractional scroll offset is drawn on a whole device pixel"
         );
         with_tree(|tree| tree.scroll_to(list, 0.0, 0.0));
 
@@ -828,12 +1048,27 @@ async fn rasterize_idle(source: Scene, size: TileSize) -> (Scene, Option<ImageSo
 
 #[cfg(not(target_arch = "wasm32"))]
 async fn rasterize_idle(source: Scene, size: TileSize) -> (Scene, Option<ImageSource>) {
+    use std::sync::Arc;
+
+    let source = Arc::new(source);
     let (send, mut receive) = deltaui_reactive::ui_channel();
-    let _ = std::thread::Builder::new()
+    let worker = Arc::clone(&source);
+    let spawned = std::thread::Builder::new()
         .name("deltaui-raster".into())
         .spawn(move || {
-            let image = rasterize(&source, size);
-            let _ = send.send((source, image));
+            // A scene that fails to rasterize is remembered without an image, not retried.
+            let image =
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| rasterize(&worker, size)))
+                    .unwrap_or(None);
+            let _ = send.send(image);
         });
-    receive.recv().await.unwrap_or_default()
+    let image = if spawned.is_ok() {
+        receive.recv().await.flatten()
+    } else {
+        rasterize(&source, size)
+    };
+    (
+        Arc::try_unwrap(source).unwrap_or_else(|shared| (*shared).clone()),
+        image,
+    )
 }

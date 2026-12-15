@@ -56,8 +56,22 @@ impl Stats {
         let ms = |d: Duration| d.as_secs_f64() * 1000.0 / n;
         // `render` is encoding, submitting and presenting together (with the wait for the
         // surface); they aren't timed apart.
+        // Scroll-cache sections drawn in these frames, by outcome; nothing for apps without any.
+        let (counts, bytes) = crate::tree::with_tree(|tree| tree.raster_cache.take_counts());
+        let cache = if counts.hit + counts.live + counts.unaligned + counts.rejected == 0 {
+            String::new()
+        } else {
+            format!(
+                " | cached sections/frame: hit {:.1} live {:.1} unaligned {:.1} rejected {:.1}, {:.1} MiB",
+                f64::from(counts.hit) / n,
+                f64::from(counts.live) / n,
+                f64::from(counts.unaligned) / n,
+                f64::from(counts.rejected) / n,
+                bytes as f64 / (1024.0 * 1024.0)
+            )
+        };
         let line = format!(
-            "deltaui {}: {} frames/s | per frame: scene {:.2} ms, render {:.2} ms | frame gap avg {:.1} max {:.1} ms",
+            "deltaui {}: {} frames/s | per frame: scene {:.2} ms, render {:.2} ms | frame gap avg {:.1} max {:.1} ms{cache}",
             renderer(),
             (n / elapsed.as_secs_f64()).round() as u32,
             ms(self.scene),

@@ -67,6 +67,9 @@ pub fn container(child: impl IntoChild + 'static) -> ContainerView {
 }
 
 /// A clipped container that can reuse the pixels of a mostly static section while it scrolls.
+/// This is a container with [`.cached()`](crate::ViewExt::cached), for a view that has no
+/// container of its own to mark.
+///
 /// Give the container a solid, opaque background and put rounded cards, borders and other
 /// decoration inside it. Use one container per section, with the size of a few rows or a card.
 /// Its children remain available for pointer input, keyboard navigation and accessibility.
@@ -74,6 +77,11 @@ pub fn container(child: impl IntoChild + 'static) -> ContainerView {
 /// Eligible sections are warmed when the UI is idle. Scroll areas warm visible sections first,
 /// then nearby mounted sections in the direction of travel. Focused sections, sections whose edges
 /// fall between device pixels, and content with no current cached image are painted normally.
+///
+/// Scrolled content is drawn on whole device pixels, so a section keeps its snapshot while it
+/// scrolls. Whether its edges are on device pixels depends on the layout and the display's scale:
+/// a size in multiples of 8 logical pixels is whole at every common scale (1.25, 1.5, 1.75, 2.625,
+/// 2.75, 3.5 and the integer ones), and so is a position made of such sizes and gaps.
 /// A UI tree retains up to 48 MiB of snapshot pixels. Entries go away when their sections are
 /// removed. A virtual list can reuse an entry while that row is mounted.
 ///
@@ -87,12 +95,7 @@ pub fn container(child: impl IntoChild + 'static) -> ContainerView {
 pub fn cached_scroll_section(child: impl IntoChild + 'static) -> ContainerView {
     ContainerView::new(move || {
         let element = container(child).build();
-        with_tree(|t| {
-            let node = t.node_mut(element.id());
-            node.clip = true;
-            node.cache_raster = true;
-            t.raster_cache.sections += 1;
-        });
+        with_tree(|t| t.set_cached(element.id()));
         element
     })
 }
