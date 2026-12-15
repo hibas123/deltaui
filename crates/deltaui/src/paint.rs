@@ -436,9 +436,26 @@ impl Tree {
                 outer_band
             };
         }
-        for i in 0..self.node(id).children.len() {
-            let c = self.node(id).children[i];
-            self.paint_node(c, child_origin, at, child_clip, xf, out, tile);
+        let layered_children = scroll_area
+            && tile.is_none()
+            && crate::scroll_layer::enabled()
+            && crate::pixel_grid::uniform_scale(xf).is_some_and(|scale| {
+                xf == Affine::scale(scale)
+                    && self.paint_scroll_layer(
+                        id,
+                        abs,
+                        l.scroll_height() as f64,
+                        (drawn_x, drawn_y),
+                        at,
+                        scale,
+                        out,
+                    )
+            });
+        if !layered_children {
+            for i in 0..self.node(id).children.len() {
+                let c = self.node(id).children[i];
+                self.paint_node(c, child_origin, at, child_clip, xf, out, tile);
+            }
         }
         self.raster_cache.band = outer_band;
         if clips {
@@ -469,6 +486,22 @@ impl Tree {
             if !quad.commands.is_empty() {
                 self.raster_cache.fractional_quads.push(quad);
             }
+        }
+    }
+
+    /// The children of a scroll area, for its layer: `origin` is where its content starts.
+    pub(crate) fn paint_children_for_layer(
+        &mut self,
+        id: NodeId,
+        origin: Vec2,
+        at: (f32, f32),
+        clip: Rect,
+        xf: Affine,
+        out: &mut Scene,
+    ) {
+        for i in 0..self.node(id).children.len() {
+            let c = self.node(id).children[i];
+            self.paint_node(c, origin, at, clip, xf, out, None);
         }
     }
 

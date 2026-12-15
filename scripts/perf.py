@@ -5,6 +5,7 @@
     scripts/perf.py run desktop               # real window + GPU: every page, forced redraws, synthetic scrolling
     scripts/perf.py run web                   # headless Chromium: per page frame cost and rAF rate
     scripts/perf.py run android               # connected phone: start-up, per page frame times, CPU, memory
+    scripts/perf.py run parity                # DeltaUI against the same page in HTML: CPU, GPU, memory (virtual 4K output)
     scripts/perf.py compare desktop           # latest result against perf/baselines/desktop.json
     scripts/perf.py baseline desktop          # make the latest desktop result the baseline
     scripts/perf.py list
@@ -22,7 +23,7 @@ from perflib import compare as cmp
 from perflib import result
 
 BUSY_LIMIT = 15  # percent CPU in use before a run starts; above it the result is marked noisy
-TARGETS = ["headless", "desktop", "web", "android"]
+TARGETS = ["headless", "desktop", "web", "android", "parity"]
 
 
 def backend(target):
@@ -108,6 +109,19 @@ def main():
     run.add_argument("--dist", default="", help="web: trunk output to serve (see --build)")
     run.add_argument("--build", action="store_true", help="web: build the gallery with trunk first")
     run.add_argument("--gpu", default="webgpu", choices=["webgpu", "webgl", "off"], help="web: renderer")
+    run.add_argument("--scenario", action="append", help="parity: scenario (inventory, messages, forms, live-tiles)")
+    run.add_argument("--subject", action="append", choices=["html", "deltaui", "native"],
+                     help="parity: what to measure (default all: DOM, DeltaUI Wasm, native gallery)")
+    run.add_argument("--cache", action="store_true",
+                     help="parity: DeltaUI's rows are .cached() sections (the HTML side is unchanged)")
+    run.add_argument("--layer", action="store_true",
+                     help="parity: the native gallery draws its scroll area from a retained texture (DELTAUI_SCROLL_LAYER=1)")
+    run.add_argument("--width", type=int, default=3840, help="parity: virtual output width in device pixels")
+    run.add_argument("--height", type=int, default=2160)
+    run.add_argument("--hz", type=int, default=120, help="parity: refresh rate of the virtual output")
+    run.add_argument("--dpr", type=float, default=2, help="parity: device pixel ratio of the browser")
+    run.add_argument("--warmup", type=float, default=2, help="parity: warm-up seconds per page")
+    run.add_argument("--idle-seconds", type=float, default=4, help="parity: seconds of the idle measurement per page")
     run.add_argument("--serial", default="", help="android: adb device")
     run.add_argument("--package", default="dev.hibas.deltaui.gallery", help="android: app id")
     run.add_argument("--mode", default="swipe", choices=["swipe", "synthetic"],

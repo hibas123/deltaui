@@ -253,6 +253,14 @@ pub(crate) fn virtual_list_ctl<V: View>(
 }
 
 fn sync<V: View>(state: &Rc<State>, parent: Option<Owner>, item: &dyn Fn(usize) -> V) -> bool {
+    // Building and dropping rows as the list moves changes no pixel a scroll layer holds.
+    with_tree(|t| t.scroll_layer.virtualizing = true);
+    let changed = sync_rows(state, parent, item);
+    with_tree(|t| t.scroll_layer.virtualizing = false);
+    changed
+}
+
+fn sync_rows<V: View>(state: &Rc<State>, parent: Option<Owner>, item: &dyn Fn(usize) -> V) -> bool {
     let (viewport, content) = (state.viewport, state.content);
     // Where are we? A list that isn't in a window yet (or any more) has nothing to do.
     let info = with_tree(|t| {
@@ -351,8 +359,13 @@ fn sync<V: View>(state: &Rc<State>, parent: Option<Owner>, item: &dyn Fn(usize) 
     let (lo, hi) = if len == 0 || vh <= 0.0 {
         (0, 0)
     } else {
-        let lo = state.row_at((sy - OVERSCAN).max(0.0), len);
-        let mut hi = state.row_at(sy + vh + OVERSCAN, len) + 1;
+        let overscan = if crate::scroll_layer::enabled() {
+            vh
+        } else {
+            OVERSCAN
+        };
+        let lo = state.row_at((sy - overscan).max(0.0), len);
+        let mut hi = state.row_at(sy + vh + overscan, len) + 1;
         hi = hi.min(len);
         (lo, hi)
     };

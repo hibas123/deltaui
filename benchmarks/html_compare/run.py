@@ -68,6 +68,11 @@ def adb(*args):
 @contextmanager
 def browser(args, page_port):
     with ExitStack() as cleanup:
+        if getattr(args, "launcher", None):
+            # The caller owns the browser (its own window, display and accounting).
+            ws, version = args.launcher()
+            yield ws, version
+            return
         if args.android:
             port = int(adb("forward", "tcp:0", "localabstract:chrome_devtools_remote"))
             cleanup.callback(adb, "forward", "--remove", f"tcp:{port}")
@@ -177,7 +182,7 @@ async def measure(cdp, base, implementation, scenario, args):
     cdp.console.clear()
     cdp.exceptions.clear()
     path = "/html/index.html" if implementation == "html" else "/"
-    url = f"{base}{path}?compare={scenario}&gpu={args.gpu}&run={time.monotonic_ns()}"
+    url = f"{base}{path}?compare={scenario}&gpu={args.gpu}&run={time.monotonic_ns()}{getattr(args, 'url_extra', '') if implementation == 'deltaui' else ''}"
     await cdp.call("Page.navigate", url=url)
     expects_gpu = implementation == "deltaui" and args.gpu != "off"
     gpu_marker = "deltaui: GPU rendering on "
@@ -220,8 +225,20 @@ async def measure(cdp, base, implementation, scenario, args):
     painted_before = await cdp.evaluate("window.__comparisonDraws?.() ?? null")
     tiles_before = await cdp.evaluate("window.__comparisonTileStats?.() ?? null")
     metrics_before = await cdp.metrics()
+    meter = getattr(args, "meter", None)  # resource accounting of the whole browser (see perflib/parity)
+    if meter:
+        meter.start()
     active = await drive(args.seconds)
+    resources = meter.stop().result() if meter else None
     metrics_after = await cdp.metrics()
+    idle_resources = None
+    if meter and getattr(args, "idle_seconds", 0):
+        await cdp.evaluate("window.__comparisonStep(%d, 0)" % origin)
+        await drive(0.3, active=False)
+        meter.start()
+        idle_active = await drive(args.idle_seconds, active=False)
+        idle_resources = meter.stop().result()
+        idle_resources["raf_hz"] = len(idle_active["gaps"]) / idle_active["span"]
     # Let paint for the last requested offset or tick finish.
     await drive(0.15, active=False)
     painted_after = await cdp.evaluate("window.__comparisonDraws?.() ?? null")
@@ -269,6 +286,7 @@ async def measure(cdp, base, implementation, scenario, args):
         "paint_hz": None if painted is None else painted / active["span"],
         "tile_cache": tile_cache,
         "applied": active["applied"], "scroll_origin_px": origin, "max_scroll_px": active["maxOffset"],
+        "resources": resources, "idle_resources": idle_resources,
     }
 
 
@@ -278,14 +296,14 @@ async def run(ws, base, args):
         for domain in ("Page", "Runtime", "Performance"):
             await cdp.call(f"{domain}.enable")
         await cdp.call("Page.bringToFront")
-        if not args.android:
+        if not args.android and not getattr(args, "real_window", False):
             await cdp.call(
                 "Emulation.setDeviceMetricsOverride",
                 width=args.width, height=args.height, deviceScaleFactor=args.dpr, mobile=False,
             )
         results = []
         for repeat in range(args.repeat):
-            order = ("html", "deltaui") if repeat % 2 == 0 else ("deltaui", "html")
+            order = ("html", "deltaui") if (repeat + getattr(args, "order_offset", 0)) % 2 == 0 else ("deltaui", "html")
             for scenario in args.scenario or SCENARIOS:
                 for implementation in order:
                     row = await measure(cdp, base, implementation, scenario, args)
@@ -317,6 +335,18 @@ def summarize(results, scenarios):
     return summary
 
 
+def build(dist, scenarios=None):
+    """Builds the Wasm bundle of the benchmark pages (release, with the experiment features if asked)."""
+    env = dict(os.environ)
+    env.pop("NO_COLOR", None)  # Trunk 0.21 expects a bool, some shells export 1.
+    features = "html-bench-tiles" if any(s in EXPERIMENTS for s in scenarios or ()) else "html-bench"
+    subprocess.run(
+        ["trunk", "build", "--release", "--locked", "--cargo-profile", "web",
+         "--features", features, "--public-url", "./", "--dist", str(dist)],
+        cwd=ROOT / "crates/gallery", env=env, check=True,
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build", action="store_true", help="build a release Wasm bundle with Trunk")
@@ -340,14 +370,7 @@ def main():
         parser.error("seconds, warmup, repeat and refresh must be positive")
     args.dist = args.dist.resolve()
     if args.build:
-        env = dict(os.environ)
-        env.pop("NO_COLOR", None)  # Trunk 0.21 expects a bool, some shells export 1.
-        features = "html-bench-tiles" if any(s in EXPERIMENTS for s in args.scenario or ()) else "html-bench"
-        subprocess.run(
-            ["trunk", "build", "--release", "--locked", "--cargo-profile", "web",
-             "--features", features, "--public-url", "./", "--dist", str(args.dist)],
-            cwd=ROOT / "crates/gallery", env=env, check=True,
-        )
+        build(args.dist, args.scenario)
     if not (args.dist / "index.html").is_file():
         parser.error("missing benchmark build, run with --build")
     if args.android and adb("get-state") != "device":

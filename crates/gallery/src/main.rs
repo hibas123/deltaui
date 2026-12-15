@@ -1,9 +1,18 @@
+#[cfg(feature = "html-bench")]
+mod compare_pages;
 #[cfg(all(target_arch = "wasm32", feature = "html-bench"))]
 mod html_bench;
+#[cfg(all(not(target_arch = "wasm32"), feature = "html-bench"))]
+mod native_compare;
 
 fn main() {
     #[cfg(all(target_arch = "wasm32", feature = "html-bench"))]
     if html_bench::run_if_requested() {
+        return;
+    }
+
+    #[cfg(all(not(target_arch = "wasm32"), feature = "html-bench"))]
+    if native_compare::run_if_requested() {
         return;
     }
 

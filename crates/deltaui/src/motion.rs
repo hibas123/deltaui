@@ -389,6 +389,7 @@ impl Tree {
             let paint = !m.from.same_paint(&target);
             let color = m.from.color != target.color;
             if paint {
+                self.scroll_layer.changed();
                 self.nodes[crate::tree::ix(id)].as_mut().unwrap().scene = None;
             }
             if color {

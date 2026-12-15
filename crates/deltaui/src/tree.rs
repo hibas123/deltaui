@@ -407,6 +407,7 @@ pub struct Tree {
     pub stack_gap: f32,
     pub stats: Stats,
     pub(crate) raster_cache: crate::raster_cache::Cache,
+    pub(crate) scroll_layer: crate::scroll_layer::ScrollLayer,
     /// What each pointer that is down would click on release: the pointer and the node.
     pub(crate) press_target: Vec<(u64, NodeId)>,
     /// A scroll bar thumb being dragged: area, vertical, grab offset along the bar.
@@ -548,6 +549,7 @@ impl Tree {
             stack_gap: 8.0,
             stats: Stats::default(),
             raster_cache: Default::default(),
+            scroll_layer: Default::default(),
             press_target: Vec::new(),
             bar_drag: None,
             bar_pointer: 0,
@@ -587,6 +589,7 @@ impl Tree {
     /// `id` changed: its window has to be drawn again.
     pub(crate) fn note_dirty(&mut self, id: NodeId) {
         self.dirty = true;
+        self.scroll_layer_note(id);
         if self.dirty_all || self.dirty_nodes.last() == Some(&id) {
             return;
         }
@@ -609,6 +612,7 @@ impl Tree {
     /// Something changed that may concern every window.
     pub(crate) fn mark_all_dirty(&mut self) {
         self.dirty = true;
+        self.scroll_layer.changed();
         self.dirty_all = true;
         self.dirty_nodes.clear();
     }

@@ -44,6 +44,12 @@ struct Uploaded {
     last_used: u64,
 }
 
+struct Layer {
+    id: TextureId,
+    data_id: u64,
+    _texture: wgpu::Texture,
+}
+
 /// The texture of a video surface: one for the life of the surface, written anew for each
 /// picture (the pictures are not cached as images: there is a new one every few milliseconds).
 #[cfg(feature = "video")]
@@ -66,6 +72,8 @@ struct Images {
     #[cfg(feature = "video")]
     videos: HashMap<u64, VideoTexture>,
     bindings: vello_gpu::TextureBindings,
+    /// A scroll area's content, rendered once (`scroll_layer`): drawn as an image of this identity.
+    layer: Option<Layer>,
     bytes: usize,
     frame: u64,
     next_id: u64,
@@ -84,6 +92,7 @@ impl Images {
             #[cfg(feature = "video")]
             videos: HashMap::new(),
             bindings: vello_gpu::TextureBindings::new(),
+            layer: None,
             bytes: 0,
             frame: 0,
             next_id: 1,
@@ -98,6 +107,18 @@ impl Images {
         brush: &ImageBrush,
     ) -> (Image, Affine) {
         let image = &brush.image;
+        if let Some(layer) = &self.layer
+            && layer.data_id == image.data.id()
+        {
+            let source = ImageSource::external_texture(layer.id, TextureRegion::Full, true);
+            return (
+                Image {
+                    image: source,
+                    sampler: brush.sampler,
+                },
+                Affine::IDENTITY,
+            );
+        }
         #[cfg(feature = "video")]
         if let Some(stream) = crate::video::stream_of(image.data.id())
             && image.width.max(image.height) <= self.max_dim
@@ -457,6 +478,52 @@ impl GpuRenderer {
         self.submit(encoder);
         self.evict();
         rendered
+    }
+
+    /// Renders `scene` into a texture of its own and keeps it, to be drawn as the image of
+    /// `data_id` (the previous layer goes).
+    pub(crate) fn build_layer(
+        &mut self,
+        scene: &Scene,
+        width: u32,
+        height: u32,
+        data_id: u64,
+    ) -> Result<(), Error> {
+        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("deltaui scroll layer"),
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::STORAGE_BINDING
+                | wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+        });
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("deltaui scroll layer"),
+            });
+        self.render_encode(scene, &view, width, height, &mut encoder)?;
+        self.submit(encoder);
+        let id = TextureId(self.images.next_id);
+        self.images.next_id += 1;
+        self.images.bindings.insert(id, view);
+        if let Some(old) = self.images.layer.replace(Layer {
+            id,
+            data_id,
+            _texture: texture,
+        }) {
+            self.images.bindings.remove(old.id);
+        }
+        Ok(())
     }
 
     fn submit(&self, encoder: wgpu::CommandEncoder) {

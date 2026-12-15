@@ -1,5 +1,10 @@
 //! Standalone counterparts to benchmarks/html_compare/index.html.
 
+#[cfg(feature = "html-bench-tiles")]
+use crate::compare_pages::form_card;
+use crate::compare_pages::{
+    form_section, inventory_row, live_tick, live_tiles, maybe_cached, message_row,
+};
 use deltaui::low_level::with_tree;
 use deltaui::prelude::*;
 use wasm_bindgen::{JsValue, closure::Closure};
@@ -76,17 +81,36 @@ pub fn run_if_requested() -> bool {
 }
 
 fn page(scenario: Scenario, quad_comparison: bool, _live_cards: bool) -> impl View {
+    // `&cache=on`: the rows are `.cached()` sections (the same pixels, drawn from snapshots).
+    let cached = web_sys::window()
+        .and_then(|w| w.location().search().ok())
+        .is_some_and(|s| s.split('&').any(|p| p == "cache=on"));
     let (title, body, tick) = match scenario {
         Scenario::Inventory(count) => (
             "Inventory",
-            virtual_list(move || count, inventory_row).build(),
+            virtual_list(
+                move || count,
+                move |i| maybe_cached(inventory_row(i), cached),
+            )
+            .build(),
             None,
         ),
-        Scenario::Messages => ("Messages", virtual_list(|| 1000, message_row).build(), None),
+        Scenario::Messages => (
+            "Messages",
+            virtual_list(|| 1000, move |i| maybe_cached(message_row(i), cached)).build(),
+            None,
+        ),
         Scenario::Forms => (
             "Account settings",
-            scroll(column((0..40).map(form_section).collect::<Vec<_>>()).style(|s| s.gap(0.0)))
-                .build(),
+            scroll(
+                column(
+                    (0..40)
+                        .map(|i| maybe_cached(form_section(i), cached))
+                        .collect::<Vec<_>>(),
+                )
+                .style(|s| s.gap(0.0)),
+            )
+            .build(),
             None,
         ),
         #[cfg(feature = "html-bench-tiles")]
@@ -124,12 +148,7 @@ fn page(scenario: Scenario, quad_comparison: bool, _live_cards: bool) -> impl Vi
             let changed = last_tick < target_tick;
             while last_tick < target_tick {
                 last_tick += 1;
-                batch(|| {
-                    for j in 0..24 {
-                        let i = (last_tick as usize * 7 + j) % tiles.len();
-                        tiles[i].set((i * 13 + last_tick as usize * 3) % 100);
-                    }
-                });
+                live_tick(tiles, last_tick as usize);
             }
             if changed {
                 spawn_local(async {});
@@ -210,99 +229,6 @@ fn page(scenario: Scenario, quad_comparison: bool, _live_cards: bool) -> impl Vi
         .style(|s| s.gap(0.0).fill_width().fill_height())
 }
 
-fn inventory_row(i: usize) -> impl View {
-    let stock = (i * 17) % 100;
-    let category = ["Accessories", "Office", "Hardware", "Supplies"][i % 4];
-    let status = if stock < 25 { "Low stock" } else { "In stock" };
-    container(
-        row((
-            center(text(format!("{:02}", i % 100)).font_size(13.0).bold()).style(|s| {
-                s.size(38.0, 38.0)
-                    .radius(9.0)
-                    .background(rgb(219, 234, 254))
-                    .color(rgb(29, 78, 216))
-            }),
-            column((
-                text(format!("Item {:04}", i + 1)).font_size(15.0).bold(),
-                text(format!("{category} · SKU-{:05}", 10000 + i)).font_size(12.0),
-                container(empty().style(move |s| {
-                    s.size(stock as f64, 4.0)
-                        .background(rgb(37, 99, 235))
-                        .radius(2.0)
-                }))
-                .style(|s| {
-                    s.size(100.0, 4.0)
-                        .background(rgb(226, 232, 240))
-                        .radius(2.0)
-                }),
-            ))
-            .flex(1.0)
-            .style(|s| s.gap(3.0)),
-            container(text(status).font_size(12.0)).style(move |s| {
-                s.padding_xy(7.0, 3.0)
-                    .radius(10.0)
-                    .background(if stock < 25 {
-                        rgb(254, 243, 199)
-                    } else {
-                        rgb(220, 252, 231)
-                    })
-            }),
-        ))
-        .align(Align::Center)
-        .style(|s| {
-            s.gap(10.0)
-                .height(72.0)
-                .fill_width()
-                .padding_xy(10.0, 0.0)
-                .radius(10.0)
-                .border(1.0, rgb(226, 232, 240))
-                .background(Color::WHITE)
-        }),
-    )
-    .style(|s| {
-        s.height(80.0)
-            .fill_width()
-            .padding_each(4.0, 12.0, 4.0, 12.0)
-    })
-}
-
-fn message_row(i: usize) -> impl View {
-    let name = ["Ada", "Grace", "Linus", "Alan"][i % 4];
-    row((
-        center(text(name[..1].to_owned()).font_size(13.0).bold()).style(|s| {
-            s.size(32.0, 32.0)
-                .radius(16.0)
-                .background(rgb(219, 234, 254))
-        }),
-        column((
-            text(format!("{name} · Conversation {}", i + 1))
-                .font_size(14.0)
-                .bold(),
-            text("The latest update is ready to review.").font_size(12.0),
-        ))
-        .flex(1.0)
-        .style(|s| s.gap(3.0)),
-        text(format!("{:02}:{:02}", i % 24, (i * 7) % 60)).font_size(12.0),
-    ))
-    .align(Align::Center)
-    .style(|s| {
-        s.height(56.0)
-            .fill_width()
-            .gap(10.0)
-            .padding_xy(12.0, 0.0)
-            .border_each(0.0, 0.0, 1.0, 0.0, rgb(226, 232, 240))
-            .background(Color::WHITE)
-    })
-}
-
-fn form_section(index: usize) -> impl View {
-    container(form_card(index)).style(|s| {
-        s.height(200.0)
-            .fill_width()
-            .padding_each(4.0, 12.0, 4.0, 12.0)
-    })
-}
-
 #[cfg(feature = "html-bench-tiles")]
 fn retained_form(index: usize, cached: bool, live: bool) -> impl View {
     let child = form_card(index);
@@ -320,65 +246,6 @@ fn retained_form(index: usize, cached: bool, live: bool) -> impl View {
             } else {
                 theme().background
             })
-    })
-}
-
-fn form_card(index: usize) -> impl View {
-    let account = index + 1;
-    let name = signal(format!("User {account:02}"));
-    let email = signal(format!("u{account:02}@example.com"));
-    let role = signal(index % 3);
-    let volume = signal(((index * 17) % 101) as f64);
-    let notified = signal(index.is_multiple_of(2));
-
-    column((
-        text(format!("Account {account:02}")).font_size(15.0).bold(),
-        uniform_grid(2, 2)
-            .cell(
-                0,
-                0,
-                field("Name", text_input(name).style(|s| s.height(32.0))),
-            )
-            .cell(
-                1,
-                0,
-                field(
-                    "Email",
-                    text_input(email)
-                        .kind(InputKind::Email)
-                        .style(|s| s.height(32.0)),
-                ),
-            )
-            .cell(
-                0,
-                1,
-                field(
-                    "Role",
-                    dropdown(role, DropdownOption::indexed(["Viewer", "Editor", "Admin"]))
-                        .style(|s| s.height(32.0)),
-                ),
-            )
-            .cell(
-                1,
-                1,
-                field(
-                    "Volume",
-                    slider(volume, 0.0..=100.0)
-                        .step(1.0)
-                        .style(|s| s.height(32.0)),
-                ),
-            )
-            .style(|s| s.height(112.0).gap(8.0).fill_width()),
-        checkbox(notified, "Email notifications"),
-    ))
-    .style(|s| {
-        s.height(192.0)
-            .fill_width()
-            .padding(10.0)
-            .gap(8.0)
-            .radius(10.0)
-            .border(1.0, rgb(226, 232, 240))
-            .background(Color::WHITE)
     })
 }
 
@@ -482,43 +349,4 @@ fn rasterize_form_section(index: usize, width: u32, ratio: f64) -> (ImageSource,
     let pixels = deltaui::low_level::bench_raster(&scene, w, h);
     let bytes = pixels.len();
     (ImageSource::from_rgba8(w, h, pixels), bytes)
-}
-
-fn live_tiles(tiles: &[Signal<usize>]) -> impl View {
-    column(
-        tiles
-            .chunks(8)
-            .enumerate()
-            .map(|(r, values)| {
-                row(values
-                    .iter()
-                    .copied()
-                    .enumerate()
-                    .map(|(c, value)| {
-                        column((
-                            text(format!("Metric {}", r * 8 + c + 1)).font_size(10.0),
-                            text(move || format!("{:02}", value.get()))
-                                .font_size(15.0)
-                                .bold(),
-                        ))
-                        .flex(1.0)
-                        .style(move |s| {
-                            s.min_width(0.0)
-                                .height(44.0)
-                                .gap(1.0)
-                                .padding_xy(3.0, 4.0)
-                                .radius(6.0)
-                                .background(if value.get() >= 50 {
-                                    rgb(219, 234, 254)
-                                } else {
-                                    Color::WHITE
-                                })
-                        })
-                    })
-                    .collect::<Vec<_>>())
-                .style(|s| s.fill_width().gap(4.0))
-            })
-            .collect::<Vec<_>>(),
-    )
-    .style(|s| s.padding(8.0).gap(4.0).fill_width())
 }

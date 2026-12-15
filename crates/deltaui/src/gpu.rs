@@ -606,6 +606,17 @@ impl Backend {
         }
     }
 
+    /// Renders a scroll layer into a texture; false if this renderer can't.
+    pub(crate) fn build_layer(&mut self, build: &crate::scroll_layer::Build) -> bool {
+        match self {
+            Backend::Gpu(gpu) => gpu
+                .renderer
+                .build_layer(&build.scene, build.width, build.height, build.data_id)
+                .is_ok(),
+            Backend::Cpu(_) => false,
+        }
+    }
+
     /// The renderer and the adapter it draws with, for the frame statistics.
     pub(crate) fn describe(&self) -> String {
         match self {
