@@ -39,12 +39,73 @@ pub fn run_if_requested() -> bool {
     theme.background = rgb(241, 245, 249);
     theme.text = rgb(21, 32, 52);
     theme.scrollbar.thumb = Some(Color::TRANSPARENT);
+    if let Some(key) = name.strip_prefix("app:") {
+        // The gallery itself, on the page `key`, with its biggest scroll area driven.
+        // SAFETY: nothing else runs yet.
+        unsafe { std::env::set_var("DELTAUI_PAGE", key) };
+        gallery::init_i18n();
+        deltaui::App::new("deltaui gallery")
+            .app_id(std::env::var("DELTAUI_APP_ID").unwrap_or_else(|_| "perf-bench-native".into()))
+            .size(1920.0, 1080.0)
+            .run(|| {
+                let app = gallery::app().build();
+                drive_biggest_scroll_area(app.id());
+                app
+            })
+            .unwrap();
+        return true;
+    }
     deltaui::set_theme(theme);
     deltaui::App::new("HTML comparison")
         .app_id(std::env::var("DELTAUI_APP_ID").unwrap_or_else(|_| "perf-bench-native".into()))
         .run(move || page(name.clone()))
         .unwrap();
     true
+}
+
+/// Scrolls the biggest scroll area under `root` the way the pages of the comparison are.
+fn drive_biggest_scroll_area(root: deltaui::NodeId) {
+    let (warmup, measured, idle) = (
+        seconds("DELTAUI_COMPARE_WARMUP", 2.0),
+        seconds("DELTAUI_COMPARE_SECONDS", 6.0),
+        seconds("DELTAUI_COMPARE_IDLE", 4.0),
+    );
+    let start = Instant::now();
+    let mut phase = 0;
+    interval(Duration::from_micros(16_667), move || {
+        let t = start.elapsed().as_secs_f64();
+        let driving = t < warmup + measured;
+        if phase == 0 && t >= warmup {
+            phase = 1;
+            log("begin scroll");
+        } else if phase == 1 && !driving {
+            phase = 2;
+            log("end scroll");
+            timeout(Duration::from_millis(500), || log("begin idle"));
+        } else if phase == 2 && t >= warmup + measured + 0.5 + idle {
+            log("end idle");
+            std::process::exit(0);
+        }
+        if driving {
+            with_tree(|tree| {
+                let mut best: Option<(f64, deltaui::NodeId)> = None;
+                let mut stack = vec![root];
+                while let Some(id) = stack.pop() {
+                    if tree.is_scroll_area(id) {
+                        let height = tree.rect_of(id).height();
+                        if best.is_none_or(|(h, _)| height > h) {
+                            best = Some((height, id));
+                        }
+                    }
+                    stack.extend_from_slice(tree.children(id));
+                }
+                if let Some((_, area)) = best {
+                    tree.scroll_to(area, 0.0, scroll_target(t).min(SCROLL_RANGE));
+                }
+            });
+            deltaui::request_frame();
+        }
+    });
 }
 
 fn log(line: &str) {

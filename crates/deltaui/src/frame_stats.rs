@@ -70,7 +70,15 @@ impl Stats {
                 bytes as f64 / (1024.0 * 1024.0)
             )
         };
-        let tiles = crate::tree::with_tree(|tree| std::mem::take(&mut tree.scroll_layers.counts));
+        let (tiles, areas) = crate::tree::with_tree(|tree| {
+            let layers = &mut tree.scroll_layers;
+            let areas = if std::env::var_os("DELTAUI_SCROLL_LAYER_TRACE").is_some() {
+                layers.report()
+            } else {
+                String::new()
+            };
+            (std::mem::take(&mut layers.counts), areas)
+        });
         let tiles = if tiles.from_tiles + tiles.live == 0 {
             String::new()
         } else {
@@ -80,7 +88,7 @@ impl Stats {
             )
         };
         let line = format!(
-            "deltaui {}: {} frames/s | per frame: scene {:.2} ms, render {:.2} ms | frame gap avg {:.1} max {:.1} ms{cache}{tiles}",
+            "deltaui {}: {} frames/s | per frame: scene {:.2} ms, render {:.2} ms | frame gap avg {:.1} max {:.1} ms{cache}{tiles}{areas}",
             renderer(),
             (n / elapsed.as_secs_f64()).round() as u32,
             ms(self.scene),

@@ -167,8 +167,12 @@ viewport, renders each once into a GPU texture and draws the tiles that cover th
 images at the scroll offset, without walking or replaying the content. One tile is rendered per
 frame (the viewport's first, then those the scroll heads to), so a scroll never stalls on a
 rebuild. Any write below the area drops its tiles, and an area that keeps changing waits longer
-before it is tiled again (2 frames, doubling up to 240). A virtual list keeps a viewport of rows
-on each side for it, and what it builds or drops is no change. Tests compare tiles with the live
+before it is tiled again (6 frames, doubling each time young tiles are dropped, up to 60, halving
+when a build starts). A virtual list keeps a viewport of rows on each side for it; building or
+dropping rows is no change, and writes inside a row that was built in the last 4 frames (effects
+of a fresh row) delay the tiling without dropping tiles. Tile textures of equal size are pooled
+(a texture allocation costs a hitch on Adreno), and the frame after a build is drawn live if the
+last one was. Tests compare tiles with the live
 content pixel by pixel (`scroll_layer::tests`, needs a GPU adapter and skips without one).
 
 Native, 4K at DPR 2, per second of scrolling, all in one session (the HTML side drifted by up to
@@ -188,6 +192,13 @@ directly (`Rgba8Unorm`, no intermediate target and no copy; `DELTAUI_NO_DIRECT=1
 takes 17.5 to 14.1 ms/s on inventory and 33 MB of memory. An empty scene costs 5 ms/s of that,
 so the rest is Vello filling the viewport with images; skipping the clear, or telling Vello that
 a tile is opaque, changed nothing. What is left on the GPU is a dedicated pass for the tiles.
+
+On the Pixel-class device (Adreno 660, `scripts/perf.py run android`, inventory page, same
+session): CPU load 75.4 → 70.4 %, janky frames 1.6 → 0.8 %, render 3.6 → 3.1 ms. Only 29–65 % of
+the frames are drawn from tiles there (touch hover/press changes and the outer scroll area drop
+them); the 70–90 ms frame gaps seen with tiles are present without them as well.
+`DELTAUI_SCROLL_LAYER_TRACE=1` adds a per-area line to the frame statistics and traces what
+invalidates tiles.
 
 Needs `chromium`, `trunk` (for `--build`), Hyprland and `python3-websockets`. Unit tests of the
 parts that need no display: `cd scripts && python3 -m unittest discover -s . -p test_parity.py -t .`.

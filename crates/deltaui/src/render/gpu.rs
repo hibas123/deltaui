@@ -46,8 +46,13 @@ struct Uploaded {
 
 struct Layer {
     id: TextureId,
-    _texture: wgpu::Texture,
+    texture: wgpu::Texture,
+    size: (u32, u32),
 }
+
+/// Tile textures that are free, to be rendered into again: making a texture is the slow part of a
+/// tile on a phone.
+const MAX_SPARE_LAYERS: usize = 6;
 
 /// The texture of a video surface: one for the life of the surface, written anew for each
 /// picture (the pictures are not cached as images: there is a new one every few milliseconds).
@@ -73,6 +78,7 @@ struct Images {
     bindings: vello_gpu::TextureBindings,
     /// The tiles of scroll areas (`scroll_layer`), by the identity of the image they are drawn as.
     layers: HashMap<u64, Layer>,
+    spare_layers: Vec<Layer>,
     bytes: usize,
     frame: u64,
     next_id: u64,
@@ -92,6 +98,7 @@ impl Images {
             videos: HashMap::new(),
             bindings: vello_gpu::TextureBindings::new(),
             layers: HashMap::new(),
+            spare_layers: Vec::new(),
             bytes: 0,
             frame: 0,
             next_id: 1,
@@ -486,22 +493,30 @@ impl GpuRenderer {
         height: u32,
         data_id: u64,
     ) -> Result<(), Error> {
-        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("deltaui scroll layer"),
-            size: wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8Unorm,
-            usage: wgpu::TextureUsages::STORAGE_BINDING
-                | wgpu::TextureUsages::TEXTURE_BINDING
-                | wgpu::TextureUsages::RENDER_ATTACHMENT,
-            view_formats: &[],
-        });
+        let texture = match self
+            .images
+            .spare_layers
+            .iter()
+            .position(|l| l.size == (width, height))
+        {
+            Some(i) => self.images.spare_layers.swap_remove(i).texture,
+            None => self.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("deltaui scroll layer"),
+                size: wgpu::Extent3d {
+                    width,
+                    height,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8Unorm,
+                usage: wgpu::TextureUsages::STORAGE_BINDING
+                    | wgpu::TextureUsages::TEXTURE_BINDING
+                    | wgpu::TextureUsages::RENDER_ATTACHMENT,
+                view_formats: &[],
+            }),
+        };
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         let mut encoder = self
             .device
@@ -513,22 +528,25 @@ impl GpuRenderer {
         let id = TextureId(self.images.next_id);
         self.images.next_id += 1;
         self.images.bindings.insert(id, view);
-        if let Some(old) = self.images.layers.insert(
+        self.images.layers.insert(
             data_id,
             Layer {
                 id,
-                _texture: texture,
+                texture,
+                size: (width, height),
             },
-        ) {
-            self.images.bindings.remove(old.id);
-        }
+        );
         Ok(())
     }
 
-    /// Gives back the texture drawn as the image `data_id`.
+    /// Gives back the texture drawn as the image `data_id` (it is kept to be rendered into again).
     pub(crate) fn retire_layer(&mut self, data_id: u64) {
         if let Some(old) = self.images.layers.remove(&data_id) {
             self.images.bindings.remove(old.id);
+            self.images.spare_layers.push(old);
+            if self.images.spare_layers.len() > MAX_SPARE_LAYERS {
+                self.images.spare_layers.remove(0);
+            }
         }
     }
 

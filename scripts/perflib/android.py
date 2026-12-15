@@ -22,6 +22,7 @@ LINE = re.compile(r"deltaui (?:gpu|cpu|no renderer).*?: (\d+) frames/s \| per fr
                   r"render ([\d.]+) ms \| frame gap avg ([\d.]+) max ([\d.]+)")
 CACHE = re.compile(r"cached sections/frame: hit ([\d.]+) live ([\d.]+) unaligned ([\d.]+) "
                    r"rejected ([\d.]+), ([\d.]+) MiB")
+TILES = re.compile(r"scroll tiles/s: drawn (\d+) live (\d+) rendered (\d+) changes (\d+)")
 PAUSE_MS = 150
 IDLE_SECONDS = 4
 
@@ -57,7 +58,7 @@ def start(dev, package, page, extras):
     cmd = ["am", "start", "-W", "-n", f"{package}/dev.hibas.deltaui.gallery.MainActivity",
            "--es", "env_DELTAUI_PAGE", page]
     # Settings for an experiment (`VELLO_NO_OP_CACHE=1`) go along to the app.
-    extras = {**extras, **{k: os.environ[k] for k in ("VELLO_NO_OP_CACHE", "DELTAUI_CACHE") if k in os.environ}}
+    extras = {**extras, **{k: os.environ[k] for k in ("VELLO_NO_OP_CACHE", "DELTAUI_CACHE", "DELTAUI_SCROLL_LAYER", "DELTAUI_NO_DIRECT", "DELTAUI_SCROLL_LAYER_TRACE") if k in os.environ}}
     for k, v in extras.items():
         cmd += ["--es", f"env_{k}", str(v)]
     out = dev.sh(*cmd)
@@ -149,12 +150,18 @@ def frame_stats(dev, prefix, metrics):
     frames = scene = render = 0.0
     cache = [0.0] * 5
     cache_frames = 0.0
+    tiles = [0, 0, 0, 0]
+    tile_lines = 0
     for line in log.splitlines():
         m = LINE.search(line)
         if not m:
             continue
         n, sc, rd = float(m.group(1)), float(m.group(2)), float(m.group(3))
         frames, scene, render = frames + n, scene + sc * n, render + rd * n
+        t = TILES.search(line)
+        if t:
+            tile_lines += 1
+            tiles = [a + int(v) for a, v in zip(tiles, t.groups())]
         c = CACHE.search(line)
         if c:
             cache_frames += n
@@ -163,6 +170,11 @@ def frame_stats(dev, prefix, metrics):
         return
     metrics.add(f"{prefix}/scene", scene / frames, "ms", gate=False)
     metrics.add(f"{prefix}/render", render / frames, "ms", gate=False)
+    if tile_lines:
+        drawn, live, rendered, changes = tiles
+        metrics.add(f"{prefix}/tiles-drawn", 100 * drawn / ((drawn + live) or 1), "%", better="higher", gate=False)
+        metrics.add(f"{prefix}/tiles-rendered", rendered / tile_lines, "/s", gate=False)
+        metrics.add(f"{prefix}/tiles-changes", changes / tile_lines, "/s", gate=False)
     if cache_frames:
         hit, live, unaligned, rejected, mib = (v / cache_frames for v in cache)
         total = (hit + live + unaligned + rejected) or 1

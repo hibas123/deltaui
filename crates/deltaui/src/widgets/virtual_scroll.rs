@@ -398,6 +398,7 @@ fn sync<V: View>(state: &Rc<State>, parent: Option<Owner>, item: &dyn Fn(usize) 
         // navigation and accessibility, since those follow tree order.
         let position = state.built.borrow().range(..i).count();
         with_tree(|t| {
+            t.scroll_layers.fresh_row(node);
             t.scroll_layers.virtualizing = true;
             t.insert_child(content, position, node);
             t.scroll_layers.virtualizing = false;

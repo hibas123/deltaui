@@ -36,11 +36,13 @@ const MAX_SIDE: u32 = 8192;
 /// Areas smaller than this (logical pixels, either side) are drawn as they are.
 const MIN_AREA: f64 = 200.0;
 /// Frames the content has to stay unchanged before tiles are rendered.
-const STABLE_FRAMES: u32 = 2;
+const STABLE_FRAMES: u32 = 6;
 /// The most frames an area that keeps changing waits.
-const MAX_WAIT: u32 = 240;
+const MAX_WAIT: u32 = 60;
 /// Tiles that were dropped within this many frames of rendering them count as wasted.
-const CHURN_FRAMES: u64 = 120;
+const CHURN_FRAMES: u64 = 30;
+/// How long the writes in a new row's subtree count as part of building it.
+const FRESH_FRAMES: u64 = 4;
 /// An area that was not painted for this many frames gives its tiles back.
 const IDLE_FRAMES: u64 = 120;
 
@@ -98,6 +100,8 @@ struct Area {
     wait: u32,
     last_used: u64,
     last_shown: u32,
+    /// The frame the last tile was rendered in.
+    last_build: u64,
     /// Which way the offset moved last.
     heading: std::cmp::Ordering,
     /// Viewport size (device pixels) and scale the tiles were made for.
@@ -108,6 +112,8 @@ struct Area {
     realized: Option<(f64, f64)>,
     /// The renderer can't make tiles.
     disabled: bool,
+    /// What happened to it since the statistics were last taken.
+    counts: Counts,
 }
 
 impl Area {
@@ -120,12 +126,14 @@ impl Area {
             wait: STABLE_FRAMES,
             last_used: frame,
             last_shown: 0,
+            last_build: 0,
             heading: std::cmp::Ordering::Equal,
             shape: (0, 0, 0),
             tile_height: 0,
             tiles: BTreeMap::new(),
             realized: None,
             disabled: false,
+            counts: Counts::default(),
         }
     }
 }
@@ -146,11 +154,19 @@ pub(crate) struct Counts {
 #[derive(Default)]
 pub(crate) struct ScrollLayers {
     pub(crate) counts: Counts,
+    /// How many writes that drop tiles are still to be printed with a backtrace
+    /// (`DELTAUI_SCROLL_LAYER_TRACE=<n>`, for finding what keeps an area from being tiled).
+    trace: u32,
+    trace_left: u32,
+    trace_seen: u32,
     areas: HashMap<NodeId, Area>,
     builds: Vec<Build>,
     /// Textures to give back, by the identity of their image.
     retired: Vec<(WinId, u64)>,
     frame: u64,
+    /// Rows a virtual list built lately, by the frame they were built in: the writes of their
+    /// first frames (effects that run once the row is in the tree) are no change to the tiles.
+    fresh: Vec<(NodeId, u64)>,
     /// The tree is being painted for a tile: its own writes are no change.
     painting: bool,
     /// A virtual list is building or dropping rows.
@@ -183,6 +199,7 @@ impl ScrollLayers {
             return;
         };
         self.counts.changes += 1;
+        area.counts.changes += 1;
         area.generation += 1;
         let young = area
             .tiles
@@ -190,22 +207,69 @@ impl ScrollLayers {
             .any(|tile| frame.saturating_sub(tile.frame) < CHURN_FRAMES);
         if young {
             area.wait = (area.wait * 2).min(MAX_WAIT);
-        } else if !area.tiles.is_empty() {
-            area.wait = STABLE_FRAMES;
         }
         self.retire_all(id);
     }
 
     /// Every area is out of date (a theme, a font, the whole window).
     pub(crate) fn changed_all(&mut self) {
+        if self.trace > 0 {
+            self.trace -= 1;
+            self.trace_left -= 1;
+            let line = format!(
+                "scroll tiles: everything changed\n{}",
+                std::backtrace::Backtrace::force_capture()
+            );
+            #[cfg(target_os = "android")]
+            crate::android::log(&line);
+            #[cfg(not(target_os = "android"))]
+            eprintln!("{line}");
+        }
         let ids: Vec<NodeId> = self.areas.keys().copied().collect();
         for id in ids {
             self.changed(id);
         }
     }
 
+    /// What each area did since the last call, for the statistics (`DELTAUI_SCROLL_LAYER_TRACE`).
+    pub(crate) fn report(&mut self) -> String {
+        let mut out = String::new();
+        for (id, area) in &mut self.areas {
+            let c = std::mem::take(&mut area.counts);
+            if c.from_tiles + c.live > 0 {
+                out += &format!(
+                    "\n  area {id:?} {}x{}: drawn {} live {} rendered {} changes {} wait {}",
+                    area.shape.0,
+                    area.shape.1,
+                    c.from_tiles,
+                    c.live,
+                    c.rendered,
+                    c.changes,
+                    area.wait
+                );
+            }
+        }
+        out
+    }
+
+    /// `row`, the root of a row a virtual list just built, is new: see `fresh`.
+    pub(crate) fn fresh_row(&mut self, row: NodeId) {
+        self.fresh.push((row, self.frame));
+    }
+
     pub(crate) fn begin_frame(&mut self, win: WinId) {
+        if self.frame == 0 {
+            self.trace_left = std::env::var("DELTAUI_SCROLL_LAYER_TRACE")
+                .ok()
+                .and_then(|n| n.parse().ok())
+                .unwrap_or(0);
+        }
         self.frame += 1;
+        let frame = self.frame;
+        self.fresh
+            .retain(|(_, built)| frame.saturating_sub(*built) <= FRESH_FRAMES);
+        // Not the writes that build the page: once it has run for a while.
+        self.trace = if self.frame > 600 { self.trace_left } else { 0 };
         let frame = self.frame;
         let idle: Vec<NodeId> = self
             .areas
@@ -288,17 +352,55 @@ impl Tree {
             return;
         }
         let mut hit = Vec::new();
+        let mut settling = Vec::new();
+        let mut fresh = false;
         let mut at = self.nodes.get(crate::tree::ix(id)).and_then(|n| n.as_ref());
         while let Some(node) = at {
+            fresh |= layers.fresh.iter().any(|(row, _)| *row == node.id);
             if node.id != id && layers.areas.contains_key(&node.id) {
-                hit.push(node.id);
+                if fresh {
+                    settling.push(node.id);
+                } else {
+                    hit.push(node.id);
+                }
             }
             at = node
                 .parent
                 .and_then(|p| self.nodes.get(crate::tree::ix(p)))
                 .and_then(|n| n.as_ref());
         }
+        for area in settling {
+            if let Some(area) = self.scroll_layers.areas.get_mut(&area) {
+                area.stable = 0;
+            }
+        }
         for area in hit {
+            self.scroll_layers.trace_seen += 1;
+            if self.scroll_layers.trace > 0
+                && self.scroll_layers.trace_seen.is_multiple_of(25)
+                && self
+                    .scroll_layers
+                    .areas
+                    .get(&area)
+                    .is_some_and(|a| !a.tiles.is_empty())
+            {
+                self.scroll_layers.trace -= 1;
+                self.scroll_layers.trace_left -= 1;
+                let what = self.nodes.get(crate::tree::ix(id)).and_then(|n| n.as_ref()).map(|n| {
+                    format!(
+                        "role {:?} tag {:?} label {:?} hot {} active {} scroll {:?} children {}",
+                        n.role, n.tag, n.label, n.hot, n.active, n.scroll, n.children.len()
+                    )
+                });
+                let line = format!(
+                    "scroll tiles: write to {id:?} ({what:?}) drops the tiles of {area:?}\n{}",
+                    std::backtrace::Backtrace::force_capture()
+                );
+                #[cfg(target_os = "android")]
+                crate::android::log(&line);
+                #[cfg(not(target_os = "android"))]
+                eprintln!("{line}");
+            }
             self.scroll_layers.changed(area);
         }
     }
@@ -416,9 +518,11 @@ impl Tree {
         let drawn = all_ready && content > 0;
         if !drawn {
             layers.counts.live += 1;
+            area.counts.live += 1;
         }
         if drawn {
             layers.counts.from_tiles += 1;
+            area.counts.from_tiles += 1;
             for i in first..=last {
                 let tile = &area.tiles[&i];
                 imaging::Painter::new(&mut *out).draw_image(
@@ -449,7 +553,12 @@ impl Tree {
 
         // The next tile to render: what the viewport shows first, then what the scroll is
         // heading to.
-        if area.stable >= area.wait && !layers.builds.iter().any(|b| b.area == id) {
+        // A frame that is drawn live is the expensive one: leave it some room between the tiles.
+        let gap = if drawn { 1 } else { 3 };
+        if area.stable >= area.wait
+            && frame.saturating_sub(area.last_build) >= gap
+            && !layers.builds.iter().any(|b| b.area == id)
+        {
             let realized = area.realized;
             let tiles = &area.tiles;
             let centre = f64::from(shown + vh / 2) / f64::from(height);
@@ -478,6 +587,11 @@ impl Tree {
                 ka.partial_cmp(&kb).unwrap_or(std::cmp::Ordering::Equal)
             });
             if let Some(index) = want.first().copied() {
+                // Tiles that last are worth rendering sooner.
+                if let Some(area) = self.scroll_layers.areas.get_mut(&id) {
+                    area.wait = (area.wait / 2).max(STABLE_FRAMES);
+                    area.last_build = frame;
+                }
                 self.render_tile(id, win, p, index, (vw, content));
             }
         }
@@ -500,6 +614,7 @@ impl Tree {
         let top = index * area.tile_height;
         let height = area.tile_height.min(size.1 - top);
         layers.counts.rendered += 1;
+        area.counts.rendered += 1;
         layers.painting = true;
         let brush = placeholder(size.0, height);
         let data_id = brush.image.data.id();
