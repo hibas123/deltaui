@@ -71,3 +71,21 @@ fn the_close_button_turns_red_under_the_pointer() {
     assert_ne!(before, after);
     assert!(after[0] > after[2], "{after:?}"); // red, not grey
 }
+
+#[test]
+fn the_wheel_scrolls_content_below_the_resize_borders() {
+    // The borders are an invisible layer over the whole window: the wheel must get through.
+    let mut h = Harness::with_decorations(480, 320, "My tool", || {
+        scroll(column(
+            (0..60)
+                .map(|i| text(format!("Row {i}")))
+                .collect::<Vec<_>>(),
+        ))
+        .style(|s| s.fill_width().fill_height())
+    });
+    let area = h.scrollers()[0];
+    assert!(h.scroll_max(area).1 > 0.0);
+    h.mouse_move((240.0, 160.0));
+    h.scroll_wheel(0.0, 120.0);
+    assert!(h.scroll_offset(area).1 > 0.0);
+}

@@ -54,9 +54,28 @@ impl Tree {
         y: f64,
         any: bool,
     ) -> Option<NodeId> {
+        let mut out = Vec::new();
+        self.collect_in(id, origin, at, x, y, any, false, &mut out);
+        out.first().copied()
+    }
+
+    /// Pushes the nodes under (x, y) onto `out`, topmost first: only the first one unless
+    /// `all`. Returns true when the search is over.
+    #[allow(clippy::too_many_arguments)]
+    fn collect_in(
+        &self,
+        id: NodeId,
+        origin: Vec2,
+        at: (f32, f32),
+        x: f64,
+        y: f64,
+        any: bool,
+        all: bool,
+        out: &mut Vec<NodeId>,
+    ) -> bool {
         let n = self.node(id);
         if !n.shown {
-            return None;
+            return false;
         }
         let l = self.rounded_at(id, at);
         let at = self.unrounded_below(at, id);
@@ -78,7 +97,7 @@ impl Tree {
         let inside =
             x >= x0 && x < x0 + l.size.width as f64 && y >= y0 && y < y0 + l.size.height as f64;
         if n.clip && !inside {
-            return None;
+            return false;
         }
         // Nothing below reaches beyond Taffy's overflow box (from the padding box's corner),
         // unless it is moved by a transform: skip the subtree when the point is outside it.
@@ -90,16 +109,20 @@ impl Tree {
                 && y >= by + o.top() as f64
                 && y < by + o.bottom() as f64)
             {
-                return None;
+                return false;
             }
         }
         let child_origin = Vec2::new(x0 - n.scroll.0, y0 - n.scroll.1);
         for c in n.children.iter().rev() {
-            if let Some(hit) = self.hit_in(*c, child_origin, at, x, y, any) {
-                return Some(hit);
+            if self.collect_in(*c, child_origin, at, x, y, any, all, out) {
+                return true;
             }
         }
-        (inside && (any || Self::interactive(n))).then_some(id)
+        if inside && (any || Self::interactive(n)) {
+            out.push(id);
+            return !all;
+        }
+        false
     }
 
     /// The deepest interactive node under (x, y), layers first.
@@ -877,27 +900,34 @@ impl Tree {
         // Layers are tried from the top: a layer that has nothing to scroll under the pointer
         // (a tooltip, a toast, a popup's empty margin) lets the wheel through to what is below,
         // unless it blocks the pointer (a modal's scrim).
+        // Within a layer every node under the pointer is tried, topmost first: an overlay that
+        // covers a scroll area without scrolling itself (the invisible resize borders of a
+        // custom window frame) must not hide it.
         let w = self.win(win);
-        let mut starts: Vec<(Option<NodeId>, bool)> = Vec::new();
+        let mut starts: Vec<(Vec<NodeId>, bool)> = Vec::new();
         for l in w.layers.iter().rev() {
-            let hit = self.hit_in(
+            let mut hits = Vec::new();
+            self.collect_in(
                 l.root,
                 Vec2::new(l.pos.0 as f64, l.pos.1 as f64),
                 (0.0, 0.0),
                 x,
                 y,
                 true,
+                true,
+                &mut hits,
             );
-            let blocks = hit.is_some() && self.node(l.root).block;
-            starts.push((hit, blocks));
+            let blocks = !hits.is_empty() && self.node(l.root).block;
+            starts.push((hits, blocks));
         }
-        starts.push((
-            self.hit_in(w.root, Vec2::ZERO, (0.0, 0.0), x, y, true),
-            true,
-        ));
-        for (hit, blocks) in starts {
-            if hit.is_some() && self.wheel_from(hit, x, y, dx, dy, calls) {
-                return true;
+        let mut hits = Vec::new();
+        self.collect_in(w.root, Vec2::ZERO, (0.0, 0.0), x, y, true, true, &mut hits);
+        starts.push((hits, true));
+        for (hits, blocks) in starts {
+            for hit in hits {
+                if self.wheel_from(Some(hit), x, y, dx, dy, calls) {
+                    return true;
+                }
             }
             if blocks {
                 break;
