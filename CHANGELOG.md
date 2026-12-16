@@ -4,7 +4,7 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
-## Unreleased
+## 0.6.26 - 2026-12-16
 
 ### Added
 - `App::custom_decorations(true)` and `WindowOptions::custom_decorations(true)`: deltaui draws the window's title bar (icon, title, minimize, maximize and close) and the borders to resize from in the app's theme instead of the system's. On Windows and Linux; elsewhere the system's decorations stay. `Cursor::ResizeNwse` and `Cursor::ResizeNesw`, `Harness::with_decorations`.
