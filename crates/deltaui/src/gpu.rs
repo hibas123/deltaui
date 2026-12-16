@@ -633,7 +633,7 @@ impl Backend {
             return;
         }
         if let Backend::Gpu(gpu) = self {
-            for id in retired {
+            for id in &retired {
                 gpu.renderer.retire_layer(id);
             }
         }
@@ -641,7 +641,12 @@ impl Backend {
             let ok = match self {
                 Backend::Gpu(gpu) => gpu
                     .renderer
-                    .build_layer(&build.scene, build.width, build.height, build.data_id)
+                    .build_layer(
+                        &build.scene,
+                        build.width,
+                        build.height,
+                        build.data_id.clone(),
+                    )
                     .is_ok(),
                 Backend::Cpu(_) => {
                     crate::scroll_layer::disable();

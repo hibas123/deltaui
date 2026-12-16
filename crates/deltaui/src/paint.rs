@@ -215,10 +215,10 @@ impl Tree {
             let (bx, by) = (x + u.border.left as f64, y + u.border.top as f64);
             let reach = Rect::new(x, y, x + u.size.width as f64, y + u.size.height as f64)
                 .union(Rect::new(
-                    bx + o.left as f64,
-                    by + o.top as f64,
-                    bx + o.right as f64,
-                    by + o.bottom as f64,
+                    bx + o.left() as f64,
+                    by + o.top() as f64,
+                    bx + o.right() as f64,
+                    by + o.bottom() as f64,
                 ))
                 .inflate(1.0, 1.0);
             if !(reach.x1 > clip.x0
@@ -363,10 +363,10 @@ impl Tree {
                 let o = l.scrollable_overflow_rect;
                 let (x, y) = (abs.x0 + l.border.left as f64, abs.y0 + l.border.top as f64);
                 let below = Rect::new(
-                    x + o.left as f64,
-                    y + o.top as f64,
-                    x + o.right as f64,
-                    y + o.bottom as f64,
+                    x + o.left() as f64,
+                    y + o.top() as f64,
+                    x + o.right() as f64,
+                    y + o.bottom() as f64,
                 );
                 if !(below.x1 > clip.x0
                     && below.x0 < clip.x1
@@ -722,10 +722,10 @@ impl Tree {
                             // The blur is the filter's standard deviation, which is half the radius.
                             let sigma = (shadow.blur / 2.0).max(0.0);
                             let filters = [imaging::Filter::DropShadow {
-                                dx: shadow.offset.0,
-                                dy: shadow.offset.1,
-                                std_deviation_x: sigma,
-                                std_deviation_y: sigma,
+                                dx: f64::from(shadow.offset.0),
+                                dy: f64::from(shadow.offset.1),
+                                std_deviation_x: f64::from(sigma),
+                                std_deviation_y: f64::from(sigma),
                                 color: shadow.color,
                             }];
                             p.with_group(imaging::GroupRef::new().with_filters(&filters), |p| {

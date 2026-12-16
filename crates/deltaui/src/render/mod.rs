@@ -18,13 +18,14 @@ pub(crate) use gpu::offscreen;
 #[cfg(all(feature = "testing", not(target_arch = "wasm32")))]
 pub(crate) use gpu::offscreen_with_tiles;
 
+use imaging::filter::FilterEffectsRef;
 use imaging::record::Glyph as RecordedGlyph;
 use imaging::{
-    AppliedMaskRef, BlurredRoundedRect, ClipRef, Composite, FillRef, Filter, GeometryRef,
-    GlyphRunRef, GroupRef, PaintSink, StrokeRef,
+    AppliedMaskRef, BlurredRoundedRect, BrushRef, ClipRef, Composite, FillRef, Filter, GeometryRef,
+    GlyphPixelSnap, GlyphRunRef, GlyphStyle, GroupRef, PaintSink, StrokeRef,
 };
 use kurbo::{Affine, BezPath, Rect, Shape as _, Stroke};
-use peniko::{BlendMode, Brush, BrushRef, Compose, Fill, ImageBrush, Mix, Style};
+use peniko::{BlendMode, Brush, Compose, Fill, ImageBrush, Mix};
 use std::sync::{Arc, OnceLock};
 use vello_common::filter_effects::{EdgeMode, Filter as VelloFilter, FilterGraph, FilterPrimitive};
 use vello_common::mask::Mask;
@@ -85,6 +86,12 @@ pub(crate) trait Backend {
     /// The paint of an image brush, and the paint transform it needs on top (an image that was
     /// shrunk to fit is drawn scaled up).
     fn image(&mut self, brush: &ImageBrush) -> Result<(Image, Affine), Error>;
+    /// An image bound by the renderer (a scroll tile): only the GPU has them.
+    fn external_image(
+        &mut self,
+        image: &imaging::ExternalImage,
+        sampler: peniko::ImageSampler,
+    ) -> Result<(Image, Affine), Error>;
     /// Draws a run of glyphs with the current transform and paint; `false` if it failed.
     /// Their coverage is reshaped by `coverage`, if given.
     fn glyphs(
@@ -109,7 +116,7 @@ fn draw_run<'a, G: glifo::GlyphRunBackend<'a>>(
     let builder = builder
         .font_size(run.font_size)
         .coverage_table(coverage)
-        .hint(run.hint)
+        .hint(run.pixel_snap == GlyphPixelSnap::Hinted)
         .normalized_coords(run.normalized_coords);
     let builder = match run.glyph_transform {
         Some(transform) => builder.glyph_transform(transform),
@@ -242,6 +249,29 @@ impl<B: Backend> Sink<B> {
     }
 
     fn brush_to_paint(&mut self, brush: BrushRef<'_>, composite: Composite) -> Option<PaintType> {
+        if let BrushRef::Image(imaging::ImageBrushRef {
+            image: imaging::ImageRef::External(external),
+            sampler,
+        }) = brush
+        {
+            self.image_scale = Affine::IDENTITY;
+            let sampler = sampler.with_alpha(sampler.alpha * composite.alpha);
+            return match self.backend.external_image(external, sampler) {
+                Ok((image, scale)) => {
+                    self.image_scale = scale;
+                    Some(Brush::Image(image))
+                }
+                Err(error) => {
+                    note_draw_failure(&format!("image: {error}"));
+                    None
+                }
+            };
+        }
+        // Scene patterns need a renderer of their own; this one has none.
+        let Some(brush) = brush.as_raster() else {
+            note_draw_failure("a pattern brush or an external image the renderer has no use for");
+            return None;
+        };
         let brush = brush.to_owned().multiply_alpha(composite.alpha);
         self.image_scale = Affine::IDENTITY;
         match brush {
@@ -305,9 +335,10 @@ impl<B: Backend> Sink<B> {
                 Filter::Blur {
                     std_deviation_x,
                     std_deviation_y,
+                    ..
                 } => FilterPrimitive::GaussianBlur {
-                    std_deviation_x,
-                    std_deviation_y,
+                    std_deviation_x: std_deviation_x as f32,
+                    std_deviation_y: std_deviation_y as f32,
                     edge_mode: EdgeMode::None,
                 },
                 Filter::DropShadow {
@@ -317,13 +348,21 @@ impl<B: Backend> Sink<B> {
                     std_deviation_y,
                     color,
                 } => FilterPrimitive::DropShadow {
-                    dx,
-                    dy,
-                    std_deviation: std_deviation_x.max(std_deviation_y),
+                    dx: dx as f32,
+                    dy: dy as f32,
+                    std_deviation: std_deviation_x.max(std_deviation_y) as f32,
                     color,
                     edge_mode: EdgeMode::None,
                 },
-                Filter::Offset { dx, dy } => FilterPrimitive::Offset { dx, dy },
+                Filter::Offset { dx, dy } => FilterPrimitive::Offset {
+                    dx: dx as f32,
+                    dy: dy as f32,
+                },
+                // A color matrix has no Vello primitive here; the layer is drawn unfiltered.
+                Filter::ColorMatrix { .. } => {
+                    note_draw_failure("a color matrix filter");
+                    continue;
+                }
             };
             let output = graph.add(primitive, None);
             graph.set_output(output);
@@ -502,7 +541,13 @@ impl<B: Backend> PaintSink for Sink<B> {
             },
             None => None,
         };
-        let mut filters = Self::filters(group.filters);
+        let mut filters = match group.filters {
+            FilterEffectsRef::Chain(chain) => Self::filters(chain),
+            FilterEffectsRef::Graph(_) => {
+                note_draw_failure("a filter graph");
+                Vec::new()
+            }
+        };
         let clip = group.clip.map(|clip| {
             let (transform, path, fill_rule) = self.clip_to_path(clip);
             self.backend.set_transform(transform);
@@ -634,11 +679,11 @@ impl<B: Backend> PaintSink for Sink<B> {
         self.backend.set_blend_mode(run.composite.blend);
         self.backend.set_paint(paint);
         let stroke = match run.style {
-            Style::Fill(fill_rule) => {
-                self.backend.set_fill_rule(*fill_rule);
+            GlyphStyle::Fill => {
+                self.backend.set_fill_rule(Fill::NonZero);
                 false
             }
-            Style::Stroke(stroke) => {
+            GlyphStyle::Stroke(stroke) => {
                 self.backend.set_stroke(stroke.clone());
                 true
             }

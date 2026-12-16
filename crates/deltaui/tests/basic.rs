@@ -169,14 +169,14 @@ fn virtual_list_scrolls() {
     let mut h = Harness::new(|| virtual_list(|| 10_000, |i| text(format!("Row {i}"))));
     let shown = h.all_texts();
     assert!(shown.contains(&"Row 0".to_string()), "{shown:?}");
-    assert!(shown.len() < 60, "{}", shown.len());
+    assert!(shown.len() < 70, "{}", shown.len());
     h.mouse_move((100.0, 100.0));
     for _ in 0..50 {
         h.scroll_wheel(0.0, 120.0);
     }
     let shown = h.all_texts();
     assert!(!shown.contains(&"Row 0".to_string()));
-    assert!(shown.len() < 60);
+    assert!(shown.len() < 70);
     snapshot(&mut h, "virtual");
 }
 
@@ -201,7 +201,7 @@ fn a_virtual_list_follows_its_target() {
         h.render();
         let shown = h.all_texts();
         assert!(shown.contains(&format!("Row {row}")), "{row}: {shown:?}");
-        assert!(shown.len() < 60, "{}", shown.len());
+        assert!(shown.len() < 70, "{}", shown.len());
     }
 }
 

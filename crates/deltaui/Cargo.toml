@@ -13,40 +13,40 @@ rust-version.workspace = true
 [dependencies]
 deltaui_reactive.workspace = true
 deltaui_macros.workspace = true
-taffy = "0.15"
+taffy = "0.16"
 kurbo = "0.13.1"
 peniko = "0.6.1"
-parley = "0.8.0"
-unicode-segmentation = "1.12"
+parley = "0.14.0"
+unicode-segmentation = "1.14"
 accesskit = "0.25.2"
-imaging = "0.0.1"
+imaging = "0.0.3"
 ui-events = { version = "0.3.0", default-features = false, features = ["kurbo"] }
-smallvec = "1.15.1"
+smallvec = "1.16.6"
 # The renderer (`render`, FORK-03): deltaui's Vello fork on the CPU and, below, on the GPU.
-vello_common = { package = "deltaui_vello_common", version = "0.4.1", default-features = false, features = ["std"] }
-vello_cpu = { package = "deltaui_vello_cpu", version = "0.4.1", default-features = false, features = ["std", "text", "u8_pipeline"] }
-glifo = { package = "deltaui_glifo", version = "0.5.1", default-features = false, features = ["png"] }
+vello_common = { package = "deltaui_vello_common", version = "0.5.0", default-features = false, features = ["std"] }
+vello_cpu = { package = "deltaui_vello_cpu", version = "0.5.0", default-features = false, features = ["std", "text", "u8_pipeline"] }
+glifo = { package = "deltaui_glifo", version = "0.6.0", default-features = false, features = ["png"] }
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 # A registered font's scripts, from its character map (both are in the tree already: skrifa
 # through the renderer, unicode-script through usvg).
-skrifa = "0.40"
-unicode-script = "0.5.8"
+skrifa = "0.50"
+unicode-script = "0.5.9"
 tracing = "0.1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "wasmbind"] }
 sys-locale = "0.3"
 serde_json = { version = "1", features = ["preserve_order"], optional = true }
 pulldown-cmark = { version = "0.13", default-features = false }
 # SVG parsing (with text as paths); drawing is Vello's (`widgets/svg.rs`).
-usvg = { version = "0.47", default-features = false, features = ["text", "system-fonts", "memmap-fonts"] }
-ehttp = { version = "0.7", default-features = false, features = ["streaming"], optional = true }
+usvg = { version = "0.51", default-features = false, features = ["text", "system-fonts", "memmap-fonts"] }
+ehttp = { version = "0.8", default-features = false, features = ["streaming"], optional = true }
 
 rqrr = { version = "0.11", default-features = false, optional = true }
 arborium = { version = "2.18", default-features = false, optional = true, features = ["lang-rust", "lang-python", "lang-javascript", "lang-typescript", "lang-tsx", "lang-json", "lang-bash", "lang-html", "lang-css", "lang-yaml", "lang-toml", "lang-c", "lang-cpp", "lang-c-sharp", "lang-java", "lang-go", "lang-sql", "lang-dockerfile", "lang-powershell", "lang-diff"] }
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 wgpu = "30"
-pollster = "0.4"
+pollster = "1.0"
 softbuffer = "0.4"
-vello_gpu = { package = "deltaui_vello_gpu", version = "0.4.2", default-features = false, features = ["wgpu", "text", "std", "all_shader_features", "full_image_support"] }
+vello_gpu = { package = "deltaui_vello_gpu", version = "0.5.0", default-features = false, features = ["wgpu", "text", "std", "all_shader_features", "full_image_support"] }
 open = "5"
 tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "time", "net"], optional = true }
 
@@ -57,7 +57,7 @@ libc = "0.2"
 [target.'cfg(not(any(target_arch = "wasm32", target_os = "android")))'.dependencies]
 winit = "0.30.13"
 copypasta = "0.10.2"
-rfd = "0.17"
+rfd = "0.18"
 # Images on the clipboard on X11, Windows and macOS (text stays with copypasta).
 arboard = { version = "3.7", default-features = false, features = ["image-data"] }
 
@@ -65,14 +65,14 @@ arboard = { version = "3.7", default-features = false, features = ["image-data"]
 # directly (the one inside accesskit_winit predates at-spi2-core 2.60, which dropped the
 # `ScreenReaderEnabled` property it waits for, so it never activates there).
 [target.'cfg(all(not(target_arch = "wasm32"), not(target_os = "android"), not(all(unix, not(target_os = "macos")))))'.dependencies]
-accesskit_winit = { version = "0.34.2", default-features = false, features = ["rwh_06"] }
+accesskit_winit = { version = "0.34.3", default-features = false, features = ["rwh_06"] }
 
 # Wayland file drops (winit doesn't support them): we attach to winit's own connection.
 [target.'cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android", target_arch = "wasm32"))))'.dependencies]
-wayland-client = "0.31.10"
-wayland-backend = { version = "0.3.10", features = ["client_system"] }
+wayland-client = "0.31.15"
+wayland-backend = { version = "0.3.17", features = ["client_system"] }
 # Reading the clipboard through the data-control protocol, which doesn't depend on focus.
-wl-clipboard-rs = "0.9.4"
+wl-clipboard-rs = "0.9.5"
 accesskit_unix = "0.24"
 # The settings portal (dark mode, accent, contrast, reduced motion, text scale) and desktop
 # notifications; already in the tree through accesskit_unix.
@@ -87,13 +87,13 @@ ndk-sys = { version = "0.6", optional = true }
 accesskit_android = { version = "0.9.1", features = ["embedded-dex"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-rfd = { version = "0.17", features = ["file-handle-inner"] }
+rfd = { version = "0.18", features = ["file-handle-inner"] }
 ui-events-web = "0.3"
 wasm-bindgen = "0.2"
 js-sys = "0.3"
 console_error_panic_hook = "0.1"
 wasm-bindgen-futures = "0.4"
-vello_gpu = { package = "deltaui_vello_gpu", version = "0.4.2", default-features = false, features = ["wgpu", "text", "std", "all_shader_features", "full_image_support"], optional = true }
+vello_gpu = { package = "deltaui_vello_gpu", version = "0.5.0", default-features = false, features = ["wgpu", "text", "std", "all_shader_features", "full_image_support"], optional = true }
 wgpu = { version = "30", default-features = false, features = ["std", "wgsl", "webgpu"], optional = true }
 web-sys = { version = "0.3", features = [
     "Document", "Window", "Element", "HtmlElement", "HtmlCanvasElement", "HtmlTextAreaElement",
@@ -114,13 +114,13 @@ web-sys = { version = "0.3", features = [
 v4l = { version = "0.14", default-features = false, features = ["v4l2"], optional = true }
 zune-jpeg = { version = "0.5", optional = true }
 # Loads GStreamer for video at run time (the camera's twin: no system library at build time).
-libloading = { version = "0.8", optional = true }
+libloading = { version = "0.9", optional = true }
 
 # The Windows camera (Media Foundation).
 [target.'cfg(target_os = "windows")'.dependencies]
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Media_MediaFoundation", "Win32_System_Com", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D10", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_UI_Shell"], optional = true }
+windows = { version = "0.101", features = ["Win32_Foundation", "Win32_Media_MediaFoundation", "Win32_System_Com", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D10", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_UI_Shell"], optional = true }
 # The `#[implement]` macro of `windows` names this crate (the media engine's callback).
-windows-core = { version = "0.62", optional = true }
+windows-core = { version = "0.101", optional = true }
 
 # The macOS camera (AVFoundation).
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -193,6 +193,6 @@ default = ["web-gpu", "web-webgl", "web-bold-font", "image-jpeg", "image-webp", 
 
 [dev-dependencies]
 # The reference for SVG drawing (`tests/svg.rs`).
-resvg = "0.47"
-qrcode = { version = "0.14", default-features = false }
+resvg = "0.51"
+qrcode = { version = "0.15", default-features = false }
 serde_json = { version = "1", features = ["preserve_order"] }

@@ -33,7 +33,8 @@ fn ours(svg: &'static str) -> image::RgbaImage {
 
 /// resvg's rendering of `svg` at SIZE×SIZE on white.
 fn reference(svg: &str) -> image::RgbaImage {
-    let tree = usvg::Tree::from_str(svg, &usvg::Options::default()).unwrap();
+    let tree =
+        usvg::Tree::from_str(svg, &usvg::Options::default(), &usvg::Resolvers::default()).unwrap();
     let mut pixmap = tiny_skia::Pixmap::new(SIZE, SIZE).unwrap();
     pixmap.fill(tiny_skia::Color::WHITE);
     let size = tree.size();

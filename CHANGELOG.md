@@ -8,7 +8,9 @@ changes.
 
 ### Changed
 - Scroll tiles are on by default: big scroll areas are cut into tiles of about half a viewport, drawn once to GPU textures and composited while they scroll (`DELTAUI_SCROLL_LAYER=0`, or `?layers=off` on the web, turns them off). They hold back only the tiles a change overlaps, work for nested areas, stay within 128 MB of texture (64 MB on Android) and switch themselves off with the CPU renderer or without a web GPU.
-- `deltaui_vello_gpu` 0.4.2 uploads per-frame data with `Queue::write_buffer` instead of a staging belt: less work in the browser's GPU process.
+- The Vello fork is rebased on `sparse-strips-v0.5.0` (`deltaui_vello_common`/`cpu`/`gpu` 0.5.0, `deltaui_glifo` 0.6.0). `deltaui_vello_gpu` uploads per-frame data with `Queue::write_buffer` instead of a staging belt: less work in the browser's GPU process.
+- Dependencies are up to date except `wgpu` 31 (the Vello fork is on 30), `zbus` 6 (no blocking API), `jni` 0.22 and `accesskit_android` 0.10: `imaging` 0.0.3, `usvg`/`resvg` 0.51, `taffy` 0.16, `parley` 0.14, `syn` 3 and others. Scroll tiles are `imaging` external images now.
+- With `parley` 0.14 a line of text in the default style is a pixel shorter (20 instead of 21 px).
 
 ### Added
 - `scripts/perf.py run parity` compares the gallery in Wasm and natively with the same pages in HTML (CPU, GPU time, memory); `docs/performance.md` has the results.

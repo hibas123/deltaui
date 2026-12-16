@@ -23,11 +23,12 @@
 )]
 
 use std::collections::{BTreeMap, HashMap};
-use std::sync::{Arc, OnceLock};
+use std::sync::OnceLock;
 
+use imaging::ExternalImage;
 use imaging::record::Scene;
 use kurbo::{Affine, Rect, Vec2};
-use peniko::{Blob, ImageAlphaType, ImageBrush, ImageData, ImageFormat};
+use peniko::ImageAlphaType;
 use taffy::NodeId;
 
 use crate::tree::{Tree, WinId};
@@ -97,15 +98,15 @@ pub(crate) struct Build {
     pub(crate) width: u32,
     pub(crate) height: u32,
     /// The identity of the image the frame draws for it.
-    pub(crate) data_id: u64,
+    pub(crate) data_id: ExternalImage,
     win: WinId,
     area: NodeId,
     index: u32,
 }
 
 struct Tile {
-    brush: ImageBrush,
-    data_id: u64,
+    brush: imaging::ImageBrush,
+    data_id: ExternalImage,
     /// The host has rendered it.
     ready: bool,
     frame: u64,
@@ -194,7 +195,7 @@ pub(crate) struct ScrollLayers {
     areas: HashMap<NodeId, Area>,
     builds: Vec<Build>,
     /// Textures to give back, by the identity of their image.
-    retired: Vec<(WinId, u64)>,
+    retired: Vec<(WinId, ExternalImage)>,
     frame: u64,
     /// Rows a virtual list built lately, by the frame they were built in: the writes of their
     /// first frames (effects that run once the row is in the tree) are no change to the tiles.
@@ -205,21 +206,17 @@ pub(crate) struct ScrollLayers {
     pub(crate) virtualizing: bool,
 }
 
-fn placeholder(width: u32, height: u32) -> ImageBrush {
-    ImageBrush::new(ImageData {
-        data: Blob::new(Arc::new([0_u8; 4])),
-        format: ImageFormat::Rgba8,
-        alpha_type: ImageAlphaType::AlphaPremultiplied,
-        width,
-        height,
-    })
+/// The image a tile is drawn as: a handle the GPU renderer binds the tile's texture to.
+fn placeholder(width: u32, height: u32) -> (imaging::ImageBrush, ExternalImage) {
+    let image = ExternalImage::new(width, height, ImageAlphaType::AlphaPremultiplied);
+    (imaging::ImageBrush::new(image.clone()), image)
 }
 
 impl ScrollLayers {
     fn retire_all(&mut self, id: NodeId) {
         if let Some(area) = self.areas.get_mut(&id) {
             for tile in std::mem::take(&mut area.tiles).into_values() {
-                self.retired.push((area.win, tile.data_id));
+                self.retired.push((area.win, tile.data_id.clone()));
             }
         }
     }
@@ -286,7 +283,7 @@ impl ScrollLayers {
         let win = area.win;
         for i in hit {
             if let Some(tile) = area.tiles.remove(&i) {
-                self.retired.push((win, tile.data_id));
+                self.retired.push((win, tile.data_id.clone()));
             }
         }
     }
@@ -312,6 +309,7 @@ impl ScrollLayers {
     }
 
     /// What each area did since the last call, for the statistics (`DELTAUI_SCROLL_LAYER_TRACE`).
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn report(&mut self) -> String {
         let mut out = String::new();
         for (id, area) in &mut self.areas {
@@ -365,7 +363,7 @@ impl ScrollLayers {
     }
 
     /// The tiles to render and the textures to free for `win`.
-    pub(crate) fn take_work(&mut self, win: WinId) -> (Vec<Build>, Vec<u64>) {
+    pub(crate) fn take_work(&mut self, win: WinId) -> (Vec<Build>, Vec<ExternalImage>) {
         let (mine, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.builds)
             .into_iter()
             .partition(|b| b.win == win);
@@ -419,7 +417,7 @@ impl ScrollLayers {
             let bytes = area.shape.0 as usize * area.tile_height as usize * 4;
             let win = area.win;
             if let Some(tile) = area.tiles.remove(&i) {
-                self.retired.push((win, tile.data_id));
+                self.retired.push((win, tile.data_id.clone()));
                 total = total.saturating_sub(bytes);
             }
         }
@@ -446,19 +444,19 @@ impl ScrollLayers {
     /// The host rendered (or failed to render) a tile.
     pub(crate) fn finished(&mut self, build: &Build, ok: bool) {
         let Some(area) = self.areas.get_mut(&build.area) else {
-            self.retired.push((build.win, build.data_id));
+            self.retired.push((build.win, build.data_id.clone()));
             return;
         };
         if !ok {
             area.disabled = true;
-            self.retired.push((build.win, build.data_id));
+            self.retired.push((build.win, build.data_id.clone()));
             self.retire_all(build.area);
             return;
         }
         match area.tiles.get_mut(&build.index) {
             Some(tile) if tile.data_id == build.data_id => tile.ready = true,
             // Dropped while it was being rendered.
-            _ => self.retired.push((build.win, build.data_id)),
+            _ => self.retired.push((build.win, build.data_id.clone())),
         }
     }
 }
@@ -670,7 +668,7 @@ impl Tree {
         let win = a.win;
         for i in hit {
             if let Some(tile) = a.tiles.remove(&i) {
-                layers.retired.push((win, tile.data_id));
+                layers.retired.push((win, tile.data_id.clone()));
             }
         }
     }
@@ -809,7 +807,7 @@ impl Tree {
             .collect();
         for i in drop {
             if let Some(tile) = area.tiles.remove(&i) {
-                layers.retired.push((win, tile.data_id));
+                layers.retired.push((win, tile.data_id.clone()));
             }
         }
         let area = layers.areas.get_mut(&id).unwrap();
@@ -925,13 +923,12 @@ impl Tree {
         layers.counts.rendered += 1;
         area.counts.rendered += 1;
         layers.painting = true;
-        let brush = placeholder(size.0, height);
-        let data_id = brush.image.data.id();
+        let (brush, data_id) = placeholder(size.0, height);
         area.tiles.insert(
             index,
             Tile {
                 brush,
-                data_id,
+                data_id: data_id.clone(),
                 ready: false,
                 frame: layers.frame,
             },

@@ -15,7 +15,7 @@ commit on top (`publish` branches).
 
 | Published as | Fork | Based on | Why |
 |---|---|---|---|
-| `deltaui_vello_common`, `deltaui_vello_cpu`, `deltaui_vello_gpu`, `deltaui_glifo` | `deltaui/vello` (branch `publish-0.4`) | tag `sparse-strips-v0.4.0` | `ClipContext` remembers the strips of clip paths (a seventh of the main thread on a phone), and the strip generator reuses the strips of paths drawn the same way in two frames in a row. And glyph runs take a coverage table, for text blended as in linear light (all four crates). Drop when the caches are upstream. See `PATCHES.md`. |
+| `deltaui_vello_common`, `deltaui_vello_cpu`, `deltaui_vello_gpu`, `deltaui_glifo` | `deltaui/vello` (branch `publish-0.5`) | tag `sparse-strips-v0.5.0` | `ClipContext` remembers the strips of clip paths (a seventh of the main thread on a phone), and the strip generator reuses the strips of paths drawn the same way in two frames in a row. Glyph runs take a coverage table, for text blended as in linear light (all four crates). And `vello_gpu` uploads its per-frame data through the queue instead of a staging belt. Drop when the caches are upstream. See `PATCHES.md`. |
 
 The forks depend on the crates.io versions of their other siblings (`wgpu`, `peniko`, …), so
 the dependency graph has no second copies of those.

@@ -690,8 +690,8 @@ async fn warm() {
 mod tests {
     use std::time::Duration;
 
+    use imaging::Brush;
     use imaging::record::Draw;
-    use peniko::Brush;
 
     use super::*;
     use crate::prelude::*;

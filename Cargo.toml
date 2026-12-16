@@ -15,7 +15,7 @@ categories = ["gui"]
 [workspace.dependencies]
 deltaui_reactive = { path = "crates/reactive", version = "0.6.24" }
 deltaui_macros = { path = "crates/macros", version = "0.6.24" }
-slotmap = "1.0"
+slotmap = "1.1"
 # Dependencies (Vello, Parley, …) are far too slow without optimizations;
 # compile them optimized even in dev builds, keep our own crates debuggable.
 [profile.dev.package."*"]

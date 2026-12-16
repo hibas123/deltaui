@@ -766,7 +766,7 @@ impl TextLeaf {
         let height = match max_lines {
             Some(n) if layout.len() > n as usize => layout
                 .get(n.max(1) as usize - 1)
-                .map_or(layout.height(), |line| line.metrics().max_coord),
+                .map_or(layout.height(), |line| line.metrics().block_max_coord),
             _ => layout.height(),
         };
         let r = (layout.full_width().ceil(), height.ceil());
@@ -779,9 +779,14 @@ impl TextLeaf {
     /// cut to fit.
     pub fn layout_for(&mut self, width: f32) -> &Layout<BrushIndex> {
         let align = self.align;
-        let aligned = |layout: &mut Layout<BrushIndex>| {
-            if align != TextAlign::Start {
-                layout.align(Some(width), align.parley(), Default::default());
+        // Alignment is applied by line breaking, relative to the width broken for. Text that
+        // does not wrap is broken for the box width, or its own if that is wider (it then
+        // overflows as it did, start aligned).
+        let breaks_for = |natural: f32| {
+            if align == TextAlign::Start {
+                None
+            } else {
+                Some(width.max(natural))
             }
         };
         if self.overflow == Overflow::Ellipsis {
@@ -791,21 +796,28 @@ impl TextLeaf {
                 if !matches!(self.cut.as_deref(), Some((w, _)) if *w == key) {
                     let text = fit_ellipsis(&self.text, &self.style, width);
                     let mut layout = shape(&text, &self.style, 1.0);
-                    layout.break_all_lines(None);
+                    layout.set_alignment(align.parley(), Default::default());
+                    layout.break_all_lines(breaks_for(0.0));
                     self.cut = Some(Box::new((key, layout)));
                 }
-                let layout = &mut self.cut.as_mut().unwrap().1;
-                aligned(layout);
-                return layout;
+                return &self.cut.as_ref().unwrap().1;
             }
         }
         if self.shareable() {
             return self.shared();
         }
-        let want = if self.wraps() { Some(width) } else { None };
+        let want = if self.wraps() {
+            Some(width)
+        } else {
+            breaks_for(self.measure(None).0)
+        };
         let _layout = self.shaped();
-        if self.broken_at != Some(want) {
-            let layout = self.layout.as_mut().unwrap();
+        let layout = self.layout.as_mut().unwrap();
+        let realign = layout.alignment() != Some(align.parley());
+        if realign {
+            layout.set_alignment(align.parley(), Default::default());
+        }
+        if realign || self.broken_at != Some(want) {
             layout.break_all_lines(want);
             self.broken_at = Some(want);
         }
@@ -823,17 +835,14 @@ impl TextLeaf {
                     let rest = fit_ellipsis(&self.text[start..], &self.style, width);
                     let text = format!("{}{rest}", &self.text[..start]);
                     let mut cut = shape_with(&text, &self.style, 1.0, true);
+                    cut.set_alignment(align.parley(), Default::default());
                     cut.break_all_lines(Some(width));
                     self.cut = Some(Box::new((key, cut)));
                 }
-                let layout = &mut self.cut.as_mut().unwrap().1;
-                aligned(layout);
-                return layout;
+                return &self.cut.as_ref().unwrap().1;
             }
         }
-        let layout = self.layout.as_mut().unwrap();
-        aligned(layout);
-        layout
+        self.layout.as_ref().unwrap()
     }
 
     /// Whether the text is cut with an ellipsis at `width`.

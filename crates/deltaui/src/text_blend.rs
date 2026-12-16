@@ -12,8 +12,9 @@
 
 use std::sync::OnceLock;
 
+use imaging::BrushRef;
 use kurbo::Affine;
-use peniko::{BrushRef, Color};
+use peniko::Color;
 use vello_common::strip_generator::CoverageTable;
 
 /// The steps of brightness, from black to white.

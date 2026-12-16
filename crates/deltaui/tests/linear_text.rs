@@ -6,7 +6,7 @@ use deltaui::low_level::imaging::Painter;
 use deltaui::low_level::imaging::record::{Glyph, Scene};
 use deltaui::low_level::{TextStyle, linear_text_over, shape};
 use deltaui::parley::PositionedLayoutItem;
-use deltaui::peniko::{Brush, Fill, Style};
+use deltaui::peniko::Brush;
 use deltaui::testing::{rasterize, rasterize_gpu};
 use image::RgbaImage;
 
@@ -57,12 +57,17 @@ fn scene(rows: &[(Color, Color)], size: f32) -> Scene {
                         .collect();
                     painter
                         .glyphs(run.font(), &Brush::Solid(*text))
-                        .hint(true)
+                        .pixel_snap(imaging::GlyphPixelSnap::Hinted)
                         .transform(Affine::translate((left + 4.0, top + 6.0)))
                         .brush_transform(blended.then(|| linear_text_over(*behind)))
                         .font_size(run.font_size())
-                        .normalized_coords(run.normalized_coords())
-                        .draw(&Style::Fill(Fill::NonZero), glyphs);
+                        .normalized_coords(
+                            &run.normalized_coords()
+                                .iter()
+                                .map(|c| c.to_bits())
+                                .collect::<Vec<_>>(),
+                        )
+                        .fill_glyphs(glyphs);
                 }
             }
         }

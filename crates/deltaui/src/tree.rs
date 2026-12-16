@@ -2228,10 +2228,15 @@ impl Tree {
         l.padding.top = r(y + u.padding.top) - r(y);
         l.padding.bottom = r(y + u.size.height) - r(y + u.size.height - u.padding.bottom);
         let o = u.scrollable_overflow_rect;
-        l.scrollable_overflow_rect.left = r(x + o.left) - r(x);
-        l.scrollable_overflow_rect.right = r(x + o.right) - r(x);
-        l.scrollable_overflow_rect.top = r(y + o.top) - r(y);
-        l.scrollable_overflow_rect.bottom = r(y + o.bottom) - r(y);
+        l.scrollable_overflow_rect = taffy::ScrollableOverflow::new(
+            taffy::Rect {
+                left: r(x + o.left()) - r(x),
+                right: r(x + o.right()) - r(x),
+                top: r(y + o.top()) - r(y),
+                bottom: r(y + o.bottom()) - r(y),
+            },
+            o.is_reversed(),
+        );
         l
     }
 
@@ -2355,8 +2360,8 @@ impl Tree {
     pub fn content_size(&self, id: NodeId) -> (f32, f32) {
         let l = self.layout_of(id);
         (
-            l.scrollable_overflow_rect.right - l.scrollable_overflow_rect.left,
-            l.scrollable_overflow_rect.bottom - l.scrollable_overflow_rect.top,
+            l.scrollable_overflow_rect.right() - l.scrollable_overflow_rect.left(),
+            l.scrollable_overflow_rect.bottom() - l.scrollable_overflow_rect.top(),
         )
     }
 

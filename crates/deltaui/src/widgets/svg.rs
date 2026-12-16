@@ -94,25 +94,26 @@ thread_local! {
     static FONTS: RefCell<[Option<(usize, Arc<usvg::fontdb::Database>)>; 2]> = const { RefCell::new([None, None]) };
 }
 
-/// Parsing options; SVGs with text get a font database (system fonts on desktop, plus the
-/// fonts registered with `App::font`), built once.
-fn options(svg: &str) -> usvg::Options<'static> {
-    let mut options = usvg::Options::default();
-    if svg.contains("<text") {
-        // The system fonts (a scan of /system/fonts on Android) are only loaded when the SVG
-        // names a family the registered fonts don't have.
-        let own = font_database(false);
-        let covered = svg_families(svg).iter().all(|name| {
-            own.faces()
-                .any(|f| f.families.iter().any(|(n, _)| n.eq_ignore_ascii_case(name)))
-        });
-        options.fontdb = if covered && !svg_families(svg).is_empty() {
-            own
-        } else {
-            font_database(true)
-        };
+/// Parsing options and the fonts for text in the SVG (`None` without text): system fonts on
+/// desktop, plus the fonts registered with `App::font`, built once.
+fn options(svg: &str) -> (usvg::Options, Option<Arc<usvg::fontdb::Database>>) {
+    let options = usvg::Options::default();
+    if !svg.contains("<text") {
+        return (options, None);
     }
-    options
+    // The system fonts (a scan of /system/fonts on Android) are only loaded when the SVG
+    // names a family the registered fonts don't have.
+    let own = font_database(false);
+    let covered = svg_families(svg).iter().all(|name| {
+        own.faces()
+            .any(|f| f.families.iter().any(|(n, _)| n.eq_ignore_ascii_case(name)))
+    });
+    let fonts = if covered && !svg_families(svg).is_empty() {
+        own
+    } else {
+        font_database(true)
+    };
+    (options, Some(fonts))
 }
 
 /// The family names written in `font-family` attributes and style declarations of `svg`
@@ -203,8 +204,14 @@ impl SvgSource {
         let text = svg
             .replace("currentColor", CURRENT_HEX)
             .replace("currentcolor", CURRENT_HEX);
-        let tree =
-            usvg::Tree::from_str(&text, &options(&text)).map_err(|e| SvgError(e.to_string()))?;
+        let (options, fonts) = options(&text);
+        let resolver = fonts.map(|db| usvg::FontdbResolver::new(move || db));
+        let mut resolvers = usvg::Resolvers::default();
+        if let Some(resolver) = &resolver {
+            resolvers.font = resolver;
+        }
+        let tree = usvg::Tree::from_str(&text, &options, &resolvers)
+            .map_err(|e| SvgError(e.to_string()))?;
         let vector = vector_ok(tree.root());
         Ok(Self(Some(Rc::new(SvgData {
             tree,
@@ -313,6 +320,19 @@ impl Colors {
         color.multiply_alpha(opacity)
     }
 
+    /// A filter's flood or shadow color (float components).
+    fn filter_color(&self, c: usvg::filtra_types::Color, opacity: f32) -> Color {
+        let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+        let rgb = (byte(c.r), byte(c.g), byte(c.b));
+        let use_current = rgb == CURRENT || (self.mode == ColorMode::Icon && rgb == (0, 0, 0));
+        let color = if use_current {
+            self.current
+        } else {
+            Color::from_rgb8(rgb.0, rgb.1, rgb.2)
+        };
+        color.multiply_alpha(c.a.clamp(0.0, 1.0) * opacity)
+    }
+
     /// The brush of `paint` and its transform in the shape's space; `transform` is the shape's
     /// (a pattern's tile is rendered at its resolution).
     fn brush(
@@ -382,6 +402,11 @@ impl Colors {
         if width == 0 || height == 0 || width.max(height) > crate::widgets::MAX_IMAGE_SIDE {
             return None;
         }
+        // The tile is drawn at the scale that fills its whole pixels (as resvg does).
+        let (sx, sy) = (
+            f64::from(width) / f64::from(rect.width()),
+            f64::from(height) / f64::from(rect.height()),
+        );
         let mut scene = Scene::new();
         draw_group(
             &mut Painter::new(&mut scene).as_dyn(),
@@ -515,59 +540,58 @@ fn filter_chain(
     filters: &[Arc<usvg::filter::Filter>],
     colors: &Colors,
 ) -> Option<(Vec<Filter>, (f32, f32))> {
-    use usvg::filter::{Input, Kind};
+    use usvg::filtra_types::{Input, Primitive};
     let mut chain: Vec<Filter> = Vec::new();
     let mut offset = (0.0, 0.0);
     for filter in filters {
-        let mut previous: Option<&str> = None;
-        for primitive in filter.primitives() {
+        // The index of the node whose result came last: the source first.
+        let mut previous: Option<usize> = None;
+        for (index, node) in filter.nodes().iter().enumerate() {
             // The input must be what came before: the source first, then the last result.
-            let chained = |input: &Input| match (input, previous) {
-                (Input::SourceGraphic, None) => true,
-                (Input::Reference(name), Some(last)) => name == last,
+            let chained = match (node.inputs.first(), previous) {
+                (Some(Input::SourceGraphic), None) => true,
+                (Some(Input::Result(i)), Some(last)) => *i == last,
                 _ => false,
             };
-            match primitive.kind() {
-                Kind::GaussianBlur(blur) if chained(blur.input()) => {
-                    let (x, y) = (blur.std_dev_x().get(), blur.std_dev_y().get());
+            match &node.primitive {
+                Primitive::GaussianBlur(blur) if chained => {
+                    let (x, y) = (blur.std_dev_x, blur.std_dev_y);
                     if let Some(Filter::Blur {
                         std_deviation_x,
                         std_deviation_y,
+                        ..
                     }) = chain.last_mut()
                     {
-                        *std_deviation_x = std_deviation_x.hypot(x);
-                        *std_deviation_y = std_deviation_y.hypot(y);
+                        *std_deviation_x = std_deviation_x.hypot(f64::from(x));
+                        *std_deviation_y = std_deviation_y.hypot(f64::from(y));
                     } else {
-                        chain.push(Filter::Blur {
-                            std_deviation_x: x,
-                            std_deviation_y: y,
-                        });
+                        chain.push(Filter::blur_xy(f64::from(x), f64::from(y)));
                     }
                 }
-                Kind::DropShadow(shadow) if chained(shadow.input()) => {
+                Primitive::DropShadow(shadow) if chained => {
                     chain.push(Filter::DropShadow {
-                        dx: shadow.dx(),
-                        dy: shadow.dy(),
-                        std_deviation_x: shadow.std_dev_x().get(),
-                        std_deviation_y: shadow.std_dev_y().get(),
-                        color: colors.color(shadow.color(), shadow.opacity().get()),
+                        dx: f64::from(shadow.dx),
+                        dy: f64::from(shadow.dy),
+                        std_deviation_x: f64::from(shadow.std_dev_x),
+                        std_deviation_y: f64::from(shadow.std_dev_y),
+                        color: colors.filter_color(shadow.color, shadow.opacity),
                     });
                 }
-                Kind::Offset(o) if chained(o.input()) => {
-                    offset.0 += o.dx();
-                    offset.1 += o.dy();
+                Primitive::Offset(o) if chained => {
+                    offset.0 += o.dx;
+                    offset.1 += o.dy;
                 }
-                Kind::Flood(flood) => {
+                Primitive::Flood(flood) => {
                     // What came before is replaced, the offset included.
                     chain.clear();
                     offset = (0.0, 0.0);
                     chain.push(Filter::Flood {
-                        color: colors.color(flood.color(), flood.opacity().get()),
+                        color: colors.filter_color(flood.color, flood.opacity),
                     });
                 }
                 _ => return None,
             }
-            previous = Some(primitive.result());
+            previous = Some(index);
         }
     }
     Some((chain, offset))
@@ -576,6 +600,9 @@ fn filter_chain(
 fn blend_mode(mode: usvg::BlendMode) -> BlendMode {
     use usvg::BlendMode as B;
     let mix = match mode {
+        B::PlusLighter => {
+            return BlendMode::new(Mix::Normal, Compose::PlusLighter);
+        }
         B::Normal => Mix::Normal,
         B::Multiply => Mix::Multiply,
         B::Screen => Mix::Screen,
@@ -604,7 +631,9 @@ fn record_masks(
     out: &mut Vec<record::Mask>,
 ) {
     let mode = match mask.kind() {
-        usvg::MaskType::Luminance => MaskMode::Luminance,
+        usvg::MaskType::Luminance => MaskMode::Luminance {
+            color_space: imaging::MaskColorSpace::Srgb,
+        },
         usvg::MaskType::Alpha => MaskMode::Alpha,
     };
     out.push(Painter::<Scene>::record_mask(mode, |p| {

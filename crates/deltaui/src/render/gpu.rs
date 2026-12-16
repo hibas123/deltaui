@@ -79,7 +79,7 @@ struct Images {
     videos: HashMap<u64, VideoTexture>,
     bindings: vello_gpu::TextureBindings,
     /// The tiles of scroll areas (`scroll_layer`), by the identity of the image they are drawn as.
-    layers: HashMap<u64, Layer>,
+    layers: HashMap<imaging::ExternalImage, Layer>,
     spare_layers: Vec<Layer>,
     bytes: usize,
     frame: u64,
@@ -108,6 +108,23 @@ impl Images {
         }
     }
 
+    /// The texture of a scroll tile, drawn as its image handle.
+    fn layer(
+        &self,
+        image: &imaging::ExternalImage,
+        sampler: peniko::ImageSampler,
+    ) -> Option<(Image, Affine)> {
+        let layer = self.layers.get(image)?;
+        let source = ImageSource::external_texture(layer.id, TextureRegion::Full, true);
+        Some((
+            Image {
+                image: source,
+                sampler,
+            },
+            Affine::IDENTITY,
+        ))
+    }
+
     fn get(
         &mut self,
         device: &wgpu::Device,
@@ -115,16 +132,6 @@ impl Images {
         brush: &ImageBrush,
     ) -> (Image, Affine) {
         let image = &brush.image;
-        if let Some(layer) = self.layers.get(&image.data.id()) {
-            let source = ImageSource::external_texture(layer.id, TextureRegion::Full, true);
-            return (
-                Image {
-                    image: source,
-                    sampler: brush.sampler,
-                },
-                Affine::IDENTITY,
-            );
-        }
         #[cfg(feature = "video")]
         if let Some(stream) = crate::video::stream_of(image.data.id())
             && image.width.max(image.height) <= self.max_dim
@@ -493,7 +500,7 @@ impl GpuRenderer {
         scene: &Scene,
         width: u32,
         height: u32,
-        data_id: u64,
+        data_id: imaging::ExternalImage,
     ) -> Result<(), Error> {
         let texture = match self
             .images
@@ -557,8 +564,8 @@ impl GpuRenderer {
     }
 
     /// Gives back the texture drawn as the image `data_id` (it is kept to be rendered into again).
-    pub(crate) fn retire_layer(&mut self, data_id: u64) {
-        if let Some(old) = self.images.layers.remove(&data_id) {
+    pub(crate) fn retire_layer(&mut self, data_id: &imaging::ExternalImage) {
+        if let Some(old) = self.images.layers.remove(data_id) {
             self.images.bindings.remove(old.id);
             self.images.spare_layers.push(old);
             let bytes = |layers: &[Layer]| -> u64 {
@@ -734,6 +741,15 @@ impl Backend for GpuBackend<'_> {
     fn image(&mut self, brush: &ImageBrush) -> Result<(Image, Affine), Error> {
         Ok(self.images.get(self.device, self.queue, brush))
     }
+    fn external_image(
+        &mut self,
+        image: &imaging::ExternalImage,
+        sampler: peniko::ImageSampler,
+    ) -> Result<(Image, Affine), Error> {
+        self.images
+            .layer(image, sampler)
+            .ok_or(Error::Internal("an external image without a texture"))
+    }
     fn glyphs(
         &mut self,
         run: &GlyphRunRef<'_>,
@@ -807,18 +823,18 @@ pub(crate) fn offscreen(scene: &Scene, width: u32, height: u32) -> Option<Result
 pub(crate) fn offscreen_with_tiles(
     scene: &Scene,
     builds: &[crate::scroll_layer::Build],
-    retired: &[u64],
+    retired: &[imaging::ExternalImage],
     width: u32,
     height: u32,
 ) -> Option<(Result<Vec<u8>, Error>, Vec<bool>)> {
     with_offscreen_gpu(|gpu| {
         for id in retired {
-            gpu.retire_layer(*id);
+            gpu.retire_layer(id);
         }
         let built: Vec<bool> = builds
             .iter()
             .map(|b| {
-                gpu.build_layer(&b.scene, b.width, b.height, b.data_id)
+                gpu.build_layer(&b.scene, b.width, b.height, b.data_id.clone())
                     .is_ok()
             })
             .collect();

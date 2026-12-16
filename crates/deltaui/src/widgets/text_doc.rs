@@ -204,9 +204,9 @@ impl Doc {
                 para.broken = None;
             }
             if para.broken != Some(width) {
-                para.layout.break_all_lines(width);
                 para.layout
-                    .align(width, Alignment::Start, AlignmentOptions::default());
+                    .set_alignment(Alignment::Start, AlignmentOptions::default());
+                para.layout.break_all_lines(width);
                 para.broken = Some(width);
             }
         }
@@ -527,7 +527,7 @@ impl Doc {
         let n = layout.len();
         let line = layout
             .lines()
-            .position(|l| mid < l.metrics().max_coord)
+            .position(|l| mid < l.metrics().block_max_coord)
             .unwrap_or(n.saturating_sub(1));
         (line, n)
     }
@@ -809,7 +809,7 @@ impl DocDriver<'_> {
         }
         let layout = &self.doc.paras[f.p].layout;
         let text = &self.doc.paras[f.p].text;
-        let start = match self.doc.cursor(f).logical_clusters(layout)[0].clone() {
+        let start = match self.doc.cursor(f).logical_clusters(layout)[0] {
             Some(c) if c.is_emoji() => c.text_range().start,
             _ => text[..f.i].char_indices().next_back().map_or(0, |(i, _)| i),
         };
@@ -1041,7 +1041,7 @@ impl DocDriver<'_> {
                 let layout = &doc.paras[p].layout;
                 let y = layout.get(l).map_or(0.0, |l| {
                     let m = l.metrics();
-                    (m.min_coord + m.max_coord) / 2.0
+                    (m.block_min_coord + m.block_max_coord) / 2.0
                 });
                 Doc::pos_from(p, Cursor::from_point(layout, x, y))
             }

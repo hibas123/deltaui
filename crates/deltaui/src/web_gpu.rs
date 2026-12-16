@@ -227,13 +227,18 @@ impl Gpu {
     /// Renders the scroll tiles `win` asked for into textures and frees the ones it gave up.
     pub(crate) fn sync_layers(&mut self, win: crate::tree::WinId) {
         let (builds, retired) = crate::tree::with_tree(|t| t.scroll_layers.take_work(win));
-        for id in retired {
+        for id in &retired {
             self.renderer.retire_layer(id);
         }
         for build in builds {
             let ok = self
                 .renderer
-                .build_layer(&build.scene, build.width, build.height, build.data_id)
+                .build_layer(
+                    &build.scene,
+                    build.width,
+                    build.height,
+                    build.data_id.clone(),
+                )
                 .is_ok();
             crate::tree::with_tree(|t| t.scroll_layers.finished(&build, ok));
         }

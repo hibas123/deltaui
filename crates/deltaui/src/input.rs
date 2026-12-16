@@ -85,10 +85,10 @@ impl Tree {
         if !inside && !n.ink_below {
             let o = l.scrollable_overflow_rect;
             let (bx, by) = (x0 + l.border.left as f64, y0 + l.border.top as f64);
-            if !(x >= bx + o.left as f64
-                && x < bx + o.right as f64
-                && y >= by + o.top as f64
-                && y < by + o.bottom as f64)
+            if !(x >= bx + o.left() as f64
+                && x < bx + o.right() as f64
+                && y >= by + o.top() as f64
+                && y < by + o.bottom() as f64)
             {
                 return None;
             }

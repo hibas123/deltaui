@@ -50,10 +50,10 @@ pub(crate) fn render_text_lines(
     for line in layout.lines() {
         if let Some((top, bottom)) = visible {
             let m = line.metrics();
-            if m.max_coord < top {
+            if m.block_max_coord < top {
                 continue;
             }
-            if m.min_coord > bottom {
+            if m.block_min_coord > bottom {
                 break; // lines go down the page
             }
         }
@@ -66,7 +66,7 @@ pub(crate) fn render_text_lines(
             // https://drafts.csswg.org/css-text-decor/#painting-order
             if let Some(underline) = &style.underline {
                 let underline_brush = &brushes[underline.brush.0];
-                let run_metrics = glyph_run.run().metrics();
+                let run_metrics = glyph_run.run().font_metrics();
                 let offset = match underline.offset {
                     Some(offset) => offset,
                     None => run_metrics.underline_offset,
@@ -100,7 +100,11 @@ pub(crate) fn render_text_lines(
             let glyph_xform = synthesis
                 .skew()
                 .map(|angle| Affine::skew(angle.to_radians().tan() as f64, 0.0));
-            let coords = run.normalized_coords();
+            let coords: SmallVec<[i16; 4]> = run
+                .normalized_coords()
+                .iter()
+                .map(|c| c.to_bits())
+                .collect();
             let brush = &brushes[style.brush.0];
             let glyphs: SmallVec<[Glyph; 16]> = glyph_run
                 .glyphs()
@@ -117,16 +121,20 @@ pub(crate) fn render_text_lines(
                 .collect();
             painter
                 .glyphs(font, brush)
-                .hint(hint)
+                .pixel_snap(if hint {
+                    imaging::GlyphPixelSnap::Hinted
+                } else {
+                    imaging::GlyphPixelSnap::None
+                })
                 .transform(transform)
                 .glyph_transform(glyph_xform)
                 .font_size(font_size)
-                .normalized_coords(coords)
-                .draw(&peniko::Style::Fill(Fill::NonZero), &glyphs);
+                .normalized_coords(&coords)
+                .fill_glyphs(&glyphs);
 
             if let Some(strikethrough) = &style.strikethrough {
                 let strikethrough_brush = &brushes[strikethrough.brush.0];
-                let run_metrics = glyph_run.run().metrics();
+                let run_metrics = glyph_run.run().font_metrics();
                 let offset = match strikethrough.offset {
                     Some(offset) => offset,
                     None => run_metrics.strikethrough_offset,

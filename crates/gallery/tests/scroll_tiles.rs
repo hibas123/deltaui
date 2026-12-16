@@ -107,7 +107,10 @@ fn pages_drawn_from_tiles_look_the_same() {
                     if matches!(*page, "motion" | "async" | "canvas" | "visuals" | "layout") {
                         0.02
                     } else {
-                        0.0
+                        // A glyph on a rounding tie may land a device pixel off between a
+                        // tile and a live frame (a few dozen pixels of 1.2 million); a wrong
+                        // tile offset differs by thousands.
+                        0.0001
                     };
                 if share > allowed {
                     failures.push(format!(

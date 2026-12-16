@@ -174,6 +174,13 @@ impl Backend for CpuBackend<'_> {
     fn fill_blurred_rounded_rect(&mut self, rect: &Rect, radius: f32, std_dev: f32) {
         self.ctx.fill_blurred_rounded_rect(rect, radius, std_dev);
     }
+    fn external_image(
+        &mut self,
+        _image: &imaging::ExternalImage,
+        _sampler: peniko::ImageSampler,
+    ) -> Result<(Image, Affine), Error> {
+        Err(Error::Internal("the CPU renderer has no external images"))
+    }
     fn image(&mut self, brush: &ImageBrush) -> Result<(Image, Affine), Error> {
         let image = Image {
             image: self.images.get(brush),
@@ -207,7 +214,7 @@ impl Backend for CpuBackend<'_> {
         ctx.render(&mut pixmap, self.resources);
         Ok(match mask.mask.mode {
             MaskMode::Alpha => Mask::new_alpha(&pixmap),
-            MaskMode::Luminance => Mask::new_luminance(&pixmap),
+            MaskMode::Luminance { .. } => Mask::new_luminance(&pixmap),
         })
     }
 }
