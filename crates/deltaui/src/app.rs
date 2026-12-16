@@ -150,7 +150,7 @@ impl App {
     /// Draws the window's title bar and borders in the app's theme instead of the system's: the
     /// icon ([`icon`](Self::icon)) and the title, the minimize, maximize and close buttons, and
     /// borders to resize the window from. The windows of [`WindowOptions::custom_decorations`](crate::WindowOptions::custom_decorations)
-    /// do the same. On Windows and Linux; on macOS, the web and Android the system's
+    /// do the same. On Windows only; on Linux, macOS, the web and Android the system's
     /// decorations stay.
     ///
     /// ```no_run

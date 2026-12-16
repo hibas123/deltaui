@@ -109,7 +109,7 @@ App::new("Editor").custom_decorations(true).run(app).unwrap();
 # }
 ```
 
-It is drawn on Windows and Linux; macOS, the web and Android keep the system's decorations.
+It is drawn on Windows only; Linux, macOS, the web and Android keep the system's decorations.
 For a title bar of your own (without the frame) use `App::decorations(false)` with
 `window_drag_area`, `use_window().start_drag()` and `start_resize(edge)`.
 

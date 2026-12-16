@@ -167,7 +167,7 @@ impl WindowOptions {
 
     /// Draws the window's title bar and borders itself, in the app's theme: the app's icon and
     /// the title, and the minimize, maximize and close buttons, with the window resizable from
-    /// its borders. On Windows and Linux; elsewhere the system's decorations stay. See
+    /// its borders. On Windows only; elsewhere the system's decorations stay. See
     /// [`App::custom_decorations`](crate::App::custom_decorations).
     pub fn custom_decorations(mut self, custom: bool) -> Self {
         self.attrs.custom_decorations = custom;
@@ -904,20 +904,7 @@ pub(crate) fn capture_window_context() -> impl Fn() + Clone {
 
 /// Whether this platform draws [custom decorations](WindowOptions::custom_decorations) (the others
 /// keep the system's).
-pub(crate) const CUSTOM_DECORATIONS: bool = cfg!(all(
-    not(target_arch = "wasm32"),
-    any(
-        windows,
-        all(
-            unix,
-            not(any(
-                target_os = "macos",
-                target_os = "ios",
-                target_os = "android"
-            ))
-        )
-    )
-));
+pub(crate) const CUSTOM_DECORATIONS: bool = cfg!(windows);
 
 /// Builds a window's root: provides the window context and builds `content`. The caller makes
 /// the tree window from the returned element and calls [`attach`].
