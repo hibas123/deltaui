@@ -113,7 +113,8 @@ def _measure(args, hc, dist, scenarios, profile, unit, port, state):
             scenario=scenarios, seconds=args.seconds or 6, warmup=args.warmup, repeat=1, order_offset=_runs, gpu=args.gpu,
             refresh=min(args.hz, PRESENT_HZ), prime_sections=False, android=False, real_window=True, launcher=launcher,
             idle_seconds=args.idle_seconds, width=args.width, height=args.height, dpr=args.dpr,
-            url_extra=("&cache=on" if args.cache else "") + ("" if getattr(args, "layer", False) else "&layers=off"))
+            url_extra=("&cache=on" if args.cache else "") + ("" if getattr(args, "layer", False) else "&layers=off")
+            + os.environ.get("HC_URL_EXTRA", ""))
         try:
             with hc.browser(opts, page_port) as (ws, version):
                 state["browser"] = version

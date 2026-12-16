@@ -264,6 +264,16 @@ traces with traces. Inventory, tiles on, 4K at DPR 2:
   tiles. This is the price of the WebGPU canvas path (decode, submit, a second small submit of
   the swap chain, a 4K surface for the compositor to take) more than of anything DeltaUI does per frame;
   fewer calls would not move it much.
+  What was tried: the canvas format (the first one the surface lists instead of `Rgba8Unorm`; Chromium
+  copies a canvas that is not in its preferred format once per frame, but on this machine the
+  preferred one is `Rgba8Unorm`, so there was nothing to gain) and `desired_maximum_frame_latency`
+  1, 2 and 3: the GPU process stayed at 55 to 60 ms/s in all of them (`HC_URL_EXTRA="&latency=1"`
+  adds a parameter to the page's address). Searches for a known remedy found only the same advice
+  (use the preferred canvas format, fewer calls per frame; Chromium has made `writeBuffer`/
+  `writeTexture` and encoder calls cheaper in later versions). What is left to try is the
+  staging belt of the Vello fork: it maps a buffer every frame (`mapAsync`, the decoder polls for it:
+  3 ms/s) where `Queue::write_buffer` would do, and it creates the bind groups of the tiles again
+  every frame; together that may be 5 of the 25 ms/s.
 - Memory: 355 to 380 MB against 235 MB for the DOM (not broken down yet).
 
 Needs `chromium`, `trunk` (for `--build`), Hyprland and `python3-websockets`. Unit tests of the
