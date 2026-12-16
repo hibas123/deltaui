@@ -1050,25 +1050,25 @@ decodes is ignored). Storage: a file named after the app's title in `$XDG_STATE_
 
 Linux on Wayland, Android and the web are the main targets; Windows comes next, X11 and macOS
 after it. What has been run where (✅ verified, ◐ implemented but not exercised, △ partial,
-✗ missing, ? unknown; IDs refer to `docs/audit/`):
+✗ missing, ? unknown):
 
 | | Linux (Wayland) | Android | Web | Windows | Linux (X11) | macOS |
 |---|---|---|---|---|---|---|
 | Last run | 2026-11 (Hyprland) | 2026-11 (OnePlus 9 Pro, Android 14) | 2026-11 (headless Chromium) | 2026-11 (MinGW build under Wine) | 2026-11 (Xwayland) | never |
-| Runs and draws | ✅ | ✅ | ✅ | ✅ under Wine with the CPU renderer or Vulkan; the default (DX12) path panics there (INC-08) | ✅ | ? |
+| Runs and draws | ✅ | ✅ | ✅ | ✅ under Wine with the CPU renderer or Vulkan; the default (DX12) path panics there | ✅ | ? |
 | GPU renderer | ✅ Vello (`vello_gpu`) on wgpu | ✅ Vulkan | ✅ WebGPU, ◐ WebGL2 | ◐ | ✅ | ? |
 | CPU renderer | ✅ | ◐ | ✅ | ✅ | ✅ | ? |
-| Falls back when the GPU fails | △ only when no adapter is found | △ | ✅ | △ (INC-08) | △ | ? |
+| Falls back when the GPU fails | △ only when no adapter is found | △ | ✅ | △ | △ | ? |
 | Idle without CPU use | ✅ | ✅ | ◐ | ◐ | ✅ | ? |
 | Pointer, touch, wheel | ◐ | ✅ touch, fling | ◐ | ◐ | ◐ | ? |
 | Text input | ◐ | ✅ typing, autocorrect | ◐ hidden textarea | ◐ | ◐ | ? |
-| IME composition | △ underlined, candidate window not placed (MIS-02) | △ underline not seen on the phone (VIS-09) | △ candidate window at the page corner | △ | ? | ? |
+| IME composition | △ underlined, candidate window not placed | △ underline not seen on the phone | △ candidate window at the page corner | △ | ? | ? |
 | Clipboard (text) | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ |
 | Clipboard (images) | ◐ data-control (not GNOME) | ✗ in the app only | ◐ | ◐ | ◐ | ◐ |
 | Notifications | ◐ freedesktop service | ✅ | ◐ Notification API | ✗ | ◐ freedesktop service | ✗ |
 | Dark mode, accent, contrast, reduced motion, text scale | ◐ settings portal (read on Hyprland) | ◐ dark, text scale | ◐ dark, contrast, reduced motion | ◐ dark | ◐ settings portal | ◐ dark |
 | File drop / drag out | ◐ / ◐ (own data device) | ◐ share intents / ✗ | ◐ / ◐ | ◐ / ✗ | ◐ / ✗ | ◐ / ✗ |
-| Several windows | ◐ | ✗ (INC-02) | ✗ (INC-02) | ◐ | ◐ | ◐ |
+| Several windows | ◐ | ✗ | ✗ | ◐ | ◐ | ◐ |
 | Screen reader | ◐ AT-SPI | ◐ TalkBack | ◐ ARIA mirror | ◐ | ◐ | ◐ |
 | Automated tests | ✅ headless suite | ✗ | ✗ | ✗ | ✗ | ✗ |
 | CI | fmt, clippy, tests | clippy (manual / cron) | clippy | clippy (MinGW) | – | – |
@@ -1248,7 +1248,9 @@ Most apps don't need the tree: `.clip()` cuts off what a view draws outside its 
 `scripts/screenshots.sh` regenerates the screenshots above.
 
 More documentation: the book in [`docs/book`](docs/book/src/SUMMARY.md) (a guide through the
-concepts, widgets and platforms, and the [migration to 0.1](docs/migration-0.1.md); `mdbook
+concepts, widgets and platforms; `mdbook
 serve docs/book` shows it as a site), [`docs/theming.md`](docs/theming.md) (themes, styles, writing a theme),
-[`docs/forks.md`](docs/forks.md) (the winit, accesskit and imaging forks and why),
-[`docs/ci.md`](docs/ci.md) (Woodpecker pipelines and running the same checks locally).
+[`docs/forks.md`](docs/forks.md) (the Vello fork and how it is released),
+[`docs/ci.md`](docs/ci.md) (Woodpecker pipelines and running the same checks locally),
+[`docs/performance.md`](docs/performance.md) (measuring and comparing performance, the HTML parity runs),
+[`docs/conventions.md`](docs/conventions.md) (API conventions).

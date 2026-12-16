@@ -123,7 +123,7 @@ mod web_frame_profile;
 mod web_gpu;
 mod widgets;
 
-/// The book's chapters (`docs/book`) and the migration guide: their code blocks are compiled
+/// The book's chapters (`docs/book`): their code blocks are compiled
 /// as doc tests, so the guide can't drift from the API.
 #[cfg(doctest)]
 mod book {
@@ -149,7 +149,6 @@ mod book {
         Platforms = "book/src/platforms.md",
         Testing = "book/src/testing.md",
         CustomWidgets = "book/src/custom-widgets.md",
-        Migration = "migration-0.1.md",
     );
 }
 

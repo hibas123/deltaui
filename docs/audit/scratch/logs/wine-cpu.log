@@ -1,8 +1,0 @@
-MESA-EGL: warning: DRI3 error: Could not get DRI3 device
-MESA-EGL: warning: Ensure your X server supports DRI3 to get accelerated rendering
-deltaui gpu: 438 frames/s | per frame: scene 0.08 ms, acquire 0.00, encode 2.03, present 0.00, gpu wait 0.00 | frame gap avg 2.3 max 11.5
-deltaui gpu: 446 frames/s | per frame: scene 0.07 ms, acquire 0.00, encode 2.02, present 0.00, gpu wait 0.00 | frame gap avg 2.2 max 2.4
-deltaui gpu: 446 frames/s | per frame: scene 0.07 ms, acquire 0.00, encode 2.02, present 0.00, gpu wait 0.00 | frame gap avg 2.2 max 2.4
-X connection to :99 broken (explicit kill or server shutdown).
-X connection to :99 broken (explicit kill or server shutdown).
-wine exit 0
