@@ -386,8 +386,8 @@ fn request_frame() {
 fn start_gpu() {
     use crate::web_gpu::{self, Choice};
     let search = window_().location().search().unwrap_or_default();
-    if search.contains("layers=on") {
-        crate::scroll_layer::enable();
+    if search.contains("layers=off") {
+        crate::scroll_layer::disable();
     }
     let mut choice = Choice::from_url(&search);
     // Without a choice in the URL, the app's (`App::renderer`).
@@ -395,6 +395,7 @@ fn start_gpu() {
         choice = Choice::Off;
     }
     if choice == Choice::Off {
+        crate::scroll_layer::disable();
         return;
     }
     let Some(size) = with_shell(|s| s.size) else {
@@ -460,6 +461,8 @@ fn start_gpu() {
         // so it is tried again later.
         if GPU_LOSSES.with(Cell::get) > 0 && GPU_GENERATION.with(Cell::get) == generation {
             schedule_gpu_restart();
+        } else {
+            crate::scroll_layer::disable();
         }
     });
 }

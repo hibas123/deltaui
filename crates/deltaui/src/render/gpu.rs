@@ -53,6 +53,8 @@ struct Layer {
 /// Tile textures that are free, to be rendered into again: making a texture is the slow part of a
 /// tile on a phone.
 const MAX_SPARE_LAYERS: usize = 6;
+/// ... and the memory they may hold together.
+const MAX_SPARE_BYTES: u64 = 24 << 20;
 
 /// The texture of a video surface: one for the life of the surface, written anew for each
 /// picture (the pictures are not cached as images: there is a new one every few milliseconds).
@@ -559,7 +561,16 @@ impl GpuRenderer {
         if let Some(old) = self.images.layers.remove(&data_id) {
             self.images.bindings.remove(old.id);
             self.images.spare_layers.push(old);
-            if self.images.spare_layers.len() > MAX_SPARE_LAYERS {
+            let bytes = |layers: &[Layer]| -> u64 {
+                layers
+                    .iter()
+                    .map(|l| u64::from(l.size.0) * u64::from(l.size.1) * 4)
+                    .sum()
+            };
+            while self.images.spare_layers.len() > MAX_SPARE_LAYERS
+                || (self.images.spare_layers.len() > 1
+                    && bytes(&self.images.spare_layers) > MAX_SPARE_BYTES)
+            {
                 self.images.spare_layers.remove(0);
             }
         }

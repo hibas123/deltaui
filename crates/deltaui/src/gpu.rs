@@ -643,7 +643,10 @@ impl Backend {
                     .renderer
                     .build_layer(&build.scene, build.width, build.height, build.data_id)
                     .is_ok(),
-                Backend::Cpu(_) => false,
+                Backend::Cpu(_) => {
+                    crate::scroll_layer::disable();
+                    false
+                }
             };
             crate::tree::with_tree(|t| t.scroll_layers.finished(&build, ok));
         }

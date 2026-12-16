@@ -161,8 +161,13 @@ section and compares it) and helped only the form page in Wasm (−22 % CPU).
 
 ### Scroll tiles
 
-`DELTAUI_SCROLL_LAYER=1` (`scripts/perf.py run parity --layer`; `layers=on` in the address of the
-Wasm page; design in `scroll_layer.rs`) cuts the content of a big scroll area into tiles of half a
+On by default (`DELTAUI_SCROLL_LAYER=0` turns it off, `layers=off` in the address of the Wasm page;
+`scripts/perf.py run parity` without `--layer` is the baseline; design in `scroll_layer.rs`). A host
+whose renderer can't make tiles (the CPU renderer, a web page without a GPU) turns them off for
+good, and a GPU that is still starting or was lost shows the area live until it is back. The tiles
+of all areas hold at most 128 MB of texture (64 MB on Android): a tile of a viewport is made
+only after tiles around the viewports (the farthest first) made room, one outside it is not
+made at all, and the free textures kept for reuse are held to 6 and 24 MB. The scroll tiles cut the content of a big scroll area into tiles of half a
 viewport, renders each once into a GPU texture and draws the tiles that cover the viewport as
 images at the scroll offset, without walking or replaying the content. One tile is rendered per
 frame (the viewport's first, then those the scroll heads to), so a scroll never stalls on a
@@ -198,8 +203,21 @@ A write that changes paint only (hover, press, a colour in motion) drops just th
 (structure, text, a changed taffy style) still drops all tiles of the areas around it, as does a
 node that is transformed or draws outside its box. A frame that lacks some tiles is drawn from the
 others, and the children are painted only inside the bands of the missing ones (`Layered::Partial`).
-An area that contains another tiled area (an app page around a list) is drawn live: the list inside
-scrolls on its own and would invalidate it every frame.
+An area with a lot of content (two viewports or more) inside another one (a list in an app page)
+gets the tiles; the outer area is drawn live while the list is on screen (and for 30 frames after),
+since scrolling the list would drop the outer tiles under its box every frame. A small scroll box
+in a page does not stop the page from being tiled; the scroll offset of one is a change of the
+outer tiles under its box.
+`crates/gallery/tests/scroll_tiles.rs` compares every gallery page, at three window sizes and
+scales and four scroll offsets, drawn from tiles and live, pixel by pixel (needs a GPU adapter;
+offsets are whole device pixels: at half pixels a live frame puts text on the pixel above or
+below the tile's).
+
+Default-on check, native 4K, one session each (CPU ms/s off → on): inventory 66.7 → 18.3, messages
+80.0 → 21.7, forms 71.6 → 16.6, live tiles 50–53 → 52–57 (no scroll area to tile: noise); memory
+unchanged (25–35 MB). On the phone, with the page-in-list rule above: CPU load 76.9 → 69.2 %, render
+3.66 → 3.27 ms, 64 % of the frames drawn from tiles (85 % before the correctness fixes: rows that
+were just built are tiled only once they have a layout).
 
 On the phone (Adreno 660, `scripts/perf.py run android`, inventory page, swipes, one session, 2 runs):
 CPU load 78.2 → 67.8 %, render 3.80 → 2.39 ms per frame, janky frames 0 % in both; the share of

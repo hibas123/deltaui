@@ -15,7 +15,8 @@
 //! the rows exist), and rows that come back into that range [`damage`](Tree::scroll_layer_damage)
 //! the tiles they overlap, since their data may have changed while they did not exist.
 //!
-//! Off by default (`DELTAUI_SCROLL_LAYER=1`); only the GPU renderer has tiles.
+//! On by default (`DELTAUI_SCROLL_LAYER=0` turns them off, `layers=off` in the address of the
+//! web build); only the GPU renderer has tiles.
 #![cfg_attr(
     all(target_arch = "wasm32", not(feature = "web-gpu")),
     allow(dead_code)
@@ -36,6 +37,8 @@ const MAX_SIDE: u32 = 8192;
 /// Areas smaller than this (logical pixels, either side) are drawn as they are.
 /// Logical pixels around a tile whose content is painted into it (ink beyond a box).
 const INK_MARGIN: f64 = 8.0;
+/// How long an area is left alone after one inside it wanted tiles.
+const NESTED_FRAMES: u64 = 30;
 const MIN_AREA: f64 = 200.0;
 /// Frames the content has to stay unchanged before tiles are rendered.
 const STABLE_FRAMES: u32 = 6;
@@ -47,6 +50,12 @@ const CHURN_FRAMES: u64 = 30;
 const FRESH_FRAMES: u64 = 4;
 /// An area that was not painted for this many frames gives its tiles back.
 const IDLE_FRAMES: u64 = 120;
+/// The texture memory the tiles of all areas may hold (rendering more makes room first, or
+/// leaves the area drawn live): on a phone memory is dear.
+#[cfg(target_os = "android")]
+const TILE_BUDGET: usize = 64 << 20;
+#[cfg(not(target_os = "android"))]
+const TILE_BUDGET: usize = 128 << 20;
 
 #[cfg(any(test, feature = "testing"))]
 thread_local! {
@@ -59,24 +68,27 @@ pub(crate) fn force(on: Option<bool>) {
     FORCED.set(on);
 }
 
-/// Asked for by the host (the web build reads it from the address, which has no environment).
-static REQUESTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Set where there is no point in tiles: the host asked not to have them, or its renderer can't
+/// make them.
+static OFF: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-#[cfg(target_arch = "wasm32")]
-pub(crate) fn enable() {
-    REQUESTED.store(true, std::sync::atomic::Ordering::Relaxed);
+/// No tiles from now on (the web build reads the choice from the address, which has no
+/// environment; the renderers that are not the GPU one call it too).
+pub(crate) fn disable() {
+    OFF.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// On unless `DELTAUI_SCROLL_LAYER=0` (or the host turned them off).
 pub(crate) fn enabled() -> bool {
     #[cfg(any(test, feature = "testing"))]
     if let Some(on) = FORCED.get() {
         return on;
     }
-    if REQUESTED.load(std::sync::atomic::Ordering::Relaxed) {
-        return true;
+    if OFF.load(std::sync::atomic::Ordering::Relaxed) {
+        return false;
     }
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var("DELTAUI_SCROLL_LAYER").is_ok_and(|v| v == "1"))
+    *ON.get_or_init(|| !std::env::var("DELTAUI_SCROLL_LAYER").is_ok_and(|v| v == "0"))
 }
 
 /// A tile for the host to render into a texture before the frame.
@@ -115,6 +127,10 @@ struct Area {
     /// Viewport size (device pixels) and scale the tiles were made for.
     shape: (u32, u32, u64),
     tile_height: u32,
+    /// The tiles the viewport shows, the first and the last.
+    view: (u32, u32),
+    /// The frame an area inside it last asked for tiles of its own (see `note_nested`).
+    nested: u64,
     tiles: BTreeMap<u32, Tile>,
     /// The content (logical pixels, from the area's origin) that exists, for a virtual list.
     realized: Option<(f64, f64)>,
@@ -138,6 +154,8 @@ impl Area {
             heading: std::cmp::Ordering::Equal,
             shape: (0, 0, 0),
             tile_height: 0,
+            view: (0, 0),
+            nested: 0,
             tiles: BTreeMap::new(),
             realized: None,
             disabled: false,
@@ -348,21 +366,68 @@ impl ScrollLayers {
         (mine, gone.into_iter().map(|(_, id)| id).collect())
     }
 
-    /// The renderer of `win` can't make tiles: none will be asked for again.
+    /// The texture memory of all tiles, rendered or being rendered.
+    fn bytes(&self) -> usize {
+        self.areas
+            .values()
+            .map(|a| a.tiles.len() * a.shape.0 as usize * a.tile_height as usize * 4)
+            .sum()
+    }
+
+    /// Whether a tile of `cost` bytes fits the budget; one that the viewport shows may push out
+    /// the tiles around the viewports (the farthest first), the others have to fit.
+    fn make_room(&mut self, cost: usize, wanted_now: bool) -> bool {
+        let mut total = self.bytes();
+        if total + cost <= TILE_BUDGET {
+            return true;
+        }
+        if !wanted_now {
+            return false;
+        }
+        let mut spare: Vec<(NodeId, u32, u32)> = Vec::new();
+        for (id, area) in &self.areas {
+            for i in area.tiles.keys() {
+                let away = if *i < area.view.0 {
+                    area.view.0 - *i
+                } else {
+                    i.saturating_sub(area.view.1)
+                };
+                if away > 0 {
+                    spare.push((*id, *i, away));
+                }
+            }
+        }
+        spare.sort_by_key(|(_, _, away)| std::cmp::Reverse(*away));
+        for (id, i, _) in spare {
+            if total + cost <= TILE_BUDGET {
+                break;
+            }
+            let Some(area) = self.areas.get_mut(&id) else {
+                continue;
+            };
+            let bytes = area.shape.0 as usize * area.tile_height as usize * 4;
+            let win = area.win;
+            if let Some(tile) = area.tiles.remove(&i) {
+                self.retired.push((win, tile.data_id));
+                total = total.saturating_sub(bytes);
+            }
+        }
+        total + cost <= TILE_BUDGET
+    }
+
+    /// `win` has no renderer for tiles right now (the GPU is starting, or was lost): what it asked
+    /// for is dropped, and so are the tiles it holds.
     #[cfg(target_arch = "wasm32")]
     pub(crate) fn give_up(&mut self, win: WinId) {
         let ids: Vec<NodeId> = self
             .areas
             .iter()
-            .filter(|(_, a)| a.win == win && !a.disabled)
+            .filter(|(_, a)| a.win == win && !a.tiles.is_empty())
             .map(|(id, _)| *id)
             .collect();
         self.builds.retain(|b| b.win != win);
         for id in ids {
             self.retire_all(id);
-            if let Some(area) = self.areas.get_mut(&id) {
-                area.disabled = true;
-            }
         }
         self.retired.retain(|(w, _)| *w != win);
     }
@@ -613,6 +678,7 @@ impl Tree {
         if crate::debug::on() {
             return Layered::No;
         }
+        self.note_nested(id, p);
         // An area inside a tile is part of that tile's picture, as its content is right now.
         if self.scroll_layers.painting {
             return Layered::No;
@@ -649,6 +715,12 @@ impl Tree {
         if area.disabled {
             return Layered::No;
         }
+        // A list inside this area has tiles of its own, and scrolling it would drop these
+        // every frame: the list is the one to tile.
+        if frame.saturating_sub(area.nested) <= NESTED_FRAMES && area.nested > 0 {
+            layers.retire_all(id);
+            return Layered::No;
+        }
         area.last_used = frame;
         let area = layers.areas.get_mut(&id).unwrap();
         let shape = (vw, vh, scale.to_bits());
@@ -674,6 +746,7 @@ impl Tree {
 
         let first = shown / height;
         let last = (shown + vh - 1) / height;
+        area.view = (first, last);
         let ready = |area: &Area, i: u32| area.tiles.get(&i).is_some_and(|t| t.ready);
         let n_ready = (first..=last).filter(|i| ready(area, *i)).count();
         let total = (last - first + 1) as usize;
@@ -771,7 +844,13 @@ impl Tree {
                 let (ka, kb) = (key(a), key(b));
                 ka.partial_cmp(&kb).unwrap_or(std::cmp::Ordering::Equal)
             });
-            if let Some(index) = want.first().copied() {
+            let cost = vw as usize * height as usize * 4;
+            let visible = |i: u32| (first..=last).contains(&i);
+            if let Some(index) = want
+                .first()
+                .copied()
+                .filter(|i| self.scroll_layers.make_room(cost, visible(*i)))
+            {
                 // Tiles that last are worth rendering sooner.
                 if let Some(area) = self.scroll_layers.areas.get_mut(&id) {
                     area.wait = (area.wait / 2).max(STABLE_FRAMES);
@@ -786,6 +865,25 @@ impl Tree {
             Layered::Partial(bands)
         } else {
             Layered::No
+        }
+    }
+
+    /// An area with a lot of content (a list) tells the tiled areas around it.
+    fn note_nested(&mut self, id: NodeId, p: &LayerPaint) {
+        if p.abs.height() < MIN_AREA
+            || p.abs.width() < MIN_AREA
+            || p.content_height < 2.0 * p.abs.height()
+            || self.scroll_layers.areas.is_empty()
+        {
+            return;
+        }
+        let frame = self.scroll_layers.frame;
+        let mut at = self.node(id).parent;
+        while let Some(n) = at {
+            if let Some(area) = self.scroll_layers.areas.get_mut(&n) {
+                area.nested = frame;
+            }
+            at = self.node(n).parent;
         }
     }
 
