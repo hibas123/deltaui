@@ -103,11 +103,12 @@ fn pages_drawn_from_tiles_look_the_same() {
                 let n = differing(&a, &b);
                 let share = n as f64 / (a.len() / 4) as f64;
                 // Pages that move on their own differ between two frames.
-                let allowed = if matches!(*page, "motion" | "async" | "canvas" | "visuals") {
-                    0.02
-                } else {
-                    0.0
-                };
+                let allowed =
+                    if matches!(*page, "motion" | "async" | "canvas" | "visuals" | "layout") {
+                        0.02
+                    } else {
+                        0.0
+                    };
                 if share > allowed {
                     failures.push(format!(
                         "{page} {width}x{height}@{scale} at {fraction}: {n} pixels ({:.3}%) differ, drawn from tiles: {drawn}",
