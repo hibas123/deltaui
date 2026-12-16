@@ -6,6 +6,9 @@ changes.
 
 ## Unreleased
 
+### Added
+- `App::custom_decorations(true)` and `WindowOptions::custom_decorations(true)`: deltaui draws the window's title bar (icon, title, minimize, maximize and close) and the borders to resize from in the app's theme instead of the system's. On Windows and Linux; elsewhere the system's decorations stay. `Cursor::ResizeNwse` and `Cursor::ResizeNesw`, `Harness::with_decorations`.
+
 ### Fixed
 - The GPU renderer is no longer chosen when the only adapter is a software one (Windows' "Microsoft Basic Render Driver" in a remote desktop session, llvmpipe): its shaders ran on the CPU at 70 to 230 ms per frame, against 1.5 ms with the CPU renderer. `Renderer::Gpu`, `DELTAUI_RENDERER=gpu` and `WGPU_ADAPTER_NAME` still select it.
 

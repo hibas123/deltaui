@@ -122,8 +122,17 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
             Some((w.trim().parse::<f64>().ok()?, h.trim().parse::<f64>().ok()?))
         })
         .unwrap_or(app.size);
+    let custom = app.custom_decorations && window::CUSTOM_DECORATIONS;
+    let frame = custom.then(|| {
+        let title = app.title.clone();
+        crate::decorations::Frame {
+            title: std::rc::Rc::new(move || title.clone()),
+            icon: app.icon.clone(),
+            resizable: true,
+        }
+    });
     let (element, handle) =
-        owner.with(|| window::build_root(window::MAIN_WINDOW, size, false, root));
+        owner.with(|| window::build_root(window::MAIN_WINDOW, size, false, frame, root));
     let bg = crate::theme::theme_peek(|t| t.background);
     let win = with_tree(|t| t.new_window(element.id(), (size.0 as f32, size.1 as f32), 1.0, bg));
     window::register(window::MAIN_WINDOW, win);
@@ -135,7 +144,8 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
         attrs: window::Attrs {
             transparent: app.transparent,
             blur: app.blur,
-            decorations: app.decorations,
+            decorations: app.decorations && !custom,
+            custom_decorations: custom,
             fullscreen: app.fullscreen,
             icon: app.icon.clone(),
             ..window::Attrs::new(size)
@@ -186,6 +196,8 @@ fn winit_cursor(c: Cursor) -> CursorIcon {
         Cursor::Grabbing => CursorIcon::Grabbing,
         Cursor::ResizeH => CursorIcon::ColResize,
         Cursor::ResizeV => CursorIcon::RowResize,
+        Cursor::ResizeNwse => CursorIcon::NwseResize,
+        Cursor::ResizeNesw => CursorIcon::NeswResize,
         Cursor::Move => CursorIcon::Move,
         Cursor::NotAllowed => CursorIcon::NotAllowed,
         Cursor::Crosshair => CursorIcon::Crosshair,
@@ -957,6 +969,13 @@ impl HostWindow {
         }
         if let Some((x, y)) = a.position {
             attrs = attrs.with_position(winit::dpi::LogicalPosition::new(x, y));
+        }
+        // Windows draws a shadow around a window without a title bar only when asked, which our
+        // own title bar and borders need to look like a window.
+        #[cfg(windows)]
+        if a.custom_decorations {
+            use winit::platform::windows::WindowAttributesExtWindows;
+            attrs = attrs.with_undecorated_shadow(true);
         }
         attrs = with_parent(attrs, parent);
         attrs = with_app_id(attrs, app_id);

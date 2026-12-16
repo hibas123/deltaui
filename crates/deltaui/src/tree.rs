@@ -210,6 +210,10 @@ pub enum Cursor {
     Grabbing,
     ResizeH,
     ResizeV,
+    /// Diagonal resize, from the top left or the bottom right corner.
+    ResizeNwse,
+    /// Diagonal resize, from the top right or the bottom left corner.
+    ResizeNesw,
     Move,
     NotAllowed,
     Crosshair,

@@ -30,6 +30,8 @@ pub struct App {
     #[cfg_attr(any(target_arch = "wasm32", target_os = "android"), allow(dead_code))]
     pub(crate) decorations: bool,
     #[cfg_attr(any(target_arch = "wasm32", target_os = "android"), allow(dead_code))]
+    pub(crate) custom_decorations: bool,
+    #[cfg_attr(any(target_arch = "wasm32", target_os = "android"), allow(dead_code))]
     pub(crate) fullscreen: bool,
     #[cfg_attr(any(target_arch = "wasm32", target_os = "android"), allow(dead_code))]
     pub(crate) icon: Option<crate::WindowIcon>,
@@ -109,6 +111,7 @@ impl App {
             vsync: true,
             crash_reports: false,
             decorations: true,
+            custom_decorations: false,
             fullscreen: false,
             icon: None,
             quit_on: QuitOn::MainWindowClosed,
@@ -141,6 +144,25 @@ impl App {
     /// [`WindowOptions::decorations`](crate::WindowOptions::decorations).
     pub fn decorations(mut self, decorations: bool) -> Self {
         self.decorations = decorations;
+        self
+    }
+
+    /// Draws the window's title bar and borders in the app's theme instead of the system's: the
+    /// icon ([`icon`](Self::icon)) and the title, the minimize, maximize and close buttons, and
+    /// borders to resize the window from. The windows of [`WindowOptions::custom_decorations`](crate::WindowOptions::custom_decorations)
+    /// do the same. On Windows and Linux; on macOS, the web and Android the system's
+    /// decorations stay.
+    ///
+    /// ```no_run
+    /// # #![allow(unused, unused_imports)]
+    /// # use deltaui::prelude::*;
+    /// # use deltaui::*;
+    /// # fn main() { let _ = {
+    /// App::new("Editor").custom_decorations(true)
+    /// # }; }
+    /// ```
+    pub fn custom_decorations(mut self, custom: bool) -> Self {
+        self.custom_decorations = custom;
         self
     }
 

@@ -26,6 +26,7 @@ pub mod crash;
 pub mod date;
 #[cfg(feature = "debug-overlay")]
 pub mod debug;
+mod decorations;
 #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
 mod desktop;
 #[cfg(feature = "devtools")]

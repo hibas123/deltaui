@@ -280,7 +280,7 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
     let size = css_size(&canvas, scale);
     let logical = (f64::from(size.0) / scale, f64::from(size.1) / scale);
     let (element, handle) =
-        owner.with(|| window::build_root(window::MAIN_WINDOW, logical, false, root));
+        owner.with(|| window::build_root(window::MAIN_WINDOW, logical, false, None, root));
     let bg = crate::theme::theme_peek(|t| t.background);
     let win = with_tree(|t| {
         t.new_window(
@@ -786,6 +786,8 @@ fn css_cursor(c: Cursor) -> &'static str {
         Cursor::Grabbing => "grabbing",
         Cursor::ResizeH => "col-resize",
         Cursor::ResizeV => "row-resize",
+        Cursor::ResizeNwse => "nwse-resize",
+        Cursor::ResizeNesw => "nesw-resize",
         Cursor::Move => "move",
         Cursor::NotAllowed => "not-allowed",
         Cursor::Crosshair => "crosshair",

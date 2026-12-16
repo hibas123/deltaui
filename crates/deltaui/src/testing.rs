@@ -91,6 +91,32 @@ impl Harness {
     /// Motion is off ([`reduced_motion`](crate::reduced_motion) is on), so every frame shows
     /// where a change ends up; [`set_motion`](Self::set_motion) turns it on.
     pub fn with_size<V: View>(width: u32, height: u32, view: impl FnOnce() -> V) -> Self {
+        Self::build(width, height, None, view)
+    }
+
+    /// Like [`with_size`](Self::with_size), in a window with
+    /// [custom decorations](crate::App::custom_decorations): a title bar showing `title`.
+    pub fn with_decorations<V: View>(
+        width: u32,
+        height: u32,
+        title: &str,
+        view: impl FnOnce() -> V,
+    ) -> Self {
+        let title = title.to_string();
+        let frame = crate::decorations::Frame {
+            title: std::rc::Rc::new(move || title.clone()),
+            icon: None,
+            resizable: true,
+        };
+        Self::build(width, height, Some(frame), view)
+    }
+
+    fn build<V: View>(
+        width: u32,
+        height: u32,
+        frame: Option<crate::decorations::Frame>,
+        view: impl FnOnce() -> V,
+    ) -> Self {
         crate::persist::use_memory_backend();
         crate::notifications::capture();
         // Nothing a test clicks reaches the desktop: links are recorded, files are chosen in
@@ -106,6 +132,7 @@ impl Harness {
                 crate::window::MAIN_WINDOW,
                 (width as f64, height as f64),
                 false,
+                frame,
                 view,
             )
         });

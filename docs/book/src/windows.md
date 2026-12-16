@@ -94,6 +94,25 @@ let compact = button("Compact").on_click(move || win.set_size(420.0, 300.0));
 # }
 ```
 
+## Title bar in the app's theme
+
+`App::custom_decorations(true)` (and `WindowOptions::custom_decorations(true)` for other
+windows) replaces the system's title bar and borders with ones deltaui draws in the app's theme:
+the icon (`App::icon`) and the title, the minimize, maximize and close buttons, and borders to
+resize the window from. Dragging the bar moves the window and a double click maximizes it.
+
+```rust,no_run
+# use deltaui::prelude::*;
+# fn main() {
+# fn app() -> impl View { text("") }
+App::new("Editor").custom_decorations(true).run(app).unwrap();
+# }
+```
+
+It is drawn on Windows and Linux; macOS, the web and Android keep the system's decorations.
+For a title bar of your own (without the frame) use `App::decorations(false)` with
+`window_drag_area`, `use_window().start_drag()` and `start_resize(edge)`.
+
 ## Files and the clipboard
 
 ```rust,no_run

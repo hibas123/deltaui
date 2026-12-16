@@ -58,6 +58,8 @@ pub(crate) struct Attrs {
     pub(crate) blur: bool,
     pub(crate) fullscreen: bool,
     pub(crate) decorations: bool,
+    /// The window draws its own title bar and borders ([`WindowOptions::custom_decorations`]).
+    pub(crate) custom_decorations: bool,
     pub(crate) icon: Option<WindowIcon>,
     pub(crate) level: WindowLevel,
     pub(crate) modal: bool,
@@ -78,6 +80,7 @@ impl Attrs {
             blur: false,
             fullscreen: false,
             decorations: true,
+            custom_decorations: false,
             icon: None,
             level: WindowLevel::Normal,
             modal: false,
@@ -159,6 +162,15 @@ impl WindowOptions {
     /// your own title bar and let it move the window with [`WindowHandle::start_drag`].
     pub fn decorations(mut self, decorations: bool) -> Self {
         self.attrs.decorations = decorations;
+        self
+    }
+
+    /// Draws the window's title bar and borders itself, in the app's theme: the app's icon and
+    /// the title, and the minimize, maximize and close buttons, with the window resizable from
+    /// its borders. On Windows and Linux; elsewhere the system's decorations stay. See
+    /// [`App::custom_decorations`](crate::App::custom_decorations).
+    pub fn custom_decorations(mut self, custom: bool) -> Self {
+        self.attrs.custom_decorations = custom;
         self
     }
 
@@ -890,12 +902,30 @@ pub(crate) fn capture_window_context() -> impl Fn() + Clone {
     }
 }
 
+/// Whether this platform draws [custom decorations](WindowOptions::custom_decorations) (the others
+/// keep the system's).
+pub(crate) const CUSTOM_DECORATIONS: bool = cfg!(all(
+    not(target_arch = "wasm32"),
+    any(
+        windows,
+        all(
+            unix,
+            not(any(
+                target_os = "macos",
+                target_os = "ios",
+                target_os = "android"
+            ))
+        )
+    )
+));
+
 /// Builds a window's root: provides the window context and builds `content`. The caller makes
 /// the tree window from the returned element and calls [`attach`].
 pub(crate) fn build_root<V: View>(
     key: WindowKey,
     initial_size: (f64, f64),
     maximized: bool,
+    frame: Option<crate::decorations::Frame>,
     content: impl FnOnce() -> V,
 ) -> (Element, WindowHandle) {
     let handle = WindowHandle::new(key, Size::from(initial_size), maximized);
@@ -905,6 +935,10 @@ pub(crate) fn build_root<V: View>(
         HANDLES.with(|h| h.borrow_mut().remove(&key));
     });
     let content = content().build();
+    let content = match frame {
+        Some(frame) => crate::decorations::frame(frame, content),
+        None => content,
+    };
     // On Android the system bars and the keyboard cover part of the window: keep the content out.
     #[cfg(target_os = "android")]
     let content = {
@@ -1081,9 +1115,22 @@ fn os_window<V: View>(
             };
             let options = options.clone();
             let (root, title) = owner.with(|| {
-                let (root, _) =
-                    build_root(key, options.attrs.size, options.attrs.maximized, &content);
                 let title_fn = options.title.clone();
+                let frame = options
+                    .attrs
+                    .custom_decorations
+                    .then(|| crate::decorations::Frame {
+                        title: title_fn.clone(),
+                        icon: options.attrs.icon.clone(),
+                        resizable: options.attrs.resizable,
+                    });
+                let (root, _) = build_root(
+                    key,
+                    options.attrs.size,
+                    options.attrs.maximized,
+                    frame.filter(|_| CUSTOM_DECORATIONS),
+                    &content,
+                );
                 let title = title_fn();
                 // The title follows its signals.
                 Effect::new(move || queue(WindowOp::SetTitle(key, title_fn())));
@@ -1093,6 +1140,9 @@ fn os_window<V: View>(
                 h.borrow_mut().insert(key, Rc::new(move || open.set(false)));
             });
             let mut attrs = options.attrs.clone();
+            if attrs.custom_decorations && CUSTOM_DECORATIONS {
+                attrs.decorations = false;
+            }
             attrs.parent = parent_window.filter(|_| attrs.modal);
             queue(WindowOp::Open {
                 key,

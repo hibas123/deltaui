@@ -276,7 +276,7 @@ fn run_inner<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Error> {
     });
     let size = app.size;
     let (element, handle) =
-        owner.with(|| window::build_root(window::MAIN_WINDOW, size, false, root));
+        owner.with(|| window::build_root(window::MAIN_WINDOW, size, false, None, root));
     let bg = crate::theme::theme_peek(|t| t.background);
     let win = with_tree(|t| t.new_window(element.id(), (size.0 as f32, size.1 as f32), 1.0, bg));
     window::register(window::MAIN_WINDOW, win);
