@@ -273,8 +273,11 @@ traces with traces. Inventory, tiles on, 4K at DPR 2:
   `writeTexture` and encoder calls cheaper in later versions). The one thing that helped is in the
   Vello fork: the staging belt (a mapped buffer every frame, `mapAsync`, the decoder polls for it)
   gave way to `Queue::write_buffer`/`write_texture` (`deltaui_vello_gpu` 0.4.2): the GPU process
-  went from 58 to 53 ms/s (HTML 33), the GPU time stayed. The bind groups of the tiles are still
-  created again every frame (what is left of the ~5 ms/s guess).
+  went from 58 to 53 ms/s (HTML 33), the GPU time stayed. A cache of the tiles' bind groups
+  across frames (`createBindGroup` fell from about 4 to 0.13 calls per frame) changed nothing
+  measurable (53 to 55 ms/s) and was not released. What remains is the fixed price of the
+  WebGPU canvas path: about 50 calls, one submit and the compositor taking a 4K surface per frame.
+  Tile builds write ~8 MB/s of textures (`writeTexture` 2.5 per frame) while scrolling.
 - Memory (`HC_MEMORY=1`, per process from `smaps_rollup`): the Wasm page holds 365 to 380 MB
   against 245 MB for the DOM (cgroup). The renderer process has a PSS of ~138 MB (83 private)
   against 51 to 64, the GPU process ~84 against ~50; shared memory is 70 against 23.5 MB and
