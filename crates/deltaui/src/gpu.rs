@@ -95,6 +95,21 @@ impl Warm {
             &instance, surface,
         ))
         .ok()?;
+        // A software adapter (Windows' "Basic Render Driver" in a remote desktop session,
+        // llvmpipe) runs the GPU renderer's shaders on the CPU, 50 to 100 times slower than the
+        // CPU renderer. Only a choice for the GPU renderer (the app's or `DELTAUI_RENDERER=gpu`)
+        // or for an adapter by name keeps it.
+        let info = adapter.get_info();
+        if info.device_type == wgpu::DeviceType::Cpu
+            && crate::app::renderer() == crate::Renderer::Auto
+            && std::env::var_os("WGPU_ADAPTER_NAME").is_none()
+        {
+            crate::crash::diag!(
+                "deltaui: the only GPU is a software adapter ({}); drawing on the CPU",
+                info.name
+            );
+            return None;
+        }
         #[cfg(target_os = "android")]
         crate::android::mark("gpu: adapter");
         let wanted = wgpu::Features::CLEAR_TEXTURE | wgpu::Features::PIPELINE_CACHE;

@@ -4,6 +4,11 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## Unreleased
+
+### Fixed
+- The GPU renderer is no longer chosen when the only adapter is a software one (Windows' "Microsoft Basic Render Driver" in a remote desktop session, llvmpipe): its shaders ran on the CPU at 70 to 230 ms per frame, against 1.5 ms with the CPU renderer. `Renderer::Gpu`, `DELTAUI_RENDERER=gpu` and `WGPU_ADAPTER_NAME` still select it.
+
 ## 0.6.25 - 2026-12-16
 
 0.6.24 was tagged but never published to crates.io; this release includes it.
