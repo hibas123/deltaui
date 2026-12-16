@@ -146,10 +146,27 @@ impl Tree {
                 y,
                 any,
             ) {
+                // The bare root of a layer (a modal's scrim) covers the window's title bar and
+                // borders, which keep working: moving, minimizing and resizing don't depend on
+                // the app.
+                if h == l.root
+                    && let Some(c) = self.chrome_hit(w.root, x, y, any)
+                {
+                    return Some(c);
+                }
                 return Some(h);
             }
         }
         self.hit_in(w.root, Vec2::ZERO, (0.0, 0.0), x, y, any)
+    }
+
+    /// What is under (x, y) in the window's own frame (see `Node::chrome`), if anything.
+    fn chrome_hit(&self, root: NodeId, x: f64, y: f64, any: bool) -> Option<NodeId> {
+        let h = self.hit_in(root, Vec2::ZERO, (0.0, 0.0), x, y, any)?;
+        self.chain(Some(h))
+            .iter()
+            .any(|i| self.node(*i).chrome)
+            .then_some(h)
     }
 
     fn chain(&self, id: Option<NodeId>) -> Vec<NodeId> {

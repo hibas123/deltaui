@@ -253,6 +253,9 @@ pub(crate) struct Node {
     pub(crate) cursor: Cursor,
     /// Blocks pointer events from reaching what is below, without handlers of its own.
     pub(crate) block: bool,
+    /// Part of the window's own frame (title bar, resize borders): a modal layer's scrim does
+    /// not take pointer events away from it.
+    pub(crate) chrome: bool,
     /// Pressing it leaves the keyboard focus where it is (toolbars acting on a text field).
     pub(crate) keep_focus: bool,
     /// A finger that drags over this node scrolls the area around it, although the node has a
@@ -762,6 +765,7 @@ impl Tree {
             tab_stop: true,
             cursor: Cursor::Default,
             block: false,
+            chrome: false,
             keep_focus: false,
             touch_scroll_through: false,
             drag_gesture: None,
@@ -1597,6 +1601,10 @@ impl Tree {
 
     pub fn set_block(&mut self, id: NodeId, block: bool) {
         self.node_mut(id).block = block;
+    }
+
+    pub(crate) fn set_chrome(&mut self, id: NodeId) {
+        self.node_mut(id).chrome = true;
     }
 
     pub fn set_focusable(&mut self, id: NodeId, focusable: bool) {

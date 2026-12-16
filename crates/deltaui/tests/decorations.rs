@@ -89,3 +89,24 @@ fn the_wheel_scrolls_content_below_the_resize_borders() {
     h.scroll_wheel(0.0, 120.0);
     assert!(h.scroll_offset(area).1 > 0.0);
 }
+
+#[test]
+fn a_modal_does_not_take_the_title_bar_and_the_borders_away() {
+    // The scrim covers the whole window, the title bar included: closing, dragging and
+    // resizing must still work.
+    let open = signal(true);
+    let h = Harness::with_decorations(480, 320, "My tool", move || {
+        column((
+            text("Content"),
+            modal(open, || card(text("Really?")).style(|s| s.padding(20.0))),
+        ))
+    });
+    assert!(h.find_text("Really?").is_some());
+    let mut h = h;
+    // A border under the scrim keeps its cursor.
+    h.mouse_move((240.0, 1.0));
+    assert_eq!(h.cursor(), Cursor::ResizeV);
+    let close = h.find_label("Close").unwrap();
+    h.click(close);
+    assert!(h.has_exited());
+}

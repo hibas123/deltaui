@@ -8,7 +8,7 @@ use peniko::Color;
 
 use crate::control::show;
 use crate::theme::theme;
-use crate::tree::Cursor;
+use crate::tree::{Cursor, with_tree};
 use crate::view::{Element, View, ViewExt};
 use crate::widgets::{container, cursor_area, row, svg_icon, text, zstack};
 use crate::window::{ResizeEdge, WindowIcon, close_window, use_window, window_drag_area};
@@ -83,6 +83,9 @@ pub(crate) fn frame(frame: Frame, content: Element) -> Element {
             .background(theme().surface)
     });
 
+    // The frame stays usable under a modal layer's scrim.
+    let bar = bar.build();
+    with_tree(|t| t.set_chrome(bar.id));
     let body =
         crate::widgets::column((bar, content.flex(1.0))).style(|s| s.fill_width().fill_height());
 
@@ -104,6 +107,8 @@ pub(crate) fn frame(frame: Frame, content: Element) -> Element {
         },
     );
 
+    let grips = grips.build();
+    with_tree(|t| t.set_chrome(grips.id));
     zstack((body, grips))
         .style(move |s| {
             let t = theme();

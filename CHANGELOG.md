@@ -4,6 +4,11 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## 0.6.29 - 2026-12-16
+
+### Fixed
+- Custom decorations: a modal layer's scrim covered the title bar and the resize borders, so the window could not be moved, resized or closed while a dialog was open. The window's own frame now stays usable under the scrim.
+
 ## 0.6.28 - 2026-12-16
 
 ### Fixed
