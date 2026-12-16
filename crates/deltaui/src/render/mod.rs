@@ -15,7 +15,7 @@ pub(crate) use gpu::{QuadFallback, QuadLayers};
 
 #[cfg(all(feature = "testing", not(target_arch = "wasm32")))]
 pub(crate) use gpu::offscreen;
-#[cfg(all(test, feature = "testing", not(target_arch = "wasm32")))]
+#[cfg(all(feature = "testing", not(target_arch = "wasm32")))]
 pub(crate) use gpu::offscreen_with_tiles;
 
 use imaging::record::Glyph as RecordedGlyph;

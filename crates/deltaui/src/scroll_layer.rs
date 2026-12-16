@@ -34,6 +34,8 @@ use crate::tree::{Tree, WinId};
 /// Wider tiles are not made (a texture has a size limit).
 const MAX_SIDE: u32 = 8192;
 /// Areas smaller than this (logical pixels, either side) are drawn as they are.
+/// Logical pixels around a tile whose content is painted into it (ink beyond a box).
+const INK_MARGIN: f64 = 8.0;
 const MIN_AREA: f64 = 200.0;
 /// Frames the content has to stay unchanged before tiles are rendered.
 const STABLE_FRAMES: u32 = 6;
@@ -46,9 +48,15 @@ const FRESH_FRAMES: u64 = 4;
 /// An area that was not painted for this many frames gives its tiles back.
 const IDLE_FRAMES: u64 = 120;
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 thread_local! {
     static FORCED: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
+/// Tiles on or off whatever the environment says (`None`: as the environment says), for tests.
+#[cfg(any(test, feature = "testing"))]
+pub(crate) fn force(on: Option<bool>) {
+    FORCED.set(on);
 }
 
 /// Asked for by the host (the web build reads it from the address, which has no environment).
@@ -60,7 +68,7 @@ pub(crate) fn enable() {
 }
 
 pub(crate) fn enabled() -> bool {
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     if let Some(on) = FORCED.get() {
         return on;
     }
@@ -112,8 +120,6 @@ struct Area {
     realized: Option<(f64, f64)>,
     /// The renderer can't make tiles.
     disabled: bool,
-    /// Another tiled area is inside it: that one scrolls on its own, and this one is drawn live.
-    nested: bool,
     /// What happened to it since the statistics were last taken.
     counts: Counts,
 }
@@ -135,7 +141,6 @@ impl Area {
             tiles: BTreeMap::new(),
             realized: None,
             disabled: false,
-            nested: false,
             counts: Counts::default(),
         }
     }
@@ -393,10 +398,6 @@ pub(crate) enum Layered {
     Partial(Vec<(f64, f64)>),
 }
 
-fn layers_nested(layers: &ScrollLayers, area: NodeId) -> bool {
-    layers.areas.get(&area).is_some_and(|a| a.nested)
-}
-
 /// What is painted of a scroll area: its box and offset, in logical pixels.
 pub(crate) struct LayerPaint {
     pub(crate) abs: Rect,
@@ -409,18 +410,24 @@ pub(crate) struct LayerPaint {
 impl Tree {
     /// A paint change was written to `id`: the tiles it is in are out of date.
     pub(crate) fn scroll_layer_note(&mut self, id: NodeId) {
-        self.scroll_layer_write(id, false);
+        self.scroll_layer_write(id, false, false);
+    }
+
+    /// The scroll offset of `id` changed: what the scroll areas around it show of its content
+    /// changed, though it has nothing to paint itself.
+    pub(crate) fn scroll_layer_scrolled(&mut self, id: NodeId) {
+        self.scroll_layer_write(id, false, true);
     }
 
     /// The layout around `id` changed (size, structure, text): the content of the scroll areas
     /// around it may have moved, and all their tiles are out of date.
     pub(crate) fn scroll_layer_layout(&mut self, id: NodeId) {
-        self.scroll_layer_write(id, true);
+        self.scroll_layer_write(id, true, false);
     }
 
     /// Where the paint of `id` can change within scroll area `area`, as logical pixels from the
     /// area's top, or `None` if that is not known (it moves, or draws outside its box).
-    fn scroll_layer_region(&self, id: NodeId, area: NodeId) -> Option<(f64, f64)> {
+    fn scroll_layer_region(&self, id: NodeId, area: NodeId, scrolled: bool) -> Option<(f64, f64)> {
         let get = |n: NodeId| {
             self.nodes
                 .get(crate::tree::ix(n))?
@@ -438,7 +445,7 @@ impl Tree {
                 return None;
             }
             // What is below a clip stays in its box.
-            if n == id && (!node.painted || (node.ink_below && !node.clip)) {
+            if n == id && !scrolled && (!node.painted || (node.ink_below && !node.clip)) {
                 return None;
             }
             // Something that scrolls inside is clipped to its own box.
@@ -448,33 +455,42 @@ impl Tree {
             at = node.parent;
         }
         get(region)?;
-        let (a, r) = (self.layout_of(area), self.layout_of(region));
+        // The layout of a node is relative to its parent: add up the way to the area.
+        let r = self.layout_of(region);
+        let mut top = 0.0;
+        let mut at = Some(region);
+        while let Some(n) = at {
+            if n == area {
+                break;
+            }
+            top += f64::from(self.layout_of(n).location.y);
+            at = get(n)?.parent;
+        }
+        at?;
         let node = self.node(region);
         let glow = if node.style.shadow.is_some() || node.style.text_shadow.is_some() {
             60.0
         } else {
             2.0
         };
-        let top = f64::from(r.location.y - a.location.y);
         Some((top - glow, top + f64::from(r.size.height) + glow))
     }
 
-    /// Whether `id` is below `ancestor`.
-    fn is_inside(&self, id: NodeId, ancestor: NodeId) -> bool {
-        let mut at = self.nodes.get(crate::tree::ix(id)).and_then(|n| n.as_ref());
-        while let Some(node) = at {
-            match node.parent {
-                Some(p) if p == ancestor => return true,
-                Some(p) => at = self.nodes.get(crate::tree::ix(p)).and_then(|n| n.as_ref()),
-                None => return false,
-            }
-        }
-        false
-    }
-
-    fn scroll_layer_write(&mut self, id: NodeId, layout: bool) {
+    fn scroll_layer_write(&mut self, id: NodeId, layout: bool, scrolled: bool) {
         let layers = &mut self.scroll_layers;
         if layers.areas.is_empty() || layers.painting || layers.virtualizing {
+            return;
+        }
+        // What was never painted is in no tile (that it is new is a layout change): a paint
+        // change to it, like the effect of an element scrolled far out of view, moves nothing.
+        if !layout
+            && !scrolled
+            && self
+                .nodes
+                .get(crate::tree::ix(id))
+                .and_then(|n| n.as_ref())
+                .is_some_and(|n| !n.painted)
+        {
             return;
         }
         let mut hit = Vec::new();
@@ -501,13 +517,10 @@ impl Tree {
             }
         }
         for area in hit {
-            if layers_nested(&self.scroll_layers, area) {
-                continue;
-            }
             let region = if layout {
                 None
             } else {
-                self.scroll_layer_region(id, area)
+                self.scroll_layer_region(id, area, scrolled)
             };
             if region.is_none() {
                 self.scroll_layers.trace_seen += 1;
@@ -600,6 +613,10 @@ impl Tree {
         if crate::debug::on() {
             return Layered::No;
         }
+        // An area inside a tile is part of that tile's picture, as its content is right now.
+        if self.scroll_layers.painting {
+            return Layered::No;
+        }
         let Some(win) = self.window_of(id) else {
             return Layered::No;
         };
@@ -633,19 +650,6 @@ impl Tree {
             return Layered::No;
         }
         area.last_used = frame;
-        let inner: Vec<NodeId> = layers.areas.keys().copied().filter(|a| *a != id).collect();
-        let nested = inner.into_iter().any(|a| self.is_inside(a, id));
-        let layers = &mut self.scroll_layers;
-        let area = layers.areas.get_mut(&id).unwrap();
-        if nested != area.nested {
-            area.nested = nested;
-            if nested {
-                layers.retire_all(id);
-            }
-        }
-        if nested {
-            return Layered::No;
-        }
         let area = layers.areas.get_mut(&id).unwrap();
         let shape = (vw, vh, scale.to_bits());
         if area.shape != shape {
@@ -824,11 +828,12 @@ impl Tree {
         let xf = Affine::translate((-p.abs.x0 * scale, -(p.abs.y0 + top_logical) * scale))
             * Affine::scale(scale);
         let mut scene = Scene::new();
+        // Glyphs can reach out of the box of their line: what is drawn near the tile counts.
         self.paint_children_for_layer(
             id,
             Vec2::new(p.abs.x0, p.abs.y0),
             p.at,
-            band,
+            band.inflate(0.0, INK_MARGIN),
             xf,
             &mut scene,
         );

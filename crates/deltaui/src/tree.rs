@@ -2380,14 +2380,21 @@ impl Tree {
         let moved = new != n.scroll;
         n.scroll = new;
         self.note_scrolled(id, new);
+        if moved {
+            self.scroll_layer_scrolled(id);
+        }
         moved
     }
 
     /// Sets the offset as it is, beyond the ends too (a pull past the top shows as a negative one).
     pub(crate) fn set_scroll_raw(&mut self, id: NodeId, scroll: (f64, f64)) {
         let n = self.node_mut(id);
+        let moved = n.scroll != scroll;
         n.scroll = scroll;
         self.note_scrolled(id, scroll);
+        if moved {
+            self.scroll_layer_scrolled(id);
+        }
     }
 
     fn note_scrolled(&mut self, id: NodeId, scroll: (f64, f64)) {
@@ -2413,6 +2420,7 @@ impl Tree {
             if clamped != s {
                 // `node_mut` marks it to be drawn again.
                 self.node_mut(n).scroll = clamped;
+                self.scroll_layer_scrolled(n);
             }
             clamped.0 > 0.0 || clamped.1 > 0.0
         });

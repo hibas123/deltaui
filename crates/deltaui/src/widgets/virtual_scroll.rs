@@ -445,7 +445,24 @@ fn sync<V: View>(state: &Rc<State>, parent: Option<Owner>, item: &dyn Fn(usize) 
         } else {
             0.0
         };
-        t.scroll_layer_realized(viewport, offset + state.top(lo), offset + state.top(hi));
+        // Rows built just now have no layout yet: a tile would hold them empty.
+        let settled: Vec<usize> = state
+            .built
+            .borrow()
+            .keys()
+            .copied()
+            .filter(|i| !fresh.contains(i))
+            .collect();
+        match (settled.first(), settled.last()) {
+            (Some(first), Some(last)) => {
+                t.scroll_layer_realized(
+                    viewport,
+                    offset + state.top(*first),
+                    offset + state.top(*last + 1),
+                );
+            }
+            _ => t.scroll_layer_realized(viewport, 0.0, 0.0),
+        }
         for i in &fresh {
             let top = offset + state.top(*i);
             t.scroll_layer_damage(

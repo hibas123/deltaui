@@ -523,6 +523,21 @@ impl GpuRenderer {
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("deltaui scroll layer"),
             });
+        // An empty scene draws nothing, not even a clear: the texture may be one that held
+        // another tile.
+        drop(encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("deltaui scroll layer clear"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            ..Default::default()
+        }));
         self.render_encode(scene, &view, width, height, &mut encoder)?;
         self.submit(encoder);
         let id = TextureId(self.images.next_id);
@@ -777,7 +792,7 @@ pub(crate) fn offscreen(scene: &Scene, width: u32, height: u32) -> Option<Result
 
 /// Like [`offscreen`], after rendering the scroll tiles in `builds` into textures (the `bool`s
 /// say which succeeded) and freeing the ones in `retired`; the frame can draw them.
-#[cfg(all(test, feature = "testing", not(target_arch = "wasm32")))]
+#[cfg(all(feature = "testing", not(target_arch = "wasm32")))]
 pub(crate) fn offscreen_with_tiles(
     scene: &Scene,
     builds: &[crate::scroll_layer::Build],

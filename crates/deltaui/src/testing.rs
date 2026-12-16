@@ -1085,6 +1085,51 @@ impl Harness {
     }
 }
 
+impl Harness {
+    /// Scroll tiles on or off for this thread, whatever the environment says (`None`: as it says).
+    pub fn force_scroll_tiles(&mut self, on: Option<bool>) {
+        crate::scroll_layer::force(on);
+    }
+
+    /// Scrolls the scroll area `id` to `(x, y)`.
+    pub fn scroll_area_to(&mut self, id: NodeId, x: f64, y: f64) {
+        with_tree(|t| t.scroll_to(id, x, y));
+    }
+
+    /// Like [`render_gpu`](Self::render_gpu), as a host draws it with scroll tiles at `scale`:
+    /// the tiles the frame asked for are rendered first, one is rendered per frame, so draw
+    /// several frames to get a window drawn from tiles. Returns the pixels (size × scale) and
+    /// whether a scroll area was drawn from its tiles; `None` where there is no GPU adapter.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn render_gpu_tiled(&mut self, scale: f64) -> Option<(RgbaImage, bool)> {
+        self.pump();
+        let (w, h) = self.size;
+        let win = self.win;
+        let mut scene = Scene::new();
+        let (builds, retired) = with_tree(|t| {
+            t.frame_into(win, scale, &mut scene);
+            t.scroll_layers.take_work(win)
+        });
+        let (pw, ph) = (
+            (f64::from(w) * scale).round() as u32,
+            (f64::from(h) * scale).round() as u32,
+        );
+        let (pixels, built) =
+            crate::render::offscreen_with_tiles(&scene, &builds, &retired, pw, ph)?;
+        let drawn = with_tree(|t| {
+            for (build, ok) in builds.iter().zip(built) {
+                t.scroll_layers.finished(build, ok);
+            }
+            std::mem::take(&mut t.scroll_layers.counts).from_tiles > 0
+        });
+        let pixels = pixels.expect("GPU rendering failed");
+        Some((
+            RgbaImage::from_vec(pw.max(1), ph.max(1), pixels).expect("invalid image"),
+            drawn,
+        ))
+    }
+}
+
 /// Draws a scene into an image of `width` × `height` with the CPU rasterizer the harness uses.
 pub fn rasterize(scene: &mut Scene, width: u32, height: u32) -> RgbaImage {
     let mut pixels = Vec::new();

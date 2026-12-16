@@ -32,7 +32,9 @@ fn on_device_pixel(at: Affine) -> Affine {
     if b != 0.0 || c != 0.0 {
         return at;
     }
-    Affine::new([a, b, c, d, x.round(), y.round()])
+    // Halves go up whatever the sign: a tile holds the content shifted by whole pixels, and
+    // `round` (away from zero) would round a half the other way once the shift made it negative.
+    Affine::new([a, b, c, d, (x + 0.5).floor(), (y + 0.5).floor()])
 }
 
 fn layout_rect(origin: Vec2, l: &taffy::Layout) -> Rect {
@@ -447,7 +449,8 @@ impl Tree {
                 id,
                 &crate::scroll_layer::LayerPaint {
                     abs,
-                    content_height: l.scroll_height() as f64,
+                    // The content ends one scroll range below the box's own bottom.
+                    content_height: l.scroll_height() as f64 + abs.height(),
                     drawn: (drawn_x, drawn_y),
                     at,
                     scale,
