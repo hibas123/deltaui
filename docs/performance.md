@@ -215,9 +215,14 @@ below the tile's).
 
 Default-on check, native 4K, one session each (CPU ms/s off → on): inventory 66.7 → 18.3, messages
 80.0 → 21.7, forms 71.6 → 16.6, live tiles 50–53 → 52–57 (no scroll area to tile: noise); memory
-unchanged (25–35 MB). On the phone, with the page-in-list rule above: CPU load 76.9 → 69.2 %, render
-3.66 → 3.27 ms, 64 % of the frames drawn from tiles (85 % before the correctness fixes: rows that
-were just built are tiled only once they have a layout).
+unchanged (25–35 MB). On the phone: CPU load 76.9 → 66.9 %, render 3.66 → 3.08 ms, 70 % of the
+frames drawn from tiles, 19 % mixed, 11 % live. A touch starts a press animation on a row (about ten
+paint writes), which drops the tile under it; a paint change therefore only holds back the tiles
+it overlaps for 6 frames (`Area::busy`) and no longer the whole area, which had left every swipe
+start live (31 % live frames before).
+Wasm in Chromium, inventory, one session (renderer CPU ms/s / GPU process ms/s): HTML 53 / 33,
+DeltaUI 172 / 65 without tiles, 76 / 66 with (3.2× → 1.4× of the DOM's renderer CPU); memory
+739 → 381 MB (HTML 235).
 
 On the phone (Adreno 660, `scripts/perf.py run android`, inventory page, swipes, one session, 2 runs):
 CPU load 78.2 → 67.8 %, render 3.80 → 2.39 ms per frame, janky frames 0 % in both; the share of

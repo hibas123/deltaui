@@ -129,6 +129,9 @@ struct Area {
     tile_height: u32,
     /// The tiles the viewport shows, the first and the last.
     view: (u32, u32),
+    /// Where the paint changed lately (logical pixels from the area's top, the frame): a tile
+    /// there waits for it to settle, the rest of the area does not.
+    busy: Vec<(f64, f64, u64)>,
     /// The frame an area inside it last asked for tiles of its own (see `note_nested`).
     nested: u64,
     tiles: BTreeMap<u32, Tile>,
@@ -155,6 +158,7 @@ impl Area {
             shape: (0, 0, 0),
             tile_height: 0,
             view: (0, 0),
+            busy: Vec::new(),
             nested: 0,
             tiles: BTreeMap::new(),
             realized: None,
@@ -251,6 +255,19 @@ impl ScrollLayers {
         if scale <= 0.0 || height <= 0.0 {
             return self.changed(id);
         }
+        // Not the whole area has to wait for this: the tiles under it do.
+        area.busy
+            .retain(|b| frame.saturating_sub(b.2) <= u64::from(MAX_WAIT));
+        match area.busy.last_mut() {
+            Some(last) if last.0 <= top && bottom <= last.1 && last.2 == frame => {}
+            _ => area.busy.push((top, bottom, frame)),
+        }
+        if area.busy.len() > 64 {
+            // Too many to tell apart: one box around them.
+            let top = area.busy.iter().map(|b| b.0).fold(f64::MAX, f64::min);
+            let bottom = area.busy.iter().map(|b| b.1).fold(f64::MIN, f64::max);
+            area.busy = vec![(top, bottom, frame)];
+        }
         let hit: Vec<u32> = area
             .tiles
             .keys()
@@ -266,17 +283,11 @@ impl ScrollLayers {
         }
         self.counts.changes += 1;
         area.counts.changes += 1;
-        area.generation += 1;
         let win = area.win;
-        let mut young = false;
         for i in hit {
             if let Some(tile) = area.tiles.remove(&i) {
-                young |= frame.saturating_sub(tile.frame) < CHURN_FRAMES;
                 self.retired.push((win, tile.data_id));
             }
-        }
-        if young {
-            area.wait = (area.wait * 2).min(MAX_WAIT);
         }
     }
 
@@ -822,6 +833,15 @@ impl Tree {
             let centre = f64::from(shown + vh / 2) / f64::from(height);
             let mut want: Vec<u32> = (keep.0..=keep.1)
                 .filter(|i| !tiles.contains_key(i) && f64::from(*i * height) < f64::from(content))
+                .filter(|i| {
+                    let t0 = f64::from(*i * height) / scale;
+                    let t1 = f64::from((*i + 1) * height) / scale;
+                    !area.busy.iter().any(|(top, bottom, at)| {
+                        frame.saturating_sub(*at) < u64::from(STABLE_FRAMES)
+                            && *top < t1
+                            && t0 < *bottom
+                    })
+                })
                 .filter(|i| {
                     realized.is_none_or(|(top, bottom)| {
                         let t0 = f64::from(*i * height) / scale;
