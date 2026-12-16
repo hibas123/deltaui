@@ -1379,9 +1379,9 @@ dependencies = [
 
 [[package]]
 name = "deltaui_vello_gpu"
-version = "0.4.1"
+version = "0.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "10cfb5600b2d1ff34bf448c3a7618bd1a26af98b94f642cd3f108cb1cfd75c3e"
+checksum = "44a9e420ca97c347b93e644341af556d425f959c62aeca24963297bc24d01e74"
 dependencies = [
  "bytemuck",
  "deltaui_glifo",

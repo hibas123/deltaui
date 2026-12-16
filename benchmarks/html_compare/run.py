@@ -213,7 +213,43 @@ COUNT_WEBGPU = """
 """
 
 
+# HC_MEMORY=1: where the memory of the browser is: per process (smaps_rollup), the JS heap and the
+# WebAssembly memories of the page.
+TRACK_WASM_MEMORY = """
+(() => {
+  const memories = [];
+  const Original = WebAssembly.Memory;
+  WebAssembly.Memory = new Proxy(Original, { construct(target, args) { const m = new target(...args); memories.push(m); return m; } });
+  const instantiate = WebAssembly.instantiate;
+  window.__wasmMemory = () => memories.map((m) => m.buffer.byteLength);
+})();
+"""
+
+
+def memory_report(meter):
+    import re
+    rows = []
+    for pid in meter.pids():
+        try:
+            cmdline = Path(f"/proc/{pid}/cmdline").read_bytes().decode(errors="replace").split("\0")
+            kind = next((a.split("=", 1)[1] for a in cmdline if a.startswith("--type=")), "browser")
+            if kind == "utility":
+                kind += ":" + next((a.split("=", 1)[1] for a in cmdline if a.startswith("--utility-sub-type=")), "?").rsplit(".", 1)[-1]
+            roll = {k: int(v) for k, v in re.findall(r"^(\w+):\s+(\d+) kB", Path(f"/proc/{pid}/smaps_rollup").read_text(), re.M)}
+        except OSError:
+            continue
+        rows.append((kind, pid, roll))
+    print("MEMORY per process (MiB: Pss, private dirty, shared)")
+    for kind, pid, roll in sorted(rows, key=lambda r: -r[2].get("Pss", 0)):
+        print(f"  {kind:28} {pid:8} pss {roll.get('Pss', 0) / 1024:7.1f}  private {roll.get('Private_Dirty', 0) / 1024:7.1f}  shared {(roll.get('Shared_Clean', 0) + roll.get('Shared_Dirty', 0)) / 1024:7.1f}")
+    cg = meter.cgroup
+    stat = {k: int(v) for k, v in (l.split() for l in (cg / "memory.stat").read_text().splitlines())}
+    print("MEMORY cgroup (MiB): " + ", ".join(f"{k} {stat[k] / 2**20:.1f}" for k in ("anon", "file", "shmem", "file_mapped", "kernel") if k in stat))
+
+
 async def measure(cdp, base, implementation, scenario, args):
+    if os.environ.get("HC_MEMORY"):
+        await cdp.call("Page.addScriptToEvaluateOnNewDocument", source=TRACK_WASM_MEMORY)
     if os.environ.get("HC_WEBGPU_CALLS"):
         await cdp.call("Page.addScriptToEvaluateOnNewDocument", source=COUNT_WEBGPU)
     await cdp.call("Page.navigate", url="about:blank")
@@ -299,6 +335,13 @@ async def measure(cdp, base, implementation, scenario, args):
                 case "Tracing.tracingComplete":
                     cdp.trace_done = True
         Path(f"{trace_to}.{implementation}.{scenario}.json").write_text(json.dumps(cdp.trace))
+    if os.environ.get("HC_MEMORY") and meter:
+        print(f"MEMORY {implementation}/{scenario}")
+        memory_report(meter)
+        heap = await cdp.metrics()
+        print("MEMORY JS heap (MiB): used %.1f total %.1f" % (heap.get("JSHeapUsedSize", 0) / 2**20, heap.get("JSHeapTotalSize", 0) / 2**20))
+        wasm = await cdp.evaluate("window.__wasmMemory ? window.__wasmMemory() : null")
+        print("MEMORY wasm memories (MiB): " + str([round(b / 2**20, 1) for b in wasm or []]))
     resources = meter.stop().result() if meter else None
     metrics_after = await cdp.metrics()
     idle_resources = None

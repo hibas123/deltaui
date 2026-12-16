@@ -270,11 +270,18 @@ traces with traces. Inventory, tiles on, 4K at DPR 2:
   1, 2 and 3: the GPU process stayed at 55 to 60 ms/s in all of them (`HC_URL_EXTRA="&latency=1"`
   adds a parameter to the page's address). Searches for a known remedy found only the same advice
   (use the preferred canvas format, fewer calls per frame; Chromium has made `writeBuffer`/
-  `writeTexture` and encoder calls cheaper in later versions). What is left to try is the
-  staging belt of the Vello fork: it maps a buffer every frame (`mapAsync`, the decoder polls for it:
-  3 ms/s) where `Queue::write_buffer` would do, and it creates the bind groups of the tiles again
-  every frame; together that may be 5 of the 25 ms/s.
-- Memory: 355 to 380 MB against 235 MB for the DOM (not broken down yet).
+  `writeTexture` and encoder calls cheaper in later versions). The one thing that helped is in the
+  Vello fork: the staging belt (a mapped buffer every frame, `mapAsync`, the decoder polls for it)
+  gave way to `Queue::write_buffer`/`write_texture` (`deltaui_vello_gpu` 0.4.2): the GPU process
+  went from 58 to 53 ms/s (HTML 33), the GPU time stayed. The bind groups of the tiles are still
+  created again every frame (what is left of the ~5 ms/s guess).
+- Memory (`HC_MEMORY=1`, per process from `smaps_rollup`): the Wasm page holds 365 to 380 MB
+  against 245 MB for the DOM (cgroup). The renderer process has a PSS of ~138 MB (83 private)
+  against 51 to 64, the GPU process ~84 against ~50; shared memory is 70 against 23.5 MB and
+  file-mapped 44 against 5 MB (the module's code). The JS heap is only ~3 MB: the excess is the
+  module's linear memory and native allocations, not JavaScript objects. The tracker could not
+  see the module's own memory, so the split inside it (tiles' texture mirrors, glyph/strip arenas,
+  the code itself) is still open.
 
 Needs `chromium`, `trunk` (for `--build`), Hyprland and `python3-websockets`. Unit tests of the
 parts that need no display: `cd scripts && python3 -m unittest discover -s . -p test_parity.py -t .`.
