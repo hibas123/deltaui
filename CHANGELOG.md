@@ -4,7 +4,9 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
-## Unreleased
+## 0.6.25 - 2026-12-16
+
+0.6.24 was tagged but never published to crates.io; this release includes it.
 
 ### Changed
 - Scroll tiles are on by default: big scroll areas are cut into tiles of about half a viewport, drawn once to GPU textures and composited while they scroll (`DELTAUI_SCROLL_LAYER=0`, or `?layers=off` on the web, turns them off). They hold back only the tiles a change overlaps, work for nested areas, stay within 128 MB of texture (64 MB on Android) and switch themselves off with the CPU renderer or without a web GPU.

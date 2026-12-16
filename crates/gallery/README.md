@@ -1,6 +1,6 @@
 # gallery
 
-The showcase app for [deltaui](https://git.hibas.dev/hibas123/deltaui). It has a page for every
+The showcase app for [deltaui](https://github.com/hibas123/deltaui). It has a page for every
 widget and feature, a theme editor, and a "Benchmark" page for finding performance problems. It runs
 on the desktop, in the browser and on Android. This crate is not published to crates.io.
 

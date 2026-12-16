@@ -30,7 +30,7 @@ build script), with these settings already made:
 
 ```sh
 cargo install cargo-generate
-cargo generate --git https://git.hibas.dev/hibas123/deltaui templates/app --name my-app
+cargo generate --git https://github.com/hibas123/deltaui templates/app --name my-app
 cd my-app
 cargo run                    # desktop
 trunk serve --open           # web

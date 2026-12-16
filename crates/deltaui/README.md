@@ -103,7 +103,7 @@ macOS should work (winit) but is untested.
 
 ## More
 
-The [repository](https://git.hibas.dev/hibas123/deltaui) has the book (concepts, styling, layout,
+The [repository](https://github.com/hibas123/deltaui) has the book (concepts, styling, layout,
 async, platforms, testing, performance), `docs/theming.md` and the gallery.
 
 Licensed under either of MIT or Apache-2.0, at your option.

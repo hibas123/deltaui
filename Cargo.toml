@@ -4,17 +4,17 @@ members = ["crates/*"]
 exclude = ["reference"]
 
 [workspace.package]
-version = "0.6.24"
+version = "0.6.25"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 rust-version = "1.96"
-repository = "https://git.hibas.dev/hibas123/deltaui"
+repository = "https://github.com/hibas123/deltaui.git"
 keywords = ["gui", "reactive", "signals", "ui"]
 categories = ["gui"]
 
 [workspace.dependencies]
-deltaui_reactive = { path = "crates/reactive", version = "0.6.24" }
-deltaui_macros = { path = "crates/macros", version = "0.6.24" }
+deltaui_reactive = { path = "crates/reactive", version = "0.6.25" }
+deltaui_macros = { path = "crates/macros", version = "0.6.25" }
 slotmap = "1.1"
 # Dependencies (Vello, Parley, …) are far too slow without optimizations;
 # compile them optimized even in dev builds, keep our own crates debuggable.

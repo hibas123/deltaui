@@ -27,10 +27,10 @@ FORKS = Path(os.environ.get("DELTAUI_FORKS", ROOT.parent / "deltaui-forks"))
 # (crate, repository, directory of the crate in it, branch to publish from). The order is the
 # order of publishing: every crate after the ones it depends on. `None` is this workspace.
 CRATES = [
-    ("deltaui_vello_common", "vello-0.4", "vello_common", "publish-0.4"),
-    ("deltaui_glifo", "vello-0.4", "glifo", "publish-0.4"),
-    ("deltaui_vello_cpu", "vello-0.4", "vello_cpu", "publish-0.4"),
-    ("deltaui_vello_gpu", "vello-0.4", "vello_gpu", "publish-0.4"),
+    ("deltaui_vello_common", "vello-0.5", "vello_common", "publish-0.5"),
+    ("deltaui_glifo", "vello-0.5", "glifo", "publish-0.5"),
+    ("deltaui_vello_cpu", "vello-0.5", "vello_cpu", "publish-0.5"),
+    ("deltaui_vello_gpu", "vello-0.5", "vello_gpu", "publish-0.5"),
     ("deltaui_reactive", None, "crates/reactive", None),
     ("deltaui_macros", None, "crates/macros", None),
     ("deltaui", None, "crates/deltaui", None),
