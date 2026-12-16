@@ -4,6 +4,15 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## Unreleased
+
+### Changed
+- Scroll tiles are on by default: big scroll areas are cut into tiles of about half a viewport, drawn once to GPU textures and composited while they scroll (`DELTAUI_SCROLL_LAYER=0`, or `?layers=off` on the web, turns them off). They hold back only the tiles a change overlaps, work for nested areas, stay within 128 MB of texture (64 MB on Android) and switch themselves off with the CPU renderer or without a web GPU.
+- `deltaui_vello_gpu` 0.4.2 uploads per-frame data with `Queue::write_buffer` instead of a staging belt: less work in the browser's GPU process.
+
+### Added
+- `scripts/perf.py run parity` compares the gallery in Wasm and natively with the same pages in HTML (CPU, GPU time, memory); `docs/performance.md` has the results.
+
 ## 0.6.24 - 2026-12-15
 
 ### Added

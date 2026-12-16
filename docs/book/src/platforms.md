@@ -1,7 +1,7 @@
 # Platforms
 
 Linux on Wayland, Android and the web are the main targets; Windows comes next, X11 and macOS
-after it. The README in the repository has a table of what has been run where.
+after it. The README in the repository has a table of what is checked where.
 
 ## Desktop
 
@@ -17,6 +17,13 @@ The desktop draws with Vello's `vello_gpu` on wgpu, or with a CPU rasterizer whe
 `App::renderer(Renderer::Cpu)` chooses the CPU (a "software rendering" setting), and
 `DELTAUI_RENDERER=cpu|gpu` overrides it.
 
+- `App::app_id("org.example.Editor")` sets the Wayland app ID and X11 class of all windows: the
+  name of the app's `.desktop` file without the extension, so the desktop shows its icon and name.
+- `App::transparent(true)` lets what is behind the window show through where colors have alpha
+  (the amount comes from the alpha of the theme's `background`); it is fixed when the window is
+  created. `.blur(true)` blurs it (`use_window().set_blur(on)` switches later) on Windows 11
+  (acrylic), KDE Plasma and macOS; Hyprland blurs transparent windows itself when its own blur is on.
+
 ## The web
 
 The same `main` runs in the browser; build it with [trunk](https://trunkrs.dev):
@@ -30,7 +37,12 @@ trunk build --release --cargo-profile web
   does): the rasterizer is much slower without it.
 - The `web-gpu` feature (on by default) draws with WebGPU, `web-webgl` adds WebGL2 for browsers
   without WebGPU. Both fall back to the CPU rasterizer.
-- Only bundled fonts exist on the web. Register yours with `App::font(..)`.
+- If the browser takes the GPU away, the CPU rasterizer draws at once and the GPU is started again
+  on a fresh canvas after 0.25, 1, 3, 10 and 30 seconds. `?gpu=webgpu|webgl|off` in the address
+  picks the renderer. The web canvas cannot be transparent.
+- Page zoom changes the device pixel ratio and the app follows it. The browser's own keys (zoom,
+  reload, developer tools) are not swallowed; Ctrl+wheel goes to the app only where a widget uses it.
+- Only bundled fonts exist on the web (Roboto). Register yours with `App::font(..)`.
 - `deltaui::net` uses `fetch`, persisted state goes to `localStorage`.
 - A hidden browser field mirrors the focused text field (its text and selection), so phones'
   keyboards predict and correct words, and their Backspace works. Fields with an `autofill` hint

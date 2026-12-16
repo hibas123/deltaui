@@ -52,6 +52,6 @@ fn counter() -> impl View {
   signals it reads.
 - `if`, `for x in items, key = … { … }` and `match` replace `show`, `for_each` and `dynamic`.
 
-The full syntax is described in the [deltaui README](https://git.hibas.dev/hibas123/deltaui).
+The full syntax is described in the [deltaui book](https://git.hibas.dev/hibas123/deltaui/src/branch/main/docs/book/src/ui-macro.md).
 
 Licensed under either of MIT or Apache-2.0, at your option.

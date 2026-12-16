@@ -11,9 +11,8 @@ caches its scene, and a signal writes straight into the node that reads it.
   component that started them goes away.
 - **Typed styles, no CSS.** `.style(|s| s.padding(8.0).when_hovered(|s| …))`, plus themes with dark and light
   mode that restyle every widget and can be switched at runtime.
-- **One codebase for Linux (Wayland), Windows, the web and Android.** The desktop and Android hosts
-  draw on the GPU (Vello's `vello_gpu` on wgpu) with a CPU rasterizer as fallback. The web host draws into a
-  canvas with WebGPU, WebGL2 or the CPU rasterizer.
+- **One codebase for Linux (Wayland), Windows, the web and Android.** Every host draws on the GPU
+  (Vello's `vello_gpu` on wgpu; WebGPU or WebGL2 in the browser) with a CPU rasterizer as fallback.
 - **Testable.** With the `testing` feature, a headless harness clicks, types and renders PNGs, without
   a window or a GPU.
 
@@ -79,42 +78,32 @@ ui! {
 
 | Feature | Default | |
 |---|---|---|
-| `web-gpu` | yes | Draw on the GPU in the browser (WebGPU, with WebGL2 as fallback), CPU rasterizer as last resort. Only has an effect on wasm. |
-| `web-webgl` | yes | WebGL2 where WebGPU is missing (needs `web-gpu`). |
+| `web-gpu`, `web-webgl` | yes | Draw on the GPU in the browser (WebGPU; WebGL2 where it is missing), CPU rasterizer as last resort. Only on wasm. `web-webgl` costs about 1.6 MB. |
 | `web-bold-font` | yes | Bundle Roboto Bold in the browser build so `.bold()` works there. |
 | `image-jpeg`, `image-webp`, `image-gif` | yes | `ImageSource::decode` reads these formats on top of PNG. |
-| `android-jni` | no | `android::calls`: typed Java calls from Rust. |
-| `bridge` | no | `bridge`: events from Java or other threads as a signal (implies `android-jni`). |
-| `permission` | no | `permission`: check and request runtime permissions (implies `android-jni`). |
-| `net` | no | `net`: HTTP on the UI executor without tokio (`ehttp`: threads natively, `fetch` on the web), streaming responses. |
-| `background` | no | `background`: a shared tokio runtime for `reqwest` and other reactor-bound code (native only). |
-| `highlight` | no | `highlight`: syntax highlighting for code (20 languages, tree-sitter); `markdown` code blocks use it. A few MB. |
-| `icons` | no | `icons`: about 200 Lucide icons as SVG strings (`icons::TRASH_2`). |
-| `qr` | no | `qr`: read QR codes from an image (pure Rust). |
-| `camera` | no | `camera`: camera frames and `scan_code()`, a QR scanner modal (implies `qr`, `permission`). Android, web, Linux (v4l2), Windows (Media Foundation), macOS (AVFoundation). |
-| `screen-geometry` | no | `geometry`: camera cutouts, rounded corners and the layout helpers (implies `android-jni`). |
-
-Everything behind these features compiles to nothing on other platforms except `bridge`, `geometry` and `permission`, which keep working on the desktop (fake values, everything granted). An app that shrinks its release build with R8 needs deltaui's rules, `android/proguard-rules.pro` in this crate (the app template adds them; see the book's Platforms chapter).
-| `chart` | no | Chart widgets. |
-| `node-editor` | no | Node editor widget. |
-| `schema-form` | no | Forms generated from a JSON schema. |
 | `testing` | no | The headless test harness. |
+| `debug-overlay`, `devtools` | no | F12 overlay with node boxes and redraw flashes; an inspector (Ctrl+Shift+I) with the widget tree and the reactive graph. |
+| `chart`, `node-editor`, `schema-form` | no | Chart widgets, a node editor, forms generated from a JSON schema. |
+| `net` | no | HTTP on the UI executor without tokio (`ehttp`: threads natively, `fetch` on the web). |
+| `background` | no | A shared tokio runtime for `reqwest` and other reactor-bound code (native only). |
+| `highlight` | no | Syntax highlighting (20 languages, tree-sitter), also used by `markdown` code blocks. A few MB. |
+| `icons` | no | About 200 Lucide icons as SVG strings (`icons::TRASH_2`). |
+| `qr`, `camera` | no | Read QR codes from an image; camera frames and `scan_code()` (Android, web, Linux, Windows, macOS). |
+| `video` | no | `video()` and `video::Video` (play, pause, seek). |
+| `android-jni`, `bridge`, `permission`, `screen-geometry` | no | Typed Java calls, events from Java or other threads as a signal, runtime permissions, camera cutouts and rounded corners. Compile to nothing off Android, except `bridge`, `permission` and `geometry`, which keep working on the desktop (fake values, everything granted). |
 
-Use `default-features = false` to leave the browser GPU path out (about 1 MB less to download).
+An app that shrinks its Android release build with R8 needs `android/proguard-rules.pro` from this
+crate (the app template adds it). `default-features = false` leaves the browser GPU path out
+(about 1 MB less to download).
 
 ## Platforms
 
-| Platform | Status |
-|---|---|
-| Linux (Wayland) | supported |
-| Windows | supported |
-| Web (wasm32) | supported |
-| Android | runs on real devices (arm64, GameActivity) |
-| macOS | should work (winit), untested |
+Linux (Wayland, X11 through Xwayland), Android (arm64, x86_64), the web (wasm32) and Windows run;
+macOS should work (winit) but is untested.
 
 ## More
 
-The [repository](https://git.hibas.dev/hibas123/deltaui) has the full guide (concepts, styling and
-themes, layout, async, platform notes) in its README, plus `docs/theming.md`.
+The [repository](https://git.hibas.dev/hibas123/deltaui) has the book (concepts, styling, layout,
+async, platforms, testing, performance), `docs/theming.md` and the gallery.
 
 Licensed under either of MIT or Apache-2.0, at your option.

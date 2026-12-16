@@ -15,4 +15,5 @@
 - [Platforms](platforms.md)
 - [Testing](testing.md)
 - [Devtools](devtools.md)
+- [Performance](performance.md)
 - [Custom widgets](custom-widgets.md)
