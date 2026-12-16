@@ -4,7 +4,7 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
-## Unreleased
+## 0.6.28 - 2026-12-16
 
 ### Fixed
 - The mouse wheel scrolled nothing in windows with custom decorations: the invisible resize borders covered the content and swallowed the event. The wheel now tries every node under the pointer, topmost first, until one scrolls.
