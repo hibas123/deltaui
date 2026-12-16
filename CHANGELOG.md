@@ -4,7 +4,7 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
-## Unreleased
+## 0.6.27 - 2026-12-16
 
 ### Changed
 - Custom window decorations are drawn on Windows only; on Linux the system's decorations stay for now.
