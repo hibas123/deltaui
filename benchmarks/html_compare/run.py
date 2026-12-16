@@ -149,6 +149,8 @@ class DevTools:
         self.id = 0
         self.console = []
         self.exceptions = []
+        self.trace = []
+        self.trace_done = False
 
     async def call(self, method, **params):
         self.id += 1
@@ -160,6 +162,10 @@ class DevTools:
                     raise RuntimeError(f'{method}: {message["error"]}')
                 return message.get("result", {})
             match message.get("method"):
+                case "Tracing.dataCollected":
+                    self.trace.extend(message["params"]["value"])
+                case "Tracing.tracingComplete":
+                    self.trace_done = True
                 case "Runtime.consoleAPICalled":
                     self.console.extend(str(arg.get("value", "")) for arg in message["params"]["args"])
                 case "Runtime.exceptionThrown":
@@ -177,7 +183,39 @@ class DevTools:
         return {item["name"]: item["value"] for item in (await self.call("Performance.getMetrics"))["metrics"]}
 
 
+# HC_WEBGPU_CALLS=1: counts the WebGPU calls of the page (window.__gpuCalls), printed after the run.
+COUNT_WEBGPU = """
+(() => {
+  const counts = {}, bytes = {};
+  const wrap = (proto, names) => {
+    if (!proto) return;
+    for (const name of names) {
+      const original = proto[name];
+      if (typeof original !== 'function') continue;
+      proto[name] = function (...args) {
+        const key = proto.constructor.name + '.' + name;
+        counts[key] = (counts[key] || 0) + 1;
+        if (name === 'writeBuffer' && args[2]) bytes[key] = (bytes[key] || 0) + (args[2].byteLength || 0);
+        if (name === 'writeTexture' && args[1]) bytes[key] = (bytes[key] || 0) + (args[1].byteLength || 0);
+        if (name === 'createBuffer' && args[0]) bytes[key] = (bytes[key] || 0) + (args[0].size || 0);
+        return original.apply(this, args);
+      };
+    }
+  };
+  if (!window.GPUDevice) return;
+  const all = (cls) => Object.getOwnPropertyNames(cls.prototype).filter((n) => n !== 'constructor' && !/^(label|features|limits|lost|queue|adapterInfo|size|usage|mapState|width|height|depthOrArrayLayers|format|dimension|mipLevelCount|sampleCount|onuncapturederror)$/.test(n));
+  for (const cls of [GPUDevice, GPUQueue, GPUCommandEncoder, GPURenderPassEncoder, GPUComputePassEncoder, GPUBuffer, GPUTexture, GPUCanvasContext]) {
+    if (cls) wrap(cls.prototype, all(cls).filter((n) => { try { return typeof Object.getOwnPropertyDescriptor(cls.prototype, n).value === 'function'; } catch { return false; } }));
+  }
+  window.__gpuCalls = () => ({ counts: { ...counts }, bytes: { ...bytes } });
+  window.__gpuCallsReset = () => { for (const k in counts) delete counts[k]; for (const k in bytes) delete bytes[k]; };
+})();
+"""
+
+
 async def measure(cdp, base, implementation, scenario, args):
+    if os.environ.get("HC_WEBGPU_CALLS"):
+        await cdp.call("Page.addScriptToEvaluateOnNewDocument", source=COUNT_WEBGPU)
     await cdp.call("Page.navigate", url="about:blank")
     cdp.console.clear()
     cdp.exceptions.clear()
@@ -228,7 +266,39 @@ async def measure(cdp, base, implementation, scenario, args):
     meter = getattr(args, "meter", None)  # resource accounting of the whole browser (see perflib/parity)
     if meter:
         meter.start()
+    # HC_TRACE=<file prefix>: a Chromium trace of the measured seconds (all processes), for
+    # scripts/trace-summary.py. HC_TRACE_CATEGORIES overrides the categories.
+    trace_to = os.environ.get("HC_TRACE")
+    if trace_to:
+        categories = os.environ.get("HC_TRACE_CATEGORIES", "toplevel,gpu,viz,disabled-by-default-gpu.dawn,disabled-by-default-gpu.service")
+        cdp.trace.clear()
+        cdp.trace_done = False
+        await cdp.call("Tracing.start", categories=categories, transferMode="ReportEvents")
+    if os.environ.get("HC_WEBGPU_CALLS"):
+        await cdp.evaluate("window.__gpuCallsReset?.()")
     active = await drive(args.seconds)
+    if os.environ.get("HC_WEBGPU_CALLS"):
+        calls = await cdp.evaluate("window.__gpuCalls ? window.__gpuCalls() : null")
+        frames = await cdp.evaluate("window.__comparisonDraws?.() ?? null")
+        painted = None if frames is None or painted_before is None else frames - painted_before
+        print(f"WEBGPU CALLS {implementation}/{scenario}: {painted} painted frames in {args.seconds} s")
+        for key, n in sorted((calls or {}).get("counts", {}).items(), key=lambda kv: -kv[1]):
+            size = (calls["bytes"].get(key) or 0)
+            per = f"{n / painted:8.2f}/frame" if painted else ""
+            print(f"  {key:44} {n:7d} {per}  {size / 1024:10.1f} KiB" if size else f"  {key:44} {n:7d} {per}")
+    if trace_to:
+        await cdp.call("Tracing.end")
+        while not cdp.trace_done:
+            try:
+                message = json.loads(await asyncio.wait_for(cdp.socket.recv(), 30))
+            except TimeoutError:
+                break
+            match message.get("method"):
+                case "Tracing.dataCollected":
+                    cdp.trace.extend(message["params"]["value"])
+                case "Tracing.tracingComplete":
+                    cdp.trace_done = True
+        Path(f"{trace_to}.{implementation}.{scenario}.json").write_text(json.dumps(cdp.trace))
     resources = meter.stop().result() if meter else None
     metrics_after = await cdp.metrics()
     idle_resources = None

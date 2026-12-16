@@ -243,6 +243,29 @@ Wasm in Chromium (WebGPU), inventory, one session: HTML 76.6 ms/s CPU and 9.3 GP
 without tiles and 158.0 / 24.9 with `layers=on` (3.65× → 2.06× of the DOM's CPU). The idle cost of
 both is the same (about 20 ms/s).
 
+#### Where the Wasm build spends its time
+
+Two switches of the parity run look inside the browser: `HC_TRACE=<prefix>` records a Chromium
+trace of the measured seconds of every process (`scripts/trace-summary.py <prefix>.<subject>.<scenario>.json
+--process GPU` lists the busiest events per thread; `HC_TRACE_CATEGORIES` changes the categories, for
+example `toplevel,v8,v8.gc,disabled-by-default-v8.gc,devtools.timeline,blink,v8.wasm` for the renderer),
+and `HC_WEBGPU_CALLS=1` counts every WebGPU call of the page. Tracing itself costs CPU: compare
+traces with traces. Inventory, tiles on, 4K at DPR 2:
+
+- The renderer's main thread is on par with the DOM (38 against 38 ms/s once the warm-up is over,
+  `--warmup 15`). The rest of the renderer's excess, 13 to 16 ms/s with the default 2 s of warm-up,
+  is V8 compiling the module with its top tier (`wasm.TopTierCompilation` on a thread pool worker:
+  8 units per second of 1.7 ms) and falls to 6 ms/s after 15 s: a start-up cost, not a per-frame one.
+- A frame is 1 render pass, 4 draws, 4 bind groups, 2 copies into textures, 1 buffer copy and
+  1 mapped staging buffer: about 50 WebGPU calls, one submit (`WebGPU calls` per frame as counted
+  by `HC_WEBGPU_CALLS`), and 143 KiB of texture writes per second. The GPU process still spends 0.5 ms per frame
+  in the decoder (26 ms/s, of that `Queue::Submit` 10 ms/s, `vkQueueSubmit` 3 ms/s) on top of
+  the compositor work both pages cause: 61 ms/s against 33 for the DOM, the same with and without
+  tiles. This is the price of the WebGPU canvas path (decode, submit, a second small submit of
+  the swap chain, a 4K surface for the compositor to take) more than of anything DeltaUI does per frame;
+  fewer calls would not move it much.
+- Memory: 355 to 380 MB against 235 MB for the DOM (not broken down yet).
+
 Needs `chromium`, `trunk` (for `--build`), Hyprland and `python3-websockets`. Unit tests of the
 parts that need no display: `cd scripts && python3 -m unittest discover -s . -p test_parity.py -t .`.
 
