@@ -260,16 +260,27 @@ fn theme_files_go_out_as_json_and_base64_and_come_back_from_the_clipboard() {
     // Out: the editor's draft as JSON, and the same theme as base64.
     h.click_text("Copy JSON");
     let json = read_clipboard().expect("JSON was copied");
-    assert_eq!(Theme::from_json(&json).unwrap().to_json(), Theme::dark().to_json());
+    assert_eq!(
+        Theme::from_json(&json).unwrap().to_json(),
+        Theme::dark().to_json()
+    );
     h.click_text("Copy base64");
     let b64 = read_clipboard().expect("base64 was copied");
-    assert!(!b64.starts_with('{') && !b64.contains(char::is_whitespace), "{b64}");
-    assert_eq!(Theme::from_base64(&b64).unwrap().to_json(), Theme::dark().to_json());
+    assert!(
+        !b64.starts_with('{') && !b64.contains(char::is_whitespace),
+        "{b64}"
+    );
+    assert_eq!(
+        Theme::from_base64(&b64).unwrap().to_json(),
+        Theme::dark().to_json()
+    );
 
     // In: a base64 theme on the clipboard becomes the app's theme...
     deltaui::clipboard::write_text(Theme::light().to_base64());
     h.click_text("Paste");
-    h.pump_until(std::time::Duration::from_secs(2), |_| !deltaui::theme().is_dark);
+    h.pump_until(std::time::Duration::from_secs(2), |_| {
+        !deltaui::theme().is_dark
+    });
     assert_eq!(deltaui::theme().to_json(), Theme::light().to_json());
 
     // ...and JSON does too, while garbage changes nothing.

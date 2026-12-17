@@ -227,7 +227,9 @@ pub fn theme_editor() -> impl View {
     };
     let copy_base64 = move || {
         clipboard::write_text(draft.get_untracked().to_base64());
-        toast(Toast::success("Theme as base64 copied (for an environment variable)"));
+        toast(Toast::success(
+            "Theme as base64 copied (for an environment variable)",
+        ));
     };
     let save_file = move || {
         let json = draft.get_untracked().to_json();

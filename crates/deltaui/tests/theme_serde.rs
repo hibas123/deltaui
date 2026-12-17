@@ -101,15 +101,25 @@ fn base64_round_trip() {
         assert!(!text.contains(['\n', ' ']), "{name}: one line");
         let back = Theme::from_base64(&text).unwrap();
         assert_eq!(theme.to_json(), back.to_json(), "{name}");
-        assert_eq!(Theme::from_encoded(&text).unwrap().to_json(), back.to_json());
-        assert_eq!(Theme::from_encoded(&theme.to_json()).unwrap().to_json(), back.to_json());
+        assert_eq!(
+            Theme::from_encoded(&text).unwrap().to_json(),
+            back.to_json()
+        );
+        assert_eq!(
+            Theme::from_encoded(&theme.to_json()).unwrap().to_json(),
+            back.to_json()
+        );
     }
 }
 
 #[test]
 fn base64_forms() {
     // `echo -n '{"radius":2}' | base64`, standard and URL-safe, padded or not, with line breaks.
-    for text in ["eyJyYWRpdXMiOjJ9", "eyJyYWRpdXMiOjJ9\n", " eyJy\nYWRpdXMiOjJ9 "] {
+    for text in [
+        "eyJyYWRpdXMiOjJ9",
+        "eyJyYWRpdXMiOjJ9\n",
+        " eyJy\nYWRpdXMiOjJ9 ",
+    ] {
         assert_eq!(Theme::from_base64(text).unwrap().radius, 2.0, "{text:?}");
     }
     // Lengths 1, 2 and 0 bytes modulo 3, with and without `=`.
@@ -127,9 +137,18 @@ fn base64_forms() {
 #[test]
 fn base64_errors() {
     use deltaui::theme_serde::ThemeDataError;
-    assert!(matches!(Theme::from_base64("not base64!"), Err(ThemeDataError::Base64)));
-    assert!(matches!(Theme::from_base64("e"), Err(ThemeDataError::Base64)));
-    assert!(matches!(Theme::from_base64("eyJy=YWRp"), Err(ThemeDataError::Base64)));
+    assert!(matches!(
+        Theme::from_base64("not base64!"),
+        Err(ThemeDataError::Base64)
+    ));
+    assert!(matches!(
+        Theme::from_base64("e"),
+        Err(ThemeDataError::Base64)
+    ));
+    assert!(matches!(
+        Theme::from_base64("eyJy=YWRp"),
+        Err(ThemeDataError::Base64)
+    ));
     // Valid base64 of `{"colour":1}`: the JSON is rejected, naming the key.
     let bad = Theme::from_base64("eyJjb2xvdXIiOjF9").unwrap_err();
     assert!(matches!(bad, ThemeDataError::Json(_)) && bad.to_string().contains("colour"));
@@ -145,8 +164,20 @@ fn from_env_reads_either_form() {
         std::env::set_var("DELTAUI_TEST_THEME_BAD", "%%%");
         std::env::set_var("DELTAUI_TEST_THEME_EMPTY", "  ");
     }
-    assert_eq!(Theme::from_env("DELTAUI_TEST_THEME_B64").unwrap().unwrap().to_json(), Theme::light().to_json());
-    assert_eq!(Theme::from_env("DELTAUI_TEST_THEME_JSON").unwrap().unwrap().radius, 3.0);
+    assert_eq!(
+        Theme::from_env("DELTAUI_TEST_THEME_B64")
+            .unwrap()
+            .unwrap()
+            .to_json(),
+        Theme::light().to_json()
+    );
+    assert_eq!(
+        Theme::from_env("DELTAUI_TEST_THEME_JSON")
+            .unwrap()
+            .unwrap()
+            .radius,
+        3.0
+    );
     assert!(Theme::from_env("DELTAUI_TEST_THEME_BAD").unwrap().is_err());
     assert!(Theme::from_env("DELTAUI_TEST_THEME_EMPTY").is_none());
     assert!(Theme::from_env("DELTAUI_TEST_THEME_UNSET").is_none());

@@ -60,8 +60,7 @@ use crate::motion::{Motion, Transition};
 use crate::properties::*;
 use crate::style::{Style, Variant, rgba};
 use crate::theme::{
-    Breakpoints, Components, Corners, ScrollbarStyle, Shadow, Shadows, Shape, TerminalColors,
-    Theme,
+    Breakpoints, Components, Corners, ScrollbarStyle, Shadow, Shadows, Shape, TerminalColors, Theme,
 };
 
 // --- MARK: Colors
@@ -1075,7 +1074,10 @@ mod tests {
         ] {
             assert_eq!(base64_encode(plain.as_bytes()), coded);
             assert_eq!(base64_decode(coded).unwrap(), plain.as_bytes());
-            assert_eq!(base64_decode(coded.trim_end_matches('=')).unwrap(), plain.as_bytes());
+            assert_eq!(
+                base64_decode(coded.trim_end_matches('=')).unwrap(),
+                plain.as_bytes()
+            );
         }
     }
 

@@ -4,6 +4,12 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## 0.6.31 - 2026-12-17
+
+### Changed
+- Scroll tiles survive a live dashboard: a layout change no longer drops all tiles of a scroll area. The layout is compared once it is done, and only the tiles that show what moved or changed size are rendered again. A node whose content keeps changing (a ticking number, a progress bar) is drawn live above the tiles instead of in them. On the gallery's benchmark page at phone width the area is drawn from tiles in about two thirds of the frames (before: never).
+- `Harness::take_tile_counts` reports what the scroll tiles did over the frames drawn with `render_gpu_tiled`.
+
 ## 0.6.30 - 2026-12-17
 
 ### Added
