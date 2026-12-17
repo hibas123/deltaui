@@ -4,7 +4,7 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
-## Unreleased
+## 0.6.35 - 2026-12-17
 
 ### Changed
 - Smooth scrolling with the mouse wheel: a notch moves the target of the scroll area, and the area glides there (about 90 % of the way after 160 ms, the same at any refresh rate). Notches that follow each other add up, and an area at its end passes the wheel on to the one around it as before. Touchpads (which send small steps of their own) are not smoothed; a key, the scroll bar or the app moving the area ends a glide. On the desktop, Android (a connected mouse) and the web (line deltas, or whole steps of 40 px and more). `Harness::scroll_wheel_notch` does the same in tests (`animate` lets the time pass).
