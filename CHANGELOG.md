@@ -4,6 +4,13 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## 0.6.30 - 2026-12-17
+
+### Added
+- Themes as data (feature `serde`): `ThemeSpec` is the serde form of a `Theme`, a partial overlay on a base theme (`dark`, `light`, `high_contrast_dark`, `high_contrast_light` or `cybercore`) with colors as `#rrggbb[aa]` strings. `Theme::from_json` and `Theme::to_json` read and write a theme file; component styles (colors, border, radius, shadow, accent bar, corner marks, opacity and their hovered, focused, pressed and disabled states) are part of it. Unknown keys are errors. See `docs/theming.md`.
+- A theme as one line of text: `Theme::to_base64`, `Theme::from_base64`, `Theme::from_encoded` (JSON or base64) and `Theme::from_env("NAME")`, for an environment variable or a command line argument.
+- The gallery's theme editor saves and opens theme files and copies or pastes them as JSON or base64.
+
 ## 0.6.29 - 2026-12-16
 
 ### Fixed

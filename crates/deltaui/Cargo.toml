@@ -35,6 +35,7 @@ tracing = "0.1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "wasmbind"] }
 sys-locale = "0.3"
 serde_json = { version = "1", features = ["preserve_order"], optional = true }
+serde = { version = "1", features = ["derive"], optional = true }
 pulldown-cmark = { version = "0.13", default-features = false }
 # SVG parsing (with text as paths); drawing is Vello's (`widgets/svg.rs`).
 usvg = { version = "0.51", default-features = false, features = ["text", "system-fonts", "memmap-fonts"] }
@@ -138,6 +139,9 @@ bench-raster = []
 chart = []
 node-editor = []
 schema-form = ["dep:serde_json"]
+## `serde`: themes as data. `ThemeSpec` (any serde format), `Theme::from_json` and `Theme::to_json`: a theme
+## in a file that several apps share (`theme_serde`).
+serde = ["dep:serde", "dep:serde_json"]
 ## Bundles Roboto Bold (160 KB) in the browser build, so `.bold()` has a bold face there; the
 ## browser has no system fonts to fall back on.
 web-bold-font = []

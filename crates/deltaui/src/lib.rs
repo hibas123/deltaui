@@ -99,6 +99,8 @@ pub mod testing;
 mod text;
 mod text_blend;
 mod theme;
+#[cfg(feature = "serde")]
+pub mod theme_serde;
 mod tree;
 mod util;
 #[cfg(feature = "video")]
@@ -251,6 +253,8 @@ pub use text::{
     set_monospace_family,
 };
 pub use theme::*;
+#[cfg(feature = "serde")]
+pub use theme_serde::{BaseTheme, ThemeSpec};
 pub use tree::Cursor;
 pub use ui_events;
 #[allow(deprecated)]

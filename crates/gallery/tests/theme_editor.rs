@@ -248,3 +248,40 @@ fn the_theme_choice_survives_the_sidebar_being_rebuilt() {
     assert_eq!(deltaui::theme().accent, deltaui::Theme::cybercore().accent);
     deltaui::set_theme(deltaui::Theme::dark());
 }
+
+#[test]
+fn theme_files_go_out_as_json_and_base64_and_come_back_from_the_clipboard() {
+    use deltaui::Theme;
+
+    deltaui::set_theme(Theme::dark());
+    let mut h = Harness::with_size(980, 1800, gallery::app);
+    h.click_text("Theme editor");
+
+    // Out: the editor's draft as JSON, and the same theme as base64.
+    h.click_text("Copy JSON");
+    let json = read_clipboard().expect("JSON was copied");
+    assert_eq!(Theme::from_json(&json).unwrap().to_json(), Theme::dark().to_json());
+    h.click_text("Copy base64");
+    let b64 = read_clipboard().expect("base64 was copied");
+    assert!(!b64.starts_with('{') && !b64.contains(char::is_whitespace), "{b64}");
+    assert_eq!(Theme::from_base64(&b64).unwrap().to_json(), Theme::dark().to_json());
+
+    // In: a base64 theme on the clipboard becomes the app's theme...
+    deltaui::clipboard::write_text(Theme::light().to_base64());
+    h.click_text("Paste");
+    h.pump_until(std::time::Duration::from_secs(2), |_| !deltaui::theme().is_dark);
+    assert_eq!(deltaui::theme().to_json(), Theme::light().to_json());
+
+    // ...and JSON does too, while garbage changes nothing.
+    deltaui::clipboard::write_text(r##"{ "base": "dark", "colors": { "accent": "#ff0000" } }"##);
+    h.click_text("Paste");
+    h.pump_until(std::time::Duration::from_secs(2), |_| {
+        deltaui::theme().accent.to_rgba8().r == 255
+    });
+    assert!(deltaui::theme().is_dark);
+    deltaui::clipboard::write_text("this is not a theme");
+    h.click_text("Paste");
+    h.pump_settled();
+    assert_eq!(deltaui::theme().accent.to_rgba8().r, 255);
+    deltaui::set_theme(Theme::dark());
+}

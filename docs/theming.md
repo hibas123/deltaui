@@ -159,6 +159,42 @@ settings portal, `prefers-contrast: more` on the web), `follow_system_theme()` p
 surface, borders, tracks and focus at least 3:1, 2 px borders. `follow_system_accent()` uses
 the desktop's accent color through `Theme::with_accent`, except in high contrast.
 
+## A theme in a file
+
+With the `serde` feature a theme can be data: one JSON file that several apps (or several
+versions of one app) share, with no shared crate and no rebuild.
+
+```json
+{
+  "base": "dark",
+  "colors": { "accent": "#10b981", "accent_hover": "#34d399" },
+  "radius": 2,
+  "components": {
+    "button": { "border_width": 1, "border_color": "#10b981",
+                "hovered": { "background": "#10b981", "color": "#000" } }
+  }
+}
+```
+
+```rust,ignore
+set_theme(Theme::from_json(&std::fs::read_to_string("my-theme.json")?)?);
+```
+
+- The file is an overlay: it starts from `base` (`dark`, `light`, `high_contrast_dark`,
+  `high_contrast_light`, `cybercore`; default `dark`) and sets only what it lists.
+- Colors are `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`. Unknown keys and bad colors are errors.
+- `Theme::to_json()` writes a complete file from a theme (the gallery's theme editor can feed
+  it). `ThemeSpec` (`deltaui::theme_serde`) is the serde type, so TOML, RON and the like work too.
+- As one line of text (an environment variable, a command line argument): `to_base64()` and
+  `Theme::from_base64(..)` wrap the compact JSON in base64; `Theme::from_encoded(..)` takes
+  either form and `Theme::from_env("MYAPP_THEME")` reads a variable (`None` when unset), e.g.
+  `MYAPP_THEME=$(base64 -w0 my-theme.json) ./server`.
+- The gallery's **Theme editor** has a "Theme file" card: save and open `theme.json`, copy
+  the JSON or the base64, or paste either from the clipboard.
+- Component styles hold background, text color, border, radius (one or four), shadow, accent
+  bar, corner marks and opacity, and the same for `hovered`, `focused`, `pressed`, `disabled`.
+  Gradients, layout, transforms and transitions need Rust code and are not written.
+
 ## A theme for part of the app
 
 `themed(|outer| theme, view)` gives a subtree a theme of its own: a dark sidebar in a light

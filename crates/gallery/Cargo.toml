@@ -13,7 +13,7 @@ publish = false
 crate-type = ["lib"]
 
 [dependencies]
-deltaui = { path = "../deltaui", features = ["chart", "node-editor", "icons", "permission", "video"] }
+deltaui = { path = "../deltaui", features = ["chart", "node-editor", "icons", "permission", "video", "serde"] }
 
 [dev-dependencies]
 deltaui = { path = "../deltaui", features = ["chart", "node-editor", "icons", "permission", "testing"] }

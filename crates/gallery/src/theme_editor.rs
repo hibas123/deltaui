@@ -1,5 +1,5 @@
 //! The theme editor: pick a token, change its color, see the whole gallery follow, and copy
-//! the result as Rust code.
+//! the result as Rust code, as a theme file (JSON) or as base64 for an environment variable.
 
 use crate::cap;
 use deltaui::AnyView;
@@ -213,11 +213,64 @@ pub fn theme_editor() -> impl View {
         clipboard::write_text(draft.get_untracked().to_rust());
         toast(Toast::success("Theme copied to the clipboard"));
     };
+    // Theme files: JSON or base64 JSON, to a file, the clipboard, or back from there.
+    let load = move |text: String, source: &str| match Theme::from_encoded(&text) {
+        Ok(t) => {
+            draft.set(t);
+            toast(Toast::success(format!("Theme loaded from {source}")));
+        }
+        Err(e) => toast(Toast::error(format!("Not a theme file: {e}"))),
+    };
+    let copy_json = move || {
+        clipboard::write_text(draft.get_untracked().to_json());
+        toast(Toast::success("Theme JSON copied to the clipboard"));
+    };
+    let copy_base64 = move || {
+        clipboard::write_text(draft.get_untracked().to_base64());
+        toast(Toast::success("Theme as base64 copied (for an environment variable)"));
+    };
+    let save_file = move || {
+        let json = draft.get_untracked().to_json();
+        spawn_local(async move {
+            let saved = FileDialog::new()
+                .title("Save theme")
+                .filter("Theme", &["json"])
+                .file_name("theme.json")
+                .save(json)
+                .await;
+            if saved {
+                toast(Toast::success("Theme saved"));
+            }
+        });
+    };
+    let open_file = move || {
+        spawn_local(async move {
+            let file = FileDialog::new()
+                .title("Open theme")
+                .filter("Theme", &["json", "txt"])
+                .open_file()
+                .await;
+            if let Some(file) = file {
+                match file.read_text().await {
+                    Ok(text) => load(text, file.name()),
+                    Err(e) => toast(Toast::error(format!("Could not read the file: {e}"))),
+                }
+            }
+        });
+    };
+    let paste = move || {
+        spawn_local(async move {
+            match clipboard::read_text().await {
+                Some(text) => load(text, "the clipboard"),
+                None => toast(Toast::warning("The clipboard has no text")),
+            }
+        });
+    };
     ui! {
         column(align: Align::Start) {
             style { gap: 14.0, fill_width },
             text("Theme editor").font_size(26.0).bold(),
-            text("Pick a color, change it, and the whole gallery follows. Copy the result as Rust.",
+            text("Pick a color, change it, and the whole gallery follows. Copy the result as Rust, or save it as a theme file.",
                 style: { color: theme().text_muted },
             ).wrap(),
             wrap(gap: 16.0) {
@@ -286,6 +339,22 @@ pub fn theme_editor() -> impl View {
                 preview(),
                 column {
                     style { gap: 16.0 },
+                    card {
+                        column {
+                            style { gap: 10.0, width: cap(320.0) },
+                            text("Theme file").bold(),
+                            text("JSON for `Theme::from_json`, or base64 of it for an environment variable (`Theme::from_env`).",
+                                style: { color: theme().text_muted },
+                            ).wrap(),
+                            wrap(gap: 8.0) {
+                                button("Save file…", on_click: save_file),
+                                button("Open file…", on_click: open_file),
+                                button("Copy JSON", on_click: copy_json),
+                                button("Copy base64", on_click: copy_base64),
+                                button("Paste", on_click: paste),
+                            },
+                        }
+                    },
                     card {
                         column {
                             style { gap: 10.0 },
