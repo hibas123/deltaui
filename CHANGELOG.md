@@ -6,6 +6,9 @@ changes.
 
 ## Unreleased
 
+### Added
+- Partial redraws in the browser (WebGPU and WebGL2 canvas), the same policy as on the desktop (one shared `Presenter`): on by default, `?partial=off` turns them off, `?partial=verify` draws every frame a second time and logs to the console whether it is identical. A live dashboard costs about 20 % less GPU time in Chrome; scrolling pages are unchanged.
+
 ### Changed
 - Partial redraws hash what they compare with a fast hasher instead of SipHash (about 5 % of the CPU time of a frame with many small boxes), and line charts with a dense line (points a few pixels apart) use bevel joins, which cost about 15 % less to draw and look the same.
 

@@ -358,6 +358,14 @@ async def measure(cdp, base, implementation, scenario, args):
     tiles_after = await cdp.evaluate("window.__comparisonTileStats?.() ?? null")
     if cdp.exceptions:
         raise RuntimeError(cdp.exceptions)
+    # `?partial=verify` (HC_URL_EXTRA=&partial=verify): every frame was also drawn whole and compared.
+    if os.environ.get("HC_PRINT_CONSOLE"):
+        print("CONSOLE " + implementation + "/" + scenario + ": " + repr([l[:120] for l in cdp.console][:30]))
+    verified = [line for line in cdp.console if line.startswith("deltaui verify")]
+    if verified:
+        bad = [line for line in verified if "MISMATCH" in line]
+        print(f"VERIFY {implementation}/{scenario}: {len(verified) - len(bad)} frames identical, {len(bad)} differ"
+              + "".join(f"\n  {line}" for line in bad[:5]))
     if expects_gpu and any(
         "GPU rendering lost" in line or "using the CPU" in line or "staying on the CPU" in line
         for line in cdp.console

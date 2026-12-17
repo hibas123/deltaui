@@ -636,3 +636,80 @@ mod tests {
         assert!(prev.diff(&scene(draw), (401, 300)).is_none());
     }
 }
+
+/// How a frame is drawn: into a texture of our own that keeps the last frame (and is then
+/// copied to the window), or straight into the window; and all of it, or only what changed.
+pub(crate) struct Plan {
+    /// Drawn into the texture of our own.
+    pub(crate) in_target: bool,
+    /// Only these rectangles are drawn (the texture holds the last frame); else the whole frame.
+    pub(crate) rects: Option<Vec<Rect>>,
+}
+
+/// The policy of partial redraws, the same for every renderer that has them (the native window
+/// and the browser): it keeps the last frame to compare with and knows whether the texture of our
+/// own holds it.
+#[derive(Default)]
+pub(crate) struct Presenter {
+    previous: Previous,
+    /// The texture holds the last frame (the one `previous` is).
+    target_valid: bool,
+    /// Frames in a row that changed little.
+    small_streak: u32,
+}
+
+impl Presenter {
+    /// The texture no longer holds the last frame (a new size, a lost surface, a failed frame).
+    pub(crate) fn forget(&mut self) {
+        self.previous.forget();
+        self.target_valid = false;
+    }
+
+    /// Decides how to draw `scene` (of `size` device pixels). `partial`: partial redraws are on.
+    /// `direct`: the renderer can draw into the window's own image; without it everything is
+    /// drawn into the texture of our own and copied. Call [`drawn`](Self::drawn) afterwards.
+    pub(crate) fn plan(
+        &mut self,
+        scene: &Scene,
+        size: (u32, u32),
+        partial: bool,
+        direct: bool,
+    ) -> Plan {
+        let has_target = partial || !direct;
+        let rects = if partial && has_target {
+            self.previous.diff(scene, size)
+        } else {
+            None
+        };
+        // Into the texture when there is no other way, or when the frames change little: only
+        // those are worth the copy. A frame that changes a lot (scrolling) goes into the window
+        // directly, and the texture no longer holds the last frame then.
+        if rects.is_some() {
+            self.small_streak += 1;
+        } else {
+            self.small_streak = 0;
+        }
+        let in_target = has_target
+            && (!direct || (rects.is_some() && (self.target_valid || self.small_streak >= 2)));
+        // Only a texture that holds the last frame is drawn into partly.
+        let rects = rects.filter(|_| in_target && self.target_valid);
+        Plan { in_target, rects }
+    }
+
+    /// The frame planned last was drawn (`ok`), into the texture or not.
+    pub(crate) fn drawn(&mut self, plan: &Plan, ok: bool) {
+        if ok {
+            self.target_valid = plan.in_target;
+        } else {
+            self.forget();
+        }
+    }
+
+    pub(crate) fn target_valid(&self) -> bool {
+        self.target_valid
+    }
+
+    pub(crate) fn small_streak(&self) -> u32 {
+        self.small_streak
+    }
+}

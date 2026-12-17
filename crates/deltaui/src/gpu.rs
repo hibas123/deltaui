@@ -30,15 +30,11 @@ pub(crate) struct Gpu {
     errors: DeviceErrors,
     /// The renderer can draw into the swap chain image directly (`Rgba8Unorm`).
     direct: bool,
-    /// `target_view` holds the last frame (the one `previous` is).
-    target_valid: bool,
-    /// Frames in a row that changed little.
-    small_streak: u32,
     /// Draws only what changed since the last frame into `target_view`, which keeps it
     /// (on unless `DELTAUI_PARTIAL=0`; see `crate::damage`).
     partial: bool,
-    /// The last frame, to see what changed.
-    previous: crate::damage::Previous,
+    /// The last frame, to see what changed, and what the texture holds.
+    presenter: crate::damage::Presenter,
     /// Draws every frame a second time, whole, and compares it with what went to the window
     /// (`DELTAUI_PARTIAL_VERIFY=1`; a debugging aid, slow).
     verify: bool,
@@ -501,10 +497,8 @@ impl Gpu {
             renderer,
             errors,
             direct,
-            target_valid: false,
-            small_streak: 0,
             partial,
-            previous: Default::default(),
+            presenter: Default::default(),
             verify,
         })
     }
@@ -550,8 +544,8 @@ impl Gpu {
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |d| d.as_millis() % 100_000),
             if count == 0 { "ok" } else { "MISMATCH" },
-            self.target_valid,
-            self.small_streak,
+            self.presenter.target_valid(),
+            self.presenter.small_streak(),
         );
     }
 
@@ -559,8 +553,7 @@ impl Gpu {
         self.config.width = size.0.max(1);
         self.config.height = size.1.max(1);
         self.surface.configure(&self.device, &self.config);
-        self.previous.forget();
-        self.target_valid = false;
+        self.presenter.forget();
         if self.target_view.is_some() {
             self.target_view = Some(make_target(
                 &self.device,
@@ -590,8 +583,7 @@ impl Gpu {
                 // Outdated or lost (a resize storm): set it up again and draw the frame then,
                 // or the window shows the old one until the next event.
                 self.surface.configure(&self.device, &self.config);
-                self.previous.forget();
-                self.target_valid = false;
+                self.presenter.forget();
                 window.request_redraw();
                 return Ok(());
             }
@@ -610,40 +602,24 @@ impl Gpu {
         let frame_view = frame
             .texture
             .create_view(&wgpu::TextureViewDescriptor::default());
-        let rects = if self.partial && self.target_view.is_some() {
-            self.previous.diff(scene, (w, h))
-        } else {
-            None
-        };
-        // Into the texture of our own that keeps the frame (and then copied to the window) when
-        // there is no other way, or when the frames change little: only those are worth the
-        // copy. A frame that changes a lot (scrolling) is drawn into the window directly, and
-        // the texture no longer holds the last frame then.
-        if rects.is_some() {
-            self.small_streak += 1;
-        } else {
-            self.small_streak = 0;
-        }
-        let in_target = self.target_view.is_some()
-            && (!self.direct || (rects.is_some() && (self.target_valid || self.small_streak >= 2)));
+        let plan = self
+            .presenter
+            .plan(scene, (w, h), self.partial, self.direct);
         let target = match &self.target_view {
-            Some(target) if in_target => target,
+            Some(target) if plan.in_target => target,
             _ => &frame_view,
         };
-        // Only a texture that holds the last frame is drawn into partly.
-        let partly = rects.as_ref().filter(|_| in_target && self.target_valid);
-        let drawn = match partly {
+        let drawn = match &plan.rects {
             Some(rects) => self
                 .renderer
                 .render_encode_damage(scene, target, w, h, &mut enc, rects),
             None => self.renderer.render_encode(scene, target, w, h, &mut enc),
         };
+        self.presenter.drawn(&plan, drawn.is_ok());
         if let Err(e) = drawn {
-            self.previous.forget();
-            self.target_valid = false;
             return Err(e.to_string());
         }
-        self.target_valid = in_target;
+        let in_target = plan.in_target;
         #[cfg(target_os = "android")]
         if crate::android::cover_pending() {
             crate::android::mark("render: vello done");

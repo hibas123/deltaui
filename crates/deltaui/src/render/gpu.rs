@@ -478,7 +478,7 @@ impl GpuRenderer {
 
     /// Draws `scene` on `width` × `height` pixels into `view` (an `Rgba8Unorm` texture of that
     /// size), clearing it first.
-    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn render(
         &mut self,
         scene: &Scene,

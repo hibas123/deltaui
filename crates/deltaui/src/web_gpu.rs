@@ -74,8 +74,19 @@ pub(crate) struct Gpu {
     queue: wgpu::Queue,
     config: wgpu::SurfaceConfiguration,
     renderer: GpuRenderer,
-    /// Where the scene is drawn when the surface isn't `Rgba8Unorm`.
+    /// Where the scene is drawn when the surface isn't `Rgba8Unorm`, and, with partial redraws,
+    /// where the last frame is kept.
     offscreen: Option<(wgpu::Texture, wgpu::TextureView)>,
+    /// The canvas is `Rgba8Unorm`: the renderer can draw into it directly.
+    direct: bool,
+    /// Only what changed since the last frame is drawn (the same as on the desktop, see
+    /// `crate::damage`); `?partial=off` in the address turns it off.
+    partial: bool,
+    /// `?partial=verify`: every frame is also drawn whole and compared (console).
+    verify: bool,
+    /// The canvas can be a copy's target (else a blit pass fills it).
+    copy_out: bool,
+    presenter: crate::damage::Presenter,
     blitter: Option<TextureBlitter>,
     /// Which API the browser gave us, for the console.
     pub(crate) backend: String,
@@ -140,8 +151,44 @@ pub(crate) async fn init(
             .first()
             .ok_or_else(|| "the surface has no formats".to_string())?
     };
+    let search = web_sys::window()
+        .and_then(|w| w.location().search().ok())
+        .unwrap_or_default();
+    let param = |name: &str| {
+        search
+            .trim_start_matches('?')
+            .split('&')
+            .find_map(|pair| pair.strip_prefix(name)?.strip_prefix('='))
+            .map(str::to_owned)
+    };
+    let partial = param("partial").as_deref() != Some("off");
+    let direct = format == wgpu::TextureFormat::Rgba8Unorm;
+    let verify = partial && param("partial").as_deref() == Some("verify");
+    // A WebGPU canvas can be copied to and from whatever wgpu says it supports (it lists the
+    // render attachment only).
+    let webgpu = info.backend == wgpu::Backend::BrowserWebGpu;
+    let can = |usage: wgpu::TextureUsages| webgpu || caps.usages.contains(usage);
+    let copy_out = partial && direct && can(wgpu::TextureUsages::COPY_DST);
+    let mut usage = wgpu::TextureUsages::RENDER_ATTACHMENT;
+    if copy_out {
+        usage |= wgpu::TextureUsages::COPY_DST;
+    }
+    let verify = verify && direct && can(wgpu::TextureUsages::COPY_SRC);
+    if verify {
+        usage |= wgpu::TextureUsages::COPY_SRC;
+    }
+    if partial {
+        web_sys::console::log_1(
+            &format!(
+                "deltaui: partial redraws on ({}{})",
+                if copy_out { "copy" } else { "blit" },
+                if verify { ", verifying" } else { "" }
+            )
+            .into(),
+        );
+    }
     let config = wgpu::SurfaceConfiguration {
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+        usage,
         format,
         width: width.max(1),
         height: height.max(1),
@@ -153,8 +200,8 @@ pub(crate) async fn init(
     };
     surface.configure(&device, &config);
 
-    let blitter =
-        (format != wgpu::TextureFormat::Rgba8Unorm).then(|| TextureBlitter::new(&device, format));
+    // A blit pass fills the canvas from the texture of our own where a copy can't.
+    let blitter = (!direct || (partial && !copy_out)).then(|| TextureBlitter::new(&device, format));
     let renderer = GpuRenderer::new(device.clone(), queue.clone(), None, None);
     #[cfg(feature = "bench-raster")]
     let quad_mode = web_sys::window()
@@ -204,6 +251,11 @@ pub(crate) async fn init(
         config,
         renderer,
         offscreen: None,
+        direct,
+        partial,
+        verify,
+        copy_out,
+        presenter: Default::default(),
         blitter,
         backend,
     })
@@ -217,6 +269,7 @@ impl Gpu {
             self.config.height = height;
             self.surface.configure(&self.device, &self.config);
             self.offscreen = None;
+            self.presenter.forget();
         }
     }
 
@@ -264,6 +317,7 @@ impl Gpu {
             // The canvas changed size or the swap chain went stale: configure it again.
             wgpu::CurrentSurfaceTexture::Outdated => {
                 self.surface.configure(&self.device, &self.config);
+                self.presenter.forget();
                 return Err(Failure::Skip);
             }
             wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded => {
@@ -313,9 +367,8 @@ impl Gpu {
             };
             live_sections.sort_unstable_by_key(|range| (range.start, std::cmp::Reverse(range.end)));
             // Vello can composite over the quad output on the same RGBA target.
-            let offscreen = ((!overlay.is_empty() || !live_sections.is_empty())
-                && self.blitter.is_some())
-            .then(|| self.scene_target(width, height));
+            let offscreen = ((!overlay.is_empty() || !live_sections.is_empty()) && !self.direct)
+                .then(|| self.scene_target(width, height));
             let view = offscreen.as_ref().unwrap_or(&surface_view);
             let format = if offscreen.is_some() {
                 wgpu::TextureFormat::Rgba8Unorm
@@ -356,7 +409,7 @@ impl Gpu {
         #[cfg(not(feature = "bench-raster"))]
         let direct = false;
         if !direct {
-            self.render_scene(scene, &surface_view, width, height)?;
+            self.render_scene(scene, &frame.texture, &surface_view, width, height)?;
         }
         if let Some(on_done) = on_done {
             self.queue.on_submitted_work_done(on_done);
@@ -382,26 +435,165 @@ impl Gpu {
     fn render_scene(
         &mut self,
         scene: &Scene,
+        shown: &wgpu::Texture,
         surface_view: &wgpu::TextureView,
         width: u32,
         height: u32,
     ) -> Result<(), Failure> {
-        let target = self
-            .blitter
-            .is_some()
-            .then(|| self.scene_target(width, height));
-        self.renderer
-            .render(
+        let plan = self
+            .presenter
+            .plan(scene, (width, height), self.partial, self.direct);
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("deltaui frame"),
+            });
+        let target = plan.in_target.then(|| self.scene_target(width, height));
+        let view = target.as_ref().unwrap_or(surface_view);
+        let drawn = match &plan.rects {
+            Some(rects) => {
+                self.renderer
+                    .render_encode_damage(scene, view, width, height, &mut encoder, rects)
+            }
+            None => self
+                .renderer
+                .render_encode(scene, view, width, height, &mut encoder),
+        };
+        self.presenter.drawn(&plan, drawn.is_ok());
+        drawn.map_err(|e| Failure::Lost(format!("render failed: {e:?}")))?;
+        if let Some(target) = &target {
+            if self.copy_out {
+                encoder.copy_texture_to_texture(
+                    target.texture().as_image_copy(),
+                    shown.as_image_copy(),
+                    wgpu::Extent3d {
+                        width,
+                        height,
+                        depth_or_array_layers: 1,
+                    },
+                );
+            } else if let Some(blitter) = &self.blitter {
+                blitter.copy(&self.device, &mut encoder, target, surface_view);
+            }
+        }
+        self.queue.submit([encoder.finish()]);
+        self.renderer.evict();
+        if self.verify {
+            self.verify_frame(
                 scene,
-                target.as_ref().unwrap_or(surface_view),
+                target.as_ref().map_or(shown, |t| t.texture()),
                 width,
                 height,
-            )
-            .map_err(|e| Failure::Lost(format!("render failed: {e:?}")))?;
-        if let Some(view) = target {
-            self.blit(&view, surface_view);
+            );
         }
         Ok(())
+    }
+
+    /// Draws the frame whole into a texture of its own and compares it with `shown` (what the
+    /// frame went to): the result goes to the console when the GPU has read both.
+    fn verify_frame(&mut self, scene: &Scene, shown: &wgpu::Texture, width: u32, height: u32) {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        let scratch = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("deltaui verify"),
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let view = scratch.create_view(&wgpu::TextureViewDescriptor::default());
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        if self
+            .renderer
+            .render_encode(scene, &view, width, height, &mut encoder)
+            .is_err()
+        {
+            return;
+        }
+        let row = (width * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+        let buffers: Vec<wgpu::Buffer> = [shown, &scratch]
+            .iter()
+            .map(|texture| {
+                let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some("deltaui verify readback"),
+                    size: u64::from(row * height),
+                    usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+                    mapped_at_creation: false,
+                });
+                encoder.copy_texture_to_buffer(
+                    texture.as_image_copy(),
+                    wgpu::TexelCopyBufferInfo {
+                        buffer: &buffer,
+                        layout: wgpu::TexelCopyBufferLayout {
+                            offset: 0,
+                            bytes_per_row: Some(row),
+                            rows_per_image: Some(height),
+                        },
+                    },
+                    wgpu::Extent3d {
+                        width,
+                        height,
+                        depth_or_array_layers: 1,
+                    },
+                );
+                buffer
+            })
+            .collect();
+        self.queue.submit([encoder.finish()]);
+        self.renderer.evict();
+        let done = Rc::new(RefCell::new(0u32));
+        let note = format!(
+            "target {}, streak {}",
+            self.presenter.target_valid(),
+            self.presenter.small_streak()
+        );
+        for buffer in &buffers {
+            let (buffers, done, note) = (buffers.clone(), done.clone(), note.clone());
+            buffer
+                .clone()
+                .slice(..)
+                .map_async(wgpu::MapMode::Read, move |result| {
+                    *done.borrow_mut() += 1;
+                    if result.is_err() || *done.borrow() < 2 {
+                        return;
+                    }
+                    let (a, b) = (
+                        buffers[0].slice(..).get_mapped_range(),
+                        buffers[1].slice(..).get_mapped_range(),
+                    );
+                    let (Ok(a), Ok(b)) = (a, b) else { return };
+                    let mut count = 0usize;
+                    for y in 0..height as usize {
+                        let (ra, rb) = (
+                            &a[y * row as usize..][..width as usize * 4],
+                            &b[y * row as usize..][..width as usize * 4],
+                        );
+                        count += ra
+                            .iter()
+                            .zip(rb)
+                            .filter(|(p, q)| p.abs_diff(**q) > 1)
+                            .count();
+                    }
+                    web_sys::console::log_1(
+                        &format!(
+                            "deltaui verify: {} ({note}): {count} bytes differ",
+                            if count == 0 { "ok" } else { "MISMATCH" }
+                        )
+                        .into(),
+                    );
+                });
+        }
     }
 
     fn scene_target(&mut self, width: u32, height: u32) -> wgpu::TextureView {
@@ -419,7 +611,8 @@ impl Gpu {
                     dimension: wgpu::TextureDimension::D2,
                     format: wgpu::TextureFormat::Rgba8Unorm,
                     usage: wgpu::TextureUsages::RENDER_ATTACHMENT
-                        | wgpu::TextureUsages::TEXTURE_BINDING,
+                        | wgpu::TextureUsages::TEXTURE_BINDING
+                        | wgpu::TextureUsages::COPY_SRC,
                     view_formats: &[],
                 });
                 let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
@@ -429,6 +622,7 @@ impl Gpu {
             .clone()
     }
 
+    #[cfg(feature = "bench-raster")]
     fn blit(&self, source: &wgpu::TextureView, surface: &wgpu::TextureView) {
         let mut encoder = self
             .device
