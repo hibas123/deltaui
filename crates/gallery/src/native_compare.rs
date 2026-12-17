@@ -16,8 +16,8 @@
 //! The process exits after the idle phase.
 
 use crate::compare_pages::{
-    LIVE_TICKS_PER_SECOND, SCROLL_RANGE, form_section, inventory_row, live_tick, live_tiles,
-    maybe_cached, message_row, scroll_target,
+    LIVE_TICKS_PER_SECOND, SCROLL_RANGE, form_section, inventory_row, live_chart, live_heat,
+    live_tick, live_tiles, maybe_cached, message_row, scroll_target,
 };
 use deltaui::low_level::with_tree;
 use deltaui::prelude::*;
@@ -167,6 +167,16 @@ fn page(name: String) -> impl View {
             .style(|s| s.gap(8.0).padding(8.0).fill_width())
             .build();
             ("Ticker", body, Some(ticks))
+        }
+        // The two costliest widgets of the benchmark dashboard on their own, to see what each
+        // costs per tick. Native only.
+        "chart" => {
+            let ticks = vec![signal(0usize)];
+            ("Chart", live_chart(&ticks).build(), Some(ticks))
+        }
+        "heatmap" => {
+            let cells = (0..800).map(|i| signal(i % 100)).collect::<Vec<_>>();
+            ("Heat map", live_heat(&cells).build(), Some(cells))
         }
         other => panic!("DELTAUI_COMPARE: unknown scenario {other:?}"),
     };

@@ -210,12 +210,88 @@ pub(crate) fn scroll_target(elapsed: f64) -> f64 {
 
 /// The live tiles' update: 24 of them change per tick.
 pub(crate) fn live_tick(tiles: &[Signal<usize>], tick: usize) {
+    // A big grid (the heat map) changes a tenth of its cells, the tiles 24.
+    let changing = if tiles.len() > 200 {
+        tiles.len() / 10
+    } else {
+        24
+    };
     batch(|| {
-        for j in 0..24 {
+        for j in 0..changing {
             let i = (tick * 7 + j) % tiles.len();
             tiles[i].set((i * 13 + tick * 3) % 100);
         }
     });
+}
+
+/// The benchmark dashboard's chart: 8 series of 600 points, all moving with every tick. The
+/// first signal counts the ticks.
+pub(crate) fn live_chart(ticks: &[Signal<usize>]) -> impl View {
+    let tick = ticks[0];
+    let draw = move |p: &mut deltaui::draw::Painter<'_>, size: deltaui::kurbo::Size| {
+        use deltaui::kurbo::{BezPath, Line, Point, Rect, Stroke};
+        let t = tick.get() as f64;
+        p.fill_rect(
+            Rect::from_origin_size(Point::ZERO, size),
+            rgb(255, 255, 255),
+        );
+        let thin = Stroke::new(1.0);
+        for i in 1..10 {
+            let y = size.height * f64::from(i) / 10.0;
+            p.stroke(
+                Line::new((0.0, y), (size.width, y)),
+                &thin,
+                rgb(226, 232, 240),
+            )
+            .draw();
+        }
+        let rect = Rect::from_origin_size(Point::ZERO, size).inset(-8.0);
+        let line = Stroke::new(1.5);
+        let colors = [
+            rgb(0x4e, 0x79, 0xa7),
+            rgb(0xf2, 0x8e, 0x2b),
+            rgb(0xe1, 0x57, 0x59),
+            rgb(0x76, 0xb7, 0xb2),
+        ];
+        const POINTS: usize = 600;
+        for s in 0..8usize {
+            let mut path = BezPath::new();
+            let dx = rect.width() / (POINTS - 1) as f64;
+            for i in 0..POINTS {
+                let x = i as f64;
+                let v = 0.5
+                    + 0.3 * (x * 0.02 + s as f64 + t * 0.1).sin()
+                    + 0.1 * (x * 0.31 + t * 0.7 + s as f64).sin()
+                    + 0.05 * (x * 1.7 + t).sin();
+                let pt = Point::new(rect.x0 + x * dx, rect.y1 - v * rect.height());
+                if i == 0 {
+                    path.move_to(pt);
+                } else {
+                    path.line_to(pt);
+                }
+            }
+            p.stroke(path, &line, colors[s % colors.len()]).draw();
+        }
+    };
+    container(deltaui::canvas(draw).style(|s| s.size(900.0, 240.0))).style(|s| s.padding(8.0))
+}
+
+/// The benchmark dashboard's heat map: a grid of small rounded cells, a tenth of them changing
+/// colour with every tick.
+pub(crate) fn live_heat(cells: &[Signal<usize>]) -> impl View {
+    let columns = 56usize;
+    let rows = cells.len().div_ceil(columns);
+    let mut grid = uniform_grid(columns, rows);
+    for (i, value) in cells.iter().copied().enumerate() {
+        let cell = container(empty()).style(move |s| {
+            let v = value.get() as f32 / 100.0;
+            s.height(12.0)
+                .radius(2.0)
+                .background(rgb(37, 99, 235).with_alpha(0.1 + 0.9 * v))
+        });
+        grid = grid.cell((i % columns) as u16, (i / columns) as u16, cell);
+    }
+    grid.style(|s| s.width(900.0).gap(2.0))
 }
 
 /// `row` as a `.cached()` section when `on` (the same pixels: the page background behind it is the
