@@ -149,6 +149,25 @@ fn page(name: String) -> impl View {
             let tiles = (0..96).map(|i| signal((i * 13) % 100)).collect::<Vec<_>>();
             ("Live metrics", live_tiles(&tiles).build(), Some(tiles))
         }
+        // The ideal case of partial redraws: a page that does not move, with one small label that
+        // ticks (30 times a second). Native only.
+        "ticker" => {
+            let ticks = vec![signal(0usize)];
+            let t = ticks[0];
+            let body = column(
+                std::iter::once(
+                    text(move || format!("Ticks: {:02}", t.get()))
+                        .font_size(15.0)
+                        .bold()
+                        .into_any(),
+                )
+                .chain((0..5).map(|i| form_section(i).into_any()))
+                .collect::<Vec<_>>(),
+            )
+            .style(|s| s.gap(8.0).padding(8.0).fill_width())
+            .build();
+            ("Ticker", body, Some(ticks))
+        }
         other => panic!("DELTAUI_COMPARE: unknown scenario {other:?}"),
     };
     let viewport = body.id();

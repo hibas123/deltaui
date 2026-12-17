@@ -28,6 +28,12 @@ pub(crate) struct Gpu {
     renderer: crate::render::GpuRenderer,
     pub(crate) adapter_name: String,
     errors: DeviceErrors,
+    /// The renderer can draw into the swap chain image directly (`Rgba8Unorm`).
+    direct: bool,
+    /// `target_view` holds the last frame (the one `previous` is).
+    target_valid: bool,
+    /// Frames in a row that changed little.
+    small_streak: u32,
     /// Draws only what changed since the last frame into `target_view`, which keeps it
     /// (`DELTAUI_PARTIAL=1`; see `crate::damage`).
     partial: bool,
@@ -368,8 +374,7 @@ impl Gpu {
         // keeps the last frame.
         let partial = std::env::var("DELTAUI_PARTIAL").is_ok_and(|v| v == "1");
         let direct = format == wgpu::TextureFormat::Rgba8Unorm
-            && std::env::var_os("DELTAUI_NO_DIRECT").is_none()
-            && !partial;
+            && std::env::var_os("DELTAUI_NO_DIRECT").is_none();
         let alpha_mode = if transparent {
             caps.alpha_modes
                 .iter()
@@ -410,7 +415,8 @@ impl Gpu {
             color_space: wgpu::SurfaceColorSpace::Auto,
         };
         surface.configure(&device, &config);
-        let target_view = (!direct).then(|| make_target(&device, config.width, config.height));
+        let target_view =
+            (!direct || partial).then(|| make_target(&device, config.width, config.height));
         let blitter = wgpu::util::TextureBlitter::new(&device, format);
         if let Some(e) = errors.take() {
             crate::crash::diag!(
@@ -438,6 +444,9 @@ impl Gpu {
             blitter,
             renderer,
             errors,
+            direct,
+            target_valid: false,
+            small_streak: 0,
             partial,
             previous: Default::default(),
         })
@@ -448,6 +457,7 @@ impl Gpu {
         self.config.height = size.1.max(1);
         self.surface.configure(&self.device, &self.config);
         self.previous.forget();
+        self.target_valid = false;
         if self.target_view.is_some() {
             self.target_view = Some(make_target(
                 &self.device,
@@ -478,6 +488,7 @@ impl Gpu {
                 // or the window shows the old one until the next event.
                 self.surface.configure(&self.device, &self.config);
                 self.previous.forget();
+                self.target_valid = false;
                 window.request_redraw();
                 return Ok(());
             }
@@ -496,13 +507,29 @@ impl Gpu {
         let frame_view = frame
             .texture
             .create_view(&wgpu::TextureViewDescriptor::default());
-        let target = self.target_view.as_ref().unwrap_or(&frame_view);
         let rects = if self.partial && self.target_view.is_some() {
             self.previous.diff(scene, (w, h))
         } else {
             None
         };
-        let drawn = match &rects {
+        // Into the texture of our own that keeps the frame (and then copied to the window) when
+        // there is no other way, or when the frames change little: only those are worth the
+        // copy. A frame that changes a lot (scrolling) is drawn into the window directly, and
+        // the texture no longer holds the last frame then.
+        if rects.is_some() {
+            self.small_streak += 1;
+        } else {
+            self.small_streak = 0;
+        }
+        let in_target = self.target_view.is_some()
+            && (!self.direct || (rects.is_some() && (self.target_valid || self.small_streak >= 2)));
+        let target = match &self.target_view {
+            Some(target) if in_target => target,
+            _ => &frame_view,
+        };
+        // Only a texture that holds the last frame is drawn into partly.
+        let partly = rects.as_ref().filter(|_| in_target && self.target_valid);
+        let drawn = match partly {
             Some(rects) => self
                 .renderer
                 .render_encode_damage(scene, target, w, h, &mut enc, rects),
@@ -510,13 +537,15 @@ impl Gpu {
         };
         if let Err(e) = drawn {
             self.previous.forget();
+            self.target_valid = false;
             return Err(e.to_string());
         }
+        self.target_valid = in_target;
         #[cfg(target_os = "android")]
         if crate::android::cover_pending() {
             crate::android::mark("render: vello done");
         }
-        if let Some(target) = &self.target_view {
+        if let Some(target) = self.target_view.as_ref().filter(|_| in_target) {
             if self.config.usage.contains(wgpu::TextureUsages::COPY_DST)
                 && target.texture().format() == frame.texture.format()
             {
@@ -722,7 +751,7 @@ impl Backend {
             Backend::Gpu(g) => format!(
                 "gpu ({}{})",
                 g.adapter_name,
-                if g.target_view.is_none() {
+                if g.target_view.is_none() || g.direct {
                     ", direct"
                 } else {
                     ""
