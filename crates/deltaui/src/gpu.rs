@@ -39,6 +39,9 @@ pub(crate) struct Gpu {
     partial: bool,
     /// The last frame, to see what changed.
     previous: crate::damage::Previous,
+    /// Draws every frame a second time, whole, and compares it with what went to the window
+    /// (`DELTAUI_PARTIAL_VERIFY=1`, with `DELTAUI_PARTIAL=1`; a debugging aid, slow).
+    verify: bool,
 }
 
 /// The errors wgpu reports for a device. Without a handler wgpu panics on the first one (a
@@ -63,6 +66,50 @@ impl DeviceErrors {
     fn take(&self) -> Option<String> {
         self.0.lock().unwrap_or_else(|e| e.into_inner()).take()
     }
+}
+
+/// The pixels of the top-left `w`x`h` of an `Rgba8Unorm` texture.
+fn read_back(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    texture: &wgpu::Texture,
+    w: u32,
+    h: u32,
+) -> Option<Vec<u8>> {
+    let row = (w * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+    let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("verify readback"),
+        size: u64::from(row * h),
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+    enc.copy_texture_to_buffer(
+        texture.as_image_copy(),
+        wgpu::TexelCopyBufferInfo {
+            buffer: &buffer,
+            layout: wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(row),
+                rows_per_image: Some(h),
+            },
+        },
+        wgpu::Extent3d {
+            width: w,
+            height: h,
+            depth_or_array_layers: 1,
+        },
+    );
+    queue.submit([enc.finish()]);
+    let slice = buffer.slice(..);
+    slice.map_async(wgpu::MapMode::Read, |_| {});
+    device.poll(wgpu::PollType::wait_indefinitely()).ok()?;
+    let mapped = slice.get_mapped_range().ok()?;
+    let mut out = Vec::with_capacity((w * h * 4) as usize);
+    for y in 0..h as usize {
+        out.extend_from_slice(&mapped[y * row as usize..][..(w * 4) as usize]);
+    }
+    Some(out)
 }
 
 fn make_target(device: &wgpu::Device, w: u32, h: u32) -> wgpu::TextureView {
@@ -392,14 +439,23 @@ impl Gpu {
         };
         // The last frame is copied to the swap chain image, not drawn again, where the formats
         // are the same (the target is `Rgba8Unorm`).
+        let verify = partial
+            && format == wgpu::TextureFormat::Rgba8Unorm
+            && caps.usages.contains(wgpu::TextureUsages::COPY_SRC)
+            && std::env::var("DELTAUI_PARTIAL_VERIFY").is_ok_and(|v| v == "1");
         let copy_out = partial
             && format == wgpu::TextureFormat::Rgba8Unorm
             && caps.usages.contains(wgpu::TextureUsages::COPY_DST);
         let config = wgpu::SurfaceConfiguration {
-            usage: if copy_out {
-                wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_DST
-            } else {
-                wgpu::TextureUsages::RENDER_ATTACHMENT
+            usage: {
+                let mut usage = wgpu::TextureUsages::RENDER_ATTACHMENT;
+                if copy_out {
+                    usage |= wgpu::TextureUsages::COPY_DST;
+                }
+                if verify {
+                    usage |= wgpu::TextureUsages::COPY_SRC;
+                }
+                usage
             },
             format,
             width: size.0.max(1),
@@ -449,7 +505,54 @@ impl Gpu {
             small_streak: 0,
             partial,
             previous: Default::default(),
+            verify,
         })
+    }
+
+    /// Draws the frame whole into a texture of its own and compares it with the window's.
+    fn verify_frame(&mut self, scene: &Scene, shown: &wgpu::Texture, w: u32, h: u32) {
+        let scratch = make_target(&self.device, self.config.width, self.config.height);
+        let mut enc = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        if self
+            .renderer
+            .render_encode(scene, &scratch, w, h, &mut enc)
+            .is_err()
+        {
+            return;
+        }
+        self.queue.submit([enc.finish()]);
+        let (Some(a), Some(b)) = (
+            read_back(&self.device, &self.queue, shown, w, h),
+            read_back(&self.device, &self.queue, scratch.texture(), w, h),
+        ) else {
+            return;
+        };
+        let mut count = 0usize;
+        let (mut x0, mut y0, mut x1, mut y1) = (u32::MAX, u32::MAX, 0, 0);
+        for (i, (p, q)) in a
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(b.as_chunks::<4>().0)
+            .enumerate()
+        {
+            if p.iter().zip(q).any(|(p, q)| p.abs_diff(*q) > 1) {
+                let (x, y) = (i as u32 % w, i as u32 / w);
+                count += 1;
+                (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y));
+            }
+        }
+        crate::crash::diag!(
+            "verify[{:?}]: {} (in target {}, streak {}): {count} pixels differ in [{x0},{y0}..{x1},{y1}]",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_millis() % 100_000),
+            if count == 0 { "ok" } else { "MISMATCH" },
+            self.target_valid,
+            self.small_streak,
+        );
     }
 
     pub(crate) fn resize(&mut self, size: (u32, u32)) {
@@ -564,6 +667,9 @@ impl Gpu {
             }
         }
         self.queue.submit([enc.finish()]);
+        if self.verify {
+            self.verify_frame(scene, &frame.texture, w, h);
+        }
         self.renderer.evict();
         #[cfg(target_os = "android")]
         if crate::android::cover_pending() {
