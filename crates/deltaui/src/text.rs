@@ -734,6 +734,12 @@ impl TextLeaf {
             .get_or_insert_with(|| Box::new(shape_with(text, &style, 1.0, wraps)))
     }
 
+    /// The size the leaf was laid out with, if that does not depend on the width (it does not
+    /// wrap). `None` before the first layout, after a change and for wrapping text.
+    pub fn fixed_size(&self) -> Option<(f32, f32)> {
+        self.last.filter(|_| !self.wraps()).map(|(_, size)| size)
+    }
+
     /// Size for a maximum width. Shapes once; line breaking is redone only for a new width.
     pub fn measure(&mut self, max_width: Option<f32>) -> (f32, f32) {
         let max_width = if self.wraps() { max_width } else { None };

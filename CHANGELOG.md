@@ -4,6 +4,11 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## Unreleased
+
+### Changed
+- New text that takes the same room as the old (a counter, a clock, a price in tabular digits; text that does not wrap) no longer lays out the tree again: only the text is drawn again, and scroll tiles see a paint change instead of a layout change. A live dashboard needs about 20 % less scene time on a phone (the gallery's benchmark page: 4.3 to 3.35 ms on a Snapdragon 888) and about half as much on the desktop.
+
 ## 0.6.33 - 2026-12-17
 
 ### Added

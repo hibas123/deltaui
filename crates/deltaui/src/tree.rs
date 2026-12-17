@@ -1700,8 +1700,17 @@ impl Tree {
             if leaf.text == text {
                 return;
             }
+            // Text that does not wrap is as big as its glyphs and nothing else: if the new
+            // text takes the same room, nothing around it moves (a counter, a clock, a price
+            // in tabular digits), and only it is drawn again.
+            let before = leaf.fixed_size();
             leaf.text = text.to_string();
             leaf.invalidate();
+            if before.is_some() && before == Some(leaf.measure(None)) {
+                self.scroll_layer_note(id);
+                self.node_mut(id).scene = None;
+                return;
+            }
         } else {
             return;
         }
@@ -2638,6 +2647,38 @@ mod dirty_tests {
                 t.set_label(*k, Some(i.to_string().into()));
             }
             assert_eq!(t.take_dirty_windows(), Some(vec![wa, wb]));
+        });
+    }
+}
+
+#[cfg(test)]
+mod text_layout_tests {
+    use super::*;
+
+    /// New text that takes the same room is drawn again without laying anything out; text of
+    /// another size lays out.
+    #[test]
+    fn text_of_the_same_size_does_not_lay_out_again() {
+        with_tree(|t| {
+            let root = t.new_box(TStyle::default());
+            let win = t.new_window(root, (300.0, 100.0), 1.0, Color::BLACK);
+            let text = t.new_text("1111".into(), TextStyle::default(), None, Overflow::Clip);
+            t.add_child(root, text);
+            t.layout(win);
+            let layouts = t.stats.layouts;
+
+            // Digits are as wide as each other (tabular), so the size stays.
+            t.set_text(text, "2222");
+            assert!(!t.taffy.dirty(root).unwrap_or(true), "nothing to lay out");
+            t.layout(win);
+            assert_eq!(t.stats.layouts, layouts);
+            assert_eq!(t.text_of(text), "2222");
+
+            // Longer text is bigger.
+            t.set_text(text, "2222 2222 2222");
+            assert!(t.taffy.dirty(root).unwrap_or(true));
+            t.layout(win);
+            assert_eq!(t.stats.layouts, layouts + 1);
         });
     }
 }
