@@ -182,6 +182,9 @@ fn page(name: String) -> impl View {
             return;
         }
         match &tiles {
+            // A tick changes signals, and those ask for the frame that shows it: a period
+            // without a tick draws nothing (the data changes 30 times a second, the display
+            // runs at 60 Hz, and HTML paints only what changed).
             Some(tiles) => {
                 let tick = (t * LIVE_TICKS_PER_SECOND) as usize;
                 while ticks < tick {
@@ -191,9 +194,9 @@ fn page(name: String) -> impl View {
             }
             None => {
                 with_tree(|tree| tree.scroll_to(viewport, 0.0, scroll_target(t).min(SCROLL_RANGE)));
+                deltaui::request_frame();
             }
         }
-        deltaui::request_frame();
     });
     column((
         place(UnitPoint::LEFT, text(title).font_size(18.0).bold()).style(|s| {

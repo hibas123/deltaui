@@ -203,6 +203,12 @@ impl Tree {
         if !n.shown || tile.is_some_and(|tile| tile.rejected.get()) {
             return;
         }
+        // Drawn live above the tiles of the scroll area being painted for.
+        if let Some(area) = self.scroll_layers.skip_hot
+            && self.scroll_layers.is_hot(area, id)
+        {
+            return;
+        }
         // Off screen with everything below: decided on the unrounded box (a pixel to spare),
         // before rounding, since most nodes of a long list end here.
         if !n.ink_below && !n.style.draws_outside() {
@@ -460,6 +466,7 @@ impl Tree {
         } else {
             crate::scroll_layer::Layered::No
         };
+        let from_tiles = !matches!(tiles, crate::scroll_layer::Layered::No);
         match tiles {
             crate::scroll_layer::Layered::All => {}
             crate::scroll_layer::Layered::No => {
@@ -470,6 +477,8 @@ impl Tree {
             }
             // Tiles are drawn: what they lack is painted from the children, within its bands.
             crate::scroll_layer::Layered::Partial(bands) => {
+                // The nodes drawn live are drawn below, once.
+                let skipping = self.scroll_layers.skip_hot.replace(id);
                 for (y0, y1) in bands {
                     let band = Rect::new(abs.x0, y0, abs.x1, y1);
                     Painter::new(&mut *out).push_fill_clip_transformed(band, xf);
@@ -485,7 +494,11 @@ impl Tree {
                     }
                     Painter::new(&mut *out).pop_clip();
                 }
+                self.scroll_layers.skip_hot = skipping;
             }
+        }
+        if from_tiles {
+            self.paint_hot(id, child_origin, at, child_clip, xf, out);
         }
         self.raster_cache.band = outer_band;
         if clips {
@@ -516,6 +529,59 @@ impl Tree {
             if !quad.commands.is_empty() {
                 self.raster_cache.fractional_quads.push(quad);
             }
+        }
+    }
+
+    /// Draws the nodes of scroll area `area` that its tiles leave out (they keep changing) above
+    /// them, where they are. `origin`, `at` and `clip` are those of the area's children.
+    fn paint_hot(
+        &mut self,
+        area: NodeId,
+        origin: Vec2,
+        at: (f32, f32),
+        clip: Rect,
+        xf: Affine,
+        out: &mut Scene,
+    ) {
+        for hot in self.scroll_layers.hot_of(area) {
+            if !self.exists(hot) {
+                continue;
+            }
+            // The way down from the area, as painting goes it.
+            let mut path = Vec::new();
+            let mut n = hot;
+            while let Some(p) = self.node(n).parent {
+                if p == area {
+                    break;
+                }
+                path.push(p);
+                n = p;
+            }
+            if self.node(n).parent != Some(area) {
+                continue;
+            }
+            let (mut origin, mut at, mut clip) = (origin, at, clip);
+            let mut shown = true;
+            for n in path.into_iter().rev() {
+                if !self.node(n).shown {
+                    shown = false;
+                    break;
+                }
+                let l = self.rounded_at(n, at);
+                let abs = layout_rect(origin, &l);
+                if self.node(n).clip {
+                    clip = clip.intersect(abs);
+                }
+                let (dx, dy) = crate::pixel_grid::scroll_offset(self.node(n).scroll, xf);
+                origin = Vec2::new(abs.x0 - dx, abs.y0 - dy);
+                at = self.unrounded_below(at, n);
+            }
+            if !shown || clip.is_zero_area() {
+                continue;
+            }
+            Painter::new(&mut *out).push_fill_clip_transformed(clip, xf);
+            self.paint_node(hot, origin, at, clip, xf, out, None);
+            Painter::new(&mut *out).pop_clip();
         }
     }
 

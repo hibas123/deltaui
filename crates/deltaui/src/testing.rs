@@ -1112,7 +1112,33 @@ impl Harness {
     }
 }
 
+/// What the scroll tiles did over the frames drawn with
+/// [`render_gpu_tiled`](Harness::render_gpu_tiled), for finding out what keeps content from
+/// being drawn from them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TileCounts {
+    /// Scroll areas drawn from tiles alone.
+    pub from_tiles: u32,
+    /// Scroll areas drawn from tiles and, where a tile was missing, from the content.
+    pub mixed: u32,
+    /// Scroll areas drawn from their content.
+    pub live: u32,
+    /// Tiles rendered.
+    pub rendered: u32,
+    /// Changes that dropped tiles.
+    pub changes: u32,
+}
+
+thread_local! {
+    static TILE_TOTALS: std::cell::Cell<TileCounts> = std::cell::Cell::new(TileCounts::default());
+}
+
 impl Harness {
+    /// What the scroll tiles did since the last call (see [`TileCounts`]).
+    pub fn take_tile_counts(&mut self) -> TileCounts {
+        TILE_TOTALS.with(|t| t.take())
+    }
+
     /// Scroll tiles on or off for this thread, whatever the environment says (`None`: as it says).
     pub fn force_scroll_tiles(&mut self, on: Option<bool>) {
         crate::scroll_layer::force(on);
@@ -1147,7 +1173,17 @@ impl Harness {
             for (build, ok) in builds.iter().zip(built) {
                 t.scroll_layers.finished(build, ok);
             }
-            std::mem::take(&mut t.scroll_layers.counts).from_tiles > 0
+            let c = std::mem::take(&mut t.scroll_layers.counts);
+            TILE_TOTALS.with(|total| {
+                let mut x = total.get();
+                x.from_tiles += c.from_tiles;
+                x.mixed += c.mixed;
+                x.live += c.live;
+                x.rendered += c.rendered;
+                x.changes += c.changes;
+                total.set(x);
+            });
+            c.from_tiles > 0
         });
         let pixels = pixels.expect("GPU rendering failed");
         Some((

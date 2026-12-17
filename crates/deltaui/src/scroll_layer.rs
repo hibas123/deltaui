@@ -22,7 +22,7 @@
     allow(dead_code)
 )]
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::OnceLock;
 
 use imaging::ExternalImage;
@@ -51,6 +51,21 @@ const CHURN_FRAMES: u64 = 30;
 const FRESH_FRAMES: u64 = 4;
 /// An area that was not painted for this many frames gives its tiles back.
 const IDLE_FRAMES: u64 = 120;
+/// A node whose content changed this often within `HOT_WINDOW` frames is drawn live, above the
+/// tiles, instead of in them (a ticking number, a progress bar): its changes then cost the tiles
+/// nothing.
+const HOT_CHANGES: u32 = 3;
+const HOT_WINDOW: u64 = 60;
+/// A live node that did not change for this many frames goes back into the tiles.
+const HOT_IDLE: u64 = 600;
+/// The most live nodes an area has.
+const MAX_HOT: usize = 64;
+/// A live node is at most this part of the viewport high: a bigger one is the area itself.
+const HOT_MAX_SHARE: f64 = 0.5;
+/// How far the ink of a box with a shadow (or of a subtree that draws outside its boxes) reaches.
+const GLOW: f64 = 60.0;
+/// The most nodes whose place a frame's layout changes compare: beyond, the area is redrawn.
+const MAX_CAPTURED: usize = 8192;
 /// The texture memory the tiles of all areas may hold (rendering more makes room first, or
 /// leaves the area drawn live): on a phone memory is dear.
 #[cfg(target_os = "android")]
@@ -142,6 +157,34 @@ struct Area {
     disabled: bool,
     /// What happened to it since the statistics were last taken.
     counts: Counts,
+    /// Nodes drawn live above the tiles (the tiles leave them out), with the frame they last
+    /// changed in.
+    hot: HashMap<NodeId, u64>,
+    /// Nodes that changed lately: how often since when (see `HOT_CHANGES`).
+    candidates: HashMap<NodeId, (u32, u64)>,
+}
+
+/// Where a node is in a scroll area's content (logical pixels from the area's origin).
+#[derive(Clone, Copy, PartialEq)]
+struct Geo {
+    /// Its box.
+    rect: Rect,
+    /// What its paint and that of its subtree can cover.
+    reach: Rect,
+}
+
+/// The layout changes of a frame in one area, compared once the layout is done: what changed
+/// place or size is redrawn, the rest of the tiles stay.
+#[derive(Default)]
+struct Pending {
+    /// The nodes written to (or the nested scroll area around them).
+    writes: Vec<NodeId>,
+    /// Where the nodes that may move were before, and their parent then.
+    old: HashMap<NodeId, (Geo, NodeId)>,
+    /// The parents whose children are all in `old`.
+    watched: HashSet<NodeId>,
+    /// Not to be told apart: the whole area changed.
+    full: bool,
 }
 
 impl Area {
@@ -165,6 +208,8 @@ impl Area {
             realized: None,
             disabled: false,
             counts: Counts::default(),
+            hot: HashMap::new(),
+            candidates: HashMap::new(),
         }
     }
 }
@@ -204,6 +249,11 @@ pub(crate) struct ScrollLayers {
     painting: bool,
     /// A virtual list is building or dropping rows.
     pub(crate) virtualizing: bool,
+    /// Layout changes to compare after the layout, by area.
+    pending: HashMap<NodeId, Pending>,
+    /// The area whose live nodes painting leaves out: a tile of it, or the bands of it painted
+    /// around its tiles, is being painted.
+    pub(crate) skip_hot: Option<NodeId>,
 }
 
 /// The image a tile is drawn as: a handle the GPU renderer binds the tile's texture to.
@@ -375,6 +425,51 @@ impl ScrollLayers {
         (mine, gone.into_iter().map(|(_, id)| id).collect())
     }
 
+    /// Whether `id` is drawn live above the tiles of `area`.
+    pub(crate) fn is_hot(&self, area: NodeId, id: NodeId) -> bool {
+        self.areas
+            .get(&area)
+            .is_some_and(|a| a.hot.contains_key(&id))
+    }
+
+    /// The nodes of `area` drawn live above its tiles.
+    pub(crate) fn hot_of(&self, area: NodeId) -> Vec<NodeId> {
+        self.areas
+            .get(&area)
+            .map(|a| a.hot.keys().copied().collect())
+            .unwrap_or_default()
+    }
+
+    /// Drops the tiles of `area` that show logical `top..bottom`, without making them wait.
+    fn drop_band(&mut self, area: NodeId, top: f64, bottom: f64) {
+        let Some(a) = self.areas.get_mut(&area) else {
+            return;
+        };
+        let scale = f64::from_bits(a.shape.2);
+        let height = f64::from(a.tile_height);
+        if scale <= 0.0 || height <= 0.0 {
+            return;
+        }
+        let hit: Vec<u32> = a
+            .tiles
+            .keys()
+            .copied()
+            .filter(|i| {
+                let (t0, t1) = (
+                    f64::from(*i) * height / scale,
+                    (f64::from(*i) + 1.0) * height / scale,
+                );
+                t0 < bottom && top < t1
+            })
+            .collect();
+        let win = a.win;
+        for i in hit {
+            if let Some(tile) = a.tiles.remove(&i) {
+                self.retired.push((win, tile.data_id.clone()));
+            }
+        }
+    }
+
     /// The texture memory of all tiles, rendered or being rendered.
     fn bytes(&self) -> usize {
         self.areas
@@ -501,7 +596,12 @@ impl Tree {
 
     /// Where the paint of `id` can change within scroll area `area`, as logical pixels from the
     /// area's top, or `None` if that is not known (it moves, or draws outside its box).
-    fn scroll_layer_region(&self, id: NodeId, area: NodeId, scrolled: bool) -> Option<(f64, f64)> {
+    fn scroll_layer_region(
+        &self,
+        id: NodeId,
+        area: NodeId,
+        scrolled: bool,
+    ) -> Option<(f64, f64, NodeId)> {
         let get = |n: NodeId| {
             self.nodes
                 .get(crate::tree::ix(n))?
@@ -543,11 +643,11 @@ impl Tree {
         at?;
         let node = self.node(region);
         let glow = if node.style.shadow.is_some() || node.style.text_shadow.is_some() {
-            60.0
+            GLOW
         } else {
-            2.0
+            INK_MARGIN
         };
-        Some((top - glow, top + f64::from(r.size.height) + glow))
+        Some((top - glow, top + f64::from(r.size.height) + glow, region))
     }
 
     fn scroll_layer_write(&mut self, id: NodeId, layout: bool, scrolled: bool) {
@@ -591,11 +691,25 @@ impl Tree {
             }
         }
         for area in hit {
-            let region = if layout {
-                None
-            } else {
-                self.scroll_layer_region(id, area, scrolled)
-            };
+            if layout {
+                // Compared once the layout is done (`settle_layout`).
+                self.capture_layout(id, area);
+                continue;
+            }
+            let region = self.scroll_layer_region(id, area, scrolled);
+            if let Some((_, _, node)) = region
+                && !scrolled
+            {
+                // Inside a node drawn live: the tiles don't show it.
+                if let Some(hot) = self.hot_around(node, area) {
+                    let frame = self.scroll_layers.frame;
+                    if let Some(a) = self.scroll_layers.areas.get_mut(&area) {
+                        a.hot.insert(hot, frame);
+                    }
+                    continue;
+                }
+                self.note_candidate(area, node);
+            }
             if region.is_none() {
                 self.scroll_layers.trace_seen += 1;
                 if self.scroll_layers.trace > 0 && self.scroll_layers.trace_seen.is_multiple_of(25)
@@ -617,8 +731,7 @@ impl Tree {
                             )
                         });
                     let line = format!(
-                        "scroll tiles: {} write to {id:?} ({what:?}) drops all tiles of {area:?}\n{}",
-                        if layout { "layout" } else { "paint" },
+                        "scroll tiles: paint write to {id:?} ({what:?}) drops all tiles of {area:?}\n{}",
                         std::backtrace::Backtrace::force_capture()
                     );
                     #[cfg(target_os = "android")]
@@ -628,8 +741,413 @@ impl Tree {
                 }
             }
             match region {
-                Some((top, bottom)) => self.scroll_layers.changed_region(area, top, bottom),
+                Some((top, bottom, _)) => self.scroll_layers.changed_region(area, top, bottom),
                 None => self.scroll_layers.changed(area),
+            }
+        }
+    }
+
+    /// Where child `c` of a node whose box starts at `origin` (in its scroll area) is.
+    fn child_geo(&self, c: NodeId, origin: Vec2) -> Geo {
+        let u = self.taffy.unrounded_layout(c);
+        let (x, y) = (
+            origin.x + f64::from(u.location.x),
+            origin.y + f64::from(u.location.y),
+        );
+        let rect = Rect::new(
+            x,
+            y,
+            x + f64::from(u.size.width),
+            y + f64::from(u.size.height),
+        );
+        let node = self.node(c);
+        let mut reach = rect;
+        if !node.clip {
+            // What is below and outside the box (Taffy's overflow, from the padding box).
+            let o = u.scrollable_overflow_rect;
+            let (bx, by) = (x + f64::from(u.border.left), y + f64::from(u.border.top));
+            reach = reach.union(Rect::new(
+                bx + f64::from(o.left()),
+                by + f64::from(o.top()),
+                bx + f64::from(o.right()),
+                by + f64::from(o.bottom()),
+            ));
+        }
+        let margin = if node.style.draws_outside() || (node.ink_below && !node.clip) {
+            GLOW
+        } else {
+            INK_MARGIN
+        };
+        Geo {
+            rect,
+            reach: reach.inflate(margin, margin),
+        }
+    }
+
+    /// Where the box of `n` starts in scroll area `area`; `None` if it is not below it.
+    fn origin_in(
+        &self,
+        n: NodeId,
+        area: NodeId,
+        memo: &mut HashMap<NodeId, Option<Vec2>>,
+    ) -> Option<Vec2> {
+        if n == area {
+            return Some(Vec2::ZERO);
+        }
+        if let Some(known) = memo.get(&n) {
+            return *known;
+        }
+        let found = if self.exists(n)
+            && let Some(p) = self.node(n).parent
+            && let Some(at) = self.origin_in(p, area, memo)
+        {
+            let u = self.taffy.unrounded_layout(n);
+            Some(at + Vec2::new(f64::from(u.location.x), f64::from(u.location.y)))
+        } else {
+            None
+        };
+        memo.insert(n, found);
+        found
+    }
+
+    /// Where `n` is in `area` now.
+    fn geo_now(
+        &self,
+        n: NodeId,
+        area: NodeId,
+        memo: &mut HashMap<NodeId, Option<Vec2>>,
+    ) -> Option<Geo> {
+        if !self.exists(n) {
+            return None;
+        }
+        let p = self.node(n).parent?;
+        let at = self.origin_in(p, area, memo)?;
+        Some(self.child_geo(n, at))
+    }
+
+    /// The node drawn live above the tiles of `area` that `n` is (in), if any.
+    fn hot_around(&self, n: NodeId, area: NodeId) -> Option<NodeId> {
+        let hot = &self.scroll_layers.areas.get(&area)?.hot;
+        if hot.is_empty() {
+            return None;
+        }
+        let mut at = Some(n);
+        while let Some(x) = at {
+            if x == area || !self.exists(x) {
+                return None;
+            }
+            if hot.contains_key(&x) {
+                return Some(x);
+            }
+            at = self.node(x).parent;
+        }
+        None
+    }
+
+    /// The layout around `id` (below scroll area `area`) is about to change: notes where the
+    /// nodes that can move are now, to compare once the layout is done.
+    fn capture_layout(&mut self, id: NodeId, area: NodeId) {
+        let mut chain = Vec::new();
+        let mut n = id;
+        loop {
+            chain.push(n);
+            match self.node(n).parent {
+                Some(p) if p == area => break,
+                Some(p) => n = p,
+                None => return,
+            }
+        }
+        // What is inside a nested scroll area stays in its box: the change is that area's.
+        if let Some(k) = chain
+            .iter()
+            .rposition(|n| *n != id && self.is_scroll_area(*n))
+        {
+            chain.drain(..k);
+        }
+        let mut pending = self.scroll_layers.pending.remove(&area).unwrap_or_default();
+        if !pending.full && chain.iter().any(|n| self.node(*n).style.transforms()) {
+            // It moves away from its layout place: not to be told where.
+            pending.full = true;
+        }
+        if !pending.full {
+            // Where the parent of each node of the chain starts, from the top down.
+            let mut starts = vec![Vec2::ZERO; chain.len()];
+            let mut at = Vec2::ZERO;
+            for i in (0..chain.len()).rev() {
+                starts[i] = at;
+                let u = self.taffy.unrounded_layout(chain[i]);
+                at += Vec2::new(f64::from(u.location.x), f64::from(u.location.y));
+            }
+            for (i, n) in chain.iter().enumerate() {
+                let parent = self.node(*n).parent.unwrap_or(area);
+                if pending.watched.insert(parent) {
+                    for c in &self.node(parent).children {
+                        pending
+                            .old
+                            .entry(*c)
+                            .or_insert_with(|| (self.child_geo(*c, starts[i]), parent));
+                    }
+                } else {
+                    pending
+                        .old
+                        .entry(*n)
+                        .or_insert_with(|| (self.child_geo(*n, starts[i]), parent));
+                }
+            }
+            if !pending.writes.contains(&chain[0]) {
+                pending.writes.push(chain[0]);
+            }
+            if pending.old.len() > MAX_CAPTURED {
+                pending.full = true;
+            }
+        }
+        if pending.full {
+            pending.old.clear();
+            pending.watched.clear();
+            pending.writes.clear();
+        }
+        self.scroll_layers.pending.insert(area, pending);
+    }
+
+    /// Compares the layout changes of `area` noted since its last paint (`capture_layout`)
+    /// with the layout now: the tiles that show what moved, changed size or was written to are
+    /// out of date, the others are not.
+    fn settle_layout(&mut self, area: NodeId) {
+        let Some(pending) = self.scroll_layers.pending.remove(&area) else {
+            return;
+        };
+        if pending.full {
+            self.scroll_layers.changed(area);
+            return;
+        }
+        let mut memo = HashMap::new();
+        let mut moved: HashSet<NodeId> = HashSet::new();
+        // What to redraw: a band of the content, and the node (and its parent then) it is for.
+        let mut bands: Vec<(Rect, NodeId, NodeId)> = Vec::new();
+        let mut now: HashMap<NodeId, Geo> = HashMap::new();
+        for (n, (old, parent)) in &pending.old {
+            let new = self.geo_now(*n, area, &mut memo);
+            if new != Some(*old) {
+                moved.insert(*n);
+                bands.push((old.reach, *n, *parent));
+            }
+            if let Some(g) = new {
+                if moved.contains(n) {
+                    bands.push((g.reach, *n, *parent));
+                }
+                now.insert(*n, g);
+            }
+        }
+        // Children that were not there before.
+        for p in &pending.watched {
+            if !self.exists(*p) {
+                continue;
+            }
+            for c in self.node(*p).children.clone() {
+                if !pending.old.contains_key(&c) {
+                    moved.insert(c);
+                    if let Some(g) = self.geo_now(c, area, &mut memo) {
+                        bands.push((g.reach, c, *p));
+                    }
+                }
+            }
+        }
+        // What was written to changed where it is.
+        for w in &pending.writes {
+            if !moved.contains(w)
+                && let Some(g) = now.get(w)
+            {
+                let parent = self.node(*w).parent.unwrap_or(area);
+                bands.push((g.reach, *w, parent));
+            }
+        }
+        let frame = self.scroll_layers.frame;
+        for (band, n, parent) in bands {
+            // Inside a node drawn live that stayed where it was: the tiles don't show it.
+            let inside = if self.exists(n) && self.node(n).parent.is_some() {
+                self.hot_around(n, area)
+            } else {
+                self.hot_around(parent, area)
+            };
+            if let Some(hot) = inside
+                && !moved.contains(&hot)
+            {
+                if let Some(a) = self.scroll_layers.areas.get_mut(&area) {
+                    a.hot.insert(hot, frame);
+                }
+                continue;
+            }
+            self.scroll_layers.changed_region(area, band.y0, band.y1);
+        }
+        // What kept the change in: the first node around the write that stayed where it was,
+        // with all its siblings.
+        for w in pending.writes {
+            let mut n = w;
+            let calm = loop {
+                if !self.exists(n) {
+                    break None;
+                }
+                let Some(p) = self.node(n).parent else {
+                    break None;
+                };
+                if !moved.contains(&n)
+                    && self
+                        .node(p)
+                        .children
+                        .iter()
+                        .all(|c| *c == n || !moved.contains(c))
+                {
+                    break Some(n);
+                }
+                if p == area {
+                    break None;
+                }
+                n = p;
+            };
+            if let Some(c) = calm {
+                self.note_candidate(area, c);
+            }
+        }
+    }
+
+    /// `n` (below `area`) changed, and the change stayed in its box: one that keeps changing
+    /// is drawn live above the tiles.
+    fn note_candidate(&mut self, area: NodeId, n: NodeId) {
+        let frame = self.scroll_layers.frame;
+        let Some(a) = self.scroll_layers.areas.get_mut(&area) else {
+            return;
+        };
+        if a.hot.len() >= MAX_HOT {
+            return;
+        }
+        let entry = a.candidates.entry(n).or_insert((0, frame));
+        if frame.saturating_sub(entry.1) > HOT_WINDOW {
+            *entry = (0, frame);
+        }
+        entry.0 += 1;
+        if entry.0 < HOT_CHANGES {
+            return;
+        }
+        a.candidates.remove(&n);
+        if a.candidates.len() > 4 * MAX_HOT {
+            a.candidates
+                .retain(|_, (_, since)| frame.saturating_sub(*since) <= HOT_WINDOW);
+        }
+        if let Some(reach) = self.hot_fits(area, n) {
+            let a = self.scroll_layers.areas.get_mut(&area).unwrap();
+            // A live node around others takes their place.
+            let inside: Vec<NodeId> = a.hot.keys().copied().collect();
+            for h in inside {
+                let mut at = Some(h);
+                while let Some(x) = at {
+                    if x == n {
+                        self.scroll_layers
+                            .areas
+                            .get_mut(&area)
+                            .unwrap()
+                            .hot
+                            .remove(&h);
+                        break;
+                    }
+                    if x == area || !self.exists(x) {
+                        break;
+                    }
+                    at = self.node(x).parent;
+                }
+            }
+            self.scroll_layers
+                .areas
+                .get_mut(&area)
+                .unwrap()
+                .hot
+                .insert(n, frame);
+            // The tiles that show it are rendered again without it.
+            self.scroll_layers.drop_band(area, reach.y0, reach.y1);
+        }
+    }
+
+    /// Whether `n` can be drawn live above the tiles of `area` and look as it does in them;
+    /// returns what its paint covers. Not if anything painted after it covers it, if a group
+    /// (opacity) or a transform around it would draw it differently, or if it is most of the
+    /// viewport.
+    fn hot_fits(&self, area: NodeId, n: NodeId) -> Option<Rect> {
+        if self.hot_around(n, area).is_some() {
+            return None;
+        }
+        let mut memo = HashMap::new();
+        let geo = self.geo_now(n, area, &mut memo)?;
+        let viewport = f64::from(self.taffy.unrounded_layout(area).size.height);
+        if geo.rect.height() > viewport * HOT_MAX_SHARE {
+            return None;
+        }
+        // What a node's paint covers: its box and what overflows it (`reach` without the
+        // margin for glyphs, which barely reach a neighbour), or with its shadows.
+        let paint_of = |x: NodeId, g: &Geo| {
+            let node = self.node(x);
+            if node.style.draws_outside() || (node.ink_below && !node.clip) {
+                g.reach
+            } else {
+                g.reach.inflate(1.0 - INK_MARGIN, 1.0 - INK_MARGIN)
+            }
+        };
+        let covers = paint_of(n, &geo);
+        let mut x = n;
+        while x != area {
+            let node = self.node(x);
+            if node.style.transforms() || !node.shown {
+                return None;
+            }
+            if x != n
+                && (node.motion.is_some()
+                    || node.style.has_layer()
+                    || node.style.variants.iter().any(|(_, s)| s.has_layer())
+                    || self.is_scroll_area(x))
+            {
+                return None;
+            }
+            let p = node.parent?;
+            let at = self.origin_in(p, area, &mut memo)?;
+            let siblings = &self.node(p).children;
+            let i = siblings.iter().position(|c| *c == x)?;
+            for s in &siblings[i + 1..] {
+                if !self.node(*s).shown {
+                    continue;
+                }
+                let g = self.child_geo(*s, at);
+                if !paint_of(*s, &g).intersect(covers).is_zero_area() {
+                    return None;
+                }
+            }
+            x = p;
+        }
+        Some(geo.reach)
+    }
+
+    /// Lets go of the live nodes of `area` that are gone or did not change for long; the tiles
+    /// that show the place of one that stays are rendered again with it.
+    fn cool_down(&mut self, area: NodeId) {
+        let frame = self.scroll_layers.frame;
+        let Some(a) = self.scroll_layers.areas.get(&area) else {
+            return;
+        };
+        if a.hot.is_empty() {
+            return;
+        }
+        let hot: Vec<(NodeId, u64)> = a.hot.iter().map(|(n, f)| (*n, *f)).collect();
+        let mut memo = HashMap::new();
+        for (n, last) in hot {
+            let geo = self.geo_now(n, area, &mut memo);
+            let idle = frame.saturating_sub(last) > HOT_IDLE;
+            if geo.is_some() && !idle {
+                continue;
+            }
+            if let Some(a) = self.scroll_layers.areas.get_mut(&area) {
+                a.hot.remove(&n);
+            }
+            // Gone: what took its place was a layout change. Idle: the tiles get it back.
+            if let Some(geo) = geo {
+                self.scroll_layers
+                    .drop_band(area, geo.reach.y0, geo.reach.y1);
             }
         }
     }
@@ -644,33 +1162,7 @@ impl Tree {
 
     /// The content between `top` and `bottom` (as above) may differ from what the tiles hold.
     pub(crate) fn scroll_layer_damage(&mut self, area: NodeId, top: f64, bottom: f64) {
-        let layers = &mut self.scroll_layers;
-        let Some(a) = layers.areas.get_mut(&area) else {
-            return;
-        };
-        let scale = f64::from_bits(a.shape.2);
-        let height = f64::from(a.tile_height);
-        if scale <= 0.0 || height <= 0.0 {
-            return;
-        }
-        let hit: Vec<u32> = a
-            .tiles
-            .keys()
-            .copied()
-            .filter(|i| {
-                let (t0, t1) = (
-                    f64::from(*i) * height / scale,
-                    (f64::from(*i) + 1.0) * height / scale,
-                );
-                t0 < bottom && top < t1
-            })
-            .collect();
-        let win = a.win;
-        for i in hit {
-            if let Some(tile) = a.tiles.remove(&i) {
-                layers.retired.push((win, tile.data_id.clone()));
-            }
-        }
+        self.scroll_layers.drop_band(area, top, bottom);
     }
 
     /// Draws the tiles of scroll area `id` instead of its children, when all that cover the
@@ -738,6 +1230,11 @@ impl Tree {
             area.tile_height = (vh / 2).clamp(256.min(vh), MAX_SIDE);
             layers.retire_all(id);
         }
+        if frame.is_multiple_of(30) {
+            self.cool_down(id);
+        }
+        self.settle_layout(id);
+        let layers = &mut self.scroll_layers;
         let area = layers.areas.get_mut(&id).unwrap();
         if area.seen == area.generation {
             area.stable += 1;
@@ -943,6 +1440,8 @@ impl Tree {
         let xf = Affine::translate((-p.abs.x0 * scale, -(p.abs.y0 + top_logical) * scale))
             * Affine::scale(scale);
         let mut scene = Scene::new();
+        // The nodes drawn live are left out.
+        let skipping = self.scroll_layers.skip_hot.replace(id);
         // Glyphs can reach out of the box of their line: what is drawn near the tile counts.
         self.paint_children_for_layer(
             id,
@@ -953,6 +1452,7 @@ impl Tree {
             &mut scene,
         );
         let layers = &mut self.scroll_layers;
+        layers.skip_hot = skipping;
         layers.painting = false;
         layers.builds.push(Build {
             scene,
@@ -1236,5 +1736,134 @@ mod tests {
             from_tiles >= 60,
             "drawn from tiles in {from_tiles} of 80 steps"
         );
+    }
+    /// Content that keeps changing (a ticking number, a bar that grows, inside boxes that keep
+    /// their size) is drawn live above the tiles: the tiles stay, and the window looks like the
+    /// live content after every change.
+    #[test]
+    fn changing_content_is_drawn_live_above_the_tiles() {
+        FORCED.set(Some(true));
+        let tick = signal(0u32);
+        let mut harness = Harness::with_size(SIZE.0, SIZE.1, move || {
+            scroll(
+                column(
+                    (0..60)
+                        .map(|i| {
+                            let label = if i == 3 {
+                                text(move || format!("{} items", tick.get() * 37 % 1000))
+                                    .style(|s| s.width(120.0))
+                                    .into_any()
+                            } else {
+                                text(format!("Row {i}")).into_any()
+                            };
+                            let bar = container(empty()).style(move |s| {
+                                let w = if i == 5 {
+                                    f64::from(tick.get() * 13 % 100)
+                                } else {
+                                    40.0
+                                };
+                                s.width(w)
+                                    .height(8.0)
+                                    .background(Color::from_rgb8(30, 120, 220))
+                            });
+                            row((
+                                label,
+                                container(bar).style(|s| {
+                                    s.width(100.0).background(Color::from_rgb8(230, 230, 230))
+                                }),
+                            ))
+                            .style(move |s| {
+                                s.height(40.0).gap(8.0).background(if i % 2 == 0 {
+                                    Color::from_rgba8(30, 120, 220, 40)
+                                } else {
+                                    Color::WHITE
+                                })
+                            })
+                            .build()
+                        })
+                        .collect::<Vec<_>>(),
+                )
+                .style(|s| s.gap(0.0)),
+            )
+        });
+        for _ in 0..12 {
+            if frame(&mut harness, 1.0).is_none() {
+                FORCED.set(None);
+                return;
+            }
+        }
+        let mut from_tiles = 0;
+        for step in 1..=40 {
+            tick.set(step);
+            with_tree(|t| t.scroll_layers.counts = Default::default());
+            let tiled = frame(&mut harness, 1.0).unwrap();
+            from_tiles += with_tree(|t| t.scroll_layers.counts.from_tiles);
+            if step % 8 == 0 {
+                FORCED.set(Some(false));
+                let live = frame(&mut harness, 1.0).unwrap();
+                FORCED.set(Some(true));
+                assert_eq!(differs(&tiled, &live), 0, "step {step}");
+            }
+        }
+        let hot = with_tree(|t| {
+            t.scroll_layers
+                .areas
+                .values()
+                .map(|a| a.hot.len())
+                .sum::<usize>()
+        });
+        FORCED.set(None);
+        assert!(hot >= 2, "the ticking label and the bar are live ({hot})");
+        assert!(
+            from_tiles >= 30,
+            "drawn from tiles in {from_tiles} of 40 frames"
+        );
+    }
+
+    /// A row that grows pushes the rows below it down: the tiles below are rendered again, and
+    /// the window looks like the live content.
+    #[test]
+    fn a_row_that_grows_moves_the_rows_below() {
+        FORCED.set(Some(true));
+        let tall = signal(false);
+        let mut harness = Harness::with_size(SIZE.0, SIZE.1, move || {
+            scroll(
+                column(
+                    (0..60)
+                        .map(|i| {
+                            text(format!("Row {i}"))
+                                .style(move |s| {
+                                    s.height(if i == 4 && tall.get() { 90.0 } else { 40.0 })
+                                        .background(if i % 2 == 0 {
+                                            Color::from_rgba8(30, 120, 220, 40)
+                                        } else {
+                                            Color::WHITE
+                                        })
+                                })
+                                .build()
+                        })
+                        .collect::<Vec<_>>(),
+                )
+                .style(|s| s.gap(0.0)),
+            )
+        });
+        for _ in 0..16 {
+            if frame(&mut harness, 1.0).is_none() {
+                FORCED.set(None);
+                return;
+            }
+        }
+        for step in 0..6 {
+            tall.set(step % 2 == 0);
+            for _ in 0..12 {
+                frame(&mut harness, 1.0);
+            }
+            let tiled = frame(&mut harness, 1.0).unwrap();
+            FORCED.set(Some(false));
+            let live = frame(&mut harness, 1.0).unwrap();
+            FORCED.set(Some(true));
+            assert_eq!(differs(&tiled, &live), 0, "step {step}");
+        }
+        FORCED.set(None);
     }
 }
