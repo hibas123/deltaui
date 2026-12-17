@@ -442,6 +442,12 @@ impl Gpu {
         let copy_out = partial
             && format == wgpu::TextureFormat::Rgba8Unorm
             && caps.usages.contains(wgpu::TextureUsages::COPY_DST);
+        if partial && std::env::var_os("DELTAUI_PARTIAL_VERIFY").is_some() {
+            crate::crash::diag!(
+                "deltaui: partial redraws: surface format {format:?}, usages {:?}, copy to the window {copy_out}, verifying {verify}",
+                caps.usages
+            );
+        }
         let config = wgpu::SurfaceConfiguration {
             usage: {
                 let mut usage = wgpu::TextureUsages::RENDER_ATTACHMENT;

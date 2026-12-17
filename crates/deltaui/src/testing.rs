@@ -1115,6 +1115,19 @@ impl Harness {
     }
 }
 
+/// The commands of one frame, by kind (for finding out what the renderer is asked to draw).
+/// `fills`, `strokes` and `clips` count `[rectangles, rounded rectangles, paths]`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SceneStats {
+    pub fills: [u32; 3],
+    pub strokes: [u32; 3],
+    pub clips: [u32; 3],
+    pub glyph_runs: u32,
+    pub glyphs: u32,
+    pub blurred: u32,
+    pub groups: u32,
+}
+
 /// What the scroll tiles did over the frames drawn with
 /// [`render_gpu_tiled`](Harness::render_gpu_tiled), for finding out what keeps content from
 /// being drawn from them.
@@ -1180,6 +1193,42 @@ impl Harness {
             whole: image(whole),
             rects,
         })
+    }
+
+    /// What the window's frame is made of (see [`SceneStats`]).
+    pub fn scene_stats(&mut self) -> SceneStats {
+        use imaging::record::{Clip, Command, Draw, Geometry};
+        self.pump();
+        let win = self.win;
+        let mut scene = Scene::new();
+        with_tree(|t| t.frame_into(win, 1.0, &mut scene));
+        let mut stats = SceneStats::default();
+        let shape = |g: &Geometry, counts: &mut [u32; 3]| match g {
+            Geometry::Rect(_) => counts[0] += 1,
+            Geometry::RoundedRect(_) => counts[1] += 1,
+            Geometry::Path(_) => counts[2] += 1,
+        };
+        for command in scene.commands() {
+            match command {
+                Command::Draw(id) => match scene.draw_op(*id) {
+                    Draw::Fill { shape: g, .. } => shape(g, &mut stats.fills),
+                    Draw::Stroke { shape: g, .. } => shape(g, &mut stats.strokes),
+                    Draw::GlyphRun(run) => {
+                        stats.glyph_runs += 1;
+                        stats.glyphs += run.glyphs.len() as u32;
+                    }
+                    Draw::BlurredRoundedRect(_) => stats.blurred += 1,
+                },
+                Command::PushClip(id) => match scene.clip(*id) {
+                    Clip::Fill { shape: g, .. } | Clip::Stroke { shape: g, .. } => {
+                        shape(g, &mut stats.clips)
+                    }
+                },
+                Command::PushGroup(_) => stats.groups += 1,
+                _ => {}
+            }
+        }
+        stats
     }
 
     /// Forgets the frames [`render_gpu_damaged`](Self::render_gpu_damaged) compares with.

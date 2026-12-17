@@ -10,6 +10,8 @@ pub(crate) struct Stats {
     render: Duration,
     gap_max: Duration,
     gap_sum: Duration,
+    /// The work (scene and render) of each frame of this second, in milliseconds.
+    work: Vec<f32>,
     since: Instant,
 }
 
@@ -27,6 +29,7 @@ impl Stats {
             render: Duration::ZERO,
             gap_max: Duration::ZERO,
             gap_sum: Duration::ZERO,
+            work: Vec::new(),
             since: Instant::now(),
         }
     }
@@ -47,6 +50,8 @@ impl Stats {
         self.scene += scene;
         self.render += render;
         self.gap_sum += gap;
+        self.work
+            .push(((scene + render).as_secs_f64() * 1000.0) as f32);
         self.gap_max = self.gap_max.max(gap);
         let elapsed = self.since.elapsed();
         if elapsed < Duration::from_secs(1) {
@@ -54,6 +59,14 @@ impl Stats {
         }
         let n = self.frames.max(1) as f64;
         let ms = |d: Duration| d.as_secs_f64() * 1000.0 / n;
+        self.work.sort_by(f32::total_cmp);
+        let at = |q: f64| self.work[((self.work.len() - 1) as f64 * q).round() as usize];
+        let work = format!(
+            " | work p50 {:.2} p95 {:.2} max {:.2} ms",
+            at(0.5),
+            at(0.95),
+            at(1.0)
+        );
         // `render` is encoding, submitting and presenting together (with the wait for the
         // surface); they aren't timed apart.
         // Scroll-cache sections drawn in these frames, by outcome; nothing for apps without any.
@@ -88,7 +101,7 @@ impl Stats {
             )
         };
         let line = format!(
-            "deltaui {}: {} frames/s | per frame: scene {:.2} ms, render {:.2} ms | frame gap avg {:.1} max {:.1} ms{cache}{tiles}{areas}",
+            "deltaui {}: {} frames/s | per frame: scene {:.2} ms, render {:.2} ms | frame gap avg {:.1} max {:.1} ms{work}{cache}{tiles}{areas}",
             renderer(),
             (n / elapsed.as_secs_f64()).round() as u32,
             ms(self.scene),

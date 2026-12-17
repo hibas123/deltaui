@@ -58,7 +58,7 @@ def start(dev, package, page, extras):
     cmd = ["am", "start", "-W", "-n", f"{package}/dev.hibas.deltaui.gallery.MainActivity",
            "--es", "env_DELTAUI_PAGE", page]
     # Settings for an experiment (`VELLO_NO_OP_CACHE=1`) go along to the app.
-    extras = {**extras, **{k: os.environ[k] for k in ("VELLO_NO_OP_CACHE", "DELTAUI_CACHE", "DELTAUI_SCROLL_LAYER", "DELTAUI_NO_DIRECT", "DELTAUI_SCROLL_LAYER_TRACE") if k in os.environ}}
+    extras = {**extras, **{k: os.environ[k] for k in ("VELLO_NO_OP_CACHE", "DELTAUI_CACHE", "DELTAUI_SCROLL_LAYER", "DELTAUI_NO_DIRECT", "DELTAUI_SCROLL_LAYER_TRACE", "DELTAUI_PARTIAL", "DELTAUI_PARTIAL_VERIFY", "DELTAUI_LIVE") if k in os.environ}}
     for k, v in extras.items():
         cmd += ["--es", f"env_{k}", str(v)]
     out = dev.sh(*cmd)

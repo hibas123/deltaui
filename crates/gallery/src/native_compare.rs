@@ -16,8 +16,9 @@
 //! The process exits after the idle phase.
 
 use crate::compare_pages::{
-    LIVE_TICKS_PER_SECOND, SCROLL_RANGE, form_section, inventory_row, live_chart, live_heat,
-    live_tick, live_tiles, maybe_cached, message_row, scroll_target,
+    LIVE_TICKS_PER_SECOND, SCROLL_RANGE, form_section, inventory_row, live_cards, live_chart,
+    live_heat, live_shapes, live_text, live_tick, live_tiles, maybe_cached, message_row,
+    scroll_target,
 };
 use deltaui::low_level::with_tree;
 use deltaui::prelude::*;
@@ -177,6 +178,26 @@ fn page(name: String) -> impl View {
         "heatmap" => {
             let cells = (0..800).map(|i| signal(i % 100)).collect::<Vec<_>>();
             ("Heat map", live_heat(&cells).build(), Some(cells))
+        }
+        "anim" | "anim-cached" => {
+            let ticks = vec![signal(0usize)];
+            (
+                "Cards",
+                live_cards(&ticks, name == "anim-cached").build(),
+                Some(ticks),
+            )
+        }
+        "text" => {
+            let ticks = vec![signal(0usize)];
+            ("Text", live_text(&ticks).build(), Some(ticks))
+        }
+        other if other.starts_with("shapes-") => {
+            let ticks = vec![signal(0usize)];
+            (
+                "Shapes",
+                live_shapes(&other["shapes-".len()..], &ticks).build(),
+                Some(ticks),
+            )
         }
         other => panic!("DELTAUI_COMPARE: unknown scenario {other:?}"),
     };

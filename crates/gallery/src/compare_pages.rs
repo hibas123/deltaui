@@ -294,6 +294,93 @@ pub(crate) fn live_heat(cells: &[Signal<usize>]) -> impl View {
     grid.style(|s| s.width(900.0).gap(2.0))
 }
 
+/// A grid of 600 equal shapes (36 × 20 px, 4 px apart), redrawn with every tick, to time what
+/// the renderer needs for one kind of shape: `rect`, `rrect` (rounded rectangle, radius 6),
+/// `path` (the same rounded rectangle as a path), and the same three stroked (`s…`); `none`
+/// draws only the background. The first signal counts the ticks.
+pub(crate) fn live_shapes(kind: &str, ticks: &[Signal<usize>]) -> impl View + use<> {
+    let tick = ticks[0];
+    let kind = kind.to_owned();
+    let draw = move |p: &mut deltaui::draw::Painter<'_>, size: deltaui::kurbo::Size| {
+        use deltaui::kurbo::{Rect, RoundedRect, Shape, Stroke};
+        let t = tick.get();
+        p.fill_rect(Rect::from_origin_size((0.0, 0.0), size), rgb(241, 245, 249));
+        if kind == "none" {
+            return;
+        }
+        let stroke = Stroke::new(1.0);
+        for i in 0..600usize {
+            let (x, y) = ((i % 30) as f64 * 40.0 + 4.0, (i / 30) as f64 * 24.0 + 4.0);
+            let rect = Rect::new(x, y, x + 36.0, y + 20.0);
+            let color = rgb(37, 99, 235).with_alpha(0.3 + 0.7 * (((i + t) % 10) as f32 / 10.0));
+            let rounded = RoundedRect::from_rect(rect, 6.0);
+            match kind.as_str() {
+                "rect" => p.fill_rect(rect, color),
+                "rrect" => p.fill(rounded, color).draw(),
+                "path" => p.fill(rounded.to_path(0.1), color).draw(),
+                "srect" => p.stroke(rect, &stroke, color).draw(),
+                "srrect" => p.stroke(rounded, &stroke, color).draw(),
+                "spath" => p.stroke(rounded.to_path(0.1), &stroke, color).draw(),
+                other => panic!("unknown shape {other}"),
+            }
+        }
+    };
+    deltaui::canvas(draw).style(|s| s.size(1200.0, 600.0))
+}
+
+/// 40 rows of 4 labels (about 25 letters each, 4000 glyphs); their colour changes with every tick,
+/// so every frame draws all of the text again. The first signal counts the ticks.
+pub(crate) fn live_text(ticks: &[Signal<usize>]) -> impl View + use<> {
+    let tick = ticks[0];
+    column(
+        (0..40)
+            .map(|row| {
+                deltaui::row(
+                    (0..4)
+                        .map(|col| {
+                            text(format!("Label {row}.{col}: the quick brown fox"))
+                                .font_size(13.0)
+                                .style(move |s| {
+                                    let v = ((row + col + tick.get()) % 5) as u8 * 20;
+                                    s.color(rgb(20 + v, 30 + v, 60 + v)).width(290.0)
+                                })
+                                .into_any()
+                        })
+                        .collect::<Vec<_>>(),
+                )
+                .into_any()
+            })
+            .collect::<Vec<_>>(),
+    )
+    .style(|s| s.gap(2.0).padding(4.0))
+}
+
+/// Five form cards whose opacity and position change with every tick (a page transition, or
+/// every card fading in and out), drawn live or, with `cached`, as snapshots that only move and
+/// fade. The first signal counts the ticks.
+pub(crate) fn live_cards(ticks: &[Signal<usize>], cached: bool) -> impl View + use<> {
+    let tick = ticks[0];
+    column(
+        (0..5)
+            .map(|i| {
+                let card = container(form_card(i)).style(move |s| {
+                    let t = tick.get() as f64 * 0.15 + i as f64;
+                    s.height(200.0)
+                        .fill_width()
+                        .padding_each(4.0, 12.0, 4.0, 12.0)
+                        .opacity((0.7 + 0.3 * t.sin()) as f32)
+                        .translate(10.0 * (t * 0.7).cos(), 0.0)
+                });
+                if cached {
+                    card.cached().into_any()
+                } else {
+                    card.into_any()
+                }
+            })
+            .collect::<Vec<_>>(),
+    )
+}
+
 /// `row` as a `.cached()` section when `on` (the same pixels: the page background behind it is the
 /// same colour), so a benchmark can compare drawing live with drawing from a snapshot.
 pub(crate) fn maybe_cached(row: impl View + 'static, on: bool) -> deltaui::AnyView {
