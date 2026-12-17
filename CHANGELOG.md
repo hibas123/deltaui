@@ -4,7 +4,10 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
-## Unreleased
+## 0.6.34 - 2026-12-17
+
+### Added
+- `DELTAUI_FRAME_STATS` also prints the percentiles of the work per frame (`work p50 / p95 / max`), and `Harness::scene_stats()` counts what a frame's scene is made of (fills, strokes, glyph runs, clips, layers), for measuring what a page costs.
 
 ### Changed
 - New text that takes the same room as the old (a counter, a clock, a price in tabular digits; text that does not wrap) no longer lays out the tree again: only the text is drawn again, and scroll tiles see a paint change instead of a layout change. A live dashboard needs about 20 % less scene time on a phone (the gallery's benchmark page: 4.3 to 3.35 ms on a Snapdragon 888) and about half as much on the desktop.
