@@ -58,6 +58,7 @@ pub mod icons;
 pub mod ime;
 mod open_file;
 pub use ime::{Autofill, Capitalize, InputKind};
+mod damage;
 mod incoming;
 mod input;
 mod intent;

@@ -16,6 +16,8 @@ pub(crate) use gpu::{QuadFallback, QuadLayers};
 #[cfg(all(feature = "testing", not(target_arch = "wasm32")))]
 pub(crate) use gpu::offscreen;
 #[cfg(all(feature = "testing", not(target_arch = "wasm32")))]
+pub(crate) use gpu::offscreen_damaged;
+#[cfg(all(feature = "testing", not(target_arch = "wasm32")))]
 pub(crate) use gpu::offscreen_with_tiles;
 
 use imaging::filter::FilterEffectsRef;
@@ -212,6 +214,9 @@ pub(crate) struct Sink<B: Backend> {
     clips: Vec<LazyClip>,
     /// The layers each open group pushed (a chain of filters is one layer per filter).
     groups: Vec<u32>,
+    /// Only this part of the device is drawn (see `crate::damage`): a run of glyphs that lies
+    /// outside is skipped before it is shaped into the scene.
+    cull: Option<Rect>,
     /// The extra paint transform of the image brush resolved last.
     image_scale: Affine,
     /// The glyphs of a run, collected (`glifo` wants to go over them more than once).
@@ -226,9 +231,15 @@ impl<B: Backend> Sink<B> {
             error: None,
             clips: Vec::new(),
             groups: Vec::new(),
+            cull: None,
             image_scale: Affine::IDENTITY,
             glyphs: Vec::new(),
         }
+    }
+
+    /// From now on only `rect` (device pixels) is drawn, or everything (`None`).
+    pub(crate) fn cull_to(&mut self, rect: Option<Rect>) {
+        self.cull = rect;
     }
 
     /// The first error, or one for stacks left open; and the backend back.
@@ -657,6 +668,40 @@ impl<B: Backend> PaintSink for Sink<B> {
         if self.error.is_some() {
             return;
         }
+        self.glyphs.clear();
+        self.glyphs.extend(glyphs.map(|glyph| Glyph {
+            id: glyph.id,
+            x: glyph.x,
+            y: glyph.y,
+        }));
+        if let Some(cull) = self.cull {
+            let Some(first) = self.glyphs.first() else {
+                return;
+            };
+            let (mut x0, mut y0, mut x1, mut y1) = (first.x, first.y, first.x, first.y);
+            for g in &self.glyphs {
+                (x0, y0, x1, y1) = (x0.min(g.x), y0.min(g.y), x1.max(g.x), y1.max(g.y));
+            }
+            let em = f64::from(run.font_size);
+            let extra = if run.glyph_transform.is_some() {
+                em
+            } else {
+                0.0
+            } + run.font_embolden.x.max(run.font_embolden.y) * em
+                + match run.style {
+                    GlyphStyle::Fill => 0.0,
+                    GlyphStyle::Stroke(s) => s.width * s.miter_limit.max(2.0),
+                };
+            let origins = Rect::new(x0.into(), y0.into(), x1.into(), y1.into());
+            let bounds = crate::damage::glyphs_bounds(&run.transform, origins, em, extra);
+            if bounds.x1 <= cull.x0
+                || bounds.x0 >= cull.x1
+                || bounds.y1 <= cull.y0
+                || bounds.y0 >= cull.y1
+            {
+                return;
+            }
+        }
         let Some(paint) = self.brush_to_paint(run.brush, run.composite) else {
             return;
         };
@@ -665,12 +710,6 @@ impl<B: Backend> PaintSink for Sink<B> {
         let behind = crate::text_blend::background_of(run.brush_transform);
         let coverage = behind.and_then(|b| crate::text_blend::table(run.brush, b));
         let brush_transform = run.brush_transform.filter(|_| behind.is_none());
-        self.glyphs.clear();
-        self.glyphs.extend(glyphs.map(|glyph| Glyph {
-            id: glyph.id,
-            x: glyph.x,
-            y: glyph.y,
-        }));
         // The bounds of a run are not known here: the clips that are still lazy are pushed.
         let pushed = self.push_pending(None).unwrap_or(0);
         self.backend.set_transform(run.transform);

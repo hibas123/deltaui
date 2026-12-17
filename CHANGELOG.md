@@ -4,6 +4,11 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## Unreleased
+
+### Added
+- Partial redraws on the GPU renderer (opt-in: `DELTAUI_PARTIAL=1`): a frame is compared with the one before from their scenes (`damage.rs`), and only the rectangles that differ are drawn, into a texture that keeps the last frame and is copied to the window. A change the tree does not know of can't be missed, since what is compared is what is drawn; frames with filters or masks, a new size or more than half of the window changing are drawn whole. Off by default: a frame that changes everything (scrolling) costs the extra copy.
+
 ## 0.6.31 - 2026-12-17
 
 ### Changed

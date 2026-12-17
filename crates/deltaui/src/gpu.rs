@@ -28,6 +28,11 @@ pub(crate) struct Gpu {
     renderer: crate::render::GpuRenderer,
     pub(crate) adapter_name: String,
     errors: DeviceErrors,
+    /// Draws only what changed since the last frame into `target_view`, which keeps it
+    /// (`DELTAUI_PARTIAL=1`; see `crate::damage`).
+    partial: bool,
+    /// The last frame, to see what changed.
+    previous: crate::damage::Previous,
 }
 
 /// The errors wgpu reports for a device. Without a handler wgpu panics on the first one (a
@@ -68,6 +73,7 @@ fn make_target(device: &wgpu::Device, w: u32, h: u32) -> wgpu::TextureView {
         usage: wgpu::TextureUsages::STORAGE_BINDING
             | wgpu::TextureUsages::TEXTURE_BINDING
             | wgpu::TextureUsages::COPY_DST
+            | wgpu::TextureUsages::COPY_SRC
             | wgpu::TextureUsages::RENDER_ATTACHMENT,
         format: wgpu::TextureFormat::Rgba8Unorm,
         view_formats: &[],
@@ -358,8 +364,12 @@ impl Gpu {
                     .copied()
                     .find(|f| *f == wgpu::TextureFormat::Bgra8Unorm)
             })?;
+        // A swap chain image holds a frame from before the last one: only a texture of our own
+        // keeps the last frame.
+        let partial = std::env::var("DELTAUI_PARTIAL").is_ok_and(|v| v == "1");
         let direct = format == wgpu::TextureFormat::Rgba8Unorm
-            && std::env::var_os("DELTAUI_NO_DIRECT").is_none();
+            && std::env::var_os("DELTAUI_NO_DIRECT").is_none()
+            && !partial;
         let alpha_mode = if transparent {
             caps.alpha_modes
                 .iter()
@@ -375,8 +385,17 @@ impl Gpu {
         } else {
             wgpu::CompositeAlphaMode::Auto
         };
+        // The last frame is copied to the swap chain image, not drawn again, where the formats
+        // are the same (the target is `Rgba8Unorm`).
+        let copy_out = partial
+            && format == wgpu::TextureFormat::Rgba8Unorm
+            && caps.usages.contains(wgpu::TextureUsages::COPY_DST);
         let config = wgpu::SurfaceConfiguration {
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            usage: if copy_out {
+                wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_DST
+            } else {
+                wgpu::TextureUsages::RENDER_ATTACHMENT
+            },
             format,
             width: size.0.max(1),
             height: size.1.max(1),
@@ -419,6 +438,8 @@ impl Gpu {
             blitter,
             renderer,
             errors,
+            partial,
+            previous: Default::default(),
         })
     }
 
@@ -426,6 +447,7 @@ impl Gpu {
         self.config.width = size.0.max(1);
         self.config.height = size.1.max(1);
         self.surface.configure(&self.device, &self.config);
+        self.previous.forget();
         if self.target_view.is_some() {
             self.target_view = Some(make_target(
                 &self.device,
@@ -455,6 +477,7 @@ impl Gpu {
                 // Outdated or lost (a resize storm): set it up again and draw the frame then,
                 // or the window shows the old one until the next event.
                 self.surface.configure(&self.device, &self.config);
+                self.previous.forget();
                 window.request_redraw();
                 return Ok(());
             }
@@ -473,22 +496,43 @@ impl Gpu {
         let frame_view = frame
             .texture
             .create_view(&wgpu::TextureViewDescriptor::default());
-        self.renderer
-            .render_encode(
-                scene,
-                self.target_view.as_ref().unwrap_or(&frame_view),
-                w,
-                h,
-                &mut enc,
-            )
-            .map_err(|e| e.to_string())?;
+        let target = self.target_view.as_ref().unwrap_or(&frame_view);
+        let rects = if self.partial && self.target_view.is_some() {
+            self.previous.diff(scene, (w, h))
+        } else {
+            None
+        };
+        let drawn = match &rects {
+            Some(rects) => self
+                .renderer
+                .render_encode_damage(scene, target, w, h, &mut enc, rects),
+            None => self.renderer.render_encode(scene, target, w, h, &mut enc),
+        };
+        if let Err(e) = drawn {
+            self.previous.forget();
+            return Err(e.to_string());
+        }
         #[cfg(target_os = "android")]
         if crate::android::cover_pending() {
             crate::android::mark("render: vello done");
         }
         if let Some(target) = &self.target_view {
-            self.blitter
-                .copy(&self.device, &mut enc, target, &frame_view);
+            if self.config.usage.contains(wgpu::TextureUsages::COPY_DST)
+                && target.texture().format() == frame.texture.format()
+            {
+                enc.copy_texture_to_texture(
+                    target.texture().as_image_copy(),
+                    frame.texture.as_image_copy(),
+                    wgpu::Extent3d {
+                        width: w.min(self.config.width),
+                        height: h.min(self.config.height),
+                        depth_or_array_layers: 1,
+                    },
+                );
+            } else {
+                self.blitter
+                    .copy(&self.device, &mut enc, target, &frame_view);
+            }
         }
         self.queue.submit([enc.finish()]);
         self.renderer.evict();

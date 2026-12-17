@@ -78,6 +78,8 @@ pub struct Harness {
     /// The window each modal window belongs to.
     modal_parents: std::collections::HashMap<crate::window::WindowKey, crate::window::WindowKey>,
     exited: bool,
+    /// The next `render_gpu_damaged` starts from an empty texture.
+    damage_reset: bool,
 }
 
 impl Harness {
@@ -154,6 +156,7 @@ impl Harness {
             others: Vec::new(),
             modal_parents: Default::default(),
             exited: false,
+            damage_reset: true,
         };
         h.pump();
         h
@@ -1133,6 +1136,19 @@ thread_local! {
     static TILE_TOTALS: std::cell::Cell<TileCounts> = std::cell::Cell::new(TileCounts::default());
 }
 
+/// How a frame drawn from the rectangles that changed compares with the same frame drawn whole
+/// (see [`Harness::render_gpu_damaged`]).
+#[derive(Clone, Debug)]
+pub struct DamagedFrame {
+    /// The frame drawn into a texture that kept the one before, from what changed.
+    pub partial: RgbaImage,
+    /// The same frame drawn whole.
+    pub whole: RgbaImage,
+    /// How many rectangles were drawn; `None`: the whole frame was (nothing to compare with, or
+    /// too much changed).
+    pub rects: Option<usize>,
+}
+
 impl Harness {
     /// What the scroll tiles did since the last call (see [`TileCounts`]).
     pub fn take_tile_counts(&mut self) -> TileCounts {
@@ -1142,6 +1158,34 @@ impl Harness {
     /// Scroll tiles on or off for this thread, whatever the environment says (`None`: as it says).
     pub fn force_scroll_tiles(&mut self, on: Option<bool>) {
         crate::scroll_layer::force(on);
+    }
+
+    /// Draws the next frame twice on the GPU: whole, and into a texture that holds the frames
+    /// before it, from the rectangles that changed (the way a window is drawn). Call it for every
+    /// frame of a sequence; `None` where there is no GPU adapter.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn render_gpu_damaged(&mut self) -> Option<DamagedFrame> {
+        self.pump();
+        let (w, h) = self.size;
+        let win = self.win;
+        let mut scene = Scene::new();
+        with_tree(|t| t.frame_into(win, 1.0, &mut scene));
+        let whole = crate::render::offscreen(&scene, w, h)?.expect("GPU rendering failed");
+        let reset = std::mem::take(&mut self.damage_reset);
+        let (pixels, rects) =
+            crate::render::offscreen_damaged(&scene, w, h, reset)?.expect("GPU rendering failed");
+        let image = |p: Vec<u8>| RgbaImage::from_vec(w.max(1), h.max(1), p).expect("invalid image");
+        Some(DamagedFrame {
+            partial: image(pixels),
+            whole: image(whole),
+            rects,
+        })
+    }
+
+    /// Forgets the frames [`render_gpu_damaged`](Self::render_gpu_damaged) compares with.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn forget_damage_history(&mut self) {
+        self.damage_reset = true;
     }
 
     /// Scrolls the scroll area `id` to `(x, y)`.

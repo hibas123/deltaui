@@ -6,16 +6,20 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use imaging::record::{Scene, replay};
-use imaging::{AppliedMaskRef, GlyphRunRef};
+use imaging::{AppliedMaskRef, ClipRef, GeometryRef, GlyphRunRef, PaintSink};
 use kurbo::{Affine, BezPath, Rect, Stroke};
 use peniko::{BlendMode, Fill, ImageBrush, ImageData};
 use vello_common::TextureId;
 use vello_common::filter_effects::Filter as VelloFilter;
+use vello_common::geometry::RectU16;
 use vello_common::mask::Mask;
 use vello_common::paint::{Image, ImageSource, PaintType, TextureRegion};
 use vello_common::strip_generator::CoverageTable;
 use vello_cpu::Glyph;
-use vello_gpu::{MemorySettings, RenderOptions, RenderSettings, RenderTarget, RenderTargetConfig};
+use vello_gpu::{
+    ClearSettings, MemorySettings, RenderOptions, RenderSettings, RenderTarget, RenderTargetConfig,
+    TargetInit,
+};
 
 use super::{Backend, Error, Sink, draw_run};
 
@@ -615,6 +619,38 @@ impl GpuRenderer {
         )
     }
 
+    /// Draws only `rects` (device pixels, whole numbers, inside the target) of `scene` into
+    /// `view`, which keeps what it held: the rest of it must be what the scene draws there
+    /// (see `crate::damage`).
+    pub(crate) fn render_encode_damage(
+        &mut self,
+        scene: &Scene,
+        view: &wgpu::TextureView,
+        width: u32,
+        height: u32,
+        encoder: &mut wgpu::CommandEncoder,
+        rects: &[Rect],
+    ) -> Result<(), Error> {
+        if rects.is_empty() {
+            return Ok(());
+        }
+        let cleared: Vec<RectU16> = rects
+            .iter()
+            .map(|r| RectU16 {
+                x0: r.x0.max(0.0) as u16,
+                y0: r.y0.max(0.0) as u16,
+                x1: r.x1.min(f64::from(width)) as u16,
+                y1: r.y1.min(f64::from(height)) as u16,
+            })
+            .collect();
+        let mut options = RenderOptions::default();
+        options.target_init = TargetInit::Clear(ClearSettings::Rects {
+            color: peniko::color::AlphaColor::TRANSPARENT,
+            rects: &cleared,
+        });
+        self.render_encode_inner(scene, view, width, height, encoder, options, Some(rects))
+    }
+
     fn render_encode_with_options(
         &mut self,
         scene: &Scene,
@@ -623,6 +659,20 @@ impl GpuRenderer {
         height: u32,
         encoder: &mut wgpu::CommandEncoder,
         options: RenderOptions<'_>,
+    ) -> Result<(), Error> {
+        self.render_encode_inner(scene, view, width, height, encoder, options, None)
+    }
+
+    #[allow(clippy::too_many_arguments)] // The two public ways in differ in these two only.
+    fn render_encode_inner(
+        &mut self,
+        scene: &Scene,
+        view: &wgpu::TextureView,
+        width: u32,
+        height: u32,
+        encoder: &mut wgpu::CommandEncoder,
+        options: RenderOptions<'_>,
+        damage: Option<&[Rect]>,
     ) -> Result<(), Error> {
         #[cfg(all(target_arch = "wasm32", feature = "bench-raster"))]
         use crate::web_frame_profile::{self, Phase, Span};
@@ -648,7 +698,23 @@ impl GpuRenderer {
             queue: &self.queue,
         };
         let mut sink = Sink::new(backend, self.tolerance);
-        replay(scene, &mut sink);
+        match damage {
+            None => replay(scene, &mut sink),
+            // One pass over the scene per rectangle, clipped to it: what lies outside of every
+            // rectangle is not drawn at all (the sink skips draws outside a clip's box).
+            Some(rects) => {
+                for rect in rects {
+                    sink.cull_to(Some(*rect));
+                    sink.push_clip(ClipRef::Fill {
+                        transform: Affine::IDENTITY,
+                        shape: GeometryRef::Rect(*rect),
+                        fill_rule: Fill::NonZero,
+                    });
+                    replay(scene, &mut sink);
+                    sink.pop_clip();
+                }
+            }
+        }
         let result = sink.finish().1;
         #[cfg(all(target_arch = "wasm32", feature = "bench-raster"))]
         drop(replay_profile);
@@ -903,6 +969,16 @@ impl GpuRenderer {
         });
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         render(self, &view, w, h)?;
+        self.read_texture(&texture, w, h)
+    }
+
+    /// The pixels of an `Rgba8Unorm` texture (straight alpha).
+    fn read_texture(&mut self, texture: &wgpu::Texture, w: u32, h: u32) -> Result<Vec<u8>, Error> {
+        let size = wgpu::Extent3d {
+            width: w,
+            height: h,
+            depth_or_array_layers: 1,
+        };
         let row = (w * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
         let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("deltaui readback"),
@@ -964,5 +1040,74 @@ fn has_bitmap_glyph(run: &GlyphRunRef<'_>, glyphs: &[Glyph]) -> bool {
     glyphs.iter().any(|glyph| {
         let id = GlyphId::new(glyph.id);
         strikes.glyph_for_size(size, id).is_some() && outlines.get(id).is_none()
+    })
+}
+
+/// Draws `scene` into a texture that keeps the frames drawn before it (`reset` starts again),
+/// from the rectangles that differ from the frame before (`crate::damage`) where there are some,
+/// and reads the texture back; also how many rectangles were drawn (`None`: the whole frame).
+/// `None` without a GPU adapter. Drawn like this or whole, a frame must be the same pixels.
+#[cfg(all(feature = "testing", not(target_arch = "wasm32")))]
+pub(crate) fn offscreen_damaged(
+    scene: &Scene,
+    width: u32,
+    height: u32,
+    reset: bool,
+) -> Option<Result<(Vec<u8>, Option<usize>), Error>> {
+    use std::cell::RefCell;
+    struct Kept {
+        texture: wgpu::Texture,
+        previous: crate::damage::Previous,
+        size: (u32, u32),
+    }
+    thread_local! {
+        static KEPT: &'static RefCell<Option<Kept>> = Box::leak(Box::new(RefCell::new(None)));
+    }
+    with_offscreen_gpu(|gpu| {
+        let (w, h) = (width.max(1), height.max(1));
+        KEPT.with(|kept| {
+            let mut kept = kept.borrow_mut();
+            if reset || kept.as_ref().is_none_or(|k| k.size != (w, h)) {
+                let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
+                    label: Some("deltaui damaged"),
+                    size: wgpu::Extent3d {
+                        width: w,
+                        height: h,
+                        depth_or_array_layers: 1,
+                    },
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format: wgpu::TextureFormat::Rgba8Unorm,
+                    usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                        | wgpu::TextureUsages::TEXTURE_BINDING
+                        | wgpu::TextureUsages::COPY_SRC,
+                    view_formats: &[],
+                });
+                *kept = Some(Kept {
+                    texture,
+                    previous: Default::default(),
+                    size: (w, h),
+                });
+            }
+            let kept = kept.as_mut().unwrap();
+            let view = kept
+                .texture
+                .create_view(&wgpu::TextureViewDescriptor::default());
+            let rects = kept.previous.diff(scene, (w, h));
+            let mut encoder = gpu
+                .device
+                .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+            match &rects {
+                Some(rects) => gpu.render_encode_damage(scene, &view, w, h, &mut encoder, rects)?,
+                None => gpu.render_encode(scene, &view, w, h, &mut encoder)?,
+            }
+            gpu.submit(encoder);
+            gpu.evict();
+            Ok((
+                gpu.read_texture(&kept.texture, w, h)?,
+                rects.map(|r| r.len()),
+            ))
+        })
     })
 }
