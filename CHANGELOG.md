@@ -4,6 +4,11 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## Unreleased
+
+### Changed
+- Partial redraws hash what they compare with a fast hasher instead of SipHash (about 5 % of the CPU time of a frame with many small boxes), and line charts with a dense line (points a few pixels apart) use bevel joins, which cost about 15 % less to draw and look the same.
+
 ## 0.6.32 - 2026-12-17
 
 ### Added

@@ -17,7 +17,7 @@
 //! (a mask, a filter) or that changes more than half of the window is drawn whole.
 
 use std::collections::HashMap;
-use std::hash::Hasher;
+use std::hash::{BuildHasherDefault, Hasher};
 
 use imaging::record::{Clip, Command, Draw, Geometry, Scene};
 use kurbo::{Affine, BezPath, PathEl, Rect, Shape};
@@ -44,6 +44,60 @@ struct Cells {
     cells: Vec<Cell>,
     /// A mask or a filter: the changes can't be bounded.
     unbounded: bool,
+}
+
+/// A fast hasher for what is compared here (floats' bits, small numbers): the standard one
+/// (SipHash) is built against hostile input and cost a twentieth of the frame's CPU time. The
+/// hash only picks candidates; equal keys are compared in full.
+#[derive(Default)]
+struct Fx(u64);
+
+impl Fx {
+    const K: u64 = 0xf135_7aea_2e62_a9c5;
+
+    #[inline]
+    fn add(&mut self, v: u64) {
+        self.0 = (self.0.rotate_left(5) ^ v).wrapping_mul(Self::K);
+    }
+}
+
+impl Hasher for Fx {
+    #[inline]
+    fn write(&mut self, bytes: &[u8]) {
+        let (words, rest) = bytes.as_chunks::<8>();
+        for w in words {
+            self.add(u64::from_le_bytes(*w));
+        }
+        for b in rest {
+            self.add(u64::from(*b));
+        }
+    }
+
+    #[inline]
+    fn write_u8(&mut self, v: u8) {
+        self.add(u64::from(v));
+    }
+
+    #[inline]
+    fn write_u32(&mut self, v: u32) {
+        self.add(u64::from(v));
+    }
+
+    #[inline]
+    fn write_u64(&mut self, v: u64) {
+        self.add(v);
+    }
+
+    #[inline]
+    fn write_usize(&mut self, v: usize) {
+        self.add(v as u64);
+    }
+
+    #[inline]
+    fn finish(&self) -> u64 {
+        // The last multiplication leaves the entropy in the high bits.
+        self.0 ^ (self.0 >> 32)
+    }
 }
 
 fn mix(h: &mut impl Hasher, v: f64) {
@@ -284,7 +338,7 @@ impl Cells {
                 Command::PushClip(id) => {
                     let clip = scene.clip(*id);
                     let (outer, ctx) = *stack.last().unwrap();
-                    let mut h = std::hash::DefaultHasher::new();
+                    let mut h = Fx::default();
                     h.write_u64(ctx);
                     hash_clip(&mut h, clip);
                     stack.push((intersect(outer, clip_bounds(clip)), h.finish()));
@@ -298,7 +352,7 @@ impl Cells {
                         unbounded = true;
                     }
                     let (mut outer, ctx) = *stack.last().unwrap();
-                    let mut h = std::hash::DefaultHasher::new();
+                    let mut h = Fx::default();
                     h.write_u64(ctx);
                     h.write_u8(9);
                     h.write_u32(group.composite.alpha.to_bits());
@@ -318,7 +372,7 @@ impl Cells {
                 Command::Draw(id) => {
                     let draw = scene.draw_op(*id);
                     let (outer, ctx) = *stack.last().unwrap();
-                    let mut h = std::hash::DefaultHasher::new();
+                    let mut h = Fx::default();
                     h.write_u64(ctx);
                     let bounds = intersect(outer, draw_bounds(draw, &mut h));
                     if bounds.is_zero_area() {
@@ -387,7 +441,8 @@ impl Previous {
 
 fn compare(old: (&Scene, &Cells), new: (&Scene, &Cells), size: (u32, u32)) -> Option<Vec<Rect>> {
     // Which cell of the old frame each cell of the new one is.
-    let mut by_key: HashMap<u64, Vec<usize>> = HashMap::with_capacity(old.1.cells.len());
+    let mut by_key: HashMap<u64, Vec<usize>, BuildHasherDefault<Fx>> =
+        HashMap::with_capacity_and_hasher(old.1.cells.len(), BuildHasherDefault::default());
     for (i, cell) in old.1.cells.iter().enumerate() {
         by_key.entry(cell.key).or_default().push(i);
     }

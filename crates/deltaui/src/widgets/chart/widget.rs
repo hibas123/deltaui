@@ -551,11 +551,15 @@ impl ChartState {
                 painter.fill(&fill, color.with_alpha(0.18)).draw();
             }
             let width = if spark { 1.5 } else { 2.0 };
+            // A dense line has no corners to round (the points are a few pixels apart), and a
+            // round join costs a third more strip generation than a bevel.
+            let dense = points.len() > 8
+                && (points[points.len() - 1].x - points[0].x).abs() < 4.0 * points.len() as f64;
             painter
                 .stroke(
                     &line,
                     &Stroke::new(width)
-                        .with_join(Join::Round)
+                        .with_join(if dense { Join::Bevel } else { Join::Round })
                         .with_caps(Cap::Round),
                     color,
                 )
