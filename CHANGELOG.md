@@ -4,7 +4,7 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
-## Unreleased
+## 0.6.33 - 2026-12-17
 
 ### Added
 - Partial redraws in the browser (WebGPU and WebGL2 canvas), the same policy as on the desktop (one shared `Presenter`): on by default, `?partial=off` turns them off, `?partial=verify` draws every frame a second time and logs to the console whether it is identical. A live dashboard costs about 20 % less GPU time in Chrome; scrolling pages are unchanged.
