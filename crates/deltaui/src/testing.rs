@@ -1012,6 +1012,14 @@ impl Harness {
         }
     }
 
+    /// Like [`scroll_wheel`](Self::scroll_wheel), for a mouse wheel that moves in notches: scroll
+    /// areas glide to where it leads instead of jumping (let the time pass with
+    /// [`animate`](Self::animate)).
+    pub fn scroll_wheel_notch(&mut self, dx: f64, dy: f64) {
+        input::wheel_notched(self.win, self.mouse.x, self.mouse.y, dx, dy);
+        self.pump();
+    }
+
     pub fn scroll_wheel_with(&mut self, dx: f64, dy: f64, modifiers: Modifiers) {
         let m = Mods {
             shift: modifiers.shift(),

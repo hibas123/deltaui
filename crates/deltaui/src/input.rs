@@ -905,13 +905,16 @@ impl Tree {
     }
 
     /// Scrolls the nearest scroll area under the pointer, or calls the nearest wheel handler.
+    ///
+    /// `smooth`: the wheel moves in notches (a mouse), so a scroll area glides to where it
+    /// leads instead of jumping (see `smooth_scroll`).
     pub(crate) fn route_wheel(
         &mut self,
         win: WinId,
         x: f64,
         y: f64,
-        dx: f64,
-        dy: f64,
+        (dx, dy): (f64, f64),
+        smooth: bool,
         calls: &mut Vec<Call>,
     ) -> bool {
         // Layers are tried from the top: a layer that has nothing to scroll under the pointer
@@ -942,7 +945,7 @@ impl Tree {
         starts.push((hits, true));
         for (hits, blocks) in starts {
             for hit in hits {
-                if self.wheel_from(Some(hit), x, y, dx, dy, calls) {
+                if self.wheel_from(Some(hit), x, y, (dx, dy), smooth, calls) {
                     return true;
                 }
             }
@@ -958,8 +961,8 @@ impl Tree {
         start: Option<NodeId>,
         x: f64,
         y: f64,
-        dx: f64,
-        dy: f64,
+        (dx, dy): (f64, f64),
+        smooth: bool,
         calls: &mut Vec<Call>,
     ) -> bool {
         let mut cur = start;
@@ -989,7 +992,7 @@ impl Tree {
                         let mut more = Vec::new();
                         with_tree(|t| {
                             let parent = parent.filter(|p| t.exists(*p));
-                            t.wheel_from(parent, x, y, dx, dy, &mut more)
+                            t.wheel_from(parent, x, y, (dx, dy), smooth, &mut more)
                         });
                         run(more);
                     }
@@ -1003,17 +1006,20 @@ impl Tree {
             );
             if sx || sy {
                 let (mx, my) = self.scroll_max(id);
-                let cur_s = self.node(id).scroll;
+                // A gliding area counts from where it is going: the notches that follow each
+                // other add up, and one that has reached its end passes the wheel on.
+                let cur_s = self.scroll_target(id);
                 let wants_y =
                     sy && my > 0.0 && ((dy > 0.0 && cur_s.1 < my) || (dy < 0.0 && cur_s.1 > 0.0));
                 let wants_x =
                     sx && mx > 0.0 && ((dx > 0.0 && cur_s.0 < mx) || (dx < 0.0 && cur_s.0 > 0.0));
                 if wants_y || wants_x {
-                    return self.scroll_by(
-                        id,
-                        if sx { dx } else { 0.0 },
-                        if sy { dy } else { 0.0 },
-                    );
+                    let (dx, dy) = (if sx { dx } else { 0.0 }, if sy { dy } else { 0.0 });
+                    return if smooth {
+                        self.smooth_scroll(id, dx, dy)
+                    } else {
+                        self.scroll_by(id, dx, dy)
+                    };
                 }
             }
             cur = self.node(id).parent;
@@ -1141,10 +1147,21 @@ pub fn pointer(win: WinId, ev: PointerEvent) {
 
 /// Scrolls or calls a wheel handler; returns whether something handled it.
 pub fn wheel(win: WinId, x: f64, y: f64, dx: f64, dy: f64) -> bool {
+    wheel_with(win, x, y, dx, dy, false)
+}
+
+/// Like [`wheel`], for a wheel that moves in notches (a mouse): scroll areas glide to where the
+/// notches lead.
+pub(crate) fn wheel_notched(win: WinId, x: f64, y: f64, dx: f64, dy: f64) -> bool {
+    wheel_with(win, x, y, dx, dy, true)
+}
+
+fn wheel_with(win: WinId, x: f64, y: f64, dx: f64, dy: f64, smooth: bool) -> bool {
     note_input();
     let mut calls = Vec::new();
-    let handled =
-        with_tree(|t| t.window_alive(win) && t.route_wheel(win, x, y, dx, dy, &mut calls));
+    let handled = with_tree(|t| {
+        t.window_alive(win) && t.route_wheel(win, x, y, (dx, dy), smooth, &mut calls)
+    });
     run(calls);
     handled
 }

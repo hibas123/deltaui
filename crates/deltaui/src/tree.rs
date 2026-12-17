@@ -384,6 +384,8 @@ pub(crate) struct Layer {
 
 pub(crate) struct Win {
     pub(crate) fling: Option<crate::widgets::touch::Fling>,
+    /// A scroll area gliding to where the mouse wheel sent it.
+    pub(crate) glide: Option<crate::smooth_scroll::Glide>,
     pub(crate) root: NodeId,
     pub(crate) layers: Vec<Layer>,
     /// Removed nodes still painted while they move to their exit look.
@@ -1849,6 +1851,7 @@ impl Tree {
     ) -> WinId {
         let win = Win {
             fling: None,
+            glide: None,
             root,
             layers: Vec::new(),
             ghosts: Vec::new(),
@@ -2579,7 +2582,10 @@ pub fn remove_layout_hook(id: u64) {
 
 /// Advances kinetic scrolling once before laying out a frame. A moving list needs another frame.
 pub(crate) fn prepare_frame(win: WinId) -> bool {
-    let gliding = with_tree(|t| crate::widgets::touch::advance_fling(t, win));
+    let gliding = with_tree(|t| {
+        let fling = crate::widgets::touch::advance_fling(t, win);
+        crate::smooth_scroll::advance(t, win) | fling
+    });
     settle(win);
     gliding
 }

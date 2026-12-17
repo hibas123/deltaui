@@ -888,11 +888,13 @@ impl Host {
             }
             Some(Input::Scroll { x, y, delta }) => {
                 let (line, _) = crate::theme::theme_peek(|t| t.wheel_steps());
-                let (dx, dy) = match delta {
-                    ScrollDelta::Lines(dx, dy) => (-dx * line, -dy * line),
-                    ScrollDelta::Pixels(dx, dy) => (-dx, -dy),
+                // A mouse wheel moves in notches and glides; a touchpad sends small steps.
+                match delta {
+                    ScrollDelta::Lines(dx, dy) => {
+                        input::wheel_notched(win, x, y, -dx * line, -dy * line)
+                    }
+                    ScrollDelta::Pixels(dx, dy) => input::wheel(win, x, y, -dx, -dy),
                 };
-                input::wheel(win, x, y, dx, dy);
             }
             None => {}
         }

@@ -1511,7 +1511,17 @@ fn install_listeners(canvas: &HtmlCanvasElement, input: &HtmlTextAreaElement) {
         let mods = mods_of(&e);
         let handled = with_shell(|shell| {
             input::set_mods(mods);
-            let handled = input::wheel(shell.win, x, y, dx, dy);
+            // A wheel's notch is a line, or a whole number of pixels of 40 and more (Chrome sends
+            // 100 or 120); a touchpad sends smaller or fractional steps, which stay as they are.
+            let notched = e.delta_mode() != 0
+                || ((dx.abs() >= 40.0 || dy.abs() >= 40.0)
+                    && dx.fract() == 0.0
+                    && dy.fract() == 0.0);
+            let handled = if notched {
+                input::wheel_notched(shell.win, x, y, dx, dy)
+            } else {
+                input::wheel(shell.win, x, y, dx, dy)
+            };
             shell.pump();
             handled
         })

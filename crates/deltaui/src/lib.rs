@@ -93,6 +93,7 @@ pub mod router;
 mod scroll_layer;
 mod scrollbar;
 mod shortcuts;
+mod smooth_scroll;
 mod style;
 pub mod system;
 #[cfg(feature = "testing")]

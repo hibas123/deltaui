@@ -959,7 +959,7 @@ impl Host {
                     let (line, _) = crate::theme::theme_peek(|t| t.wheel_steps());
                     let dx = -(first.axis_value(Axis::Hscroll) as f64) * line;
                     let dy = -(first.axis_value(Axis::Vscroll) as f64) * line;
-                    input::wheel(self.win, x, y, dx, dy);
+                    input::wheel_notched(self.win, x, y, dx, dy);
                 }
                 MotionAction::HoverMove | MotionAction::Move | MotionAction::HoverEnter => {
                     self.pointer(Phase::Move, x, y, 0, false, 1, time_ns);
