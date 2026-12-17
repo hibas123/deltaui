@@ -35,12 +35,12 @@ pub(crate) struct Gpu {
     /// Frames in a row that changed little.
     small_streak: u32,
     /// Draws only what changed since the last frame into `target_view`, which keeps it
-    /// (`DELTAUI_PARTIAL=1`; see `crate::damage`).
+    /// (on unless `DELTAUI_PARTIAL=0`; see `crate::damage`).
     partial: bool,
     /// The last frame, to see what changed.
     previous: crate::damage::Previous,
     /// Draws every frame a second time, whole, and compares it with what went to the window
-    /// (`DELTAUI_PARTIAL_VERIFY=1`, with `DELTAUI_PARTIAL=1`; a debugging aid, slow).
+    /// (`DELTAUI_PARTIAL_VERIFY=1`; a debugging aid, slow).
     verify: bool,
 }
 
@@ -419,7 +419,7 @@ impl Gpu {
             })?;
         // A swap chain image holds a frame from before the last one: only a texture of our own
         // keeps the last frame.
-        let partial = std::env::var("DELTAUI_PARTIAL").is_ok_and(|v| v == "1");
+        let partial = std::env::var("DELTAUI_PARTIAL").as_deref() != Ok("0");
         let direct = format == wgpu::TextureFormat::Rgba8Unorm
             && std::env::var_os("DELTAUI_NO_DIRECT").is_none();
         let alpha_mode = if transparent {
