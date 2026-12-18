@@ -44,6 +44,8 @@ use crate::widgets::{
 /// Width of the gap between columns, which is also the resize handle in the header.
 const HANDLE: f64 = 6.0;
 const MIN_WIDTH: f64 = 40.0;
+/// The horizontal padding of a cell, both sides.
+const CELL_PADDING: f64 = 16.0;
 
 /// How wide a column is.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -77,7 +79,8 @@ pub fn table_column<T, V: View>(
 }
 
 impl<T: 'static> TableColumn<T> {
-    /// A fixed width in logical pixels. The user can resize it.
+    /// A fixed width in logical pixels at first. The user can resize every column by the handle
+    /// after it in the header.
     pub fn width(mut self, px: f64) -> Self {
         self.width = Width::Px(px);
         self
@@ -278,16 +281,36 @@ fn cell_width(widths: Signal<Vec<Width>>, column: usize) -> impl Fn(Style) -> St
     }
 }
 
-/// A flexible column takes its share from a zero basis, so its width depends only on the
-/// table's width and the factors, not on the content of one row (every row is a flex row of its
-/// own, and the cells of different rows must line up). A table that scrolls sideways is as wide
-/// as its content, so there the share is taken from the content.
-fn flexible(cell: impl View + 'static, factor: f64, scroll_x: bool) -> AnyView {
-    if scroll_x {
-        cell.flex(factor).into_any()
-    } else {
-        cell.flex_equal(factor).into_any()
-    }
+/// Places a cell of `column`. A flexible column takes its share from a zero basis, so its width
+/// depends only on the table's width and the factors, not on the content of one row (every row
+/// is a flex row of its own, and the cells of different rows must line up). A table that scrolls
+/// sideways is as wide as its content, so there the share is taken from the content.
+///
+/// The share follows `widths`: dragging a handle changes the factors (or turns a column into a
+/// fixed one), and every cell of the column, in the header and in all rows, takes it over.
+fn column_cell(
+    cell: Element,
+    widths: Signal<Vec<Width>>,
+    column: usize,
+    scroll_x: bool,
+) -> AnyView {
+    let id = cell.id();
+    Effect::new(move || {
+        let width = widths.with(|w| w[column]);
+        crate::tree::with_tree(|t| {
+            t.set_spec(id, |s| match width {
+                Width::Flex(factor) => {
+                    s.flex = Some(factor);
+                    s.flex_equal = !scroll_x;
+                }
+                Width::Px(_) => {
+                    s.flex = None;
+                    s.flex_equal = false;
+                }
+            })
+        });
+    });
+    cell.into_any()
 }
 
 fn place_cell(
@@ -298,11 +321,10 @@ fn place_cell(
     scroll_x: bool,
 ) -> AnyView {
     let width = cell_width(widths, column);
-    let cell = container(content).style(move |s| width(s.padding_xy(8.0, pad_y)));
-    match widths.with_untracked(|w| w[column]) {
-        Width::Flex(factor) => flexible(cell, factor, scroll_x),
-        Width::Px(_) => cell.into_any(),
-    }
+    let cell = container(content)
+        .style(move |s| width(s.padding_xy(8.0, pad_y)))
+        .build();
+    column_cell(cell, widths, column, scroll_x)
 }
 
 impl<T: Clone + PartialEq + 'static> crate::view::Widget for TableView<T> {
@@ -359,6 +381,8 @@ impl<T: Clone + PartialEq + 'static> crate::view::Widget for TableView<T> {
 
         // --- Header
         let mut header = Vec::new();
+        // The header cells, to measure what a flexible column is wide when a drag starts.
+        let header_cells: Rc<RefCell<Vec<taffy::NodeId>>> = Rc::default();
         for (index, (column, title)) in columns.iter().zip(titles).enumerate() {
             let sortable = column.sort.is_some();
             let content = row((
@@ -392,17 +416,18 @@ impl<T: Clone + PartialEq + 'static> crate::view::Widget for TableView<T> {
                 },
             );
             let width = cell_width(widths, index);
-            let cell = element.style(move |s| {
-                width(s.padding_xy(8.0, 6.0).rounded_small()).when(sortable, |s| {
-                    s.when_hovered(|s| s.background(theme().control_hover))
+            let cell = element
+                .style(move |s| {
+                    width(s.padding_xy(8.0, 6.0).rounded_small()).when(sortable, |s| {
+                        s.when_hovered(|s| s.background(theme().control_hover))
+                    })
                 })
-            });
-            header.push(match column.width {
-                Width::Flex(factor) => flexible(cell, factor, scroll_x),
-                Width::Px(_) => cell.into_any(),
-            });
+                .build();
+            header_cells.borrow_mut().push(cell.id());
+            header.push(column_cell(cell, widths, index, scroll_x));
             if index + 1 < count {
-                header.push(resize_handle(widths, index).into_any());
+                header
+                    .push(resize_handle(widths, index, header_cells.clone(), scroll_x).into_any());
             }
         }
         let header = row(header).style(|s| s.fill_width()).build();
@@ -678,10 +703,30 @@ fn pager<T: Clone + PartialEq + 'static>(
     .style(|s| s.fill_width().gap(8.0).padding_xy(8.0, 6.0))
 }
 
-/// The gap after header cell `column`; dragging it resizes the neighboring fixed column.
-fn resize_handle(widths: Signal<Vec<Width>>, column: usize) -> impl View {
+/// The gap after header cell `column`; dragging it moves the edge between the column and the
+/// next one.
+///
+/// - A fixed column gets wider or narrower (a flexible neighbor takes the difference, so the
+///   table keeps its width).
+/// - A flexible column before a fixed one resizes that one from the other side.
+/// - Between two flexible columns the two share what they have together in another ratio: their
+///   factors change, so they still follow the width of the table.
+/// - In a table that scrolls sideways the column becomes a fixed one, and the table gets wider.
+///
+/// The width comes from where the pointer is since the press, not from adding up movements:
+/// a column at its minimum width doesn't run away from the pointer.
+fn resize_handle(
+    widths: Signal<Vec<Width>>,
+    column: usize,
+    cells: Rc<RefCell<Vec<taffy::NodeId>>>,
+    scroll_x: bool,
+) -> impl View {
     let dragging = Signal::new(false);
-    let last_x = Cell::new(0.0);
+    // The pointer's x at the press, the widths when the drag started (current and next column,
+    // in px) and the columns' settings then.
+    let start: Rc<Cell<(f64, f64, f64, [Width; 2])>> =
+        Rc::new(Cell::new((0.0, 0.0, 0.0, [Width::Px(0.0); 2])));
+    let fresh = Cell::new(false);
     cursor_area(crate::tree::Cursor::ResizeH)
         .style(move |s| {
             let s = s.width(HANDLE).height(26.0).radius(2.0);
@@ -694,27 +739,53 @@ fn resize_handle(widths: Signal<Vec<Width>>, column: usize) -> impl View {
         .on_drag(move |d| {
             // Window coordinates: the handle itself moves while its column resizes.
             let x = d.window_position.x;
-            let dx = match d.phase {
+            match d.phase {
                 DragPhase::Start => {
                     dragging.set(true);
-                    last_x.set(x);
+                    let measured = |index: usize| {
+                        let id = cells.borrow().get(index).copied();
+                        id.map(|id| crate::tree::with_tree(|t| t.rect_of(id).width()))
+                            .unwrap_or(MIN_WIDTH)
+                    };
+                    let kinds = widths.with_untracked(|w| [w[column], w[column + 1]]);
+                    // The press itself: the first `Move` follows at once with what the pointer
+                    // moved since the press (the drag threshold).
+                    start.set((x, measured(column), measured(column + 1), kinds));
+                    fresh.set(true);
                     return;
                 }
                 DragPhase::End | DragPhase::Cancel => {
                     dragging.set(false);
                     return;
                 }
-                DragPhase::Move => x - last_x.replace(x),
-            };
-            if dx == 0.0 {
-                return;
+                DragPhase::Move => {}
             }
-            widths.update(|w| match (w[column], w.get(column + 1).copied()) {
-                (Width::Px(px), _) => w[column] = Width::Px((px + dx).max(MIN_WIDTH)),
-                (Width::Flex(_), Some(Width::Px(next))) => {
+            let (mut press, own, next, kinds) = start.get();
+            if fresh.replace(false) {
+                press = x - d.delta.x;
+                start.set((press, own, next, kinds));
+            }
+            let dx = x - press;
+            widths.update(|w| match (kinds[0], kinds[1]) {
+                (Width::Px(_), _) => w[column] = Width::Px((own + dx).max(MIN_WIDTH)),
+                (Width::Flex(_), Width::Px(_)) => {
                     w[column + 1] = Width::Px((next - dx).max(MIN_WIDTH))
                 }
-                _ => {}
+                (Width::Flex(_), Width::Flex(_)) if scroll_x => {
+                    w[column] = Width::Px((own + dx).max(MIN_WIDTH))
+                }
+                (Width::Flex(a), Width::Flex(b)) => {
+                    // The cells' padding is no part of the share (the basis is zero, the
+                    // padding comes on top), so the factors go by what is left of the widths.
+                    let (own, next) = (own - CELL_PADDING, next - CELL_PADDING);
+                    let total = (own + next).max(1.0);
+                    let least = (MIN_WIDTH - CELL_PADDING).min(total / 2.0);
+                    let wide = (own + dx).clamp(least, total - least);
+                    // The two keep their sum of factors and share it like their widths.
+                    let share = (a + b) * wide / total;
+                    w[column] = Width::Flex(share);
+                    w[column + 1] = Width::Flex(a + b - share);
+                }
             });
         })
 }

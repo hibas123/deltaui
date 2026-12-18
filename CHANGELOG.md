@@ -4,6 +4,11 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## 0.6.37 - 2026-12-18
+
+### Fixed
+- Resizing table columns: the handle between two flexible columns (the default) did nothing; it moves the edge between them now, and they keep their ratio when the table's width changes. The first few pixels of a drag (the drag threshold) no longer get lost, and a column dragged below its minimum width no longer runs away from the pointer: its width follows where the pointer is since the press. In a table with `scroll_x()` a flexible column becomes a fixed one when it is resized.
+
 ## 0.6.36 - 2026-12-18
 
 ### Added
