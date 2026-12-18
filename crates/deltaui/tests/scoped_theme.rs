@@ -2,7 +2,7 @@
 
 use deltaui::prelude::*;
 use deltaui::testing::Harness;
-use deltaui::themed;
+use deltaui::{AnyView, themed};
 
 fn bg_name() -> impl View {
     text(move || {
@@ -168,5 +168,40 @@ fn custom_drawing_reads_the_scope_and_repaints_with_it() {
         "drawn again when the scope's theme changes"
     );
     assert_eq!(at(&mut h, 50), Theme::light().accent);
+    set_theme(Theme::dark());
+}
+
+/// A widget given its content as an argument takes the scope the widget is in, not the one of
+/// the place where the arguments are evaluated: `themed(f, scroll(content))` evaluates
+/// `scroll(content)` before `themed` exists.
+#[test]
+fn the_content_of_a_widget_takes_the_scope_the_widget_is_in() {
+    set_theme(Theme::light());
+    type Make = Box<dyn Fn() -> AnyView>;
+    let cases: Vec<(&str, Make)> = vec![
+        ("scroll", Box::new(|| scroll(bg_name()).into_any())),
+        ("card", Box::new(|| card(bg_name()).into_any())),
+        ("button", Box::new(|| button(bg_name()).into_any())),
+        (
+            "collapsible",
+            Box::new(|| collapsible("Title", bg_name()).into_any()),
+        ),
+        ("badged", Box::new(|| badged(bg_name()).into_any())),
+        ("container", Box::new(|| container(bg_name()).into_any())),
+        ("center", Box::new(|| center(bg_name()).into_any())),
+        (
+            "place",
+            Box::new(|| place(UnitPoint::TOP_LEFT, bg_name()).into_any()),
+        ),
+        ("split", Box::new(|| split(bg_name(), bg_name()).into_any())),
+        ("row", Box::new(|| row((bg_name(), bg_name())).into_any())),
+    ];
+    for (name, make) in cases {
+        let h = Harness::with_size(400, 200, move || themed(|_| Theme::dark(), make()));
+        assert!(
+            h.find_text("light").is_none() && h.find_text("dark").is_some(),
+            "{name}: the content is outside the scope"
+        );
+    }
     set_theme(Theme::dark());
 }

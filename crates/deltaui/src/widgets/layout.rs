@@ -130,13 +130,13 @@ pub fn cached_scroll_section(child: impl IntoChild + 'static) -> ContainerView {
 pub fn card(child: impl IntoChild) -> CardView {
     CardView {
         mods: Default::default(),
-        child: child.into_child().build(),
+        child: crate::view::lazy_child(child),
     }
 }
 
 /// A card; see [`card`].
 pub struct CardView {
-    child: Element,
+    child: crate::view::LazyChild,
     mods: crate::view::Mods,
 }
 
@@ -146,7 +146,8 @@ impl crate::view::Widget for CardView {
     }
 
     fn build_node(self) -> Element {
-        crate::view::View::build(container(self.child))
+        let child = self.child;
+        crate::view::View::build(container(crate::view::LazyView(child)))
     }
 
     fn mods(&mut self) -> &mut crate::view::Mods {
@@ -308,7 +309,7 @@ pub fn cursor_area(icon: Cursor) -> CursorAreaView {
 pub fn scroll(child: impl IntoChild) -> ScrollView {
     ScrollView {
         mods: Default::default(),
-        child: child.into_child().build(),
+        child: crate::view::lazy_child(child),
         horizontal: false,
         both: false,
         follow_end: false,
@@ -319,7 +320,7 @@ pub fn scroll(child: impl IntoChild) -> ScrollView {
 
 /// A scrollable area; see [`scroll`].
 pub struct ScrollView {
-    child: Element,
+    child: crate::view::LazyChild,
     horizontal: bool,
     both: bool,
     follow_end: bool,
@@ -381,7 +382,8 @@ impl ScrollView {
 impl crate::view::Widget for ScrollView {
     fn build_node(self) -> Element {
         let (horizontal, both, follow) = (self.horizontal, self.both, self.follow_end);
-        let flex = self.child.flex_factor();
+        let child = (self.child)();
+        let flex = child.flex_factor();
         let id = with_tree(|t| {
             let base = TStyle {
                 display: Display::Flex,
@@ -416,10 +418,10 @@ impl crate::view::Widget for ScrollView {
                 ..Default::default()
             };
             let id = t.new_box(base);
-            t.set_base(self.child.id, |_| {});
-            t.add_child(id, self.child.id);
+            t.set_base(child.id, |_| {});
+            t.add_child(id, child.id);
             // The content keeps its size; it is the viewport that gives.
-            let c = self.child.id;
+            let c = child.id;
             let mut cb = t.base_of(c).clone();
             cb.flex_shrink = 0.0;
             t.set_base(c, |b| *b = cb);
@@ -680,8 +682,8 @@ pub fn zstack<C: ViewSeq>(children: C) -> ZStackView {
 pub fn split(first: impl View, second: impl View) -> SplitView {
     SplitView {
         mods: Default::default(),
-        first: first.build(),
-        second: second.build(),
+        first: crate::view::lazy_child(first),
+        second: crate::view::lazy_child(second),
         vertical: false,
         fraction: 0.5,
         on_resize: None,
@@ -690,8 +692,8 @@ pub fn split(first: impl View, second: impl View) -> SplitView {
 
 /// Two resizable panes; see [`split`].
 pub struct SplitView {
-    first: Element,
-    second: Element,
+    first: crate::view::LazyChild,
+    second: crate::view::LazyChild,
     vertical: bool,
     fraction: f64,
     on_resize: Option<Rc<RefCell<dyn FnMut(f64)>>>,
@@ -723,7 +725,7 @@ impl crate::view::Widget for SplitView {
     fn build_node(self) -> Element {
         let vertical = self.vertical;
         let frac = Rc::new(Cell::new(self.fraction.clamp(0.05, 0.95)));
-        let (a, b) = (self.first.id, self.second.id);
+        let (a, b) = ((self.first)().id, (self.second)().id);
         let (divider, root) = with_tree(|t| {
             let root = t.new_box(TStyle {
                 display: Display::Flex,

@@ -91,3 +91,33 @@ fn a_change_in_the_file_shows_in_the_window() {
     assert_eq!(read(&path)["radius"], 11);
     assert_eq!(read(&path)["colors"]["accent"], "#10b981");
 }
+
+#[test]
+fn the_preview_follows_an_edited_background() {
+    let path = temp_file("background");
+    let mut h = window(&path);
+    h.click_text("background");
+    let hex = h
+        .inputs()
+        .into_iter()
+        .find(|id| h.input_text(*id).starts_with('#'))
+        .expect("the picker's hex field");
+    h.focus(hex);
+    h.press_char("a", deltaui::Modifiers::CONTROL);
+    h.type_text("#ffffff");
+    h.pump_until(Duration::from_secs(3), |_| {
+        read(&path)["colors"]["background"] == "#ffffff"
+    });
+    h.pump_settled();
+    let image = h.render();
+    if let Ok(dir) = std::env::var("SNAPSHOT_DIR") {
+        std::fs::create_dir_all(&dir).unwrap();
+        image.save(format!("{dir}/white-background.png")).unwrap();
+    }
+    // Inside the preview frame, between the cards: the theme's background.
+    let corner = image.get_pixel(1340, 140).0;
+    assert!(
+        corner[0] > 240 && corner[1] > 240,
+        "the preview is still dark: {corner:?}"
+    );
+}

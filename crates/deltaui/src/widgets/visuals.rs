@@ -1066,7 +1066,7 @@ enum BadgeKind {
 pub fn badged(child: impl crate::view::IntoChild) -> BadgedView {
     BadgedView {
         mods: Default::default(),
-        child: child.into_child().build(),
+        child: crate::view::lazy_child(child),
         kind: BadgeKind::Dot(Rc::new(|| true)),
         max: 99,
         show_zero: false,
@@ -1076,7 +1076,7 @@ pub fn badged(child: impl crate::view::IntoChild) -> BadgedView {
 
 /// A view with a badge; see [`badged`].
 pub struct BadgedView {
-    child: Element,
+    child: crate::view::LazyChild,
     kind: BadgeKind,
     max: u32,
     show_zero: bool,
@@ -1168,7 +1168,8 @@ impl crate::view::Widget for BadgedView {
         };
         // The badge sits on the corner, so the child leaves room for it.
         zstack((
-            container(self.child).style(|s| s.padding_each(6.0, 6.0, 0.0, 0.0)),
+            container(crate::view::LazyView(self.child))
+                .style(|s| s.padding_each(6.0, 6.0, 0.0, 0.0)),
             place(UnitPoint::TOP_RIGHT, marker),
         ))
         .build()

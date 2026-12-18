@@ -4,6 +4,11 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## Unreleased
+
+### Fixed
+- `themed(f, scroll(content))` and the other widgets that take their content as an argument: `scroll`, `card`, `button`, `collapsible`, `badged` and `split` built the content when they were called, before `themed` existed, so it was outside the scope and kept the app's theme. They build it when they are built now, like `container` and `row` always did.
+
 ## 0.6.38 - 2026-12-18
 
 No changes to the libraries. The repository gained Theme Studio (`crates/theme_studio`, not published): a theme editor with an MCP server for making themes with an assistant, and a version tag now also publishes the gallery and Theme Studio as Arch packages.

@@ -35,7 +35,7 @@ pub fn collapsible(title: impl IntoText, child: impl IntoChild) -> CollapsibleVi
         title: title.into_text(),
         initially_open: true,
         open: None,
-        child: child.into_child().build(),
+        child: crate::view::lazy_child(child),
     }
 }
 
@@ -44,7 +44,7 @@ pub struct CollapsibleView {
     title: TextSource,
     initially_open: bool,
     open: Option<Signal<bool>>,
-    child: Element,
+    child: crate::view::LazyChild,
     mods: crate::view::Mods,
 }
 
@@ -67,7 +67,7 @@ impl crate::view::Widget for CollapsibleView {
         let open = self
             .open
             .unwrap_or_else(|| Signal::new(self.initially_open));
-        let body = self.child;
+        let body = (self.child)();
         let body_node = body.id;
         // The body fades in when it opens and out before it closes (the height snaps).
         let level = crate::motion::motion_tween(

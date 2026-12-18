@@ -343,7 +343,7 @@ use std::sync::Arc;
 /// A push button; see [`button`].
 pub struct ButtonView {
     kind: super::styles::ButtonKind,
-    child: Element,
+    child: crate::view::LazyChild,
     on_click: Option<Box<dyn FnMut()>>,
     label: Option<TextSource>,
     mods: crate::view::Mods,
@@ -380,7 +380,7 @@ pub fn button(child: impl crate::view::IntoChild) -> ButtonView {
     ButtonView {
         mods: Default::default(),
         kind: super::styles::ButtonKind::Normal,
-        child: child.into_child().build(),
+        child: crate::view::lazy_child(child),
         on_click: None,
         label: None,
     }
@@ -439,10 +439,15 @@ impl ButtonView {
         let spin = crate::control::show(busy, || {
             crate::widgets::spinner().style(|s| s.size(14.0, 14.0))
         });
-        let child = std::mem::replace(&mut self.child, crate::widgets::empty().build());
-        self.child = crate::widgets::row((spin, child))
-            .style(|s| s.gap(6.0))
-            .build();
+        let child = std::mem::replace(
+            &mut self.child,
+            Box::new(|| crate::widgets::empty().build()),
+        );
+        self.child = Box::new(move || {
+            crate::widgets::row((spin, crate::view::LazyView(child)))
+                .style(|s| s.gap(6.0))
+                .build()
+        });
         self.on_click = Some(Box::new(move || {
             if !action.pending() {
                 action.dispatch(input.clone());
@@ -461,6 +466,7 @@ impl crate::view::Widget for ButtonView {
     }
 
     fn build_node(self) -> Element {
+        let child = (self.child)();
         let id = with_tree(|t| {
             let id = t.new_box(TStyle {
                 display: Display::Flex,
@@ -469,7 +475,7 @@ impl crate::view::Widget for ButtonView {
                 justify_content: JustifyContent::CENTER,
                 ..Default::default()
             });
-            t.add_child(id, self.child.id);
+            t.add_child(id, child.id);
             t.set_focusable(id, true);
             t.set_role(id, Role::Button);
             t.set_cursor(id, Cursor::Pointer);

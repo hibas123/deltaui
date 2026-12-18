@@ -1,7 +1,7 @@
 //! XDND source for X11. Winit owns the implicit button grab and the inbound
 //! drop handler. A separate, short-lived X connection owns XdndSelection and
 //! receives replies on an unmapped window, without consuming winit's events.
-//! https://www.freedesktop.org/wiki/Specifications/XDND/
+//! <https://www.freedesktop.org/wiki/Specifications/XDND/>
 
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};

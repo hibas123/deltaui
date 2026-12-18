@@ -994,6 +994,27 @@ impl<V: View> IntoChild for V {
     }
 }
 
+/// A child that is built later, when its parent widget is built, not when the widget is
+/// created. Building inside the parent's build is what makes it part of the parent's
+/// surroundings: a `themed` scope, or any other context, around the parent applies to the child
+/// too (a child built while the arguments of `themed(..)` are evaluated would be outside).
+pub(crate) type LazyChild = Box<dyn FnOnce() -> Element>;
+
+/// A [`LazyChild`] as a view: built when it is.
+pub(crate) struct LazyView(pub(crate) LazyChild);
+
+impl View for LazyView {
+    fn build(self) -> Element {
+        (self.0)()
+    }
+}
+
+/// `child` as a [`LazyChild`].
+pub(crate) fn lazy_child(child: impl IntoChild) -> LazyChild {
+    let view = child.into_child();
+    Box::new(move || view.build())
+}
+
 /// [`Children`] used where exactly one child is expected.
 pub struct OneChild(Children);
 

@@ -287,7 +287,12 @@ fn font_size_follows_the_theme() {
         "derived sizes follow the theme"
     );
     assert_eq!(height(&h, "Fixed"), fixed, "an explicit size stays");
-    assert!(h.widget(area).ctx().border_box().height() > area_before * 1.8);
+    // Padding and border stay as they are, so the area grows by less than the font does, and by
+    // how much depends on the font's line height (1.85x with one system font, 1.75x with another).
+    assert!(
+        h.widget(area).ctx().border_box().height() > area_before * 1.5,
+        "a text area follows the font size"
+    );
     assert!(!h.all_texts().is_empty());
     update_theme(|t| t.font_size = 15.0);
 }
