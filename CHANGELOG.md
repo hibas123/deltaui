@@ -4,6 +4,10 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## 0.6.38 - 2026-12-18
+
+No changes to the libraries. The repository gained Theme Studio (`crates/theme_studio`, not published): a theme editor with an MCP server for making themes with an assistant, and a version tag now also publishes the gallery and Theme Studio as Arch packages.
+
 ## 0.6.37 - 2026-12-18
 
 ### Fixed
