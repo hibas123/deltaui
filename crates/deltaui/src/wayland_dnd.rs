@@ -4,10 +4,10 @@
 //! connection (libwayland, shared `wl_display`), create a `wl_data_device` on a separate
 //! event queue, and accept `text/uri-list` offers on our windows' surfaces.
 
+use crate::dnd_paths::{parse_uri_list, uri_list};
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::os::fd::AsFd;
-use std::path::PathBuf;
 
 use wayland_client::backend::{Backend, ObjectId};
 use wayland_client::globals::{GlobalListContents, registry_queue_init};
@@ -151,13 +151,7 @@ impl WaylandDnd {
             return false;
         };
 
-        let paths = data.materialize();
-        let uri_list = (!paths.is_empty()).then(|| {
-            paths
-                .iter()
-                .map(|p| format!("file://{}\r\n", percent_encode(&p.to_string_lossy())))
-                .collect()
-        });
+        let uri_list = uri_list(&data.materialize());
         let source_data = SourceData {
             uri_list,
             text: data.text.clone(),
@@ -199,50 +193,6 @@ impl WaylandDnd {
     }
 }
 
-/// Parses a `text/uri-list` into local paths.
-fn parse_uri_list(list: &str) -> Vec<PathBuf> {
-    list.lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty() && !line.starts_with('#'))
-        .filter_map(|uri| uri.strip_prefix("file://"))
-        // `file://host/path`: drop the (usually empty or localhost) host part.
-        .map(|rest| rest.find('/').map_or(rest, |i| &rest[i..]))
-        .map(|path| PathBuf::from(percent_decode(path)))
-        .collect()
-}
-
-/// Percent-encodes a path for a `file://` URI (keeps `/` and unreserved characters).
-fn percent_encode(path: &str) -> String {
-    let mut out = String::with_capacity(path.len());
-    for byte in path.bytes() {
-        if byte.is_ascii_alphanumeric() || b"/-_.~".contains(&byte) {
-            out.push(byte as char);
-        } else {
-            out.push_str(&format!("%{byte:02X}"));
-        }
-    }
-    out
-}
-
-fn percent_decode(s: &str) -> String {
-    let bytes = s.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%'
-            && i + 2 < bytes.len()
-            && let Ok(byte) = u8::from_str_radix(&s[i + 1..i + 3], 16)
-        {
-            out.push(byte);
-            i += 3;
-        } else {
-            out.push(bytes[i]);
-            i += 1;
-        }
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
 impl State {
     fn finish_drop(&mut self) {
         let Some((offer, key)) = self.current.take() else {
@@ -250,7 +200,7 @@ impl State {
         };
         self.events.push(DndEvent::Hover(key, false));
         self.mimes.remove(&offer.id());
-        let Ok((mut reader, writer)) = std::io::pipe() else {
+        let Ok((reader, writer)) = std::io::pipe() else {
             offer.destroy();
             return;
         };
@@ -261,7 +211,15 @@ impl State {
         let (conn, dispatcher) = (self.conn.clone(), self.dispatcher.clone());
         std::thread::spawn(move || {
             let mut list = String::new();
-            let _ = reader.read_to_string(&mut list);
+            const MAX_BYTES: u64 = 4 * 1024 * 1024;
+            if reader
+                .take(MAX_BYTES + 1)
+                .read_to_string(&mut list)
+                .is_err()
+                || list.len() > MAX_BYTES as usize
+            {
+                list.clear();
+            }
             if offer.version() >= 3 {
                 offer.finish();
             }
@@ -453,32 +411,4 @@ impl Dispatch<WlDataDevice, ()> for State {
     event_created_child!(State, WlDataDevice, [
         wl_data_device::EVT_DATA_OFFER_OPCODE => (WlDataOffer, ()),
     ]);
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn encodes_paths_round_trip() {
-        let path = "/home/ada/My Notes (1)/aä#.txt";
-        let encoded = percent_encode(path);
-        assert_eq!(encoded, "/home/ada/My%20Notes%20%281%29/a%C3%A4%23.txt");
-        assert_eq!(
-            parse_uri_list(&format!("file://{encoded}\r\n")),
-            [PathBuf::from(path)]
-        );
-    }
-
-    #[test]
-    fn parses_uri_lists() {
-        let list = "# comment\r\nfile:///home/ada/My%20Notes.txt\r\nfile://localhost/tmp/a%C3%A4.png\r\nhttps://example.com/x\r\n";
-        assert_eq!(
-            parse_uri_list(list),
-            [
-                PathBuf::from("/home/ada/My Notes.txt"),
-                PathBuf::from("/tmp/aä.png")
-            ]
-        );
-    }
 }

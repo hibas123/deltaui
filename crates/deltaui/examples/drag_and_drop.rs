@@ -55,7 +55,7 @@ fn app() -> impl View {
                 },
                 text("Basket: {basket_list()}"),
             },
-            // Out to other apps (Wayland and the browser): a text file created on the fly.
+            // Out to other apps (Wayland, X11 and the browser): a text file created on the fly.
             container(
                 drag_out: move || {
                     let content = basket.get_untracked().join("\n");

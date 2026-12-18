@@ -59,6 +59,16 @@ pub mod ime;
 mod open_file;
 pub use ime::{Autofill, Capitalize, InputKind};
 mod damage;
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "android",
+        target_arch = "wasm32"
+    ))
+))]
+mod dnd_paths;
 mod incoming;
 mod input;
 mod intent;
@@ -127,6 +137,16 @@ mod web_frame_profile;
 #[cfg(all(target_arch = "wasm32", feature = "web-gpu"))]
 mod web_gpu;
 mod widgets;
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "android",
+        target_arch = "wasm32"
+    ))
+))]
+mod x11_dnd;
 
 /// The book's chapters (`docs/book`): their code blocks are compiled
 /// as doc tests, so the guide can't drift from the API.

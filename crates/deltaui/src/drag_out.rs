@@ -13,8 +13,8 @@
 //! # }; }
 //! ```
 //!
-//! Supported on Wayland and in the browser (text everywhere; files as downloads in
-//! Chromium). On Windows, macOS and X11 the drag doesn't start yet.
+//! Supported on Wayland, X11 and in the browser (text everywhere; files as downloads in
+//! Chromium). On Windows and macOS the drag doesn't start yet.
 
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -85,7 +85,7 @@ impl DragData {
     }
 
     /// All files as paths, writing in-memory contents to a temporary directory.
-    /// (Only used by backends that can start OS drags; Wayland so far.)
+    /// (Only used by backends that can start OS drags; Wayland and X11.)
     #[cfg_attr(
         not(all(
             unix,
@@ -120,7 +120,7 @@ impl DragData {
     }
 }
 
-type EndHandler = Box<dyn FnOnce(bool)>;
+pub(crate) type EndHandler = Box<dyn FnOnce(bool)>;
 type DataProvider = Rc<dyn Fn() -> DragData>;
 type EndCallback = Rc<RefCell<dyn FnMut(bool)>>;
 
@@ -134,6 +134,7 @@ type EndCallback = Rc<RefCell<dyn FnMut(bool)>>;
 )]
 pub(crate) struct DragRequest {
     pub(crate) window: WindowKey,
+    pub(crate) position: kurbo::Point,
     pub(crate) data: DragData,
 }
 
@@ -151,10 +152,15 @@ pub(crate) fn take_requests() -> Vec<DragRequest> {
     REQUESTS.with(|r| std::mem::take(&mut *r.borrow_mut()))
 }
 
+/// Detach the callback while a native selection is still being served.
+pub(crate) fn take_end() -> Option<EndHandler> {
+    ON_END.with(|e| e.borrow_mut().take())
+}
+
 /// Called by the backend when the OS drag ended (`dropped`: a target accepted it).
 #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub(crate) fn finished(dropped: bool) {
-    if let Some(on_end) = ON_END.with(|e| e.borrow_mut().take()) {
+    if let Some(on_end) = take_end() {
         deltaui_reactive::batch(|| on_end(dropped));
     }
 }
@@ -227,6 +233,7 @@ impl<V: View> crate::view::Widget for DragOut<V> {
                 REQUESTS.with(|r| {
                     r.borrow_mut().push(DragRequest {
                         window,
+                        position: d.window_position,
                         data: data(),
                     })
                 });

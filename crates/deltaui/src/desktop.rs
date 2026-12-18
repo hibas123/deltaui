@@ -35,6 +35,8 @@ impl crate::gpu::Target for Window {
 #[derive(Debug)]
 enum Wake {
     Tick,
+    #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios"))))]
+    X11Drag(std::thread::ThreadId, crate::x11_dnd::Feedback),
     Access(winit::window::WindowId, crate::access::Msg),
 }
 
@@ -64,7 +66,7 @@ struct HostWindow {
     /// The screen reader connection (AccessKit).
     access: Option<crate::access::Access>,
     title: String,
-    cursor: Cursor,
+    cursor: CursorIcon,
     last_frame: Instant,
     /// Frames in a row the renderer failed to draw.
     failed_frames: u32,
@@ -88,6 +90,8 @@ struct Host {
     /// Files dragged in and out on Wayland, which winit doesn't do.
     #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios"))))]
     wayland: Option<crate::wayland_dnd::WaylandDnd>,
+    #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios"))))]
+    x11_drags: Vec<crate::x11_dnd::Drag>,
     /// Files dropped by the system (not Wayland), delivered once the event is over.
     dropped: Vec<(WindowKey, std::path::PathBuf)>,
     quit_on: QuitOn,
@@ -156,7 +160,7 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
         input: Translator::default(),
         access: None,
         title: app.title.clone(),
-        cursor: Cursor::Default,
+        cursor: CursorIcon::Default,
         last_frame: Instant::now(),
         failed_frames: 0,
         scene: Scene::new(),
@@ -175,6 +179,8 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
         proxy: host_proxy,
         #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios"))))]
         wayland: None,
+        #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios"))))]
+        x11_drags: Vec::new(),
         dropped: Vec::new(),
         quit_on: app.quit_on,
         app_id: app.app_id.clone(),
@@ -207,6 +213,12 @@ fn winit_cursor(c: Cursor) -> CursorIcon {
 impl Host {
     fn close_window(&mut self, index: usize) {
         let w = self.windows.remove(index);
+        #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios"))))]
+        if let Some(drag) = self.x11_drags.last_mut()
+            && Some(drag.id) == w.winit_id
+        {
+            drag.input(&WindowEvent::Destroyed);
+        }
         window::unregister(w.key);
         with_tree(|t| t.close_window(w.win));
     }
@@ -236,7 +248,7 @@ impl Host {
                         input: Translator::default(),
                         access: None,
                         title,
-                        cursor: Cursor::Default,
+                        cursor: CursorIcon::Default,
                         last_frame: Instant::now(),
                         failed_frames: 0,
                         scene: Scene::new(),
@@ -394,7 +406,7 @@ impl Host {
         }
     }
 
-    /// Starts OS drags requested by `drag_out` views (only Wayland is supported so far).
+    /// Starts OS drags requested by `drag_out` views.
     fn start_drags(&mut self) {
         for request in crate::drag_out::take_requests() {
             #[allow(unused_mut)]
@@ -402,6 +414,22 @@ impl Host {
             #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios"))))]
             if let Some(wayland) = &mut self.wayland {
                 started = wayland.start_drag(request.window, &request.data);
+            } else if !self.x11_drags.iter().any(|d| d.cursor.is_some())
+                && let Some(w) = self.windows.iter().find(|w| w.key == request.window)
+                && let Some(window) = &w.window
+            {
+                let proxy = self.proxy.clone();
+                if let Some(drag) = crate::x11_dnd::Drag::start(
+                    window,
+                    request.position,
+                    request.data,
+                    move |event| {
+                        let _ = proxy.send_event(Wake::X11Drag(std::thread::current().id(), event));
+                    },
+                ) {
+                    self.x11_drags.push(drag);
+                    started = true;
+                }
             }
             #[cfg(not(all(unix, not(any(target_os = "macos", target_os = "ios")))))]
             let _ = request;
@@ -477,10 +505,18 @@ impl Host {
                     Cursor::Default
                 }
             });
+            let c = winit_cursor(c);
+            #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios"))))]
+            let c = self
+                .x11_drags
+                .last()
+                .filter(|drag| Some(drag.id) == w.winit_id)
+                .and_then(|drag| drag.cursor)
+                .unwrap_or(c);
             if c != w.cursor {
                 w.cursor = c;
                 if let Some(win) = &w.window {
-                    win.set_cursor(winit_cursor(c));
+                    win.set_cursor(c);
                 }
             }
         }
@@ -611,6 +647,20 @@ impl Host {
     }
 
     fn on_user_event(&mut self, event_loop: &ActiveEventLoop, event: Wake) {
+        #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios"))))]
+        if let Wake::X11Drag(worker, feedback) = event {
+            // A second drag can start before the first target acknowledges
+            // XdndFinished. Only complete the matching callback.
+            if let Some(i) = self.x11_drags.iter().position(|d| d.worker == worker) {
+                use crate::x11_dnd::Feedback;
+                match feedback {
+                    Feedback::Accept(accepted) => self.x11_drags[i].set_accepted(accepted),
+                    Feedback::Finished(success) => self.x11_drags.remove(i).finish(success),
+                }
+            }
+            self.pump(event_loop);
+            return;
+        }
         if let Wake::Access(window_id, msg) = event
             && let Some(i) = self.index_of(window_id)
         {
@@ -700,6 +750,14 @@ impl Host {
             if let (Some(a), Some(w)) = (&mut hw.access, &hw.window) {
                 a.process_event(w, &event);
             }
+        }
+        #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios"))))]
+        if let Some(drag) = self.x11_drags.last_mut()
+            && drag.id == id
+            && drag.input(&event)
+        {
+            self.pump(event_loop);
+            return;
         }
         // A swipe from the screen's edge (a drawer opening) takes the touch from the app.
         if let WindowEvent::Touch(touch) = &event {

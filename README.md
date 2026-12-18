@@ -118,7 +118,7 @@ unsupported calls return `Error::Unsupported`. Setup per platform: the book's
 
 - Screen readers: no test with a real one (Orca, TalkBack, NVDA); text runs carry no per-character positions.
 - Virtual lists have no list semantics for screen readers and no key-based identity or scroll anchor for prepending ([review](docs/review-2026-12-scroll-and-platforms.md)).
-- Android: no predictive back, no touch-specific styling preset. Drag out of the app is missing on Windows, macOS and X11.
+- Android: no predictive back, no touch-specific styling preset. Drag out of the app is missing on Windows and macOS.
 - The web canvas cannot be transparent; blur on Windows and in the browser is not visually checked.
 - The desktop GPU window is only tested by hand; automated tests use the headless harness.
 
