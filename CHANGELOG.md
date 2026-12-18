@@ -4,6 +4,15 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## 0.6.36 - 2026-12-18
+
+### Added
+- `drag_out` also works on X11: files and text can be dragged out of a desktop window into other X11 applications (XDND source on a connection of its own, `x11rb`). The cursor shows whether the target under it accepts the drop, and Escape, losing focus or closing the window cancels the drag.
+- The mouse's back and forward buttons arrive as the browser navigation keys (`NamedKey::BrowserBack` / `BrowserForward`) on the desktop, the same shortcuts as in the browser, instead of both being pointer button 3.
+
+### Changed
+- Wayland and X11 share the parsing and writing of `text/uri-list` for dragged files: paths that are not UTF-8 survive, and non-local or malformed URIs are rejected.
+
 ## 0.6.35 - 2026-12-17
 
 ### Changed
