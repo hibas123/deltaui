@@ -1,0 +1,44 @@
+# Builds the gallery and Theme Studio as Arch packages and publishes them to the Forgejo Arch
+# registry (a pacman repository) when a version tag is pushed.
+#
+# Forgejo signs the packages and generates the pacman database itself. To install:
+#   wget -O sign.gpg https://git.hibas.dev/api/packages/hibas123/arch/repository.key
+#   sudo pacman-key --add sign.gpg
+#   sudo pacman-key --lsign-key hibas123@noreply.git.hibas.dev
+# and add to /etc/pacman.conf:
+#   [hibas123.extra.git.hibas.dev]
+#   SigLevel = Required
+#   Server = https://git.hibas.dev/api/packages/hibas123/arch/extra/$arch
+# then `sudo pacman -Sy deltaui-gallery deltaui-theme-studio`.
+#
+# Auth: the `forgejo_token` secret (shared with gallery-release.yaml); the token has to be
+# allowed to write packages.
+
+when:
+  event: tag
+  ref: refs/tags/v*
+
+steps:
+  build:
+    image: archlinux:base-devel
+    commands:
+      - pacman -Syu --noconfirm --needed rust clang pkgconf git libxkbcommon wayland libx11 libxcursor libxi libxrandr vulkan-icd-loader fontconfig
+      - |
+        if ! printf '%s\n' "$CI_COMMIT_TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+          echo "Expected a version tag such as v0.6.19" >&2
+          exit 1
+        fi
+      # makepkg refuses to run as root.
+      - useradd -m builder
+      - chown -R builder .
+      - su builder -c "DELTAUI_VERSION=$CI_COMMIT_TAG bash scripts/build-arch.sh"
+
+  upload:
+    image: curlimages/curl:latest
+    depends_on: [build]
+    environment:
+      FORGEJO_USER: ${CI_REPO_OWNER}
+      FORGEJO_TOKEN:
+        from_secret: forgejo_token
+    commands:
+      - sh scripts/upload-arch.sh dist/deltaui-*.pkg.tar.zst

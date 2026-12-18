@@ -1,0 +1,18 @@
+[package]
+name = "theme-studio"
+description = "A theme editor for deltaui, with an MCP server that sets theme parameters and renders previews."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "theme-studio"
+path = "src/main.rs"
+
+[dependencies]
+# `testing`: the headless harness renders the previews (CPU rasterizer, no window, no GPU).
+deltaui = { path = "../deltaui", features = ["serde", "testing"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+image = { version = "0.25.10", default-features = false, features = ["png"] }
+base64 = "0.22"

@@ -17,7 +17,7 @@ variables:
     # the `camera` feature (v4l2-sys-mit generates its bindings with bindgen).
     PACKAGES: pkg-config libwayland-dev libxkbcommon-dev libfontconfig1-dev libclang-dev
     # The crates that are ours (the vendored ones are upstream code with upstream lints).
-    OURS: -p deltaui -p deltaui_reactive -p deltaui_macros -p gallery
+    OURS: -p deltaui -p deltaui_reactive -p deltaui_macros -p gallery -p theme-studio
 
 steps:
   - name: format

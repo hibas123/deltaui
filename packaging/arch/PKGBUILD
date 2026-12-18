@@ -1,0 +1,73 @@
+# Arch packages for the desktop apps of this repository: the gallery and Theme Studio.
+#
+# One PKGBUILD, two packages (a split package), built in one cargo invocation from the checkout
+# it lives in, not from a downloaded tarball, so CI packages exactly the tagged commit:
+#   scripts/build-arch.sh            (version taken from DELTAUI_VERSION or Cargo.toml)
+pkgbase=deltaui
+pkgname=(deltaui-gallery deltaui-theme-studio)
+pkgver=${DELTAUI_VERSION:-0.0.0}
+pkgrel=${DELTAUI_PKGREL:-1}
+arch=(x86_64 aarch64)
+url='https://git.hibas.dev/hibas123/deltaui'
+license=(MIT Apache-2.0)
+makedepends=(rust pkgconf clang)
+# LTO is already set by the workspace's release profile.
+options=(!lto)
+
+_root="${DELTAUI_SRC:-$startdir/../..}"
+
+prepare() {
+  cd "$_root"
+  cargo fetch --locked --target "$(rustc -vV | sed -n 's/^host: //p')"
+}
+
+build() {
+  cd "$_root"
+  export CARGO_TARGET_DIR="$srcdir/target"
+  cargo build --frozen --release -p gallery -p theme-studio
+}
+
+# Runtime libraries of the winit/wgpu window, the same for both apps.
+_depends=(gcc-libs glibc libxkbcommon wayland libx11 libxcursor libxi libxrandr vulkan-icd-loader fontconfig)
+
+package_deltaui-gallery() {
+  pkgdesc='Showcase of deltaui, a native GUI library with Solid-style signals'
+  depends=("${_depends[@]}")
+  optdepends=('gstreamer: video playback' 'gst-plugins-good: video playback')
+
+  cd "$_root"
+  install -Dm755 "$srcdir/target/release/gallery" "$pkgdir/usr/bin/deltaui-gallery"
+  install -Dm644 /dev/stdin "$pkgdir/usr/share/applications/deltaui-gallery.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=DeltaUI Gallery
+Comment=Every widget and feature of deltaui
+Exec=deltaui-gallery
+Icon=applications-development
+Categories=Development;
+Terminal=false
+DESKTOP
+  install -Dm644 LICENSE-MIT "$pkgdir/usr/share/licenses/$pkgname/LICENSE-MIT"
+  install -Dm644 LICENSE-APACHE "$pkgdir/usr/share/licenses/$pkgname/LICENSE-APACHE"
+}
+
+package_deltaui-theme-studio() {
+  pkgdesc='Theme editor for deltaui, with an MCP server that sets theme parameters and renders previews'
+  depends=("${_depends[@]}")
+
+  cd "$_root"
+  install -Dm755 "$srcdir/target/release/theme-studio" "$pkgdir/usr/bin/theme-studio"
+  install -Dm644 /dev/stdin "$pkgdir/usr/share/applications/deltaui-theme-studio.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=DeltaUI Theme Studio
+Comment=Edit deltaui themes
+Exec=theme-studio
+Icon=applications-graphics
+Categories=Development;Graphics;
+Terminal=false
+DESKTOP
+  install -Dm644 docs/theme-studio.md "$pkgdir/usr/share/doc/$pkgname/theme-studio.md"
+  install -Dm644 LICENSE-MIT "$pkgdir/usr/share/licenses/$pkgname/LICENSE-MIT"
+  install -Dm644 LICENSE-APACHE "$pkgdir/usr/share/licenses/$pkgname/LICENSE-APACHE"
+}

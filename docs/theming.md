@@ -140,6 +140,10 @@ terminal.
 
 - The gallery's **Theme editor** page edits every color and size live. Its "Copy theme"
   button (`theme().to_rust()`) gives the result as Rust to paste into your app.
+- **Theme Studio** (`cargo run -p theme-studio -- my-theme.json`, see
+  [theme-studio.md](theme-studio.md)) is a window made for the job: colors, sizes and a preview
+  of several scenes, a contrast check, undo, and a theme file that is saved as you edit. It is
+  also an MCP server, so an assistant can set parameters and look at previews.
 - `set_theme(theme)` replaces the theme, `update_theme(|t| ..)` changes it in place.
 - **Tests** can check a theme's effect on real widgets with the headless `Harness`:
   `h.property::<Background>(id)` reads a widget's resolved background, and

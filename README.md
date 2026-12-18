@@ -130,5 +130,6 @@ unsupported calls return `Error::Unsupported`. Setup per platform: the book's
 | `crates/macros` | `#[derive(Store)]` |
 | `crates/deltaui` | Node tree, layout, text, views, styles, themes, hosts, test harness |
 | `crates/gallery` | Showcase app (desktop, web, Android) |
+| `crates/theme_studio` | `theme-studio`: a theme editor and an MCP server for making themes with an assistant (not published) |
 
 `scripts/screenshots.sh` regenerates the screenshots above. Licensed under MIT or Apache-2.0.

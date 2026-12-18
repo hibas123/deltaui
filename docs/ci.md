@@ -8,6 +8,7 @@ webhook, as for any repository); `ci.yaml` then runs on every push and pull requ
 | `ci.yaml` | push, pull request, manual | `cargo fmt --check`; `clippy -D warnings` on our crates, with the test features and with default features; the headless tests (Vello CPU, no GPU or display); the API docs with warnings denied and every doc example compiled; `clippy -D warnings` for the web (wasm32) and Windows (MinGW) |
 | `android.yaml` | manual, cron | `clippy -D warnings` for Android arm64 with the NDK (r27c, about 600 MB, downloaded each time) |
 | `gallery-release.yaml` | version tag, manual | Builds the arm64 Gallery APK. A tag such as `v0.6.19` publishes the signed APK and its SHA-256 checksum on the tag's Forgejo release. |
+| `arch-release.yaml` | version tag | Builds the gallery and Theme Studio as Arch packages (`deltaui-gallery`, `deltaui-theme-studio`, one PKGBUILD in `packaging/arch`) in an `archlinux:base-devel` container and uploads them to the Forgejo Arch registry. |
 | `web.yaml` | push, pull request, manual | `scripts/web-smoke.sh`: the gallery built with Trunk and opened in headless Chromium, three pages with WebGPU and with the CPU renderer; fails on console errors, exceptions, and pages that draw nothing |
 | `windows.yaml` | push, pull request, manual | `scripts/wine-smoke.sh`: the gallery built for Windows (MinGW) and run under Wine in Xvfb with the default renderer (which has to fall back to the CPU there) and the CPU renderer; fails on an error exit or no frames |
 | `device.yaml` | cron, manual | `scripts/device-check.sh` on a runner with the phone attached: start time, idle CPU and the swipe frame rate per page against `perf/baselines/android.json` |
@@ -60,6 +61,29 @@ assets. Obtainium can use the DeltaUI repository as a Forgejo source.
 A manual Woodpecker run builds and verifies the APK without publishing it. Make the
 build step's secrets available for manual events as well if you use these runs.
 The build logs sccache statistics. When sccache setup fails, Cargo builds directly.
+
+### Arch packages
+
+A `vMAJOR.MINOR.PATCH` tag also builds `deltaui-gallery` and `deltaui-theme-studio` with
+`scripts/build-arch.sh` and uploads them with `scripts/upload-arch.sh` to the pacman
+repository of the Forgejo packages (the way BuddyBox publishes its desktop client). The
+upload uses the `forgejo_token` secret, so that token needs the `write:package` scope as
+well as access to the releases. Forgejo signs the packages and builds the database itself.
+To install:
+
+```sh
+wget -O sign.gpg https://git.hibas.dev/api/packages/hibas123/arch/repository.key
+sudo pacman-key --add sign.gpg
+sudo pacman-key --lsign-key hibas123@noreply.git.hibas.dev
+# /etc/pacman.conf:
+#   [hibas123.extra.git.hibas.dev]
+#   SigLevel = Required
+#   Server = https://git.hibas.dev/api/packages/hibas123/arch/extra/$arch
+sudo pacman -Sy deltaui-gallery deltaui-theme-studio
+```
+
+The version comes from the tag. Run `scripts/build-arch.sh` (with `MAKEPKG_FLAGS=--nodeps`
+if the makedepends are not installed) to build the packages locally into `dist/`.
 
 ### The phone runner
 

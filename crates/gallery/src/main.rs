@@ -20,6 +20,7 @@ fn main() {
     gallery::init_i18n();
     deltaui::i18n::use_system_locale();
     deltaui::App::new("deltaui gallery")
+        .app_id("deltaui-gallery")
         .crash_reports(true)
         .size(980.0, 680.0)
         .run(gallery::app)
