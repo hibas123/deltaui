@@ -80,6 +80,32 @@ impl Translator {
                 self.cursor = (position.x, position.y);
                 mouse(Phase::Move, 0, at(self.cursor))
             }
+            // Preserve the two navigation buttons instead of folding both
+            // into pointer button 3. Use the same shortcuts as browser keys.
+            WindowEvent::MouseInput {
+                state,
+                button: button @ (MouseButton::Back | MouseButton::Forward),
+                ..
+            } => {
+                let (key, code) = if *button == MouseButton::Back {
+                    (NamedKey::BrowserBack, Code::BrowserBack)
+                } else {
+                    (NamedKey::BrowserForward, Code::BrowserForward)
+                };
+                Input::Key(KeyboardEvent {
+                    key: Key::Named(key),
+                    code,
+                    modifiers: from_winit_modifier_state(self.modifiers),
+                    location: Location::Standard,
+                    is_composing: false,
+                    repeat: false,
+                    state: if *state == ElementState::Pressed {
+                        KeyState::Down
+                    } else {
+                        KeyState::Up
+                    },
+                })
+            }
             WindowEvent::MouseInput { state, button, .. } => {
                 let phase = match state {
                     ElementState::Pressed => Phase::Down,
@@ -777,5 +803,55 @@ mod composed_key_tests {
             composed_key(character("o"), None),
             Key::Named(NamedKey::Dead)
         );
+    }
+}
+
+#[cfg(test)]
+mod mouse_navigation_tests {
+    use super::*;
+    use winit::event::DeviceId;
+
+    #[test]
+    fn side_buttons_match_browser_shortcuts_on_press_and_release() {
+        let mut input = Translator {
+            modifiers: ModifiersState::SHIFT,
+            ..Default::default()
+        };
+        for (button, key, code) in [
+            (MouseButton::Back, NamedKey::BrowserBack, Code::BrowserBack),
+            (
+                MouseButton::Forward,
+                NamedKey::BrowserForward,
+                Code::BrowserForward,
+            ),
+        ] {
+            for (state, expected) in [
+                (ElementState::Pressed, KeyState::Down),
+                (ElementState::Released, KeyState::Up),
+            ] {
+                let event = WindowEvent::MouseInput {
+                    device_id: DeviceId::dummy(),
+                    state,
+                    button,
+                };
+                let Some(Input::Key(k)) = input.translate(1., &event) else {
+                    panic!("missing navigation event")
+                };
+                assert_eq!(k.key, Key::Named(key));
+                assert_eq!(k.code, code);
+                assert_eq!(k.state, expected);
+                assert_eq!(k.modifiers, Modifiers::SHIFT);
+                assert!(!k.repeat);
+            }
+        }
+        let other = WindowEvent::MouseInput {
+            device_id: DeviceId::dummy(),
+            state: ElementState::Pressed,
+            button: MouseButton::Other(12),
+        };
+        assert!(matches!(
+            input.translate(1., &other),
+            Some(Input::Pointer { button: 3, .. })
+        ));
     }
 }
