@@ -64,6 +64,8 @@ const MAX_HOT: usize = 64;
 const HOT_MAX_SHARE: f64 = 0.5;
 /// How far the ink of a box with a shadow (or of a subtree that draws outside its boxes) reaches.
 const GLOW: f64 = 60.0;
+/// The furthest (device px) a scroll area is tiled to: tiles count in `u32` pixels.
+const MAX_COORD: f64 = (1u64 << 30) as f64;
 /// The most nodes whose place a frame's layout changes compare: beyond, the area is redrawn.
 const MAX_CAPTURED: usize = 8192;
 /// The texture memory the tiles of all areas may hold (rendering more makes room first, or
@@ -572,7 +574,7 @@ pub(crate) struct LayerPaint {
     pub(crate) abs: Rect,
     pub(crate) content_height: f64,
     pub(crate) drawn: (f64, f64),
-    pub(crate) at: (f32, f32),
+    pub(crate) at: (f64, f64),
     pub(crate) scale: f64,
 }
 
@@ -1202,6 +1204,9 @@ impl Tree {
             || vw > f64::from(MAX_SIDE)
             || p.drawn.0 != 0.0
             || shown < 0.0
+            // Tiles count in `u32` pixels: a list of billions of rows is painted from its rows.
+            || shown + vh > MAX_COORD
+            || p.content_height * scale > MAX_COORD
         {
             return Layered::No;
         }

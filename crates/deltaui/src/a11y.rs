@@ -166,7 +166,7 @@ fn texts_below(t: &Tree, id: NodeId, out: &mut Vec<String>) {
 #[derive(Clone, Copy)]
 struct Place {
     origin: Vec2,
-    at: (f32, f32),
+    at: (f64, f64),
 }
 
 fn build(

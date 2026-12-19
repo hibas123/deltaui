@@ -439,6 +439,10 @@ pub struct Tree {
     /// wrapper that changes what it shows (`dynamic`) passes the change on to the root. Kept
     /// here, not in the node, because only switchers have one; may hold removed nodes.
     pub(crate) switched: Vec<(NodeId, NodeId)>,
+    /// Scroll areas whose content is far taller than what the layout holds (a
+    /// `virtual_list` of billions of rows): the content's real height, from which the largest
+    /// scroll offset follows. May hold removed nodes.
+    virtual_extents: Vec<(NodeId, f64)>,
     /// Scroll areas that were scrolled away from the start: a layout clamps them when their
     /// content shrank (a page switched to a shorter one).
     scrolled: Vec<NodeId>,
@@ -574,6 +578,7 @@ impl Tree {
             follow: Vec::new(),
             scrolled: Vec::new(),
             switched: Vec::new(),
+            virtual_extents: Vec::new(),
             bases: Vec::new(),
             styles: Vec::new(),
             moving: Default::default(),
@@ -2236,33 +2241,40 @@ impl Tree {
     /// The node's layout rounded to whole pixels as Taffy's rounding pass does it
     /// (`taffy::round_layout`), for a node whose parent sits at `at` (unrounded, from the layout
     /// root). Rounding on read touches only the nodes that are read.
-    pub(crate) fn rounded_at(&self, id: NodeId, at: (f32, f32)) -> taffy::Layout {
+    pub(crate) fn rounded_at(&self, id: NodeId, at: (f64, f64)) -> taffy::Layout {
         let u = *self.taffy.unrounded_layout(id);
+        // In `f64`: far from the layout root (a list of billions of rows) `f32` cannot tell
+        // the pixels apart any more. What is read back is small again.
         let (px, py) = at;
-        let (x, y) = (px + u.location.x, py + u.location.y);
-        let r = f32::round;
+        let f = |v: f32| f64::from(v);
+        let (x, y) = (px + f(u.location.x), py + f(u.location.y));
+        let r = f64::round;
+        let d = |a: f64, b: f64| (r(a) - r(b)) as f32;
         let mut l = u;
-        l.location.x = r(x) - r(px);
-        l.location.y = r(y) - r(py);
-        l.size.width = r(x + u.size.width) - r(x);
-        l.size.height = r(y + u.size.height) - r(y);
-        l.scrollbar_size.width = r(u.scrollbar_size.width);
-        l.scrollbar_size.height = r(u.scrollbar_size.height);
-        l.border.left = r(x + u.border.left) - r(x);
-        l.border.right = r(x + u.size.width) - r(x + u.size.width - u.border.right);
-        l.border.top = r(y + u.border.top) - r(y);
-        l.border.bottom = r(y + u.size.height) - r(y + u.size.height - u.border.bottom);
-        l.padding.left = r(x + u.padding.left) - r(x);
-        l.padding.right = r(x + u.size.width) - r(x + u.size.width - u.padding.right);
-        l.padding.top = r(y + u.padding.top) - r(y);
-        l.padding.bottom = r(y + u.size.height) - r(y + u.size.height - u.padding.bottom);
+        l.location.x = d(x, px);
+        l.location.y = d(y, py);
+        l.size.width = d(x + f(u.size.width), x);
+        l.size.height = d(y + f(u.size.height), y);
+        l.scrollbar_size.width = u.scrollbar_size.width.round();
+        l.scrollbar_size.height = u.scrollbar_size.height.round();
+        l.border.left = d(x + f(u.border.left), x);
+        l.border.right = d(x + f(u.size.width), x + f(u.size.width - u.border.right));
+        l.border.top = d(y + f(u.border.top), y);
+        l.border.bottom = d(y + f(u.size.height), y + f(u.size.height - u.border.bottom));
+        l.padding.left = d(x + f(u.padding.left), x);
+        l.padding.right = d(x + f(u.size.width), x + f(u.size.width - u.padding.right));
+        l.padding.top = d(y + f(u.padding.top), y);
+        l.padding.bottom = d(
+            y + f(u.size.height),
+            y + f(u.size.height - u.padding.bottom),
+        );
         let o = u.scrollable_overflow_rect;
         l.scrollable_overflow_rect = taffy::ScrollableOverflow::new(
             taffy::Rect {
-                left: r(x + o.left()) - r(x),
-                right: r(x + o.right()) - r(x),
-                top: r(y + o.top()) - r(y),
-                bottom: r(y + o.bottom()) - r(y),
+                left: d(x + f(o.left()), x),
+                right: d(x + f(o.right()), x),
+                top: d(y + f(o.top()), y),
+                bottom: d(y + f(o.bottom()), y),
             },
             o.is_reversed(),
         );
@@ -2271,9 +2283,12 @@ impl Tree {
 
     /// Where a node's children are measured from, unrounded, from the layout root: the input of
     /// [`rounded_at`](Self::rounded_at) for its children.
-    pub(crate) fn unrounded_below(&self, at: (f32, f32), id: NodeId) -> (f32, f32) {
+    pub(crate) fn unrounded_below(&self, at: (f64, f64), id: NodeId) -> (f64, f64) {
         let u = self.taffy.unrounded_layout(id);
-        (at.0 + u.location.x, at.1 + u.location.y)
+        (
+            at.0 + f64::from(u.location.x),
+            at.1 + f64::from(u.location.y),
+        )
     }
 
     /// The node's layout, rounded to whole pixels the way Taffy's rounding pass does it
@@ -2283,8 +2298,8 @@ impl Tree {
         let mut cur = self.node(id).parent;
         while let Some(p) = cur {
             let u = self.taffy.unrounded_layout(p);
-            at.0 += u.location.x;
-            at.1 += u.location.y;
+            at.0 += f64::from(u.location.x);
+            at.1 += f64::from(u.location.y);
             cur = self.node(p).parent;
         }
         self.rounded_at(id, at)
@@ -2403,7 +2418,31 @@ impl Tree {
     /// The largest scroll offset on both axes.
     pub fn scroll_max(&self, id: NodeId) -> (f64, f64) {
         let l = self.layout_of(id);
-        (l.scroll_width() as f64, l.scroll_height() as f64)
+        let y = match self.virtual_extents.iter().find(|(n, _)| *n == id) {
+            Some((_, extent)) => (extent - f64::from(l.size.height)).max(0.0),
+            None => l.scroll_height() as f64,
+        };
+        (l.scroll_width() as f64, y)
+    }
+
+    /// Tells that the content of scroll area `id` is `extent` px tall although the layout holds
+    /// less of it (`None`: it holds all of it). The scroll offset, its range and the scroll bar
+    /// follow `extent`; what is drawn follows the layout.
+    pub(crate) fn set_virtual_extent(&mut self, id: NodeId, extent: Option<f64>) {
+        let known = self.virtual_extents.iter().position(|(n, _)| *n == id);
+        match (known, extent) {
+            (Some(at), Some(e)) => self.virtual_extents[at].1 = e,
+            (None, Some(e)) => {
+                let mut list = std::mem::take(&mut self.virtual_extents);
+                list.retain(|(n, _)| self.exists(*n));
+                list.push((id, e));
+                self.virtual_extents = list;
+            }
+            (Some(at), None) => {
+                self.virtual_extents.swap_remove(at);
+            }
+            (None, None) => {}
+        }
     }
 
     /// Moves the offset (clamped). Returns whether it changed.

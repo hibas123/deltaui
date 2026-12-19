@@ -4,6 +4,13 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## 0.6.41 - 2026-12-19
+
+### Fixed
+- A `virtual_list` with millions of rows no longer garbles the layout around it: a footer below a list of 5 million rows moved by pixels, one below a billion rows jumped to the top of the window. The layout computes in `f32` and was given a content box as tall as all rows together. It gets a box of at most about 4M px now, which moves along as the list is scrolled; the scroll offset, its range and the scroll bar still describe the whole list, exactly (`f64`), so a list of 137 billion rows can be scrolled to any row, also with the wheel and the scroll bar, and to its last row.
+- Layout positions that are read back (hit testing, painting, accessibility, `rect_of`) are rounded in `f64`; far from the window's origin `f32` could no longer tell rows apart (all rows of a very long list showed at the same place).
+- Scroll tiles are not used for a scroll area that is more than 2^30 device pixels long or scrolled that far; it is painted from its children, where the tiles overflowed.
+
 ## 0.6.40 - 2026-12-19
 
 ### Fixed

@@ -3,6 +3,13 @@
 //! The viewport is a scroll area with one content box as tall as all items together (measured
 //! rows count with their real height, the others with the average); built items sit in it at
 //! absolute positions. A layout hook builds and drops items as the scroll offset moves.
+//!
+//! The layout computes in `f32`, which cannot place anything within a pixel beyond a few
+//! million px. A list taller than [`WINDOW`] keeps its content box at about that height and
+//! moves it along (the box's `origin`, a number `f32` holds exactly) as the list is scrolled;
+//! the scroll offset, its range and the scroll bar still describe the whole list, in `f64`.
+//! Rows (and what is drawn) sit at their place relative to the origin. With more than about
+//! `2^43` px (roughly 2.7e11 rows of 32 px) the origin can no longer be exact.
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
@@ -21,6 +28,13 @@ const OVERSCAN: f64 = 240.0;
 /// (a parent that doesn't constrain it) would otherwise build every row of a huge list; this
 /// makes such a layout slow to look at instead of unresponsive.
 const MAX_BUILT: usize = 2_000;
+/// The tallest content box the layout gets (px). A list that is taller moves a box of about this
+/// height along (see the module's docs); the box leaves `WINDOW / 4` px of margin around what is
+/// in view before it moves.
+const WINDOW: f64 = 4_194_304.0;
+/// The finest step the origin of the content box moves in; at most this, so that the margin is
+/// not used up by one step.
+const MAX_STEP: f64 = WINDOW / 8.0;
 /// The height assumed for rows that were never measured.
 const DEFAULT_ROW: f64 = 32.0;
 
@@ -47,6 +61,9 @@ struct State {
     /// the average change.
     prefix: RefCell<Option<(f64, Vec<(usize, f64)>)>>,
     built: RefCell<BTreeMap<usize, (Owner, NodeId)>>,
+    /// Where the content box starts in the list's own coordinates (0 unless the list is taller
+    /// than [`WINDOW`]).
+    origin: Cell<f64>,
     pending: Cell<Option<Scroll>>,
     /// Called when a row has been built.
     on_built: RefCell<Option<Rc<dyn Fn(usize, NodeId)>>>,
@@ -147,6 +164,11 @@ crate::view::element_view!(
 /// With a `Memo<Vec<T>>`, use `rows.with(Vec::len)` and `rows.with(|v| v.get(i).cloned())`
 /// so mounting a row only copies that item.
 ///
+/// The list can be as long as the rows' count fits `usize`: the scroll offset is exact (`f64`)
+/// and the layout never holds more than a few million px of it, so what is around the list
+/// keeps its place. Beyond about `2^43` px of content (roughly 2.7e11 rows of 32 px) the rows
+/// shown are no longer placed to the pixel.
+///
 /// ```no_run
 /// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
 /// # use deltaui::prelude::*;
@@ -225,6 +247,7 @@ pub(crate) fn virtual_list_ctl<V: View>(
         measured: RefCell::default(),
         prefix: RefCell::default(),
         built: RefCell::default(),
+        origin: Cell::new(0.0),
         pending: Cell::new(None),
         on_built: RefCell::default(),
         fit,
@@ -254,6 +277,32 @@ pub(crate) fn virtual_list_ctl<V: View>(
         });
     });
     (Element::new(viewport), VirtualCtl(state))
+}
+
+/// Where the content box of a list `total` px tall goes, with the list scrolled to `sy` and a
+/// viewport `vh` px tall: its origin (in the list's coordinates) and its height. A list that
+/// fits [`WINDOW`] gets all of itself. A taller one gets a box of about `WINDOW`, which stays
+/// where it is while the view keeps a quarter of `WINDOW` away from its ends.
+fn content_window(total: f64, sy: f64, vh: f64, origin: f64) -> (f64, f64) {
+    if total <= WINDOW {
+        return (0.0, total);
+    }
+    // `f32` holds a multiple of `step` exactly up to 2^24 steps.
+    let step =
+        (((total / 16_777_216.0).ceil().max(1.0) as u64).next_power_of_two() as f64).min(MAX_STEP);
+    let height = |o: f64| (total - o).min(WINDOW + step);
+    let last = ((total - WINDOW) / step).floor() * step;
+    let margin = WINDOW / 4.0;
+    let fits = origin % step == 0.0
+        && origin <= last
+        && (origin == 0.0 || sy - origin >= margin)
+        && (origin >= last || origin + height(origin) - (sy + vh) >= margin);
+    let origin = if fits {
+        origin
+    } else {
+        (((sy - WINDOW / 2.0) / step).floor() * step).clamp(0.0, last)
+    };
+    (origin, height(origin))
 }
 
 fn sync<V: View>(state: &Rc<State>, parent: Option<Owner>, item: &dyn Fn(usize) -> V) -> bool {
@@ -311,9 +360,15 @@ fn sync<V: View>(state: &Rc<State>, parent: Option<Owner>, item: &dyn Fn(usize) 
 
     // Sizes of the content and (in fit mode) the viewport.
     let total = state.top(len);
-    if (total - content_h).abs() > 0.4 {
+    let (origin, height) = content_window(total, sy, vh, state.origin.get());
+    with_tree(|t| t.set_virtual_extent(viewport, (total > WINDOW).then_some(total)));
+    if (height - content_h).abs() > 0.4 || origin != state.origin.get() {
+        state.origin.set(origin);
         with_tree(|t| {
-            t.set_base(content, move |s| s.size.height = length(total as f32));
+            t.set_base(content, move |s| {
+                s.size.height = length(height as f32);
+                s.inset.top = length(origin as f32);
+            });
         });
         changed = true;
     }
@@ -426,7 +481,7 @@ fn sync<V: View>(state: &Rc<State>, parent: Option<Owner>, item: &dyn Fn(usize) 
         .collect();
     with_tree(|t| {
         for (i, node) in rows {
-            let y = state.top(i) as f32;
+            let y = (state.top(i) - origin) as f32;
             if t.exists(node)
                 && !(t.base_of(node).position == Position::Absolute
                     && t.base_of(node).inset.top == length(y))
@@ -465,14 +520,14 @@ fn sync<V: View>(state: &Rc<State>, parent: Option<Owner>, item: &dyn Fn(usize) 
             (Some(first), Some(last)) => {
                 t.scroll_layer_realized(
                     viewport,
-                    offset + state.top(*first),
-                    offset + state.top(*last + 1),
+                    offset + state.top(*first) - origin,
+                    offset + state.top(*last + 1) - origin,
                 );
             }
             _ => t.scroll_layer_realized(viewport, 0.0, 0.0),
         }
         for i in &fresh {
-            let top = offset + state.top(*i);
+            let top = offset + state.top(*i) - origin;
             t.scroll_layer_damage(
                 viewport,
                 top,

@@ -200,7 +200,7 @@ pub(crate) struct NodeMotion {
 #[derive(Clone, Copy)]
 pub(crate) struct Place {
     pub(crate) origin: Vec2,
-    pub(crate) at: (f32, f32),
+    pub(crate) at: (f64, f64),
     pub(crate) clip: Rect,
     pub(crate) xf: Affine,
 }
