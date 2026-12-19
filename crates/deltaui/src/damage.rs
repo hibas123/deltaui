@@ -28,6 +28,10 @@ const MAX_RECTS: usize = 8;
 const MERGE_GAP: f64 = 12.0;
 /// Changes that cover more of the window than this are drawn as a whole frame.
 const MAX_SHARE: f64 = 0.5;
+/// The grid over the window that many changed rectangles are gathered in, per side. No more than
+/// its cells ever reach [`merge`], which compares every pair again and again: a frame that moves
+/// thousands of small things (the grid behind a panned canvas) would take seconds.
+const GATHER: usize = 8;
 
 /// One draw of a scene.
 struct Cell {
@@ -483,9 +487,27 @@ fn compare(old: (&Scene, &Cells), new: (&Scene, &Cells), size: (u32, u32)) -> Op
         .filter(|r| !r.is_zero_area())
         .map(|r| Rect::new(r.x0.floor(), r.y0.floor(), r.x1.ceil(), r.y1.ceil()))
         .collect();
+    gather(&mut rects, w, h);
     merge(&mut rects);
     let area: f64 = rects.iter().map(|r| r.area()).sum();
     (area <= MAX_SHARE * w * h).then_some(rects)
+}
+
+/// If there are more rectangles than the grid has cells, joins those whose middles are in the
+/// same cell of a window of `w` × `h`: one pass, and what is close stays apart from what is far.
+fn gather(rects: &mut Vec<Rect>, w: f64, h: f64) {
+    if rects.len() <= GATHER * GATHER {
+        return;
+    }
+    let along = |at: f64, of: f64| ((at / of * GATHER as f64) as usize).min(GATHER - 1);
+    let mut cells = [None::<Rect>; GATHER * GATHER];
+    for r in rects.iter() {
+        let middle = r.center();
+        let cell = &mut cells[along(middle.y, h) * GATHER + along(middle.x, w)];
+        *cell = Some(cell.map_or(*r, |all| all.union(*r)));
+    }
+    rects.clear();
+    rects.extend(cells.into_iter().flatten());
 }
 
 /// Joins rectangles that touch or are close, then the ones whose union costs least, until
@@ -626,6 +648,47 @@ mod tests {
         let frame = |c| scene(move |p| rect(0.0, 0.0, 400.0, 300.0, c)(p));
         prev.diff(&frame(Color::WHITE), (400, 300));
         assert!(prev.diff(&frame(Color::BLACK), (400, 300)).is_none());
+    }
+
+    /// A grid of small dots, `cols` × `rows` of them `pitch` apart from `at`.
+    fn dots(at: (f64, f64), cols: u32, rows: u32, pitch: f64, color: Color) -> Scene {
+        scene(move |p| {
+            rect(0.0, 0.0, 1920.0, 1080.0, Color::WHITE)(p);
+            for i in 0..cols {
+                for j in 0..rows {
+                    let x = at.0 + f64::from(i) * pitch;
+                    let y = at.1 + f64::from(j) * pitch;
+                    rect(x, y, 2.0, 2.0, color)(p);
+                }
+            }
+        })
+    }
+
+    #[test]
+    fn thousands_of_moved_draws_are_a_whole_frame() {
+        let mut prev = Previous::default();
+        let frame = |shift| dots((shift, shift), 96, 54, 20.0, Color::BLACK);
+        prev.diff(&frame(0.0), (1920, 1080));
+        assert!(prev.diff(&frame(7.0), (1920, 1080)).is_none());
+    }
+
+    #[test]
+    fn many_changes_in_a_small_area_stay_a_partial_redraw() {
+        let mut prev = Previous::default();
+        let frame = |color| dots((100.0, 100.0), 60, 40, 5.0, color);
+        prev.diff(&frame(Color::BLACK), (1920, 1080));
+        let rects = prev
+            .diff(&frame(Color::from_rgb8(200, 0, 0)), (1920, 1080))
+            .unwrap();
+        assert!(rects.len() <= MAX_RECTS, "{rects:?}");
+        for i in 0..60 {
+            for j in 0..40 {
+                let (x, y) = (101.0 + f64::from(i) * 5.0, 101.0 + f64::from(j) * 5.0);
+                assert!(rects.iter().any(|r| r.contains((x, y))), "{x} {y}");
+            }
+        }
+        let area: f64 = rects.iter().map(|r| r.area()).sum();
+        assert!(area < 320.0 * 220.0, "{rects:?}");
     }
 
     #[test]

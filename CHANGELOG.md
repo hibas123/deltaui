@@ -4,6 +4,16 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## 0.6.42 - 2026-12-19
+
+### Fixed
+
+- A frame that changes thousands of small things no longer stalls for seconds with partial
+  redraws on. Panning a `node_editor`, whose background grid moves as a whole, took about 2 s
+  per frame at 1280×720 and about 2 min at 2560×1440: finding what to draw again compared every
+  pair of changed rectangles over and over. Many rectangles are now gathered by their place in
+  the window first.
+
 ## 0.6.41 - 2026-12-19
 
 ### Fixed
