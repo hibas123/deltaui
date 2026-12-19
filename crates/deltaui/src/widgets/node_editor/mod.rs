@@ -479,7 +479,7 @@ pub struct NodeEditorView {
     mods: crate::view::Mods,
 }
 
-/// An editor for `graph`.
+/// An editor for `graph`. The canvas is clipped to the editor's bounds.
 pub fn node_editor(graph: NodeGraph) -> NodeEditorView {
     NodeEditorView {
         mods: Default::default(),
@@ -901,6 +901,7 @@ impl crate::view::Widget for NodeEditorView {
 
         let last_at = Rc::new(std::cell::Cell::new(Point::ZERO));
         with_tree(|t| {
+            t.set_clip(id, true);
             t.set_focusable(id, true);
             t.set_role(id, accesskit::Role::Group);
             let (label, _) = editor.borrow().description();

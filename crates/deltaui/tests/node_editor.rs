@@ -105,6 +105,31 @@ fn it_draws_nodes_ports_and_connections() {
 }
 
 #[test]
+fn partially_visible_nodes_cannot_paint_outside_the_editor() {
+    let graph = NodeGraph::new();
+    let mut h = Harness::with_size(384, 264, move || {
+        container(node_editor(graph).fit_initially(false).height(200.0))
+            .style(|s| s.padding(32.0).background(Color::WHITE))
+    });
+    h.pump_settled();
+    let before = h.render();
+
+    // Both nodes intersect the viewport, so neither can be culled.
+    for (x, y) in [(-90.0, -20.0), (230.0, 180.0)] {
+        graph.add_node(NodeSpec::new("Overflow").at(x, y));
+    }
+    h.pump_settled();
+    let after = h.render();
+    assert_ne!(before.get_pixel(60, 40), after.get_pixel(60, 40));
+    assert_ne!(before.get_pixel(300, 220), after.get_pixel(300, 220));
+    for (x, y, pixel) in after.enumerate_pixels() {
+        if !(32..352).contains(&x) || !(32..232).contains(&y) {
+            assert_eq!(pixel, before.get_pixel(x, y), "overflow at ({x}, {y})");
+        }
+    }
+}
+
+#[test]
 fn dragging_a_node_moves_it_and_selects_it() {
     let mut s = scene(false);
     s.h.pump();

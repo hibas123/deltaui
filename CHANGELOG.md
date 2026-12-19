@@ -4,6 +4,13 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## 0.6.44 - 2026-12-19
+
+### Fixed
+
+- `node_editor` now clips its canvas to its bounds so nodes, connections and labels
+  cannot overlap adjacent panes.
+
 ## 0.6.43 - 2026-12-19
 
 ### Added
