@@ -4,6 +4,19 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## 0.6.43 - 2026-12-19
+
+### Added
+
+- `WindowHandle::set_transient_parent` attaches a Wayland dialog to an XDG portal
+  `wayland:` parent using xdg-foreign v2. `ParentWindowError` lets portal backends fall
+  back when the parent or protocol is unavailable.
+
+### Fixed
+
+- Padded content inside a height-limited scroll view in a modal could receive a negative
+  width during intrinsic layout, causing invalid overflow bounds and a panic in debug builds.
+
 ## 0.6.42 - 2026-12-19
 
 ### Fixed

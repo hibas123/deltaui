@@ -39,6 +39,53 @@ use crate::view::{Element, IntoText, TextSource, View};
 /// before the host created it.
 pub(crate) type WindowKey = usize;
 
+/// Failure to attach a dialog to an XDG portal parent.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum ParentWindowError {
+    /// The window system or portal identifier scheme is unsupported (including X11).
+    Unsupported,
+    /// No native window is available on this UI thread yet, or it has closed.
+    WindowUnavailable,
+    /// The compositor does not advertise xdg-foreign v2.
+    ProtocolUnavailable,
+    /// The portal handle is malformed.
+    InvalidHandle,
+    /// The compositor rejected the handle or the export has expired.
+    ParentUnavailable,
+    /// The Wayland connection failed during import.
+    ConnectionFailed,
+}
+
+impl std::fmt::Display for ParentWindowError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Unsupported => "unsupported window system or parent identifier",
+            Self::WindowUnavailable => "native dialog window is unavailable",
+            Self::ProtocolUnavailable => "xdg-foreign v2 is unavailable",
+            Self::InvalidHandle => "invalid portal parent handle",
+            Self::ParentUnavailable => "parent window is unknown or no longer exported",
+            Self::ConnectionFailed => "Wayland connection failed during parent import",
+        })
+    }
+}
+
+impl std::error::Error for ParentWindowError {}
+
+fn wayland_handle(parent: &str) -> Result<&str, ParentWindowError> {
+    let (scheme, handle) = parent
+        .split_once(':')
+        .ok_or(ParentWindowError::InvalidHandle)?;
+    if scheme != "wayland" {
+        return Err(ParentWindowError::Unsupported);
+    }
+    // libwayland's 4096-byte message carries a header, new_id, string size and trailing NUL.
+    if handle.is_empty() || handle.contains('\0') || handle.len() > 4079 {
+        return Err(ParentWindowError::InvalidHandle);
+    }
+    Ok(handle)
+}
+
 /// Title, size and behavior of a [`window`].
 pub struct WindowOptions {
     pub(crate) title: Rc<dyn Fn() -> String>,
@@ -680,6 +727,54 @@ impl WindowHandle {
     /// Brings the window to the front and focuses it (if the platform allows).
     pub fn focus(&self) {
         queue(WindowOp::Focus(self.key));
+    }
+
+    /// Attaches this native Wayland dialog to an exported XDG portal parent
+    /// (`wayland:<handle>`). Call on the UI thread after native window creation.
+    /// For the main window, [`crate::on_first_frame`] runs just after its first draw.
+    ///
+    /// This waits for Wayland round trips to check for rejection. Success means the
+    /// compositor accepted the import at that time. The parent can subsequently close
+    /// or revoke the export, leaving the dialog independent. Closing the dialog releases
+    /// the import. With `modal`, DeltaUI also requests activation where available.
+    /// Focus, stacking and actual modality depend on the compositor.
+    ///
+    /// X11 identifiers and other window systems return [`ParentWindowError::Unsupported`].
+    /// On error the caller can close the dialog and fall back to another backend.
+    pub fn set_transient_parent(
+        &self,
+        parent_window: &str,
+        modal: bool,
+    ) -> Result<(), ParentWindowError> {
+        let handle = wayland_handle(parent_window)?;
+        #[cfg(all(
+            unix,
+            not(any(
+                target_os = "macos",
+                target_os = "ios",
+                target_os = "android",
+                target_arch = "wasm32"
+            ))
+        ))]
+        {
+            if handle_of(self.key) != Some(*self) {
+                return Err(ParentWindowError::WindowUnavailable);
+            }
+            crate::wayland_parent::attach(self.key, handle, modal)
+        }
+        #[cfg(not(all(
+            unix,
+            not(any(
+                target_os = "macos",
+                target_os = "ios",
+                target_os = "android",
+                target_arch = "wasm32"
+            ))
+        )))]
+        {
+            let _ = (handle, modal);
+            Err(ParentWindowError::Unsupported)
+        }
     }
 
     /// Allows or forbids resizing by the user.

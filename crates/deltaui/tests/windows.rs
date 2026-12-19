@@ -5,6 +5,35 @@ use deltaui::properties::Background;
 use deltaui::testing::Harness;
 
 #[test]
+fn portal_parent_rejects_bad_identifiers_before_import() {
+    let _h = Harness::new(|| {
+        let dialog = use_window();
+        for parent in [
+            "",
+            "wayland",
+            "wayland:",
+            "wayland:bad\0handle",
+            &format!("wayland:{}", "a".repeat(4096)),
+        ] {
+            assert_eq!(
+                dialog.set_transient_parent(parent, true),
+                Err(ParentWindowError::InvalidHandle)
+            );
+        }
+        assert_eq!(
+            dialog.set_transient_parent("x11:deadbeef", false),
+            Err(ParentWindowError::Unsupported)
+        );
+        #[cfg(target_os = "linux")]
+        assert_eq!(
+            dialog.set_transient_parent("wayland:opaque:identifier", false),
+            Err(ParentWindowError::WindowUnavailable)
+        );
+        text("Dialog")
+    });
+}
+
+#[test]
 fn open_share_state_and_close() {
     let mut s = None;
     let mut h = Harness::new(|| {

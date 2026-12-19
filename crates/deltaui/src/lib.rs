@@ -128,6 +128,16 @@ mod view;
     ))
 ))]
 mod wayland_dnd;
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "android",
+        target_arch = "wasm32"
+    ))
+))]
+mod wayland_parent;
 #[cfg(target_arch = "wasm32")]
 mod web;
 #[cfg(target_arch = "wasm32")]
@@ -290,8 +300,9 @@ pub use widgets::*;
 #[doc(hidden)]
 pub use window::window_panel;
 pub use window::{
-    Insets, Monitor, ResizeEdge, WindowHandle, WindowIcon, WindowLevel, WindowOptions, WindowView,
-    close_window, monitors, set_system_bars_visible, use_window, window, window_drag_area,
+    Insets, Monitor, ParentWindowError, ResizeEdge, WindowHandle, WindowIcon, WindowLevel,
+    WindowOptions, WindowView, close_window, monitors, set_system_bars_visible, use_window, window,
+    window_drag_area,
 };
 
 pub use deltaui_macros::{Store, ui};
@@ -309,9 +320,10 @@ pub mod prelude {
     // App, windows, theme, styles
     pub use crate::persist::{persist, persisted};
     pub use crate::{
-        App, Color, Inset, SizeClass, Style, Theme, Transition, UnitPoint, WindowHandle,
-        WindowIcon, WindowLevel, WindowOptions, close_window, hex, rgb, rgba, set_theme, space,
-        theme, theme_with, themed, update_theme, use_window, window, window_drag_area,
+        App, Color, Inset, ParentWindowError, SizeClass, Style, Theme, Transition, UnitPoint,
+        WindowHandle, WindowIcon, WindowLevel, WindowOptions, close_window, hex, rgb, rgba,
+        set_theme, space, theme, theme_with, themed, update_theme, use_window, window,
+        window_drag_area,
     };
     // Views and control flow
     pub use crate::{

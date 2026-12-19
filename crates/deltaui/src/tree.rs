@@ -2099,14 +2099,21 @@ impl Tree {
                         width: AvailableSpace::Definite(size.0),
                         height: AvailableSpace::Definite(size.1),
                     },
-                    |inputs, _id, ctx, style| {
+                    |mut inputs, _id, ctx, style| {
+                        // During intrinsic flex sizing, padding can exceed the provisional
+                        // parent width. Taffy 0.16 can pass that negative inner size through
+                        // a percentage cap to a stretched leaf. Its overflow uses the raw
+                        // measurement, before the final box is floored at zero.
+                        let nonnegative = |size: Option<f32>| size.map(|v| v.max(0.0));
+                        inputs.parent_size = inputs.parent_size.map(nonnegative);
+                        inputs.known_dimensions = inputs.known_dimensions.map(nonnegative);
                         taffy::compute_leaf_layout(
                             inputs,
                             style,
                             |_, _| 0.0,
                             |known, avail| {
                                 let max_w = known.width.or(match avail.width {
-                                    AvailableSpace::Definite(w) => Some(w),
+                                    AvailableSpace::Definite(w) => Some(w.max(0.0)),
                                     AvailableSpace::MinContent => Some(0.0),
                                     AvailableSpace::MaxContent => None,
                                 });
@@ -2118,8 +2125,8 @@ impl Tree {
                                     None => (0.0, 0.0),
                                 };
                                 taffy::Size {
-                                    width: known.width.unwrap_or(w),
-                                    height: known.height.unwrap_or(h),
+                                    width: known.width.unwrap_or(w).max(0.0),
+                                    height: known.height.unwrap_or(h).max(0.0),
                                 }
                             },
                         )

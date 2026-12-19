@@ -114,6 +114,21 @@ drag-out, system theme and share intents differ per platform: the API docs say w
 unsupported calls return `Error::Unsupported`. Setup per platform: the book's
 [Platforms](docs/book/src/platforms.md) chapter.
 
+### Wayland portal dialogs
+
+An XDG portal backend can attach a dialog to a toplevel exported by another application.
+For the main window, capture `use_window()` while building the view and call
+`dialog.set_transient_parent(&parent_window, true)` in `deltaui::on_first_frame`.
+The method also works later on a live native window. It synchronously checks the
+`wayland:<handle>` import on winit's connection. A closed or unknown parent returns
+`ParentWindowError::ParentUnavailable`, a missing xdg-foreign v2 protocol returns
+`ProtocolUnavailable`, and `x11:` identifiers return `Unsupported` for the caller's X11 path.
+With `modal = true` the dialog requests activation. The compositor controls focus and modality.
+
+See the [portal dialog example](crates/deltaui/examples/portal_parent.rs). Run
+`python3 scripts/wayland-parent-check.py` to check the relationship and both close orders
+under virtual KWin with a GTK exporter.
+
 ## Known gaps
 
 - Screen readers: no test with a real one (Orca, TalkBack, NVDA); text runs carry no per-character positions.

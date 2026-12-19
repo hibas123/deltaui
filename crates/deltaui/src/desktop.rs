@@ -214,6 +214,8 @@ impl Host {
     fn close_window(&mut self, index: usize) {
         let w = self.windows.remove(index);
         #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios"))))]
+        crate::wayland_parent::remove(w.key);
+        #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios"))))]
         if let Some(drag) = self.x11_drags.last_mut()
             && Some(drag.id) == w.winit_id
         {
@@ -622,6 +624,7 @@ impl Host {
     fn leave_connection(&mut self) {
         #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios"))))]
         {
+            crate::wayland_parent::shutdown();
             self.wayland = None;
         }
         crate::clipboard::backend::shutdown();
@@ -689,6 +692,8 @@ impl Host {
     }
 
     fn on_about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios"))))]
+        crate::wayland_parent::poll();
         if let Some(until) = self.bench_until {
             if Instant::now() >= until {
                 event_loop.exit();
@@ -1051,6 +1056,8 @@ impl HostWindow {
             &window,
             proxy.clone(),
         ));
+        #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios"))))]
+        crate::wayland_parent::register(self.key, &window, event_loop);
         window.set_visible(true);
         crate::clipboard::backend::init(&window);
         // The input method is on while a text field has the focus (`apply_ime`).
