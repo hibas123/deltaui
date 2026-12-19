@@ -435,6 +435,10 @@ pub struct Tree {
     dirty_all: bool,
     /// The scroll areas that keep their end in view (`follow_end`); may hold removed nodes.
     follow: Vec<NodeId>,
+    /// Each [`switcher`](crate::switcher) root with the child it takes its size wishes from. A
+    /// wrapper that changes what it shows (`dynamic`) passes the change on to the root. Kept
+    /// here, not in the node, because only switchers have one; may hold removed nodes.
+    pub(crate) switched: Vec<(NodeId, NodeId)>,
     /// Scroll areas that were scrolled away from the start: a layout clamps them when their
     /// content shrank (a page switched to a shorter one).
     scrolled: Vec<NodeId>,
@@ -569,6 +573,7 @@ impl Tree {
             dirty_all: true,
             follow: Vec::new(),
             scrolled: Vec::new(),
+            switched: Vec::new(),
             bases: Vec::new(),
             styles: Vec::new(),
             moving: Default::default(),

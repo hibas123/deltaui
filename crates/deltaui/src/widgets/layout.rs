@@ -887,19 +887,10 @@ pub fn switcher<C: ViewSeq>(
                         t.set_displayed(*id, i == active);
                     }
                 }
-                if t.exists(root)
-                    && let Some(a) = ids2.get(active)
-                {
-                    let sp = t.spec_of(*a).clone();
-                    let st = t.style_of(*a);
-                    let (w, h) = (st.width, st.height);
-                    t.set_spec(root, |s| *s = sp);
-                    let mut rs = t.style_of(root).clone();
-                    rs.width = w;
-                    rs.height = h;
-                    t.set_style(root, rs);
-                }
             });
+            if let Some(a) = ids2.get(active) {
+                crate::control::follow(root, *a);
+            }
         };
         let initial = bind(active, apply.clone());
         apply(initial);

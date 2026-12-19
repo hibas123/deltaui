@@ -68,7 +68,39 @@ pub(crate) fn mirror(wrapper: NodeId, child: NodeId) {
         ws.width = own(ws.width).or(stretch(w));
         ws.height = own(ws.height).or(stretch(h));
         t.set_style(wrapper, ws);
+        // A switcher showing this wrapper has to take on the new wishes as well.
+        if let Some(parent) = t.parent(wrapper)
+            && t.switched.contains(&(parent, wrapper))
+        {
+            copy_wishes(t, parent, wrapper);
+        }
     });
+}
+
+/// Gives a switcher's `root` the layout wishes of `active`, the child it shows, and remembers
+/// the child so a later change of its wishes (a `dynamic` that now shows something else)
+/// reaches the root.
+pub(crate) fn follow(root: NodeId, active: NodeId) {
+    with_tree(|t| {
+        if t.exists(root) && t.exists(active) {
+            let mut switched = std::mem::take(&mut t.switched);
+            switched.retain(|(r, c)| *r != root && t.exists(*r) && t.exists(*c));
+            switched.push((root, active));
+            t.switched = switched;
+            copy_wishes(t, root, active);
+        }
+    });
+}
+
+fn copy_wishes(t: &mut crate::tree::Tree, root: NodeId, active: NodeId) {
+    let spec = t.spec_of(active).clone();
+    let st = t.style_of(active);
+    let (w, h) = (st.width, st.height);
+    t.set_spec(root, |s| *s = spec);
+    let mut rs = t.style_of(root).clone();
+    rs.width = w;
+    rs.height = h;
+    t.set_style(root, rs);
 }
 
 impl Fragment {

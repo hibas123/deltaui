@@ -17,6 +17,10 @@ use crate::view::{Element, View};
 
 /// How far (px) beyond the viewport items are kept built.
 const OVERSCAN: f64 = 240.0;
+/// The most rows kept built at once. A viewport that is laid out far taller than its window
+/// (a parent that doesn't constrain it) would otherwise build every row of a huge list; this
+/// makes such a layout slow to look at instead of unresponsive.
+const MAX_BUILT: usize = 2_000;
 /// The height assumed for rows that were never measured.
 const DEFAULT_ROW: f64 = 32.0;
 
@@ -358,7 +362,7 @@ fn sync<V: View>(state: &Rc<State>, parent: Option<Owner>, item: &dyn Fn(usize) 
         };
         let lo = state.row_at((sy - overscan).max(0.0), len);
         let mut hi = state.row_at(sy + vh + overscan, len) + 1;
-        hi = hi.min(len);
+        hi = hi.min(len).min(lo + MAX_BUILT);
         (lo, hi)
     };
     let stale: Vec<usize> = state
@@ -382,9 +386,13 @@ fn sync<V: View>(state: &Rc<State>, parent: Option<Owner>, item: &dyn Fn(usize) 
             changed = true;
         }
     }
-    let mut fresh = Vec::new();
+    let mut fresh = Vec::new(); // ascending
+    // Every row left in `built` is inside `lo..hi`, so a row's place among its siblings is
+    // the number of rows of that range before it.
+    let mut position = 0;
     for i in lo..hi {
         if state.built.borrow().contains_key(&i) {
+            position += 1;
             continue;
         }
         fresh.push(i);
@@ -396,7 +404,6 @@ fn sync<V: View>(state: &Rc<State>, parent: Option<Owner>, item: &dyn Fn(usize) 
         let node = element.id;
         // Rows entering from above must also precede the existing rows for keyboard
         // navigation and accessibility, since those follow tree order.
-        let position = state.built.borrow().range(..i).count();
         with_tree(|t| {
             t.scroll_layers.fresh_row(node);
             t.scroll_layers.virtualizing = true;
@@ -404,6 +411,7 @@ fn sync<V: View>(state: &Rc<State>, parent: Option<Owner>, item: &dyn Fn(usize) 
             t.scroll_layers.virtualizing = false;
         });
         state.built.borrow_mut().insert(i, (owner, node));
+        position += 1;
         if let Some(f) = state.on_built.borrow().clone() {
             f(i, node);
         }
@@ -425,7 +433,7 @@ fn sync<V: View>(state: &Rc<State>, parent: Option<Owner>, item: &dyn Fn(usize) 
             {
                 // A new row is no change to the scroll tiles (the rows around it stay where
                 // they are); one that moves is.
-                t.scroll_layers.virtualizing = fresh.contains(&i);
+                t.scroll_layers.virtualizing = fresh.binary_search(&i).is_ok();
                 t.set_base(node, move |s| {
                     s.position = Position::Absolute;
                     s.inset = taffy::Rect {
@@ -451,7 +459,7 @@ fn sync<V: View>(state: &Rc<State>, parent: Option<Owner>, item: &dyn Fn(usize) 
             .borrow()
             .keys()
             .copied()
-            .filter(|i| !fresh.contains(i))
+            .filter(|i| fresh.binary_search(i).is_err())
             .collect();
         match (settled.first(), settled.last()) {
             (Some(first), Some(last)) => {

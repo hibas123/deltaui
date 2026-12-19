@@ -4,6 +4,12 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## 0.6.40 - 2026-12-19
+
+### Fixed
+- A `virtual_list` (or anything else that fills its parent) in a `tabs` panel that is not selected at startup was laid out as tall as all its rows and built every one of them, which never finished for a large list. `switcher` copied the size wishes of its shown child once, when it switched; a child that fills in later (the lazily built panel of a tab, any `dynamic`) left it with the empty placeholder's. It follows the child now.
+- `virtual_list` builds a row in constant time instead of counting the rows built so far (building n rows took n² steps), and keeps at most 2000 rows built, so a layout that gives it too much height makes it slow to look at instead of freezing the UI thread.
+
 ## 0.6.39 - 2026-12-18
 
 ### Fixed
