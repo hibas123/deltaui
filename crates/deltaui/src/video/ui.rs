@@ -82,6 +82,11 @@ fn white() -> Color {
     Color::from_rgba8(255, 255, 255, 255)
 }
 
+// A very long duration can round up past the representable range in seconds.
+fn seek_position(seconds: f64) -> Duration {
+    Duration::try_from_secs_f64(seconds.max(0.0)).unwrap_or(Duration::MAX)
+}
+
 /// `1:23` or `1:02:03`.
 pub(crate) fn clock(d: Duration) -> String {
     let s = d.as_secs();
@@ -363,7 +368,7 @@ impl crate::view::Widget for VideoPlayer {
             move |secs: f64| {
                 let now = position.get_untracked().as_secs_f64();
                 let to = (now + secs).max(0.0);
-                v.seek(Duration::from_secs_f64(to));
+                v.seek(seek_position(to));
             }
         };
 
@@ -378,7 +383,7 @@ impl crate::view::Widget for VideoPlayer {
                 scrub_gen.set(scrub_gen.get().wrapping_add(1));
                 scrubbing.set_if_changed(true);
                 scrub_to.set_if_changed(to);
-                let target = Duration::from_secs_f64(to.max(0.0));
+                let target = seek_position(to);
                 let due = last_seek.get().is_none_or(|t| t.elapsed() >= SCRUB_EVERY);
                 if done || due {
                     last_seek.set(Some(Instant::now()));
@@ -496,7 +501,7 @@ impl crate::view::Widget for VideoPlayer {
                     swipe.get().map_or(String::new(), |to| {
                         format!(
                             "{} / {}",
-                            clock(Duration::from_secs_f64(to.max(0.0))),
+                            clock(seek_position(to)),
                             clock(duration.get().unwrap_or_default())
                         )
                     })
@@ -685,7 +690,7 @@ impl crate::view::Widget for VideoPlayer {
                         move || {
                             text(move || {
                                 let now = if scrubbing.get() {
-                                    Duration::from_secs_f64(scrub_to.get().max(0.0))
+                                    seek_position(scrub_to.get())
                                 } else {
                                     position.get()
                                 };
@@ -912,7 +917,7 @@ impl crate::view::Widget for VideoPlayer {
                 }
                 DragPhase::End => {
                     if let Some(to) = swipe.get_untracked() {
-                        v.seek(Duration::from_secs_f64(to));
+                        v.seek(seek_position(to));
                     }
                     swipe.set(None);
                 }
@@ -938,7 +943,7 @@ impl crate::view::Widget for VideoPlayer {
                 let len = duration.get_untracked().map(|d| d.as_secs_f64());
                 let to_tenth = |tenth: u32| {
                     if let Some(len) = len {
-                        v.seek(Duration::from_secs_f64(len * f64::from(tenth) / 10.0));
+                        v.seek(seek_position(len * f64::from(tenth) / 10.0));
                     }
                 };
                 let step_speed = |dir: i32| {

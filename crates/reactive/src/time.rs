@@ -114,7 +114,7 @@ impl std::ops::Sub<Instant> for Instant {
 #[cfg(not(target_arch = "wasm32"))]
 mod platform {
     use std::sync::atomic::Ordering;
-    use std::sync::{Condvar, Mutex, OnceLock};
+    use std::sync::{Condvar, Mutex, PoisonError};
     use std::task::Waker;
     use std::time::{Duration, Instant};
 
@@ -138,70 +138,92 @@ mod platform {
     }
 
     struct Timers {
-        entries: Mutex<Vec<Entry>>,
-        changed: Condvar,
+        entries: Vec<Entry>,
+        worker: Option<std::thread::JoinHandle<()>>,
     }
 
-    /// Wakes the entries that are due and returns when the next one is.
-    fn wake(entries: &mut Vec<Entry>, now: Instant) -> Option<Instant> {
+    static TIMERS: Mutex<Timers> = Mutex::new(Timers {
+        entries: Vec::new(),
+        worker: None,
+    });
+    static CHANGED: Condvar = Condvar::new();
+
+    /// Move due wakers out of the queue. Waking can itself register timers.
+    fn take_due(entries: &mut Vec<Entry>, due: &mut Vec<Waker>) -> Option<Instant> {
+        let now = Instant::now();
         let mut next: Option<Instant> = None;
-        entries.retain(|e| {
-            let real = e.real();
-            if real <= now {
-                e.waker.wake_by_ref();
-                false
-            } else {
-                next = Some(next.map_or(real, |n| n.min(real)));
-                true
-            }
-        });
+        due.extend(
+            entries
+                .extract_if(.., |e| {
+                    let at = e.real();
+                    if at > now {
+                        next = Some(next.map_or(at, |n| n.min(at)));
+                        false
+                    } else {
+                        true
+                    }
+                })
+                .map(|e| e.waker),
+        );
         next
     }
 
-    /// One background thread wakes the timers when they are due.
-    fn timers() -> &'static Timers {
-        static TIMERS: OnceLock<&'static Timers> = OnceLock::new();
-        TIMERS.get_or_init(|| {
-            let timers: &'static Timers = Box::leak(Box::new(Timers {
-                entries: Mutex::new(Vec::new()),
-                changed: Condvar::new(),
-            }));
-            std::thread::Builder::new()
-                .name("deltaui-timers".into())
-                .spawn(move || {
-                    let mut guard = timers.entries.lock().unwrap();
-                    loop {
-                        let now = Instant::now();
-                        guard = match wake(&mut guard, now) {
-                            Some(next) => {
-                                let wait = next.saturating_duration_since(now);
-                                timers.changed.wait_timeout(guard, wait).unwrap().0
-                            }
-                            None => timers.changed.wait(guard).unwrap(),
-                        };
-                    }
-                })
-                .expect("failed to spawn timer thread");
-            timers
-        })
+    fn run_timers() {
+        let mut due = Vec::new();
+        let mut guard = TIMERS.lock().unwrap_or_else(PoisonError::into_inner);
+        loop {
+            let next = take_due(&mut guard.entries, &mut due);
+            if !due.is_empty() {
+                drop(guard);
+                for waker in due.drain(..) {
+                    waker.wake();
+                }
+                // A registration may have arrived while unlocked. Recheck before waiting.
+                guard = TIMERS.lock().unwrap_or_else(PoisonError::into_inner);
+            } else if let Some(at) = next {
+                let wait = at.saturating_duration_since(Instant::now());
+                guard = CHANGED
+                    .wait_timeout(guard, wait)
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .0;
+            } else {
+                guard = CHANGED.wait(guard).unwrap_or_else(PoisonError::into_inner);
+            }
+        }
     }
 
     pub fn register(at: super::Instant, waker: Waker) {
-        let timers = timers();
         let clock = super::OFFSET.with(|o| o.clone());
-        timers.entries.lock().unwrap().push(Entry {
+        let mut timers = TIMERS.lock().unwrap_or_else(PoisonError::into_inner);
+        timers.entries.push(Entry {
             at: at.0,
             clock,
             waker,
         });
-        timers.changed.notify_one();
+        if timers.worker.as_ref().is_none_or(|t| t.is_finished()) {
+            match std::thread::Builder::new()
+                .name("deltaui-timers".into())
+                .spawn(run_timers)
+            {
+                Ok(worker) => timers.worker = Some(worker),
+                // Keep the queue. A later registration retries starting the worker.
+                Err(e) => eprintln!("deltaui: timer thread unavailable: {e}"),
+            }
+        }
+        drop(timers);
+        CHANGED.notify_one();
     }
 
     /// Wakes what a clock that just moved ahead made due, before the caller goes on.
     pub fn wake_due() {
-        let timers = timers();
-        wake(&mut timers.entries.lock().unwrap(), Instant::now());
-        timers.changed.notify_one();
+        let mut due = Vec::new();
+        let mut timers = TIMERS.lock().unwrap_or_else(PoisonError::into_inner);
+        take_due(&mut timers.entries, &mut due);
+        drop(timers);
+        for waker in due {
+            waker.wake();
+        }
+        CHANGED.notify_one();
     }
 }
 
@@ -216,12 +238,16 @@ mod platform {
     pub fn register(at: super::Instant, waker: Waker) {
         let delay = at
             .saturating_duration_since(super::Instant::now())
-            .as_millis() as i32;
-        let callback = Closure::once_into_js(move || waker.wake());
+            .as_millis()
+            .min(i32::MAX as u128) as i32;
         let global = js_sys::global();
-        let set_timeout = js_sys::Reflect::get(&global, &"setTimeout".into())
-            .expect("setTimeout missing")
-            .unchecked_into::<js_sys::Function>();
+        let Some(set_timeout) = js_sys::Reflect::get(&global, &"setTimeout".into())
+            .ok()
+            .and_then(|v| v.dyn_into::<js_sys::Function>().ok())
+        else {
+            return;
+        };
+        let callback = Closure::once_into_js(move || waker.wake());
         let _ = set_timeout.call2(&global, &callback, &delay.into());
     }
 
@@ -229,39 +255,47 @@ mod platform {
     pub fn wake_due() {}
 }
 
-/// Completes after `duration`.
+/// Completes after `duration`. A deadline beyond the clock range never expires.
 pub fn sleep(duration: Duration) -> Sleep {
     Sleep {
-        at: Instant::now() + duration,
-        registered: false,
+        at: Instant::now().checked_add(duration),
     }
 }
 
 /// The future returned by [`sleep`].
 pub struct Sleep {
-    at: Instant,
-    registered: bool,
+    // A deadline beyond the clock's range never becomes due.
+    at: Option<Instant>,
 }
 
 impl Future for Sleep {
     type Output = ();
 
-    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {
-        if Instant::now() >= self.at {
+    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {
+        let Some(at) = self.at else {
+            return Poll::Pending;
+        };
+        if Instant::now() >= at {
             return Poll::Ready(());
         }
         // Registering again on spurious polls is harmless (an extra wake-up at most).
-        self.registered = true;
-        platform::register(self.at, cx.waker().clone());
+        platform::register(at, cx.waker().clone());
         Poll::Pending
     }
 }
 
-/// Calls `f` every `period` until the current owner is disposed. Ticks missed while the thread
+/// Calls `f` every `period` (at least 1 ms for a zero period) until the current owner is disposed. Ticks missed while the thread
 /// was busy are skipped, not caught up: the next one comes a full `period` after the late one.
 pub fn interval(period: Duration, mut f: impl FnMut() + 'static) {
     spawn_local(async move {
-        let mut next = Instant::now() + period;
+        let period = if period.is_zero() {
+            Duration::from_millis(1)
+        } else {
+            period
+        };
+        let Some(mut next) = Instant::now().checked_add(period) else {
+            return;
+        };
         loop {
             let now = Instant::now();
             if next > now {
@@ -270,10 +304,17 @@ pub fn interval(period: Duration, mut f: impl FnMut() + 'static) {
             f();
             // Catching up would run the missed ticks back to back without yielding: no frame
             // gets drawn in between, which makes the next ticks late too, and the app spirals.
-            next += period;
             let now = Instant::now();
-            if next <= now {
-                next = now + period;
+            let Some(deadline) = next.checked_add(period) else {
+                return;
+            };
+            if deadline <= now {
+                let Some(restarted) = now.checked_add(period) else {
+                    return;
+                };
+                next = restarted;
+            } else {
+                next = deadline;
             }
         }
     });

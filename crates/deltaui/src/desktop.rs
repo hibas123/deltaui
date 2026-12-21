@@ -72,6 +72,7 @@ struct HostWindow {
     failed_frames: u32,
     /// The last frame's scene: refilled every frame, so its buffers are reused.
     scene: Scene,
+    perf: Option<Box<crate::perf_overlay::Overlay>>,
 }
 
 /// Failed frames in a row after which the GPU renderer is replaced by the CPU one.
@@ -110,7 +111,10 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
     let pending = wake.clone();
     set_wake_handler(move || {
         if !pending.swap(true, Ordering::AcqRel) {
-            let _ = proxy.lock().unwrap().send_event(Wake::Tick);
+            let _ = proxy
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .send_event(Wake::Tick);
         }
     });
 
@@ -164,6 +168,7 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
         last_frame: Instant::now(),
         failed_frames: 0,
         scene: Scene::new(),
+        perf: crate::perf_overlay::Overlay::from_env(),
     };
     let mut host = Host {
         windows: vec![main],
@@ -173,7 +178,8 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
         bench_until: std::env::var("DELTAUI_BENCH")
             .ok()
             .and_then(|s| s.parse::<f64>().ok())
-            .map(|s| Instant::now() + Duration::from_secs_f64(s)),
+            .and_then(|s| Duration::try_from_secs_f64(s).ok())
+            .and_then(|duration| Instant::now().checked_add(duration)),
         mods: Mods::default(),
         wake,
         proxy: host_proxy,
@@ -254,6 +260,7 @@ impl Host {
                         last_frame: Instant::now(),
                         failed_frames: 0,
                         scene: Scene::new(),
+                        perf: crate::perf_overlay::Overlay::from_env(),
                     };
                     if let Err(e) = hw.create(
                         event_loop,
@@ -560,15 +567,26 @@ impl Host {
             t.clear_dirty_for(win);
             t.raster_cache.take_upload(win)
         });
+        let hw = &mut self.windows[index];
+        if let Some(perf) = &mut hw.perf {
+            perf.paint(
+                &mut scene,
+                scale,
+                (0.0, 0.0),
+                hw.backend.as_ref().is_some_and(Backend::is_gpu),
+            );
+        }
         let scene_time = t0.elapsed();
         let t1 = Instant::now();
-        let hw = &mut self.windows[index];
+        let mut submitted = false;
         if let Some(backend) = hw.backend.as_mut() {
             if let Some(image) = preload {
                 backend.preload_image(&image);
             }
             backend.sync_layers(win);
-            if let Err(e) = backend.render(&*window, &mut scene, phys.width, phys.height) {
+            let result = backend.render(&*window, &mut scene, phys.width, phys.height);
+            submitted = matches!(result, Ok(true));
+            if let Err(e) = result {
                 hw.failed_frames += 1;
                 if hw.failed_frames == 1 {
                     crate::crash::diag!("deltaui: render failed: {e}");
@@ -588,6 +606,12 @@ impl Host {
             }
         }
         let render_time = t1.elapsed();
+        if submitted && let Some(perf) = &mut hw.perf {
+            perf.record(
+                scene_time.as_secs_f64() * 1000.0,
+                render_time.as_secs_f64() * 1000.0,
+            );
+        }
         self.windows[index].scene = scene;
         let gap = self.windows[index].last_frame.elapsed();
         self.windows[index].last_frame = Instant::now();
@@ -866,11 +890,13 @@ impl Host {
                 let logical = (size.width as f64 / scale, size.height as f64 / scale);
                 with_tree(|t| t.resize(win, (logical.0 as f32, logical.1 as f32), scale));
                 if let Some(h) = self.windows[index].handle {
-                    h.report_resized(kurbo::Size::new(logical.0, logical.1), scale);
-                    if let Some(w) = &self.windows[index].window {
-                        h.report_maximized(w.is_maximized());
-                        h.report_fullscreen(w.fullscreen().is_some());
-                    }
+                    deltaui_reactive::batch(|| {
+                        h.report_resized(kurbo::Size::new(logical.0, logical.1), scale);
+                        if let Some(w) = &self.windows[index].window {
+                            h.report_maximized(w.is_maximized());
+                            h.report_fullscreen(w.fullscreen().is_some());
+                        }
+                    });
                 }
                 // A new scale or fullscreen: the window may be on another monitor.
                 self.report_monitors();

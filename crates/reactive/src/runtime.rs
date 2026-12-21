@@ -60,7 +60,7 @@ pub(crate) struct Node {
     children: Option<Box<NodeSet>>,
     cleanups: Vec<Box<dyn FnOnce()>>,
     /// A handful at most per owner: a list is smaller than a map and as fast.
-    contexts: Vec<(TypeId, Box<dyn Any>)>,
+    contexts: Vec<(TypeId, Rc<dyn Any>)>,
 }
 
 pub(crate) struct Computed {
@@ -336,6 +336,9 @@ impl Runtime {
         // Marked clean *before* running, so writes during the run can mark it dirty again.
         if let Some(node) = self.nodes.borrow_mut().get_mut(id) {
             node.state = State::Clean;
+        } else {
+            // A cleanup can dispose its own scope.
+            return;
         }
         self.running.set(self.running.get() + 1);
         let changed = {
@@ -438,11 +441,22 @@ impl Runtime {
                 std::mem::take(&mut node.cleanups),
             )
         };
-        // Children are disposed in reverse creation order, then our own cleanups run. The
-        // emptied set goes back for the children of the next run.
+        // Stop child effects first. Keep this scope's own signal values available
+        // to its cleanups, including StoredValue and pending resource counters.
+        let mut values = Vec::new();
         if let Some(mut children) = children {
-            for i in (0..children.len()).rev() {
-                self.dispose(children[i]);
+            for &child in children.iter().rev() {
+                if !cleanups.is_empty()
+                    && self
+                        .nodes
+                        .borrow()
+                        .get(child)
+                        .is_some_and(|n| n.kind == Kind::Signal)
+                {
+                    values.push(child);
+                } else {
+                    self.dispose(child);
+                }
             }
             children.clear();
             if let Some(node) = self.nodes.borrow_mut().get_mut(id)
@@ -456,6 +470,9 @@ impl Runtime {
                 cleanup();
             }
         });
+        for value in values {
+            self.dispose(value);
+        }
         let mut nodes = self.nodes.borrow_mut();
         let Some(node) = nodes.get_mut(id) else {
             return;
@@ -504,17 +521,19 @@ impl Runtime {
 
     // --- MARK: Context
 
-    pub(crate) fn provide_context(&self, value: Box<dyn Any>, type_id: TypeId) {
-        let owner = self
-            .owner
-            .get()
-            .expect("provide_context must be called inside an owner (component, root, effect)");
-        if let Some(node) = self.nodes.borrow_mut().get_mut(owner) {
-            match node.contexts.iter_mut().find(|(t, _)| *t == type_id) {
-                Some((_, v)) => *v = value,
-                None => node.contexts.push((type_id, value)),
-            }
+    pub(crate) fn provide_context(&self, value: Rc<dyn Any>, type_id: TypeId) -> bool {
+        let mut nodes = self.nodes.borrow_mut();
+        let Some(node) = self.owner.get().and_then(|id| nodes.get_mut(id)) else {
+            return false;
+        };
+        if let Some((_, slot)) = node.contexts.iter_mut().find(|(t, _)| *t == type_id) {
+            let old = std::mem::replace(slot, value);
+            drop(nodes);
+            drop(old);
+        } else {
+            node.contexts.push((type_id, value));
         }
+        true
     }
 
     pub(crate) fn use_context<T: Clone + 'static>(&self) -> Option<T> {
@@ -523,6 +542,9 @@ impl Runtime {
         while let Some(id) = current {
             let node = nodes.get(id)?;
             if let Some((_, value)) = node.contexts.iter().find(|(t, _)| *t == TypeId::of::<T>()) {
+                // Clone may itself access the reactive graph.
+                let value = Rc::clone(value);
+                drop(nodes);
                 return value.downcast_ref::<T>().cloned();
             }
             current = node.parent;

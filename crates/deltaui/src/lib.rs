@@ -79,6 +79,7 @@ pub mod net;
 mod notifications;
 mod paint;
 mod paint_util;
+mod perf_overlay;
 #[cfg(feature = "permission")]
 pub mod permission;
 pub mod persist;
@@ -301,8 +302,8 @@ pub use widgets::*;
 pub use window::window_panel;
 pub use window::{
     Insets, Monitor, ParentWindowError, ResizeEdge, WindowHandle, WindowIcon, WindowLevel,
-    WindowOptions, WindowView, close_window, monitors, set_system_bars_visible, use_window, window,
-    window_drag_area,
+    WindowOptions, WindowView, close_window, monitors, set_system_bars_visible, try_use_window,
+    use_window, window, window_drag_area,
 };
 
 pub use deltaui_macros::{Store, ui};
@@ -322,8 +323,8 @@ pub mod prelude {
     pub use crate::{
         App, Color, Inset, ParentWindowError, SizeClass, Style, Theme, Transition, UnitPoint,
         WindowHandle, WindowIcon, WindowLevel, WindowOptions, close_window, hex, rgb, rgba,
-        set_theme, space, theme, theme_with, themed, update_theme, use_window, window,
-        window_drag_area,
+        set_theme, space, theme, theme_with, themed, try_use_window, update_theme, use_window,
+        window, window_drag_area,
     };
     // Views and control flow
     pub use crate::{

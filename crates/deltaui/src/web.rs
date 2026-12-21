@@ -52,6 +52,7 @@ struct Shell {
     pixels: Vec<u8>,
     /// The last frame's scene: refilled every frame, so its buffers are reused.
     scene: Scene,
+    perf: Option<Box<crate::perf_overlay::Overlay>>,
     scale: f64,
     size: (u32, u32),
     cursor: Cursor,
@@ -118,9 +119,9 @@ fn window_() -> web_sys::Window {
 }
 
 fn style(element: &HtmlElement, css: &str) {
-    element
-        .set_attribute("style", css)
-        .expect("failed to set style");
+    if let Err(error) = element.set_attribute("style", css) {
+        tracing::warn!("failed to set style: {error:?}");
+    }
 }
 
 fn listen<E: JsCast + 'static>(
@@ -132,13 +133,14 @@ fn listen<E: JsCast + 'static>(
     let closure = Closure::<dyn FnMut(Event)>::new(move |e: Event| f(e.unchecked_into::<E>()));
     let options = web_sys::AddEventListenerOptions::new();
     options.set_passive(passive);
-    target
-        .add_event_listener_with_callback_and_add_event_listener_options(
-            event,
-            closure.as_ref().unchecked_ref(),
-            &options,
-        )
-        .expect("failed to add event listener");
+    if let Err(error) = target.add_event_listener_with_callback_and_add_event_listener_options(
+        event,
+        closure.as_ref().unchecked_ref(),
+        &options,
+    ) {
+        tracing::warn!("failed to register {event} listener: {error:?}");
+        return;
+    }
     // Listeners live as long as the page.
     closure.forget();
 }
@@ -150,8 +152,8 @@ fn js_err(err: JsValue) -> Error {
 pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Error> {
     console_error_panic_hook::set_once();
     crate::persist::set_app_id(&app.title);
-    let document = window_()
-        .document()
+    let document = web_sys::window()
+        .and_then(|w| w.document())
         .ok_or_else(|| Error::new("no document"))?;
     document.set_title(&app.title);
 
@@ -161,7 +163,10 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
             .ok_or_else(|| Error::new(format!("no element with id {id:?}")))?
             .unchecked_into(),
         None => {
-            let html: HtmlElement = document.document_element().unwrap().unchecked_into();
+            let html: HtmlElement = document
+                .document_element()
+                .ok_or_else(|| Error::new("no document root"))?
+                .unchecked_into();
             style(&html, "height:100%;margin:0;padding:0;overflow:hidden;");
             let body = document.body().ok_or_else(|| Error::new("no body"))?;
             style(&body, "height:100%;margin:0;padding:0;overflow:hidden;");
@@ -310,6 +315,7 @@ pub(crate) fn run<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Err
             renderer: None,
             pixels: Vec::new(),
             scene: Scene::new(),
+            perf: crate::perf_overlay::Overlay::from_env(),
             scale,
             size,
             cursor: Cursor::Default,
@@ -1196,6 +1202,13 @@ impl Shell {
             t.take_dirty();
             (t.in_motion(), t.raster_cache.take_upload(self.win))
         });
+        if let Some(perf) = &mut self.perf {
+            #[cfg(feature = "web-gpu")]
+            let gpu = self.gpu.is_some();
+            #[cfg(not(feature = "web-gpu"))]
+            let gpu = false;
+            perf.paint(&mut scene, scale, (0.0, 0.0), gpu);
+        }
         self.scene_ms = window_().performance().map_or(0.0, |p| p.now()) - frame_start;
         #[cfg(feature = "web-gpu")]
         if let (Some(gpu), Some(image)) = (self.gpu.as_mut(), preload) {
@@ -1210,7 +1223,15 @@ impl Shell {
         with_tree(|t| t.scroll_layers.give_up(self.win));
         #[cfg(not(feature = "web-gpu"))]
         let _ = preload;
-        self.present(&mut scene, w, h);
+        if self.present(&mut scene, w, h)
+            && let Some(perf) = &mut self.perf
+            && let Some(clock) = window_().performance()
+        {
+            perf.record(
+                self.scene_ms,
+                (clock.now() - frame_start - self.scene_ms).max(0.0),
+            );
+        }
         self.scene = scene;
         self.needs_paint |= moving || gliding;
         self.needs_paint |= crate::frames::take_requested();
@@ -1218,7 +1239,7 @@ impl Shell {
     }
 
     /// Draws the frame's scene on the GPU, or on the CPU into the canvas.
-    fn present(&mut self, scene: &mut Scene, w: u32, h: u32) {
+    fn present(&mut self, scene: &mut Scene, w: u32, h: u32) -> bool {
         #[cfg(all(feature = "web-gpu", feature = "bench-raster"))]
         let _present_profile =
             crate::web_frame_profile::Span::start(crate::web_frame_profile::Phase::Present);
@@ -1230,12 +1251,12 @@ impl Shell {
                     #[cfg(feature = "bench-raster")]
                     crate::web_frame_profile::presented();
                     crate::frames::painted();
-                    return;
+                    return true;
                 }
                 // Nothing wrong with the GPU: the next frame draws.
                 Err(crate::web_gpu::Failure::Skip) => {
                     self.needs_paint = true;
-                    return;
+                    return false;
                 }
                 // The CPU draws this frame; the GPU is started again in a moment.
                 Err(crate::web_gpu::Failure::Lost(reason)) => {
@@ -1246,20 +1267,25 @@ impl Shell {
         }
         let renderer = self.renderer.get_or_insert_with(CpuRenderer::new);
         let (w, h) = (w.max(1), h.max(1));
-        match renderer.render_into(scene, w, h, &mut self.pixels) {
+        let submitted = match renderer.render_into(scene, w, h, &mut self.pixels) {
             Ok(()) => match web_sys::ImageData::new_with_u8_clamped_array_and_sh(
                 Clamped(&self.pixels),
                 w,
                 h,
             ) {
-                Ok(data) => {
-                    let _ = self.context.put_image_data(&data, 0.0, 0.0);
+                Ok(data) => self.context.put_image_data(&data, 0.0, 0.0).is_ok(),
+                Err(err) => {
+                    web_sys::console::error_1(&err);
+                    false
                 }
-                Err(err) => web_sys::console::error_1(&err),
             },
-            Err(_) => web_sys::console::error_1(&"deltaui: rendering failed".into()),
-        }
+            Err(_) => {
+                web_sys::console::error_1(&"deltaui: rendering failed".into());
+                false
+            }
+        };
         crate::frames::painted();
+        submitted
     }
 }
 

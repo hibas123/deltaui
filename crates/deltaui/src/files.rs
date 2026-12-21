@@ -97,15 +97,19 @@ impl DroppedFile {
             #[cfg(not(target_arch = "wasm32"))]
             Source::Path(path) => {
                 let path = path.clone();
-                deltaui_reactive::unblock(move || std::fs::read(path).map_err(|e| e.to_string()))
+                deltaui_reactive::try_unblock(move || std::fs::read(path))
                     .await
+                    .flatten()
+                    .map_err(|e| e.to_string())
             }
             #[cfg(target_arch = "wasm32")]
             Source::Path(path) => Err(format!("cannot read {} on the web", path.display())),
             #[cfg(target_os = "android")]
             Source::Uri(uri) => {
                 let uri = uri.clone();
-                deltaui_reactive::unblock(move || crate::android::uri_read(&uri)).await
+                deltaui_reactive::try_unblock(move || crate::android::uri_read(&uri))
+                    .await
+                    .map_err(|e| e.to_string())?
             }
             #[cfg(target_arch = "wasm32")]
             Source::Web(file) => {
@@ -137,7 +141,8 @@ pub fn on_file_drop(f: impl FnMut(Vec<DroppedFile>) + 'static) {
     let mut f = f;
     let handler: FileHandler = Rc::new(RefCell::new(move |files: Vec<DroppedFile>| match owner {
         Some(owner) if !owner.is_disposed() => deltaui_reactive::run_handler(owner, || f(files)),
-        _ => f(files),
+        Some(_) => (),
+        None => f(files),
     }));
     let registered = handler.clone();
     HANDLERS.with(|h| h.borrow_mut().push((key, handler)));

@@ -214,11 +214,11 @@ impl Worker {
                     None,
                     Some(&mut context),
                 )
-                .map(|()| (device.unwrap(), context.unwrap()))
-            };
-            let (device, context) = create(D3D_DRIVER_TYPE_HARDWARE)
-                .or_else(|_| create(D3D_DRIVER_TYPE_WARP))
                 .map_err(|e| failed("no Direct3D 11 device", e))?;
+                device.zip(context).ok_or(VideoError::Unsupported)
+            };
+            let (device, context) =
+                create(D3D_DRIVER_TYPE_HARDWARE).or_else(|_| create(D3D_DRIVER_TYPE_WARP))?;
             // The engine uses the device from its own threads.
             if let Ok(multithread) = device.cast::<ID3D10Multithread>() {
                 let _ = multithread.SetMultithreadProtected(true);
@@ -435,10 +435,7 @@ impl Worker {
             let duration = self.engine.GetDuration();
             self.live = duration.is_infinite();
             self.send(Event::Live(self.live));
-            self.send(Event::Duration(
-                (duration.is_finite() && duration >= 0.0)
-                    .then(|| Duration::from_secs_f64(duration)),
-            ));
+            self.send(Event::Duration(Duration::try_from_secs_f64(duration).ok()));
             let seekable = self
                 .engine
                 .GetSeekable()
@@ -461,8 +458,8 @@ impl Worker {
         // SAFETY: the engine is used on this thread only.
         unsafe {
             let at = self.engine.GetCurrentTime();
-            if at.is_finite() && at >= 0.0 {
-                self.send(Event::Position(Duration::from_secs_f64(at)));
+            if let Ok(position) = Duration::try_from_secs_f64(at) {
+                self.send(Event::Position(position));
                 let mut end = at;
                 if let Ok(ranges) = self.engine.GetBuffered() {
                     for i in 0..ranges.GetLength() {
@@ -474,7 +471,9 @@ impl Worker {
                         }
                     }
                 }
-                self.send(Event::Buffered(Duration::from_secs_f64(end)));
+                self.send(Event::Buffered(
+                    Duration::try_from_secs_f64(end).unwrap_or(position),
+                ));
             }
         }
     }

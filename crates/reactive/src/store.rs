@@ -62,7 +62,8 @@ impl<T: Store> StoreVec<T> {
         // Items belong to the list's owner, not to whatever effect or handler adds them.
         match self.owner {
             Some(owner) if !owner.is_disposed() => owner.with(|| value.into_fields()),
-            _ => value.into_fields(),
+            // An unowned list must not inherit the lifetime of a temporary caller.
+            _ => crate::runtime::with_runtime(|rt| rt.with_owner(None, || value.into_fields())),
         }
     }
 
@@ -93,29 +94,78 @@ impl<T: Store> StoreVec<T> {
 
     /// The item handle at `index`.
     pub fn get(&self, index: usize) -> Option<T::Fields> {
-        self.items.with(|items| items.get(index).copied())
+        self.items
+            .try_with(|items| items.get(index).copied())
+            .flatten()
     }
 
     /// Appends an item and returns its handle.
     pub fn push(&self, value: T) -> T::Fields {
+        self.try_push(value)
+            .expect("StoreVec::push needs a live list")
+    }
+
+    /// Appends an item if the list is still available.
+    pub fn try_push(&self, value: T) -> Option<T::Fields> {
+        if self.items.is_disposed() {
+            return None;
+        }
         let fields = self.create(value);
-        self.items.update(|items| items.push(fields));
-        fields
+        if self.items.try_update(|items| items.push(fields)).is_none() {
+            T::dispose_fields(fields);
+            return None;
+        }
+        Some(fields)
     }
 
     /// Inserts an item at `index` and returns its handle.
+    #[track_caller]
     pub fn insert(&self, index: usize, value: T) -> T::Fields {
+        self.try_insert(index, value)
+            .expect("StoreVec::insert needs a live list and valid index")
+    }
+
+    /// Inserts at a valid position in a live, writable list.
+    pub fn try_insert(&self, index: usize, value: T) -> Option<T::Fields> {
+        if !self
+            .items
+            .try_with_untracked(|items| index <= items.len())?
+        {
+            return None;
+        }
         let fields = self.create(value);
-        self.items.update(|items| items.insert(index, fields));
-        fields
+        if self.items.try_update(|items| {
+            if index > items.len() {
+                return false;
+            }
+            items.insert(index, fields);
+            true
+        }) != Some(true)
+        {
+            T::dispose_fields(fields);
+            return None;
+        }
+        Some(fields)
     }
 
     /// Removes the item at `index` and returns its last value.
+    #[track_caller]
     pub fn remove(&self, index: usize) -> T {
-        let fields = self.items.update(|items| items.remove(index));
-        let value = T::from_fields_untracked(&fields);
-        T::dispose_fields(fields);
-        value
+        self.try_remove(index)
+            .expect("StoreVec::remove index out of bounds")
+    }
+
+    /// Removes an item if its index still exists. Invalid indices leave the list unchanged.
+    pub fn try_remove(&self, index: usize) -> Option<T> {
+        if !self.items.try_with_untracked(|items| index < items.len())? {
+            return None;
+        }
+        batch(|| {
+            let fields = self.items.try_update(|items| items.remove(index))?;
+            let value = T::from_fields_untracked(&fields);
+            T::dispose_fields(fields);
+            Some(value)
+        })
     }
 
     /// Keeps only the items for which `keep` returns `true`.
@@ -145,15 +195,25 @@ impl<T: Store> StoreVec<T> {
 
     /// Removes (and disposes) all items.
     pub fn clear(&self) {
-        let old = self.items.update(std::mem::take);
+        let Some(old) = self.items.try_update(std::mem::take) else {
+            return;
+        };
         for fields in old {
             T::dispose_fields(fields);
         }
     }
 
-    /// Moves an item from one position to another.
+    /// Moves an item from one position to another. Ignores stale indices.
     pub fn move_item(&self, from: usize, to: usize) {
-        self.items.update(|items| {
+        if from == to
+            || self
+                .items
+                .try_with_untracked(|items| from.max(to) < items.len())
+                != Some(true)
+        {
+            return;
+        }
+        self.items.try_update(|items| {
             let item = items.remove(from);
             items.insert(to, item);
         });
@@ -188,8 +248,10 @@ impl<T: Store> StoreVec<T> {
 
     /// Disposes the list and all items.
     pub fn dispose(self) {
-        self.clear();
-        self.items.dispose();
+        batch(|| {
+            self.clear();
+            self.items.dispose();
+        });
     }
 }
 

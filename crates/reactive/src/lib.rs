@@ -30,9 +30,10 @@ pub use executor::{
     run_tasks, set_wake_handler, spawn_detached, spawn_in, spawn_local, ui_channel, yield_now,
 };
 #[cfg(not(target_arch = "wasm32"))]
-pub use executor::{has_blocking_work, unblock};
+pub use executor::{has_blocking_work, try_unblock, unblock};
 pub use owner::{
-    Owner, batch, create_root, expect_context, on_cleanup, provide_context, untrack, use_context,
+    Owner, batch, create_root, expect_context, on_cleanup, provide_context, try_provide_context,
+    untrack, use_context,
 };
 pub use reactive_value::{IntoReactive, Reactive};
 pub use resource::{Action, Resource, SuspenseContext, action, resource};

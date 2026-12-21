@@ -710,6 +710,16 @@ impl SliderView {
     }
 }
 
+pub(crate) fn slider_bounds(range: std::ops::RangeInclusive<f64>) -> (f64, f64) {
+    let (a, b) = range.into_inner();
+    if !a.is_finite() || !b.is_finite() || !(b - a).is_finite() {
+        return (0.0, 1.0);
+    }
+    (a.min(b), a.max(b))
+}
+
+/// Reversed bounds are sorted. Non-finite bounds or spans fall back to 0 through 1.
+///
 /// A slider bound two-way to `value`, e.g. `slider(volume, 0.0..=1.0)`.
 ///
 /// ```no_run
@@ -728,11 +738,12 @@ pub fn slider(
     range: std::ops::RangeInclusive<f64>,
 ) -> SliderView {
     let value: deltaui_reactive::Binding<f64> = value.into();
+    let (min, max) = slider_bounds(range);
     SliderView {
         mods: Default::default(),
         value,
-        min: *range.start(),
-        max: *range.end(),
+        min,
+        max,
         step: None,
     }
 }

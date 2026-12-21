@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::SystemTime;
 
-use deltaui_reactive::{effect, memo, resource, signal, spawn_local, unblock, untrack};
+use deltaui_reactive::{effect, memo, resource, signal, spawn_local, try_unblock, untrack};
 
 use crate::dialog::FileDialog;
 use crate::i18n::ui;
@@ -257,7 +257,11 @@ fn picker(
 
     let listing = resource(
         move || dir.get(),
-        |path: PathBuf| async move { unblock(move || list_dir(&path)).await },
+        |path: PathBuf| async move {
+            try_unblock(move || list_dir(&path))
+                .await
+                .map_err(|e| e.to_string())?
+        },
     );
     // A new folder starts with nothing selected and shows its path.
     effect(move || {

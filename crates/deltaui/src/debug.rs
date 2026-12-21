@@ -372,7 +372,7 @@ impl Tree {
                     t.style.weight
                 );
             }
-            Some(Ctx::Custom(_)) => out.push_str("\n  custom drawing"),
+            Some(Ctx::Custom(_) | Ctx::Frozen(_)) => out.push_str("\n  custom drawing"),
             None => {}
         }
         let n = self.node(id);

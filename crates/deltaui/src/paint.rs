@@ -406,13 +406,19 @@ impl Tree {
             clip
         };
         if visible {
-            self.ensure_scene(id, &l);
-            let scene = &self.node(id).scene.as_ref().unwrap().0;
             let mut at = xf * Affine::translate((abs.x0, abs.y0));
-            if matches!(self.taffy.get_node_context(id), Some(Ctx::Custom(_))) {
-                at = on_device_pixel(at);
+            match self.taffy.get_node_context(id) {
+                Some(Ctx::Frozen(scene)) => out.append_transformed(scene, on_device_pixel(at)),
+                ctx => {
+                    if matches!(ctx, Some(Ctx::Custom(_))) {
+                        at = on_device_pixel(at);
+                    }
+                    self.ensure_scene(id, &l);
+                    if let Some(scene) = &self.node(id).scene {
+                        out.append_transformed(&scene.0, at);
+                    }
+                }
             }
-            out.append_transformed(scene, at);
             self.stats.scene_appends += 1;
             #[cfg(feature = "debug-overlay")]
             if crate::debug::on() {
@@ -810,7 +816,7 @@ impl Tree {
                         );
                     }
                 }
-                None => {}
+                Some(Ctx::Frozen(_)) | None => {}
             }
         }
         // Not `node_mut`: building a scene is not a change that needs another frame.

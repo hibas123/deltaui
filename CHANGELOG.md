@@ -4,6 +4,40 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## 0.6.45 - 2026-12-21
+
+### Fixed
+
+- A router first used in a temporary view now keeps its location after navigation.
+  Resizing or focusing a window can safely trigger its own close. A closed
+  `WindowHandle` reports empty geometry, scale 1 and inactive flags.
+- Exit animations reuse the last recorded custom drawing. Removed widgets no
+  longer run their draw callbacks against disposed state. Geometry queries
+  through `NodeRef` can return `None` while the tree is being painted.
+- Late events, task results and input callbacks respect their originating
+  scopes. Toast actions and action result subscriptions expire with the
+  component that registered them. Start long-lived work in a longer-lived scope.
+- Cleanup callbacks can access their scope's own signals. Unowned stores and
+  actions no longer inherit the lifetime of a temporary caller. Fallible reads
+  and updates handle conflicting borrows.
+- Invalid image buffers, video dimensions, slider bounds, timer deadlines and
+  stale tree edits are handled before reaching the renderer or platform.
+  `ImageSource::from_rgba8` logs a warning and substitutes a transparent pixel
+  for invalid data. Linux video playback preserves the first paused frame.
+- Native file and image operations report a failed worker through their existing
+  error or cancellation paths. `background::try_run` reports runtime startup
+  failures. `unblock` now panics if a worker exits without a result. Use
+  `try_unblock` to handle failures.
+
+### Added
+
+- `DELTAUI_PERF_OVERLAY=1` (web `?perf-overlay`) shows per-window FPS, renderer,
+  scene and render times, peak frame gap and a history of the last 64 gaps.
+- `try_use_window`, `WindowHandle::is_closed`, `ImageSource::try_from_rgba8`,
+  `try_provide_context`, `Signal::try_set_if_changed`, `Binding::try_with`,
+  `Binding::try_set`, `StoredValue::try_update_value`, `StoreVec::try_push`,
+  `try_insert`, `try_remove` and native `try_unblock`.
+
 ## 0.6.44 - 2026-12-19
 
 ### Fixed

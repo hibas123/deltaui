@@ -564,7 +564,8 @@ fn build_menu(menu: Menu, cx: MenuCtx) -> BuiltMenu {
 fn in_opener(opener: Option<Owner>, f: &mut Box<dyn FnMut()>) {
     match opener {
         Some(o) if !o.is_disposed() => deltaui_reactive::run_handler(o, f),
-        _ => f(),
+        Some(_) => (),
+        None => f(),
     }
 }
 

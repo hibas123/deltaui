@@ -61,9 +61,13 @@ Parley make debug builds very slow.
 
 ```sh
 cargo run -p gallery                      # desktop (DELTAUI_FRAME_STATS=1 prints where each second went)
+DELTAUI_PERF_OVERLAY=1 cargo run -p gallery  # live FPS, frame gaps and timings
 cd crates/gallery && trunk serve --open   # browser
 cd crates/gallery && trunk build --release --cargo-profile web   # size-optimized web build
 ```
+
+The [performance overlay](docs/book/src/performance.md#live-frame-timings) works in any
+DeltaUI app, including release builds. On the web, add `?perf-overlay` to the URL.
 
 ### Examples
 

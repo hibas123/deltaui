@@ -209,7 +209,8 @@ impl State {
         let _ = self.conn.flush();
         // The source writes the data asynchronously; read it off the UI thread.
         let (conn, dispatcher) = (self.conn.clone(), self.dispatcher.clone());
-        std::thread::spawn(move || {
+        let fallback = offer.clone();
+        if let Err(e) = std::thread::Builder::new().spawn(move || {
             let mut list = String::new();
             const MAX_BYTES: u64 = 4 * 1024 * 1024;
             if reader
@@ -230,7 +231,11 @@ impl State {
                 let files = paths.into_iter().map(DroppedFile::from_path).collect();
                 crate::files::deliver(key, files);
             });
-        });
+        }) {
+            fallback.destroy();
+            let _ = self.conn.flush();
+            tracing::warn!("could not start Wayland drop reader: {e}");
+        }
     }
 }
 

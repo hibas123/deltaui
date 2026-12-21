@@ -164,11 +164,11 @@ impl A11yMirror {
                     }
                 }
                 None => {
-                    let element: HtmlElement = self
-                        .document
-                        .create_element("div")
-                        .unwrap()
-                        .unchecked_into();
+                    let Ok(element) = self.document.create_element("div") else {
+                        tracing::warn!("failed to create accessibility mirror element");
+                        continue;
+                    };
+                    let element: HtmlElement = element.unchecked_into();
                     element.set_id(&element_id(id));
                     apply_attrs(&element, &Attrs::default(), &attrs);
                     self.nodes.insert(

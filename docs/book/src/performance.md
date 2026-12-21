@@ -27,11 +27,40 @@ For the browser use a size-optimized profile (`crates/gallery` builds with
 SIMD (`-C target-feature=+simd128`). Leaving out `web-webgl` saves about 1.6 MB, leaving out
 `web-gpu` about 2 MB; `scripts/wasm-size.py` shows where the rest goes.
 
+## Live frame timings
+
+Start any native app with `DELTAUI_PERF_OVERLAY=1` to show a read-only panel in the top left
+of each window. It works without a Cargo feature. Unset the variable or set it to `0` to turn
+it off. In the browser, add `?perf-overlay` (or `&perf-overlay`) to the URL.
+
+```sh
+DELTAUI_PERF_OVERLAY=1 cargo run -p gallery
+
+# Android gallery, debug or profile build. Restart so the activity reads the extra.
+adb shell am start -S -n dev.hibas.deltaui.gallery/.MainActivity --es env_DELTAUI_PERF_OVERLAY 1
+```
+
+Android release builds ignore these intent extras by default. Keep the environment override
+restricted to development builds.
+
+- **FPS** counts frames the app submits per second. The compositor may display fewer.
+  **CPU** or **GPU** identifies the renderer. **Peak** is the longest gap between submissions
+  in the sample.
+- **Scene** and **Render** are average milliseconds per frame. Scene includes preparation,
+  layout and painting. Render measures the host call, including uploads, surface waits and
+  submission. GPU work can continue after that call returns.
+- Each bar shows one of the last 64 gaps, newest on the right. The guides mark 8.33 ms
+  (120 Hz) and 16.67 ms (60 Hz). Orange bars exceed the 33.33 ms chart range.
+
+The first two submissions establish the rate. The panel then refreshes about every 250 ms
+on the next normal redraw. It stays still when the app is idle and starts a fresh sample
+after a gap of at least one second. The panel itself costs a little to draw, so leave it off
+when collecting benchmark numbers.
+
 ## Looking at it
 
-- `DELTAUI_FRAME_STATS=1` prints once per second how many redraws, wheel events and pointer
-  moves were handled and how long they took. Lag with few redraws means slow event handlers; lag
-  with many redraws means building or drawing the scene is slow.
+- `DELTAUI_FRAME_STATS=1` logs frame counts, scene and render times, gaps and work
+  percentiles once per second while drawing. It works independently of the overlay.
 - `deltaui::frames_painted()` counts drawn frames; sampled at a fixed rate it gives the frame rate.
 - The debug overlay and the inspector ([Devtools](devtools.md)) show which nodes are drawn anew
   and how often effects run.

@@ -162,7 +162,10 @@ fn splice(anchor: NodeId, old: &[NodeId], new: &[NodeId]) {
         let Some(parent) = t.parent(anchor) else {
             return;
         };
-        let base = t.index_in_parent(anchor).unwrap() + 1;
+        let Some(index) = t.index_in_parent(anchor) else {
+            return;
+        };
+        let base = index + 1;
         for (i, n) in new.iter().enumerate() {
             t.insert_child(parent, base + i, *n);
         }
@@ -495,7 +498,10 @@ impl<T: 'static, K: Eq + Hash + Clone + 'static, V: View> For<T, K, V> {
                 let Some(parent) = t.parent(anchor) else {
                     return;
                 };
-                let base = t.index_in_parent(anchor).unwrap() + 1;
+                let Some(index) = t.index_in_parent(anchor) else {
+                    return;
+                };
+                let base = index + 1;
                 // Rows with an exit look leave their place now and stay painted while they go.
                 let mut len = old_len;
                 for id in &gone {

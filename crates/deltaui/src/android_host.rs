@@ -204,6 +204,7 @@ struct Host {
     failed_frames: u32,
     last_frame: Instant,
     scene: Scene,
+    perf: Option<Box<crate::perf_overlay::Overlay>>,
     stats: crate::frame_stats::Stats,
     bench_until: Option<Instant>,
     refresh: crate::refresh::RefreshGovernor,
@@ -298,11 +299,13 @@ fn run_inner<V: View>(app: App, root: impl FnOnce() -> V) -> Result<(), Error> {
         failed_frames: 0,
         last_frame: Instant::now(),
         scene: Scene::new(),
+        perf: crate::perf_overlay::Overlay::from_env(),
         stats: crate::frame_stats::Stats::from_env(),
         bench_until: std::env::var("DELTAUI_BENCH")
             .ok()
             .and_then(|s| s.parse::<f64>().ok())
-            .map(|s| Instant::now() + Duration::from_secs_f64(s)),
+            .and_then(|s| Duration::try_from_secs_f64(s).ok())
+            .and_then(|duration| Instant::now().checked_add(duration)),
         refresh: Default::default(),
         mods: Mods::default(),
         combining_accent: None,
@@ -623,17 +626,29 @@ impl Host {
             t.clear_dirty_for(win);
             t.raster_cache.take_upload(win)
         });
+        if let Some(perf) = &mut self.perf {
+            let bars = self.handle.safe_area();
+            perf.paint(
+                &mut scene,
+                scale,
+                (bars.left, bars.top),
+                self.backend.as_ref().is_some_and(Backend::is_gpu),
+            );
+        }
         let scene_time = t0.elapsed();
         if crate::android::cover_pending() {
             crate::android::mark("frame: scene built");
         }
         let t1 = Instant::now();
+        let mut submitted = false;
         if let Some(backend) = self.backend.as_mut() {
             if let Some(image) = preload {
                 backend.preload_image(&image);
             }
             backend.sync_layers(win);
-            if let Err(e) = backend.render(&*surface, &mut scene, w, h) {
+            let result = backend.render(&*surface, &mut scene, w, h);
+            submitted = matches!(result, Ok(true));
+            if let Err(e) = result {
                 self.failed_frames += 1;
                 if self.failed_frames == 1 {
                     eprintln!("deltaui: render failed: {e}");
@@ -652,6 +667,12 @@ impl Host {
             }
         }
         let render_time = t1.elapsed();
+        if submitted && let Some(perf) = &mut self.perf {
+            perf.record(
+                scene_time.as_secs_f64() * 1000.0,
+                render_time.as_secs_f64() * 1000.0,
+            );
+        }
         self.scene = scene;
         let gap = self.last_frame.elapsed();
         self.last_frame = Instant::now();

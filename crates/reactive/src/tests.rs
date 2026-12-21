@@ -663,3 +663,36 @@ fn timers_started_by_a_handler_end_with_its_owner() {
         );
     });
 }
+
+#[test]
+fn binding_does_not_call_on_set_if_writing_closed_its_view() {
+    let owner = Owner::new_root();
+    let source = signal(false);
+    let binding = owner.with(|| {
+        let local = signal(false);
+        effect(move || {
+            if source.get() {
+                owner.dispose();
+            }
+        });
+        Binding::from(source).on_set(move |v| local.set(v))
+    });
+    binding.set(true);
+    assert!(source.get());
+    assert!(owner.is_disposed());
+    assert_eq!(binding.try_set(false), None);
+    assert_eq!(binding.try_with(|v| *v), None);
+}
+
+#[test]
+fn binding_update_can_close_its_own_view() {
+    let owner = Owner::new_root();
+    let binding = owner.with(|| {
+        let field = signal(0);
+        Binding::new(move || field.get(), move |v| field.set(v))
+    });
+    binding.update(|v| {
+        *v = 1;
+        owner.dispose();
+    });
+}

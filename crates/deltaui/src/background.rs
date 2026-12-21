@@ -45,37 +45,48 @@ mod imp {
     use super::*;
     use std::sync::OnceLock;
 
-    fn runtime() -> &'static tokio::runtime::Runtime {
-        static RUNTIME: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
-        RUNTIME.get_or_init(|| {
-            tokio::runtime::Builder::new_multi_thread()
-                .worker_threads(2)
-                .thread_name("deltaui-background")
-                .enable_all()
-                .build()
-                .expect("cannot start the background runtime")
-        })
+    fn runtime() -> Result<&'static tokio::runtime::Runtime, TaskFailed> {
+        static RUNTIME: OnceLock<Result<tokio::runtime::Runtime, TaskFailed>> = OnceLock::new();
+        RUNTIME
+            .get_or_init(|| {
+                // Tokio may panic when the OS refuses to create a worker thread.
+                std::panic::catch_unwind(|| {
+                    tokio::runtime::Builder::new_multi_thread()
+                        .worker_threads(2)
+                        .thread_name("deltaui-background")
+                        .enable_all()
+                        .build()
+                })
+                .map_err(|_| TaskFailed("cannot start the background runtime".into()))?
+                .map_err(|e| TaskFailed(e.to_string()))
+            })
+            .as_ref()
+            .map_err(Clone::clone)
     }
 
     /// Runs `future` on the background runtime and returns its output.
     ///
     /// # Panics
-    /// If `future` panics, with its panic (in the task that awaits this); [`try_run`] returns
+    /// If the runtime cannot start, or if `future` panics, with its panic (in the task that awaits this); [`try_run`] returns
     /// an error instead.
     pub async fn run<T: Send + 'static>(future: impl Future<Output = T> + Send + 'static) -> T {
-        match runtime().spawn(future).await {
+        match runtime()
+            .expect("cannot start the background runtime")
+            .spawn(future)
+            .await
+        {
             Ok(value) => value,
             Err(e) if e.is_panic() => std::panic::resume_unwind(e.into_panic()),
             Err(e) => panic!("background task failed: {e}"),
         }
     }
 
-    /// Like [`run`], but a panic in `future` (or a runtime that was shut down) is an error
+    /// Like [`run`], but a panic in `future` (or an unavailable runtime) is an error
     /// instead of a panic in the awaiting task.
     pub async fn try_run<T: Send + 'static>(
         future: impl Future<Output = T> + Send + 'static,
     ) -> Result<T, TaskFailed> {
-        runtime().spawn(future).await.map_err(|e| {
+        runtime()?.spawn(future).await.map_err(|e| {
             if e.is_panic() {
                 let payload = e.into_panic();
                 let message = payload
@@ -99,7 +110,12 @@ mod imp {
         Fut: Future<Output = ()> + Send + 'static,
     {
         let (tx, rx) = ui_channel();
-        runtime().spawn(work(tx));
+        match runtime() {
+            Ok(rt) => {
+                rt.spawn(work(tx));
+            }
+            Err(e) => tracing::warn!("{e}"),
+        }
         rx
     }
     #[cfg(test)]

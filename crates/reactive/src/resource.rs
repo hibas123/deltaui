@@ -44,18 +44,24 @@ where
     let version = Signal::new(0u64);
     // Report loading state to the nearest suspense boundary.
     if let Some(suspense) = use_context::<SuspenseContext>() {
-        let mut counted = false;
+        // A batched disposal may precede the effect that observes the last
+        // change to loading. Undo only the contribution actually published.
+        let counted = Rc::new(std::cell::Cell::new(false));
+        let current = counted.clone();
         Effect::new(move || {
             let is_loading = loading.get();
-            if is_loading != counted {
-                counted = is_loading;
-                suspense
-                    .pending
-                    .update(|p| if is_loading { *p += 1 } else { *p -= 1 });
+            if current.replace(is_loading) != is_loading {
+                suspense.pending.try_update(|p| {
+                    if is_loading {
+                        *p += 1
+                    } else {
+                        *p = p.saturating_sub(1)
+                    }
+                });
             }
         });
         on_cleanup(move || {
-            if loading.try_with_untracked(|l| *l).unwrap_or(false) {
+            if counted.get() {
                 suspense.pending.try_update(|p| *p = p.saturating_sub(1));
             }
         });
@@ -63,14 +69,18 @@ where
     Effect::new(move || {
         version.with(|_| ());
         let input = source();
-        untrack(|| loading.set(true));
+        if loading.try_update(|l| *l = true).is_none() {
+            return;
+        }
         let future = untrack(|| fetcher(input));
         // Owned by this effect: aborted automatically on the next run.
         spawn_local(async move {
             let result = future.await;
             batch(|| {
-                value.set(Some(result));
-                loading.set(false);
+                // Disposing the owner inside the final poll cancels future polls
+                // but cannot interrupt this one.
+                value.try_update(|v| *v = Some(result));
+                loading.try_update(|l| *l = false);
             });
         });
     });
@@ -146,7 +156,7 @@ impl SuspenseContext {
 // --- MARK: Action
 
 type ActionFn<I, O> = Rc<dyn Fn(I) -> Pin<Box<dyn Future<Output = O>>>>;
-type ResultFns<O> = Vec<Rc<dyn Fn(&O)>>;
+type ResultFns<O> = Vec<(Option<Owner>, Rc<dyn Fn(&O)>)>;
 
 /// An async operation triggered explicitly, e.g. by a button (Solid's `action`).
 pub struct Action<I, O> {
@@ -177,34 +187,61 @@ where
 impl<I: 'static, O: 'static> Action<I, O> {
     /// Starts the action. Several dispatches may run concurrently.
     pub fn dispatch(&self, input: I) {
-        let future = self.run.with_value(|run| run(input));
-        let (pending, value, on_result) = (self.pending, self.value, self.on_result);
-        pending.update(|p| *p += 1);
-        let spawn = move || {
-            spawn_local(async move {
-                let result = future.await;
-                let callbacks = on_result.try_with_value(|c| c.clone()).unwrap_or_default();
-                for f in callbacks {
-                    f(&result);
-                }
-                batch(|| {
-                    value.set(Some(result));
-                    pending.update(|p| *p -= 1);
-                });
-            })
+        let Some(run) = self.run.try_with_value(Rc::clone) else {
+            return;
         };
-        // Tasks belong to the action's owner, not to whoever dispatched it.
+        let future = run(input);
+        let (pending, value, on_result) = (self.pending, self.value, self.on_result);
+        if pending.try_update(|p| *p += 1).is_none() || pending.is_disposed() {
+            return;
+        }
+        let task = async move {
+            let result = future.await;
+            let callbacks = on_result.try_with_value(|c| c.clone()).unwrap_or_default();
+            for (subscriber, f) in callbacks {
+                if pending.is_disposed() {
+                    return;
+                }
+                match subscriber {
+                    Some(o) if o.is_disposed() => continue,
+                    Some(o) => o.with(|| f(&result)),
+                    None => f(&result),
+                }
+            }
+            batch(|| {
+                value.try_update(|v| *v = Some(result));
+                pending.try_update(|p| *p = p.saturating_sub(1));
+            });
+        };
+        // A short-lived dispatcher must not cancel another scope's action.
         match self.owner {
-            Some(owner) => owner.with(spawn),
-            None => spawn(),
+            Some(owner) => crate::executor::spawn_in(owner, task),
+            None => crate::executor::spawn_detached(task),
         };
     }
 
     /// Calls `f` with the result of every dispatch when it finishes (a toast, navigation),
     /// before [`value`](Self::value) changes. Returns the action, so it can be chained after
-    /// [`action`].
+    /// [`action`]. The callback ends with the scope that registered it.
     pub fn on_result(self, f: impl Fn(&O) + 'static) -> Self {
-        self.on_result.update_value(|c| c.push(Rc::new(f)));
+        let owner = Owner::current();
+        let callbacks = self.on_result;
+        let callback: Rc<dyn Fn(&O)> = Rc::new(f);
+        if callbacks
+            .try_update_value(|c| c.push((owner, callback.clone())))
+            .is_none()
+        {
+            return self;
+        }
+        if owner.is_some() && owner != self.owner {
+            let callback = Rc::downgrade(&callback);
+            on_cleanup(move || {
+                let Some(callback) = callback.upgrade() else {
+                    return;
+                };
+                callbacks.try_update_value(|c| c.retain(|(_, f)| !Rc::ptr_eq(f, &callback)));
+            });
+        }
         self
     }
 

@@ -198,7 +198,7 @@ mod backend {
     /// The system's dialog, on a thread so the UI keeps running.
     #[cfg(not(target_os = "android"))]
     async fn native(options: FileDialog, kind: Kind) -> Vec<PathBuf> {
-        deltaui_reactive::unblock(move || {
+        deltaui_reactive::try_unblock(move || {
             let dialog = dialog(&options);
             match kind {
                 Kind::Open { multiple: true } => dialog.pick_files().unwrap_or_default(),
@@ -208,6 +208,7 @@ mod backend {
             }
         })
         .await
+        .unwrap_or_default()
     }
 
     /// A value that arrives once (the first one wins).
@@ -392,17 +393,20 @@ mod backend {
             };
             if let Ok(uris) = crate::android::pick_documents(request).await {
                 return match uris.into_iter().next() {
-                    Some(uri) => {
-                        deltaui_reactive::unblock(move || crate::android::uri_write(&uri, &bytes))
-                            .await
-                    }
+                    Some(uri) => deltaui_reactive::try_unblock(move || {
+                        crate::android::uri_write(&uri, &bytes)
+                    })
+                    .await
+                    .unwrap_or(false),
                     None => false,
                 };
             }
         }
         match run(options, Kind::Save).await.into_iter().next() {
             Some(path) => {
-                deltaui_reactive::unblock(move || std::fs::write(path, bytes).is_ok()).await
+                deltaui_reactive::try_unblock(move || std::fs::write(path, bytes).is_ok())
+                    .await
+                    .unwrap_or(false)
             }
             None => false,
         }

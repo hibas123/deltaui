@@ -354,6 +354,21 @@ impl Tree {
             top = p;
         }
         let over_layers = self.win(win).root != top;
+        // The owner may already be gone. A style change can invalidate even a
+        // cached leaf midway through the exit. Move its recording out of the
+        // invalidation path and never invoke its drawing or measure closures again.
+        let gone = self.descendants(id);
+        for &child in &gone {
+            self.theme_of.remove(&child);
+            if let Some(ctx @ crate::tree::Ctx::Custom(_)) = self.taffy.get_node_context_mut(child)
+            {
+                let cached = self.nodes[crate::tree::ix(child)]
+                    .as_mut()
+                    .and_then(|n| n.scene.take());
+                *ctx = crate::tree::Ctx::Frozen(Box::new(cached.map(|s| s.0).unwrap_or_default()));
+            }
+        }
+        self.drop_interaction_state(&gone);
         self.begin_motion(id, transition, true);
         self.detach(id);
         self.win_mut(win).ghosts.push(Ghost {

@@ -86,16 +86,15 @@ impl<T: 'static> Memo<T> {
         let value = value
             .downcast::<RefCell<Option<T>>>()
             .unwrap_or_else(|_| unreachable!("memo value has unexpected type"));
-        let value = value.borrow();
-        Some(f(value
-            .as_ref()
-            .expect("memo read during its own first run")))
+        let value = value.try_borrow().ok()?;
+        Some(f(value.as_ref()?))
     }
 
     #[track_caller]
     /// Borrows the current value and subscribes to it.
     pub fn with<R>(&self, f: impl FnOnce(&T) -> R) -> R {
-        self.try_with(f).expect("memo was disposed")
+        self.try_with(f)
+            .expect("memo was disposed or read while being computed")
     }
 
     /// Borrows the (up-to-date) value without subscribing to it.
@@ -127,7 +126,7 @@ impl<T: 'static> Memo<T> {
 
     /// Disposes the memo; reading it afterwards panics.
     pub fn dispose(self) {
-        with_runtime(|rt| rt.dispose(self.id));
+        with_runtime(|rt| rt.batch(|| rt.dispose(self.id)));
     }
 }
 
@@ -205,7 +204,7 @@ impl Effect {
 
     /// Stops the effect and disposes everything it owns.
     pub fn dispose(self) {
-        with_runtime(|rt| rt.dispose(self.id));
+        with_runtime(|rt| rt.batch(|| rt.dispose(self.id)));
     }
 }
 

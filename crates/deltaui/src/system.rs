@@ -112,7 +112,7 @@ fn on_state(target: AppState, f: impl Fn() + 'static) {
 
 /// A window gained or lost focus. The app is in the background when none has focus.
 pub(crate) fn report_window_focus(window: usize, focused: bool) {
-    with_settings(|s| {
+    let (signal, state) = with_settings(|s| {
         let mut set = s.focused.borrow_mut();
         set.retain(|w| *w != window);
         if focused {
@@ -123,24 +123,23 @@ pub(crate) fn report_window_focus(window: usize, focused: bool) {
         } else {
             AppState::Foreground
         };
-        drop(set);
-        s.app_state.set_if_changed(state);
+        (s.app_state, state)
     });
+    // Hooks may read the system settings again.
+    signal.set_if_changed(state);
 }
 
 /// Android took the surface away (`suspended`) or gave it back (`resumed`); no focus event
 /// is guaranteed in between.
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 pub(crate) fn report_suspended(suspended: bool) {
-    with_settings(|s| {
-        if suspended {
-            s.focused.borrow_mut().clear();
-        }
-        s.app_state.set_if_changed(if suspended {
-            AppState::Background
-        } else {
-            AppState::Foreground
-        });
+    if suspended {
+        with_settings(|s| s.focused.borrow_mut().clear());
+    }
+    app_state().set_if_changed(if suspended {
+        AppState::Background
+    } else {
+        AppState::Foreground
     });
 }
 

@@ -243,7 +243,8 @@ fn with_state<R>(f: impl FnOnce(&mut State) -> R) -> R {
         let state = state.get_or_insert_with(|| {
             let start = platform::initial(false);
             State {
-                location: Signal::new(start.clone()),
+                // The first router user can be a short-lived page or effect.
+                location: deltaui_reactive::Owner::new_root().with(|| Signal::new(start.clone())),
                 stack: vec![start],
                 index: platform::initial_index(),
                 hash_mode: false,
@@ -269,9 +270,9 @@ pub fn push(url: impl Into<Location>) {
         return;
     }
     let index = with_state(|s| {
-        s.stack.truncate(s.index + 1);
+        s.stack.truncate(s.index.saturating_add(1));
         s.stack.push(target.clone());
-        s.index += 1;
+        s.index = s.index.saturating_add(1);
         s.index
     });
     platform::push(&target, hash, false, index);
@@ -344,13 +345,15 @@ pub fn back_or(fallback: impl Into<Location>) {
 /// Uses `#/path` instead of `/path` in the browser's address bar, which works with hosting that
 /// serves one file only. Call it before the first use of the router. No effect off the web.
 pub fn set_hash_mode(enabled: bool) {
-    with_state(|s| {
+    let start = platform::initial(enabled);
+    let location = with_state(|s| {
         s.hash_mode = enabled;
-        let start = platform::initial(enabled);
-        s.location.set_if_changed(start.clone());
-        s.stack = vec![start];
+        s.stack = vec![start.clone()];
         s.index = platform::initial_index();
+        s.location
     });
+    // Subscribers can synchronously navigate again.
+    location.set_if_changed(start);
 }
 
 /// Leaves the app for `url` in the same tab: a full page load in the browser (an OIDC login
@@ -466,13 +469,16 @@ mod platform {
 
     use super::{Location, with_state};
 
-    fn window() -> web_sys::Window {
-        web_sys::window().expect("no window")
+    fn history() -> Option<web_sys::History> {
+        web_sys::window()?.history().ok()
     }
 
     /// The page's address as an app address.
     fn read(hash: bool) -> Location {
-        let location = window().location();
+        let Some(window) = web_sys::window() else {
+            return Location::parse("/");
+        };
+        let location = window.location();
         if hash {
             let fragment = location.hash().unwrap_or_default();
             Location::parse(fragment.trim_start_matches('#'))
@@ -489,7 +495,7 @@ mod platform {
 
     /// The index stored with the current entry (after a reload), else 0, stored now.
     pub fn initial_index() -> usize {
-        let Ok(history) = window().history() else {
+        let Some(history) = history() else {
             return 0;
         };
         match history.state().ok().and_then(|s| s.as_f64()) {
@@ -502,7 +508,7 @@ mod platform {
     }
 
     pub fn push(target: &Location, hash: bool, replace: bool, index: usize) {
-        let Ok(history) = window().history() else {
+        let Some(history) = history() else {
             return;
         };
         let url = if hash {
@@ -519,13 +525,15 @@ mod platform {
     }
 
     pub fn go(delta: isize) {
-        if let Ok(history) = window().history() {
+        if let Some(history) = history() {
             let _ = history.go_with_delta(delta as i32);
         }
     }
 
     pub fn navigate(url: &str) {
-        let _ = window().location().assign(url);
+        if let Some(window) = web_sys::window() {
+            let _ = window.location().assign(url);
+        }
     }
 
     /// The back and forward buttons (and `history.go`) change the page's address: follow them.
@@ -533,6 +541,9 @@ mod platform {
         thread_local! {
             static LISTENING: Cell<bool> = const { Cell::new(false) };
         }
+        let Some(window) = web_sys::window() else {
+            return;
+        };
         if LISTENING.with(|l| l.replace(true)) {
             return;
         }
@@ -543,21 +554,20 @@ mod platform {
         // The entry the browser went to says how deep it is; one typed into the address bar
         // (a new hash) has no index yet and lies one past the last.
         let popstate = Closure::<dyn FnMut()>::new(|| {
-            let state = window().history().ok().and_then(|h| h.state().ok());
+            let state = history().and_then(|h| h.state().ok());
             let index = with_state(|s| {
                 s.index = match state.as_ref().and_then(|s| s.as_f64()) {
                     Some(n) if n >= 0.0 => n as usize,
-                    _ => s.index + 1,
+                    _ => s.index.saturating_add(1),
                 };
                 s.index
             });
             if state.as_ref().is_none_or(|s| s.as_f64().is_none())
-                && let Ok(history) = window().history()
+                && let Some(history) = history()
             {
                 let _ = history.replace_state(&wasm_bindgen::JsValue::from(index as f64), "");
             }
         });
-        let window = window();
         let target: &web_sys::EventTarget = window.as_ref();
         let _ =
             target.add_event_listener_with_callback("popstate", popstate.as_ref().unchecked_ref());

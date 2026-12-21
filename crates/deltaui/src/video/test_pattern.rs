@@ -54,16 +54,16 @@ impl TestPattern {
         self
     }
 
-    /// The picture at `position`.
+    /// The picture at `position`, limited to the same size as a video surface.
     pub fn frame_at(&self, position: Duration) -> VideoFrame {
-        let (w, h) = (self.width.max(1), self.height.max(1));
-        let ms = position.as_millis() as u64;
+        let (w, h) = super::surface::frame_size(self.width, self.height);
+        let ms = position.as_millis();
         // The bar shows the progress of a finite video, and runs across for a live one.
         let bar = match self.duration {
             Some(d) if !d.is_zero() => {
                 (position.as_secs_f64() / d.as_secs_f64() * f64::from(w)) as u32
             }
-            _ => ((ms * 60 / 1000) % u64::from(w)) as u32,
+            _ => ((ms * 60 / 1000) % u128::from(w)) as u32,
         };
         let bar_width = (w / 80).max(2);
         // A blue that moves between 0 and 255 and back, so a still picture is told from a moving one.
@@ -152,7 +152,8 @@ async fn run(
     let send = |event: Event| {
         let _ = events.send(event);
     };
-    send(Event::Size(pattern.width.max(1), pattern.height.max(1)));
+    let (width, height) = super::surface::frame_size(pattern.width, pattern.height);
+    send(Event::Size(width, height));
     send(Event::Duration(pattern.duration));
     send(Event::Live(live));
     send(Event::Caps(VideoCaps {
@@ -192,7 +193,7 @@ async fn run(
         let mut moved = playing;
         if playing {
             let step = now.duration_since(last).mul_f32(rate);
-            position += step;
+            position = position.saturating_add(step);
         }
         last = now;
         for command in batch {

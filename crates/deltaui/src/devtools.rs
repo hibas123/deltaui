@@ -158,7 +158,7 @@ impl Tree {
         } else {
             match ctx {
                 Some(Ctx::Text(_)) => "text".into(),
-                Some(Ctx::Custom(_)) => "drawing".into(),
+                Some(Ctx::Custom(_) | Ctx::Frozen(_)) => "drawing".into(),
                 None if base.display == taffy::Display::Flex => match base.flex_direction {
                     taffy::FlexDirection::Row | taffy::FlexDirection::RowReverse => "row".into(),
                     _ => "column".into(),

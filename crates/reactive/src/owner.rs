@@ -52,7 +52,7 @@ impl Owner {
 
     /// Disposes the owner and everything it owns (runs cleanups, aborts tasks).
     pub fn dispose(self) {
-        with_runtime(|rt| rt.dispose(self.id));
+        with_runtime(|rt| rt.batch(|| rt.dispose(self.id)));
     }
 }
 
@@ -69,6 +69,8 @@ pub fn create_root<R>(f: impl FnOnce() -> R) -> (R, Owner) {
 }
 
 /// Registers `f` to run when the current owner is disposed or re-run.
+/// Its own signals are still available during cleanup. Child scopes and effects
+/// have already been disposed.
 pub fn on_cleanup(f: impl FnOnce() + 'static) {
     with_runtime(|rt| rt.on_cleanup(Box::new(f)));
 }
@@ -89,7 +91,15 @@ pub fn batch<R>(f: impl FnOnce() -> R) -> R {
 ///
 /// Panics if there is no current owner.
 pub fn provide_context<T: Clone + 'static>(value: T) {
-    with_runtime(|rt| rt.provide_context(Box::new(value), TypeId::of::<T>()));
+    assert!(
+        try_provide_context(value),
+        "provide_context must be called inside an owner (component, root, effect)"
+    );
+}
+
+/// Provides a context if a live owner is current, returning whether it was installed.
+pub fn try_provide_context<T: Clone + 'static>(value: T) -> bool {
+    with_runtime(|rt| rt.provide_context(std::rc::Rc::new(value), TypeId::of::<T>()))
 }
 
 /// Looks up a context value provided by the current owner or one of its ancestors.

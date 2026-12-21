@@ -156,7 +156,8 @@ pub(crate) fn capture_keys(f: impl Fn(NamedKey, Modifiers) -> bool + 'static) {
         Some(owner) if !owner.is_disposed() => {
             deltaui_reactive::run_handler(owner, || f(key, modifiers))
         }
-        _ => f(key, modifiers),
+        Some(_) => false,
+        None => f(key, modifiers),
     });
     let registered = capture.clone();
     CAPTURES.with(|c| c.borrow_mut().push(capture));
@@ -212,7 +213,8 @@ pub fn on_key(mut f: impl FnMut(&KeyboardEvent) -> bool + 'static) {
     let owner = deltaui_reactive::Owner::current();
     let handler: KeyHandler = Rc::new(RefCell::new(move |event: &KeyboardEvent| match owner {
         Some(owner) if !owner.is_disposed() => deltaui_reactive::run_handler(owner, || f(event)),
-        _ => f(event),
+        Some(_) => false,
+        None => f(event),
     }));
     let registered = handler.clone();
     HANDLERS.with(|h| h.borrow_mut().push(handler));

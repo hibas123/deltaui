@@ -81,10 +81,15 @@ impl<T: 'static> Signal<T> {
         }
     }
 
-    /// Panics because the signal was used after it was disposed, naming where it was created.
+    /// Distinguish stale handles from conflicting borrows on the cold path.
     #[cold]
     #[track_caller]
-    fn disposed(&self) -> ! {
+    fn unavailable(&self) -> ! {
+        if !self.is_disposed() {
+            panic!(
+                "conflicting signal borrow: finish the previous read or update before borrowing again"
+            );
+        }
         #[cfg(debug_assertions)]
         if let Some(origin) = self.origin {
             panic!(
@@ -117,16 +122,16 @@ impl<T: 'static> Signal<T> {
         with_runtime(|rt| rt.mark_changed(self.id));
     }
 
-    /// Borrows the value and subscribes to it. Returns `None` if the signal was disposed.
+    /// Borrows the value and subscribes to it. Returns `None` if disposed or mutably borrowed.
     pub fn try_with<R>(&self, f: impl FnOnce(&T) -> R) -> Option<R> {
         with_runtime(|rt| rt.track(self.id));
         self.try_with_untracked(f)
     }
 
-    /// Borrows the value without subscribing; `None` if disposed.
+    /// Borrows the value without subscribing; `None` if disposed or mutably borrowed.
     pub fn try_with_untracked<R>(&self, f: impl FnOnce(&T) -> R) -> Option<R> {
         let cell = self.cell()?;
-        let value = cell.borrow();
+        let value = cell.try_borrow().ok()?;
         Some(f(&value))
     }
 
@@ -139,7 +144,7 @@ impl<T: 'static> Signal<T> {
     pub fn with<R>(&self, f: impl FnOnce(&T) -> R) -> R {
         match self.try_with(f) {
             Some(r) => r,
-            None => self.disposed(),
+            None => self.unavailable(),
         }
     }
 
@@ -148,15 +153,18 @@ impl<T: 'static> Signal<T> {
     pub fn with_untracked<R>(&self, f: impl FnOnce(&T) -> R) -> R {
         match self.try_with_untracked(f) {
             Some(r) => r,
-            None => self.disposed(),
+            None => self.unavailable(),
         }
     }
 
     /// Mutates the value in place and notifies subscribers.
-    /// Returns `false` if the signal was disposed.
+    /// Returns `None` if the signal was disposed or is already borrowed.
     pub fn try_update<R>(&self, f: impl FnOnce(&mut T) -> R) -> Option<R> {
         let cell = self.cell()?;
-        let result = f(&mut cell.borrow_mut());
+        let result = {
+            let mut value = cell.try_borrow_mut().ok()?;
+            f(&mut value)
+        };
         with_runtime(|rt| rt.mark_changed(self.id));
         Some(result)
     }
@@ -166,7 +174,7 @@ impl<T: 'static> Signal<T> {
     pub fn update<R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
         match self.try_update(f) {
             Some(r) => r,
-            None => self.disposed(),
+            None => self.unavailable(),
         }
     }
 
@@ -185,6 +193,19 @@ impl<T: 'static> Signal<T> {
         if self.with_untracked(|v| *v != value) {
             self.set(value);
         }
+    }
+
+    /// Like [`set_if_changed`](Self::set_if_changed), returning whether the value
+    /// changed, or `None` if the signal was disposed or is already borrowed.
+    pub fn try_set_if_changed(&self, value: T) -> Option<bool>
+    where
+        T: PartialEq,
+    {
+        if self.try_with_untracked(|v| *v == value)? {
+            return Some(false);
+        }
+        self.try_update(|v| *v = value)?;
+        Some(true)
     }
 
     /// Whether the signal was disposed.
@@ -266,7 +287,7 @@ impl<T: 'static> StoredValue<T> {
         self.0.with_untracked(f)
     }
 
-    /// Borrows the stored value; `None` if disposed.
+    /// Borrows the stored value; `None` if disposed or mutably borrowed.
     pub fn try_with_value<R>(&self, f: impl FnOnce(&T) -> R) -> Option<R> {
         self.0.try_with_untracked(f)
     }
@@ -274,8 +295,15 @@ impl<T: 'static> StoredValue<T> {
     #[track_caller]
     /// Mutates the stored value (nobody is notified).
     pub fn update_value<R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
-        let cell = self.0.cell().expect("stored value was disposed");
-        f(&mut cell.borrow_mut())
+        self.try_update_value(f)
+            .expect("stored value was disposed or already borrowed")
+    }
+
+    /// Mutates the stored value if it is still alive and available for writing.
+    pub fn try_update_value<R>(&self, f: impl FnOnce(&mut T) -> R) -> Option<R> {
+        let cell = self.0.cell()?;
+        let mut value = cell.try_borrow_mut().ok()?;
+        Some(f(&mut value))
     }
 }
 

@@ -296,11 +296,15 @@ fn memory_hints() -> wgpu::MemoryHints {
     match std::env::var("DELTAUI_MEMORY_HINTS").as_deref() {
         Ok("perf") => wgpu::MemoryHints::Performance,
         Ok("usage") => wgpu::MemoryHints::MemoryUsage,
-        Ok(v) if v.contains('-') => {
-            let (a, b) = v.split_once('-').unwrap();
+        Ok(v)
+            if let Some((a, b)) = v.split_once('-')
+                && let Some(start) = a.parse::<u64>().ok().and_then(|n| n.checked_mul(mb))
+                && let Some(end) = b.parse::<u64>().ok().and_then(|n| n.checked_mul(mb))
+                && start > 0
+                && start < end =>
+        {
             wgpu::MemoryHints::Manual {
-                suballocated_device_memory_block_size: a.parse::<u64>().unwrap_or(8) * mb
-                    ..b.parse::<u64>().unwrap_or(64) * mb,
+                suballocated_device_memory_block_size: start..end,
             }
         }
         _ if cfg!(target_os = "android") => wgpu::MemoryHints::MemoryUsage,
@@ -340,7 +344,7 @@ pub(crate) fn prewarm() {
                 .or_else(|| Warm::create(new_instance(all_backends()), None))
         });
     if let Ok(handle) = handle {
-        *PREWARM.lock().unwrap() = Some(handle);
+        *PREWARM.lock().unwrap_or_else(|e| e.into_inner()) = Some(handle);
     }
 }
 
@@ -354,7 +358,7 @@ impl Gpu {
         // The prewarmed instance (Vulkan only) has to be the one that makes the surface.
         #[cfg(target_os = "android")]
         {
-            let prewarmed = PREWARM.lock().unwrap().take();
+            let prewarmed = PREWARM.lock().unwrap_or_else(|e| e.into_inner()).take();
             if let Some(w) = prewarmed.and_then(|h| h.join().ok().flatten()) {
                 crate::android::mark("gpu: warm state ready");
                 let instance = w.instance.clone();
@@ -569,13 +573,14 @@ impl Gpu {
         }
     }
 
+    /// Returns false if the surface was unavailable and no frame was submitted.
     pub(crate) fn render(
         &mut self,
         window: &Window,
         scene: &mut Scene,
         w: u32,
         h: u32,
-    ) -> Result<(), String> {
+    ) -> Result<bool, String> {
         #[cfg(target_os = "android")]
         if crate::android::cover_pending() {
             crate::android::mark("render: begin");
@@ -591,7 +596,7 @@ impl Gpu {
                 self.surface.configure(&self.device, &self.config);
                 self.presenter.forget();
                 window.request_redraw();
-                return Ok(());
+                return Ok(false);
             }
         };
         #[cfg(target_os = "android")]
@@ -673,7 +678,7 @@ impl Gpu {
         }
         match self.errors.take() {
             Some(e) => Err(e),
-            None => Ok(()),
+            None => Ok(true),
         }
     }
 }
@@ -765,16 +770,17 @@ impl Cpu {
         })
     }
 
+    /// Returns false if the surface was unavailable and no frame was submitted.
     pub(crate) fn render(
         &mut self,
         window: &Window,
         scene: &mut Scene,
         w: u32,
         h: u32,
-    ) -> Result<(), String> {
+    ) -> Result<bool, String> {
         use std::num::NonZeroU32;
         let (Some(nw), Some(nh)) = (NonZeroU32::new(w), NonZeroU32::new(h)) else {
-            return Ok(());
+            return Ok(false);
         };
         self.surface.resize(nw, nh).map_err(|e| e.to_string())?;
         self.renderer
@@ -785,7 +791,8 @@ impl Cpu {
             *dst = u32::from_be_bytes([px[3], px[0], px[1], px[2]]);
         }
         window.pre_present_notify();
-        buf.present().map_err(|e| e.to_string())
+        buf.present().map_err(|e| e.to_string())?;
+        Ok(true)
     }
 }
 
@@ -888,13 +895,14 @@ impl Backend {
         }
     }
 
+    /// Returns false if the surface was unavailable and no frame was submitted.
     pub(crate) fn render(
         &mut self,
         window: &Window,
         scene: &mut Scene,
         w: u32,
         h: u32,
-    ) -> Result<(), String> {
+    ) -> Result<bool, String> {
         match self {
             Backend::Gpu(g) => g.render(window, scene, w, h),
             Backend::Cpu(c) => c.render(window, scene, w, h),

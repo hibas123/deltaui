@@ -64,7 +64,7 @@ static APP: std::sync::Mutex<Option<AndroidApp>> = std::sync::Mutex::new(None);
 /// Hands the activity to deltaui. Call this first in `android_main`, before `App::run`.
 pub fn init(app: AndroidApp) {
     START.get_or_init(std::time::Instant::now);
-    *APP.lock().unwrap() = Some(app);
+    *APP.lock().unwrap_or_else(|e| e.into_inner()) = Some(app);
     mark("init");
     crate::gpu::prewarm();
 }
@@ -82,7 +82,7 @@ pub(crate) fn mark(phase: &str) {
 }
 
 pub(crate) fn app() -> Option<AndroidApp> {
-    APP.lock().unwrap().clone()
+    APP.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
 /// Set when the window insets may have changed; [`take_insets_changed`] reads and clears it.
@@ -338,7 +338,7 @@ pub fn set_cover_last_frame(on: bool) {
 }
 
 pub(crate) fn restore_system_bars() {
-    let wish = *BARS.lock().unwrap();
+    let wish = *BARS.lock().unwrap_or_else(|e| e.into_inner());
     if let Some((status, navigation)) = wish {
         set_system_bars_visible(status, navigation);
     }
@@ -347,7 +347,7 @@ pub(crate) fn restore_system_bars() {
 /// Shows or hides the status and navigation bars. Hidden bars come back transiently with an
 /// edge swipe.
 pub(crate) fn set_system_bars_visible(status: bool, navigation: bool) {
-    *BARS.lock().unwrap() = Some((status, navigation));
+    *BARS.lock().unwrap_or_else(|e| e.into_inner()) = Some((status, navigation));
     let Some(app) = app() else {
         return;
     };
@@ -601,11 +601,13 @@ pub fn spawn_jni<T: Send + 'static>(
 ) -> deltaui_reactive::Signal<Option<T>> {
     let result = deltaui_reactive::signal(None);
     let setter = result.remote_setter();
-    std::thread::spawn(move || {
+    if let Err(e) = std::thread::Builder::new().spawn(move || {
         if let Some(value) = with_activity(f) {
             setter.set(Some(value));
         }
-    });
+    }) {
+        tracing::warn!("could not start JNI thread: {e}");
+    }
     result
 }
 
@@ -624,7 +626,8 @@ pub fn jni_async<T: Send + 'static>(
     + Send
     + 'static,
 ) -> impl std::future::Future<Output = Option<T>> {
-    deltaui_reactive::unblock(move || with_activity(f))
+    let task = deltaui_reactive::try_unblock(move || with_activity(f));
+    async move { task.await.unwrap_or_default() }
 }
 
 pub(crate) fn with_app_activity<T>(
@@ -1178,7 +1181,8 @@ pub(crate) fn register_incoming_callback() {
     let Some(app) = app() else {
         return;
     };
-    *DISPATCHER.lock().unwrap() = Some(deltaui_reactive::UiDispatcher::current());
+    *DISPATCHER.lock().unwrap_or_else(|e| e.into_inner()) =
+        Some(deltaui_reactive::UiDispatcher::current());
     with_app_activity(&app, |env, activity| {
         let mut class = env.get_object_class(activity)?;
         // The method belongs to `DeltauiActivity`; the app's activity extends it.

@@ -56,6 +56,11 @@ fn a_surface_takes_only_whole_frames() {
         rgba: vec![0; 15],
     }));
     assert!(!surface.push_frame(solid(0, 4, [0; 4])));
+    assert!(!surface.push_frame(VideoFrame {
+        width: u32::MAX,
+        height: u32::MAX,
+        rgba: vec![],
+    }));
     assert_eq!(surface.frame_count(), 0);
     assert!(surface.push_frame(solid(4, 2, [1, 2, 3, 255])));
     assert_eq!(surface.size(), Some((4, 2)));
@@ -306,4 +311,13 @@ fn the_gpu_texture_follows_new_pictures_and_sizes() {
         shown(&mut h, solid(16, 4, [255, 255, 0, 255])),
         Some([255, 255, 0, 255])
     );
+}
+
+#[test]
+fn generated_frames_bound_dimensions_before_allocating() {
+    let frame = TestPattern::live()
+        .size(u32::MAX, 1)
+        .frame_at(Duration::MAX);
+    assert_eq!((frame.width, frame.height), (3840, 1));
+    assert_eq!(frame.rgba.len(), 3840 * 4);
 }

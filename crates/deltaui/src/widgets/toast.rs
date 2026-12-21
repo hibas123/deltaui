@@ -93,7 +93,8 @@ impl Toast {
         self
     }
 
-    /// A button in the toast (e.g. "Undo"); clicking it runs `f` and closes the toast.
+    /// A button in the toast (e.g. "Undo"). Clicking closes the toast and runs `f`
+    /// if the component that showed the toast is still alive.
     pub fn action(mut self, label: impl Into<String>, f: impl FnMut() + 'static) -> Self {
         self.action = Some((label.into(), Box::new(f)));
         self
@@ -212,8 +213,8 @@ pub fn show_toast(toast: impl Into<Toast>) -> ToastHandle {
 }
 
 fn close(toasts: Signal<Vec<Entry>>, id: u64) {
-    if toasts.with_untracked(|l| l.iter().any(|(i, _)| *i == id)) {
-        toasts.update(|l| l.retain(|(i, _)| *i != id));
+    if toasts.try_with_untracked(|l| l.iter().any(|(i, _)| *i == id)) == Some(true) {
+        toasts.try_update(|l| l.retain(|(i, _)| *i != id));
     }
 }
 
@@ -296,8 +297,10 @@ fn toast_view(host: Host, id: u64, entry: Rc<ToastEntry>) -> Element {
         button(label).on_click(move || {
             batch(|| {
                 close(toasts, id);
-                let target = opener.filter(|o| !o.is_disposed()).unwrap_or(host.owner);
-                deltaui_reactive::run_handler(target, || (f.borrow_mut())());
+                let target = opener.unwrap_or(host.owner);
+                if !target.is_disposed() {
+                    deltaui_reactive::run_handler(target, || (f.borrow_mut())());
+                }
             })
         })
     });

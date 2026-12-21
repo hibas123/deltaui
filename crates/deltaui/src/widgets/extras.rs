@@ -37,6 +37,7 @@ const THUMB: f64 = 8.0;
 /// }
 /// # }; }
 /// ```
+/// Reversed bounds are sorted. Non-finite bounds or spans fall back to 0 through 1.
 pub fn range_slider(
     low: impl Into<deltaui_reactive::Binding<f64>>,
     high: impl Into<deltaui_reactive::Binding<f64>>,
@@ -84,7 +85,8 @@ impl RangeSliderView {
 impl crate::view::Widget for RangeSliderView {
     fn build_node(self) -> Element {
         let (low, high) = (self.low, self.high);
-        let (min, max, step) = (*self.range.start(), *self.range.end(), self.step);
+        let (min, max) = super::controls::slider_bounds(self.range);
+        let step = self.step;
         let span = (max - min).max(f64::EPSILON);
         // The thumb arrow keys move (0: low, 1: high).
         let active = Rc::new(Cell::new(0usize));

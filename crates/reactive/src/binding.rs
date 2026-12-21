@@ -84,18 +84,24 @@ impl<T: 'static> Binding<T> {
         }
     }
 
-    fn fns(&self) -> Option<Rc<Fns<T>>> {
-        match self.0 {
-            Inner::Signal(_) => None,
-            Inner::Fns(fns) => Some(fns.get_value()),
-        }
-    }
-
     /// Writes `value` (the user's edit).
     pub fn set(&self, value: T) {
         match self.0 {
             Inner::Signal(signal) => signal.set(value),
-            Inner::Fns(_) => (self.fns().unwrap().set)(value),
+            Inner::Fns(slot) => (slot.get_value().set)(value),
+        }
+    }
+
+    /// Writes an edit if the binding is still available. Checks the binding
+    /// itself, not any other handles captured by a custom setter.
+    pub fn try_set(&self, value: T) -> Option<()> {
+        match self.0 {
+            Inner::Signal(signal) => signal.try_update(|v| *v = value),
+            Inner::Fns(slot) => {
+                let fns = slot.try_with_value(Rc::clone)?;
+                (fns.set)(value);
+                Some(())
+            }
         }
     }
 
@@ -103,7 +109,15 @@ impl<T: 'static> Binding<T> {
     pub fn with<R>(&self, f: impl FnOnce(&T) -> R) -> R {
         match self.0 {
             Inner::Signal(signal) => signal.with(f),
-            Inner::Fns(_) => f(&(self.fns().unwrap().get)()),
+            Inner::Fns(slot) => f(&(slot.get_value().get)()),
+        }
+    }
+
+    /// Reads the value if the binding itself is still available, tracked.
+    pub fn try_with<R>(&self, f: impl FnOnce(&T) -> R) -> Option<R> {
+        match self.0 {
+            Inner::Signal(signal) => signal.try_with(f),
+            Inner::Fns(slot) => Some(f(&(slot.try_with_value(Rc::clone)?.get)())),
         }
     }
 
@@ -111,22 +125,25 @@ impl<T: 'static> Binding<T> {
     pub fn with_untracked<R>(&self, f: impl FnOnce(&T) -> R) -> R {
         match self.0 {
             Inner::Signal(signal) => signal.with_untracked(f),
-            Inner::Fns(_) => {
-                let fns = self.fns().unwrap();
+            Inner::Fns(slot) => {
+                let fns = slot.get_value();
                 f(&untrack(|| (fns.get)()))
             }
         }
     }
 
-    /// Changes the value in place and writes it back.
+    /// Changes the value in place and writes it back. If `f` removes the
+    /// binding, no further setter is run.
     pub fn update<R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
         match self.0 {
             Inner::Signal(signal) => signal.update(f),
-            Inner::Fns(_) => {
-                let fns = self.fns().unwrap();
+            Inner::Fns(slot) => {
+                let fns = slot.get_value();
                 let mut value = untrack(|| (fns.get)());
                 let result = f(&mut value);
-                (fns.set)(value);
+                if slot.try_with_value(|_| ()).is_some() {
+                    (fns.set)(value);
+                }
                 result
             }
         }
@@ -163,10 +180,14 @@ impl<T: Clone + 'static> Binding<T> {
     /// `on_change` is made of. Changes made to the signal directly don't call it.
     pub fn on_set(self, f: impl FnMut(T) + 'static) -> Self {
         let f = std::cell::RefCell::new(f);
+        let owner = crate::Owner::current();
         Binding::new(
             move || self.get(),
             move |value: T| {
-                self.set(value.clone());
+                // Updating the source may synchronously remove this input.
+                if self.try_set(value.clone()).is_none() || owner.is_some_and(|o| o.is_disposed()) {
+                    return;
+                }
                 // A callback that sets the value again doesn't call itself.
                 if let Ok(mut f) = f.try_borrow_mut() {
                     f(value);

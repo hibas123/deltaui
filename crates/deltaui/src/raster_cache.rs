@@ -553,7 +553,11 @@ impl Tree {
             self.raster_cache.scratch = current;
             return false;
         }
-        let entry = self.raster_cache.entries.get_mut(&capture.node).unwrap();
+        let Some(entry) = self.raster_cache.entries.get_mut(&capture.node) else {
+            current.clear();
+            self.raster_cache.scratch = current;
+            return false;
+        };
         let unchanged = entry.source == current;
         let transform = capture.drawn_at();
         if unchanged && let Some(image) = &entry.image {
@@ -613,7 +617,7 @@ async fn warm() {
         }
         crate::frames::idle().await;
         let request = with_tree(|tree| {
-            if tree.raster_cache.last_frame.unwrap().elapsed() < WARM_PAUSE {
+            if tree.raster_cache.last_frame?.elapsed() < WARM_PAUSE {
                 return None;
             }
             let cache = &mut tree.raster_cache;

@@ -14,15 +14,22 @@ use crate::ImageSource;
 /// scaled down to it when pushed.
 pub const MAX_VIDEO_SIDE: u32 = 3840;
 
-/// `frame` scaled (nearest neighbour, aspect kept) so that its long side is `MAX_VIDEO_SIDE`.
-fn shrink(frame: VideoFrame) -> VideoFrame {
-    let long = frame.width.max(frame.height);
+pub(super) fn frame_size(width: u32, height: u32) -> (u32, u32) {
+    let long = width.max(height);
     if long <= MAX_VIDEO_SIDE {
-        return frame;
+        return (width.max(1), height.max(1));
     }
     let scale = f64::from(MAX_VIDEO_SIDE) / f64::from(long);
-    let w = ((f64::from(frame.width) * scale).round() as u32).max(1);
-    let h = ((f64::from(frame.height) * scale).round() as u32).max(1);
+    let scaled = |side| ((f64::from(side) * scale).round() as u32).max(1);
+    (scaled(width), scaled(height))
+}
+
+/// Scale with nearest neighbour, keeping the aspect ratio.
+fn shrink(frame: VideoFrame) -> VideoFrame {
+    let (w, h) = frame_size(frame.width, frame.height);
+    if (w, h) == (frame.width, frame.height) {
+        return frame;
+    }
     let mut rgba = Vec::with_capacity(w as usize * h as usize * 4);
     for y in 0..h {
         let sy = (u64::from(y) * u64::from(frame.height) / u64::from(h)) as usize;
@@ -153,7 +160,10 @@ impl VideoSurface {
     pub fn push_frame(&self, frame: VideoFrame) -> bool {
         let valid = frame.width > 0
             && frame.height > 0
-            && frame.rgba.len() == (frame.width as usize) * (frame.height as usize) * 4;
+            && (frame.width as usize)
+                .checked_mul(frame.height as usize)
+                .and_then(|n| n.checked_mul(4))
+                == Some(frame.rgba.len());
         if !valid {
             return false;
         }
@@ -172,10 +182,10 @@ impl VideoSurface {
         };
         let blob_id = data.data.id();
         let image = ImageSource::from_image_data(data);
-        let mut state = self.inner.state.lock().unwrap();
+        let mut state = self.inner.state.lock().unwrap_or_else(|e| e.into_inner());
         let replaces = state.latest.replace((image, blob_id)).map(|(_, id)| id);
         register(blob_id, self.inner.stream, replaces);
-        state.frames += 1;
+        state.frames = state.frames.saturating_add(1);
         state.subscribers.retain(|s| {
             // A notice is already on its way: the view will pick up this picture with it.
             if s.pending.swap(true, Ordering::AcqRel) {
@@ -188,7 +198,7 @@ impl VideoSurface {
 
     /// Removes the picture (the view draws nothing again).
     pub fn clear(&self) {
-        let mut state = self.inner.state.lock().unwrap();
+        let mut state = self.inner.state.lock().unwrap_or_else(|e| e.into_inner());
         if let Some((_, id)) = state.latest.take() {
             unregister(id);
         }
@@ -205,7 +215,7 @@ impl VideoSurface {
         self.inner
             .state
             .lock()
-            .unwrap()
+            .unwrap_or_else(|e| e.into_inner())
             .latest
             .as_ref()
             .map(|(i, _)| i.clone())
@@ -216,7 +226,7 @@ impl VideoSurface {
         self.inner
             .state
             .lock()
-            .unwrap()
+            .unwrap_or_else(|e| e.into_inner())
             .latest
             .as_ref()
             .map(|(i, _)| i.size())
@@ -224,7 +234,11 @@ impl VideoSurface {
 
     /// How many pictures were pushed so far.
     pub fn frame_count(&self) -> u64 {
-        self.inner.state.lock().unwrap().frames
+        self.inner
+            .state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .frames
     }
 
     /// Notices of new pictures, for the view. Must be awaited on the UI thread.
@@ -234,7 +248,7 @@ impl VideoSurface {
         self.inner
             .state
             .lock()
-            .unwrap()
+            .unwrap_or_else(|e| e.into_inner())
             .subscribers
             .push(Subscriber {
                 tx,
@@ -256,7 +270,7 @@ impl Drop for Inner {
 
 impl std::fmt::Debug for VideoSurface {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let state = self.inner.state.lock().unwrap();
+        let state = self.inner.state.lock().unwrap_or_else(|e| e.into_inner());
         write!(
             f,
             "VideoSurface({:?}, {} frames)",

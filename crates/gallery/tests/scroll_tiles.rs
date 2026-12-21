@@ -56,7 +56,9 @@ fn pages_drawn_from_tiles_look_the_same() {
         for (width, height, scale) in SIZES {
             persisted("page", String::new()).set((*page).to_string());
             let mut h = Harness::with_size(width, height, gallery::app);
-            h.animate(300);
+            // The reactivity demo replaces its skeleton after 1.2 s, changing
+            // the layout. Finish that load before comparing two different frames.
+            h.animate(if *page == "reactivity" { 1500 } else { 300 });
             h.force_scroll_tiles(Some(true));
             let area = h
                 .scrollers()

@@ -518,27 +518,29 @@ impl Player {
             if !self.bus_messages() {
                 return;
             }
-            // Playing: a picture comes when it is due. Otherwise this is only the pace of the loop.
-            let wait = if self.is_running() { 10 } else { 30 } * 1_000_000;
-            let sample = unsafe { (self.api.gst_app_sink_try_pull_sample)(self.sink, wait) };
+            // Pulling regular samples also clears appsink's preroll. While
+            // paused this can discard the only picture before ASYNC_DONE.
+            let sample = unsafe {
+                if self.is_running() {
+                    (self.api.gst_app_sink_try_pull_sample)(self.sink, 10_000_000)
+                } else {
+                    (self.api.gst_app_sink_try_pull_preroll)(self.sink, 30_000_000)
+                }
+            };
             if !sample.is_null() {
                 self.show(sample);
-            } else if self.want_picture && self.ready {
-                let preroll = unsafe { (self.api.gst_app_sink_try_pull_preroll)(self.sink, 0) };
-                if !preroll.is_null() {
-                    self.show(preroll);
-                } else if self.seekable
-                    && self.picture_retries < 3
-                    && self
-                        .ready_at
-                        .is_some_and(|t| t.elapsed() >= Duration::from_millis(300))
-                {
-                    // The first picture never came: a flush took the sink's preroll picture.
-                    // Seeking to where it is makes the sink preroll again.
-                    self.picture_retries += 1;
-                    self.ready_at = Some(Instant::now());
-                    self.seek_to(self.position);
-                }
+            } else if self.want_picture
+                && self.ready
+                && self.seekable
+                && self.picture_retries < 3
+                && self
+                    .ready_at
+                    .is_some_and(|t| t.elapsed() >= Duration::from_millis(300))
+            {
+                // A flush can still lose the preroll. Seeking requests a new one.
+                self.picture_retries += 1;
+                self.ready_at = Some(Instant::now());
+                self.seek_to(self.position);
             }
             if last_status.elapsed() >= Duration::from_millis(100) {
                 last_status = Instant::now();
@@ -899,7 +901,14 @@ impl Player {
                     && (api.gst_structure_get_int)(structure, c"width".as_ptr(), &mut w) != 0
                     && (api.gst_structure_get_int)(structure, c"height".as_ptr(), &mut h) != 0;
                 let size = (api.gst_buffer_get_size)(buffer);
-                if sized && w > 0 && h > 0 && size == (w as usize) * (h as usize) * 4 {
+                if sized
+                    && w > 0
+                    && h > 0
+                    && (w as usize)
+                        .checked_mul(h as usize)
+                        .and_then(|n| n.checked_mul(4))
+                        == Some(size)
+                {
                     let mut rgba = vec![0u8; size];
                     let got = (api.gst_buffer_extract)(buffer, 0, rgba.as_mut_ptr().cast(), size);
                     if got == size

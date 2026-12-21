@@ -144,12 +144,17 @@ pub fn try_request(permission: Permission, answer: impl FnOnce(Result<bool, Stri
     // Waiting before asking (the answer may come at any time after); taken back if asking fails.
     let answer = std::rc::Rc::new(Cell::new(Some(answer)));
     let waiting = answer.clone();
+    let owner = deltaui_reactive::Owner::current();
     PENDING.with_borrow_mut(|p| {
         p.push((
             permission,
             Box::new(move |ok| {
                 if let Some(answer) = waiting.take() {
-                    answer(Ok(ok));
+                    match owner {
+                        Some(o) if o.is_disposed() => {}
+                        Some(o) => o.with(|| answer(Ok(ok))),
+                        None => answer(Ok(ok)),
+                    }
                 }
             }),
         ))
@@ -218,11 +223,12 @@ fn deliver_all() {
 }
 
 fn refresh_signals() {
-    SIGNALS.with_borrow_mut(|signals| {
-        // Signals of removed components are dropped from the list.
-        signals.retain(|(permission, state)| {
-            let now = granted(*permission);
-            state.try_update(|v| *v = now).is_some()
+    // A subscriber can register another permission signal synchronously.
+    deltaui_reactive::batch(|| {
+        SIGNALS.with_borrow_mut(|signals| {
+            signals.retain(|(permission, state)| {
+                state.try_set_if_changed(granted(*permission)).is_some()
+            });
         });
     });
 }

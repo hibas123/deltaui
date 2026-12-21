@@ -68,15 +68,29 @@ pub const MAX_IMAGE_SIDE: u32 = 4000;
 impl ImageSource {
     /// Pixels in RGBA8 (4 bytes per pixel, row by row, unpremultiplied). An image with a side
     /// longer than [`MAX_IMAGE_SIDE`] is scaled down to it.
+    /// Invalid buffers produce a transparent pixel. Use [`Self::try_from_rgba8`]
+    /// to handle errors explicitly.
     pub fn from_rgba8(width: u32, height: u32, pixels: Vec<u8>) -> Self {
-        assert_eq!(
-            pixels.len(),
-            (width as usize) * (height as usize) * 4,
-            "pixel buffer has wrong size"
-        );
+        Self::try_from_rgba8(width, height, pixels).unwrap_or_else(|error| {
+            tracing::warn!("invalid {width} x {height} RGBA image: {error}");
+            Self::rgba(1, 1, vec![0; 4])
+        })
+    }
+
+    /// Builds an image from exactly four bytes per pixel. Rejects empty images,
+    /// overflowing dimensions and incorrectly sized buffers before resizing.
+    pub fn try_from_rgba8(width: u32, height: u32, pixels: Vec<u8>) -> Result<Self, ImageError> {
+        let bytes = (width as usize)
+            .checked_mul(height as usize)
+            .and_then(|n| n.checked_mul(4));
+        if pixels.is_empty() || bytes != Some(pixels.len()) {
+            return Err(ImageError(
+                "invalid RGBA dimensions or buffer length".into(),
+            ));
+        }
         let (width, height, pixels) = if width.max(height) > MAX_IMAGE_SIDE {
             let image = image::RgbaImage::from_raw(width, height, pixels)
-                .expect("the size was checked above");
+                .ok_or_else(|| ImageError("invalid RGBA buffer".into()))?;
             let (width, height) = fit_side(width, height);
             let scaled = image::imageops::resize(
                 &image,
@@ -88,6 +102,10 @@ impl ImageSource {
         } else {
             (width, height, pixels)
         };
+        Ok(Self::rgba(width, height, pixels))
+    }
+
+    fn rgba(width: u32, height: u32, pixels: Vec<u8>) -> Self {
         Self(ImageBrush::new(ImageData {
             data: peniko::Blob::new(Arc::new(pixels)),
             format: ImageFormat::Rgba8,
@@ -132,19 +150,20 @@ impl ImageSource {
         }
         let rgba = decoded.into_rgba8();
         let (width, height) = rgba.dimensions();
-        Ok(Self::from_rgba8(width, height, rgba.into_raw()))
+        Self::try_from_rgba8(width, height, rgba.into_raw())
     }
 
     /// Reads and decodes an image file (on a background thread).
     #[cfg(not(target_arch = "wasm32"))]
     pub async fn load(path: impl Into<std::path::PathBuf>) -> Result<Self, ImageError> {
         let path = path.into();
-        deltaui_reactive::unblock(move || {
+        deltaui_reactive::try_unblock(move || {
             let bytes =
                 std::fs::read(&path).map_err(|e| ImageError(format!("{}: {e}", path.display())))?;
             Self::decode(&bytes)
         })
         .await
+        .map_err(|e| ImageError(e.to_string()))?
     }
 
     /// Decodes a file the user dropped or picked (desktop: on a background thread).

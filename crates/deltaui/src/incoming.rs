@@ -50,7 +50,8 @@ pub fn on_incoming(f: impl FnMut(Incoming) + 'static) {
     let mut f = f;
     let handler: Handler = Rc::new(RefCell::new(move |content: Incoming| match owner {
         Some(owner) if !owner.is_disposed() => deltaui_reactive::run_handler(owner, || f(content)),
-        _ => f(content),
+        Some(_) => (),
+        None => f(content),
     }));
     let registered = handler.clone();
     let pending: Vec<Incoming> = PENDING.with(|p| std::mem::take(&mut *p.borrow_mut()));

@@ -93,7 +93,8 @@ pub fn on_user_leave_hint(f: impl FnMut() + 'static) {
     let owner = Owner::current();
     let handler: LeaveHandler = Rc::new(RefCell::new(move || match owner {
         Some(owner) if !owner.is_disposed() => deltaui_reactive::run_handler(owner, &mut f),
-        _ => f(),
+        Some(_) => (),
+        None => f(),
     }));
     let registered = handler.clone();
     LEAVE.with(|h| h.borrow_mut().push(handler));
@@ -105,7 +106,8 @@ fn with_owner(f: impl FnMut(&IntentInfo) + 'static) -> NewIntentHandler {
     let mut f = f;
     Rc::new(RefCell::new(move |intent: &IntentInfo| match owner {
         Some(owner) if !owner.is_disposed() => deltaui_reactive::run_handler(owner, || f(intent)),
-        _ => f(intent),
+        Some(_) => (),
+        None => f(intent),
     }))
 }
 

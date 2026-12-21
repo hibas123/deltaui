@@ -578,6 +578,8 @@ struct WindowContext {
 }
 
 /// Reactive state and controls of a window. Get it with [`use_window`].
+/// After the window closes, its size and insets are zero, scale is 1, flags
+/// are false, and optional properties are absent. See [`Self::is_closed`].
 ///
 /// ```no_run
 /// # #![allow(unused, unused_imports, unused_mut, unused_variables, dead_code, deprecated, unreachable_code)]
@@ -634,64 +636,69 @@ impl WindowHandle {
         }
     }
 
+    /// Whether this window's reactive state has gone away (not reactive).
+    pub fn is_closed(&self) -> bool {
+        self.size.is_disposed()
+    }
+
     /// The insets the system's bars and cutouts take (reactive). On Android this includes the soft
     /// keyboard. The window's root already pads its content by these insets; padding a page by them
     /// again counts them twice.
     pub fn safe_area(&self) -> Insets {
-        self.safe_area.get()
+        self.safe_area.try_with(|v| *v).unwrap_or_default()
     }
 
     /// Content size in logical pixels.
     pub fn size(&self) -> Size {
-        self.size.get()
+        self.size.try_with(|s| *s).unwrap_or(Size::ZERO)
     }
 
     /// Content width in logical pixels.
     pub fn width(&self) -> f64 {
-        self.size.with(|s| s.width)
+        self.size().width
     }
 
     /// Content height in logical pixels.
     pub fn height(&self) -> f64 {
-        self.size.with(|s| s.height)
+        self.size().height
     }
 
     /// Physical pixels per logical pixel (e.g. 2.0 on HiDPI screens).
     pub fn scale_factor(&self) -> f64 {
-        self.scale.get()
+        self.scale.try_with(|s| *s).unwrap_or(1.0)
     }
 
     /// Whether the window has keyboard focus.
     pub fn is_focused(&self) -> bool {
-        self.focused.get()
+        self.focused.try_with(|v| *v).unwrap_or_default()
     }
 
     /// Top-left corner on screen (logical px). `None` where the platform doesn't report
     /// window positions (Wayland, the web).
     pub fn position(&self) -> Option<Point> {
-        self.position.get()
+        self.position.try_with(|p| *p).flatten()
     }
 
     /// Whether the window is maximized.
     pub fn is_maximized(&self) -> bool {
-        self.maximized.get()
+        self.maximized.try_with(|v| *v).unwrap_or_default()
     }
 
     /// Whether the window is fullscreen.
     pub fn is_fullscreen(&self) -> bool {
-        self.fullscreen.get()
+        self.fullscreen.try_with(|v| *v).unwrap_or_default()
     }
 
     /// The monitor the window is on (reactive: it changes when the window is moved to another
     /// one). `None` on the web, on Android and where the platform doesn't say.
     pub fn monitor(&self) -> Option<Monitor> {
-        let i = self.monitor.get()?;
+        let i = self.monitor.try_with(|m| *m)??;
         MONITORS.with(|m| m.borrow().get(i).cloned())
     }
 
     /// `true` while files from the OS are dragged over the window.
     pub fn is_file_hovering(&self) -> bool {
-        self.file_hover.get()
+        self.file_hover.try_with(|v| *v).unwrap_or_default()
     }
 
     /// Requests a new content size (logical px).
@@ -874,8 +881,11 @@ impl WindowHandle {
     // Host side
 
     pub(crate) fn report_resized(&self, size: Size, scale: f64) {
-        self.size.set_if_changed(size);
-        self.scale.set_if_changed(scale);
+        // Size subscribers can close the window synchronously.
+        deltaui_reactive::batch(|| {
+            self.size.try_set_if_changed(size);
+            self.scale.try_set_if_changed(scale);
+        });
     }
 
     /// Whether the insets differ from the ones before.
@@ -883,8 +893,9 @@ impl WindowHandle {
     pub(crate) fn report_safe_area(&self, insets: Insets) -> bool {
         let (changed, grew) = self
             .safe_area
-            .with_untracked(|old| (*old != insets, insets.bottom > old.bottom));
-        self.safe_area.set_if_changed(insets);
+            .try_with_untracked(|old| (*old != insets, insets.bottom > old.bottom))
+            .unwrap_or_default();
+        self.safe_area.try_set_if_changed(insets);
         // The keyboard came up (or got taller): the focused field goes above it once the
         // window's content has been laid out in the room that is left (set after the insets,
         // whose effects may lay out on the way).
@@ -895,31 +906,34 @@ impl WindowHandle {
     }
 
     pub(crate) fn report_focus(&self, focused: bool) {
-        self.focused.set_if_changed(focused);
-        crate::system::report_window_focus(self.key, focused);
+        deltaui_reactive::batch(|| {
+            if self.focused.try_set_if_changed(focused).is_some() {
+                crate::system::report_window_focus(self.key, focused);
+            }
+        });
     }
 
     pub(crate) fn report_position(&self, position: Option<Point>) {
-        self.position.set_if_changed(position);
+        self.position.try_set_if_changed(position);
     }
 
     pub(crate) fn report_file_hover(&self, hovering: bool) {
-        self.file_hover.set_if_changed(hovering);
+        self.file_hover.try_set_if_changed(hovering);
     }
 
     pub(crate) fn report_maximized(&self, maximized: bool) {
-        self.maximized.set_if_changed(maximized);
+        self.maximized.try_set_if_changed(maximized);
     }
 
     #[cfg_attr(any(target_arch = "wasm32", target_os = "android"), allow(dead_code))]
     pub(crate) fn report_fullscreen(&self, fullscreen: bool) {
-        self.fullscreen.set_if_changed(fullscreen);
+        self.fullscreen.try_set_if_changed(fullscreen);
     }
 
     /// The index in [`monitors`] of the window's monitor.
     #[cfg_attr(any(target_arch = "wasm32", target_os = "android"), allow(dead_code))]
     pub(crate) fn report_monitor(&self, monitor: Option<usize>) {
-        self.monitor.set_if_changed(monitor);
+        self.monitor.try_set_if_changed(monitor);
     }
 }
 
@@ -930,16 +944,19 @@ impl WindowHandle {
 /// Panics outside of a window (e.g. in a test without a harness).
 #[track_caller]
 pub fn use_window() -> WindowHandle {
-    use_context::<WindowContext>()
-        .expect("use_window() must be called inside a window's component tree")
-        .handle
+    try_use_window().expect("use_window() must be called inside a window's component tree")
+}
+
+/// The current window if the caller is inside a live window scope.
+pub fn try_use_window() -> Option<WindowHandle> {
+    current_window_handle().filter(|h| !h.is_closed())
 }
 
 /// The current window's safe area, or none (zero) outside a window. Not reactive: for
 /// overlays that are built when they open.
 pub(crate) fn safe_area_now() -> Insets {
     use_context::<WindowContext>()
-        .map(|ctx| deltaui_reactive::untrack(|| ctx.handle.safe_area.get()))
+        .map(|ctx| deltaui_reactive::untrack(|| ctx.handle.safe_area()))
         .unwrap_or_default()
 }
 

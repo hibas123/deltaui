@@ -93,9 +93,7 @@ impl Shared {
         let live = duration.is_infinite();
         self.live.set(live);
         self.send(Event::Live(live));
-        self.send(Event::Duration(
-            (duration.is_finite() && duration >= 0.0).then(|| seconds(duration)),
-        ));
+        self.send(Event::Duration(Duration::try_from_secs_f64(duration).ok()));
         let seekable = self.video.seekable().length() > 0;
         self.send(Event::Caps(VideoCaps {
             seekable,
@@ -176,11 +174,7 @@ impl Shared {
 }
 
 fn seconds(s: f64) -> Duration {
-    if s.is_finite() && s > 0.0 {
-        Duration::from_secs_f64(s)
-    } else {
-        Duration::ZERO
-    }
+    Duration::try_from_secs_f64(s).unwrap_or_default()
 }
 
 pub(super) struct Handle(Rc<Shared>);

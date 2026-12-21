@@ -388,8 +388,9 @@ mod backend {
         if share {
             return Err(OpenError::Unsupported);
         }
-        let path = deltaui_reactive::unblock(move || write_file(&base(), &name, &bytes))
+        let path = deltaui_reactive::try_unblock(move || write_file(&base(), &name, &bytes))
             .await
+            .flatten()
             .map_err(|e| OpenError::Io(e.to_string()))?;
         start(&path)
     }
@@ -399,8 +400,9 @@ mod backend {
         _name: String,
         _mime: Option<String>,
     ) -> Result<(), OpenError> {
-        let path = deltaui_reactive::unblock(move || std::fs::canonicalize(&path))
+        let path = deltaui_reactive::try_unblock(move || std::fs::canonicalize(&path))
             .await
+            .flatten()
             .map_err(|e| OpenError::Io(e.to_string()))?;
         // A link may point at something else than its name says.
         if let Some(real) = path.file_name().and_then(|n| n.to_str())
@@ -435,13 +437,14 @@ mod backend {
         bytes: Vec<u8>,
         share: bool,
     ) -> Result<(), OpenError> {
-        deltaui_reactive::unblock(move || {
+        deltaui_reactive::try_unblock(move || {
             let base = base()?;
             let file =
                 write_file(&base, &name, &bytes).map_err(|e| OpenError::Io(e.to_string()))?;
             start(&file, mime.as_deref(), share)
         })
         .await
+        .map_err(|e| OpenError::Io(e.to_string()))?
     }
 
     pub(super) async fn open_path(
@@ -449,13 +452,14 @@ mod backend {
         name: String,
         mime: Option<String>,
     ) -> Result<(), OpenError> {
-        deltaui_reactive::unblock(move || {
+        deltaui_reactive::try_unblock(move || {
             let base = base()?;
             let (_, file) = prepare(&base, &name).map_err(|e| OpenError::Io(e.to_string()))?;
             std::fs::copy(&path, &file).map_err(|e| OpenError::Io(e.to_string()))?;
             start(&file, mime.as_deref(), false)
         })
         .await
+        .map_err(|e| OpenError::Io(e.to_string()))?
     }
 
     /// The folder `DeltauiFiles` serves.

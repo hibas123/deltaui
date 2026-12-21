@@ -21,6 +21,14 @@ new_key_type! {
     struct TaskId;
 }
 
+// Only queues, counters and optional wake handlers live behind these locks.
+// Keep shutdown and channel destructors usable after an interrupted operation.
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 type WakeHandler = Arc<dyn Fn() + Send + Sync>;
 type RemoteFn = Box<dyn FnOnce() + Send>;
 
@@ -33,7 +41,7 @@ struct Shared {
 
 impl Shared {
     fn notify(&self) {
-        let handler = self.wake_handler.lock().unwrap().clone();
+        let handler = lock(&self.wake_handler).clone();
         if let Some(handler) = handler {
             handler();
         }
@@ -51,7 +59,7 @@ impl Wake for TaskWaker {
     }
 
     fn wake_by_ref(self: &Arc<Self>) {
-        self.shared.ready.lock().unwrap().push_back(self.id);
+        lock(&self.shared.ready).push_back(self.id);
         self.shared.notify();
     }
 }
@@ -78,7 +86,8 @@ thread_local! {
 /// Installs the callback used to wake the event loop. It may be called from any thread
 /// and should be cheap; coalescing repeated wake-ups is up to the handler.
 pub fn set_wake_handler(handler: impl Fn() + Send + Sync + 'static) {
-    EXECUTOR.with(|ex| *ex.shared.wake_handler.lock().unwrap() = Some(Arc::new(handler)));
+    let old = EXECUTOR.with(|ex| lock(&ex.shared.wake_handler).replace(Arc::new(handler)));
+    drop(old);
 }
 
 /// Handle to a spawned task.
@@ -144,6 +153,11 @@ fn spawn_task(
     abort_with_owner: bool,
     future: impl Future<Output = ()> + 'static,
 ) -> TaskHandle {
+    if owner.is_some_and(|o| o.is_disposed()) {
+        return TaskHandle {
+            id: TaskId::default(),
+        };
+    }
     let id = EXECUTOR.with(|ex| {
         let shared = ex.shared.clone();
         let id = ex.tasks.borrow_mut().insert_with_key(|id| Task {
@@ -151,7 +165,7 @@ fn spawn_task(
             owner,
             waker: Waker::from(Arc::new(TaskWaker { id, shared })),
         });
-        ex.shared.ready.lock().unwrap().push_back(id);
+        lock(&ex.shared.ready).push_back(id);
         ex.shared.notify();
         id
     });
@@ -167,13 +181,13 @@ fn spawn_task(
 pub fn run_tasks() {
     EXECUTOR.with(|ex| {
         loop {
-            let remote = std::mem::take(&mut *ex.shared.remote.lock().unwrap());
+            let remote = std::mem::take(&mut *lock(&ex.shared.remote));
             let had_remote = !remote.is_empty();
             if had_remote {
                 batch(|| remote.into_iter().for_each(|f| f()));
             }
 
-            let next = ex.shared.ready.lock().unwrap().pop_front();
+            let next = lock(&ex.shared.ready).pop_front();
             let Some(id) = next else {
                 if had_remote {
                     continue;
@@ -192,8 +206,11 @@ pub fn run_tasks() {
             let mut cx = Context::from_waker(&waker);
             let poll = || batch(|| future.as_mut().poll(&mut cx));
             let result = match owner {
-                Some(owner) if !owner.is_disposed() => owner.with(poll),
-                _ => crate::owner::untrack(poll),
+                Some(owner) if owner.is_disposed() => Poll::Ready(()),
+                Some(owner) => owner.with(poll),
+                None => crate::runtime::with_runtime(|rt| {
+                    rt.with_owner(None, || crate::owner::untrack(poll))
+                }),
             };
 
             let finished = {
@@ -215,9 +232,7 @@ pub fn run_tasks() {
 
 /// Returns `true` if there are tasks or remote closures waiting to run.
 pub fn has_pending_work() -> bool {
-    EXECUTOR.with(|ex| {
-        !ex.shared.ready.lock().unwrap().is_empty() || !ex.shared.remote.lock().unwrap().is_empty()
-    })
+    EXECUTOR.with(|ex| !lock(&ex.shared.ready).is_empty() || !lock(&ex.shared.remote).is_empty())
 }
 
 // --- MARK: Cross-thread
@@ -238,7 +253,7 @@ impl UiDispatcher {
 
     /// Queues `f` to run on the UI thread during the next [`run_tasks`].
     pub fn dispatch(&self, f: impl FnOnce() + Send + 'static) {
-        self.shared.remote.lock().unwrap().push(Box::new(f));
+        lock(&self.shared.remote).push(Box::new(f));
         self.shared.notify();
     }
 }
@@ -338,7 +353,7 @@ pub fn ui_channel<T: Send + 'static>() -> (UiSender<T>, UiReceiver<T>) {
 impl<T> UiSender<T> {
     /// Queues `value` and wakes the receiving task. Gives it back if the receiver is gone.
     pub fn send(&self, value: T) -> Result<(), T> {
-        let mut state = self.state.lock().unwrap();
+        let mut state = lock(&self.state);
         if !state.receiver_alive {
             return Err(value);
         }
@@ -353,7 +368,7 @@ impl<T> UiSender<T> {
 
 impl<T> Clone for UiSender<T> {
     fn clone(&self) -> Self {
-        self.state.lock().unwrap().senders += 1;
+        lock(&self.state).senders += 1;
         Self {
             state: self.state.clone(),
         }
@@ -362,7 +377,7 @@ impl<T> Clone for UiSender<T> {
 
 impl<T> Drop for UiSender<T> {
     fn drop(&mut self) {
-        let mut state = self.state.lock().unwrap();
+        let mut state = lock(&self.state);
         state.senders -= 1;
         if state.senders == 0
             && let Some(waker) = state.waker.take()
@@ -377,29 +392,34 @@ impl<T> UiReceiver<T> {
     /// The next value, waiting for one; `None` when all senders are gone.
     pub fn recv(&mut self) -> impl Future<Output = Option<T>> + '_ {
         std::future::poll_fn(move |cx| {
-            let mut state = self.state.lock().unwrap();
+            let mut state = lock(&self.state);
             if let Some(value) = state.queue.pop_front() {
                 return Poll::Ready(Some(value));
             }
             if state.senders == 0 {
                 return Poll::Ready(None);
             }
-            state.waker = Some(cx.waker().clone());
+            let old = state.waker.replace(cx.waker().clone());
+            drop(state);
+            drop(old);
             Poll::Pending
         })
     }
 
     /// The next value if one is queued.
     pub fn try_recv(&mut self) -> Option<T> {
-        self.state.lock().unwrap().queue.pop_front()
+        lock(&self.state).queue.pop_front()
     }
 }
 
 impl<T> Drop for UiReceiver<T> {
     fn drop(&mut self) {
-        let mut state = self.state.lock().unwrap();
+        let mut state = lock(&self.state);
         state.receiver_alive = false;
-        state.queue.clear();
+        // Destructors can send to this channel again.
+        let queued = std::mem::take(&mut state.queue);
+        drop(state);
+        drop(queued);
     }
 }
 
@@ -417,40 +437,47 @@ pub fn has_blocking_work() -> bool {
 }
 
 /// Runs a blocking function on a new thread and awaits its result.
+///
+/// # Panics
+/// If the thread cannot start or exits without a result. Use [`try_unblock`]
+/// to handle these errors.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn unblock<T: Send + 'static>(
     f: impl FnOnce() -> T + Send + 'static,
 ) -> impl Future<Output = T> {
-    struct State<T> {
-        result: Option<T>,
-        waker: Option<Waker>,
+    let task = try_unblock(f);
+    async move { task.await.expect("blocking task failed") }
+}
+
+/// Runs a blocking function on a new thread. Returns an error if the thread
+/// could not start or exited without producing a result (e.g. it panicked).
+#[cfg(not(target_arch = "wasm32"))]
+pub fn try_unblock<T: Send + 'static>(
+    f: impl FnOnce() -> T + Send + 'static,
+) -> impl Future<Output = std::io::Result<T>> {
+    struct InFlight;
+    impl Drop for InFlight {
+        fn drop(&mut self) {
+            BLOCKING_IN_FLIGHT.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+        }
     }
-    let state = Arc::new(Mutex::new(State {
-        result: None,
-        waker: None,
-    }));
-    let thread_state = state.clone();
+
+    let (tx, mut rx) = ui_channel();
     BLOCKING_IN_FLIGHT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-    std::thread::spawn(move || {
-        let result = f();
-        let mut state = thread_state.lock().unwrap();
-        state.result = Some(result);
-        if let Some(waker) = state.waker.take() {
-            waker.wake();
-        }
-        // After the wake: the result is queued by now, so pump sees the task as ready.
-        BLOCKING_IN_FLIGHT.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+    let guard = InFlight;
+    let started = std::thread::Builder::new().spawn(move || {
+        // Close the channel (waking the UI) before the harness sees idle,
+        // including on unwind. A failed spawn also drops the guard.
+        let _guard = guard;
+        let sender = tx;
+        let _ = sender.send(f());
     });
-    std::future::poll_fn(move |cx| {
-        let mut state = state.lock().unwrap();
-        match state.result.take() {
-            Some(result) => Poll::Ready(result),
-            None => {
-                state.waker = Some(cx.waker().clone());
-                Poll::Pending
-            }
-        }
-    })
+    async move {
+        started?;
+        rx.recv()
+            .await
+            .ok_or_else(|| std::io::Error::other("blocking task exited without a result"))
+    }
 }
 
 /// Yields once to the executor, letting other tasks run.

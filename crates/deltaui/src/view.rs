@@ -1050,22 +1050,24 @@ impl NodeRef {
         Self::default()
     }
 
-    /// The view's node, while it exists.
+    /// The view's node, while it exists and the tree is available outside paint.
     pub fn id(&self) -> Option<NodeId> {
-        self.0.get().filter(|id| with_tree(|t| t.exists(*id)))
+        self.0
+            .get()
+            .filter(|id| try_read_tree(|t| t.exists(*id)) == Some(true))
     }
 
     /// The view's rectangle in its window, in logical pixels (scroll offsets applied), as of
-    /// the last layout. `None` before the view is built and after it is removed.
+    /// the last layout. Returns `None` before mounting, after removal or during paint.
     pub fn rect(&self) -> Option<kurbo::Rect> {
         self.0.get().and_then(rect_of)
     }
 }
 
 /// The rectangle of the node `id` in its window, in logical pixels, as of the last layout;
-/// `None` if the node is gone. See also [`NodeRef`].
+/// `None` if the node is gone or the tree is busy (e.g. during paint). See also [`NodeRef`].
 pub fn rect_of(id: NodeId) -> Option<kurbo::Rect> {
-    with_tree(|t| t.exists(id).then(|| t.rect_of(id)))
+    try_read_tree(|t| t.exists(id).then(|| t.rect_of(id))).flatten()
 }
 
 /// An interpolated string from [`ui!`](crate::ui) (`"Count: {count}"`): recomputed whenever

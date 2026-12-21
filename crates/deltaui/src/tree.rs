@@ -47,6 +47,8 @@ pub struct Custom {
 pub(crate) enum Ctx {
     Text(Box<TextLeaf>),
     Custom(Box<Custom>),
+    /// Last custom drawing of a detached subtree. Its callbacks are no longer live.
+    Frozen(Box<Scene>),
 }
 
 /// How a view wants to sit in its parent, beyond what its style says.
@@ -147,7 +149,7 @@ impl std::ops::DerefMut for HandlersMut<'_> {
 impl Drop for HandlersMut<'_> {
     fn drop(&mut self) {
         let Some(owner) = self.owner else { return };
-        // Runs `f` inside the owner while it lives; after that (the node outlived it), as is.
+        // A queued event can outlive its component. Ignore it in that case.
         macro_rules! bind {
             ($($field:ident ( $($arg:ident : $ty:ty),* ) $(-> $ret:ty)?;)*) => {$(
                 if let Some(f) = &self.h.$field
@@ -156,7 +158,7 @@ impl Drop for HandlersMut<'_> {
                     let f = f.clone();
                     self.h.$field = Some(Rc::new(move |$($arg: $ty),*| {
                         if owner.is_disposed() {
-                            f($($arg),*)
+                            Default::default()
                         } else {
                             deltaui_reactive::run_handler(owner, || f($($arg),*))
                         }
@@ -469,6 +471,14 @@ const DIRTY_NODES: usize = 256;
 
 thread_local! {
     static TREE: RefCell<Tree> = RefCell::new(Tree::new());
+}
+
+/// Geometry queries may run inside a custom drawing, while the tree is being painted.
+pub(crate) fn try_read_tree<R>(f: impl FnOnce(&Tree) -> R) -> Option<R> {
+    TREE.with(|tree| {
+        let tree = tree.try_borrow().ok()?;
+        Some(f(&tree))
+    })
 }
 
 /// Runs `f` on the tree of this thread (all windows live in it).
@@ -849,26 +859,52 @@ impl Tree {
 
     // ---- Structure
 
+    fn live_node(&self, id: NodeId) -> Option<&Node> {
+        self.nodes.get(ix(id))?.as_ref().filter(|n| n.id == id)
+    }
+
     pub fn children(&self, id: NodeId) -> &[NodeId] {
-        &self.node(id).children
+        self.live_node(id).map_or(&[], |n| n.children.as_slice())
     }
 
     pub fn parent(&self, id: NodeId) -> Option<NodeId> {
-        self.node(id).parent
+        self.live_node(id)?.parent
     }
 
     pub fn index_in_parent(&self, id: NodeId) -> Option<usize> {
-        let p = self.node(id).parent?;
-        self.node(p).children.iter().position(|c| *c == id)
+        let p = self.parent(id)?;
+        self.children(p).iter().position(|c| *c == id)
     }
 
-    /// Inserts a detached `child` into `parent` at `index`.
+    // A detached node with children may itself be an ancestor of the target.
+    fn can_attach(&self, parent: NodeId, child: NodeId) -> bool {
+        let Some(node) = self.live_node(child) else {
+            return false;
+        };
+        if parent == child || node.parent.is_some() {
+            return false;
+        }
+        if !node.children.is_empty() {
+            let mut up = self.parent(parent);
+            while let Some(id) = up {
+                if id == child {
+                    return false;
+                }
+                up = self.parent(id);
+            }
+        }
+        true
+    }
+
+    /// Inserts a detached child. Ignores stale IDs, cycles and already mounted children.
     pub fn insert_child(&mut self, parent: NodeId, index: usize, child: NodeId) {
-        debug_assert!(
-            self.node(child).parent.is_none(),
-            "child already has a parent"
-        );
-        let index = index.min(self.node(parent).children.len());
+        let Some(node) = self.live_node(parent) else {
+            return;
+        };
+        if !self.can_attach(parent, child) {
+            return;
+        }
+        let index = index.min(node.children.len());
         self.taffy
             .insert_child_at_index(parent, index, child)
             .unwrap();
@@ -902,13 +938,13 @@ impl Tree {
     }
 
     pub fn add_child(&mut self, parent: NodeId, child: NodeId) {
-        let n = self.node(parent).children.len();
+        let n = self.children(parent).len();
         self.insert_child(parent, n, child);
     }
 
     /// Replaces all children of `parent` (the old ones stay alive, detached).
     pub fn set_children(&mut self, parent: NodeId, kids: &[NodeId]) {
-        for c in self.node(parent).children.clone() {
+        for c in self.children(parent).to_vec() {
             self.detach(c);
         }
         for (i, k) in kids.iter().enumerate() {
@@ -921,8 +957,27 @@ impl Tree {
     /// detached (still alive), and the rest of `kids` must be detached nodes. Any reordering
     /// costs one pass over the children, not one per moved child (PERF-06).
     pub fn splice_children(&mut self, parent: NodeId, start: usize, len: usize, kids: &[NodeId]) {
-        let old: Vec<NodeId> = self.node(parent).children[start..start + len].to_vec();
+        let Some(node) = self.live_node(parent) else {
+            return;
+        };
+        let Some(end) = start.checked_add(len) else {
+            return;
+        };
+        let Some(old) = node.children.get(start..end) else {
+            return;
+        };
         let staying: HashSet<NodeId> = kids.iter().copied().collect();
+        if staying.len() != kids.len()
+            || kids
+                .iter()
+                .any(|&kid| self.parent(kid) != Some(parent) && !self.can_attach(parent, kid))
+            || node.children[..start]
+                .iter()
+                .chain(&node.children[end..])
+                .any(|kid| staying.contains(kid))
+        {
+            return;
+        }
         let gone: Vec<NodeId> = old
             .iter()
             .copied()
@@ -939,7 +994,7 @@ impl Tree {
             }
         }
         let mut children = std::mem::take(&mut self.node_mut(parent).children);
-        children.splice(start..start + len, kids.iter().copied());
+        children.splice(start..end, kids.iter().copied());
         self.taffy.set_children(parent, &children).unwrap();
         self.scroll_layer_layout(parent);
         self.node_mut(parent).children = children;
@@ -956,7 +1011,7 @@ impl Tree {
 
     /// Takes `id` out of its parent without destroying it.
     pub fn detach(&mut self, id: NodeId) {
-        if let Some(p) = self.node(id).parent {
+        if let Some(p) = self.parent(id) {
             let all = self.descendants(id);
             self.drop_interaction_state(&all);
             let _ = self.taffy.remove_child(p, id);
@@ -969,7 +1024,7 @@ impl Tree {
 
     /// Moves a child to another index of the same parent.
     pub fn move_child(&mut self, id: NodeId, to: usize) {
-        let Some(p) = self.node(id).parent else {
+        let Some(p) = self.parent(id) else {
             return;
         };
         let _ = self.taffy.remove_child(p, id);
@@ -986,7 +1041,10 @@ impl Tree {
             return;
         }
         let (lo, hi) = if a < b { (a, b) } else { (b, a) };
-        let kids = &self.node(parent).children;
+        let kids = self.children(parent);
+        if hi >= kids.len() {
+            return;
+        }
         let (c_lo, c_hi) = (kids[lo], kids[hi]);
         self.move_child(c_hi, lo);
         self.move_child(c_lo, hi);
@@ -1021,6 +1079,9 @@ impl Tree {
     }
 
     pub fn descendants(&self, id: NodeId) -> Vec<NodeId> {
+        if self.live_node(id).is_none() {
+            return Vec::new();
+        }
         let mut all = vec![id];
         let mut i = 0;
         while i < all.len() {
@@ -1921,8 +1982,12 @@ impl Tree {
         self.win(win).root
     }
 
+    /// Returns zero size for an already closed window.
     pub fn window_size(&self, win: WinId) -> (f32, f32) {
-        self.win(win).size
+        self.wins
+            .get(win)
+            .and_then(Option::as_ref)
+            .map_or((0.0, 0.0), |w| w.size)
     }
 
     pub fn set_window_root(&mut self, win: WinId, root: NodeId) {
@@ -2122,7 +2187,7 @@ impl Tree {
                                     Some(Ctx::Custom(c)) => {
                                         c.measure.as_ref().map(|m| m(max_w)).unwrap_or((0.0, 0.0))
                                     }
-                                    None => (0.0, 0.0),
+                                    Some(Ctx::Frozen(_)) | None => (0.0, 0.0),
                                 };
                                 taffy::Size {
                                     width: known.width.unwrap_or(w).max(0.0),
@@ -2359,7 +2424,11 @@ impl Tree {
     }
 
     /// The rectangle of a node in its window (scroll offsets applied), in logical pixels.
+    /// Returns the empty rectangle for a stale id.
     pub fn rect_of(&self, id: NodeId) -> kurbo::Rect {
+        if !self.exists(id) {
+            return kurbo::Rect::ZERO;
+        }
         let mut chain = vec![id];
         while let Some(p) = self.node(*chain.last().unwrap()).parent {
             chain.push(p);
