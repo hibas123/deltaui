@@ -219,6 +219,10 @@ fn winit_cursor(c: Cursor) -> CursorIcon {
 impl Host {
     fn close_window(&mut self, index: usize) {
         let w = self.windows.remove(index);
+        #[cfg(windows)]
+        if let Some(h) = w.handle {
+            h.report_hwnd(None);
+        }
         #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios"))))]
         crate::wayland_parent::remove(w.key);
         #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios"))))]
@@ -836,6 +840,12 @@ impl Host {
             }
         }
         match &event {
+            #[cfg(windows)]
+            WindowEvent::Destroyed => {
+                if let Some(h) = self.windows[index].handle {
+                    h.report_hwnd(None);
+                }
+            }
             WindowEvent::CloseRequested => {
                 let key = self.windows[index].key;
                 if window::request_close(key) {
@@ -1002,6 +1012,10 @@ impl ApplicationHandler<Wake> for Host {
     }
 
     fn exiting(&mut self, _: &ActiveEventLoop) {
+        #[cfg(windows)]
+        for h in self.windows.iter().filter_map(|w| w.handle) {
+            h.report_hwnd(None);
+        }
         crate::persist::flush();
         // The Wayland helper has proxies on winit's connection: they must go while it is alive.
         self.leave_connection();
@@ -1099,6 +1113,8 @@ impl HostWindow {
         let logical = (phys.width as f64 / scale, phys.height as f64 / scale);
         with_tree(|t| t.resize(self.win, (logical.0 as f32, logical.1 as f32), scale));
         if let Some(h) = self.handle {
+            #[cfg(windows)]
+            h.report_hwnd(hwnd(&window));
             h.report_resized(kurbo::Size::new(logical.0, logical.1), scale);
             h.report_fullscreen(window.fullscreen().is_some());
         }
@@ -1111,6 +1127,15 @@ impl HostWindow {
         window.request_redraw();
         self.window = Some(window);
         Ok(())
+    }
+}
+
+#[cfg(windows)]
+fn hwnd(window: &Window) -> Option<std::num::NonZeroIsize> {
+    use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    match window.window_handle().ok()?.as_raw() {
+        RawWindowHandle::Win32(h) => Some(h.hwnd),
+        _ => None,
     }
 }
 
@@ -1171,11 +1196,8 @@ fn with_parent(
     #[cfg(target_os = "windows")]
     {
         use winit::platform::windows::WindowAttributesExtWindows;
-        use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
-        if let Ok(h) = parent.window_handle()
-            && let RawWindowHandle::Win32(h) = h.as_raw()
-        {
-            attrs = attrs.with_owner_window(h.hwnd.get());
+        if let Some(h) = hwnd(parent) {
+            attrs = attrs.with_owner_window(h.get());
         }
     }
     #[cfg(target_os = "macos")]

@@ -21,7 +21,24 @@ let save = button("Save").style(|s| {
 # }
 ```
 
-A style that reads signals is reactive: it is applied again when they change.
+To show a hint elsewhere when a button is hovered or focused, bind each state to a
+signal. `bind_hovered` includes the view's children. `bind_focused` tracks the view
+itself. Use `bind_focus_within` to include descendants, for example to highlight a
+group while editing any of its fields.
+
+```rust,no_run
+# use deltaui::prelude::*;
+# fn main() {
+let over = signal(false);
+let focused = signal(false);
+let actions = row((
+    button("Save").bind_hovered(over).bind_focused(focused),
+    text(move || if over.get() || focused.get() { "Ctrl+S" } else { "" }),
+));
+# }
+```
+
+A style that reads signals is reactive. It is applied again when they change.
 
 ```rust,no_run
 # use deltaui::prelude::*;

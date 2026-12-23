@@ -118,7 +118,7 @@ impl Tree {
                 return true;
             }
         }
-        if inside && (any || Self::interactive(n)) {
+        if inside && (any || Self::interactive(n) || self.watches_hover(id)) {
             out.push(id);
             return !all;
         }
@@ -209,6 +209,7 @@ impl Tree {
         for id in a.iter().filter(|i| !b.contains(i)) {
             self.before_state_change(*id, crate::Variant::Hovered);
             self.node_mut(*id).hot = false;
+            self.sync_interaction(*id, Interaction::Hovered);
             self.state_changed(*id);
             if let Some(h) = self.node(*id).h().hover.clone() {
                 calls.push(Box::new(move || h(false)));
@@ -217,6 +218,7 @@ impl Tree {
         for id in b.iter().filter(|i| !a.contains(i)) {
             self.before_state_change(*id, crate::Variant::Hovered);
             self.node_mut(*id).hot = true;
+            self.sync_interaction(*id, Interaction::Hovered);
             self.state_changed(*id);
             if let Some(h) = self.node(*id).h().hover.clone() {
                 calls.push(Box::new(move || h(true)));
@@ -260,6 +262,7 @@ impl Tree {
         for id in a.iter().filter(|i| !b.contains(i)) {
             self.before_state_change(*id, crate::Variant::Focused);
             self.node_mut(*id).focus_within = false;
+            self.sync_interaction(*id, Interaction::FocusWithin);
             self.state_changed(*id);
             if let Some(h) = self.node(*id).h().focus_within.clone() {
                 calls.push(Box::new(move || h(false)));
@@ -271,6 +274,7 @@ impl Tree {
         for id in b.iter().filter(|i| !a.contains(i)) {
             self.before_state_change(*id, crate::Variant::Focused);
             self.node_mut(*id).focus_within = true;
+            self.sync_interaction(*id, Interaction::FocusWithin);
             self.node_mut(*id).focus_hidden = hidden;
             self.state_changed(*id);
             if let Some(h) = self.node(*id).h().focus_within.clone() {
@@ -279,12 +283,14 @@ impl Tree {
         }
         if let Some(o) = old {
             self.node_mut(o).own_focus = false;
+            self.sync_interaction(o, Interaction::Focused);
             if let Some(h) = self.node(o).h().focus.clone() {
                 calls.push(Box::new(move || h(false)));
             }
         }
         if let Some(n) = new {
             self.node_mut(n).own_focus = true;
+            self.sync_interaction(n, Interaction::Focused);
             if let Some(h) = self.node(n).h().focus.clone() {
                 calls.push(Box::new(move || h(true)));
             }

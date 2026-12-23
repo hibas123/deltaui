@@ -147,6 +147,17 @@ impl Mods {
         self.wraps.push(Box::new(f));
     }
 
+    pub(crate) fn bind_interaction(
+        &mut self,
+        kind: Interaction,
+        signal: deltaui_reactive::Signal<bool>,
+    ) {
+        self.wrap(move |e| {
+            with_tree(|t| t.bind_interaction(e.id, kind, signal));
+            e
+        });
+    }
+
     /// Applies them to `element`, whose own look is `base`: one style manages the node, the
     /// styles set with `.style(..)` merged over the base in order.
     pub(crate) fn finish(self, element: Element, base: Option<BaseStyle>) -> Element {
@@ -278,6 +289,27 @@ macro_rules! modifiers {
             pub fn on_width(self, f: impl FnMut(f64) + 'static) -> Self {
                 $crate::view::Modify::modify(self, move |m| {
                     m.wrap(move |e| $crate::view::apply::on_width(e, f))
+                })
+            }
+
+            /// See [`ViewExt::bind_hovered`](crate::ViewExt::bind_hovered).
+            pub fn bind_hovered(self, signal: $crate::reactive::Signal<bool>) -> Self {
+                $crate::view::Modify::modify(self, move |m| {
+                    m.bind_interaction($crate::tree::Interaction::Hovered, signal)
+                })
+            }
+
+            /// See [`ViewExt::bind_focused`](crate::ViewExt::bind_focused).
+            pub fn bind_focused(self, signal: $crate::reactive::Signal<bool>) -> Self {
+                $crate::view::Modify::modify(self, move |m| {
+                    m.bind_interaction($crate::tree::Interaction::Focused, signal)
+                })
+            }
+
+            /// See [`ViewExt::bind_focus_within`](crate::ViewExt::bind_focus_within).
+            pub fn bind_focus_within(self, signal: $crate::reactive::Signal<bool>) -> Self {
+                $crate::view::Modify::modify(self, move |m| {
+                    m.bind_interaction($crate::tree::Interaction::FocusWithin, signal)
                 })
             }
 
@@ -508,6 +540,32 @@ pub trait ViewExt: View + Sized {
     /// of two rows line up in columns.
     fn flex_equal(self, factor: f64) -> Modified<Self> {
         Modified::new(self).flex_equal(factor)
+    }
+
+    /// Sets `signal` while the pointer is over the view or one of its children.
+    /// Use a separate signal per view. It resets when the view is hidden or removed.
+    ///
+    /// ```
+    /// # use deltaui::prelude::*;
+    /// let over = signal(false);
+    /// let focused = signal(false);
+    /// let save = button("Save").bind_hovered(over).bind_focused(focused);
+    /// let hint = text(move || if over.get() || focused.get() { "Ctrl+S" } else { "" });
+    /// ```
+    fn bind_hovered(self, signal: deltaui_reactive::Signal<bool>) -> Modified<Self> {
+        Modified::new(self).bind_hovered(signal)
+    }
+
+    /// Sets `signal` while the view itself has keyboard focus. This does not make
+    /// the view focusable. For a container, see [`bind_focus_within`](Self::bind_focus_within).
+    fn bind_focused(self, signal: deltaui_reactive::Signal<bool>) -> Modified<Self> {
+        Modified::new(self).bind_focused(signal)
+    }
+
+    /// Sets `signal` while the view or any of its descendants has keyboard focus.
+    /// Moving focus between children keeps it `true`.
+    fn bind_focus_within(self, signal: deltaui_reactive::Signal<bool>) -> Modified<Self> {
+        Modified::new(self).bind_focus_within(signal)
     }
 
     /// Pressing the view leaves the focus where it is: a button next to a text field keeps the

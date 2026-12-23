@@ -4,6 +4,19 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## Unreleased
+
+### Fixed
+
+- Wayland windows now open on touch-only seats and seats without input devices.
+  Drag and drop tracks pointer availability as devices are added or removed.
+
+### Added
+
+- On Windows, `WindowHandle::hwnd()` reports the native window handle reactively.
+- Views can write hover and keyboard focus to signals with `bind_hovered`,
+  `bind_focused` and `bind_focus_within`.
+
 ## 0.6.45 - 2026-12-21
 
 ### Fixed

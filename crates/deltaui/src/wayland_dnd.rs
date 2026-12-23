@@ -17,7 +17,7 @@ use wayland_client::protocol::wl_data_offer::{self, WlDataOffer};
 use wayland_client::protocol::wl_data_source::{self, WlDataSource};
 use wayland_client::protocol::wl_pointer::{self, WlPointer};
 use wayland_client::protocol::wl_registry::WlRegistry;
-use wayland_client::protocol::wl_seat::WlSeat;
+use wayland_client::protocol::wl_seat::{self, WlSeat};
 use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_client::{
     Connection, Dispatch, EventQueue, Proxy, QueueHandle, WEnum, event_created_child,
@@ -45,7 +45,6 @@ pub(crate) struct WaylandDnd {
     state: State,
     manager: WlDataDeviceManager,
     device: WlDataDevice,
-    _pointer: Option<WlPointer>,
 }
 
 struct State {
@@ -57,6 +56,7 @@ struct State {
     current: Option<(WlDataOffer, WindowKey)>,
     events: Vec<DndEvent>,
     dispatcher: deltaui_reactive::UiDispatcher,
+    pointer: Option<WlPointer>,
     /// The surface under our pointer and the serial of the last button press on it:
     /// starting a drag requires the serial of the press that began it.
     pointer_surface: Option<ObjectId>,
@@ -85,8 +85,6 @@ impl WaylandDnd {
         let manager: WlDataDeviceManager = globals.bind(&qh, 1..=3, ()).ok()?;
         let seat: WlSeat = globals.bind(&qh, 1..=5, ()).ok()?;
         let device = manager.get_data_device(&seat, &qh, ());
-        // A second wl_pointer on the same seat sees the same events as winit's.
-        let pointer = Some(seat.get_pointer(&qh, ()));
         let state = State {
             conn: conn.clone(),
             surfaces: HashMap::new(),
@@ -94,6 +92,7 @@ impl WaylandDnd {
             current: None,
             events: Vec::new(),
             dispatcher: deltaui_reactive::UiDispatcher::current(),
+            pointer: None,
             pointer_surface: None,
             last_press: None,
             sources: HashMap::new(),
@@ -105,7 +104,6 @@ impl WaylandDnd {
             state,
             manager,
             device,
-            _pointer: pointer,
         })
     }
 
@@ -253,13 +251,29 @@ impl Dispatch<WlRegistry, GlobalListContents> for State {
 
 impl Dispatch<WlSeat, ()> for State {
     fn event(
-        _: &mut Self,
-        _: &WlSeat,
-        _: <WlSeat as Proxy>::Event,
+        state: &mut Self,
+        seat: &WlSeat,
+        event: wl_seat::Event,
         _: &(),
         _: &Connection,
-        _: &QueueHandle<Self>,
+        qh: &QueueHandle<Self>,
     ) {
+        let wl_seat::Event::Capabilities { capabilities } = event else {
+            return;
+        };
+        // Requesting a pointer on a seat that never had one disconnects the client.
+        // Incoming drops only need the data device, even on touch-only seats.
+        if u32::from(capabilities) & wl_seat::Capability::Pointer.bits() != 0 {
+            state
+                .pointer
+                .get_or_insert_with(|| seat.get_pointer(qh, ()));
+        } else if let Some(pointer) = state.pointer.take() {
+            state.pointer_surface = None;
+            state.last_press = None;
+            if pointer.version() >= 3 {
+                pointer.release();
+            }
+        }
     }
 }
 
@@ -278,12 +292,15 @@ impl Dispatch<WlDataDeviceManager, ()> for State {
 impl Dispatch<WlPointer, ()> for State {
     fn event(
         state: &mut Self,
-        _: &WlPointer,
+        pointer: &WlPointer,
         event: wl_pointer::Event,
         _: &(),
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
+        if state.pointer.as_ref() != Some(pointer) {
+            return;
+        }
         match event {
             wl_pointer::Event::Enter { surface, .. } => state.pointer_surface = Some(surface.id()),
             wl_pointer::Event::Leave { .. } => state.pointer_surface = None,

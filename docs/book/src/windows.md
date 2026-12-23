@@ -94,6 +94,28 @@ let compact = button("Compact").on_click(move || win.set_size(420.0, 300.0));
 # }
 ```
 
+## Native window handle on Windows
+
+The view is built before Windows creates its native window. Read `hwnd()` in an effect
+to get the handle as soon as the window is ready. It returns `None` before creation and
+after close. The window owns the handle. Only use it while the window is open.
+
+```rust,no_run
+# use deltaui::prelude::*;
+# fn main() {
+#[cfg(windows)]
+{
+    let win = use_window();
+    Effect::new(move || {
+        if let Some(hwnd) = win.hwnd() {
+            let raw: isize = hwnd.get();
+            // Pass the handle to the Win32 integration here.
+        }
+    });
+}
+# }
+```
+
 ## Title bar in the app's theme
 
 `App::custom_decorations(true)` (and `WindowOptions::custom_decorations(true)` for other

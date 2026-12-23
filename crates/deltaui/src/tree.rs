@@ -6,6 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use crate::layout::Dim;
+use deltaui_reactive::Signal;
 use imaging::Painter;
 use imaging::record::Scene;
 use kurbo::{Point, Size as KSize};
@@ -15,6 +16,34 @@ use taffy::prelude::*;
 
 use crate::style::{Style, Variant};
 use crate::text::{Overflow, TextAlign, TextLeaf, TextStyle};
+
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Interaction {
+    Hovered,
+    Focused,
+    FocusWithin,
+}
+
+impl Interaction {
+    // Read the state after releasing the tree. An earlier subscriber can move
+    // focus again or remove the node before this binding runs.
+    fn publish(self, id: NodeId, signal: Signal<bool>) {
+        AFTER_TREE.with(|calls| {
+            calls.borrow_mut().push(Box::new(move || {
+                let active = try_read_tree(|t| t.live_node(id).is_some_and(|n| self.active(n)));
+                signal.try_set_if_changed(active.unwrap_or(false));
+            }))
+        });
+    }
+
+    fn active(self, node: &Node) -> bool {
+        match self {
+            Self::Hovered => node.hot,
+            Self::Focused => node.own_focus,
+            Self::FocusWithin => node.focus_within,
+        }
+    }
+}
 
 /// Interaction state a custom leaf draws itself in.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -412,6 +441,8 @@ pub struct Tree {
     pub(crate) taffy: TaffyTree<Ctx>,
     pub(crate) nodes: Vec<Option<Node>>,
     pub(crate) wins: Vec<Option<Win>>,
+    // Independent of widget handlers, which are skipped when a subtree disappears.
+    interactions: HashMap<NodeId, Vec<(Interaction, Signal<bool>)>>,
     pub text_color: Color,
     pub disabled_text_color: Color,
     /// The gap of rows and columns without a gap of their own.
@@ -571,6 +602,7 @@ impl Tree {
             taffy,
             nodes: Vec::new(),
             wins: Vec::new(),
+            interactions: HashMap::new(),
             text_color: Color::from_rgb8(225, 228, 235),
             disabled_text_color: Color::from_rgb8(120, 124, 135),
             stack_gap: 8.0,
@@ -1064,6 +1096,14 @@ impl Tree {
         let places = !self.moving.places.is_empty();
         let themed = !self.theme_of.is_empty();
         for n in all.iter().rev() {
+            if let Some(bindings) = self.interactions.remove(n) {
+                // Closing a whole window bypasses the normal hover and focus transitions.
+                for (kind, signal) in bindings {
+                    if kind.active(self.node(*n)) {
+                        kind.publish(*n, signal);
+                    }
+                }
+            }
             if self.node(*n).cache_raster {
                 self.raster_cache.remove(*n);
             }
@@ -1630,6 +1670,33 @@ impl Tree {
 
     pub(crate) fn set_interactive(&mut self, id: NodeId) {
         self.node_mut(id).interactive = true;
+    }
+
+    pub(crate) fn bind_interaction(&mut self, id: NodeId, kind: Interaction, signal: Signal<bool>) {
+        self.interactions
+            .entry(id)
+            .or_default()
+            .push((kind, signal));
+        kind.publish(id, signal);
+    }
+
+    pub(crate) fn watches_hover(&self, id: NodeId) -> bool {
+        self.interactions.get(&id).is_some_and(|bindings| {
+            bindings
+                .iter()
+                .any(|(kind, _)| *kind == Interaction::Hovered)
+        })
+    }
+
+    pub(crate) fn sync_interaction(&self, id: NodeId, kind: Interaction) {
+        let Some(bindings) = self.interactions.get(&id) else {
+            return;
+        };
+        for &(watched, signal) in bindings {
+            if watched == kind {
+                kind.publish(id, signal);
+            }
+        }
     }
 
     pub fn cursor_of(&self, id: NodeId) -> Cursor {

@@ -594,6 +594,8 @@ struct WindowContext {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WindowHandle {
     key: WindowKey,
+    #[cfg(windows)]
+    hwnd: Signal<Option<std::num::NonZeroIsize>>,
     size: Signal<Size>,
     scale: Signal<f64>,
     focused: Signal<bool>,
@@ -624,6 +626,8 @@ impl WindowHandle {
     fn new(key: WindowKey, initial_size: Size, maximized: bool) -> Self {
         Self {
             key,
+            #[cfg(windows)]
+            hwnd: Signal::new(None),
             size: Signal::new(initial_size),
             scale: Signal::new(1.0),
             focused: Signal::new(true),
@@ -639,6 +643,17 @@ impl WindowHandle {
     /// Whether this window's reactive state has gone away (not reactive).
     pub fn is_closed(&self) -> bool {
         self.size.is_disposed()
+    }
+
+    /// The native Win32 window handle (reactive). Windows only.
+    ///
+    /// The view is built before the OS window exists. Read this in an effect to
+    /// receive the handle when it becomes available. Returns `None` before
+    /// creation and after close. The window owns the handle. Do not destroy it
+    /// or use it after the window closes.
+    #[cfg(windows)]
+    pub fn hwnd(&self) -> Option<std::num::NonZeroIsize> {
+        self.hwnd.try_with(|h| *h).flatten()
     }
 
     /// The insets the system's bars and cutouts take (reactive). On Android this includes the soft
@@ -879,6 +894,11 @@ impl WindowHandle {
     }
 
     // Host side
+
+    #[cfg(windows)]
+    pub(crate) fn report_hwnd(&self, hwnd: Option<std::num::NonZeroIsize>) {
+        self.hwnd.try_set_if_changed(hwnd);
+    }
 
     pub(crate) fn report_resized(&self, size: Size, scale: f64) {
         // Size subscribers can close the window synchronously.
