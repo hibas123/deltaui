@@ -760,7 +760,10 @@ pub fn menu_button(
     menu: impl Fn() -> Menu + 'static,
 ) -> MenuButtonView {
     MenuButtonView::new(move || {
-        let content = row((text(label), icon(Icon::ChevronDown)))
+        // The arrow stays at the edge of a button that is wider than its text.
+        let label = text(label).ellipsis().flex(1.0);
+        let content = row((label, icon(Icon::ChevronDown)))
+            .align(crate::widgets::Align::Center)
             .style(|s| s.gap(crate::space(6.0)))
             .build();
         opens_menu(content, menu).style(button_style).build()

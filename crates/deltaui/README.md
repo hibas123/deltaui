@@ -87,6 +87,7 @@ ui! {
 | `net` | no | HTTP on the UI executor without tokio (`ehttp`: threads natively, `fetch` on the web). |
 | `background` | no | A shared tokio runtime for `reqwest` and other reactor-bound code (native only). |
 | `highlight` | no | Syntax highlighting (20 languages, tree-sitter), also used by `markdown` code blocks. A few MB. |
+| `markdown-editor` | no | `markdown_editor`: Markdown with live preview, task boxes, `[[links]]`, `#tags` and suggestions. |
 | `icons` | no | About 200 Lucide icons as SVG strings (`icons::TRASH_2`). |
 | `qr`, `camera` | no | Read QR codes from an image; camera frames and `scan_code()` (Android, web, Linux, Windows, macOS). |
 | `video` | no | `video()` and `video::Video` (play, pause, seek). |

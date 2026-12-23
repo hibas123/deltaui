@@ -21,6 +21,8 @@ use crate::text::{TextStyle, shape, with_fonts};
 use crate::theme::theme_peek;
 use crate::tree::*;
 use crate::view::{Element, TextSource};
+#[cfg(feature = "markdown-editor")]
+use crate::widgets::markdown_editor;
 use crate::widgets::text_doc::{Doc, DocDriver};
 use crate::widgets::touch_selection::{self, End, Geo, Ops};
 
@@ -58,6 +60,9 @@ pub(crate) struct EditorConfig {
     pub autocorrect: Option<bool>,
     pub learning: Option<bool>,
     pub autofill: Option<crate::ime::Autofill>,
+    /// Shows the text as Markdown.
+    #[cfg(feature = "markdown-editor")]
+    pub markdown: Option<markdown_editor::EditorExt>,
 }
 
 impl EditorConfig {
@@ -82,6 +87,8 @@ impl EditorConfig {
             autocorrect: None,
             learning: None,
             autofill: None,
+            #[cfg(feature = "markdown-editor")]
+            markdown: None,
         }
     }
 
@@ -155,6 +162,18 @@ struct Ed {
     has_width: bool,
     mono: bool,
     family: Option<&'static str>,
+    /// It is a Markdown editor.
+    #[cfg(feature = "markdown-editor")]
+    markdown: bool,
+    /// The link or check box under the press, and where the press is in the window and in the
+    /// text: a click if the pointer stays there.
+    #[cfg(feature = "markdown-editor")]
+    pressed: Option<(
+        markdown_editor::Hit,
+        std::ops::Range<usize>,
+        Point,
+        (f32, f32),
+    )>,
 }
 
 impl Ed {
@@ -194,7 +213,15 @@ impl Ed {
             has_width: false,
             mono: cfg.mono,
             family: cfg.family,
+            #[cfg(feature = "markdown-editor")]
+            markdown: cfg.markdown.is_some(),
+            #[cfg(feature = "markdown-editor")]
+            pressed: None,
         };
+        #[cfg(feature = "markdown-editor")]
+        if cfg.markdown.is_some() {
+            editor.set_markdown(markdown_editor::EditorExt::styler());
+        }
         editor.edit_styles().insert(StyleProperty::FontSize(size));
         // A password's history would hold the bullets, not the text.
         editor.set_undoable(!cfg.password);
@@ -570,7 +597,17 @@ impl Ed {
                 true,
             );
         }
-        if (self.focused || self.menu_open) && !disabled {
+        #[cfg(feature = "markdown-editor")]
+        if self.markdown {
+            let view = (self.scroll.1 as f32, (self.scroll.1 + size.height) as f32);
+            markdown_editor::draw_decorations(p, &self.editor, &t, origin, view);
+        }
+        // The Markdown editor shows it always: a search bar beside it selects what it found.
+        #[cfg(feature = "markdown-editor")]
+        let always = self.markdown;
+        #[cfg(not(feature = "markdown-editor"))]
+        let always = false;
+        if (self.focused || self.menu_open || always) && !disabled {
             let sel = t.accent.with_alpha(if self.focused { 0.35 } else { 0.2 });
             let (top, bottom) = (self.scroll.1 as f32, (self.scroll.1 + size.height) as f32);
             for rect in self.editor.selection_geometry(top, bottom) {
@@ -589,10 +626,18 @@ impl Ed {
         let color = if disabled { t.text_disabled } else { t.text };
         // Only the paragraphs and lines in view are recorded.
         let (top, bottom) = (self.scroll.1 as f32, (self.scroll.1 + size.height) as f32);
-        for (y, layout) in self.editor.visible(top, bottom) {
-            let at = origin * Affine::translate((0.0, y as f64));
+        #[cfg(feature = "markdown-editor")]
+        let brushes = if self.markdown {
+            markdown_editor::TextBrush::all(&t, color)
+        } else {
+            vec![Brush::Solid(color)]
+        };
+        #[cfg(not(feature = "markdown-editor"))]
+        let brushes = [Brush::Solid(color)];
+        for (x, y, layout) in self.editor.visible(top, bottom) {
+            let at = origin * Affine::translate((x as f64, y as f64));
             let range = Some((top - y, bottom - y));
-            render_text_lines(p, at, layout, &[Brush::Solid(color)], true, range);
+            render_text_lines(p, at, layout, &brushes, true, range);
         }
         // Read-only text (`selectable_text`) can be selected, but has no caret to type at.
         if self.focused
@@ -621,7 +666,7 @@ fn touch(leaf: NodeId, layout: bool) {
     });
 }
 
-pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
+pub(crate) fn build_editor(#[allow(unused_mut)] mut cfg: EditorConfig) -> Element {
     let value = cfg.value;
     let multiline = cfg.multiline;
     let password = cfg.password;
@@ -631,6 +676,11 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
     let revision = Rc::new(std::cell::Cell::new(0u64));
     let replaced = Rc::new(std::cell::Cell::new(0u64));
     let ed = Rc::new(RefCell::new(Ed::new(&cfg)));
+    #[cfg(feature = "markdown-editor")]
+    let markdown_ext = cfg.markdown.take();
+    // Set below, once there is a way to edit.
+    #[cfg(feature = "markdown-editor")]
+    let markdown: Rc<std::cell::OnceCell<Rc<markdown_editor::Attached>>> = Rc::default();
     {
         let mut e = ed.borrow_mut();
         e.set_text(&value.get_untracked());
@@ -837,6 +887,8 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
         let revision = revision.clone();
         let ed = ed.clone();
         let refresh_cell = refresh_cell.clone();
+        #[cfg(feature = "markdown-editor")]
+        let markdown = markdown.clone();
         Rc::new(move |edited: bool, moved: bool| {
             revision.set(revision.get() + 1);
             let text = {
@@ -866,6 +918,12 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
             claim_primary();
             if let Some(f) = refresh_cell.borrow().clone() {
                 f();
+            }
+            // Moving the caret shows and hides markup, which changes the height.
+            #[cfg(feature = "markdown-editor")]
+            if let Some(m) = markdown.get() {
+                m.changed(edited);
+                return touch(leaf, true);
             }
             touch(leaf, edited);
         })
@@ -970,11 +1028,63 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
         ui
     };
 
+    #[cfg(feature = "markdown-editor")]
+    if let Some(ext) = markdown_ext {
+        let (read_ed, edit_ed, select_ed, caret_ed, live_ed) =
+            (ed.clone(), ed.clone(), ed.clone(), ed.clone(), ed.clone());
+        let (edit_after, select_after) = (after.clone(), after.clone());
+        let ops = markdown_editor::Ops {
+            read: Rc::new(move || {
+                let e = read_ed.borrow();
+                (e.editor.raw_text(), e.editor.selection_range())
+            }),
+            edit: Rc::new(move |edit| {
+                edit_ed.borrow_mut().with_driver(|d| {
+                    d.clear_compose();
+                    d.replace_range(edit.range, &edit.text, edit.selection);
+                });
+                edit_after(true, true);
+            }),
+            select: Rc::new(move |range| {
+                select_ed
+                    .borrow_mut()
+                    .with_driver(|d| d.select_byte_range(range.start, range.end));
+                select_after(false, true);
+            }),
+            caret: Rc::new(move || {
+                let o = with_tree(|t| t.exists(leaf).then(|| t.rect_of(leaf)))?;
+                caret_ed.borrow_mut().ime_area((o.x0, o.y0))
+            }),
+            node: wrapper,
+            read_only,
+            live: Rc::new(std::cell::Cell::new(true)),
+        };
+        let attached = ext.attach(ops, move |live| {
+            let mut e = live_ed.borrow_mut();
+            let at_caret = e.focused && !e.read_only;
+            e.editor.show_markup(at_caret, !live);
+            drop(e);
+            touch(leaf, true);
+        });
+        let _ = markdown.set(attached);
+    }
+
     // Typed text, pasted text and input-method commits.
     let insert: Rc<dyn Fn(&str)> = {
         let ed = ed.clone();
         let after = after.clone();
+        #[cfg(feature = "markdown-editor")]
+        let markdown = markdown.clone();
         Rc::new(move |s: &str| {
+            // The Enter of an on-screen keyboard comes as text.
+            #[cfg(feature = "markdown-editor")]
+            if s == "\n"
+                && !read_only
+                && let Some(m) = markdown.get()
+                && m.enter()
+            {
+                return;
+            }
             {
                 let mut e = ed.borrow_mut();
                 if e.editor.is_composing() {
@@ -1053,6 +1163,8 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
         let after = after.clone();
         let open_menu = open_menu.clone();
         let insert = insert.clone();
+        #[cfg(feature = "markdown-editor")]
+        let markdown = markdown.clone();
         Rc::new(move |ev: &KeyboardEvent| {
             if ev.state != KeyState::Down {
                 return false;
@@ -1089,6 +1201,12 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
                 ev.modifiers.ctrl()
             };
             let mac_line = cfg!(target_os = "macos") && ev.modifiers.meta();
+            #[cfg(feature = "markdown-editor")]
+            if let Some(m) = markdown.get()
+                && m.key(ev, action)
+            {
+                return true;
+            }
             let mut edited = false;
             let mut moved = true;
             {
@@ -1281,11 +1399,71 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
         let ed = ed.clone();
         let after = after.clone();
         let insert = insert.clone();
+        #[cfg(feature = "markdown-editor")]
+        let markdown = markdown.clone();
         Rc::new(move |e: &Ptr| {
             let off = with_tree(|t| t.location_of(leaf));
             let (x, y) = (e.x - off.0 as f64, e.y - off.1 as f64);
             let mut state = ed.borrow_mut();
             let (px, py) = ((x + state.scroll.0) as f32, (y + state.scroll.1) as f32);
+            // A press on a link or a check box is a click once it is let go; moved, it selects
+            // text from there (or scrolls, with a finger).
+            #[cfg(feature = "markdown-editor")]
+            if state.markdown {
+                let at = Point::new(e.wx, e.wy);
+                match e.phase {
+                    Phase::Down if e.button == 0 && !e.shift => {
+                        // The size of the last drawing may be missing or old.
+                        let w = with_tree(|t| t.size_of(leaf)).0;
+                        state.prepare_layout(Some(w));
+                        let action = with_tree(|t| {
+                            if cfg!(target_os = "macos") {
+                                t.mods.meta
+                            } else {
+                                t.mods.ctrl
+                            }
+                        });
+                        let hit = state.editor.hit(px, py).filter(|(hit, _)| match hit {
+                            markdown_editor::Hit::Check => !state.read_only,
+                            markdown_editor::Hit::Link(_, editing) => !editing || action,
+                        });
+                        state.pressed = hit.map(|(hit, range)| (hit, range, at, (px, py)));
+                        if state.pressed.is_some() {
+                            return true;
+                        }
+                    }
+                    Phase::Move => {
+                        if let Some((_, _, from, (fx, fy))) = &state.pressed {
+                            if (at - *from).hypot() <= 6.0 {
+                                return true;
+                            }
+                            let (fx, fy) = (*fx, *fy);
+                            state.pressed = None;
+                            if e.touch {
+                                return true;
+                            }
+                            state.with_driver(|d| d.move_to_point(fx, fy));
+                            state.dragging = true;
+                            drop(state);
+                            crate::input::focus(wrapper);
+                            after(false, true);
+                            return true;
+                        }
+                    }
+                    Phase::Up | Phase::Cancel => {
+                        if let Some((hit, range, ..)) = state.pressed.take() {
+                            drop(state);
+                            if e.phase == Phase::Up
+                                && let Some(m) = markdown.get()
+                            {
+                                m.activate(hit, range);
+                            }
+                            return true;
+                        }
+                    }
+                    _ => {}
+                }
+            }
             match e.phase {
                 // Linux: the middle button pastes the primary selection where it is pressed.
                 Phase::Down if e.button == 1 && cfg!(target_os = "linux") && !state.read_only => {
@@ -1476,10 +1654,17 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
 
     let focus: Rc<dyn Fn(bool)> = {
         let ed = ed.clone();
+        #[cfg(feature = "markdown-editor")]
+        let markdown = markdown.clone();
         Rc::new(move |f: bool| {
             {
                 let mut e = ed.borrow_mut();
                 e.focused = f;
+                #[cfg(feature = "markdown-editor")]
+                {
+                    let at_caret = f && !e.read_only;
+                    e.editor.show_markup_at_caret(at_caret);
+                }
                 e.caret_on = true;
                 if !f {
                     e.dragging = false;
@@ -1505,6 +1690,13 @@ pub(crate) fn build_editor(cfg: EditorConfig) -> Element {
                 report_ime();
             } else if !ed.borrow().read_only {
                 crate::ime::set_active(win, false, keyboard);
+            }
+            #[cfg(feature = "markdown-editor")]
+            if let Some(m) = markdown.get() {
+                if !f {
+                    m.close_suggestions();
+                }
+                return touch(leaf, true);
             }
             touch(leaf, false);
         })

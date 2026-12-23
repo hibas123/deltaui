@@ -8,6 +8,8 @@ changes.
 
 ### Fixed
 
+- `menu_button`: the arrow is at the right edge of a button that is wider than its text, and a
+  text that doesn't fit ends in an ellipsis.
 - Wayland windows now open on touch-only seats and seats without input devices.
   Drag and drop tracks pointer availability as devices are added or removed.
 
@@ -16,6 +18,11 @@ changes.
 - On Windows, `WindowHandle::hwnd()` reports the native window handle reactively.
 - Views can write hover and keyboard focus to signals with `bind_hovered`,
   `bind_focused` and `bind_focus_within`.
+- `markdown_editor` (feature `markdown-editor`) edits Markdown with live preview: headings,
+  emphasis, lists, tasks, quotes, code, links, `[[wiki links]]` and `#tags` are formatted, and
+  the markup shows in the line with the caret. Tables are a grid whose cells are edited in place
+  (Tab, Enter, `TableCommand`). `MarkdownHandle` runs commands from a toolbar,
+  `on_link` follows links and `completions` suggests links and tags.
 
 ## 0.6.45 - 2026-12-21
 

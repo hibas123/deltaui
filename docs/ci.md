@@ -18,7 +18,7 @@ Run the same checks locally:
 ```sh
 cargo fmt --all --check
 cargo clippy --locked --no-deps -p deltaui -p deltaui_reactive -p deltaui_macros -p gallery \
-    --all-targets --features deltaui/testing,deltaui/camera,deltaui/icons,deltaui/highlight -- -D warnings -A clippy::cargo_common_metadata
+    --all-targets --features deltaui/testing,deltaui/camera,deltaui/icons,deltaui/highlight,deltaui/markdown-editor -- -D warnings -A clippy::cargo_common_metadata
 cargo clippy --locked --no-deps -p deltaui -p deltaui_reactive -p deltaui_macros -p gallery \
     --all-targets -- -D warnings -A clippy::cargo_common_metadata
 for target in wasm32-unknown-unknown x86_64-pc-windows-gnu; do
@@ -26,7 +26,7 @@ for target in wasm32-unknown-unknown x86_64-pc-windows-gnu; do
         -- -D warnings -A clippy::cargo_common_metadata
 done
 cargo test --locked --no-fail-fast -p deltaui -p deltaui_reactive -p deltaui_macros -p gallery \
-    --features deltaui/testing,deltaui/camera,deltaui/icons,deltaui/highlight
+    --features deltaui/testing,deltaui/camera,deltaui/icons,deltaui/highlight,deltaui/markdown-editor
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps -p deltaui -p deltaui_reactive -p deltaui_macros --all-features
 cargo test --doc -p deltaui -p deltaui_reactive --all-features
 ```

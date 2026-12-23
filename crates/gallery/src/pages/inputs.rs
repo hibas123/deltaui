@@ -67,8 +67,34 @@ pub fn inputs() -> impl View {
                     }),
                 },
                 text(move || sent.get()).wrap(),
+                markdown_demo(),
                 files_and_clipboard(),
             }
+        }
+    }
+}
+
+/// A note that is formatted while it is edited, with a small toolbar.
+fn markdown_demo() -> impl View {
+    let note = signal(String::from(
+        "## Garden\n\n- [x] Buy *seeds*\n- [ ] Water the **tomatoes**\n\nSee [[Plants|the plan]], #garden and `soil.csv`.\n\n| Plant | Rows |\n|---|--:|\n| Beans | 2 |",
+    ));
+    let editor = MarkdownHandle::new();
+    let tool = |label: &'static str, command: MarkdownCommand| {
+        let editor = editor.clone();
+        button(label).on_click(move || editor.run(command))
+    };
+    ui! {
+        column(style: { gap: 8.0, fill_width }) {
+            row(style: { gap: 8.0 }) {
+                tool("Bold", MarkdownCommand::Bold),
+                tool("Heading", MarkdownCommand::Heading(2)),
+                tool("Task", MarkdownCommand::TaskList),
+            },
+            markdown_editor(note)
+                .placeholder("Markdown…")
+                .handle(&editor)
+                .style(|s| s.fill_width().height(200.0)),
         }
     }
 }

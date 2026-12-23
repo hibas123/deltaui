@@ -178,6 +178,9 @@ icons = []
 ## `highlight`: syntax highlighting (`highlight::spans`), also used by the code blocks of `markdown`.
 ## 20 tree-sitter grammars through `arborium` (they build for the web and Android too); a few MB.
 highlight = ["dep:arborium"]
+## `markdown-editor`: a Markdown editor with live preview (`markdown_editor`): headings, emphasis,
+## lists, tasks, code, links and `[[wiki links]]` formatted while they are edited.
+markdown-editor = []
 ## `qr`: find and read QR codes in an image (`qr::decode_rgba`); pure Rust, also on the web.
 qr = ["dep:rqrr"]
 ## `camera`: the camera and `camera::scan_code()`, a QR scanner in a modal (implies `qr` and

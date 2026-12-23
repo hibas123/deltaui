@@ -22,6 +22,8 @@ mod interact;
 mod key_value;
 mod kit;
 mod layout;
+#[cfg(feature = "markdown-editor")]
+mod markdown_editor;
 mod media;
 mod menu;
 #[cfg(feature = "node-editor")]
@@ -99,6 +101,11 @@ pub use interact::{InteractAction, InteractFlags, InteractState, NavKey};
 pub(crate) use interact::{interact, set_state};
 pub use key_value::{KeyValueEditor, key_value_editor};
 pub use kit::*;
+#[cfg(feature = "markdown-editor")]
+pub use markdown_editor::{
+    Completion, CompletionRequest, LinkTarget, MarkdownCommand, MarkdownEditorView, MarkdownHandle,
+    TableAlign, TableCommand, markdown_editor,
+};
 pub use media::{CarouselView, carousel, image_viewer, lightbox};
 pub(crate) use menu::context_menu;
 pub use menu::{

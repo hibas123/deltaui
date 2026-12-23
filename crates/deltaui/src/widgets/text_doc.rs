@@ -15,6 +15,8 @@ use parley::{
 use deltaui_reactive::Instant;
 
 use crate::paint_util::BrushIndex;
+#[cfg(feature = "markdown-editor")]
+use crate::widgets::markdown_editor;
 
 /// How many steps undo goes back at most.
 const HISTORY: usize = 500;
@@ -71,6 +73,13 @@ struct Para {
     shape: bool,
     /// The width its lines were broken for.
     broken: Option<Option<f32>>,
+    /// How the Markdown editor shows it.
+    #[cfg(feature = "markdown-editor")]
+    look: markdown_editor::Look,
+    /// The cells of a table's row. The caret and the mouse use these; `layout` is only used to
+    /// find the next character or word.
+    #[cfg(feature = "markdown-editor")]
+    grid: Option<markdown_editor::Grid>,
 }
 
 impl Para {
@@ -80,7 +89,93 @@ impl Para {
             layout: Layout::new(),
             shape: true,
             broken: None,
+            #[cfg(feature = "markdown-editor")]
+            look: Default::default(),
+            #[cfg(feature = "markdown-editor")]
+            grid: None,
         }
+    }
+
+    /// Room to its left (and right), and above it, in pixels.
+    fn inset(&self) -> f32 {
+        #[cfg(feature = "markdown-editor")]
+        return self.look.style.inset;
+        #[cfg(not(feature = "markdown-editor"))]
+        0.0
+    }
+
+    fn before(&self) -> f32 {
+        #[cfg(feature = "markdown-editor")]
+        return self.look.before;
+        #[cfg(not(feature = "markdown-editor"))]
+        0.0
+    }
+
+    /// Takes no room: a table's delimiter row.
+    fn hidden(&self) -> bool {
+        #[cfg(feature = "markdown-editor")]
+        return self.look.style.row.as_ref().is_some_and(|r| r.hidden);
+        #[cfg(not(feature = "markdown-editor"))]
+        false
+    }
+
+    fn height(&self) -> f32 {
+        if self.hidden() {
+            return 0.0;
+        }
+        #[cfg(feature = "markdown-editor")]
+        if let Some(g) = &self.grid {
+            return g.height;
+        }
+        self.layout.height()
+    }
+
+    fn full_width(&self) -> f32 {
+        #[cfg(feature = "markdown-editor")]
+        if let Some(g) = &self.grid {
+            return g.width();
+        }
+        self.layout.full_width() + 2.0 * self.inset()
+    }
+
+    /// The caret at `pos`, from the paragraph's top.
+    fn caret(&self, pos: Pos, size: f32) -> BoundingBox {
+        if self.hidden() {
+            return BoundingBox::default();
+        }
+        #[cfg(feature = "markdown-editor")]
+        if let Some(g) = &self.grid {
+            return g.caret(pos.i, pos.aff, size);
+        }
+        let x = f64::from(self.inset());
+        let b = Cursor::from_byte_index(&self.layout, pos.i, pos.aff).geometry(&self.layout, size);
+        BoundingBox::new(b.x0 + x, b.y0, b.x1 + x, b.y1)
+    }
+
+    /// The boxes of the text from `a` to `b`, from the paragraph's top.
+    fn boxes(&self, a: Pos, b: Pos, mut f: impl FnMut(BoundingBox)) {
+        if self.hidden() {
+            return;
+        }
+        #[cfg(feature = "markdown-editor")]
+        if let Some(g) = &self.grid {
+            return g.boxes(a.i..b.i, f);
+        }
+        let x = f64::from(self.inset());
+        let sel = Selection::new(
+            Cursor::from_byte_index(&self.layout, a.i, a.aff),
+            Cursor::from_byte_index(&self.layout, b.i, b.aff),
+        );
+        sel.geometry_with(&self.layout, |b, _| {
+            f(BoundingBox::new(b.x0 + x, b.y0, b.x1 + x, b.y1));
+        });
+    }
+
+    /// [`boxes`](Self::boxes) of a byte range.
+    fn range_boxes(&self, r: &Range<usize>, f: impl FnMut(BoundingBox)) {
+        let (a, mut b) = (Pos::new(0, r.start), Pos::new(0, r.end));
+        b.aff = Affinity::Upstream;
+        self.boxes(a, b, f);
     }
 }
 
@@ -108,6 +203,9 @@ pub(crate) struct Doc {
     undoable: bool,
     /// The next edit starts a new step (the caret was moved since the last one).
     seal: bool,
+    /// Shows the text as Markdown.
+    #[cfg(feature = "markdown-editor")]
+    markdown: Option<markdown_editor::Styler>,
 }
 
 impl Doc {
@@ -130,6 +228,8 @@ impl Doc {
             future: Vec::new(),
             undoable: true,
             seal: true,
+            #[cfg(feature = "markdown-editor")]
+            markdown: None,
         }
     }
 
@@ -188,12 +288,18 @@ impl Doc {
             return;
         }
         let width = self.width;
+        #[cfg(feature = "markdown-editor")]
+        let base_size = self.styles_font_size();
+        #[cfg(feature = "markdown-editor")]
+        self.read_markdown(base_size);
         for (n, para) in self.paras.iter_mut().enumerate() {
             if para.shape {
                 let mut b = lcx.ranged_builder(fcx, &para.text, 1.0, true);
                 for prop in self.styles.inner().values() {
                     b.push_default(prop.to_owned());
                 }
+                #[cfg(feature = "markdown-editor")]
+                para.look.push_styles(base_size, 0..para.text.len(), &mut b);
                 if let Some((cp, range)) = &self.compose
                     && *cp == n
                 {
@@ -202,23 +308,57 @@ impl Doc {
                 para.layout = b.build(&para.text);
                 para.shape = false;
                 para.broken = None;
+                #[cfg(feature = "markdown-editor")]
+                {
+                    let compose = self.compose.as_ref().filter(|(cp, _)| *cp == n);
+                    let row = para.look.style.row.as_ref();
+                    para.grid = row.filter(|r| !r.cells.is_empty()).map(|r| {
+                        let cell = |r: &Range<usize>| {
+                            let mut b = lcx.ranged_builder(fcx, &para.text[r.clone()], 1.0, true);
+                            for prop in self.styles.inner().values() {
+                                b.push_default(prop.to_owned());
+                            }
+                            b.push_default(markdown_editor::Cell::wrap());
+                            para.look.push_styles(base_size, r.clone(), &mut b);
+                            if let Some((_, c)) = compose {
+                                let c = c.start.max(r.start)..c.end.min(r.end);
+                                if !c.is_empty() {
+                                    let c = c.start - r.start..c.end - r.start;
+                                    b.push(StyleProperty::Underline(true), c);
+                                }
+                            }
+                            let layout = b.build(&para.text[r.clone()]);
+                            markdown_editor::Cell::new(r.clone(), layout, base_size)
+                        };
+                        markdown_editor::Grid::new(r.cells.iter().map(cell).collect())
+                    });
+                }
             }
             if para.broken != Some(width) {
                 para.layout
                     .set_alignment(Alignment::Start, AlignmentOptions::default());
+                let inset = 2.0 * para.inset();
+                let width = width.map(|w| (w - inset).max(1.0));
+                #[cfg(feature = "markdown-editor")]
+                para.look.hang(&mut para.layout, width);
                 para.layout.break_all_lines(width);
                 para.broken = Some(width);
             }
         }
+        #[cfg(feature = "markdown-editor")]
+        self.lay_out_tables(base_size);
         self.tops.clear();
         self.starts.clear();
         let (mut y, mut at, mut full) = (0.0_f32, 0, 0.0_f32);
-        for para in &self.paras {
+        for (n, para) in self.paras.iter().enumerate() {
+            if n > 0 {
+                y += para.before();
+            }
             self.tops.push(y);
             self.starts.push(at);
-            y += para.layout.height();
+            y += para.height();
             at += para.text.len() + 1;
-            full = full.max(para.layout.full_width());
+            full = full.max(para.full_width());
         }
         self.height = y;
         self.full_width = full;
@@ -354,27 +494,45 @@ impl Doc {
             .map_or(0.0, |l| l.metrics().line_height)
     }
 
-    /// The paragraphs that reach into `top..bottom`, with their tops.
+    /// The paragraphs that reach into `top..bottom`, with where they start (x and y).
     pub(crate) fn visible(
         &self,
         top: f32,
         bottom: f32,
-    ) -> impl Iterator<Item = (f32, &Layout<BrushIndex>)> {
+    ) -> impl Iterator<Item = (f32, f32, &Layout<BrushIndex>)> {
         let first = self.para_at_y(top);
         self.paras[first..]
             .iter()
             .zip(&self.tops[first..])
             .take_while(move |(_, t)| **t <= bottom)
-            .map(|(p, t)| (*t, &p.layout))
+            .filter(|(p, _)| !p.hidden())
+            .flat_map(|(p, t)| {
+                #[cfg(feature = "markdown-editor")]
+                let cells = p.grid.as_ref();
+                #[cfg(feature = "markdown-editor")]
+                let (whole, cells) = (
+                    cells.is_none(),
+                    cells.into_iter().flat_map(move |g| {
+                        g.cells.iter().enumerate().map(move |(n, c)| {
+                            let (x, y) = g.origin(n);
+                            (x, t + y, &c.layout)
+                        })
+                    }),
+                );
+                #[cfg(not(feature = "markdown-editor"))]
+                let (whole, cells) = (true, std::iter::empty());
+                whole
+                    .then(|| (p.inset(), *t, &p.layout))
+                    .into_iter()
+                    .chain(cells)
+            })
     }
 
     /// The caret, `size` wide, unless the input method hides it.
     pub(crate) fn cursor_geometry(&self, size: f32) -> Option<BoundingBox> {
         self.show_cursor.then(|| {
-            let g = self
-                .cursor(self.focus)
-                .geometry(&self.paras[self.focus.p].layout, size);
-            offset(g, self.tops[self.focus.p])
+            let g = self.paras[self.focus.p].caret(self.focus, size);
+            self.place(self.focus.p, g)
         })
     }
 
@@ -391,20 +549,23 @@ impl Doc {
             if y as f64 > bottom as f64 {
                 break;
             }
-            let layout = &self.paras[p].layout;
             let from = if p == a.p { a } else { Pos::new(p, 0) };
             let to = if p == b.p {
                 b
             } else {
                 Pos::new(p, self.paras[p].text.len())
             };
-            let sel = Selection::new(self.cursor(from), self.cursor(to));
-            sel.geometry_with(layout, |r, _| out.push(offset(r, y)));
+            let para = &self.paras[p];
+            para.boxes(from, to, |r| out.push(self.place(p, r)));
             // The line break is selected too: a sliver at the end of the paragraph.
-            if p < b.p {
-                let c = self.cursor(to).geometry(layout, 1.0);
+            #[cfg(feature = "markdown-editor")]
+            let row = para.hidden() || para.grid.is_some();
+            #[cfg(not(feature = "markdown-editor"))]
+            let row = false;
+            if p < b.p && !row {
+                let c = para.caret(to, 1.0);
                 let w = (self.styles_font_size() * 0.3) as f64;
-                let c = offset(c, y);
+                let c = self.place(p, c);
                 out.push(BoundingBox::new(c.x0, c.y0, c.x0 + w, c.y1));
             }
         }
@@ -417,16 +578,10 @@ impl Doc {
             Some((p, r)) => (*p, r.clone()),
             None => (self.focus.p, self.focus.i..self.focus.i),
         };
-        let layout = &self.paras[p].layout;
-        let y = self.tops[p];
         let mut area: Option<BoundingBox> = None;
         if !range.is_empty() {
-            let sel = Selection::new(
-                Cursor::from_byte_index(layout, range.start, Affinity::Downstream),
-                Cursor::from_byte_index(layout, range.end, Affinity::Upstream),
-            );
-            sel.geometry_with(layout, |r, _| {
-                let r = offset(r, y);
+            self.paras[p].range_boxes(&range, |r| {
+                let r = self.place(p, r);
                 area = Some(match area {
                     Some(a) => a.union(r),
                     None => r,
@@ -434,14 +589,18 @@ impl Doc {
             });
         }
         area.or_else(|| {
-            let c = Cursor::from_byte_index(layout, range.start, self.focus.aff);
-            Some(offset(c.geometry(layout, 1.0), y))
+            let at = Pos {
+                p,
+                i: range.start,
+                aff: self.focus.aff,
+            };
+            Some(self.place(p, self.paras[p].caret(at, 1.0)))
         })
     }
 
     // --- MARK: Helpers
 
-    fn styles_font_size(&self) -> f32 {
+    pub(super) fn styles_font_size(&self) -> f32 {
         self.styles
             .inner()
             .values()
@@ -506,9 +665,30 @@ impl Doc {
     }
 
     fn pos_at_point(&self, x: f32, y: f32) -> Pos {
-        let p = self.para_at_y(y);
-        let c = Cursor::from_point(&self.paras[p].layout, x, y - self.tops[p]);
+        let p = self.shown_at_y(y);
+        let para = &self.paras[p];
+        #[cfg(feature = "markdown-editor")]
+        if let Some(g) = &para.grid {
+            let (i, aff) = g.at_point(x, y - self.tops[p]);
+            return Pos { p, i, aff };
+        }
+        let c = Cursor::from_point(&para.layout, x - para.inset(), y - self.tops[p]);
         Self::pos_from(p, c)
+    }
+
+    /// The paragraph at the height `y`, but none that is hidden.
+    fn shown_at_y(&self, y: f32) -> usize {
+        let p = self.para_at_y(y);
+        (p..self.paras.len())
+            .find(|p| !self.paras[*p].hidden())
+            .or_else(|| (0..p).rev().find(|p| !self.paras[*p].hidden()))
+            .unwrap_or(p)
+    }
+
+    /// A box in the layout of paragraph `p`, in the document's coordinates.
+    fn place(&self, p: usize, b: BoundingBox) -> BoundingBox {
+        let y = f64::from(self.tops[p]);
+        BoundingBox::new(b.x0, b.y0 + y, b.x1, b.y1 + y)
     }
 
     fn end_of(&self, p: usize) -> Pos {
@@ -517,6 +697,14 @@ impl Doc {
             i: self.paras[p].text.len(),
             aff: Affinity::Upstream,
         }
+    }
+
+    /// Whether the lines of its layout aren't the ones on the screen (a table's row).
+    fn hides_lines(&self, _p: usize) -> bool {
+        #[cfg(feature = "markdown-editor")]
+        return self.paras[_p].grid.is_some();
+        #[cfg(not(feature = "markdown-editor"))]
+        false
     }
 
     /// The line of `pos` in its paragraph, and how many lines it has.
@@ -533,6 +721,248 @@ impl Doc {
     }
 }
 
+/// The Markdown editor's side of a document.
+#[cfg(feature = "markdown-editor")]
+impl Doc {
+    pub(crate) fn set_markdown(&mut self, styler: markdown_editor::Styler) {
+        self.markdown = Some(styler);
+        self.stale = true;
+    }
+
+    /// Whether the paragraph with the caret shows its markup (while the editor has the focus),
+    /// and whether the others hide theirs.
+    pub(crate) fn show_markup(&mut self, at_caret: bool, everywhere: bool) {
+        if let Some(m) = &mut self.markdown
+            && (m.at_caret, m.everywhere) != (at_caret, everywhere)
+        {
+            (m.at_caret, m.everywhere) = (at_caret, everywhere);
+            self.stale = true;
+        }
+    }
+
+    pub(crate) fn show_markup_at_caret(&mut self, on: bool) {
+        let everywhere = self.markdown.as_ref().is_some_and(|m| m.everywhere);
+        self.show_markup(on, everywhere);
+    }
+
+    /// Reads the paragraphs again whose text, place or caret changed.
+    fn read_markdown(&mut self, base_size: f32) {
+        let Some(m) = &self.markdown else { return };
+        let caret = m.at_caret.then_some(self.focus.p);
+        let everywhere = m.everywhere;
+        let mut state = Default::default();
+        let mut tables = markdown_editor::Tables::default();
+        for n in 0..self.paras.len() {
+            // Without live preview a table is shown as it is written.
+            let row = (!everywhere)
+                .then(|| {
+                    let next = self.paras.get(n + 1).map(|p| p.text.as_str());
+                    tables.line(&self.paras[n].text, next, &state)
+                })
+                .flatten();
+            let place = markdown_editor::Place {
+                active: everywhere || caret == Some(n),
+                caret: (caret == Some(n)).then_some(self.focus.i),
+                row,
+            };
+            let para = &mut self.paras[n];
+            state = para
+                .look
+                .read(&para.text, state, place, base_size, &mut para.shape);
+        }
+        #[cfg(feature = "highlight")]
+        markdown_editor::highlight_code(
+            &mut self
+                .paras
+                .iter_mut()
+                .map(|p| (p.text.as_str(), &mut p.look, &mut p.shape))
+                .collect::<Vec<_>>(),
+        );
+    }
+
+    /// Gives each table its columns.
+    fn lay_out_tables(&mut self, base_size: f32) {
+        use markdown_editor::RowKind;
+        let kind = |p: &Para| p.look.style.row.as_ref().map(|r| r.kind);
+        let mut n = 0;
+        while n < self.paras.len() {
+            if kind(&self.paras[n]) != Some(RowKind::Head) {
+                n += 1;
+                continue;
+            }
+            let start = n;
+            n += 1;
+            while n < self.paras.len()
+                && matches!(
+                    kind(&self.paras[n]),
+                    Some(RowKind::Delimiter | RowKind::Body)
+                )
+            {
+                n += 1;
+            }
+            let align = markdown_editor::alignment(&self.paras[start + 1].text);
+            let mut rows: Vec<_> = self.paras[start..n]
+                .iter_mut()
+                .filter_map(|p| p.grid.as_mut())
+                .collect();
+            markdown_editor::lay_out(&mut rows, &align, self.width, base_size);
+        }
+    }
+
+    /// Whether the text from `a` to `b` is in the cells of one table, and more than one of them.
+    /// Replacing it leaves the table whole.
+    fn in_cells(&self, a: Pos, b: Pos) -> bool {
+        let rows = &self.paras[a.p..=b.p];
+        let start = |p: usize| self.paras[p].grid.as_ref().map(|g| g.range_at(0).start);
+        rows.iter().all(|p| p.look.style.row.is_some())
+            && !rows[1..].iter().any(|p| {
+                p.look.style.row.as_ref().map(|r| r.kind) == Some(markdown_editor::RowKind::Head)
+            })
+            && start(a.p).is_some_and(|s| a.i >= s)
+            && start(b.p).is_some_and(|s| b.i >= s)
+            && (a.p != b.p
+                || self.paras[a.p]
+                    .grid
+                    .as_ref()
+                    .is_some_and(|g| g.range_at(a.i) != g.range_at(b.i)))
+    }
+
+    /// The text from `a` to `b` without what is in the cells.
+    fn borders_between(&self, a: Pos, b: Pos) -> String {
+        let mut out = String::new();
+        for p in a.p..=b.p {
+            let para = &self.paras[p];
+            let mut from = if p == a.p { a.i } else { 0 };
+            let to = if p == b.p { b.i } else { para.text.len() };
+            if p > a.p {
+                out.push('\n');
+            }
+            for c in para.grid.iter().flat_map(|g| &g.cells) {
+                if c.range.end > from && c.range.start < to {
+                    out.push_str(&para.text[from..c.range.start.max(from)]);
+                    from = c.range.end.min(to);
+                }
+            }
+            out.push_str(&para.text[from..to]);
+        }
+        out
+    }
+
+    /// The nearest place to `pos` where the caret can be: in the cell of a table, not beside it.
+    /// Without a direction it stays in its row.
+    fn snap(&self, pos: Pos, right: Option<bool>) -> Pos {
+        let Some(grid) = &self.paras[pos.p].grid else {
+            return if self.paras[pos.p].hidden() {
+                // Between the head and the first row.
+                let row = |p: usize, right| {
+                    let g = self.paras.get(p)?.grid.as_ref()?;
+                    let i = if right { 0 } else { usize::MAX };
+                    Some(Pos::new(p, g.snap(i, right)?))
+                };
+                let (head, body) = (|| row(pos.p - 1, false), || row(pos.p + 1, true));
+                match right {
+                    Some(false) => head(),
+                    _ => body().or_else(head),
+                }
+                .unwrap_or(pos)
+            } else {
+                pos
+            };
+        };
+        let side = |right: bool| grid.snap(pos.i, right).map(|i| Pos { i, ..pos });
+        match right {
+            None => side(false).or_else(|| side(true)).unwrap_or(pos),
+            Some(right) => side(right).unwrap_or_else(|| {
+                let next = if right {
+                    (pos.p + 1 < self.paras.len()).then(|| Pos::new(pos.p + 1, 0))
+                } else {
+                    (pos.p > 0).then(|| self.end_of(pos.p - 1))
+                };
+                match next {
+                    Some(next) => self.snap(next, Some(right)),
+                    None => self.snap(pos, None),
+                }
+            }),
+        }
+    }
+
+    /// What the paragraphs in `top..bottom` have drawn behind and over their text: the
+    /// decoration, the paragraph's box (x and width are the document's) and, for a decoration of
+    /// a part of the text, the boxes of that part.
+    pub(crate) fn decorations(
+        &self,
+        top: f32,
+        bottom: f32,
+    ) -> Vec<(&markdown_editor::Decor, kurbo::Rect, Vec<BoundingBox>)> {
+        let mut out = Vec::new();
+        for p in self.para_at_y(top)..self.paras.len() {
+            let para = &self.paras[p];
+            let y = self.tops[p];
+            if y > bottom {
+                break;
+            }
+            let area = kurbo::Rect::new(
+                0.0,
+                f64::from(y),
+                f64::from(self.width.unwrap_or(self.full_width)),
+                f64::from(y + para.height()),
+            );
+            for decor in &para.look.style.decor {
+                let mut boxes = Vec::new();
+                if let Some(r) = decor.range() {
+                    para.range_boxes(r, |b| boxes.push(self.place(p, b)));
+                }
+                if let (markdown_editor::Decor::Cells(_), Some(g)) = (decor, &para.grid) {
+                    boxes.extend(
+                        g.edges
+                            .windows(2)
+                            .map(|e| BoundingBox::new(e[0].into(), area.y0, e[1].into(), area.y1)),
+                    );
+                }
+                out.push((decor, area, boxes));
+            }
+        }
+        out
+    }
+
+    /// The link, tag or check box drawn at a point, with where it is in the whole text.
+    pub(crate) fn hit(&self, x: f32, y: f32) -> Option<(markdown_editor::Hit, Range<usize>)> {
+        let p = self.para_at_y(y);
+        let para = &self.paras[p];
+        if y < self.tops[p] || y > self.tops[p] + para.height() {
+            return None;
+        }
+        let over = |r: &Range<usize>| {
+            let mut hit = false;
+            para.range_boxes(r, |b| {
+                let b = self.place(p, b);
+                hit |=
+                    (b.x0..=b.x1).contains(&f64::from(x)) && (b.y0..=b.y1).contains(&f64::from(y));
+            });
+            hit
+        };
+        let global = |r: &Range<usize>| self.starts[p] + r.start..self.starts[p] + r.end;
+        for d in &para.look.style.decor {
+            if let markdown_editor::Decor::Check(r, _) = d
+                && over(r)
+            {
+                return Some((markdown_editor::Hit::Check, global(r)));
+            }
+        }
+        para.look
+            .style
+            .links
+            .iter()
+            .find(|(r, _)| over(r))
+            .map(|(r, l)| {
+                (
+                    markdown_editor::Hit::Link(l.clone(), para.look.active()),
+                    global(r),
+                )
+            })
+    }
+}
+
 /// `at`, moved back to the nearest character boundary of `s` (and to its end at most).
 fn clamp_boundary(s: &str, at: usize) -> usize {
     let mut at = at.min(s.len());
@@ -540,11 +970,6 @@ fn clamp_boundary(s: &str, at: usize) -> usize {
         at -= 1;
     }
     at
-}
-
-fn offset(b: BoundingBox, y: f32) -> BoundingBox {
-    let y = y as f64;
-    BoundingBox::new(b.x0, b.y0 + y, b.x1, b.y1 + y)
 }
 
 /// Edits and moves; the same operations as Parley's `PlainEditorDriver`.
@@ -567,6 +992,13 @@ impl DocDriver<'_> {
 
     /// Puts the selection where an edit left it.
     fn place(&mut self, anchor: Pos, focus: Pos) {
+        // The paragraph with the caret shows its Markdown.
+        #[cfg(feature = "markdown-editor")]
+        if self.doc.markdown.is_some()
+            && (self.doc.focus.p != focus.p || self.doc.paras[focus.p].grid.is_some())
+        {
+            self.doc.stale = true;
+        }
         self.doc.anchor = anchor;
         self.doc.focus = focus;
         self.doc.h_pos = None;
@@ -578,6 +1010,12 @@ impl DocDriver<'_> {
 
     /// Moves the focus; `extend` keeps the anchor.
     fn go(&mut self, focus: Pos, extend: bool) {
+        #[cfg(feature = "markdown-editor")]
+        let focus = if extend {
+            focus
+        } else {
+            self.doc.snap(focus, None)
+        };
         let anchor = if extend { self.doc.anchor } else { focus };
         self.set(anchor, focus);
     }
@@ -733,6 +1171,25 @@ impl DocDriver<'_> {
     /// Inserts `s` at the caret or in place of the selection.
     pub(crate) fn insert_or_replace_selection(&mut self, s: &str) {
         let (a, b) = self.doc.ordered();
+        #[cfg(feature = "markdown-editor")]
+        if self.doc.paras[a.p].grid.is_some() && self.doc.paras[b.p].grid.is_some() {
+            // A line break would end the row. Cut and typed over, a table keeps its borders.
+            let one_line = s
+                .trim_end_matches('\n')
+                .replace("\r\n", " ")
+                .replace('\n', " ");
+            let whole = self.doc.in_cells(a, b);
+            if whole || (a.p == b.p && s != "\n" && s.contains('\n')) {
+                let (at, to) = (self.doc.index_of(a), self.doc.index_of(b));
+                let caret = at + one_line.len();
+                let rest = if whole {
+                    self.doc.borders_between(a, b)
+                } else {
+                    String::new()
+                };
+                return self.replace_range(at..to, &(one_line + &rest), (caret, caret));
+            }
+        }
         let mut end = self.replace(a, b, s);
         end.aff = if s.ends_with('\n') {
             Affinity::Downstream
@@ -740,6 +1197,23 @@ impl DocDriver<'_> {
             Affinity::Upstream
         };
         self.place(end, end);
+    }
+
+    /// Replaces a byte range of the text as a step of its own and selects `selection`.
+    #[cfg(feature = "markdown-editor")]
+    pub(crate) fn replace_range(
+        &mut self,
+        range: Range<usize>,
+        s: &str,
+        selection: (usize, usize),
+    ) {
+        let (a, b) = (self.doc.pos_of(range.start), self.doc.pos_of(range.end));
+        self.doc.seal = true;
+        self.replace(a, b, s);
+        if let Some(step) = self.doc.history.last_mut() {
+            step.after = selection;
+        }
+        self.select_byte_range(selection.0, selection.1);
     }
 
     pub(crate) fn delete_selection(&mut self) {
@@ -754,10 +1228,53 @@ impl DocDriver<'_> {
         self.place(end, end);
     }
 
+    /// Delete at the end of a table's cell, or Backspace at its start, goes to the next cell
+    /// instead of taking the border away. Backspace takes an empty row away.
+    #[cfg(feature = "markdown-editor")]
+    fn cell_edge(&mut self, right: bool) -> bool {
+        let f = self.doc.focus;
+        let para = &self.doc.paras[f.p];
+        let Some(g) = &para.grid else { return false };
+        let cell = g.range_at(f.i);
+        if (right && f.i < cell.end) || (!right && f.i > cell.start) {
+            return false;
+        }
+        let body =
+            para.look.style.row.as_ref().map(|r| r.kind) == Some(markdown_editor::RowKind::Body);
+        let empty = g.cells.iter().all(|c| c.range.is_empty());
+        if !right && body && empty && cell == g.range_at(0) {
+            let end = self.doc.end_of(f.p - 1);
+            self.delete_range(end, self.doc.end_of(f.p));
+            let pos = self.doc.snap(end, Some(false));
+            self.place(pos, pos);
+            return true;
+        }
+        let at = if right {
+            Pos::new(f.p, cell.end + 1)
+        } else if cell.start > 0 {
+            Pos::new(f.p, cell.start - 1)
+        } else if f.p > 0 {
+            self.doc.end_of(f.p - 1)
+        } else {
+            return true;
+        };
+        let pos = self.doc.snap(at, Some(right));
+        self.caret(pos);
+        true
+    }
+
+    #[cfg(not(feature = "markdown-editor"))]
+    fn cell_edge(&mut self, _right: bool) -> bool {
+        false
+    }
+
     /// Delete the selection or the next character (Delete).
     pub(crate) fn delete(&mut self) {
         if !self.doc.is_collapsed() {
             return self.delete_selection();
+        }
+        if self.cell_edge(true) {
+            return;
         }
         let f = self.doc.focus;
         let layout = &self.doc.paras[f.p].layout;
@@ -777,6 +1294,9 @@ impl DocDriver<'_> {
         if !self.doc.is_collapsed() {
             return self.delete_selection();
         }
+        if self.cell_edge(true) {
+            return;
+        }
         let f = self.doc.focus;
         if f.i == self.doc.paras[f.p].text.len() {
             if f.p + 1 < self.doc.paras.len() {
@@ -791,6 +1311,11 @@ impl DocDriver<'_> {
             .next_logical_word(layout)
             .index()
             .max(f.i);
+        #[cfg(feature = "markdown-editor")]
+        let end = match &self.doc.paras[f.p].grid {
+            Some(g) => end.min(g.range_at(f.i).end),
+            None => end,
+        };
         self.delete_range(f, Pos::new(f.p, end));
     }
 
@@ -798,6 +1323,9 @@ impl DocDriver<'_> {
     pub(crate) fn backdelete(&mut self) {
         if !self.doc.is_collapsed() {
             return self.delete_selection();
+        }
+        if self.cell_edge(false) {
+            return;
         }
         let f = self.doc.focus;
         if f.i == 0 {
@@ -821,6 +1349,9 @@ impl DocDriver<'_> {
         if !self.doc.is_collapsed() {
             return self.delete_selection();
         }
+        if self.cell_edge(false) {
+            return;
+        }
         let f = self.doc.focus;
         if f.i == 0 {
             if f.p > 0 {
@@ -836,6 +1367,11 @@ impl DocDriver<'_> {
             .previous_logical_word(layout)
             .index()
             .min(f.i);
+        #[cfg(feature = "markdown-editor")]
+        let start = match &self.doc.paras[f.p].grid {
+            Some(g) => start.max(g.range_at(f.i).start),
+            None => start,
+        };
         self.delete_range(Pos::new(f.p, start), f);
     }
 
@@ -935,12 +1471,12 @@ impl DocDriver<'_> {
     }
 
     pub(crate) fn move_to_text_start(&mut self) {
-        self.caret(Pos::new(0, 0));
+        self.go(Pos::new(0, 0), false);
     }
 
     pub(crate) fn move_to_text_end(&mut self) {
         let end = self.doc.end_of(self.doc.paras.len() - 1);
-        self.caret(end);
+        self.go(end, false);
     }
 
     pub(crate) fn select_to_text_start(&mut self) {
@@ -979,6 +1515,24 @@ impl DocDriver<'_> {
             };
             Some(Doc::pos_from(f.p, c))
         };
+        #[cfg(feature = "markdown-editor")]
+        let next = next.map(|pos| {
+            // A word ends where its cell does.
+            let pos = match &doc.paras[f.p].grid {
+                Some(g) if word && pos.p == f.p => {
+                    let cell = g.range_at(f.i);
+                    if right && f.i < cell.end {
+                        Pos::new(f.p, pos.i.min(cell.end))
+                    } else if !right && f.i > cell.start {
+                        Pos::new(f.p, pos.i.max(cell.start))
+                    } else {
+                        Pos::new(f.p, if right { f.i + 1 } else { f.i - 1 })
+                    }
+                }
+                _ => pos,
+            };
+            doc.snap(pos, Some(right))
+        });
         if let Some(pos) = next {
             self.go(pos, extend);
         } else if !extend {
@@ -1016,25 +1570,53 @@ impl DocDriver<'_> {
     fn vertical(&mut self, down: bool, extend: bool) {
         let doc = &*self.doc;
         let f = doc.focus;
-        let layout = &doc.paras[f.p].layout;
         let x = doc
             .h_pos
-            .unwrap_or_else(|| doc.cursor(f).geometry(layout, 1.0).x0 as f32);
-        let (line, lines) = doc.line_of(f);
+            .unwrap_or_else(|| doc.paras[f.p].caret(f, 1.0).x0 as f32);
+        // The paragraph below or above, past a hidden one.
+        let beside = if down {
+            (f.p + 1..doc.paras.len()).find(|p| !doc.paras[*p].hidden())
+        } else {
+            (0..f.p).rev().find(|p| !doc.paras[*p].hidden())
+        };
+        #[cfg(feature = "markdown-editor")]
+        {
+            let within = doc.paras[f.p]
+                .grid
+                .as_ref()
+                .map(|g| g.step(f.i, f.aff, x, down));
+            let into = |p: usize| {
+                let g = doc.paras[p].grid.as_ref()?;
+                let (i, aff) = g.enter(x, !down);
+                Some(Pos { p, i, aff })
+            };
+            let (line, lines) = doc.line_of(f);
+            let leaves = within.is_some() || if down { line + 1 >= lines } else { line == 0 };
+            let pos = match within.flatten() {
+                Some((i, aff)) => Some(Pos { p: f.p, i, aff }),
+                None if leaves => beside.and_then(into),
+                None => None,
+            };
+            if let Some(pos) = pos {
+                self.go(pos, extend);
+                self.doc.h_pos = Some(x);
+                return;
+            }
+        }
+        let (line, lines) = match doc.hides_lines(f.p) {
+            true => (0, 1),
+            false => doc.line_of(f),
+        };
         let target = if down {
             if line + 1 < lines {
                 Some((f.p, line + 1))
-            } else if f.p + 1 < doc.paras.len() {
-                Some((f.p + 1, 0))
             } else {
-                None
+                beside.map(|p| (p, 0))
             }
         } else if line > 0 {
             Some((f.p, line - 1))
-        } else if f.p > 0 {
-            Some((f.p - 1, doc.paras[f.p - 1].layout.len().saturating_sub(1)))
         } else {
-            None
+            beside.map(|p| (p, doc.paras[p].layout.len().saturating_sub(1)))
         };
         let pos = match target {
             Some((p, l)) => {
@@ -1043,6 +1625,7 @@ impl DocDriver<'_> {
                     let m = l.metrics();
                     (m.block_min_coord + m.block_max_coord) / 2.0
                 });
+                let x = x - doc.paras[p].inset();
                 Doc::pos_from(p, Cursor::from_point(layout, x, y))
             }
             None if down => doc.end_of(doc.paras.len() - 1),
@@ -1070,8 +1653,7 @@ impl DocDriver<'_> {
     pub(crate) fn page(&mut self, down: bool, height: f32, extend: bool) {
         let doc = &*self.doc;
         let f = doc.focus;
-        let layout = &doc.paras[f.p].layout;
-        let caret = doc.cursor(f).geometry(layout, 1.0);
+        let caret = doc.paras[f.p].caret(f, 1.0);
         let x = doc.h_pos.unwrap_or(caret.x0 as f32);
         let y = doc.tops[f.p] + ((caret.y0 + caret.y1) / 2.0) as f32;
         let target = if down { y + height } else { y - height };
@@ -1108,6 +1690,11 @@ impl DocDriver<'_> {
     fn line_edge(&mut self, end: bool, extend: bool) {
         let doc = &*self.doc;
         let f = doc.focus;
+        #[cfg(feature = "markdown-editor")]
+        if let Some(g) = &doc.paras[f.p].grid {
+            let (i, aff) = g.line_edge(f.i, f.aff, end);
+            return self.go(Pos { p: f.p, i, aff }, extend);
+        }
         let layout = &doc.paras[f.p].layout;
         let sel = Selection::from(doc.cursor(f));
         let sel = if end {
@@ -1149,9 +1736,17 @@ impl DocDriver<'_> {
     }
 
     pub(crate) fn select_word_at_point(&mut self, x: f32, y: f32) {
-        let p = self.doc.para_at_y(y);
-        let layout = &self.doc.paras[p].layout;
-        let sel = Selection::word_from_point(layout, x, y - self.doc.tops[p]);
+        let p = self.doc.shown_at_y(y);
+        let para = &self.doc.paras[p];
+        #[cfg(feature = "markdown-editor")]
+        if let Some(g) = &para.grid {
+            let [a, b] = g
+                .word_at_point(x, y - self.doc.tops[p])
+                .map(|(i, aff)| Pos { p, i, aff });
+            return self.set(a, b);
+        }
+        let (x, y) = (x - para.inset(), y - self.doc.tops[p]);
+        let sel = Selection::word_from_point(&para.layout, x, y);
         self.set(
             Doc::pos_from(p, sel.anchor()),
             Doc::pos_from(p, sel.focus()),
@@ -1160,7 +1755,7 @@ impl DocDriver<'_> {
 
     /// Selects the paragraph at the point, with its line break.
     pub(crate) fn select_hard_line_at_point(&mut self, _x: f32, y: f32) {
-        let p = self.doc.para_at_y(y);
+        let p = self.doc.shown_at_y(y);
         let end = if p + 1 < self.doc.paras.len() {
             Pos::new(p + 1, 0)
         } else {

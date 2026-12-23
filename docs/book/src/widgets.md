@@ -5,7 +5,7 @@ each one running.
 
 | Group | Widgets |
 |---|---|
-| Text | `text`, `rich_text` + `span`, `markdown`, `link` |
+| Text | `text`, `rich_text` + `span`, `markdown`, `link`, `markdown_editor` (feature `markdown-editor`) |
 | Buttons and inputs | `button`, `text_input`, `text_area`, `password_input`, `search_field`, `number_input`, `tag_input`, `checkbox`, `checkbox_group`, `switch`, `radio_group`, `segmented`, `dropdown`, `combobox`, `slider`, `range_slider`, `date_picker`, `calendar`, `time_input`, `color_picker`, `field`, `form_grid`, `key_value_editor` |
 | Display | `progress`, `circular_progress`, `segmented_progress`, `spinner`, `skeleton`, `badge`, `badged`, `chip`, `avatar`, `avatar_group`, `banner`, `card`, `terminal`, `divider`, `timeline` |
 | Pictures | `image`, `image_async`, `image_viewer`, `lightbox`, `carousel`, `svg`, `svg_icon`, `icon`, `canvas` |

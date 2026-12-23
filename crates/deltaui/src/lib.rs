@@ -367,6 +367,11 @@ pub mod prelude {
     // Lists and more
     #[cfg(feature = "node-editor")]
     pub use crate::widgets::node_editor::NodeId;
+    #[cfg(feature = "markdown-editor")]
+    pub use crate::widgets::{
+        Completion, CompletionRequest, LinkTarget, MarkdownCommand, MarkdownEditorView,
+        MarkdownHandle, TableAlign, TableCommand, markdown_editor,
+    };
     #[allow(deprecated)]
     pub use crate::{
         BannerKind, Edge, accordion, banner, breadcrumbs, chip, drawer, load_more, move_item,

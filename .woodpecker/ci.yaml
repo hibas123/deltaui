@@ -35,7 +35,7 @@ steps:
       - apt-get update -qq && apt-get install -y -qq $PACKAGES
       - rustup component add clippy
       # `--no-deps`: only our crates. The metadata lint is about publishing to crates.io.
-      - cargo clippy --locked --no-deps $OURS --all-targets --features deltaui/testing,deltaui/camera,deltaui/icons,deltaui/highlight -- -D warnings -A clippy::cargo_common_metadata
+      - cargo clippy --locked --no-deps $OURS --all-targets --features deltaui/testing,deltaui/camera,deltaui/icons,deltaui/highlight,deltaui/markdown-editor -- -D warnings -A clippy::cargo_common_metadata
       # What apps build: default features (code that only the test harness uses would otherwise
       # hide dead code here).
       - cargo clippy --locked --no-deps $OURS --all-targets -- -D warnings -A clippy::cargo_common_metadata
@@ -47,7 +47,7 @@ steps:
     depends_on: [format]
     commands:
       - apt-get update -qq && apt-get install -y -qq $PACKAGES
-      - cargo test --locked --no-fail-fast $OURS --features deltaui/testing,deltaui/camera,deltaui/icons,deltaui/highlight
+      - cargo test --locked --no-fail-fast $OURS --features deltaui/testing,deltaui/camera,deltaui/icons,deltaui/highlight,deltaui/markdown-editor
 
   # The API docs: every example compiles (the doc tests run in `test`), and no link is broken.
   - name: docs
