@@ -972,14 +972,6 @@ pub fn try_use_window() -> Option<WindowHandle> {
     current_window_handle().filter(|h| !h.is_closed())
 }
 
-/// The current window's safe area, or none (zero) outside a window. Not reactive: for
-/// overlays that are built when they open.
-pub(crate) fn safe_area_now() -> Insets {
-    use_context::<WindowContext>()
-        .map(|ctx| deltaui_reactive::untrack(|| ctx.handle.safe_area()))
-        .unwrap_or_default()
-}
-
 /// Handle of an open window, for hosts reporting polled state.
 pub(crate) fn handle_of(key: WindowKey) -> Option<WindowHandle> {
     HANDLES.with(|h| h.borrow().get(&key).copied())

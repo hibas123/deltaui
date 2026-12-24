@@ -299,6 +299,27 @@ pub(crate) fn open_overlay(
             });
         });
     }
+    // A dialog is in the middle of what the system's bars and the soft keyboard leave free.
+    if spec.modal
+        && spec.edge.is_none()
+        && let Some(window) = crate::window::current_window_handle()
+    {
+        Effect::new(move || {
+            let bars = window.safe_area();
+            with_tree(|t| {
+                if t.exists(root) {
+                    t.set_base(root, move |s| {
+                        s.padding = taffy::Rect {
+                            left: length(bars.left as f32),
+                            right: length(bars.right as f32),
+                            top: length(bars.top as f32),
+                            bottom: length(bars.bottom as f32),
+                        };
+                    });
+                }
+            });
+        });
+    }
     if let Some(edge) = spec.edge {
         slide::attach(content, edge, dismiss.clone());
     }
@@ -321,7 +342,10 @@ pub(crate) fn open_overlay(
         let (anchor, placement) = (spec.anchor, spec.placement);
         let (at_fixed, follow) = (spec.at_point, spec.follow.clone());
         let match_width = spec.match_anchor_width;
+        let window = crate::window::current_window_handle();
         let place = move || -> bool {
+            // Nothing opens behind the keyboard.
+            let covered = window.map_or(0.0, |w| untrack(|| w.safe_area()).bottom);
             with_tree(|t| {
                 if !t.exists(content) || !t.exists(win_root_guard(t, root)) {
                     return false;
@@ -357,7 +381,7 @@ pub(crate) fn open_overlay(
                 p.center = center;
                 let o = p.origin(
                     KSize::new(size.0 as f64, size.1 as f64),
-                    KSize::new(win_size.0 as f64, win_size.1 as f64),
+                    KSize::new(win_size.0 as f64, (win_size.1 as f64 - covered).max(0.0)),
                 );
                 let want = taffy::Rect {
                     left: length(o.x as f32),
@@ -512,9 +536,9 @@ pub fn drawer<V: View>(
     content: impl Fn() -> V + 'static,
 ) -> DrawerView {
     let content: Rc<dyn Fn() -> Element> = Rc::new(move || {
-        let inset = crate::window::safe_area_now();
         let window = crate::window::current_window_handle();
         crate::view::ViewExt::style(content(), move |s| {
+            let inset = window.map(|w| w.safe_area()).unwrap_or_default();
             let t = crate::theme::theme();
             let pad = crate::space(16.0);
             // Docked to a screen edge: keep clear of the system bars.

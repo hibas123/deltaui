@@ -16,6 +16,9 @@ changes.
 - Text in SVGs shows on Android: it finds the system's fonts.
 - In a code block or the front matter of the Markdown editor, the on-screen keyboard no longer
   capitalizes or corrects words.
+- Dialogs stay clear of the soft keyboard and the system's bars: they are centered in what those
+  leave free. Drawers follow them while they are open, and menus and popovers don't open behind
+  the keyboard.
 
 ### Added
 

@@ -681,8 +681,11 @@ fn picker(
                 .height((size.height - bars.top - bars.bottom - 16.0).max(0.0))
                 .padding(crate::space(12.0))
         } else {
-            s.width(800.0_f64.min(size.width - 32.0).max(0.0))
-                .height(540.0_f64.min(size.height - 32.0).max(0.0))
+            s.width(800.0_f64.min(size.width - 32.0).max(0.0)).height(
+                540.0_f64
+                    .min(size.height - bars.top - bars.bottom - 32.0)
+                    .max(0.0),
+            )
         }
     })
     .build();
