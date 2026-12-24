@@ -14,6 +14,8 @@ changes.
   the caret and the keyboard come with a tap, no longer when the finger goes down.
 - Ticking a task in the Markdown editor no longer scrolls to the caret.
 - Text in SVGs shows on Android: it finds the system's fonts.
+- In a code block or the front matter of the Markdown editor, the on-screen keyboard no longer
+  capitalizes or corrects words.
 
 ### Added
 

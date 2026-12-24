@@ -695,6 +695,9 @@ struct Active {
     field: Field,
     /// The field's revision last copied into the browser's.
     revision: u64,
+    /// The keyboard the browser's field asks for, and the revision it was looked up at.
+    keyboard: Option<crate::ime::Keyboard>,
+    keyboard_at: u64,
 }
 
 /// Keys, input methods, typing, pastes and autofill in a browser field. `node` is the text field
@@ -904,19 +907,20 @@ impl Shell {
             .and_then(input::text_bridge);
         let field = match &bridge {
             Some((node, b)) => {
+                let keyboard = (b.keyboard)();
                 let own = self
                     .autofill
                     .iter()
                     .find(|(n, _, _)| n == node)
                     .map(|(_, e, _)| Field::Line(e.clone()));
                 let field = own.unwrap_or_else(|| {
-                    if b.keyboard.multiline {
+                    if keyboard.multiline {
                         Field::Area(self.input.clone())
                     } else {
                         Field::Line(self.line.clone())
                     }
                 });
-                field.configure(b.keyboard, b.autofill);
+                field.configure(keyboard, b.autofill);
                 field
             }
             None => {
@@ -946,6 +950,8 @@ impl Shell {
             node: bridge.map(|(n, _)| n),
             field,
             revision: u64::MAX,
+            keyboard: None,
+            keyboard_at: u64::MAX,
         });
     }
 
@@ -975,6 +981,15 @@ impl Shell {
             return;
         };
         let revision = bridge.revision.get();
+        // The caret may have gone into code or out of it, also by what was typed in the browser's
+        // field.
+        if active.keyboard_at != revision {
+            active.keyboard_at = revision;
+            let keyboard = (bridge.keyboard)();
+            if active.keyboard.replace(keyboard) != Some(keyboard) {
+                active.field.configure(keyboard, bridge.autofill);
+            }
+        }
         if revision == active.revision {
             return;
         }
@@ -1058,7 +1073,7 @@ impl Shell {
                      pointer-events:none;caret-color:transparent;font-size:16px;",
                 );
                 let field = Field::Line(el.clone());
-                field.configure(bridge.keyboard, bridge.autofill);
+                field.configure((bridge.keyboard)(), bridge.autofill);
                 if let Some(autofill) = bridge.autofill {
                     let _ = el.set_attribute("name", autofill.token());
                 }

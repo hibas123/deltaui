@@ -11,7 +11,7 @@
 mod blocks;
 mod edits;
 mod grid;
-mod syntax;
+pub(crate) mod syntax;
 mod table;
 mod view;
 

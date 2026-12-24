@@ -152,6 +152,14 @@ final class DeltauiEditor extends View {
         }
     }
 
+    /** The field takes another kind of text now; the update that follows restarts the keyboard. */
+    void type(int type, int options) {
+        if (active && !raw) {
+            inputType = type;
+            imeOptions = options;
+        }
+    }
+
     /** Where the caret is (view pixels), for floating keyboards and handwriting. */
     void caret(float x, float top, float bottom) {
         caretX = x;

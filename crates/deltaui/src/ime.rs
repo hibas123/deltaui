@@ -113,6 +113,8 @@ pub(crate) struct Keyboard {
     pub autocorrect: bool,
     /// Whether the keyboard may learn from what is typed.
     pub learning: bool,
+    /// What is typed is code: nothing but the keys that are pressed.
+    pub code: bool,
     /// A custom view's, which has no text field the keyboard could edit (see
     /// [`set_custom_input`]).
     pub custom: bool,
@@ -301,6 +303,16 @@ pub fn last_keyboard() -> Option<(InputKind, Capitalize, bool)> {
             .keyboard
             .map(|k| (k.kind, k.capitalize, k.autocorrect))
     })
+}
+
+/// The keyboard the text field `id` asks for where its caret is now: capitalization, and whether
+/// it corrects words (tests).
+#[cfg(feature = "testing")]
+#[doc(hidden)]
+pub fn keyboard_at_caret(id: taffy::NodeId) -> Option<(Capitalize, bool)> {
+    let (_, bridge) = crate::input::text_bridge(id)?;
+    let k = (bridge.keyboard)();
+    Some((k.capitalize, k.autocorrect))
 }
 
 /// Whether the keyboard the last focused field asked for may learn from what is typed (tests).

@@ -197,6 +197,11 @@ public class DeltauiActivity extends GameActivity {
         runOnUiThread(() -> editor.update(number, text, selStart, selEnd, restart));
     }
 
+    /** Called from native: the focused field takes another kind of text now. */
+    public void deltauiEditorType(final int inputType, final int imeOptions) {
+        runOnUiThread(() -> editor.type(inputType, imeOptions));
+    }
+
     /** Called from the native side: the field the keyboard edits was tapped. */
     public void deltauiEditorShow() {
         runOnUiThread(() -> editor.show());

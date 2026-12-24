@@ -800,6 +800,9 @@ pub(crate) fn editor_info(keyboard: crate::ime::Keyboard) -> (i32, i32) {
             InputType::TYPE_TEXT_VARIATION_PASSWORD
         } else {
             match keyboard.kind {
+                // Gboard corrects and capitalizes words however much it is asked not to. Only
+                // for this kind, which terminals and code editors ask for too, it doesn't.
+                _ if keyboard.code => InputType::TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
                 InputKind::Email => InputType::TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
                 InputKind::Url => InputType::TYPE_TEXT_VARIATION_URI,
                 _ => InputType::TYPE_TEXT_VARIATION_NORMAL,
@@ -1007,6 +1010,22 @@ pub(crate) fn editor_update(number: i32, text: &str, selection: (i32, i32), rest
                 JValue::Int(selection.1),
                 JValue::Bool(restart.into()),
             ],
+        )?;
+        Ok(())
+    });
+}
+
+/// The focused field takes another kind of text now. It counts from the next
+/// [`editor_update`] that restarts the keyboard.
+pub(crate) fn editor_type(keyboard: crate::ime::Keyboard) {
+    use jni::objects::JValue;
+    let (input_type, options) = editor_info(keyboard);
+    with_activity(|env, activity| {
+        env.call_method(
+            activity,
+            "deltauiEditorType",
+            "(II)V",
+            &[JValue::Int(input_type), JValue::Int(options)],
         )?;
         Ok(())
     });

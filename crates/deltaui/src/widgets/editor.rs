@@ -108,6 +108,7 @@ impl EditorConfig {
             }),
             autocorrect: !self.password && self.autocorrect.unwrap_or(plain),
             learning: !self.password && self.learning.unwrap_or(true),
+            code: false,
             custom: false,
         }
     }
@@ -434,6 +435,21 @@ impl Ed {
         with_fonts(|fo| self.editor.refresh(&mut fo.fcx, &mut fo.lcx));
     }
 
+    /// Whether the caret is in a code block or the front matter of a Markdown text, where words
+    /// are not those of a language.
+    fn caret_in_code(&self) -> bool {
+        #[cfg(feature = "markdown-editor")]
+        if self.markdown {
+            let text = self.editor.raw_text();
+            let at = self.editor.focus_index().min(text.len());
+            let end = text[at..].find('\n').map_or(text.len(), |i| at + i);
+            // With the caret's own line: what follows an opening fence is code, what follows a
+            // closing one isn't.
+            return !markdown_editor::syntax::outside_code(&text[..end]);
+        }
+        false
+    }
+
     /// Up to 256 characters before the caret: the context the on-screen keyboard gets for its
     /// predictions (nothing for a password).
     fn before_caret(&self) -> String {
@@ -674,11 +690,22 @@ pub(crate) fn build_editor(#[allow(unused_mut)] mut cfg: EditorConfig) -> Elemen
     let multiline = cfg.multiline;
     let password = cfg.password;
     let autofocus = cfg.autofocus;
-    let keyboard = cfg.keyboard();
     // Counts changes of text and selection (for hosts that mirror the field).
     let revision = Rc::new(std::cell::Cell::new(0u64));
     let replaced = Rc::new(std::cell::Cell::new(0u64));
     let ed = Rc::new(RefCell::new(Ed::new(&cfg)));
+    let keyboard: Rc<dyn Fn() -> crate::ime::Keyboard> = {
+        let (ed, plain) = (ed.clone(), cfg.keyboard());
+        Rc::new(move || {
+            let mut keyboard = plain;
+            if ed.borrow().caret_in_code() {
+                keyboard.capitalize = crate::ime::Capitalize::None;
+                keyboard.autocorrect = false;
+                keyboard.code = true;
+            }
+            keyboard
+        })
+    };
     #[cfg(feature = "markdown-editor")]
     let mut markdown_ext = cfg.markdown.take();
     // Set below, once there is a way to edit.
@@ -1729,6 +1756,7 @@ pub(crate) fn build_editor(#[allow(unused_mut)] mut cfg: EditorConfig) -> Elemen
 
     let focus: Rc<dyn Fn(bool)> = {
         let ed = ed.clone();
+        let keyboard = keyboard.clone();
         #[cfg(feature = "markdown-editor")]
         let markdown = markdown.clone();
         Rc::new(move |f: bool| {
@@ -1764,10 +1792,10 @@ pub(crate) fn build_editor(#[allow(unused_mut)] mut cfg: EditorConfig) -> Elemen
             if f && !ed.borrow().read_only {
                 let before = ed.borrow().before_caret();
                 crate::ime::set_context(&before);
-                crate::ime::set_active(win, true, keyboard);
+                crate::ime::set_active(win, true, keyboard());
                 report_ime();
             } else if !ed.borrow().read_only {
-                crate::ime::set_active(win, false, keyboard);
+                crate::ime::set_active(win, false, keyboard());
             }
             #[cfg(feature = "markdown-editor")]
             if let Some(m) = markdown.get() {

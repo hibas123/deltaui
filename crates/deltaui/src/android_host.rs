@@ -826,7 +826,7 @@ impl Host {
                     self.editor.composing = false;
                 }
             }
-            Some(Some(keyboard)) => {
+            Some(Some(_)) => {
                 // The field that has the focus (it may register its bridge a moment later).
                 let win = self.win;
                 let focused = with_tree(|t| {
@@ -842,6 +842,10 @@ impl Host {
                     let selection = utf16_selection(&text, (bridge.selection)());
                     self.editor.texts.clear();
                     let number = self.editor.texts.sent(&text);
+                    // The tap that gave it the focus may have moved the caret since.
+                    let keyboard = (bridge.keyboard)();
+                    self.editor.keyboard = Some(keyboard);
+                    self.editor.keyboard_at = bridge.revision.get();
                     crate::android::editor_start(number, &text, selection, keyboard);
                     crate::android::take_ime_restart();
                     self.editor.node = Some(node);
@@ -878,6 +882,16 @@ impl Host {
                 Some((_, bridge)) => {
                     let restart = crate::android::take_ime_restart();
                     let revision = bridge.revision.get();
+                    // The caret may have gone into code or out of it, by the keyboard too.
+                    let retype = self.editor.keyboard_at != revision && {
+                        self.editor.keyboard_at = revision;
+                        let keyboard = Some((bridge.keyboard)());
+                        std::mem::replace(&mut self.editor.keyboard, keyboard) != keyboard
+                    };
+                    if retype && let Some(keyboard) = self.editor.keyboard {
+                        crate::android::editor_type(keyboard);
+                    }
+                    let restart = restart || retype;
                     if revision != self.editor.synced || restart {
                         self.editor.synced = revision;
                         let text = (bridge.text)();
@@ -1256,6 +1270,9 @@ struct Editor {
     composing: bool,
     /// The field's count of texts the app put in, as last seen (see `TextBridge::replaced`).
     replaced: u64,
+    /// The keyboard the field asked for last, and at which revision it was asked.
+    keyboard: Option<crate::ime::Keyboard>,
+    keyboard_at: u64,
     /// A field took the focus (with its kind) or lost it; waits for the field's bridge.
     wanted: Option<Option<crate::ime::Keyboard>>,
 }

@@ -1491,7 +1491,9 @@ pub(crate) struct TextBridge {
     /// a keyboard has to start over with such a text, as Android's own fields do on `setText`.
     #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     pub replaced: Rc<Cell<u64>>,
-    pub keyboard: crate::ime::Keyboard,
+    /// The keyboard for where the caret is: a Markdown editor asks for another one in code. It
+    /// can only change with `revision`.
+    pub keyboard: Rc<dyn Fn() -> crate::ime::Keyboard>,
     pub autofill: Option<crate::ime::Autofill>,
 }
 
@@ -1539,7 +1541,7 @@ pub(crate) fn autofill_fields() -> Vec<(NodeId, TextBridge)> {
     let mut fields: Vec<_> = BRIDGES.with(|m| {
         m.borrow()
             .iter()
-            .filter(|(_, b)| b.autofill.is_some() || b.keyboard.password)
+            .filter(|(_, b)| b.autofill.is_some() || (b.keyboard)().password)
             .map(|(id, b)| (*id, b.clone()))
             .collect()
     });
