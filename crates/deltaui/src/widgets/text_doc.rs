@@ -80,6 +80,12 @@ struct Para {
     /// find the next character or word.
     #[cfg(feature = "markdown-editor")]
     grid: Option<markdown_editor::Grid>,
+    /// A view is shown in its place.
+    #[cfg(feature = "markdown-editor")]
+    replaced: bool,
+    /// Room for a view below it.
+    #[cfg(feature = "markdown-editor")]
+    below: f32,
 }
 
 impl Para {
@@ -93,6 +99,10 @@ impl Para {
             look: Default::default(),
             #[cfg(feature = "markdown-editor")]
             grid: None,
+            #[cfg(feature = "markdown-editor")]
+            replaced: false,
+            #[cfg(feature = "markdown-editor")]
+            below: 0.0,
         }
     }
 
@@ -119,8 +129,25 @@ impl Para {
         false
     }
 
+    /// Its text isn't on the screen: it is hidden, or a view is shown for it.
+    fn unseen(&self) -> bool {
+        #[cfg(feature = "markdown-editor")]
+        return self.hidden() || self.replaced;
+        #[cfg(not(feature = "markdown-editor"))]
+        false
+    }
+
+    /// The room below its text.
+    fn below(&self) -> f32 {
+        #[cfg(feature = "markdown-editor")]
+        return self.below;
+        #[cfg(not(feature = "markdown-editor"))]
+        0.0
+    }
+
+    /// The height of its text.
     fn height(&self) -> f32 {
-        if self.hidden() {
+        if self.unseen() {
             return 0.0;
         }
         #[cfg(feature = "markdown-editor")]
@@ -131,6 +158,9 @@ impl Para {
     }
 
     fn full_width(&self) -> f32 {
+        if self.unseen() {
+            return 0.0;
+        }
         #[cfg(feature = "markdown-editor")]
         if let Some(g) = &self.grid {
             return g.width();
@@ -140,7 +170,7 @@ impl Para {
 
     /// The caret at `pos`, from the paragraph's top.
     fn caret(&self, pos: Pos, size: f32) -> BoundingBox {
-        if self.hidden() {
+        if self.unseen() {
             return BoundingBox::default();
         }
         #[cfg(feature = "markdown-editor")]
@@ -154,7 +184,7 @@ impl Para {
 
     /// The boxes of the text from `a` to `b`, from the paragraph's top.
     fn boxes(&self, a: Pos, b: Pos, mut f: impl FnMut(BoundingBox)) {
-        if self.hidden() {
+        if self.unseen() {
             return;
         }
         #[cfg(feature = "markdown-editor")]
@@ -206,6 +236,8 @@ pub(crate) struct Doc {
     /// Shows the text as Markdown.
     #[cfg(feature = "markdown-editor")]
     markdown: Option<markdown_editor::Styler>,
+    #[cfg(feature = "markdown-editor")]
+    blocks: markdown_editor::Blocks,
 }
 
 impl Doc {
@@ -230,6 +262,8 @@ impl Doc {
             seal: true,
             #[cfg(feature = "markdown-editor")]
             markdown: None,
+            #[cfg(feature = "markdown-editor")]
+            blocks: Default::default(),
         }
     }
 
@@ -347,6 +381,8 @@ impl Doc {
         }
         #[cfg(feature = "markdown-editor")]
         self.lay_out_tables(base_size);
+        #[cfg(feature = "markdown-editor")]
+        self.find_blocks();
         self.tops.clear();
         self.starts.clear();
         let (mut y, mut at, mut full) = (0.0_f32, 0, 0.0_f32);
@@ -356,7 +392,7 @@ impl Doc {
             }
             self.tops.push(y);
             self.starts.push(at);
-            y += para.height();
+            y += para.height() + para.below();
             at += para.text.len() + 1;
             full = full.max(para.full_width());
         }
@@ -505,7 +541,7 @@ impl Doc {
             .iter()
             .zip(&self.tops[first..])
             .take_while(move |(_, t)| **t <= bottom)
-            .filter(|(p, _)| !p.hidden())
+            .filter(|(p, _)| !p.unseen())
             .flat_map(|(p, t)| {
                 #[cfg(feature = "markdown-editor")]
                 let cells = p.grid.as_ref();
@@ -557,9 +593,16 @@ impl Doc {
             };
             let para = &self.paras[p];
             para.boxes(from, to, |r| out.push(self.place(p, r)));
+            #[cfg(feature = "markdown-editor")]
+            if para.replaced && para.below > 0.0 && from.i < to.i {
+                let y = f64::from(y);
+                let width = self.width.unwrap_or(self.full_width);
+                let bottom = y + f64::from(para.below);
+                out.push(BoundingBox::new(0.0, y, width.into(), bottom));
+            }
             // The line break is selected too: a sliver at the end of the paragraph.
             #[cfg(feature = "markdown-editor")]
-            let row = para.hidden() || para.grid.is_some();
+            let row = para.unseen() || para.grid.is_some();
             #[cfg(not(feature = "markdown-editor"))]
             let row = false;
             if p < b.p && !row {
@@ -667,6 +710,10 @@ impl Doc {
     fn pos_at_point(&self, x: f32, y: f32) -> Pos {
         let p = self.shown_at_y(y);
         let para = &self.paras[p];
+        #[cfg(feature = "markdown-editor")]
+        if para.replaced {
+            return self.block_entry(p);
+        }
         #[cfg(feature = "markdown-editor")]
         if let Some(g) = &para.grid {
             let (i, aff) = g.at_point(x, y - self.tops[p]);
@@ -778,6 +825,80 @@ impl Doc {
                 .map(|p| (p.text.as_str(), &mut p.look, &mut p.shape))
                 .collect::<Vec<_>>(),
         );
+    }
+
+    /// Finds the pictures and code blocks, and makes room for their views.
+    fn find_blocks(&mut self) {
+        let Some(m) = self.markdown.as_ref().filter(|m| m.blocks) else {
+            return;
+        };
+        let caret = m.at_caret.then_some(self.focus.p);
+        let mut found = Vec::new();
+        // Without live preview everything is shown as it is written.
+        let mut n = if m.everywhere { self.paras.len() } else { 0 };
+        while n < self.paras.len() {
+            let para = &self.paras[n];
+            let mut end = n + 1;
+            if let Some(lang) = para.look.opens_code() {
+                let rest = &self.paras[n + 1..];
+                let Some(len) = rest.iter().position(|p| p.look.closes_code()) else {
+                    break;
+                };
+                end = n + len + 2;
+                let code: Vec<&str> = rest[..len].iter().map(|p| p.text.as_str()).collect();
+                let source = markdown_editor::Source::Code(lang, code.join("\n"));
+                found.push((n..end, source));
+            } else if para.look.is_text()
+                && let Some((target, text)) = markdown_editor::picture(&para.text)
+            {
+                found.push((n..end, markdown_editor::Source::Image(target, text)));
+            }
+            n = end;
+        }
+        self.blocks.update(found);
+        for p in &mut self.paras {
+            (p.replaced, p.below) = (false, 0.0);
+        }
+        for b in &self.blocks.list {
+            let Some(height) = b.height else { continue };
+            let edited = caret.is_some_and(|c| b.lines.contains(&c));
+            for p in &mut self.paras[b.lines.clone()] {
+                p.replaced = !edited;
+            }
+            self.paras[b.lines.end - 1].below = height;
+        }
+    }
+
+    /// The blocks, with the version of their list.
+    pub(crate) fn blocks(&self) -> (u64, &[markdown_editor::Block]) {
+        (self.blocks.version, &self.blocks.list)
+    }
+
+    /// The top of a block's view.
+    pub(crate) fn block_top(&self, b: &markdown_editor::Block) -> f32 {
+        let last = b.lines.end - 1;
+        self.tops[last] + self.paras[last].height()
+    }
+
+    /// Says how tall the view of a block is, or that it has none.
+    pub(crate) fn set_block_height(&mut self, id: u64, height: Option<f32>) -> bool {
+        let block = self.blocks.list.iter_mut().find(|b| b.id == id);
+        let Some(block) = block.filter(|b| b.height != height) else {
+            return false;
+        };
+        block.height = height;
+        self.stale = true;
+        true
+    }
+
+    /// Where a click on a block's view puts the caret: at the end of a picture's line, or at the
+    /// start of the code.
+    fn block_entry(&self, p: usize) -> Pos {
+        let block = self.blocks.list.iter().find(|b| b.lines.contains(&p));
+        match block {
+            Some(b) if b.lines.len() > 1 => Pos::new(b.lines.start + 1, 0),
+            _ => self.end_of(p),
+        }
     }
 
     /// Gives each table its columns.
@@ -900,6 +1021,9 @@ impl Doc {
             let y = self.tops[p];
             if y > bottom {
                 break;
+            }
+            if para.replaced {
+                continue;
             }
             let area = kurbo::Rect::new(
                 0.0,
@@ -1738,6 +1862,11 @@ impl DocDriver<'_> {
     pub(crate) fn select_word_at_point(&mut self, x: f32, y: f32) {
         let p = self.doc.shown_at_y(y);
         let para = &self.doc.paras[p];
+        #[cfg(feature = "markdown-editor")]
+        if para.replaced {
+            let pos = self.doc.block_entry(p);
+            return self.caret(pos);
+        }
         #[cfg(feature = "markdown-editor")]
         if let Some(g) = &para.grid {
             let [a, b] = g

@@ -371,8 +371,8 @@ pub mod prelude {
     pub use crate::widgets::node_editor::NodeId;
     #[cfg(feature = "markdown-editor")]
     pub use crate::widgets::{
-        Completion, CompletionRequest, LinkTarget, MarkdownCommand, MarkdownEditorView,
-        MarkdownHandle, TableAlign, TableCommand, markdown_editor,
+        Completion, CompletionRequest, LinkTarget, MarkdownBlock, MarkdownCommand,
+        MarkdownEditorView, MarkdownHandle, TableAlign, TableCommand, markdown_editor,
     };
     #[allow(deprecated)]
     pub use crate::{

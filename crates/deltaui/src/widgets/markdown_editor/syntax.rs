@@ -573,6 +573,30 @@ fn link(
     Some(end + 1)
 }
 
+/// What a line that is only an embedded picture (or note) shows, and the text for it.
+pub(crate) fn picture(line: &str) -> Option<(LinkTarget, String)> {
+    let line = line.trim();
+    if !line.starts_with("![") {
+        return None;
+    }
+    // Without a text it is no link otherwise, as nothing of it would show.
+    let nameless = line.strip_prefix("![](").map(|rest| format!("![-]({rest}"));
+    let read = nameless.as_deref().unwrap_or(line);
+    let mut look = ParaStyle::default();
+    let mut m = Marks {
+        styles: vec![SpanStyle::default(); read.len()],
+        taken: vec![false; read.len()],
+    };
+    let end = if read.starts_with("![[") {
+        wiki(read, 0, 1, false, &mut m, &mut look)
+    } else {
+        link(read, 0, 1, false, &mut m, &mut look)
+    };
+    let (text, target) = look.links.pop().filter(|_| end == Some(read.len()))?;
+    let text = if nameless.is_some() { "" } else { &read[text] };
+    Some((target, text.to_owned()))
+}
+
 fn angle_url(
     line: &str,
     at: usize,
@@ -800,6 +824,31 @@ mod tests {
             [LinkTarget::Tag("home/garden".into())]
         );
         assert!(links("[[ ]] and [x] and [a](").is_empty());
+    }
+
+    #[test]
+    fn a_picture_is_alone_in_its_line() {
+        let url = |t: &str| LinkTarget::Url(t.into());
+        let wiki = |t: &str| LinkTarget::Wiki {
+            target: t.into(),
+            embed: true,
+        };
+        for (text, expected) in [
+            ("![[a b.png]]", Some((wiki("a b.png"), "a b.png"))),
+            ("  ![[a.png|300]] ", Some((wiki("a.png"), "300"))),
+            ("![x](a_(1).png)", Some((url("a_(1).png"), "x"))),
+            ("![](<a b.png>)", Some((url("a b.png"), ""))),
+            ("![[a.png]] and", None),
+            ("![[a.png]] ![[b.png]]", None),
+            ("see ![[a.png]]", None),
+            ("[[a.png]]", None),
+            ("![^1]", None),
+            ("![", None),
+            ("![](", None),
+        ] {
+            let expected = expected.map(|(l, t)| (l, t.to_owned()));
+            assert_eq!(picture(text), expected, "{text}");
+        }
     }
 
     #[test]

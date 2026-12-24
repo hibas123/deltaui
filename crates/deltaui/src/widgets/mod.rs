@@ -103,8 +103,8 @@ pub use key_value::{KeyValueEditor, key_value_editor};
 pub use kit::*;
 #[cfg(feature = "markdown-editor")]
 pub use markdown_editor::{
-    Completion, CompletionRequest, LinkTarget, MarkdownCommand, MarkdownEditorView, MarkdownHandle,
-    TableAlign, TableCommand, markdown_editor,
+    Completion, CompletionRequest, LinkTarget, MarkdownBlock, MarkdownCommand, MarkdownEditorView,
+    MarkdownHandle, TableAlign, TableCommand, markdown_editor,
 };
 pub use media::{CarouselView, carousel, image_viewer, lightbox};
 pub(crate) use menu::context_menu;

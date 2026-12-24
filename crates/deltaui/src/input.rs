@@ -811,6 +811,10 @@ impl Tree {
                     if self.is_disabled(id) {
                         break;
                     }
+                    // A button in the text of a Markdown editor keeps its press.
+                    if self.node(id).h().text.is_some() && click_target.is_some_and(|t| t != id) {
+                        break;
+                    }
                     if let Some(h) = self.node(id).h().pointer.clone() {
                         let p = mk(self, id, Phase::Down);
                         calls.push(Box::new(move || {

@@ -11,6 +11,11 @@ changes.
 - On Android, keys of a hardware keyboard are no longer lost when they are typed faster than the
   soft keyboard follows: its reports on an older text are merged into the field.
 
+### Added
+
+- `MarkdownEditorView::blocks` shows a view in place of a picture's line or a fenced code block
+  (`MarkdownBlock`). While the caret is in it, the text shows above the view.
+
 ## 0.6.46 - 2026-12-24
 
 ### Fixed

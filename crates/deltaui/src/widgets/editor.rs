@@ -219,8 +219,8 @@ impl Ed {
             pressed: None,
         };
         #[cfg(feature = "markdown-editor")]
-        if cfg.markdown.is_some() {
-            editor.set_markdown(markdown_editor::EditorExt::styler());
+        if let Some(ext) = &cfg.markdown {
+            editor.set_markdown(ext.styler());
         }
         editor.edit_styles().insert(StyleProperty::FontSize(size));
         // A password's history would hold the bullets, not the text.
@@ -677,7 +677,7 @@ pub(crate) fn build_editor(#[allow(unused_mut)] mut cfg: EditorConfig) -> Elemen
     let replaced = Rc::new(std::cell::Cell::new(0u64));
     let ed = Rc::new(RefCell::new(Ed::new(&cfg)));
     #[cfg(feature = "markdown-editor")]
-    let markdown_ext = cfg.markdown.take();
+    let mut markdown_ext = cfg.markdown.take();
     // Set below, once there is a way to edit.
     #[cfg(feature = "markdown-editor")]
     let markdown: Rc<std::cell::OnceCell<Rc<markdown_editor::Attached>>> = Rc::default();
@@ -708,6 +708,32 @@ pub(crate) fn build_editor(#[allow(unused_mut)] mut cfg: EditorConfig) -> Elemen
         t.set_clip(leaf, true);
         leaf
     });
+    #[cfg(feature = "markdown-editor")]
+    let views = markdown_ext
+        .as_mut()
+        .and_then(|ext| ext.blocks.take())
+        .map(|build| Rc::new(markdown_editor::Views::new(build)));
+    #[cfg(feature = "markdown-editor")]
+    let has_views = views.is_some();
+    // The text, and the views of its blocks.
+    #[cfg(feature = "markdown-editor")]
+    let body = views.as_ref().map_or(leaf, |v| {
+        with_tree(|t| {
+            let b = t.new_box(TStyle {
+                display: Display::Flex,
+                flex_grow: 1.0,
+                flex_shrink: 1.0,
+                min_size: Size::zero(),
+                ..Default::default()
+            });
+            // Under the text, whose scroll bar and selection show over them.
+            t.add_child(b, v.layer);
+            t.add_child(b, leaf);
+            b
+        })
+    });
+    #[cfg(not(feature = "markdown-editor"))]
+    let body = leaf;
     let wrapper = with_tree(|t| {
         let w = t.new_box(TStyle {
             display: Display::Flex,
@@ -719,7 +745,7 @@ pub(crate) fn build_editor(#[allow(unused_mut)] mut cfg: EditorConfig) -> Elemen
             },
             ..Default::default()
         });
-        t.add_child(w, leaf);
+        t.add_child(w, body);
         t.set_focusable(w, true);
         t.set_role(
             w,
@@ -737,6 +763,19 @@ pub(crate) fn build_editor(#[allow(unused_mut)] mut cfg: EditorConfig) -> Elemen
         t.set_clip(w, true);
         w
     });
+
+    // After a layout: the views get their places, and the text makes room for them.
+    #[cfg(feature = "markdown-editor")]
+    if let Some(views) = &views {
+        let (ed, shown) = (ed.clone(), views.clone());
+        let hook =
+            crate::tree::add_layout_hook(Rc::new(move || place_blocks(&ed, &shown, wrapper, leaf)));
+        let views = views.clone();
+        deltaui_reactive::on_cleanup(move || {
+            crate::tree::remove_layout_hook(hook);
+            views.dispose();
+        });
+    }
 
     // The placeholder follows its source.
     if let Some(ph) = cfg.placeholder {
@@ -1167,6 +1206,14 @@ pub(crate) fn build_editor(#[allow(unused_mut)] mut cfg: EditorConfig) -> Elemen
         let markdown = markdown.clone();
         Rc::new(move |ev: &KeyboardEvent| {
             if ev.state != KeyState::Down {
+                return false;
+            }
+            // A key for something in the view of a block, which comes by here.
+            #[cfg(feature = "markdown-editor")]
+            if has_views
+                && with_tree(|t| t.window_of(wrapper).and_then(|w| t.win(w).focused))
+                    != Some(wrapper)
+            {
                 return false;
             }
             // While the keyboard composes a word only Enter in a single-line field gets through:
@@ -1662,8 +1709,11 @@ pub(crate) fn build_editor(#[allow(unused_mut)] mut cfg: EditorConfig) -> Elemen
                 e.focused = f;
                 #[cfg(feature = "markdown-editor")]
                 {
-                    let at_caret = f && !e.read_only;
-                    e.editor.show_markup_at_caret(at_caret);
+                    // With views, `place_blocks` hides it again: the focus may stay inside.
+                    if f || !has_views {
+                        let at_caret = f && !e.read_only;
+                        e.editor.show_markup_at_caret(at_caret);
+                    }
                 }
                 e.caret_on = true;
                 if !f {
@@ -1820,6 +1870,91 @@ pub(crate) fn build_editor(#[allow(unused_mut)] mut cfg: EditorConfig) -> Elemen
         crate::input::focus_when_mounted(wrapper, 8);
     }
     Element::new(wrapper)
+}
+
+/// Brings the views of a Markdown editor's blocks in step with its text; whether something has to
+/// be laid out again.
+#[cfg(feature = "markdown-editor")]
+fn place_blocks(
+    ed: &RefCell<Ed>,
+    views: &markdown_editor::Views,
+    wrapper: NodeId,
+    leaf: NodeId,
+) -> bool {
+    let shown = with_tree(|t| {
+        (t.exists(leaf) && t.window_of(leaf).is_some() && t.visible(leaf)).then(|| t.size_of(leaf))
+    });
+    let Some((width, height)) = shown.filter(|(w, _)| *w > 0.0) else {
+        return false;
+    };
+    // A button in a view takes the focus: the text above it stays open, or the button would move
+    // away from under the pointer.
+    let focused = with_tree(|t| {
+        let win = t.window_of(leaf)?;
+        let mut at = t.win(win).focused;
+        while at.is_some_and(|n| n != wrapper) {
+            at = at.and_then(|n| t.parent(n));
+        }
+        at
+    });
+    let refresh = || {
+        let mut e = ed.try_borrow_mut().ok()?;
+        let at_caret = focused.is_some() && !e.read_only;
+        e.editor.show_markup_at_caret(at_caret);
+        e.prepare_layout(Some(width));
+        Some(e)
+    };
+    let Some(e) = refresh() else { return false };
+    let (version, blocks) = e.editor.blocks();
+    let mut changed = views.is_behind(version);
+    if changed {
+        // The app's code may use the editor.
+        let blocks = blocks.to_vec();
+        drop(e);
+        views.update(version, &blocks);
+    } else {
+        drop(e);
+    }
+    let Some(mut e) = refresh() else {
+        return changed;
+    };
+    let blocks = e.editor.blocks().1.to_vec();
+    let mut resized = false;
+    for b in &blocks {
+        let height = views.height(b.id);
+        let bottom = e.editor.block_top(b) + b.height.unwrap_or(0.0);
+        if e.editor.set_block_height(b.id, height) {
+            resized = true;
+            // What is on the screen stays where it is when a picture above it is loaded.
+            if let (Some(old), Some(new)) = (b.height, height)
+                && e.scroll.1 > 0.0
+                && f64::from(bottom) <= e.scroll.1
+            {
+                e.scroll.1 += f64::from(new - old);
+            }
+        }
+    }
+    if resized {
+        e.refresh();
+        changed = true;
+    }
+    for b in &blocks {
+        changed |= views.place(b.id, e.editor.block_top(b));
+    }
+    let total = f64::from(e.editor.height());
+    e.scroll.1 = e.scroll.1.clamp(0.0, (total - f64::from(height)).max(0.0));
+    let scroll = (0.0, e.scroll.1);
+    drop(e);
+    with_tree(|t| {
+        t.set_virtual_extent(views.layer, Some(total));
+        if t.scroll_offset(views.layer) != scroll {
+            t.set_scroll_raw(views.layer, scroll);
+        }
+        if changed {
+            t.invalidate_layout(leaf);
+        }
+    });
+    changed
 }
 
 /// Where the character offset `at` in `old` lands in `new`: before the changed part (or at the

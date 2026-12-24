@@ -13,7 +13,7 @@ use ui_events::keyboard::{Key, KeyboardEvent, NamedKey};
 
 use super::edits::{self, Edit};
 use super::table;
-use super::{Decor, LinkTarget, Styler, TableCommand};
+use super::{Decor, LinkTarget, MarkdownBlock, Styler, TableCommand};
 use crate::theme::{Theme, theme};
 use crate::view::{BaseStyle, Element, IntoText, View, ViewExt};
 use crate::widgets::editor::{EditorConfig, build_editor};
@@ -113,6 +113,30 @@ impl MarkdownEditorView {
     /// the text is still formatted, but every character shows.
     pub fn live_preview(mut self, on: impl IntoReactive<bool> + 'static) -> Self {
         self.ext().live = Some(on.into_reactive().into_fn());
+        self
+    }
+
+    /// Shows a view for a picture or a code block. It takes the place of the text while the caret
+    /// is elsewhere, and is below the text while that is edited. A click that the view has no use
+    /// for goes on to the text. `None` shows the text as without this.
+    ///
+    /// `f` is called once for a block. Its code comes as a signal, so that the view stays while
+    /// the code is edited. Without [live preview](Self::live_preview) there are no such views.
+    ///
+    /// ```no_run
+    /// # use deltaui::prelude::*;
+    /// # fn main() { let _ = {
+    /// # let note = signal(String::new());
+    /// markdown_editor(note).blocks(|block| match block {
+    ///     MarkdownBlock::Code { language, code } if language == "count" => {
+    ///         Some(text(move || format!("{} lines", code.get().lines().count())))
+    ///     }
+    ///     _ => None,
+    /// })
+    /// # }; }
+    /// ```
+    pub fn blocks<V: View>(mut self, f: impl Fn(MarkdownBlock) -> Option<V> + 'static) -> Self {
+        self.ext().blocks = Some(Rc::new(move |b| f(b).map(View::build)));
         self
     }
 
@@ -338,6 +362,7 @@ pub(crate) struct EditorExt {
     handle: Option<MarkdownHandle>,
     on_link: Option<Rc<dyn Fn(LinkTarget)>>,
     complete: Option<Complete>,
+    pub(crate) blocks: Option<super::blocks::Build>,
 }
 
 /// The suggestions that are shown.
@@ -360,8 +385,11 @@ pub(crate) struct Attached {
 }
 
 impl EditorExt {
-    pub(crate) fn styler() -> Styler {
-        Styler::default()
+    pub(crate) fn styler(&self) -> Styler {
+        Styler {
+            blocks: self.blocks.is_some(),
+            ..Default::default()
+        }
     }
 
     /// `live` is called with whether markup is hidden, now and when that changes.

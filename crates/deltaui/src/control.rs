@@ -10,7 +10,7 @@ use crate::tree::*;
 use crate::view::{AnyView, Child, Element, View, ViewExt, bind};
 
 /// Creates a child owner of `parent` (or a root owner if there is none).
-fn child_owner(parent: Option<Owner>) -> Owner {
+pub(crate) fn child_owner(parent: Option<Owner>) -> Owner {
     match parent {
         Some(parent) if !parent.is_disabled_owner() => parent.with(Owner::new),
         _ => Owner::new_root(),

@@ -8,6 +8,7 @@
 //! markup stays in the layout with next to no width, so positions in the text and on the screen
 //! are the same as in any other field.
 
+mod blocks;
 mod edits;
 mod grid;
 mod syntax;
@@ -15,11 +16,15 @@ mod table;
 mod view;
 
 use std::ops::Range;
+use std::rc::Rc;
 
 use parley::{AlignmentOptions, Cursor, IndentOptions, Layout, RangedBuilder, StyleProperty};
 
 use crate::paint_util::BrushIndex;
+pub use blocks::MarkdownBlock;
+pub(crate) use blocks::{Block, Blocks, Source, Views};
 pub(crate) use grid::{Cell, Grid, lay_out};
+pub(crate) use syntax::picture;
 use syntax::{LineState, read_line, read_row};
 pub(crate) use table::RowKind;
 pub use table::{TableAlign, TableCommand};
@@ -172,6 +177,8 @@ pub(crate) struct Styler {
     pub at_caret: bool,
     /// All of them do (no live preview).
     pub everywhere: bool,
+    /// The app has views for blocks.
+    pub blocks: bool,
 }
 
 /// The look of a paragraph and what it was read from.
@@ -247,6 +254,32 @@ pub(crate) fn line_middle(layout: &Layout<BrushIndex>, line: usize) -> f32 {
 impl Look {
     pub(crate) fn active(&self) -> bool {
         self.read.as_ref().is_some_and(|r| r.2)
+    }
+
+    /// The language of the code block this line opens.
+    pub(crate) fn opens_code(&self) -> Option<Rc<str>> {
+        match &self.read.as_ref()? {
+            (LineState::Start | LineState::Text, LineState::Fence { lang, .. }, _) => {
+                Some(lang.clone())
+            }
+            _ => None,
+        }
+    }
+
+    /// Whether this line closes a code block.
+    pub(crate) fn closes_code(&self) -> bool {
+        matches!(
+            self.read,
+            Some((LineState::Fence { .. }, LineState::Text, _))
+        )
+    }
+
+    /// Whether it is ordinary text: no code, front matter or row of a table.
+    pub(crate) fn is_text(&self) -> bool {
+        matches!(
+            self.read,
+            Some((LineState::Start | LineState::Text, LineState::Text, _))
+        ) && self.style.row.is_none()
     }
 
     /// Reads the line if it isn't up to date; returns the state for the next one. `shape` is
