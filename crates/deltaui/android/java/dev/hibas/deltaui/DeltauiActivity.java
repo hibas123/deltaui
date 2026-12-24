@@ -164,8 +164,8 @@ public class DeltauiActivity extends GameActivity {
     }
 
     /** Implemented by the Rust side: the keyboard changed the text, selection or composing. */
-    static native void deltauiImeChanged(String text, int selStart, int selEnd, int composeStart,
-            int composeEnd);
+    static native void deltauiImeChanged(int number, String text, int selStart, int selEnd,
+            int composeStart, int composeEnd);
 
     /** Implemented by the Rust side: an editor action (kind 0) or a context-menu action (1). */
     static native void deltauiImeAction(int kind, int id);
@@ -174,9 +174,9 @@ public class DeltauiActivity extends GameActivity {
     static native void deltauiImeRaw(int kind, String text, int before, int after);
 
     /** Called from the native side: a text field took the focus. */
-    public void deltauiEditorStart(final String text, final int selStart, final int selEnd,
+    public void deltauiEditorStart(final int number, final String text, final int selStart, final int selEnd,
             final int inputType, final int imeOptions) {
-        runOnUiThread(() -> editor.start(text, selStart, selEnd, inputType, imeOptions));
+        runOnUiThread(() -> editor.start(number, text, selStart, selEnd, inputType, imeOptions));
     }
 
     /** Called from the native side: a custom view that takes typed text took the focus. */
@@ -192,9 +192,9 @@ public class DeltauiActivity extends GameActivity {
     }
 
     /** Called from the native side: the focused field changed on its own. */
-    public void deltauiEditorUpdate(final String text, final int selStart, final int selEnd,
+    public void deltauiEditorUpdate(final int number, final String text, final int selStart, final int selEnd,
             final boolean restart) {
-        runOnUiThread(() -> editor.update(text, selStart, selEnd, restart));
+        runOnUiThread(() -> editor.update(number, text, selStart, selEnd, restart));
     }
 
     /** Called from the native side: the field the keyboard edits was tapped. */

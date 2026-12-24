@@ -1529,7 +1529,15 @@ pub fn mirror_input(id: NodeId, value: &str, selection: (u32, u32)) -> bool {
         }
         return false;
     }
-    // The changed part: what is between the common start and the common end.
+    let range = changed_part(&old, value);
+    let inserted = &value[range.start..value.len() - (old.len() - range.end)];
+    (bridge.edit)(range, inserted, sel);
+    true
+}
+
+/// The part of `old` that is different in `value`: what is between the common start and the
+/// common end.
+pub(crate) fn changed_part(old: &str, value: &str) -> std::ops::Range<usize> {
     let prefix = old
         .char_indices()
         .zip(value.chars())
@@ -1550,10 +1558,7 @@ pub fn mirror_input(id: NodeId, value: &str, selection: (u32, u32)) -> bool {
         .take_while(|n| *n <= max_suffix)
         .last()
         .unwrap_or(0);
-    let range = prefix..old.len() - suffix;
-    let inserted = &value[prefix..value.len() - suffix];
-    (bridge.edit)(range, inserted, sel);
-    true
+    prefix..old.len() - suffix
 }
 
 /// The byte offset in `s` of the UTF-16 offset `at` (clamped to the end).

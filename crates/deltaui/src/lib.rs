@@ -56,6 +56,8 @@ pub mod i18n;
 pub mod icons;
 #[doc(hidden)]
 pub mod ime;
+#[cfg(any(target_os = "android", test))]
+mod ime_sync;
 mod open_file;
 pub use ime::{Autofill, Capitalize, InputKind};
 mod damage;

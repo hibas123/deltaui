@@ -854,7 +854,9 @@ pub(crate) fn take_ime_wanted() -> Option<Option<crate::ime::Keyboard>> {
 pub(crate) enum ImeEvent {
     /// The keyboard's copy of the field is now `text`, with the selection and the composing
     /// region (UTF-16 offsets; the region -1 when none).
+    /// `number`: the text sent to it that it changed (see `ime_sync`).
     Changed {
+        number: i32,
         text: String,
         selection: (i32, i32),
         composing: (i32, i32),
@@ -892,6 +894,7 @@ fn push_ime_event(event: ImeEvent) {
 extern "system" fn ime_changed(
     mut env: jni::JNIEnv<'_>,
     _class: jni::objects::JClass<'_>,
+    number: jni::sys::jint,
     text: jni::objects::JString<'_>,
     sel_start: jni::sys::jint,
     sel_end: jni::sys::jint,
@@ -900,6 +903,7 @@ extern "system" fn ime_changed(
 ) {
     let text: String = env.get_string(&text).map(Into::into).unwrap_or_default();
     push_ime_event(ImeEvent::Changed {
+        number,
         text,
         selection: (sel_start, sel_end),
         composing: (compose_start, compose_end),
@@ -937,7 +941,12 @@ extern "system" fn ime_action(
 
 /// Starts the keyboard's session for a text field with this text and selection (UTF-16
 /// offsets).
-pub(crate) fn editor_start(text: &str, selection: (i32, i32), keyboard: crate::ime::Keyboard) {
+pub(crate) fn editor_start(
+    number: i32,
+    text: &str,
+    selection: (i32, i32),
+    keyboard: crate::ime::Keyboard,
+) {
     use jni::objects::JValue;
     let (input_type, options) = editor_info(keyboard);
     with_activity(|env, activity| {
@@ -945,8 +954,9 @@ pub(crate) fn editor_start(text: &str, selection: (i32, i32), keyboard: crate::i
         env.call_method(
             activity,
             "deltauiEditorStart",
-            "(Ljava/lang/String;IIII)V",
+            "(ILjava/lang/String;IIII)V",
             &[
+                JValue::Int(number),
                 JValue::Object(&text),
                 JValue::Int(selection.0),
                 JValue::Int(selection.1),
@@ -982,15 +992,16 @@ pub(crate) fn editor_stop() {
 }
 
 /// The focused field changed on its own; `restart`: the keyboard starts over.
-pub(crate) fn editor_update(text: &str, selection: (i32, i32), restart: bool) {
+pub(crate) fn editor_update(number: i32, text: &str, selection: (i32, i32), restart: bool) {
     use jni::objects::JValue;
     with_activity(|env, activity| {
         let text = env.new_string(text)?;
         env.call_method(
             activity,
             "deltauiEditorUpdate",
-            "(Ljava/lang/String;IIZ)V",
+            "(ILjava/lang/String;IIZ)V",
             &[
+                JValue::Int(number),
                 JValue::Object(&text),
                 JValue::Int(selection.0),
                 JValue::Int(selection.1),
@@ -1202,7 +1213,7 @@ pub(crate) fn register_incoming_callback() {
                     },
                     NativeMethod {
                         name: "deltauiImeChanged".into(),
-                        sig: "(Ljava/lang/String;IIII)V".into(),
+                        sig: "(ILjava/lang/String;IIII)V".into(),
                         fn_ptr: ime_changed as *mut std::ffi::c_void,
                     },
                     NativeMethod {

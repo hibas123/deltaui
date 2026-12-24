@@ -36,6 +36,8 @@ final class DeltauiEditor extends View {
     private final InputMethodManager imm;
     /** GameActivity's surface: while a field is edited it can't take the focus (see start). */
     private final View surface;
+    /** The native side's number for the text it sent last; reports say which one they changed. */
+    private int number;
     private boolean active;
     private boolean raw;
     private int inputType = InputType.TYPE_CLASS_TEXT;
@@ -59,7 +61,8 @@ final class DeltauiEditor extends View {
     }
 
     /** A text field took the focus: the keyboard starts a new session for it and comes up. */
-    void start(String value, int selStart, int selEnd, int type, int options) {
+    void start(int number, String value, int selStart, int selEnd, int type, int options) {
+        this.number = number;
         raw = false;
         begin(value, selStart, selEnd, type, options);
     }
@@ -126,10 +129,11 @@ final class DeltauiEditor extends View {
      * The field changed on its own: the keyboard gets the new text and selection. {@code restart}:
      * the keyboard starts over (it must forget the word it composed).
      */
-    void update(String value, int selStart, int selEnd, boolean restart) {
+    void update(int number, String value, int selStart, int selEnd, boolean restart) {
         if (!active || raw) {
             return;
         }
+        this.number = number;
         boolean same = text.toString().equals(value);
         if (!same || restart) {
             replace(value, selStart, selEnd);
@@ -174,7 +178,7 @@ final class DeltauiEditor extends View {
     }
 
     private void report() {
-        DeltauiActivity.deltauiImeChanged(text.toString(), Selection.getSelectionStart(text),
+        DeltauiActivity.deltauiImeChanged(number, text.toString(), Selection.getSelectionStart(text),
                 Selection.getSelectionEnd(text), BaseInputConnection.getComposingSpanStart(text),
                 BaseInputConnection.getComposingSpanEnd(text));
     }

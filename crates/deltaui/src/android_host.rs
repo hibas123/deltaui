@@ -724,6 +724,7 @@ impl Host {
             changed = true;
             match event {
                 ImeEvent::Changed {
+                    number,
                     text,
                     selection,
                     composing,
@@ -732,17 +733,27 @@ impl Host {
                     if self.editor.raw {
                         continue;
                     }
-                    self.editor.composing = composing.0 >= 0 && composing.1 > composing.0;
-                    let Some(node) = self.editor.node else {
+                    let Some((node, bridge)) = self.editor.node.and_then(input::text_bridge) else {
                         continue;
                     };
                     let selection = (selection.0.max(0) as u32, selection.1.max(0) as u32);
-                    input::mirror_input(node, &text, selection);
+                    // Hardware keys may have changed the field since: they are kept.
+                    let current = (bridge.text)();
+                    let texts = &mut self.editor.texts;
+                    let latest = texts.is_latest(number);
+                    if let Some((value, selection)) =
+                        texts.reported(number, &text, selection, &current)
+                    {
+                        input::mirror_input(node, &value, selection);
+                    }
+                    if !latest {
+                        // It gets a newer text, which is on its way.
+                        continue;
+                    }
+                    self.editor.composing = composing.0 >= 0 && composing.1 > composing.0;
                     // The field took the text as it is: nothing to send back (it would disturb
                     // the keyboard's own state of the word).
-                    if let Some((_, bridge)) = input::text_bridge(node)
-                        && (bridge.text)() == text
-                    {
+                    if (bridge.text)() == text {
                         self.editor.synced = bridge.revision.get();
                     }
                     self.editor.keyboard_text = text;
@@ -828,7 +839,9 @@ impl Host {
                     self.editor.wanted = None;
                     let text = (bridge.text)();
                     let selection = utf16_selection(&text, (bridge.selection)());
-                    crate::android::editor_start(&text, selection, keyboard);
+                    self.editor.texts.clear();
+                    let number = self.editor.texts.sent(&text);
+                    crate::android::editor_start(number, &text, selection, keyboard);
                     crate::android::take_ime_restart();
                     self.editor.node = Some(node);
                     self.editor.raw = false;
@@ -880,7 +893,8 @@ impl Host {
                         if restart {
                             self.editor.composing = false;
                         }
-                        crate::android::editor_update(&text, selection, restart);
+                        let number = self.editor.texts.sent(&text);
+                        crate::android::editor_update(number, &text, selection, restart);
                         self.editor.keyboard_text = text;
                     }
                 }
@@ -1233,6 +1247,8 @@ struct Editor {
     raw: bool,
     /// The field's revision the keyboard has seen.
     synced: u64,
+    /// The texts sent to the keyboard that it may still answer to.
+    texts: crate::ime_sync::KeyboardTexts,
     /// The keyboard's text as it last said or was told.
     keyboard_text: String,
     /// The keyboard is composing a word.

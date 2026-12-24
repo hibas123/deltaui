@@ -4,6 +4,13 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## Unreleased
+
+### Fixed
+
+- On Android, keys of a hardware keyboard are no longer lost when they are typed faster than the
+  soft keyboard follows: its reports on an older text are merged into the field.
+
 ## 0.6.46 - 2026-12-24
 
 ### Fixed
