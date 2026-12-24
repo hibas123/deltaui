@@ -9,7 +9,7 @@
 use std::collections::VecDeque;
 use std::ops::Range;
 
-use crate::input::{byte_to_utf16, changed_part, utf16_to_byte};
+use crate::input::{byte_to_utf16, changed_part};
 
 #[derive(Default)]
 pub(crate) struct KeyboardTexts {
@@ -38,13 +38,14 @@ impl KeyboardTexts {
     }
 
     /// The keyboard made `text` with this selection (UTF-16) of the text `number`, while the
-    /// field has `current`. Returns what the field shall have, or `None` if it stays.
+    /// field has `current` with its selection (bytes). Returns what the field shall have, or `None` if it stays.
     pub fn reported(
         &mut self,
         number: i32,
         text: &str,
         selection: (u32, u32),
         current: &str,
+        current_selection: (usize, usize),
     ) -> Option<(String, (u32, u32))> {
         let at = self.known.iter().position(|(n, _)| *n == number)?;
         self.known.drain(..at);
@@ -72,19 +73,19 @@ impl KeyboardTexts {
         .max(start);
         let mut merged = current.to_owned();
         merged.replace_range(start..end, typed);
-        let place = |at: u32| {
-            let at = utf16_to_byte(text, at);
-            let to = if at < theirs.start {
-                moved(at, &ours, ours_len)
-            } else if at <= theirs.start + typed.len() {
-                start + (at - theirs.start)
+        // The field's caret is where the last key put it (behind a line break, say): it only
+        // moves with what the keyboard changed.
+        let place = |at: usize| {
+            let to = if at < start || (at == start && start < end) {
+                at
+            } else if at < end {
+                start + typed.len()
             } else {
-                let in_base = at - typed.len() + theirs.len();
-                moved(in_base, &ours, ours_len) + typed.len() - (end - start)
+                at - (end - start) + typed.len()
             };
             byte_to_utf16(&merged, to)
         };
-        let selection = (place(selection.0), place(selection.1));
+        let selection = (place(current_selection.0), place(current_selection.1));
         Some((merged, selection))
     }
 }
@@ -109,9 +110,9 @@ mod tests {
     fn a_report_on_the_same_text_is_taken_as_it_is() {
         let mut k = KeyboardTexts::default();
         let n = k.sent("ab");
-        let got = k.reported(n, "abc", (3, 3), "ab");
+        let got = k.reported(n, "abc", (3, 3), "ab", (2, 2));
         assert_eq!(got, Some(("abc".into(), (3, 3))));
-        let got = k.reported(n, "abc", (1, 1), "abc");
+        let got = k.reported(n, "abc", (1, 1), "abc", (3, 3));
         assert_eq!(got, Some(("abc".into(), (1, 1))));
     }
 
@@ -121,17 +122,17 @@ mod tests {
         k.sent("a");
         let two = k.sent("ab");
         // The keyboard answers to "ab" while the field is at "abc" already.
-        assert_eq!(k.reported(two, "ab", (2, 2), "abc"), None);
+        assert_eq!(k.reported(two, "ab", (2, 2), "abc", (3, 3)), None);
         // It is behind and corrects the word.
-        let got = k.reported(two, "Ab", (2, 2), "abc");
+        let got = k.reported(two, "Ab", (2, 2), "abc", (3, 3));
         assert_eq!(got.unwrap().0, "Abc");
         // Both typed at the same place.
         let n = k.sent("abc");
-        let got = k.reported(n, "abcü", (4, 4), "abcd");
+        let got = k.reported(n, "abcü", (4, 4), "abcd", (4, 4));
         assert_eq!(got, Some(("abcdü".into(), (5, 5))));
         // What it deleted goes, what was typed behind it stays.
         let n = k.sent("one two");
-        let got = k.reported(n, "one ", (4, 4), "one two!");
+        let got = k.reported(n, "one ", (4, 4), "one two!", (8, 8));
         assert_eq!(got.unwrap().0, "one !");
     }
 
@@ -139,8 +140,12 @@ mod tests {
     fn a_selection_moves_with_the_text() {
         let mut k = KeyboardTexts::default();
         let n = k.sent("ä end");
-        let got = k.reported(n, "ä End", (5, 5), "ä the end");
-        assert_eq!(got, Some(("ä the End".into(), (9, 9))));
+        let got = k.reported(n, "ä End", (5, 5), "ä the end", (7, 7));
+        assert_eq!(got, Some(("ä the End".into(), (6, 6))));
+        // Enter, which made the keyboard correct the last word: the caret stays in the new line.
+        let n = k.sent("graph td");
+        let got = k.reported(n, "graph Tee", (9, 9), "graph td\n", (9, 9));
+        assert_eq!(got, Some(("graph Tee\n".into(), (10, 10))));
     }
 
     #[test]
@@ -149,7 +154,7 @@ mod tests {
         let old = k.sent("old");
         k.clear();
         let new = k.sent("new");
-        assert_eq!(k.reported(old, "older", (5, 5), "new"), None);
+        assert_eq!(k.reported(old, "older", (5, 5), "new", (3, 3)), None);
         assert!(k.is_latest(new) && !k.is_latest(old));
     }
 }

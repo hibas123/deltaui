@@ -739,10 +739,11 @@ impl Host {
                     let selection = (selection.0.max(0) as u32, selection.1.max(0) as u32);
                     // Hardware keys may have changed the field since: they are kept.
                     let current = (bridge.text)();
+                    let caret = (bridge.selection)();
                     let texts = &mut self.editor.texts;
                     let latest = texts.is_latest(number);
                     if let Some((value, selection)) =
-                        texts.reported(number, &text, selection, &current)
+                        texts.reported(number, &text, selection, &current, caret)
                     {
                         input::mirror_input(node, &value, selection);
                     }
