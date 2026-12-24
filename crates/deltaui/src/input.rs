@@ -476,6 +476,9 @@ impl Tree {
                 return None;
             }
             let handlers = node.h();
+            if handlers.own_scroll.as_ref().is_some_and(|f| f(self)) {
+                return Some(id);
+            }
             if handlers.pointer.is_some() && !node.touch_scroll_through {
                 return None;
             }
@@ -484,6 +487,13 @@ impl Tree {
             drag_blocked |= node.block && !is_scroll_area;
         }
         None
+    }
+
+    /// The handler that scrolls `id`, if it does that itself.
+    pub(crate) fn own_scroll_handler(&self, id: NodeId) -> Option<WheelFn> {
+        let handlers = self.node(id).h();
+        handlers.own_scroll.as_ref()?;
+        handlers.wheel.clone()
     }
 
     /// Scrolls `area` with a finger that moved by (dx, dy): the content follows the finger.
@@ -539,9 +549,10 @@ impl Tree {
         self.mods = ev.mods;
         let (x, y) = (ev.x, ev.y);
         let hit = self.hit(win, x, y);
-        if ev.phase == Phase::Down {
-            self.win_mut(win).fling = None;
-        }
+        let glided = (ev.phase == Phase::Down)
+            .then(|| self.win_mut(win).fling.take())
+            .flatten()
+            .map(|f| f.area());
         // Scroll bar thumbs: pressing the bar of a scroll area grabs it.
         match ev.phase {
             Phase::Down if ev.button == 0 => {
@@ -583,14 +594,19 @@ impl Tree {
                         calls.push(Box::new(move || crate::widgets::touch::pull_end(area)));
                     }
                     if let Some(area) = self.touch_scroll_area(hit) {
+                        // A finger that stops a gliding text isn't a tap in it.
+                        let stops = glided == Some(area) && self.own_scroll_handler(area).is_some();
                         self.touch_scroll = Some(TouchScroll {
                             id: ev.id,
                             area,
                             start: (x, y),
                             last: (x, y),
-                            moved: false,
+                            moved: stops,
                             samples: Vec::new(),
                         });
+                        if stops {
+                            return calls;
+                        }
                         crate::widgets::touch::pull_begin(area);
                     }
                 }
@@ -600,7 +616,11 @@ impl Tree {
                         // A drag along an axis the area can't scroll on belongs to whatever
                         // gesture is around it (a pager that swipes between pages).
                         let (dx, dy) = ((x - ts.start.0).abs(), (y - ts.start.1).abs());
-                        let (mx, my) = self.scroll_max(ts.area);
+                        let (mx, my) = if self.own_scroll_handler(ts.area).is_some() {
+                            (0.0, f64::INFINITY)
+                        } else {
+                            self.scroll_max(ts.area)
+                        };
                         if dx > dy {
                             mx <= 0.5
                         } else {
@@ -633,7 +653,13 @@ impl Tree {
                         if ts.samples.len() > 6 {
                             ts.samples.remove(0);
                         }
-                        self.drag_scroll(ts.area, dx, dy);
+                        if let Some(scroll) = self.own_scroll_handler(ts.area) {
+                            calls.push(Box::new(move || {
+                                scroll(-dx, -dy);
+                            }));
+                        } else {
+                            self.drag_scroll(ts.area, dx, dy);
+                        }
                         self.touch_scroll = Some(ts);
                         return calls;
                     }
@@ -781,7 +807,15 @@ impl Tree {
                     // The word being composed is part of the text before the button acts on it.
                     calls.push(Box::new(move || end_composition(field)));
                 }
-                let keep = keep_typing || chain.iter().any(|i| self.node(*i).keep_focus);
+                // What a finger may be about to scroll takes the focus itself when it is a tap:
+                // otherwise the keyboard would come up with every scrolling.
+                let scrolls = target.is_some()
+                    && self.touch_scroll.as_ref().is_some_and(|s| {
+                        s.id == ev.id
+                            && Some(s.area) == target
+                            && self.own_scroll_handler(s.area).is_some()
+                    });
+                let keep = keep_typing || scrolls || chain.iter().any(|i| self.node(*i).keep_focus);
                 if !keep {
                     self.set_focus_inner(win, target, &mut calls);
                     // A tap on a button doesn't leave a focus ring on it (text fields keep theirs).

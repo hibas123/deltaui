@@ -10,6 +10,10 @@ changes.
 
 - On Android, keys of a hardware keyboard are no longer lost when they are typed faster than the
   soft keyboard follows: its reports on an older text are merged into the field.
+- A finger scrolls text areas and the Markdown editor when their text is longer than they are. There
+  the caret and the keyboard come with a tap, no longer when the finger goes down.
+- Ticking a task in the Markdown editor no longer scrolls to the caret.
+- Text in SVGs shows on Android: it finds the system's fonts.
 
 ### Added
 

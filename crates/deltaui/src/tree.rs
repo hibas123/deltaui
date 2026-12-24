@@ -152,6 +152,10 @@ pub struct Handlers {
     /// Sets the node's number (a screen reader's increment, decrement or new value); see
     /// [`NumericValue`].
     pub set_number: Option<Rc<dyn Fn(f64)>>,
+    /// It scrolls its content itself, with its wheel handler (a text area): whether there is
+    /// anything to scroll. Asked while the tree is borrowed. A finger scrolls it like a scroll
+    /// area, and gives it the focus with a tap, not when it goes down.
+    pub(crate) own_scroll: Option<Rc<dyn Fn(&Tree) -> bool>>,
 }
 
 /// Access to a node's handlers from [`Tree::handlers_mut`]. When it goes away, every handler
@@ -2769,10 +2773,16 @@ pub fn remove_layout_hook(id: u64) {
 
 /// Advances kinetic scrolling once before laying out a frame. A moving list needs another frame.
 pub(crate) fn prepare_frame(win: WinId) -> bool {
-    let gliding = with_tree(|t| {
-        let fling = crate::widgets::touch::advance_fling(t, win);
-        crate::smooth_scroll::advance(t, win) | fling
+    let (gliding, own) = with_tree(|t| {
+        let (fling, own) = crate::widgets::touch::advance_fling(t, win);
+        (crate::smooth_scroll::advance(t, win) | fling, own)
     });
+    // What scrolls itself does it outside the tree, and says when it is at its end.
+    if let Some((scroll, dx, dy)) = own
+        && !scroll(dx, dy)
+    {
+        with_tree(|t| t.win_mut(win).fling = None);
+    }
     settle(win);
     gliding
 }

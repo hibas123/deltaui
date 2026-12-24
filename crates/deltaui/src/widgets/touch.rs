@@ -207,9 +207,23 @@ pub(crate) struct Fling {
     last: Instant,
 }
 
-pub(crate) fn advance_fling(t: &mut crate::tree::Tree, win: crate::tree::WinId) -> bool {
+impl Fling {
+    pub(crate) fn area(&self) -> NodeId {
+        self.area
+    }
+}
+
+/// How far something that scrolls itself is to go now.
+type OwnStep = (crate::tree::WheelFn, f64, f64);
+
+/// Moves what glides in `win`. Returns whether it goes on, and the step of something that scrolls
+/// itself, which the caller makes outside the tree.
+pub(crate) fn advance_fling(
+    t: &mut crate::tree::Tree,
+    win: crate::tree::WinId,
+) -> (bool, Option<OwnStep>) {
     let Some(mut fling) = t.win_mut(win).fling.take() else {
-        return false;
+        return (false, None);
     };
     let area = fling.area;
     if !t.exists(area)
@@ -217,7 +231,7 @@ pub(crate) fn advance_fling(t: &mut crate::tree::Tree, win: crate::tree::WinId) 
         || t.bar_drag.is_some()
         || t.node(area).scroll.1 < 0.0
     {
-        return false;
+        return (false, None);
     }
     let now = Instant::now();
     let dt = now.duration_since(fling.last).as_secs_f64().min(0.05);
@@ -225,15 +239,21 @@ pub(crate) fn advance_fling(t: &mut crate::tree::Tree, win: crate::tree::WinId) 
     let change = (-FLING_DAMPING * dt).exp_m1();
     // Integrate the decaying velocity so the distance doesn't depend on the refresh rate.
     let travel = -change / FLING_DAMPING;
-    if dt > 0.0 && !t.scroll_by(area, -vx * travel, -vy * travel) {
-        return false;
+    let (dx, dy) = (-vx * travel, -vy * travel);
+    let own = t.own_scroll_handler(area).map(|scroll| (scroll, dx, dy));
+    if dt <= 0.0 {
+        t.win_mut(win).fling = Some(fling);
+        return (true, None);
+    }
+    if own.is_none() && !t.scroll_by(area, dx, dy) {
+        return (false, None);
     }
     let decay = 1.0 + change;
     fling.velocity = (vx * decay, vy * decay);
     if fling.velocity.0.hypot(fling.velocity.1) < 30.0 {
-        return false;
+        return (false, own);
     }
     fling.last = now;
     t.win_mut(win).fling = Some(fling);
-    true
+    (true, own)
 }

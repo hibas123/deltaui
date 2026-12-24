@@ -151,6 +151,8 @@ struct Ed {
     /// Counts presses, to tell a long press timer which press it was started for.
     press_seq: u32,
     press_at: Option<(f64, f64)>,
+    /// A finger went down on text that scrolls: only a tap sets the caret.
+    tap_waits: bool,
     /// The scroll bar's thumb is being dragged: where along it the pointer holds it.
     bar_drag: Option<f64>,
     /// Where the press is, in the editor's own coordinates.
@@ -205,6 +207,7 @@ impl Ed {
             drag_fixed: None,
             press_seq: 0,
             press_at: None,
+            tap_waits: false,
             bar_drag: None,
             press_pos: (0.0, 0.0),
             size: (0.0, 0.0),
@@ -1499,11 +1502,19 @@ pub(crate) fn build_editor(#[allow(unused_mut)] mut cfg: EditorConfig) -> Elemen
                     }
                     Phase::Up | Phase::Cancel => {
                         if let Some((hit, range, ..)) = state.pressed.take() {
+                            let check = matches!(hit, markdown_editor::Hit::Check);
+                            let scroll = state.scroll;
                             drop(state);
                             if e.phase == Phase::Up
                                 && let Some(m) = markdown.get()
                             {
                                 m.activate(hit, range);
+                                // The caret may be far from the box: what was ticked stays in
+                                // sight.
+                                if check {
+                                    ed.borrow_mut().scroll = scroll;
+                                    touch(leaf, false);
+                                }
                             }
                             return true;
                         }
@@ -1615,11 +1626,13 @@ pub(crate) fn build_editor(#[allow(unused_mut)] mut cfg: EditorConfig) -> Elemen
                                 });
                                 e.touch_mode = true;
                             }
+                            crate::input::focus(wrapper);
                             after(false, true);
                             touch_ui.show_menu(true);
                         });
                     }
-                    if state.editor.is_composing() {
+                    state.tap_waits = e.touch && count == 1 && state.bar().is_some();
+                    if state.editor.is_composing() || state.tap_waits {
                         return true;
                     }
                     let w = state.size.0 as f32;
@@ -1632,6 +1645,9 @@ pub(crate) fn build_editor(#[allow(unused_mut)] mut cfg: EditorConfig) -> Elemen
                         _ => d.move_to_point(px, py),
                     });
                     drop(state);
+                    if e.touch {
+                        crate::input::focus(wrapper);
+                    }
                     after(false, true);
                     if e.touch && count == 2 {
                         touch_ui.show_menu(true);
@@ -1662,7 +1678,14 @@ pub(crate) fn build_editor(#[allow(unused_mut)] mut cfg: EditorConfig) -> Elemen
                     {
                         state.touch_mode = true;
                         state.press_at = None;
+                        if std::mem::take(&mut state.tap_waits) && !state.editor.is_composing() {
+                            let w = state.size.0 as f32;
+                            state.prepare_layout(Some(w));
+                            let (px, py) = (state.press_pos.0 as f32, state.press_pos.1 as f32);
+                            state.with_driver(|d| d.move_to_point(px, py));
+                        }
                         drop(state);
+                        crate::input::focus(wrapper);
                         after(false, true);
                         return true;
                     }
@@ -1676,6 +1699,7 @@ pub(crate) fn build_editor(#[allow(unused_mut)] mut cfg: EditorConfig) -> Elemen
 
     let wheel: WheelFn = {
         let ed = ed.clone();
+        let refresh_cell = refresh_cell.clone();
         Rc::new(move |dx: f64, dy: f64| {
             let mut e = ed.borrow_mut();
             let before = e.scroll;
@@ -1691,7 +1715,11 @@ pub(crate) fn build_editor(#[allow(unused_mut)] mut cfg: EditorConfig) -> Elemen
                     .clamp(0.0, (full - e.size.0 + 2.0).max(0.0));
             }
             let moved = e.scroll != before;
+            let handles = moved && e.touch_mode;
             drop(e);
+            if handles && let Some(refresh) = refresh_cell.borrow().clone() {
+                refresh();
+            }
             if moved {
                 touch(leaf, false);
             }
@@ -1772,7 +1800,15 @@ pub(crate) fn build_editor(#[allow(unused_mut)] mut cfg: EditorConfig) -> Elemen
     };
 
     with_tree(|t| {
+        let ed = ed.clone();
         let mut h = t.handlers_mut(wrapper);
+        h.own_scroll = Some(Rc::new(move |t: &crate::tree::Tree| {
+            ed.try_borrow_mut().is_ok_and(|mut e| {
+                let (w, h) = t.size_of(leaf);
+                e.size = (f64::from(w), f64::from(h));
+                e.bar().is_some()
+            })
+        }));
         h.key = Some(key);
         h.pointer = Some(pointer);
         h.wheel = Some(wheel);
