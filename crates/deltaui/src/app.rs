@@ -307,6 +307,10 @@ impl App {
         }
         RENDERER.store(self.renderer as u8, Ordering::Relaxed);
         crate::notifications::set_app_name(&self.title);
+        #[cfg(windows)]
+        if let Some(id) = &self.app_id {
+            crate::notifications::set_app_id(id);
+        }
         VSYNC.store(self.vsync, Ordering::Relaxed);
         // Headless screenshot mode, e.g. for docs and CI:
         // `DELTAUI_SCREENSHOT=out.png cargo run --example todo --features testing`

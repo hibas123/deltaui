@@ -1,5 +1,5 @@
-//! System notifications: Android, the Linux desktop (the freedesktop notification service) and
-//! the web (the Notification API). Windows and macOS return
+//! System notifications: Android, the Linux desktop (the freedesktop notification service),
+//! Windows (toasts) and the web (the Notification API). macOS returns
 //! [`Error::Unsupported`](crate::Error::Unsupported) for now.
 //!
 //! ```no_run
@@ -20,6 +20,12 @@
 //! notification brings the app back. Browsers ask too, and only while the person is doing
 //! something on the page (call [`request_notification_permission`] from a click). On Linux no
 //! permission is needed; notifications are allowed when a notification service runs.
+//!
+//! On Windows they are allowed unless the person turned them off in the system's settings.
+//! Windows shows them only for apps it knows, so the first one adds the app to the person's
+//! registry (`HKEY_CURRENT_USER\\Software\\Classes\\AppUserModelId`), under
+//! [`App::app_id`](crate::App::app_id) or else the title, and with the title as its name. A click
+//! on one brings the main window to the front, while the app runs.
 
 /// A notification.
 #[derive(Clone, Debug)]
@@ -35,6 +41,7 @@
                 target_arch = "wasm32"
             ))
         ),
+        windows,
         target_arch = "wasm32"
     )),
     allow(dead_code)
@@ -74,6 +81,7 @@ impl Notification {
     not(any(
         target_os = "android",
         target_arch = "wasm32",
+        windows,
         all(unix, not(any(target_os = "macos", target_os = "ios")))
     )),
     allow(clippy::needless_bool)
@@ -96,6 +104,8 @@ pub fn notifications_allowed() -> bool {
     return linux::available();
     #[cfg(target_arch = "wasm32")]
     return web::permission() == web_sys::NotificationPermission::Granted;
+    #[cfg(windows)]
+    return toasts::allowed();
     #[cfg(not(any(
         target_os = "android",
         all(
@@ -107,6 +117,7 @@ pub fn notifications_allowed() -> bool {
                 target_arch = "wasm32"
             ))
         ),
+        windows,
         target_arch = "wasm32"
     )))]
     false
@@ -182,6 +193,13 @@ pub fn notify(notification: Notification) -> Result<(), crate::Error> {
         }
         web::show(&notification)
     }
+    #[cfg(windows)]
+    {
+        if !notifications_allowed() {
+            return Err(crate::Error::PermissionDenied);
+        }
+        toasts::send(toasts::Request::Show(notification))
+    }
     #[cfg(not(any(
         target_os = "android",
         all(
@@ -193,6 +211,7 @@ pub fn notify(notification: Notification) -> Result<(), crate::Error> {
                 target_arch = "wasm32"
             ))
         ),
+        windows,
         target_arch = "wasm32"
     )))]
     {
@@ -225,6 +244,8 @@ pub fn cancel_notification(id: i32) {
     }
     #[cfg(target_arch = "wasm32")]
     web::close(id);
+    #[cfg(windows)]
+    let _ = toasts::send(toasts::Request::Close(id));
     #[cfg(not(any(
         target_os = "android",
         all(
@@ -236,6 +257,7 @@ pub fn cancel_notification(id: i32) {
                 target_arch = "wasm32"
             ))
         ),
+        windows,
         target_arch = "wasm32"
     )))]
     let _ = id;
@@ -266,6 +288,15 @@ static APP_NAME: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 /// The name notifications are sent under (the main window's title).
 pub(crate) fn set_app_name(name: &str) {
     let _ = APP_NAME.set(name.to_string());
+}
+
+/// What [`App::app_id`](crate::App::app_id) says, for the notifications of Windows.
+#[cfg(windows)]
+static APP_ID: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+#[cfg(windows)]
+pub(crate) fn set_app_id(id: &str) {
+    let _ = APP_ID.set(id.to_string());
 }
 
 /// The freedesktop notification service (`org.freedesktop.Notifications`), on a thread of its
@@ -375,6 +406,211 @@ mod linux {
             }
         }
         Ok(())
+    }
+}
+
+/// What goes into a Windows notification.
+#[cfg(any(windows, test))]
+mod toast {
+    /// The id Windows knows the app by: `id`, or else `name`, without what an id can't have.
+    pub(super) fn app_id(id: Option<&str>, name: &str) -> String {
+        let clean = |s: &str| -> String {
+            s.chars()
+                .filter(|c| c.is_alphanumeric() || matches!(c, '.' | '-' | '_'))
+                .take(64)
+                .collect()
+        };
+        id.into_iter()
+            .chain([name])
+            .map(clean)
+            .find(|id| !id.is_empty())
+            .unwrap_or_else(|| "DeltaUI.App".into())
+    }
+
+    pub(super) fn xml(title: &str, body: &str) -> String {
+        let mut xml = String::from(r#"<toast><visual><binding template="ToastGeneric"><text>"#);
+        escape(title, &mut xml);
+        xml.push_str("</text>");
+        if !body.is_empty() {
+            xml.push_str("<text>");
+            escape(body, &mut xml);
+            xml.push_str("</text>");
+        }
+        xml.push_str("</binding></visual></toast>");
+        xml
+    }
+
+    fn escape(text: &str, xml: &mut String) {
+        for c in text.chars() {
+            match c {
+                '&' => xml.push_str("&amp;"),
+                '<' => xml.push_str("&lt;"),
+                '>' => xml.push_str("&gt;"),
+                '\n' | '\t' => xml.push(c),
+                // XML has no way to write these.
+                '\u{fffe}' | '\u{ffff}' => {}
+                c if c.is_control() => {}
+                c => xml.push(c),
+            }
+        }
+    }
+
+    #[test]
+    fn toasts_hold_any_text() {
+        assert_eq!(
+            xml("a < b & c", "x\u{0}y\nz"),
+            "<toast><visual><binding template=\"ToastGeneric\"><text>a &lt; b &amp; c</text>\
+             <text>xy\nz</text></binding></visual></toast>"
+        );
+        assert!(!xml("title", "").contains("<text></text>"));
+    }
+
+    #[test]
+    fn an_app_id_has_no_spaces_or_separators() {
+        assert_eq!(app_id(Some("org.example.App"), "App"), "org.example.App");
+        assert_eq!(app_id(None, "My App \\ 2"), "MyApp2");
+        assert_eq!(app_id(Some(" "), "Notes"), "Notes");
+        assert_eq!(app_id(None, "!"), "DeltaUI.App");
+    }
+}
+
+/// The toasts of Windows, on a thread of their own: the calls go to another process and never
+/// wait on the UI thread.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+mod toasts {
+    use std::collections::HashMap;
+    use std::sync::mpsc::{Receiver, Sender, channel};
+    use std::sync::{Mutex, OnceLock};
+
+    use deltaui_reactive::UiDispatcher;
+    use windows::Data::Xml::Dom::XmlDocument;
+    use windows::Foundation::TypedEventHandler;
+    use windows::UI::Notifications::{
+        NotificationSetting, ToastNotification, ToastNotificationManager, ToastNotifier,
+    };
+    use windows::Win32::System::Registry::{HKEY_CURRENT_USER, REG_SZ, RegSetKeyValueW};
+    use windows::core::{HSTRING, Result};
+
+    use super::{Notification, toast};
+
+    pub(super) enum Request {
+        Show(Notification),
+        Close(i32),
+    }
+
+    /// Sets the app's toasts apart from others it may show.
+    const GROUP: &str = "deltaui";
+
+    /// The app's id, which Windows knows from here on.
+    fn app() -> &'static HSTRING {
+        static ID: OnceLock<HSTRING> = OnceLock::new();
+        ID.get_or_init(|| {
+            let name = super::APP_NAME.get().map_or("", String::as_str);
+            let id = toast::app_id(super::APP_ID.get().map(String::as_str), name);
+            let shown = if name.is_empty() { &id } else { name };
+            let value: Vec<u16> = shown.encode_utf16().chain([0]).collect();
+            let key = HSTRING::from(format!(r"Software\Classes\AppUserModelId\{id}"));
+            // SAFETY: the strings end with a zero and live longer than the call, and the size is
+            // that of `value` in bytes.
+            let known = unsafe {
+                RegSetKeyValueW(
+                    HKEY_CURRENT_USER,
+                    &key,
+                    &HSTRING::from("DisplayName"),
+                    REG_SZ.0,
+                    Some(value.as_ptr().cast()),
+                    size_of_val(value.as_slice()) as u32,
+                )
+            };
+            if let Err(e) = known.ok() {
+                tracing::warn!("notifications: Windows doesn't know the app: {e}");
+            }
+            HSTRING::from(id)
+        })
+    }
+
+    fn notifier() -> Result<ToastNotifier> {
+        ToastNotificationManager::CreateToastNotifierWithId(app())
+    }
+
+    pub(super) fn allowed() -> bool {
+        match notifier() {
+            // Windows has no setting for an app before its first notification.
+            Ok(notifier) => notifier
+                .Setting()
+                .map_or(true, |s| s == NotificationSetting::Enabled),
+            Err(e) => {
+                tracing::warn!("notifications: {e}");
+                false
+            }
+        }
+    }
+
+    /// Called on the UI thread.
+    pub(super) fn send(request: Request) -> std::result::Result<(), crate::Error> {
+        static TX: OnceLock<Option<Mutex<Sender<Request>>>> = OnceLock::new();
+        let tx = TX.get_or_init(|| {
+            let (tx, rx) = channel();
+            let ui = UiDispatcher::current();
+            std::thread::Builder::new()
+                .name("deltaui-notify".into())
+                .spawn(move || serve(rx, ui))
+                .ok()?;
+            Some(Mutex::new(tx))
+        });
+        tx.as_ref()
+            .and_then(|tx| tx.lock().ok()?.send(request).ok())
+            .ok_or_else(|| crate::Error::Platform("notifications have no thread".into()))
+    }
+
+    fn serve(rx: Receiver<Request>, ui: UiDispatcher) {
+        // A toast tells about clicks only while it is kept.
+        let mut shown: HashMap<i32, ToastNotification> = HashMap::new();
+        for request in rx {
+            match request {
+                Request::Show(n) => match show(&n, &ui) {
+                    Ok(toast) => {
+                        shown.insert(n.id, toast);
+                    }
+                    Err(e) => tracing::warn!("notification not shown: {e}"),
+                },
+                Request::Close(id) => {
+                    shown.remove(&id);
+                    // One of an earlier run may still be there.
+                    let closed = ToastNotificationManager::History().and_then(|history| {
+                        history.RemoveGroupedTagWithId(
+                            &HSTRING::from(id.to_string()),
+                            &HSTRING::from(GROUP),
+                            app(),
+                        )
+                    });
+                    if let Err(e) = closed {
+                        tracing::debug!("notification not removed: {e}");
+                    }
+                }
+            }
+        }
+    }
+
+    fn show(n: &Notification, ui: &UiDispatcher) -> Result<ToastNotification> {
+        let xml = XmlDocument::new()?;
+        xml.LoadXml(&HSTRING::from(toast::xml(&n.title, &n.body)))?;
+        let toast = ToastNotification::CreateToastNotification(&xml)?;
+        // The same tag replaces the shown one.
+        toast.SetTag(&HSTRING::from(n.id.to_string()))?;
+        toast.SetGroup(&HSTRING::from(GROUP))?;
+        let ui = ui.clone();
+        toast.Activated(&TypedEventHandler::new(move |_, _| {
+            ui.dispatch(|| {
+                if let Some(window) = crate::window::handle_of(crate::window::MAIN_WINDOW) {
+                    window.focus();
+                }
+            });
+            Ok(())
+        }))?;
+        notifier()?.Show(&toast)?;
+        Ok(toast)
     }
 }
 

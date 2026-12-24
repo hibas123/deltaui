@@ -120,9 +120,9 @@ zune-jpeg = { version = "0.5", optional = true }
 # Loads GStreamer for video at run time (the camera's twin: no system library at build time).
 libloading = { version = "0.9", optional = true }
 
-# The Windows camera (Media Foundation).
+# Notifications, and the camera and the video player (Media Foundation).
 [target.'cfg(target_os = "windows")'.dependencies]
-windows = { version = "0.101", features = ["Win32_Foundation", "Win32_Media_MediaFoundation", "Win32_System_Com", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D10", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_UI_Shell"], optional = true }
+windows = { version = "0.101", features = ["Data_Xml_Dom", "Foundation", "UI_Notifications", "Win32_Foundation", "Win32_System_Registry", "Win32_Media_MediaFoundation", "Win32_System_Com", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D10", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_UI_Shell"] }
 # The `#[implement]` macro of `windows` names this crate (the media engine's callback).
 windows-core = { version = "0.101", optional = true }
 
@@ -185,12 +185,12 @@ markdown-editor = []
 qr = ["dep:rqrr"]
 ## `camera`: the camera and `camera::scan_code()`, a QR scanner in a modal (implies `qr` and
 ## `permission`). Android (NDK Camera2), the web (`getUserMedia`), Linux (video4linux2), Windows (Media Foundation) and macOS (AVFoundation).
-camera = ["qr", "permission", "dep:ndk-sys", "dep:v4l", "dep:zune-jpeg", "dep:windows", "dep:objc2", "dep:objc2-foundation", "dep:objc2-av-foundation", "dep:objc2-core-media", "dep:objc2-core-video", "dep:dispatch2"]
+camera = ["qr", "permission", "dep:ndk-sys", "dep:v4l", "dep:zune-jpeg", "dep:objc2", "dep:objc2-foundation", "dep:objc2-av-foundation", "dep:objc2-core-media", "dep:objc2-core-video", "dep:dispatch2"]
 ## `video`: video playback: `video::Video` (play, pause, seek, signals for state and position), the
 ## `video()` view and `video::VideoSurface`, which an app can push frames into (decoded
 ## elsewhere). The platform players come in as backends of this feature; none needs more than
 ## this flag for the common part. Without it nothing of this is compiled.
-video = ["dep:libloading", "dep:windows", "dep:windows-core"]
+video = ["dep:libloading", "dep:windows-core"]
 ## `debug`: a debug overlay (F12) with the box of every node, flashes where nodes are drawn
 ## anew, the style layers of the node under the pointer and per-frame counters.
 debug-overlay = []

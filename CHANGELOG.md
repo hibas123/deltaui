@@ -19,6 +19,7 @@ changes.
 - Dialogs stay clear of the soft keyboard and the system's bars: they are centered in what those
   leave free. Drawers follow them while they are open, and menus and popovers don't open behind
   the keyboard.
+- On Windows, `WindowHandle::focus` brings back a minimized window.
 
 ### Added
 
@@ -26,6 +27,8 @@ changes.
   (`MarkdownBlock`). While the caret is in it, the text shows above the view.
 - `incoming_subject` tells the subject another app shared something with (Android), in the handler
   of `on_incoming`.
+- Notifications on Windows: `notify` shows a toast, a click on it brings the main window to the
+  front, and `cancel_notification` removes it.
 
 ## 0.6.46 - 2026-12-24
 

@@ -18,8 +18,8 @@ pub fn overlays() -> impl View {
                     menu,
                     button("Send a notification", on_click: move || {
                         spawn_local(async move {
-                            // Asks the first time (Android 13+, browsers); Linux needs no
-                            // permission, Windows and macOS have none yet.
+                            // Asks the first time (Android 13+, browsers); Linux and Windows
+                            // need no permission, macOS has no notifications yet.
                             deltaui::request_notification_permission().await;
                             let sent = deltaui::notify(
                                 deltaui::Notification::new("deltaui gallery")

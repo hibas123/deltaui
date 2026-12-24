@@ -302,7 +302,14 @@ impl Host {
                         }
                         WindowOp::SetMaximized(_, m) => w.set_maximized(m),
                         WindowOp::Minimize(_) => w.set_minimized(true),
-                        WindowOp::Focus(_) => w.focus_window(),
+                        WindowOp::Focus(_) => {
+                            // Windows doesn't give the focus to a minimized window.
+                            #[cfg(windows)]
+                            if w.is_minimized() == Some(true) {
+                                w.set_minimized(false);
+                            }
+                            w.focus_window();
+                        }
                         WindowOp::SetResizable(_, r) => w.set_resizable(r),
                         WindowOp::SetBlur(_, b) => w.set_blur(b),
                         WindowOp::SetFullscreen(_, f) => {
