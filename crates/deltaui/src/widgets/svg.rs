@@ -160,6 +160,9 @@ fn font_database(system: bool) -> Arc<usvg::fontdb::Database> {
         #[cfg(not(target_arch = "wasm32"))]
         if system {
             db.load_system_fonts();
+            // The library knows no folder of Android's.
+            #[cfg(target_os = "android")]
+            db.load_fonts_dir("/system/fonts");
         }
         for data in &registered {
             db.load_font_data(data.bytes().to_vec());
@@ -176,6 +179,7 @@ fn font_database(system: bool) -> Arc<usvg::fontdb::Database> {
                 "Liberation Sans",
                 "Cantarell",
                 "Segoe UI",
+                "Roboto",
             ];
             let fallback = preferred
                 .iter()
