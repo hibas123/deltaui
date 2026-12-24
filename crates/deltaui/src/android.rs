@@ -1285,17 +1285,26 @@ pub(crate) fn deliver_incoming() {
         Ok(items)
     })
     .unwrap_or_default();
+    use crate::incoming::{Incoming, deliver};
     let mut files = Vec::new();
+    // Each thing sent begins with its subject, which may be empty.
+    let mut subject = None;
     for pair in items.chunks(2) {
         let [kind, value] = pair else { continue };
         match kind.as_str() {
+            "subject" => {
+                if !files.is_empty() {
+                    deliver(Incoming::Files(std::mem::take(&mut files)), subject);
+                }
+                subject = Some(value.trim().to_owned()).filter(|s| !s.is_empty());
+            }
             "file" => files.push(crate::files::DroppedFile::from_uri(value.clone())),
-            "url" => crate::incoming::deliver(crate::incoming::Incoming::Url(value.clone())),
-            _ => crate::incoming::deliver(crate::incoming::Incoming::Text(value.clone())),
+            "url" => deliver(Incoming::Url(value.clone()), subject.clone()),
+            _ => deliver(Incoming::Text(value.clone()), subject.clone()),
         }
     }
     if !files.is_empty() {
-        crate::incoming::deliver(crate::incoming::Incoming::Files(files));
+        deliver(Incoming::Files(files), subject);
     }
 }
 

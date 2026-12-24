@@ -310,6 +310,8 @@ public class DeltauiActivity extends GameActivity {
             return;
         }
         String action = intent.getAction();
+        CharSequence subject = intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT);
+        addIncoming("subject", subject == null ? "" : subject.toString());
         if (Intent.ACTION_SEND.equals(action)) {
             Parcelable stream = intent.getParcelableExtra(Intent.EXTRA_STREAM);
             if (stream instanceof Uri) {

@@ -110,7 +110,8 @@ refused with `OpenError::Blocked` on every platform; see `deltaui::is_blocked_na
 - System: `follow_system_theme()`, `follow_system_font_scale()`, `haptic(..)`,
   `use_window().safe_area()`, the Back button acting as Escape.
 - `notify(..)` shows a notification after `request_notification_permission().await`, and
-  `on_incoming(..)` receives what other apps share.
+  `on_incoming(..)` receives what other apps share (`incoming_subject()` in its handler tells the
+  subject that came with it, such as the title of a shared page).
 
 ## Platform errors
 

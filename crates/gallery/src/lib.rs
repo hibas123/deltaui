@@ -93,6 +93,10 @@ pub fn app() -> impl View {
                     .join(", ")
             ),
         };
+        let message = match deltaui::incoming_subject() {
+            Some(subject) => format!("{message} ({subject})"),
+            None => message,
+        };
         deltaui::toast(deltaui::Toast::new(message));
     });
     // The page's room: measured on the page itself (below), guessed from the window until the

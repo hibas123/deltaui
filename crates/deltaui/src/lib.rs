@@ -261,7 +261,7 @@ pub use open_file::{
 // is in `low_level`.
 #[doc(hidden)]
 pub use imaging;
-pub use incoming::{Incoming, on_incoming};
+pub use incoming::{Incoming, incoming_subject, on_incoming};
 pub use input::{focus, focus_when_mounted, idle_time};
 pub use intent::{IntentInfo, on_home_pressed, on_new_intent, on_user_leave_hint};
 pub use kurbo;

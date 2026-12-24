@@ -21,6 +21,8 @@ changes.
 
 - `MarkdownEditorView::blocks` shows a view in place of a picture's line or a fenced code block
   (`MarkdownBlock`). While the caret is in it, the text shows above the view.
+- `incoming_subject` tells the subject another app shared something with (Android), in the handler
+  of `on_incoming`.
 
 ## 0.6.46 - 2026-12-24
 
