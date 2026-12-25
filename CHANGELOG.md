@@ -4,6 +4,13 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## Unreleased
+
+### Added
+
+- `MarkdownEditorView::on_paste_image`: a paste that brings a picture and no text, such as a
+  screenshot, goes to the app (desktop and web).
+
 ## 0.6.48 - 2026-12-25
 
 ### Fixed

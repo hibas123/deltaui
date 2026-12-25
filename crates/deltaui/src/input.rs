@@ -1455,6 +1455,39 @@ pub(crate) fn register_end_composition(id: NodeId, f: std::rc::Rc<dyn Fn()>) {
     });
 }
 
+#[cfg(all(target_arch = "wasm32", feature = "markdown-editor"))]
+type PasteImage = std::rc::Rc<dyn Fn(crate::clipboard::ClipboardImage)>;
+
+#[cfg(all(target_arch = "wasm32", feature = "markdown-editor"))]
+thread_local! {
+    /// Who takes pasted pictures, by node.
+    static PASTE_IMAGE: std::cell::RefCell<std::collections::HashMap<NodeId, PasteImage>> =
+        Default::default();
+}
+
+/// Registers what takes a picture pasted while the field `id` has the focus, until the current
+/// owner is cleaned up.
+#[cfg(all(target_arch = "wasm32", feature = "markdown-editor"))]
+pub(crate) fn register_paste_image(id: NodeId, f: PasteImage) {
+    PASTE_IMAGE.with(|m| m.borrow_mut().insert(id, f));
+    deltaui_reactive::on_cleanup(move || {
+        let _ = PASTE_IMAGE.try_with(|m| m.borrow_mut().remove(&id));
+    });
+}
+
+/// Who takes a picture pasted into window `win` now.
+#[cfg(all(target_arch = "wasm32", feature = "markdown-editor"))]
+pub(crate) fn paste_image_taker(win: WinId) -> Option<PasteImage> {
+    let mut cur = with_tree(|t| t.window_alive(win).then(|| t.win(win).focused).flatten());
+    while let Some(id) = cur {
+        if let Some(f) = PASTE_IMAGE.with(|m| m.borrow().get(&id).cloned()) {
+            return Some(f);
+        }
+        cur = with_tree(|t| t.node(id).parent);
+    }
+    None
+}
+
 /// Ends the composition in the text field `id` (or the field it belongs to), if any.
 fn end_composition(id: NodeId) {
     let handler = with_tree(|t| {

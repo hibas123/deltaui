@@ -1,6 +1,7 @@
 //! The view, its handle for toolbars, and what the text editor asks it for: keys, clicks,
 //! decorations and suggestions.
 
+use crate::clipboard::ClipboardImage;
 use std::cell::{Cell, RefCell};
 use std::ops::Range;
 use std::rc::Rc;
@@ -81,6 +82,26 @@ impl MarkdownEditorView {
     /// is being edited). Without it, web addresses open in the browser.
     pub fn on_link(mut self, f: impl FnMut(LinkTarget) + 'static) -> Self {
         self.ext().on_link = Some(crate::util::shared1(f));
+        self
+    }
+
+    /// Called when a paste brings a picture and no text, such as a screenshot. The editor
+    /// inserts nothing by itself: keep the picture somewhere and put a link to it in with
+    /// [`MarkdownHandle::insert`].
+    ///
+    /// This is for Ctrl+V (Cmd+V on macOS) and the context menu, and in browsers for every
+    /// paste. Where [`clipboard::read_image`](crate::clipboard::read_image) finds no pictures
+    /// (Android, Wayland without the data-control protocol), it isn't called.
+    ///
+    /// ```no_run
+    /// # use deltaui::prelude::*;
+    /// # fn main() { let _ = {
+    /// # let note = signal(String::new());
+    /// markdown_editor(note).on_paste_image(|image| println!("{} bytes", image.to_png().len()))
+    /// # }; }
+    /// ```
+    pub fn on_paste_image(mut self, f: impl FnMut(ClipboardImage) + 'static) -> Self {
+        self.ext().on_image = Some(crate::util::shared1(f));
         self
     }
 
@@ -385,6 +406,7 @@ pub(crate) struct EditorExt {
     handle: Option<MarkdownHandle>,
     on_link: Option<Rc<dyn Fn(LinkTarget)>>,
     complete: Option<Complete>,
+    on_image: Option<Rc<dyn Fn(ClipboardImage)>>,
     pub(crate) blocks: Option<super::blocks::Build>,
 }
 
@@ -402,6 +424,7 @@ pub(crate) struct Attached {
     ops: Ops,
     on_link: Option<Rc<dyn Fn(LinkTarget)>>,
     complete: Option<Complete>,
+    on_image: Option<Rc<dyn Fn(ClipboardImage)>>,
     shown: Signal<Option<Suggestions>>,
     /// Escape was pressed: the next Tab moves the focus instead of indenting.
     tab_leaves: Cell<bool>,
@@ -440,6 +463,7 @@ impl EditorExt {
             ops,
             on_link: self.on_link,
             complete: self.complete,
+            on_image: self.on_image,
             shown: Signal::new(None),
             tab_leaves: Cell::new(false),
         });
@@ -451,6 +475,11 @@ impl EditorExt {
 }
 
 impl Attached {
+    /// Who takes a pasted picture, if the text may change.
+    pub(crate) fn image_taker(&self) -> Option<Rc<dyn Fn(ClipboardImage)>> {
+        self.on_image.clone().filter(|_| !self.ops.read_only)
+    }
+
     /// A key press; `true` if it was a command.
     pub(crate) fn key(&self, ev: &KeyboardEvent, action: bool) -> bool {
         use MarkdownCommand as C;

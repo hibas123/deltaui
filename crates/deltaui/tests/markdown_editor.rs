@@ -542,3 +542,31 @@ fn arrow_down_leaves_a_table_at_the_end() {
     s.h.type_text("after");
     assert_eq!(s.value.get(), format!("{table}\n\nafter"));
 }
+
+#[test]
+fn a_pasted_picture_goes_to_the_app() {
+    let value = signal(String::from("Hello"));
+    let seen: Rc<RefCell<Vec<(u32, u32)>>> = Rc::default();
+    let inner = seen.clone();
+    let mut h = Harness::with_size(500, 500, move || {
+        markdown_editor(value)
+            .autofocus()
+            .on_paste_image(move |i| inner.borrow_mut().push((i.width, i.height)))
+    });
+    let paste = |h: &mut Harness| {
+        h.press_char("v", action());
+        h.pump();
+    };
+    deltaui::clipboard::write_image(
+        deltaui::clipboard::ClipboardImage::new(2, 1, vec![0; 8]).unwrap(),
+    );
+    paste(&mut h);
+    assert_eq!(*seen.borrow(), [(2, 1)]);
+    assert_eq!(value.get_untracked(), "Hello");
+
+    // Text goes first: what is copied from documents often comes with a picture of itself.
+    deltaui::clipboard::write_text(" world");
+    paste(&mut h);
+    assert_eq!(seen.borrow().len(), 1);
+    assert_eq!(value.get_untracked(), "Hello world");
+}

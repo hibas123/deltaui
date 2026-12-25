@@ -1190,6 +1190,43 @@ pub(crate) fn build_editor(#[allow(unused_mut)] mut cfg: EditorConfig) -> Elemen
         })
     };
 
+    // Ctrl+V and the menu: the clipboard's text, or else its picture, for who takes those.
+    let paste: Rc<dyn Fn()> = {
+        let insert = insert.clone();
+        #[cfg(feature = "markdown-editor")]
+        let markdown = markdown.clone();
+        Rc::new(move || {
+            let insert = insert.clone();
+            #[cfg(feature = "markdown-editor")]
+            let take = markdown.get().and_then(|m| m.image_taker());
+            deltaui_reactive::spawn_local(async move {
+                if let Some(text) = crate::clipboard::read_text().await {
+                    insert(&text);
+                } else {
+                    #[cfg(feature = "markdown-editor")]
+                    if let Some(take) = take
+                        && let Some(image) = crate::clipboard::read_image().await
+                    {
+                        take(image);
+                    }
+                }
+            });
+        })
+    };
+    // In browsers, a paste is an event of its own.
+    #[cfg(all(target_arch = "wasm32", feature = "markdown-editor"))]
+    {
+        let markdown = markdown.clone();
+        crate::input::register_paste_image(
+            wrapper,
+            Rc::new(move |image| {
+                if let Some(take) = markdown.get().and_then(|m| m.image_taker()) {
+                    take(image);
+                }
+            }),
+        );
+    }
+
     // The context menu: a right-click, the Menu key or Shift+F10.
     let open_menu: Rc<dyn Fn(Point, bool)> = {
         use crate::widgets::menu::{MenuAnchor, menu_layer};
@@ -1197,8 +1234,8 @@ pub(crate) fn build_editor(#[allow(unused_mut)] mut cfg: EditorConfig) -> Elemen
         let anchor = Rc::new(std::cell::Cell::new(MenuAnchor::Point(Point::ZERO)));
         let focus_first = Rc::new(std::cell::Cell::new(false));
         let items: Rc<dyn Fn() -> crate::Menu> = {
-            let (ed, after, insert) = (ed.clone(), after.clone(), insert.clone());
-            Rc::new(move || field_menu(&ed, &after, &insert))
+            let (ed, after, paste) = (ed.clone(), after.clone(), paste.clone());
+            Rc::new(move || field_menu(&ed, &after, &paste))
         };
         menu_layer(open, anchor.clone(), items, None, focus_first.clone());
         {
@@ -1256,7 +1293,7 @@ pub(crate) fn build_editor(#[allow(unused_mut)] mut cfg: EditorConfig) -> Elemen
         let ed = ed.clone();
         let after = after.clone();
         let open_menu = open_menu.clone();
-        let insert = insert.clone();
+        let paste = paste.clone();
         #[cfg(feature = "markdown-editor")]
         let markdown = markdown.clone();
         Rc::new(move |ev: &KeyboardEvent| {
@@ -1331,12 +1368,7 @@ pub(crate) fn build_editor(#[allow(unused_mut)] mut cfg: EditorConfig) -> Elemen
                     }
                     Key::Character(c) if action && c.eq_ignore_ascii_case("v") => {
                         drop(e);
-                        let insert = insert.clone();
-                        deltaui_reactive::spawn_local(async move {
-                            if let Some(text) = crate::clipboard::read_text().await {
-                                insert(&text);
-                            }
-                        });
+                        paste();
                         return true;
                     }
                     // Ctrl+Z undoes, Ctrl+Shift+Z and Ctrl+Y redo (Cmd on macOS).
@@ -2128,7 +2160,7 @@ fn map_offset(old: &str, new: &str, at: usize) -> usize {
 fn field_menu(
     ed: &Rc<RefCell<Ed>>,
     after: &Rc<dyn Fn(bool, bool)>,
-    insert: &Rc<dyn Fn(&str)>,
+    paste: &Rc<dyn Fn()>,
 ) -> crate::Menu {
     use crate::{Shortcut, menu_item, t};
     let (can_undo, can_redo, has_selection, password, read_only) = {
@@ -2201,17 +2233,10 @@ fn field_menu(
         copy,
     );
     if !read_only {
-        let insert = insert.clone();
+        let paste = paste.clone();
         menu = menu.item(
             menu_item(t("ui.paste")).shortcut(Shortcut::cmd_or_ctrl("v")),
-            move || {
-                let insert = insert.clone();
-                deltaui_reactive::spawn_local(async move {
-                    if let Some(text) = crate::clipboard::read_text().await {
-                        insert(&text);
-                    }
-                });
-            },
+            move || paste(),
         );
     }
     let (ed, after) = (ed.clone(), after.clone());

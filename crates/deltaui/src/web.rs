@@ -779,11 +779,43 @@ fn install_text_listeners(field: Field, node: Option<NodeId>) {
             .clipboard_data()
             .and_then(|d| d.get_data("text").ok())
             .unwrap_or_default();
+        #[cfg(feature = "markdown-editor")]
+        if text.is_empty() && paste_picture(&e) {
+            return;
+        }
         with_shell(|shell| {
             input::commit_text(shell.win, &text);
             shell.pump();
         });
     });
+}
+
+/// Hands the picture of a paste to the field that takes pictures; `false` if there is none of
+/// both.
+#[cfg(feature = "markdown-editor")]
+fn paste_picture(e: &web_sys::ClipboardEvent) -> bool {
+    let Some(files) = e.clipboard_data().and_then(|d| d.files()) else {
+        return false;
+    };
+    let png = (0..files.length())
+        .filter_map(|i| files.get(i))
+        .find(|f| f.type_() == "image/png");
+    let mut take = None;
+    with_shell(|shell| take = input::paste_image_taker(shell.win));
+    let (Some(png), Some(take)) = (png, take) else {
+        return false;
+    };
+    wasm_bindgen_futures::spawn_local(async move {
+        let Ok(buffer) = wasm_bindgen_futures::JsFuture::from(png.array_buffer()).await else {
+            return;
+        };
+        let bytes = js_sys::Uint8Array::new(&buffer).to_vec();
+        if let Some(image) = crate::clipboard::ClipboardImage::from_png(&bytes) {
+            take(image);
+            with_shell(|shell| shell.pump());
+        }
+    });
+    true
 }
 
 fn css_cursor(c: Cursor) -> &'static str {
