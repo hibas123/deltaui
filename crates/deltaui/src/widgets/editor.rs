@@ -408,6 +408,29 @@ impl Ed {
         }
     }
 
+    /// An on-screen keyboard's Backspace or Delete comes as the removal of the character at the
+    /// caret. In a Markdown text it goes the way of the key, which keeps tables whole.
+    #[cfg(feature = "markdown-editor")]
+    fn delete_one(&mut self, range: &std::ops::Range<usize>) -> bool {
+        let one = self
+            .editor
+            .raw_text()
+            .get(range.clone())
+            .is_some_and(|s| s.chars().count() == 1);
+        let caret = self.editor.focus_index();
+        if !one || !self.editor.is_collapsed() {
+            false
+        } else if range.end == caret {
+            self.delete_with(|d| d.backdelete());
+            true
+        } else if range.start == caret {
+            self.delete_with(|d| d.delete());
+            true
+        } else {
+            false
+        }
+    }
+
     fn selected(&self) -> Option<String> {
         if self.password {
             return None;
@@ -1102,7 +1125,9 @@ pub(crate) fn build_editor(#[allow(unused_mut)] mut cfg: EditorConfig) -> Elemen
         let (read_ed, edit_ed, select_ed, caret_ed, live_ed) =
             (ed.clone(), ed.clone(), ed.clone(), ed.clone(), ed.clone());
         let (edit_after, select_after) = (after.clone(), after.clone());
+        let ends_ed = ed.clone();
         let ops = markdown_editor::Ops {
+            table_ends: Rc::new(move || ends_ed.borrow().editor.table_ends()),
             read: Rc::new(move || {
                 let e = read_ed.borrow();
                 (e.editor.raw_text(), e.editor.selection_range())
@@ -1877,8 +1902,43 @@ pub(crate) fn build_editor(#[allow(unused_mut)] mut cfg: EditorConfig) -> Elemen
             edit: {
                 let ed = ed.clone();
                 let after = after.clone();
+                #[cfg(feature = "markdown-editor")]
+                let markdown = markdown.clone();
                 Rc::new(
                     move |range: std::ops::Range<usize>, text: &str, sel: (usize, usize)| {
+                        // An on-screen keyboard's Enter is a line break in the text it reports,
+                        // perhaps behind the word it corrected. A Markdown editor takes it like
+                        // the key: lists go on and tables stay whole.
+                        #[cfg(feature = "markdown-editor")]
+                        if !read_only
+                            && let Some(m) = markdown.get()
+                            && let Some(word) = text.strip_suffix('\n')
+                            && !word.contains('\n')
+                            && sel.0 == sel.1
+                        {
+                            {
+                                let mut e = ed.borrow_mut();
+                                if e.editor.is_composing() {
+                                    e.with_driver(|d| d.clear_compose());
+                                }
+                                if range.is_empty() && word.is_empty() {
+                                    // Among other line breaks only the caret tells which is new.
+                                    let at = sel.0.saturating_sub(1);
+                                    e.select_real(at, at);
+                                } else {
+                                    e.select_real(range.start, range.end);
+                                    if word.is_empty() {
+                                        e.delete_with(|d| d.delete_selection());
+                                    } else {
+                                        e.insert(word);
+                                    }
+                                }
+                            }
+                            if !m.enter() {
+                                ed.borrow_mut().insert("\n");
+                            }
+                            return after(true, true);
+                        }
                         let edited = {
                             let mut e = ed.borrow_mut();
                             if e.editor.is_composing() {
@@ -1886,11 +1946,26 @@ pub(crate) fn build_editor(#[allow(unused_mut)] mut cfg: EditorConfig) -> Elemen
                             }
                             let edited = !range.is_empty() || !text.is_empty();
                             if edited && !e.read_only {
+                                #[cfg(feature = "markdown-editor")]
+                                if e.markdown && text.is_empty() && e.delete_one(&range) {
+                                    drop(e);
+                                    return after(true, true);
+                                }
                                 e.select_real(range.start, range.end);
+                                let before = e.editor.raw_text().len();
                                 if text.is_empty() {
                                     e.delete_with(|d| d.delete_selection());
                                 } else {
                                     e.insert(text);
+                                }
+                                // A pipe typed in a table is stored with a `\` before it.
+                                let grown = (e.editor.raw_text().len() + range.len())
+                                    .saturating_sub(before + text.len());
+                                if grown > 0 && !e.password {
+                                    let moved = |at| if at > range.start { at + grown } else { at };
+                                    e.select_real(moved(sel.0), moved(sel.1));
+                                    drop(e);
+                                    return after(true, true);
                                 }
                             }
                             e.select_real(sel.0, sel.1);

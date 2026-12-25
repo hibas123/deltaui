@@ -4,6 +4,18 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## Unreleased
+
+### Fixed
+
+- Markdown editor, tables: a typed or pasted `|` stays in its cell (stored as `\|`).
+  Backspace and Delete no longer pull the text below or above into the table, nor delete in the
+  neighboring cell from the edge of one. Heading, list, quote and code commands leave tables
+  alone. In narrow windows short words stay whole. Arrow down leaves a table at the end of the
+  text, and Enter out of a table leaves an empty line behind it.
+- Markdown editor on Android: the on-screen keyboard's Enter continues lists and adds rows
+  like the Enter key; it used to insert a bare line break, which split table rows.
+
 ## 0.6.47 - 2026-12-24
 
 ### Fixed

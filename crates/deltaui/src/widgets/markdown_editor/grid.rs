@@ -220,8 +220,15 @@ pub(crate) fn lay_out(
             })
             .collect()
     };
-    let room = width.map(|w| (w - 1.0 - 2.0 * pad.0 * columns as f32).max(columns as f32));
-    let widths = share(&widest(|c| c.min), &widest(|c| c.max), room);
+    let (min, max) = (widest(|c| c.min), widest(|c| c.max));
+    let room_with =
+        |pad: f32| width.map(|w| (w - 1.0 - 2.0 * pad * columns as f32).max(columns as f32));
+    // Where the words don't fit, the text moves closer to the borders first.
+    let pad = match room_with(pad.0) {
+        Some(room) if min.iter().sum::<f32>() > room => ((base_size * PAD_X / 2.5).round(), pad.1),
+        _ => pad,
+    };
+    let widths = share(&min, &max, room_with(pad.0));
     let mut edges = vec![0.0];
     let mut x = 0.0;
     for w in &widths {
@@ -255,7 +262,7 @@ pub(crate) fn lay_out(
 fn share(min: &[f32], max: &[f32], room: Option<f32>) -> Vec<f32> {
     let (low, high) = (min.iter().sum::<f32>(), max.iter().sum::<f32>());
     match room {
-        Some(room) if low >= room => min.iter().map(|w| w * room / low).collect(),
+        Some(room) if low >= room => cap(min, room),
         Some(room) if high > room => {
             let part = (room - low) / (high - low);
             min.iter()
@@ -265,6 +272,23 @@ fn share(min: &[f32], max: &[f32], room: Option<f32>) -> Vec<f32> {
         }
         _ => max.to_vec(),
     }
+}
+
+/// `widths` that have `room` together: the widest give way, so that short words stay whole.
+fn cap(widths: &[f32], room: f32) -> Vec<f32> {
+    let mut sorted = widths.to_vec();
+    sorted.sort_by(f32::total_cmp);
+    let mut left = room;
+    let mut limit = f32::INFINITY;
+    for (n, w) in sorted.iter().enumerate() {
+        let each = left / (sorted.len() - n) as f32;
+        if *w > each {
+            limit = each;
+            break;
+        }
+        left -= w;
+    }
+    widths.iter().map(|w| w.min(limit)).collect()
 }
 
 #[cfg(test)]
@@ -277,6 +301,7 @@ mod tests {
         assert_eq!(share(&min, &max, None), max);
         assert_eq!(share(&min, &max, Some(200.0)), max);
         assert_eq!(share(&min, &max, Some(70.0)), [20.0, 50.0]);
-        assert_eq!(share(&min, &max, Some(15.0)), [5.0, 10.0]);
+        assert_eq!(share(&min, &max, Some(15.0)), [7.5, 7.5]);
+        assert_eq!(share(&min, &max, Some(25.0)), [10.0, 15.0]);
     }
 }

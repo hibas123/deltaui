@@ -26,7 +26,7 @@ pub(crate) use blocks::{Block, Blocks, Source, Views};
 pub(crate) use grid::{Cell, Grid, lay_out};
 pub(crate) use syntax::picture;
 use syntax::{LineState, read_line, read_row};
-pub(crate) use table::RowKind;
+pub(crate) use table::{RowKind, escape};
 pub use table::{TableAlign, TableCommand};
 pub(crate) use view::{Attached, EditorExt, Ops, draw_decorations};
 pub use view::{

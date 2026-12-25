@@ -305,7 +305,7 @@ fn cells_are_edited_and_keep_their_borders() {
     assert_eq!(marked(&s), format!("{}^ |", &table[..table.len() - 3]));
     s.h.press_key_with(NamedKey::Tab, Modifiers::SHIFT);
     s.h.press_key(NamedKey::Delete);
-    assert_eq!(marked(&s), "| a | b |\n|---|---|\n| c | d e |\n| x | ^y |");
+    assert_eq!(marked(&s), "| a | b |\n|---|---|\n| c | d e |\n| x^ | y |");
     // Over several cells and rows, only what is in them goes.
     let start = s.value.get().find("c |").unwrap();
     let end = s.value.get().find("y |").unwrap() + 1;
@@ -331,7 +331,7 @@ fn a_table_is_made_by_typing_or_a_command() {
     s.h.press_key(NamedKey::Enter);
     s.h.press_key(NamedKey::Enter);
     s.h.type_text("end");
-    assert_eq!(marked(&s), "| a | b |\n|---|---|\n| 1 |  |\nend^");
+    assert_eq!(marked(&s), "| a | b |\n|---|---|\n| 1 |  |\n\nend^");
     assert!(!s.handle.in_table());
     s.handle.run(MarkdownCommand::Table(TableCommand::Insert));
     s.h.pump();
@@ -448,4 +448,97 @@ fn odd_input_in_tables_does_no_harm() {
             assert_eq!(s.value.get(), text);
         }
     }
+}
+
+const FRUIT: &str = "above\n\n| a | b |\n|---|---|\n| c | d |\n\nbelow";
+
+/// An editor with [`FRUIT`] and the caret `off` bytes after the start of `find`.
+fn at(find: &str, off: usize) -> Setup {
+    let mut s = setup(FRUIT, false);
+    focus(&mut s);
+    let i = FRUIT.find(find).unwrap() + off;
+    s.handle.select(i..i);
+    s.h.pump();
+    s
+}
+
+#[test]
+fn a_typed_pipe_stays_in_its_cell() {
+    let mut s = at("c |", 1);
+    s.h.type_text("|e");
+    assert_eq!(s.value.get(), FRUIT.replace("| c |", "| c\\|e |"));
+    // The caret is behind what was typed.
+    s.h.type_text("f");
+    assert_eq!(s.value.get(), FRUIT.replace("| c |", "| c\\|ef |"));
+}
+
+#[test]
+fn a_row_written_by_hand_keeps_its_pipes() {
+    let mut s = setup("| a | b |\n|---|---|\n", false);
+    focus(&mut s);
+    s.h.type_text("| c | d |");
+    assert_eq!(s.value.get(), "| a | b |\n|---|---|\n| c | d |");
+}
+
+#[test]
+fn backspace_and_delete_do_not_pull_text_into_a_table() {
+    // From the text below: the empty line between stays, only the caret moves.
+    let mut s = at("below", 0);
+    s.h.press_key(NamedKey::Backspace);
+    assert_eq!(s.value.get(), FRUIT);
+    s.h.type_text("!");
+    assert_eq!(s.value.get(), FRUIT.replace("d |", "d! |"));
+    // Delete at the end of the last cell, and on the empty line.
+    let mut s = at("d |", 1);
+    s.h.press_key(NamedKey::Delete);
+    assert_eq!(s.value.get(), FRUIT);
+    let blank = FRUIT.find("\n\nbelow").unwrap() + 1;
+    s.handle.select(blank..blank);
+    s.h.press_key(NamedKey::Delete);
+    assert_eq!(s.value.get(), FRUIT);
+    // Text above and the table's head.
+    let mut s = at("above", 5);
+    s.h.press_key(NamedKey::Delete);
+    s.h.press_key(NamedKey::Delete);
+    assert_eq!(s.value.get(), FRUIT.replacen("\n\n", "\n", 1));
+}
+
+#[test]
+fn an_empty_line_below_a_table_can_go() {
+    let mut s = setup("| a |\n|---|\n| c |\n", false);
+    focus(&mut s);
+    s.h.press_key(NamedKey::Backspace);
+    s.h.type_text("d");
+    assert_eq!(s.value.get(), "| a |\n|---|\n| cd |");
+}
+
+#[test]
+fn line_commands_leave_tables_alone() {
+    use MarkdownCommand as C;
+    let s = at("c |", 0);
+    for command in [
+        C::Heading(2),
+        C::BulletList,
+        C::NumberedList,
+        C::TaskList,
+        C::Quote,
+        C::CodeBlock,
+        C::ToggleTask,
+        C::Indent,
+    ] {
+        s.handle.run(command);
+        assert_eq!(s.value.get(), FRUIT, "{command:?}");
+    }
+    s.handle.run(C::Bold);
+    assert_ne!(s.value.get(), FRUIT);
+}
+
+#[test]
+fn arrow_down_leaves_a_table_at_the_end() {
+    let table = "| a | b |\n|---|---|\n| c | d |";
+    let mut s = setup(table, false);
+    focus(&mut s);
+    s.h.press_key(NamedKey::ArrowDown);
+    s.h.type_text("after");
+    assert_eq!(s.value.get(), format!("{table}\n\nafter"));
 }

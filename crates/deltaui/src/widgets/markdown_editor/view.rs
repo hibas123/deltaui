@@ -287,6 +287,32 @@ pub(crate) struct Ops {
     pub read_only: bool,
     /// Markup is hidden, and tables are drawn as such.
     pub live: Rc<Cell<bool>>,
+    /// The caret is on the last line of a table that ends the text.
+    pub table_ends: Rc<dyn Fn() -> bool>,
+}
+
+/// Runs a command on the selection.
+fn run(ops: &Ops, command: &MarkdownCommand) {
+    use MarkdownCommand as C;
+    let (text, sel) = (ops.read)();
+    let of_lines = matches!(
+        command,
+        C::Heading(_)
+            | C::BulletList
+            | C::NumberedList
+            | C::TaskList
+            | C::Quote
+            | C::CodeBlock
+            | C::ToggleTask
+            | C::Indent
+            | C::Outdent
+    );
+    if of_lines && ops.live.get() && table::touches(&text, &sel) {
+        return;
+    }
+    if let Some(edit) = edits::command(&text, sel, command) {
+        (ops.edit)(edit);
+    }
 }
 
 impl MarkdownHandle {
@@ -302,10 +328,7 @@ impl MarkdownHandle {
     /// Runs a command on the selection and gives the editor the focus.
     pub fn run(&self, command: MarkdownCommand) {
         if let Some(ops) = self.ops().filter(|o| !o.read_only) {
-            let (text, sel) = (ops.read)();
-            if let Some(edit) = edits::command(&text, sel, &command) {
-                (ops.edit)(edit);
-            }
+            run(&ops, &command);
             crate::input::focus(ops.node);
         }
     }
@@ -478,12 +501,21 @@ impl Attached {
                 ("x", true) => C::Strikethrough,
                 _ => return false,
             },
+            // Out of a table at the end of the text.
+            Key::Named(NamedKey::ArrowDown)
+                if !shift && !action && self.ops.live.get() && (self.ops.table_ends)() =>
+            {
+                let end = (self.ops.read)().0.len();
+                self.apply(Edit {
+                    range: end..end,
+                    text: "\n\n".into(),
+                    selection: (end + 2, end + 2),
+                });
+                return true;
+            }
             _ => return false,
         };
-        let (text, sel) = (self.ops.read)();
-        if let Some(edit) = edits::command(&text, sel, &command) {
-            (self.ops.edit)(edit);
-        }
+        run(&self.ops, &command);
         true
     }
 
@@ -810,5 +842,90 @@ pub(crate) fn draw_decorations(
                 }
             }
         }
+    }
+}
+
+#[cfg(all(test, feature = "testing"))]
+mod tests {
+    use deltaui_reactive::Signal;
+
+    use crate::testing::Harness;
+
+    /// What an on-screen keyboard does: it changes the text around the caret itself.
+    #[test]
+    fn an_on_screen_keyboard_keeps_tables_whole() {
+        const TEXT: &str = "| a | b |\n|---|---|\n| c | d |\n\nbelow";
+        let value = Signal::new(TEXT.to_owned());
+        let handle = super::MarkdownHandle::new();
+        let inner = handle.clone();
+        let mut h = Harness::with_size(400, 300, move || {
+            crate::widgets::markdown_editor(value)
+                .handle(&inner)
+                .style(|s| s.fill_width().height(300.0))
+        });
+        let id = h.inputs()[0];
+        h.focus(id);
+        h.pump();
+        let (_, bridge) = crate::input::text_bridge(id).expect("a field");
+        let key = |h: &mut Harness, at: usize, range: std::ops::Range<usize>, new: &str| {
+            handle.select(at..at);
+            h.pump();
+            let caret = range.start + new.len();
+            (bridge.edit)(range, new, (caret, caret));
+            h.pump();
+        };
+        // Backspace at the start of the second cell, and of the text below.
+        let d = TEXT.find('d').unwrap();
+        key(&mut h, d, d - 1..d, "");
+        assert_eq!(value.get_untracked(), TEXT);
+        let below = TEXT.find("below").unwrap();
+        key(&mut h, below, below - 1..below, "");
+        assert_eq!(value.get_untracked(), TEXT);
+        // A pipe: the caret is behind it, not between it and its backslash.
+        key(&mut h, d + 1, d + 1..d + 1, "|");
+        assert_eq!(value.get_untracked(), TEXT.replace('d', "d\\|"));
+        assert_eq!(handle.selection(), d + 3..d + 3);
+    }
+
+    #[test]
+    fn an_on_screen_keyboards_enter_is_the_key() {
+        let value = Signal::new(String::new());
+        let handle = super::MarkdownHandle::new();
+        let inner = handle.clone();
+        let mut h = Harness::with_size(400, 300, move || {
+            crate::widgets::markdown_editor(value)
+                .handle(&inner)
+                .style(|s| s.fill_width().height(300.0))
+        });
+        let id = h.inputs()[0];
+        h.focus(id);
+        h.pump();
+        let (_, bridge) = crate::input::text_bridge(id).expect("a field");
+        // The keyboard reports the whole text with a line break where its caret was.
+        let mut enter = |text: &str, at: usize| {
+            value.set(text.to_owned());
+            h.pump();
+            handle.select(at..at);
+            h.pump();
+            let new = format!("{}\n{}", &text[..at], &text[at..]);
+            let caret = u32::try_from(at + 1).unwrap();
+            crate::input::mirror_input(id, &new, (caret, caret));
+            h.pump();
+            value.get_untracked()
+        };
+        assert_eq!(enter("- a\nb", 3), "- a\n- \nb");
+        let table = "| a |\n|---|\n| c |";
+        assert_eq!(enter(table, table.len() - 2), format!("{table}\n|  |"));
+        // Out of the empty last row.
+        let with_row = format!("{table}\n|  |");
+        assert_eq!(enter(&with_row, with_row.len() - 2), format!("{table}\n\n"));
+        assert_eq!(enter("plain", 5), "plain\n");
+        // A word it corrected with the same report.
+        value.set("- teh".into());
+        h.pump();
+        handle.select(5..5);
+        h.pump();
+        (bridge.edit)(2..5, "the\n", (6, 6));
+        assert_eq!(value.get_untracked(), "- the\n- ");
     }
 }

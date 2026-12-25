@@ -329,6 +329,31 @@ pub(crate) fn inside(text: &str, at: usize) -> bool {
     Table::at(text, at).is_some()
 }
 
+/// Whether one of the lines of `sel` is a table's: what changes a line's kind would take the
+/// table apart.
+pub(crate) fn touches(text: &str, sel: &Range<usize>) -> bool {
+    let start = text[..sel.start].rfind('\n').map_or(0, |i| i + 1);
+    inside(text, start)
+        || text[start..sel.end.max(start)]
+            .match_indices('\n')
+            .any(|(i, _)| inside(text, start + i + 1))
+}
+
+/// `typed`, with a `\` before each pipe that would end the cell. `before` is what the line has in
+/// front of it.
+pub(crate) fn escape(before: &str, typed: &str) -> String {
+    let mut out = String::with_capacity(typed.len());
+    let mut backslashes = before.len() - before.trim_end_matches('\\').len();
+    for c in typed.chars() {
+        if c == '|' && backslashes.is_multiple_of(2) {
+            out.push('\\');
+        }
+        backslashes = if c == '\\' { backslashes + 1 } else { 0 };
+        out.push(c);
+    }
+    out
+}
+
 /// Enter in a table: a new row, or out of the table from an empty last one.
 pub(crate) fn enter(text: &str, at: usize) -> Option<Edit> {
     let t = Table::at(text, at)?;
@@ -347,10 +372,11 @@ pub(crate) fn enter(text: &str, at: usize) -> Option<Edit> {
     }
     let empty = raw.iter().all(|c| row[c.clone()].trim().is_empty());
     if t.line > 1 && t.line + 1 == t.lines.len() && empty {
+        // An empty line stays between: without it, other programs take the text for a row.
         return Some(Edit {
             range: line.clone(),
-            text: String::new(),
-            selection: (line.start, line.start),
+            text: "\n".into(),
+            selection: (line.start + 1, line.start + 1),
         });
     }
     Some(t.add_row(t.line.max(1)))
@@ -524,13 +550,20 @@ mod tests {
             run("| a^ | b |\n|---|--:|\n| c | d |", enter),
             format!("{T}| ^ |  |\n| c | d |")
         );
-        assert_eq!(run(&format!("{T}| ^ |  |\nx"), enter), format!("{T}^\nx"));
+        assert_eq!(run(&format!("{T}| ^ |  |\nx"), enter), format!("{T}\n^\nx"));
         assert_eq!(
             run("| ^a |\n|---|", enter),
             "\n| ^a |\n|---|",
             "text above a table at the start"
         );
         assert_eq!(enter("no table", 3), None);
+    }
+
+    #[test]
+    fn pipes_are_escaped_once() {
+        assert_eq!(escape("| a", "|b|"), r"\|b\|");
+        assert_eq!(escape(r"| a\", "|"), "|");
+        assert_eq!(escape("", r"\| \\|"), r"\| \\\|");
     }
 
     #[test]

@@ -969,6 +969,38 @@ impl Doc {
         out
     }
 
+    /// `s` as it goes into the table row at `a`, if that is not as it is: a pipe would end the
+    /// cell.
+    fn escaped(&self, a: Pos, b: Pos, s: &str) -> Option<String> {
+        let para = &self.paras[a.p];
+        let grid = para.grid.as_ref()?;
+        if !s.contains('|') {
+            return None;
+        }
+        // A row that is still being written by hand takes its pipes as they come.
+        let line = para.text.trim_end();
+        let by_hand = grid.cells.len() + 1 < grid.edges.len()
+            || (a.p == b.p && b.i >= line.len() && !line.ends_with('|'));
+        (!by_hand).then(|| markdown_editor::escape(&para.text[..a.i], s))
+    }
+
+    /// Whether the caret is on the last line of a table that ends the text.
+    pub(crate) fn table_ends(&self) -> bool {
+        let f = self.focus;
+        let last = self.paras.len() - 1;
+        let row = |p: usize| self.paras[p].look.style.row.is_some();
+        self.is_collapsed()
+            && row(last)
+            && match &self.paras[f.p].grid {
+                // A table without rows ends with the line of dashes.
+                Some(g) => {
+                    (f.p == last || (f.p + 1 == last && self.paras[last].grid.is_none()))
+                        && g.step(f.i, f.aff, 0.0, true).is_none()
+                }
+                None => false,
+            }
+    }
+
     /// The nearest place to `pos` where the caret can be: in the cell of a table, not beside it.
     /// Without a direction it stays in its row.
     fn snap(&self, pos: Pos, right: Option<bool>) -> Pos {
@@ -1296,6 +1328,10 @@ impl DocDriver<'_> {
     pub(crate) fn insert_or_replace_selection(&mut self, s: &str) {
         let (a, b) = self.doc.ordered();
         #[cfg(feature = "markdown-editor")]
+        let escaped = self.doc.escaped(a, b, s);
+        #[cfg(feature = "markdown-editor")]
+        let s = escaped.as_deref().unwrap_or(s);
+        #[cfg(feature = "markdown-editor")]
         if self.doc.paras[a.p].grid.is_some() && self.doc.paras[b.p].grid.is_some() {
             // A line break would end the row. Cut and typed over, a table keeps its borders.
             let one_line = s
@@ -1352,43 +1388,89 @@ impl DocDriver<'_> {
         self.place(end, end);
     }
 
-    /// Delete at the end of a table's cell, or Backspace at its start, goes to the next cell
-    /// instead of taking the border away. Backspace takes an empty row away.
+    /// Backspace and Delete don't take a table's borders away, nor pull a text into one: at
+    /// the edge of a cell nothing happens, and at a table's side only the caret moves. Backspace
+    /// does take an empty row away. `true`: that was all.
     #[cfg(feature = "markdown-editor")]
-    fn cell_edge(&mut self, right: bool) -> bool {
+    fn table_edge(&mut self, right: bool) -> bool {
         let f = self.doc.focus;
         let para = &self.doc.paras[f.p];
-        let Some(g) = &para.grid else { return false };
+        let Some(g) = &para.grid else {
+            return self.beside_table(right);
+        };
         let cell = g.range_at(f.i);
         if (right && f.i < cell.end) || (!right && f.i > cell.start) {
             return false;
         }
+        let first = g.range_at(0);
         let body =
             para.look.style.row.as_ref().map(|r| r.kind) == Some(markdown_editor::RowKind::Body);
         let empty = g.cells.iter().all(|c| c.range.is_empty());
-        if !right && body && empty && cell == g.range_at(0) {
+        if !right && empty && cell != first {
+            // Nothing to lose in an empty row: back to its start.
+            let pos = self.doc.snap(Pos::new(f.p, cell.start - 1), Some(false));
+            self.caret(pos);
+        } else if !right && body && empty {
             let end = self.doc.end_of(f.p - 1);
             self.delete_range(end, self.doc.end_of(f.p));
             let pos = self.doc.snap(end, Some(false));
             self.place(pos, pos);
-            return true;
         }
-        let at = if right {
-            Pos::new(f.p, cell.end + 1)
-        } else if cell.start > 0 {
-            Pos::new(f.p, cell.start - 1)
-        } else if f.p > 0 {
-            self.doc.end_of(f.p - 1)
+        true
+    }
+
+    /// Like [`table_edge`](Self::table_edge), from a line that is no table's.
+    #[cfg(feature = "markdown-editor")]
+    fn beside_table(&mut self, right: bool) -> bool {
+        let f = self.doc.focus;
+        let paras = &self.doc.paras;
+        let table = |p: usize| paras.get(p).is_some_and(|p| p.look.style.row.is_some());
+        let blank = |p: usize| paras.get(p).is_some_and(|p| p.text.trim().is_empty());
+        if table(f.p) {
+            return false;
+        }
+        let empty = blank(f.p);
+        // Where the caret goes instead.
+        let to = if right {
+            if f.i < paras[f.p].text.len() {
+                return false;
+            }
+            let below = !blank(f.p + 1) && f.p + 1 < paras.len();
+            // Text to a table's head, or the line that keeps a table from the text below.
+            let keep = if empty {
+                f.p > 0 && table(f.p - 1) && below && !table(f.p + 1)
+            } else {
+                table(f.p + 1)
+            };
+            keep.then(|| Pos::new(f.p + 1, 0))
         } else {
-            return true;
+            if f.i > 0 || f.p == 0 {
+                return false;
+            }
+            if table(f.p - 1) {
+                let below = f.p + 1 < paras.len() && !blank(f.p + 1) && !table(f.p + 1);
+                if empty && !below {
+                    // The empty line goes, and the caret into the last cell.
+                    let end = self.doc.end_of(f.p - 1);
+                    self.delete_range(end, f);
+                    let pos = self.doc.snap(end, Some(false));
+                    self.place(pos, pos);
+                    return true;
+                }
+                Some(self.doc.end_of(f.p - 1))
+            } else {
+                let apart = f.p > 1 && blank(f.p - 1) && table(f.p - 2) && !empty;
+                apart.then(|| self.doc.end_of(f.p - 2))
+            }
         };
-        let pos = self.doc.snap(at, Some(right));
+        let Some(to) = to else { return false };
+        let pos = self.doc.snap(to, Some(right));
         self.caret(pos);
         true
     }
 
     #[cfg(not(feature = "markdown-editor"))]
-    fn cell_edge(&mut self, _right: bool) -> bool {
+    fn table_edge(&mut self, _right: bool) -> bool {
         false
     }
 
@@ -1397,7 +1479,7 @@ impl DocDriver<'_> {
         if !self.doc.is_collapsed() {
             return self.delete_selection();
         }
-        if self.cell_edge(true) {
+        if self.table_edge(true) {
             return;
         }
         let f = self.doc.focus;
@@ -1418,7 +1500,7 @@ impl DocDriver<'_> {
         if !self.doc.is_collapsed() {
             return self.delete_selection();
         }
-        if self.cell_edge(true) {
+        if self.table_edge(true) {
             return;
         }
         let f = self.doc.focus;
@@ -1448,7 +1530,7 @@ impl DocDriver<'_> {
         if !self.doc.is_collapsed() {
             return self.delete_selection();
         }
-        if self.cell_edge(false) {
+        if self.table_edge(false) {
             return;
         }
         let f = self.doc.focus;
@@ -1473,7 +1555,7 @@ impl DocDriver<'_> {
         if !self.doc.is_collapsed() {
             return self.delete_selection();
         }
-        if self.cell_edge(false) {
+        if self.table_edge(false) {
             return;
         }
         let f = self.doc.focus;
