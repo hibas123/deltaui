@@ -111,3 +111,30 @@ fn a_view_fills_the_width_scrolls_and_zooms() {
     let shot = h.render();
     assert!(red(shot.get_pixel(300, 500)), "the square is 400 px wide");
 }
+
+#[test]
+fn a_finger_moves_a_zoomed_page_sideways_and_up() {
+    let pdf = PdfDocument::open(file(5)).unwrap();
+    let mut h = Harness::with_size(600, 600, move || {
+        pdf_view(&pdf)
+            .zoom(2.0)
+            .style(|s| s.fill_width().fill_height())
+    });
+    for _ in 0..10 {
+        h.pump();
+    }
+    let (sideways, down) = (h.scrollers()[0], h.scrollers()[1]);
+    h.touch_down(1, (500.0, 300.0));
+    for x in [480.0, 420.0, 300.0] {
+        h.touch_move(1, (x, 300.0));
+    }
+    h.touch_up(1, (300.0, 300.0));
+    assert!(h.scroll_offset(sideways).0 >= 180.0);
+    assert_eq!(h.scroll_offset(down).1, 0.0);
+    h.touch_down(2, (300.0, 500.0));
+    for y in [480.0, 420.0, 300.0] {
+        h.touch_move(2, (300.0, y));
+    }
+    h.touch_up(2, (300.0, 300.0));
+    assert!(h.scroll_offset(down).1 >= 180.0);
+}

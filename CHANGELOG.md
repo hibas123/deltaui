@@ -12,6 +12,11 @@ changes.
   `pdf_view` scrolls through its pages with a zoom and only draws those in view, `pdf_page`
   shows a single one. Desktop, web and Android.
 
+### Fixed
+
+- Touch: a finger moving across a scroll area's direction scrolls the area around it that goes
+  that way (a sideways scroll area around a list); the gesture used to be lost.
+
 ## 0.6.50 - 2026-12-27
 
 ### Fixed

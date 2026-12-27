@@ -501,6 +501,26 @@ impl Tree {
         handlers.wheel.clone()
     }
 
+    /// The closest scroll area around `area` that can scroll along the x axis (`sideways`) or
+    /// the y axis, unless a control that handles drags itself is in between.
+    fn outer_scroll_area(&self, area: NodeId, sideways: bool) -> Option<NodeId> {
+        for id in self.chain(self.node(area).parent) {
+            if self.is_scroll_area(id) {
+                let (mx, my) = self.scroll_max(id);
+                if (if sideways { mx } else { my }) > 0.5 {
+                    return Some(id);
+                }
+            }
+            let node = self.node(id);
+            if node.drag_gesture.is_some()
+                || (node.h().pointer.is_some() && !node.touch_scroll_through)
+            {
+                return None;
+            }
+        }
+        None
+    }
+
     /// Scrolls `area` with a finger that moved by (dx, dy): the content follows the finger.
     fn drag_scroll(&mut self, area: NodeId, dx: f64, dy: f64) {
         let mut dy = dy;
@@ -617,7 +637,7 @@ impl Tree {
                 }
                 Phase::Move if self.touch_scroll.as_ref().is_some_and(|t| t.id == ev.id) => {
                     let mut ts = self.touch_scroll.take().unwrap();
-                    let cross_axis = !ts.moved && {
+                    let mut cross_axis = !ts.moved && {
                         // A drag along an axis the area can't scroll on belongs to whatever
                         // gesture is around it (a pager that swipes between pages).
                         let (dx, dy) = ((x - ts.start.0).abs(), (y - ts.start.1).abs());
@@ -637,7 +657,15 @@ impl Tree {
                         // start a drag that the scrolling then cancels.
                         self.touch_scroll = Some(ts);
                         return calls;
-                    } else if cross_axis {
+                    }
+                    // A scroll area further out may go that way: a sideways one around a list.
+                    let sideways = (x - ts.start.0).abs() > (y - ts.start.1).abs();
+                    if cross_axis && let Some(outer) = self.outer_scroll_area(ts.area, sideways) {
+                        let area = std::mem::replace(&mut ts.area, outer);
+                        calls.push(Box::new(move || crate::widgets::touch::pull_end(area)));
+                        cross_axis = false;
+                    }
+                    if cross_axis {
                         let area = ts.area;
                         calls.push(Box::new(move || crate::widgets::touch::pull_end(area)));
                     } else {
