@@ -30,6 +30,8 @@ mod menu;
 pub mod node_editor;
 mod number;
 pub(crate) mod overlay;
+#[cfg(feature = "pdf")]
+mod pdf;
 pub(crate) mod rich_text;
 mod rows;
 #[cfg(feature = "schema-form")]
@@ -121,6 +123,8 @@ pub use node_editor::{
 };
 #[allow(deprecated)]
 pub use number::{NumberInputView, SelectView, Steppable, number_input, select};
+#[cfg(feature = "pdf")]
+pub use pdf::{PdfDocument, PdfError, PdfPageView, PdfView, pdf_page, pdf_view};
 #[allow(deprecated)]
 pub use rich_text::{
     Markdown, SelectionGroup, Span, link, markdown, open_url, rich_text, selectable_markdown,

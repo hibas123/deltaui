@@ -30,6 +30,8 @@ image = { version = "0.25.10", default-features = false, features = ["png"] }
 # A registered font's scripts, from its character map (both are in the tree already: skrifa
 # through the renderer, unicode-script through usvg).
 skrifa = "0.50"
+# The PDF renderer of the `pdf` feature. It brings the upstream `vello_cpu`, next to deltaui's fork.
+hayro = { version = "0.10", optional = true }
 unicode-script = "0.5.9"
 tracing = "0.1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "wasmbind"] }
@@ -181,6 +183,9 @@ highlight = ["dep:arborium"]
 ## `markdown-editor`: a Markdown editor with live preview (`markdown_editor`): headings, emphasis,
 ## lists, tasks, code, links and `[[wiki links]]` formatted while they are edited.
 markdown-editor = []
+## `pdf`: PDF files (`PdfDocument`, `pdf_view`, `pdf_page`), drawn by [hayro](https://crates.io/crates/hayro),
+## a renderer in Rust that also builds for the web and Android. Adds about 6 MB with its fonts.
+pdf = ["dep:hayro"]
 ## `qr`: find and read QR codes in an image (`qr::decode_rgba`); pure Rust, also on the web.
 qr = ["dep:rqrr"]
 ## `camera`: the camera and `camera::scan_code()`, a QR scanner in a modal (implies `qr` and

@@ -4,6 +4,14 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## Unreleased
+
+### Added
+
+- `pdf` feature: PDF files, drawn by `hayro`. `PdfDocument` opens one (also with a password),
+  `pdf_view` scrolls through its pages with a zoom and only draws those in view, `pdf_page`
+  shows a single one. Desktop, web and Android.
+
 ## 0.6.50 - 2026-12-27
 
 ### Fixed
