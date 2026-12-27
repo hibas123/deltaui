@@ -4,6 +4,13 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## 0.6.50 - 2026-12-27
+
+### Fixed
+
+- `Tree::set_cursor` on a node under the pointer changes the cursor right away. It used to show
+  only once the pointer had left the node and come back.
+
 ## 0.6.49 - 2026-12-27
 
 ### Added
