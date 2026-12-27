@@ -1733,6 +1733,12 @@ impl Tree {
 
     pub fn set_cursor(&mut self, id: NodeId, cursor: Cursor) {
         self.node_mut(id).cursor = cursor;
+        // The pointer may be over it already.
+        if self.node(id).hot
+            && let Some(win) = self.window_of(id)
+        {
+            self.update_cursor(win);
+        }
     }
 
     pub fn set_touch_scroll_through(&mut self, id: NodeId, through: bool) {

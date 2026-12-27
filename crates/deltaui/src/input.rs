@@ -224,14 +224,19 @@ impl Tree {
                 calls.push(Box::new(move || h(true)));
             }
         }
-        let cursor = b
-            .iter()
-            .map(|i| self.node(*i).cursor)
+        self.win_mut(win).hovered = new;
+        self.update_cursor(win);
+    }
+
+    /// Takes the window's cursor from what is under the pointer.
+    pub(crate) fn update_cursor(&mut self, win: WinId) {
+        let cursor = self
+            .chain(self.win(win).hovered)
+            .into_iter()
+            .map(|i| self.node(i).cursor)
             .find(|c| *c != Cursor::Default)
             .unwrap_or(Cursor::Default);
-        let w = self.win_mut(win);
-        w.hovered = new;
-        w.cursor = cursor;
+        self.win_mut(win).cursor = cursor;
     }
 
     fn set_active(&mut self, win: WinId, new: Option<NodeId>) {
