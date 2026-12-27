@@ -44,7 +44,7 @@ use crate::view::{AnyView, Element, IntoText, TextSource, View, ViewExt};
 use crate::widgets::overlay::{OverlaySpec, Side, layer_view};
 use crate::widgets::{
     Icon, InteractAction, InteractFlags, InteractState, NavKey, column, divider, icon, interact,
-    row, text,
+    row, scroll, text,
 };
 
 /// How long the pointer rests on a submenu item before the submenu opens, and how long
@@ -186,6 +186,10 @@ impl Menu {
 
 // --- MARK: Building
 
+/// What surrounds the entries of a menu as tall as its window: padding, border and the
+/// distance to the window's edges.
+const MENU_CHROME: f64 = 20.0;
+
 /// What a (sub)menu needs from the menu it belongs to.
 #[derive(Clone)]
 struct MenuCtx {
@@ -232,7 +236,9 @@ fn navigate(items: &NavList, from: Option<usize>, key: NavKey) {
             .unwrap_or(last),
         _ => return,
     };
-    crate::input::focus(items[target].0);
+    let target = items[target].0;
+    crate::input::focus(target);
+    with_tree(|t| t.reveal(target));
 }
 
 fn item_style(s: crate::Style) -> crate::Style {
@@ -503,7 +509,14 @@ fn build_menu(menu: Menu, cx: MenuCtx) -> BuiltMenu {
         );
     }
 
-    let list = column(children).build();
+    // A menu that is taller than its window scrolls.
+    let mut entries = scroll(column(children));
+    if let Some(window) = crate::window::current_window_handle() {
+        let (size, bars) = (window.size(), window.safe_area());
+        let room = size.height - bars.top - bars.bottom - MENU_CHROME;
+        entries = entries.max_height(room.max(0.0));
+    }
+    let list = column((entries,)).build();
     let nav_menu = nav.clone();
     let list = interact(
         list,

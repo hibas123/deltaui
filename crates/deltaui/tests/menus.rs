@@ -494,3 +494,47 @@ fn focus_moved_by_code_after_a_touch_opens_no_tooltip() {
     wait(&mut h, Duration::from_millis(1200));
     assert!(h.find_text("Second").is_none());
 }
+
+#[test]
+fn a_menu_taller_than_the_window_scrolls() {
+    let mut chosen = None;
+    let mut h = Harness::with_size(320, 240, || {
+        let log = signal(Vec::<u32>::new());
+        chosen = Some(log);
+        container(text("target"))
+            .style(|s| s.padding(12.0))
+            .context_menu(move || {
+                (1..=30).fold(menu(), |m, n| {
+                    m.item(format!("Entry {n}"), move || log.update(|l| l.push(n)))
+                })
+            })
+    });
+    let chosen = chosen.unwrap();
+    h.right_click(h.find_text("target").unwrap());
+    let first = h.find_text("Entry 1").unwrap();
+    let last = h.find_text("Entry 30").unwrap();
+    assert!(h.rect_of(first).y0 >= 0.0);
+    assert!(h.rect_of(last).y0 > 240.0);
+    snapshot(&mut h, "menu_scrolling");
+
+    // The keyboard reaches the end and brings it into view.
+    h.press_key(NamedKey::End);
+    assert_eq!(focused_text(&h), "Entry 30");
+    let shown = h.rect_of(last);
+    assert!(shown.y1 <= 240.0, "{shown:?}");
+    h.press_key(NamedKey::Enter);
+    assert_eq!(chosen.get_untracked(), [30]);
+
+    // So does the wheel, which must not close the menu.
+    h.right_click(h.find_text("target").unwrap());
+    let last = h.find_text("Entry 30").unwrap();
+    h.hover(h.find_text("Entry 2").unwrap());
+    h.scroll_wheel(0.0, 2000.0);
+    if h.rect_of(last).y1 > 240.0 {
+        h.scroll_wheel(0.0, -4000.0);
+    }
+    let shown = h.rect_of(last);
+    assert!(shown.y0 >= 0.0 && shown.y1 <= 240.0, "{shown:?}");
+    h.click(last);
+    assert_eq!(chosen.get_untracked(), [30, 30]);
+}
