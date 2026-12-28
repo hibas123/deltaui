@@ -951,8 +951,7 @@ impl Doc {
     /// The text from `a` to `b` without what is in the cells.
     fn borders_between(&self, a: Pos, b: Pos) -> String {
         let mut out = String::new();
-        for p in a.p..=b.p {
-            let para = &self.paras[p];
+        for (p, para) in (a.p..).zip(&self.paras[a.p..=b.p]) {
             let mut from = if p == a.p { a.i } else { 0 };
             let to = if p == b.p { b.i } else { para.text.len() };
             if p > a.p {

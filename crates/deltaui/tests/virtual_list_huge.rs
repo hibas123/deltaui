@@ -3,8 +3,8 @@
 use deltaui::prelude::*;
 use deltaui::testing::Harness;
 
-/// Top edge of the footer in: column(header, virtual_list(rows), footer) in an 800x600 window.
-fn footer_top(rows: usize) -> f64 {
+/// Bottom edge of the footer in: column(header, virtual_list(rows), footer) in an 800x600 window.
+fn footer_bottom(rows: usize) -> f64 {
     let mut h = Harness::with_size(800, 600, move || {
         column((
             text("header"),
@@ -19,13 +19,13 @@ fn footer_top(rows: usize) -> f64 {
         h.pump();
     }
     let footer = h.find_text("footer").expect("footer is on screen");
-    h.rect_of(footer).y0
+    h.rect_of(footer).y1
 }
 
 #[test]
 fn footer_stays_at_the_bottom_for_a_long_list() {
-    let y = footer_top(1_000_000);
-    assert!((y - 580.0).abs() < 1.0, "footer.y = {y}");
+    let y = footer_bottom(1_000_000);
+    assert!((y - 600.0).abs() < 1.0, "footer ends at {y}");
 }
 
 #[test]
@@ -37,8 +37,8 @@ fn footer_stays_at_the_bottom_for_a_huge_list() {
         1_000_000_000,
         137_438_953_440,
     ] {
-        let y = footer_top(rows);
-        assert!((y - 580.0).abs() < 1.0, "{rows} rows: footer.y = {y}");
+        let y = footer_bottom(rows);
+        assert!((y - 600.0).abs() < 1.0, "{rows} rows: footer ends at {y}");
     }
 }
 
@@ -153,8 +153,12 @@ fn the_end_of_a_huge_list_can_be_reached() {
 /// What a list shows at `offset`, as pixels without the scroll bar.
 fn picture(rows: usize, offset: f64, tiles: bool) -> (u32, u32, Vec<u8>) {
     let mut h = Harness::with_size(800, 600, move || {
-        virtual_list(move || rows, |_| text("same on every row"))
-            .style(|s| s.fill_width().fill_height())
+        // A set height: that of a line of text depends on the system's fonts.
+        virtual_list(
+            move || rows,
+            |_| text("same on every row").style(|s| s.height(20.0)),
+        )
+        .style(|s| s.fill_width().fill_height())
     });
     h.force_scroll_tiles(Some(tiles));
     h.pump();
@@ -175,7 +179,7 @@ fn picture(rows: usize, offset: f64, tiles: bool) -> (u32, u32, Vec<u8>) {
 #[test]
 fn a_huge_list_is_drawn_like_a_short_one() {
     for tiles in [false, true] {
-        // 20 px rows: the same distance from a row's top.
+        // The rows are 20 px: the same distance from a row's top.
         let (w, h, near) = picture(10_000, 20.0 * 300.0 + 7.0, tiles);
         let (_, _, far) = picture(HUGE, 20.0 * 90_000_000_000.0 + 7.0, tiles);
         let at = |img: &[u8], x: u32, y: u32| {
