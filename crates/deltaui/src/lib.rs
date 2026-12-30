@@ -375,7 +375,7 @@ pub mod prelude {
         MarkdownEditorView, MarkdownHandle, TableAlign, TableCommand, markdown_editor,
     };
     #[cfg(feature = "pdf")]
-    pub use crate::widgets::{PdfDocument, PdfError, pdf_page, pdf_view};
+    pub use crate::widgets::{PdfDocument, PdfError, PdfSearch, pdf_page, pdf_view};
     #[allow(deprecated)]
     pub use crate::{
         BannerKind, Edge, accordion, banner, breadcrumbs, chip, drawer, load_more, move_item,

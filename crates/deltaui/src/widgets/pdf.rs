@@ -1,6 +1,8 @@
-//! PDF files: [`PdfDocument`], [`pdf_view`] and [`pdf_page`]. The pages are drawn by `hayro`.
+//! PDF files: [`PdfDocument`], [`pdf_view`], [`pdf_page`] and [`PdfSearch`]. The pages are
+//! drawn by `hayro`.
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::rc::Rc;
 
@@ -11,11 +13,14 @@ use hayro::vello_cpu::color::palette::css::WHITE;
 use hayro::{PixmapSettings, RenderCache, RenderSettings};
 use kurbo::{Affine, Rect, Size};
 
+use super::pdf_select::{PdfSearch, PdfTexts, follow_theme};
+use super::pdf_text::PageText;
 use crate::tree::{PaintState, with_tree};
 use crate::view::{Element, View};
 use crate::widgets::controls::custom_leaf;
 use crate::widgets::display::{ImageSource, MAX_IMAGE_SIDE};
-use crate::{container, scroll, virtual_list};
+use crate::widgets::virtual_scroll::{VirtualListView, virtual_list_ctl};
+use crate::{container, scroll};
 
 /// Logical pixels per PDF point (1/72 inch): a page is as large as on paper at 96 dpi.
 const PX_PER_PT: f32 = 96.0 / 72.0;
@@ -48,7 +53,13 @@ impl std::error::Error for PdfError {}
 /// Pages are drawn on the UI thread when they come into view: a few milliseconds for a page of
 /// text, longer for large scans.
 #[derive(Clone)]
-pub struct PdfDocument(Rc<Pdf>);
+pub struct PdfDocument(Rc<Inner>);
+
+struct Inner {
+    pdf: Pdf,
+    /// The text of the pages read so far.
+    text: RefCell<HashMap<usize, Rc<PageText>>>,
+}
 
 impl PdfDocument {
     /// Reads the bytes of a PDF file.
@@ -65,7 +76,10 @@ impl PdfDocument {
     // unwind, so not on the web).
     fn load(read: impl FnOnce() -> Result<Pdf, LoadPdfError>) -> Result<Self, PdfError> {
         match catch_unwind(AssertUnwindSafe(read)) {
-            Ok(Ok(pdf)) if !pdf.pages().is_empty() => Ok(Self(Rc::new(pdf))),
+            Ok(Ok(pdf)) if !pdf.pages().is_empty() => Ok(Self(Rc::new(Inner {
+                pdf,
+                text: RefCell::default(),
+            }))),
             Ok(Err(LoadPdfError::Decryption(_))) => Err(PdfError::Password),
             _ => Err(PdfError::Invalid),
         }
@@ -73,12 +87,12 @@ impl PdfDocument {
 
     /// The number of pages, at least one.
     pub fn page_count(&self) -> usize {
-        self.0.pages().len()
+        self.0.pdf.pages().len()
     }
 
     /// Width and height of a page in PDF points (1/72 inch), turned as it is shown.
     pub fn page_size(&self, page: usize) -> Option<(f32, f32)> {
-        let (w, h) = self.0.pages().get(page)?.render_dimensions();
+        let (w, h) = self.0.pdf.pages().get(page)?.render_dimensions();
         let ok = |v: f32| v.is_finite() && v >= 1.0;
         // A page without a usable size is shown like A4.
         Some(if ok(w) && ok(h) {
@@ -86,6 +100,27 @@ impl PdfDocument {
         } else {
             (595.0, 842.0)
         })
+    }
+
+    /// The text of a page, empty if there is no such page or it has none (a scan). Lines and
+    /// spaces are told from where the characters stand, in the order the file draws them.
+    pub fn page_text(&self, page: usize) -> String {
+        self.text_of(page).text.clone()
+    }
+
+    pub(super) fn text_of(&self, page: usize) -> Rc<PageText> {
+        if let Some(text) = self.0.text.borrow().get(&page) {
+            return text.clone();
+        }
+        let text = self
+            .0
+            .pdf
+            .pages()
+            .get(page)
+            .and_then(|page| catch_unwind(AssertUnwindSafe(|| PageText::extract(page))).ok());
+        let text = Rc::new(text.unwrap_or_default());
+        self.0.text.borrow_mut().insert(page, text.clone());
+        text
     }
 
     /// Draws a page `width` pixels wide, on white. `None` if there is no such page or it cannot
@@ -96,7 +131,7 @@ impl PdfDocument {
         let scale = (width.max(1) as f32 / w)
             .min(side / w.max(h))
             .min((MAX_PIXELS / (w * h)).sqrt());
-        let page = self.0.pages().get(page)?;
+        let page = self.0.pdf.pages().get(page)?;
         catch_unwind(AssertUnwindSafe(|| {
             let pixmap = hayro::render(
                 page,
@@ -136,6 +171,7 @@ pub fn pdf_page(document: &PdfDocument, page: usize) -> PdfPageView {
         page,
         fill: false,
         label: None,
+        texts: None,
     }
 }
 
@@ -145,6 +181,8 @@ pub struct PdfPageView {
     page: usize,
     fill: bool,
     label: Option<String>,
+    /// Set for a page of a view, whose text can be selected and searched.
+    texts: Option<PdfTexts>,
     mods: crate::view::Mods,
 }
 
@@ -175,12 +213,14 @@ impl crate::view::Widget for PdfPageView {
             page,
             fill,
             label,
+            texts,
             ..
         } = self;
         let (w, h) = document.page_size(page).unwrap_or((0.0, 0.0));
         let natural = (w * PX_PER_PT, h * PX_PER_PT);
         // The page as drawn last, and for which width in pixels.
         let drawn = RefCell::new(None::<(u32, Option<ImageSource>)>);
+        let marks = texts.clone();
         let id = custom_leaf(
             Some(Rc::new(move |max_w: Option<f32>| match max_w {
                 Some(max) if natural.0 > 0.0 && (fill || natural.0 > max) => {
@@ -205,6 +245,12 @@ impl crate::view::Widget for PdfPageView {
                     );
                     p.draw_image(image.brush(), transform);
                 }
+                if let Some(texts) = &marks {
+                    let scale = size.width / f64::from(w);
+                    for (rect, color) in texts.marks(page) {
+                        p.fill_rect(rect.scale_from_origin(scale), color);
+                    }
+                }
             },
         );
         with_tree(|t| {
@@ -213,6 +259,10 @@ impl crate::view::Widget for PdfPageView {
                 t.set_label(id, Some(Rc::from(label.as_str())));
             }
         });
+        if let Some(texts) = &texts {
+            texts.mount(page, id);
+            follow_theme(id);
+        }
         Element::new(id)
     }
 }
@@ -220,6 +270,10 @@ impl crate::view::Widget for PdfPageView {
 /// All pages of a PDF file below each other, to scroll through. Only the pages in view are
 /// drawn and kept, so long documents cost no more than short ones. It takes the height it is
 /// given.
+///
+/// Its text can be selected and copied: drag, or double or triple click for a word or a line,
+/// or press long with a finger. Ctrl+A and Ctrl+C work too. [`search`](PdfView::search)
+/// finds text in it.
 ///
 /// ```no_run
 /// # use deltaui::prelude::*;
@@ -234,6 +288,7 @@ pub fn pdf_view(document: &PdfDocument) -> PdfView {
         mods: Default::default(),
         document: document.clone(),
         zoom: Box::new(|| 1.0),
+        search: None,
     }
 }
 
@@ -241,6 +296,7 @@ pub fn pdf_view(document: &PdfDocument) -> PdfView {
 pub struct PdfView {
     document: PdfDocument,
     zoom: Box<dyn Fn() -> f64>,
+    search: Option<PdfSearch>,
     mods: crate::view::Mods,
 }
 
@@ -249,6 +305,12 @@ impl PdfView {
     /// sideways). From 0.25 to 6.
     pub fn zoom(mut self, zoom: impl IntoReactive<f64> + 'static) -> Self {
         self.zoom = zoom.into_reactive().into_fn();
+        self
+    }
+
+    /// Highlights and shows what `search` looks for. A search belongs to one view.
+    pub fn search(mut self, search: PdfSearch) -> Self {
+        self.search = Some(search);
         self
     }
 }
@@ -261,15 +323,26 @@ impl crate::view::Widget for PdfView {
     }
 
     fn build_node(self) -> Element {
-        let Self { document, zoom, .. } = self;
+        let Self {
+            document,
+            zoom,
+            search,
+            ..
+        } = self;
         let pages = document.page_count();
-        let list = virtual_list(pages, move |i| {
-            container(
-                pdf_page(&document, i)
+        let texts = PdfTexts::new(&document, search);
+        let list = VirtualListView::new(move || {
+            let page_texts = texts.clone();
+            let item = move |i| {
+                let mut page = pdf_page(&document, i)
                     .fill_width()
-                    .alt(format!("{}/{pages}", i + 1)),
-            )
-            .style(|s| s.fill_width().padding_xy(0.0, 5.0))
+                    .alt(format!("{}/{pages}", i + 1));
+                page.texts = Some(page_texts.clone());
+                container(page).style(|s| s.fill_width().padding_xy(0.0, 5.0))
+            };
+            let (element, ctl) = virtual_list_ctl(move || pages, item, None);
+            texts.attach(element.id, ctl);
+            element
         })
         .style(move |s| s.width_ratio(zoom().clamp(0.25, 6.0)));
         scroll(list).horizontal().build()
