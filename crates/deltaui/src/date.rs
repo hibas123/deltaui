@@ -21,13 +21,24 @@ impl Date {
     }
 
     /// Today in the local time zone.
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn today() -> Self {
-        use chrono::Datelike;
-        let now = chrono::Local::now().date_naive();
+        let now = jiff::ZonedDateTime::now();
         Self {
-            year: now.year(),
+            year: now.year().into(),
             month: now.month() as u8,
             day: now.day() as u8,
+        }
+    }
+
+    /// Today in the local time zone.
+    #[cfg(target_arch = "wasm32")]
+    pub fn today() -> Self {
+        let now = js_sys::Date::new_0();
+        Self {
+            year: now.get_full_year() as i32,
+            month: now.get_month() as u8 + 1,
+            day: now.get_date() as u8,
         }
     }
 

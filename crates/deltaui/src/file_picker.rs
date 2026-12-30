@@ -186,12 +186,13 @@ fn human_size(bytes: u64) -> String {
 }
 
 fn modified_text(time: Option<SystemTime>) -> String {
-    time.map(|t| {
-        chrono::DateTime::<chrono::Local>::from(t)
-            .format("%Y-%m-%d %H:%M")
-            .to_string()
-    })
-    .unwrap_or_default()
+    time.and_then(|t| jiff::Timestamp::try_from(t).ok())
+        .map(|t| {
+            t.to_zoned_datetime(jiff::tz::TimeZone::system())
+                .strftime("%Y-%m-%d %H:%M")
+                .to_string()
+        })
+        .unwrap_or_default()
 }
 
 /// Whether `name` matches the filter's extensions (an empty list or `*` matches everything).

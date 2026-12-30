@@ -4,6 +4,19 @@ All notable changes to `deltaui`, `deltaui_reactive` and `deltaui_macros` (relea
 with the same version number). While the version is 0.0.x, every release may contain breaking
 changes.
 
+## Unreleased
+
+### Security
+
+- `zbus` 5.19.2 and `zvariant` 5.15.2 are required: one D-Bus message could cut a Linux app off
+  from the bus or make it use gigabytes of memory (RUSTSEC-2026-0724, -0740, -0741). Apps should
+  update their lock file (`cargo update -p zbus -p zvariant`).
+
+### Changed
+
+- `jiff` replaces the unmaintained `chrono` (RUSTSEC-2026-0543). On the web the date comes from
+  the browser's `Date`.
+
 ## 0.6.52 - 2026-12-27
 
 ### Fixed

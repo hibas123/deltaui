@@ -34,7 +34,6 @@ skrifa = "0.50"
 hayro = { version = "0.10", optional = true }
 unicode-script = "0.5.9"
 tracing = "0.1"
-chrono = { version = "0.4", default-features = false, features = ["clock", "wasmbind"] }
 sys-locale = "0.3"
 serde_json = { version = "1", features = ["preserve_order"], optional = true }
 serde = { version = "1", features = ["derive"], optional = true }
@@ -46,6 +45,8 @@ ehttp = { version = "0.8", default-features = false, features = ["streaming"], o
 rqrr = { version = "0.11", default-features = false, optional = true }
 arborium = { version = "2.18", default-features = false, optional = true, features = ["lang-rust", "lang-python", "lang-javascript", "lang-typescript", "lang-tsx", "lang-json", "lang-bash", "lang-html", "lang-css", "lang-yaml", "lang-toml", "lang-c", "lang-cpp", "lang-c-sharp", "lang-java", "lang-go", "lang-sql", "lang-dockerfile", "lang-powershell", "lang-diff"] }
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# Local time (on the web, the browser's `Date` serves instead).
+jiff = "1"
 wgpu = "30"
 pollster = "1.0"
 softbuffer = "0.4"
@@ -82,7 +83,7 @@ wl-clipboard-rs = "0.9.5"
 accesskit_unix = "0.24"
 # The settings portal (dark mode, accent, contrast, reduced motion, text scale) and desktop
 # notifications; already in the tree through accesskit_unix.
-zbus = { version = "5.19", default-features = false, features = ["async-io", "blocking-api"] }
+zbus = { version = "5.19.2", default-features = false, features = ["async-io", "blocking-api"] }
 
 # Android: deltaui's own host on android-activity; `game-activity` gives a real soft keyboard (IME).
 [target.'cfg(target_os = "android")'.dependencies]
